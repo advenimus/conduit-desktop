@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ChevronDownIcon, ChevronRightIcon, LockIcon, LockOpenIcon } from "../../lib/icons";
-import { Badge, Button, IconButton, IconSlot, cx } from "../ui";
+import { ChevronDownIcon, ChevronRightIcon } from "../../lib/icons";
+import { Button, IconButton, IconSlot, cx } from "../ui";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
@@ -41,30 +41,26 @@ interface VaultSectionProps {
   children?: ReactNode;
 }
 
-/** Lines the note row up under the name: padding, chevron, gap, lock icon, gap. */
-const NOTES_INDENT = "pl-[50px]";
+/** Lines the note row up under the name: head padding, button padding, chevron and gap. */
+const NOTES_INDENT = "pl-8";
 
-/** The tree hangs from a guide line under the chevron's middle: padding, button padding, half the 20px chevron box, less half the line. */
+/** The tree hangs from a guide line under the chevron's middle: head and button padding plus half the 20px chevron, less half the line. */
 const BODY_GUIDE = "ml-[15px] border-l border-control pb-1";
 
-interface Compact {
-  /** On each word tag's word: hidden to the eye, kept for screen readers. */
-  readonly word: string;
-  /** On each word tag's box: the narrower padding of an icon alone. */
-  readonly box: string;
-}
+/** Every tag on the name line: one quiet style, 11px medium, the icon and word 4px apart, no box. */
+const TAG = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-0.5 text-meta leading-5 font-medium";
 
 /**
- * Below these widths of the name-and-tags area the word tags show their icon alone, with the word in
- * the tooltip and for screen readers, so the name keeps room for about ten letters. Keyed by how many
- * word tags show; each width is the name's lead (52px and a gap), 80px of name, and the widest set of
- * tags with words at that count.
+ * Below these widths of the name-and-tags area a word tag shows its icon alone, with the word in the
+ * tooltip and for screen readers, so the name keeps room for about ten letters. Keyed by how many word
+ * tags show; each width is the name's lead (28px and a 4px gap), 80px of name, and the widest set of
+ * word tags at that count.
  */
-const COMPACT: Readonly<Record<number, Compact>> = {
-  0: { word: "", box: "" },
-  1: { word: "@max-[14.5rem]:sr-only", box: "@max-[14.5rem]:px-0.5!" },
-  2: { word: "@max-[18.5rem]:sr-only", box: "@max-[18.5rem]:px-0.5!" },
-  3: { word: "@max-[22rem]:sr-only", box: "@max-[22rem]:px-0.5!" },
+const COMPACT_WORD: Readonly<Record<number, string>> = {
+  0: "",
+  1: "@max-[12.5rem]:sr-only",
+  2: "@max-[15.5rem]:sr-only",
+  3: "@max-[18.5rem]:sr-only",
 };
 
 /** Below this header width the members button gives its room to the name; the vault menu still has it. */
@@ -86,12 +82,12 @@ function trustKind(vault: PanelVault, trusted: boolean, teamTrustAllowed: boolea
 
 interface TrustMarkProps {
   kind: TrustKind;
-  compact: Compact;
+  compactWord: string;
   onTrust?: () => void;
   onRemoveTrust?: () => void;
 }
 
-function TrustMark({ kind, compact, onTrust, onRemoveTrust }: TrustMarkProps) {
+function TrustMark({ kind, compactWord, onTrust, onRemoveTrust }: TrustMarkProps) {
   if (kind === "trusted") {
     return (
       <span data-cv-vault-trust="trusted" className="contents">
@@ -100,10 +96,10 @@ function TrustMark({ kind, compact, onTrust, onRemoveTrust }: TrustMarkProps) {
           title={TRUSTED_TITLE}
           aria-label="Trusted. Click to stop trusting this vault."
           onClick={onRemoveTrust}
-          className={cx("inline-flex h-4 items-center gap-1 rounded border border-link px-1 text-badge font-semibold text-link hover:bg-hover", compact.box)}
+          className={cx(TAG, "text-link transition-colors hover:bg-hover")}
         >
           <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
-          <span className={compact.word}>Trusted</span>
+          <span className={compactWord}>Trusted</span>
         </button>
       </span>
     );
@@ -115,7 +111,7 @@ function TrustMark({ kind, compact, onTrust, onRemoveTrust }: TrustMarkProps) {
           type="button"
           title={NOT_TRUSTED_TITLE}
           onClick={onTrust}
-          className="inline-flex h-4 items-center rounded border border-card-border px-0.5 text-badge font-semibold text-ink-faint hover:bg-hover hover:text-ink-secondary"
+          className={cx(TAG, "text-ink-muted transition-colors hover:bg-hover hover:text-ink-secondary")}
         >
           <IconSlot icon="shield" size={12} compact className="shrink-0" />
           <span className="sr-only">Agents ask first</span>
@@ -141,8 +137,9 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
   const lockLabel = open ? "Open" : "Locked";
   const kind = trustKind(vault, trusted, teamTrustAllowed, onTrust);
   const team = vault.kind === "team";
-  const compact = COMPACT[Number(kind === "trusted") + Number(team) + Number(startup)];
-  const trustMark = <TrustMark kind={kind} compact={compact} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
+  const compactWord = COMPACT_WORD[Number(kind === "trusted") + Number(team) + Number(startup)];
+  const trustMark = <TrustMark kind={kind} compactWord={compactWord} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
+  const stateText = autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel;
   const softLockText = vault.state === "unavailable" && vault.lockedReason ? SOFT_LOCK_TEXT[vault.lockedReason] : null;
   const hasNotes = Boolean(sync?.attention) || softLockText !== null || Boolean(note);
   return (
@@ -154,7 +151,6 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
       data-cv-vault-path={vault.path ?? undefined}
       aria-label={vault.name}
       aria-current={vault.front ? "true" : undefined}
-      className={cx(vault.kind === "team" && "border-l-2 border-l-team-border-strong")}
     >
       <div
         data-cv-vault-head=""
@@ -169,7 +165,6 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         }
         className={cx(
           "group @container/vault-head flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
-          vault.kind === "team" && open && "bg-team",
           !open && "text-ink-faint",
         )}
       >
@@ -182,19 +177,13 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               aria-expanded={expandable ? !collapsed : undefined}
               onClick={onToggle}
               title={nameTitle(vault)}
-              className="flex min-h-5 min-w-0 flex-1 items-start gap-1 rounded px-0.5 text-left enabled:hover:bg-hover disabled:cursor-default"
+              className="flex min-h-5 min-w-0 flex-1 items-start gap-1.5 rounded px-0.5 text-left transition-colors enabled:hover:bg-hover disabled:cursor-default"
             >
               <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
                 {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
               </span>
-              <span
-                data-cv-vault-lock-state=""
-                data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined}
-                className="flex size-5 shrink-0 items-center justify-center"
-                title={autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}
-              >
-                {open ? <LockOpenIcon size={12} className="text-ink-muted" /> : <LockIcon size={12} className="text-ink-faint" />}
-                <span className="sr-only">{autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel}</span>
+              <span data-cv-vault-lock-state="" data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined} className="sr-only">
+                {stateText}
               </span>
               <span
                 data-cv-vault-title=""
@@ -209,14 +198,16 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             <div data-cv-vault-tags="" className="flex h-5 shrink-0 items-center gap-1">
               {trustMark}
               {team && (
-                <Badge tone="neutral" icon="users" className={cx("px-1!", compact.box)} title={TEAM_TITLE}>
-                  <span className={compact.word}>Team</span>
-                </Badge>
+                <span className={cx(TAG, "text-ink-muted")} title={TEAM_TITLE}>
+                  <IconSlot icon="users" size={12} compact className="shrink-0" />
+                  <span className={compactWord}>Team</span>
+                </span>
               )}
               {startup && (
-                <Badge tone="neutral" icon="rocket" className={cx("px-1!", compact.box)} title={STARTUP_TITLE}>
-                  <span className={compact.word}>Startup</span>
-                </Badge>
+                <span className={cx(TAG, "text-ink-muted")} title={STARTUP_TITLE}>
+                  <IconSlot icon="rocket" size={12} compact className="shrink-0" />
+                  <span className={compactWord}>Startup</span>
+                </span>
               )}
             </div>
           </div>
@@ -258,7 +249,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               Unlock
             </Button>
           ) : (
-            <IconButton data-cv-vault-lock="" icon="lock" size="sm" label={`Lock ${vault.name}`} onClick={onLock} />
+            <IconButton data-cv-vault-lock="" icon="lock" size="sm" label={`Lock ${vault.name}`} title={autoUnlock ? `Lock. ${INDICATOR_TEXT}` : "Lock"} onClick={onLock} />
           )}
         </div>
       </div>

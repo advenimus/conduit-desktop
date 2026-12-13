@@ -28,11 +28,11 @@ export default function KnowledgeBadge({ info }: { info: KnowledgeCount | undefi
   if (!info) return null;
   return (
     <span
-      className="flex shrink-0 items-center gap-0.5 text-meta text-ink-faint"
+      className="flex shrink-0 items-center gap-1 text-meta tabular-nums text-ink-muted"
       title={`${info.count} knowledge ${info.count === 1 ? "article" : "articles"}${info.unseen ? ", agent edits to review" : ""}`}
       data-cv-kb-badge={info.count}
     >
-      <NotesIcon size={12} />
+      <NotesIcon size={12} className="shrink-0" />
       {info.count}
       {info.unseen && <span className="size-1.5 rounded-full bg-info" />}
     </span>

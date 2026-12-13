@@ -462,10 +462,10 @@ describe("VaultPanel footer", () => {
 });
 
 describe("VaultPanel team vault", () => {
-  it("marks the team vault's section with the team edge, tint and tag, and puts its members and access in its own section", () => {
+  it("marks the team vault with its Team tag alone, no accent edge or tint, and puts its members and access in its own section", () => {
     setup({ team: "editor", signedIn: "authenticated" });
-    expect(section().className).toContain("border-l-team-border-strong");
-    expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).toContain("bg-team");
+    expect(section().className).not.toMatch(/border-l|team-border/);
+    expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).not.toContain("bg-team");
     expect(section().querySelector("[data-cv-vault-title]")!.textContent).toBe("Acme Team Vault");
     expect(within(section()).getByText("Team")).toBeTruthy();
     expect(sectionToggle().title).toBe("Acme Team Vault");

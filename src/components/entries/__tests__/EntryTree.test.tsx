@@ -137,11 +137,12 @@ describe("EntryTree rows", () => {
     expect(other.className).toContain("text-ink-secondary");
   });
 
-  it("draws the favorite star and the lock at 12px", async () => {
+  it("draws the favorite star and the lock at 12px in the muted text colour", async () => {
     setup({ locked: ["e4"] });
     render(<EntryTree />);
     await screen.findByText("db-01");
-    const star = rowOf("web-01").querySelector("svg.text-favorite") as SVGElement;
+    expect(rowOf("web-01").querySelector("svg.text-favorite")).toBeNull();
+    const star = rowOf("web-01").querySelector("svg.text-ink-muted") as SVGElement;
     expect(star.getAttribute("width")).toBe("12");
     const lockedRow = rowOf("Locked Box");
     expect(lockedRow.className).toContain("opacity-60");
@@ -541,7 +542,7 @@ describe("EntryTree long names", () => {
     useEntryStore.setState({ entries: [{ ...ENTRIES[0], name: LONG }] as unknown as EntryMeta[] } as never);
     render(<EntryTree />);
     const name = await screen.findByText(LONG);
-    expect(name.nextElementSibling?.getAttribute("class")).toContain("flex-shrink-0");
+    expect(name.nextElementSibling?.getAttribute("class")).toMatch(/\bshrink-0\b/);
   });
 });
 

@@ -69,7 +69,6 @@ describe("a vault section's header", () => {
       const words = [...tag.querySelectorAll("span")].filter((s) => s.textContent === word);
       expect(words).toHaveLength(1);
       expect(words[0].className).toMatch(/^@max-\[[\d.]+rem\]:sr-only$/);
-      expect(tag.className).toMatch(/@max-\[[\d.]+rem\]:px-0\.5!/);
     }
   });
 
@@ -126,7 +125,7 @@ describe("a vault section's header", () => {
   it("indents the note line to line up with the name", () => {
     const { notes } = draw(HOME, { note: "Changes not yet synced" });
     expect(notes()!.textContent).toBe("Changes not yet synced");
-    expect(notes()!.className).toContain("pl-[50px]");
+    expect(notes()!.className).toMatch(/\bpl-8\b/);
   });
 
   it("never nests a button in a button", () => {
@@ -146,19 +145,25 @@ describe("a vault section's header", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("draws the trust mark at the Startup badge's height and type size", () => {
-    draw(HOME, { startup: true, trusted: true });
-    const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
+  it("draws every tag in one quiet style on the name's 20px line: 11px medium, no box, colour only on trust", () => {
+    draw(TEAM, { startup: true, trusted: true });
     const trusted = screen.getByRole("button", { name: /^Trusted/ });
-    expect(startup.className).toContain("min-h-4");
-    expect(trusted.className).toContain("h-4");
-    for (const el of [startup, trusted]) expect(el.className).toContain("text-badge");
+    const team = screen.getByTitle(/^Team vault/);
+    const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
+    for (const el of [trusted, team, startup]) {
+      for (const cls of ["h-5", "leading-5", "text-meta", "font-medium", "rounded"]) expect(el.className.split(" ")).toContain(cls);
+      expect(el.className).not.toMatch(/\bborder\b|\bbg-(?!hover)|font-semibold|text-badge/);
+      expect(el.querySelector("svg")!.getAttribute("width")).toBe("12");
+    }
+    expect(trusted.className).toContain("text-link");
+    for (const el of [team, startup]) expect(el.className).toContain("text-ink-muted");
   });
 
   it("draws Agents ask first as a small shield at the same height, with its words for screen readers and the tooltip", () => {
     draw(HOME, { startup: true, onTrust: () => {} });
     const ask = screen.getByRole("button", { name: "Agents ask first" });
-    expect(ask.className).toContain("h-4");
+    expect(ask.className.split(" ")).toContain("h-5");
+    expect(ask.className).toContain("text-ink-muted");
     expect(ask.querySelector(".sr-only")!.textContent).toBe("Agents ask first");
     expect(ask.getAttribute("title")).toMatch(/Agents must ask you to unlock/);
   });

@@ -29,18 +29,19 @@ describe("a vault section's trust", () => {
     expect(onTrust).not.toHaveBeenCalled();
   });
 
-  it("draws the Trusted badge in the text-safe accent, which keeps its contrast in light and dark", () => {
+  it("draws Trusted as the vault's one coloured mark: the shield and word in the text-safe accent, no box", () => {
     draw(HOME, true);
     const badge = screen.getByRole("button", { name: /^Trusted/ });
     expect(badge.className).toContain("text-link");
-    expect(badge.className).toContain("border-link");
+    expect(badge.className).not.toMatch(/\bborder\b|\bbg-(?!hover)/);
     expect(badge.className).not.toMatch(/\b(text|border)-accent\b/);
   });
 
-  it("draws the untrusted state as a bordered button that says what agents do, not as a warning", () => {
+  it("draws the untrusted state as a muted shield that says what agents do, not as a warning", () => {
     draw(HOME, false);
     const button = screen.getByRole("button", { name: "Agents ask first" });
-    expect(button.className).toContain("border");
+    expect(button.className).toContain("text-ink-muted");
+    expect(button.className).not.toMatch(/\b(text|bg|border)-(warning|danger)\b/);
     expect(button.getAttribute("title")).toMatch(/safe default/);
     expect(screen.queryByText(/Not trusted/)).toBeNull();
   });
