@@ -108,7 +108,7 @@
   - Skip/Done buttons for partial configuration
   - Autofill bar with fill/pick controls and status indicator (idle/filling/success/error)
   - Persists selectors to credential entry for future one-click autofill
-  - The login is filled into the tab whose page loaded. Filling on page load, with no click, happens only on the site saved in the asset (same host and port, as for secret typing) or on an address matching the entry's login URL pattern, so a popup or redirect to another site gets nothing. The Autofill button fills a tab the user drives on any page. Agent tabs fill a login only on the saved site, even from the button: a tab an agent opened, sent input or script to, or a popup from such a tab
+  - The login is filled into the tab whose page loaded. Filling on page load, with no click, happens only on the site saved in the asset (same host and port, as for secret typing), so a popup or redirect to another site gets nothing. When the entry has a login URL pattern, filling on page load also needs the page to match it. A pattern longer than 256 characters, or one that is not a valid expression, is not used. The Autofill button fills a tab the user drives on any page. Agent tabs fill a login only on the saved site, even from the button: a tab an agent opened, sent input or script to, or a popup from such a tab
 - **Download management**: Browser-like download prompt for both Chromium and WebView2 engines
   - Toast notification with file name and size when a download is triggered
   - **Open**: Downloads to temp directory, then opens documents, pictures, media and zip files with the OS default application; anything else (apps, scripts, shortcuts, installers) is shown in Finder or Explorer instead of run

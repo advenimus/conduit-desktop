@@ -13,6 +13,7 @@ import { webSessionRecord } from '../services/session-record.js';
 import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
 import { openDownloadedFile } from '../services/open-target.js';
+import { loginPatternOf, pageMatchesLoginPattern } from '../services/web/autofill-rule.js';
 
 /** Session cards show a page no wider than this. */
 const PREVIEW_MAX_WIDTH = 640;
@@ -185,18 +186,16 @@ export function registerWebHandlers(): void {
     }
 
     // Check URL pattern match
-    if (config.autofill.loginUrlPattern) {
-      try {
-        const currentUrl = state.webManager.getUrl(sessionId);
-        const pattern = new RegExp(config.autofill.loginUrlPattern);
-        const matches = pattern.test(currentUrl);
-        console.log(`[autofill] URL pattern check: pattern=${config.autofill.loginUrlPattern} url=${currentUrl} matches=${matches}`);
-        if (!matches) {
-          return { success: false, phase: 'url_match', fieldsFilled: [], error: 'Current URL does not match login URL pattern' };
-        }
-      } catch {
-        console.log(`[autofill] invalid loginUrlPattern regex, skipping check`);
+    const loginPattern = loginPatternOf(config.autofill.loginUrlPattern);
+    if (loginPattern) {
+      const currentUrl = state.webManager.getUrl(sessionId);
+      const matches = pageMatchesLoginPattern(currentUrl, loginPattern);
+      console.log(`[autofill] URL pattern check: pattern=${config.autofill.loginUrlPattern} url=${currentUrl} matches=${matches}`);
+      if (!matches) {
+        return { success: false, phase: 'url_match', fieldsFilled: [], error: 'Current URL does not match login URL pattern' };
       }
+    } else if (config.autofill.loginUrlPattern) {
+      console.log(`[autofill] loginUrlPattern is not a usable expression, skipping check`);
     }
 
     const cred = vault.resolveCredential(entryId);

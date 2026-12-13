@@ -176,14 +176,27 @@ describe('logging in on page load', () => {
     expect(firstTab.usernameFilled).toBe(false);
   });
 
-  it("a sign-in page at another address is filled when it matches the entry's login address pattern", async () => {
-    ENTRY.config = { autofill: { loginUrlPattern: '^https://sso\\.example\\.org/login' } };
+  it("a sign-in page at another address is not filled on load, even when it matches the entry's login address pattern", async () => {
+    ENTRY.config = { autofill: { loginUrlPattern: 'login' } };
     const { firstTab } = await userOpensAsset();
 
     firstTab.finishLoad('https://sso.example.org/login');
     await settle();
 
-    expect(firstTab.filled).toBe(true);
+    expect(firstTab.filled).toBe(false);
+  });
+
+  it("on the saved site, only a page on the entry's login address pattern is filled on load", async () => {
+    ENTRY.config = { autofill: { loginUrlPattern: '/login' } };
+    const home = (await userOpensAsset()).firstTab;
+    home.finishLoad(`${SITE}/home`);
+    await settle();
+    expect(home.filled).toBe(false);
+
+    const login = (await userOpensAsset()).firstTab;
+    login.finishLoad(`${SITE}/login`);
+    await settle();
+    expect(login.filled).toBe(true);
   });
 
   it('a tab the user opens later is filled on load only on the saved site', async () => {
