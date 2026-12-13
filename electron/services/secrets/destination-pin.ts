@@ -84,7 +84,7 @@ export class DestinationPins {
   /** True when `id`'s destination fields are the ones pinned on this device. False whenever they can't be read. */
   matches(ref: SessionVault, vault: PinVault, id: string): boolean {
     const saved = this.storage.read(ref)[id];
-    if (typeof saved !== 'string') return false;
+    if (typeof saved !== 'string' || !MAC.test(saved)) return false;
     let current: string;
     try {
       current = pinOf(vault, ref, id);
