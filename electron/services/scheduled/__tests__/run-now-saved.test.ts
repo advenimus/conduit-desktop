@@ -52,7 +52,7 @@ function build(startFails = false) {
     changed: () => {},
     plan: { runsAllowed: async () => true },
   };
-  return { scheduler: new Scheduler(deps), store };
+  return { scheduler: new Scheduler(deps), store, host };
 }
 
 const setup = {
@@ -95,5 +95,13 @@ describe('Run now', () => {
     const { id } = await scheduler.create(setup);
     await expect(scheduler.runNow(id)).rejects.toThrow('Claude Code is not installed on this computer.');
     expect((await store.list(OWNER)).chats).toEqual([]);
+  });
+
+  it('closes a run that could not start, so it holds nothing open', async () => {
+    const { scheduler, host } = build(true);
+    await scheduler.start();
+    const { id } = await scheduler.create(setup);
+    await expect(scheduler.runNow(id)).rejects.toThrow('Claude Code is not installed on this computer.');
+    expect(host.openChats()).toEqual([]);
   });
 });

@@ -253,7 +253,10 @@ export async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
   const { chats, damaged } = await deps.saved.list(viewer);
   const aging = chats.map((c) => ({ chatId: c.header.chatId, updatedAt: c.updatedAt, pinned: c.marks.pinned }));
   const expired = new Set(expiredChats(aging, deps.now(), deps.autoDeleteDays(), (id) => deps.host.isOpen(id)));
-  for (const chatId of expired) await deps.saved.remove(chatId, viewer);
+  for (const chatId of expired) {
+    await deps.saved.remove(chatId, viewer);
+    deps.removeWorkFolder(chatId);
+  }
   const items = chats
     .filter((c) => !expired.has(c.header.chatId))
     .map((c) => ({
