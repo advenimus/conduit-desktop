@@ -1,6 +1,7 @@
 // Everything about where the relay runs comes from the environment: no address is built in.
 
 import type { KeyObject } from 'node:crypto';
+import { parseProxyList, type ProxyList } from './client-address.ts';
 import { ed25519PublicKey } from './signed-token.ts';
 
 export interface RelayConfig {
@@ -22,6 +23,11 @@ export interface RelayConfig {
   /** Handshake starts per link: a burst, then one per refill interval. */
   handshakeBurst: number;
   handshakeRefillMs: number;
+  /** Upgrades per client address: a burst, then one per refill interval. */
+  upgradeBurst: number;
+  upgradeRefillMs: number;
+  /** Proxies whose X-Forwarded-For names the client; for any other socket the socket's own address is the client. */
+  trustedProxies: ProxyList;
   /** Seconds a busy refusal asks the client to wait. */
   retryAfterSeconds: number;
   shutdownSpreadMs: number;
@@ -54,6 +60,14 @@ function tokenSetting(env: Env): KeyObject {
   return key;
 }
 
+function proxySetting(env: Env): ProxyList {
+  try {
+    return parseProxyList(env.RELAY_TRUSTED_PROXIES);
+  } catch (err) {
+    throw new Error(`RELAY_TRUSTED_PROXIES: ${(err as Error).message}`);
+  }
+}
+
 function lookupSetting(env: Env): KeyObject | null {
   const raw = env.RELAY_LOOKUP_PUBLIC_KEY?.trim();
   if (!raw) return null;
@@ -83,6 +97,9 @@ export function readConfig(env: Env): RelayConfig {
     stuckReaderMs: int(env, 'RELAY_STUCK_READER_MS', 30_000, 100, 10 * MINUTE),
     handshakeBurst: int(env, 'RELAY_HANDSHAKE_BURST', 5, 1, 1_000),
     handshakeRefillMs: int(env, 'RELAY_HANDSHAKE_REFILL_MS', 10_000, 1, 10 * MINUTE),
+    upgradeBurst: int(env, 'RELAY_UPGRADE_BURST', 40, 1, 100_000),
+    upgradeRefillMs: int(env, 'RELAY_UPGRADE_REFILL_MS', 1_000, 1, 10 * MINUTE),
+    trustedProxies: proxySetting(env),
     retryAfterSeconds: int(env, 'RELAY_RETRY_AFTER_SECONDS', 5, 1, 600),
     shutdownSpreadMs: int(env, 'RELAY_SHUTDOWN_SPREAD_MS', 5_000, 0, 10 * MINUTE),
     unhealthyLagMs: int(env, 'RELAY_UNHEALTHY_LAG_MS', 1_000, 10, MINUTE),

@@ -44,12 +44,18 @@ relay scope, one that lives longer than 10 minutes, and any Appwrite JWT. Vector
 | When | Check | Answer if it fails |
 |---|---|---|
 | Upgrade | The `Authorization: Bearer <relay token>` header carries a relay token the relay key signed, with the relay scope, not expired, made for this link | `401` |
+| Upgrade | The client address (below) has upgrades left: a burst of `RELAY_UPGRADE_BURST`, refilled one per `RELAY_UPGRADE_REFILL_MS`. Counted before the token is read | `429` with `Retry-After` |
 | Upgrade | The user has fewer than `RELAY_MAX_SOCKETS_PER_USER` sockets open | `429` with `Retry-After` |
 | Upgrade | The token says the plan includes pairing | `403` |
 | Upgrade | The token lists the link as live at the host id given, and was issued after any token that proved the link removed (below) | `404` |
 | Upgrade | The relay is not stopping; fewer than `RELAY_MAX_SOCKETS` sockets are open | `503` with `Retry-After` |
 | Open link | No fresh token arrived before the link's hold ran out (plus a short grace) | close `4401` |
 | Open link, each fresh token | The same checks as on the upgrade, for the same user, link and host | close `4401`, `4403`, `4404` |
+
+The client address is the socket's address. When the socket is one of `RELAY_TRUSTED_PROXIES`, it is
+the nearest `X-Forwarded-For` entry from the right that is not itself a trusted proxy; a header with
+a missing or non-address entry is ignored. A refusal logs `link-refused` with reason `address-limit`
+and no address.
 
 An open link holds on one token until it expires, or for `RELAY_SESSION_MAX_MS` if that is sooner;
 the `session` message says when. Every fresh token is checked as on the upgrade, so a removed link, a
@@ -137,6 +143,8 @@ each time it registers. The relay checks it with the public half alone. Vectors:
 | The link was not cut as removed in the last 15 minutes | `404` |
 | The host of that user's link is on the relay now | `409` |
 | The user has fewer than `RELAY_MAX_SOCKETS_PER_USER` sockets | `429` |
+
+A lookup upgrade also counts against its client address, like any other (see "What the relay checks").
 
 A lookup joins only while the link's host is on, and the host's own socket was admitted, and keeps
 proving itself, with relay tokens that carry the account's live links and plan. So a removed
@@ -232,6 +240,8 @@ Everything comes from the environment; nothing about a real server is in this re
 | `RELAY_MAX_SOCKETS_PER_USER` | `40` | Sockets per user |
 | `RELAY_BACKPRESSURE_BYTES` | `1048576` | Reader buffer that pauses the sender |
 | `RELAY_STUCK_READER_MS` | `30000` | How long a reader may stay behind |
+| `RELAY_UPGRADE_BURST`, `RELAY_UPGRADE_REFILL_MS` | `40`, `1000` | Upgrades per client address: a burst (as large as one user's socket cap), then one per refill interval. An IPv6 client is counted by its /64 |
+| `RELAY_TRUSTED_PROXIES` | unset | Comma-separated addresses and ranges (`10.0.0.5`, `172.18.0.0/16`) of the proxies in front of the relay. Only a request from one of these has its `X-Forwarded-For` read; any other request is counted under the socket's own address. Unset: every request is counted under the socket's address, so behind a proxy all clients share one allowance |
 | `RELAY_HANDSHAKE_BURST`, `RELAY_HANDSHAKE_REFILL_MS` | `5`, `10000` | Handshake starts per link |
 | `RELAY_RETRY_AFTER_SECONDS` | `5` | `Retry-After` on `429` and `503` |
 | `RELAY_SHUTDOWN_SPREAD_MS` | `5000` | Spread of the closes on stop |
@@ -287,6 +297,7 @@ The relay under test must take the script's tokens, so `--token-key KEY` (an Ed2
 ```bash
 RELAY_TOKEN_PUBLIC_KEY=<printed by the script>
 RELAY_MAX_SOCKETS=4000   RELAY_MAX_SOCKETS_PER_USER=40   # at least 2 x pairs + 200, and 2 x pairs-per-user + 4
+RELAY_UPGRADE_BURST=100000   RELAY_UPGRADE_REFILL_MS=1   # the script's sockets all come from one address
 node relay/scripts/load.ts --relay-url wss://relay-under-test.example.test/v1/relay --token-key <test key> --pairs 1000 --duration 30m
 ```
 
@@ -301,6 +312,7 @@ The live `pairing` suite starts the relay as a Node process for each scenario
 it). Behind the local stack's proxy the container works with the labels `traefik.enable=true`,
 `traefik.constraint-label-stack=appwrite`, `traefik.docker.network=appwrite`, a router on entrypoint
 `appwrite_web` with rule ``PathPrefix(`/v1/relay`)``, and service port `8080`, on the `appwrite`
-network with `RELAY_TOKEN_PUBLIC_KEY` set.
+network with `RELAY_TOKEN_PUBLIC_KEY` set. Set `RELAY_TRUSTED_PROXIES` to the address range of that
+proxy's network, or every client counts as the proxy's address and shares one upgrade allowance.
 
 Production deployment, its address, proxy and monitoring configuration live outside this repo.

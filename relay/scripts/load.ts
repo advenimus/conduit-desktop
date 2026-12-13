@@ -45,6 +45,9 @@ const relayEnv: Record<string, string> = {
   RELAY_TOKEN_PUBLIC_KEY: args.tokenKey.publicKey,
   RELAY_MAX_SOCKETS: String(Math.max(4000, args.pairs * 2 + 200)),
   RELAY_MAX_SOCKETS_PER_USER: String(Math.max(40, args.pairsPerUser * 2 + 4)),
+  // Every load socket comes from one address, so the per-address upgrade limit is out of the way.
+  RELAY_UPGRADE_BURST: '100000',
+  RELAY_UPGRADE_REFILL_MS: '1',
   ...args.relayEnv,
 };
 let relay: Awaited<ReturnType<typeof startRelayProcess>>;
