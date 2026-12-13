@@ -25,6 +25,7 @@ import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
 import { currentQuitLine, reapplyNeedsYouBadge, runFromTray } from './ipc/tray.js';
 import { startAppMenu, type AppMenu } from './ipc/app-menu.js';
+import { deliverMenuAction } from './services/menu/menu-delivery.js';
 import { createQuitGuard } from './services/quit-guard.js';
 import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
 import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
@@ -393,7 +394,10 @@ function createTray() {
 }
 
 function sendMenuAction(action: string) {
-  currentMainWindow()?.webContents.send('menu-action', action);
+  deliverMenuAction(action, currentMainWindow(), () => {
+    if (isMac) app.dock?.show().catch(() => {});
+    return showMainWindow();
+  });
 }
 
 /** Runs when the app really quits; a quit the user declined at the question leaves these running. */
