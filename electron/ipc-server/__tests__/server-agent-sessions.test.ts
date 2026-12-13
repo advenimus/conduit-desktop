@@ -190,3 +190,54 @@ describe('a session the user took over', () => {
     expect(openRdpSession).not.toHaveBeenCalled();
   });
 });
+
+describe('the server an agent connects to', () => {
+  const identity = { protocol: 'ssh' as const, hop: 'target' as const, host: '10.0.0.5', port: 22, fingerprint: 'SHA256:new', description: 'ssh-ed25519' };
+
+  async function trustSetup() {
+    const { HostTrust } = await import('../../services/host-trust/host-trust.js');
+    const { ApprovalQueue } = await import('../../services/approval-queue.js');
+    const known = new Map<string, { fingerprint: string; description: string; trustedAt: string }>();
+    const store = {
+      get: (p: string, h: string, port: number) => known.get(`${p} ${h}:${port}`) ?? null,
+      remember: (p: string, h: string, port: number, k: { fingerprint: string; description: string; trustedAt: string }) => void known.set(`${p} ${h}:${port}`, k),
+    };
+    const approvalQueue = new ApprovalQueue();
+    Object.assign(state, { hostTrust: new HostTrust(store, { request: vi.fn() }), approvalQueue });
+    return { known, approvalQueue };
+  }
+
+  type CheckArg = { checkIdentity: (i: typeof identity, s: AbortSignal) => Promise<{ trusted: boolean; message?: string }> };
+
+  it('is not trusted by an agent-opened SSH entry until the user allows its new host key', async () => {
+    const { known, approvalQueue } = await trustSetup();
+    await call('ConnectionOpenEntry', { entry_id: 'e-ssh' }, A);
+    const { checkIdentity } = vi.mocked(openSshSession).mock.calls[0][1] as unknown as CheckArg;
+
+    const verdict = checkIdentity(identity, new AbortController().signal);
+    await vi.waitFor(() => expect(approvalQueue.listPending()).toHaveLength(1));
+    const question = approvalQueue.listPending()[0];
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { type: 'tool_call', tool: 'connection_open_entry', target: 'Web server' } });
+    expect((question.detail as { summary: string }).summary).toContain('SHA256:new');
+    approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
+    await expect(verdict).resolves.toMatchObject({ trusted: false, message: expect.stringMatching(/did not trust the host key of 10\.0\.0\.5:22/) });
+    expect(known.size).toBe(0);
+  });
+
+  it('refuses an agent-opened SSH connection whose host key changed, without a question', async () => {
+    const { known, approvalQueue } = await trustSetup();
+    known.set('ssh 10.0.0.5:22', { fingerprint: 'SHA256:old', description: 'ssh-ed25519', trustedAt: '' });
+    await call('ConnectionOpen', { connection_type: 'ssh', host: '10.0.0.5', port: 22, credential_id: null, username: 'root', password: 'pw' }, A);
+    const { checkIdentity } = vi.mocked(openSshSession).mock.calls[0][1] as unknown as CheckArg;
+    await expect(checkIdentity(identity, new AbortController().signal)).resolves.toMatchObject({ trusted: false });
+    expect(approvalQueue.listPending()).toEqual([]);
+  });
+
+  it('checks the certificate of an agent-opened RDP connection instead of skipping it', async () => {
+    await trustSetup();
+    await call('ConnectionOpen', { connection_type: 'rdp', host: 'win', port: 3389, credential_id: null, username: 'admin', password: 'pw' }, A);
+    const opts = vi.mocked(openRdpSession).mock.calls[0][1] as unknown as CheckArg & { config: { skipCertVerification: boolean } };
+    expect(opts.config.skipCertVerification).toBe(false);
+    expect(typeof opts.checkIdentity).toBe('function');
+  });
+});

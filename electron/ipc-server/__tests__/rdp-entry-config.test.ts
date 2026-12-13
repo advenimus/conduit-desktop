@@ -67,7 +67,7 @@ describe('buildRdpEngineConfigFromEntry', () => {
       width: 1920,
       height: 1080,
       enableNla: true,
-      skipCertVerification: true,
+      skipCertVerification: false,
       performanceMode: 'balanced',
       enableClipboard: true,
       enableBitmapCache: true,

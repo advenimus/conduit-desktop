@@ -15,6 +15,7 @@ export default async (h) => {
   // B: working SSH
   h.ssh = await startRecordingSsh();
   h.run.onCleanup('stop ux ssh', () => h.ssh.close());
+  h.ssh.trustOn(d);
   await invoke(d, 'entry_update', { id: ids.db, host: '127.0.0.1', port: h.ssh.port, username: 'ops', password: 'x-pass' });
   const sshId = await openEntry(d, ids.db);
   await sleep(3500);

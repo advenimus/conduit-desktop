@@ -1,7 +1,7 @@
 # Conduit Features
 
 > **Auto-maintained**: This document is updated whenever a new feature is implemented.
-> Last updated: 2026-12-08
+> Last updated: 2026-12-12
 
 ---
 
@@ -9,6 +9,7 @@
 
 ### SSH (Terminal Sessions)
 - Username/password and SSH key authentication
+- **Server identity check (known hosts)**: the first connection to a server shows its host key fingerprint (OpenSSH's `SHA256:` form) and asks Trust once, Always trust or Cancel; Always trust keeps it on this device (`known-hosts.json` in the data folder, per protocol, host and port, not synced). A host key that differs from the trusted one shows a warning with both fingerprints and connects only if you choose Trust the new one. A connection an agent opens never trusts a server by itself: a server not trusted yet is a question to you in the usual agent question (dialog, chat, tray, phone), and Allow trusts it on this device; a changed host key is refused with a message telling the agent to ask you. No answer in a minute counts as Cancel, and the handshake time limit leaves out the time you take to answer
 - **Keyboard-interactive fallback**: Automatically answers keyboard-interactive prompts with the configured password, so servers that advertise only keyboard-interactive (e.g. VMware ESXi) connect successfully
 - **SSH auth method selection**: When a credential has both an SSH key and a password, choose which method to use per-credential or per-entry (default: SSH key)
 - **Global SSH auth default**: Configurable in Settings → Sessions → SSH — sets the default auth method when both key and password are present
@@ -36,7 +37,7 @@
   - Dismiss notification with proper backend state cleanup
 - DNS resolution fallback: dual-strategy hostname resolver (OS `dns.lookup` → c-ares `dns.resolve4`) for corporate Windows environments where standard resolution fails
 - NLA (Network Level Authentication) support
-- Certificate verification bypass
+- **Certificate check**: a computer or RD Gateway certificate FreeRDP cannot verify is sent to the app, which decides with the same known hosts and the same rules as SSH (a question for a new one, a warning for a changed one, agents never trust by themselves). FreeRDP's own certificate store is never written. With NLA on, legacy RDP security (which has no certificate) is not offered
 - Actionable connection error messages: failures surface a specific cause and suggested fix (e.g. credentials, NLA, host reachability) instead of a generic error
 - Shared folder redirection with per-drive read-only enforcement
 - Dynamic display resizing via RDPEDISP channel

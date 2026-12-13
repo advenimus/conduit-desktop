@@ -6,11 +6,13 @@ The `conduit-freerdp` C helper binary provides headless RDP connectivity for Con
 
 ```
 Electron Main Process
-    ├── stdin → JSON commands (connect, mouse, keyboard, resize, disconnect)
-    └── stdout ← Binary frames (connected, bitmap_update, resized, disconnected, error)
+    ├── stdin → JSON commands (connect, mouse, keyboard, resize, disconnect, cert_response)
+    └── stdout ← Binary frames (connected, bitmap_update, resized, cert_verify, disconnected, error)
           └── conduit-freerdp (C binary, spawned as child process)
                 └── FreeRDP 3.x library (handles RDP protocol)
 ```
+
+A certificate FreeRDP cannot verify itself (the computer's or the RD Gateway's) comes to Electron as a `cert_verify` frame with the PEM; the helper waits on stdin for the `cert_response` with the same id. Electron decides from the trusted servers it keeps (`electron/services/host-trust/`), and the helper answers FreeRDP with "this connection only", so FreeRDP's own certificate store (in the `configDir` Electron sends) is never written.
 
 ## Prerequisites
 

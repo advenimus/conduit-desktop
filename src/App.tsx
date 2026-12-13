@@ -50,6 +50,7 @@ import { newVaultCreated, newVaultDismissed, startNewVault } from "./lib/newVaul
 import TeamVaultUnlock from "./components/vault/TeamVaultUnlock";
 import DeviceAuthApprovalDialog from "./components/vault/DeviceAuthApprovalDialog";
 import ApprovalDialog from "./components/ai/ApprovalDialog";
+import HostTrustDialog from "./components/sessions/HostTrustDialog";
 import LockVaultWarning from "./components/vault/LockVaultWarning";
 import TrustVaultDialog from "./components/vault/TrustVaultDialog";
 import StartUnlockDialog from "./components/vault/StartUnlockDialog";
@@ -1066,6 +1067,7 @@ function App() {
         )}
 
         <ApprovalDialog />
+        <HostTrustDialog />
         <LockVaultWarning />
         <TrustVaultDialog />
         <StartUnlockDialog />

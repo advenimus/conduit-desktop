@@ -18,6 +18,8 @@ import type { AgentIdentity } from '../session-claims.js';
 import type { RequestVault } from '../request-vault.js';
 import { sessionVaultField } from '../session-vault.js';
 import { vaultField } from './vault-reach.js';
+import { agentIdentityCheck, type TrustAsker } from '../server-trust-question.js';
+import type { IdentityCheck } from '../../services/host-trust/host-trust.js';
 
 type Entry = ReturnType<ConduitVault['getEntry']>;
 
@@ -28,6 +30,7 @@ interface Opening {
   readonly origin: SessionOrigin;
   readonly sshAuthMethod: string | null;
   readonly named: { vault?: { id: string; name: string } };
+  readonly checkIdentity: IdentityCheck;
 }
 
 const OPENED_TYPES = new Set(['ssh', 'rdp', 'vnc']);
@@ -37,6 +40,7 @@ export async function openEntrySession(
   state: AppState,
   agent: AgentIdentity | null,
   reached: RequestVault<ConduitVault>,
+  asker: TrustAsker,
 ): Promise<IpcResponse> {
   const { entry_id, ssh_auth_method } = payload as { entry_id: string; ssh_auth_method?: string | null };
   const vault = reached.unlocked();
@@ -71,6 +75,7 @@ export async function openEntrySession(
     origin: { vault: reached.ref(), entryId: entry_id, openedBy: agentOpener(agent) },
     sshAuthMethod: ssh_auth_method ?? (entry.config?.ssh_auth_method as string | undefined) ?? null,
     named: vaultField(reached),
+    checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open_entry', target: entry.name }),
   };
   if (entry.entry_type === 'ssh') return openSsh(opening);
   if (entry.entry_type === 'rdp') return openRdp(opening);
@@ -132,7 +137,7 @@ async function openSsh(o: Opening): Promise<IpcResponse> {
         ? resolveSshAuth({ username: resolved.username, password: resolved.password, private_key: resolved.private_key }, o.sshAuthMethod)
         : resolveSshAuthSystem();
     }
-    const result = await openSshSession(o.state, { host: entry.host, port: entry.port ?? 22, auth, name: entry.name, origin: o.origin });
+    const result = await openSshSession(o.state, { host: entry.host, port: entry.port ?? 22, auth, name: entry.name, origin: o.origin, checkIdentity: o.checkIdentity });
     return opened(o, result);
   } catch (e) {
     return errorResponse('SSH_ERROR', String(e));
@@ -155,7 +160,7 @@ async function openRdp(o: Opening): Promise<IpcResponse> {
       gatewayVault: vault,
     });
     rdpLog(`[RDP] connection_open_entry ${config.gateway ? describeGateway(config.gateway) : 'gateway=none'}`);
-    const result = await openRdpSession(o.state, { config, name: entry.name, origin: o.origin, gatewayId: gatewayIdOf(entryConfig) });
+    const result = await openRdpSession(o.state, { config, name: entry.name, origin: o.origin, gatewayId: gatewayIdOf(entryConfig), checkIdentity: o.checkIdentity });
     return opened(o, result);
   } catch (e) {
     if (e instanceof GatewayConfigError) {
