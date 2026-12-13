@@ -247,8 +247,9 @@ Do these in order. Nothing here touches the public repo.
   5. A question with a long action: the card scrolls to show all of it, and its notification offers only Open chat.
   6. Type a real team recovery code in capitals: it is accepted.
   7. SSH and RDP: the first connect asks to trust the server; Always trust remembers it; a changed key is refused until you accept it; Cancel connects nothing.
+  8. Web: an entry host with a self-signed certificate and the switch on loads; a link to another self-signed host still shows the error. SSH: a wrong password ends at once with "SSH authentication failed".
 - Dropped on purpose (2026-12-09): the steps after enrolling another face. The access control is read in code and has unit tests.
-- Works when: all seven pass.
+- Works when: all eight pass.
 - Source: [TESTING.md](TESTING.md) section 4 and "Testing approach"; `<iOS repo>/docs/MUTATION_TESTING.md` line 93.
 - Gap: section 4 of TESTING.md still lists "after enrolling another face" for this row, but the testing approach says to drop it. I followed the approach.
 
