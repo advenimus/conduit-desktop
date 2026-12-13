@@ -350,6 +350,32 @@ export function withChatDefaults(deps: ChatIpcDeps, raw: Record<string, unknown>
   };
 }
 
+/** Changes which vaults an open chat can reach, as its "Can reach" picker does. */
+export function setChatReach(deps: ChatIpcDeps, raw: unknown): void {
+  const chatId = chatIdOf(raw);
+  deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
+}
+
+/** Changes an open chat's approval mode, as its mode pill does; the mode becomes the one used last. */
+export function setChatApprovalMode(deps: ChatIpcDeps, raw: unknown): void {
+  const chatId = chatIdOf(raw);
+  const mode = approvalModeOf(raw, 'mode');
+  deps.host.setApprovalMode(chatId, mode);
+  deps.rememberApprovalMode(mode);
+}
+
+/** Changes an open chat's model, to one its provider lists. */
+export async function setChatModel(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  await deps.host.setModel(chatId, modelOf(raw));
+}
+
+/** Changes an open chat's effort; the chat checks it against its model. */
+export async function setChatEffort(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  await deps.host.setEffort(chatId, changedEffortOf(raw));
+}
+
 /** Sends the user's message to a chat open here. */
 export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
@@ -397,25 +423,11 @@ export function appChatDeps(): ChatIpcDeps {
 
 export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: IpcRegistrar = ipcMain): void {
   ipc.handle('chat_start', async (_e, raw) => startChat(deps, raw));
-  ipc.handle('chat_set_reach', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
-  });
-  ipc.handle('chat_set_approval_mode', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    const mode = approvalModeOf(raw, 'mode');
-    deps.host.setApprovalMode(chatId, mode);
-    deps.rememberApprovalMode(mode);
-  });
+  ipc.handle('chat_set_reach', async (_e, raw) => setChatReach(deps, raw));
+  ipc.handle('chat_set_approval_mode', async (_e, raw) => setChatApprovalMode(deps, raw));
   ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));
-  ipc.handle('chat_set_model', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    await deps.host.setModel(chatId, modelOf(raw));
-  });
-  ipc.handle('chat_set_effort', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    await deps.host.setEffort(chatId, changedEffortOf(raw));
-  });
+  ipc.handle('chat_set_model', async (_e, raw) => setChatModel(deps, raw));
+  ipc.handle('chat_set_effort', async (_e, raw) => setChatEffort(deps, raw));
   ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
   ipc.handle('chat_rewind_plan', async (_e, raw) => chatRewindPlan(deps, raw));

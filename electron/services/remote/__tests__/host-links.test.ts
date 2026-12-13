@@ -41,6 +41,8 @@ function world() {
     picture: vi.fn(),
     sessions: vi.fn(),
     sessionPicture: vi.fn(),
+    settings: vi.fn(),
+    change: vi.fn(),
   };
   const logged: unknown[] = [];
   const sendFails = { on: false };

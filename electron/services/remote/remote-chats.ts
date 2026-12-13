@@ -7,7 +7,8 @@
 
 import type { Answer, AnswerResult } from '../approval-queue.js';
 import type { ChatEvent, ChatImage, ChatProvider, ImageMediaType } from '../chats/chat-events.js';
-import type { RemoteChatStart } from './remote-request.js';
+import type { ChatSettingChange, RemoteChatStart } from './remote-request.js';
+import type { RemoteChatSettings, RemoteNewChatModels } from './remote-chat-settings.js';
 import type { HostUnlockState } from './host-state.js';
 
 /** A picture in a tool result as the phone first gets it: what it is, without its data. */
@@ -70,7 +71,8 @@ export interface RemoteChatPage {
 
 export interface RemoteHostInfo extends HostUnlockState {
   readonly hostName: string;
-  readonly newChat: {
+  /** With the models and efforts New chat offers per provider, built by the desktop's own menu code. */
+  readonly newChat: RemoteNewChatModels & {
     readonly providers: readonly ChatProvider[];
     /** What a new chat starts in unless the phone picks: the mode used last on this computer. */
     readonly approvalMode: string;
@@ -117,6 +119,10 @@ export interface RemoteChats {
   read(chatId: string, before: number | null, limit: number): Promise<RemoteChatPage>;
   send(chatId: string, text: string): Promise<void>;
   start(start: RemoteChatStart, text: string): Promise<{ chatId: string }>;
+  /** What the chat's model button, approval mode and "Can reach" show now. */
+  settings(chatId: string): Promise<RemoteChatSettings>;
+  /** Changes one of them on a chat open here, through the desktop's own checks. */
+  change(chatId: string, change: ChatSettingChange): Promise<void>;
   watch(chatId: string): Promise<RemoteChatWatch>;
   /** One question still waiting on this account; null once it is answered, or when the account cannot see it. */
   question(requestId: string): Promise<RemoteQuestion | null>;

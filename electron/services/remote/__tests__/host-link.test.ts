@@ -8,6 +8,7 @@ import { signApproval } from '../approval-signature.js';
 import { APPROVAL, LINK_ID, pairedLink, RemotePhone } from './remote-phone.js';
 
 const NO_SCHEDULED = { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() };
+const SETTINGS = { chatId: 'c1', provider: 'claude', ended: false, busy: false, approvalMode: 'ask' };
 const PAGE = { chatId: 'c1', provider: 'codex' as const, total: 2, from: 0, events: [], live: true, running: false };
 
 function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeof vi.fn> } {
@@ -21,6 +22,8 @@ function fakeChats(): RemoteChats & { [K in keyof RemoteChats]: ReturnType<typeo
     watch: vi.fn(),
     question: vi.fn(async () => null),
     answer: vi.fn(async () => 'accepted'),
+    settings: vi.fn(async () => SETTINGS),
+    change: vi.fn(async () => {}),
   } as never;
 }
 
@@ -71,6 +74,37 @@ describe("the host's side of a paired phone's chat link", () => {
     const start = { provider: 'claude', approvalMode: 'ask_for_changes', reach: ['v1'] };
     expect(await w.ask('chat.start', { ...start, text: 'go' }, 'n')).toEqual([{ v: 1, re: 'n', ok: true, result: { chatId: 'new-chat' } }]);
     expect(w.chats.start).toHaveBeenCalledWith(start, 'go');
+  });
+
+  it("reads a chat's settings and hands each change to the chats, once per id, logged under its own name", async () => {
+    const w = world();
+    await w.connect();
+    expect(await w.ask('chat.settings', { chatId: 'c1' }, 'g')).toEqual([{ v: 1, re: 'g', ok: true, result: SETTINGS }]);
+    expect(w.chats.settings).toHaveBeenCalledWith('c1');
+    const changes = [
+      ['chat.set_model', { model: 'opus' }, { kind: 'model', model: 'opus' }],
+      ['chat.set_effort', { effort: null }, { kind: 'effort', effort: null }],
+      ['chat.set_approval_mode', { mode: 'full_auto' }, { kind: 'approval_mode', mode: 'full_auto' }],
+      ['chat.set_reach', { reach: 'all' }, { kind: 'reach', reach: 'all' }],
+    ] as const;
+    for (const [t, args, change] of changes) {
+      expect(await w.ask(t, { chatId: 'c1', ...args }, t)).toEqual([{ v: 1, re: t, ok: true, result: {} }]);
+      expect(w.chats.change).toHaveBeenLastCalledWith('c1', change);
+      await w.ask(t, { chatId: 'c1', ...args }, t);
+    }
+    expect(w.chats.change).toHaveBeenCalledTimes(4);
+    expect(w.logged.map((e) => e.request)).toEqual(['chat.settings', 'chat.set_model', 'chat.set_effort', 'chat.set_approval_mode', 'chat.set_reach']);
+  });
+
+  it("says why a change was refused in the chat's own words", async () => {
+    const w = world();
+    await w.connect();
+    w.chats.change.mockRejectedValueOnce(new Error('This chat is not open.'));
+    expect(await w.ask('chat.set_model', { chatId: 'c1', model: 'opus' }, 'm')).toEqual([
+      { v: 1, re: 'm', ok: false, error: { code: 'failed', message: 'This chat is not open.' } },
+    ]);
+    w.chats.settings.mockRejectedValueOnce(new RemoteChatNotFound());
+    expect(await w.ask('chat.settings', { chatId: 'nope' }, 'g')).toEqual([{ v: 1, re: 'g', ok: false, error: { code: 'not_found', message: 'This chat was not found.' } }]);
   });
 
   it('says which chats the phone wrote to, once the chat took the message', async () => {

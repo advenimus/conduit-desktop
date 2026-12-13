@@ -24,6 +24,8 @@ export function linkWorld() {
     picture: vi.fn(),
     sessions: vi.fn(async () => []),
     sessionPicture: vi.fn(async () => null),
+    settings: vi.fn(),
+    change: vi.fn(async () => {}),
   } as Mocked<RemoteChats> & RemoteChats;
   const scheduled = {
     list: vi.fn(async () => []),
