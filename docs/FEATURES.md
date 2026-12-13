@@ -137,7 +137,7 @@
 - Unsaved changes indicator with discard confirmation
 - Word count display
 - Content stored in vault alongside connections and credentials
-- Web URL images supported via standard markdown syntax
+- An image given by web address (standard markdown syntax) shows as a link that opens in the browser; the app's pages load no remote images, in documents, notes and agent replies alike
 - Available on all tiers
 
 ---
@@ -860,6 +860,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - Remember window size and position across launches (persisted in ui-state.json)
 - Maximized state restored on relaunch
 - Position validated against connected displays (falls back to centered if saved position is offscreen)
+- Every window and web session view runs in Chromium's sandbox. The app's own pages (main window, credential picker, toast overlay, menus) run only their bundled scripts under a Content-Security-Policy: no remote scripts, no eval, and no network but the published release notes. A web tab's icon is fetched by the app in the page's own session and shown as an image it already holds
 
 ### Appearance
 - **Compact look**: a restyle inspired by the modern VS Code UI, applied to Conduit's unchanged layout. Every control stays where it was; only the styling changes

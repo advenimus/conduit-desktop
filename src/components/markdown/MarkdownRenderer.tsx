@@ -5,6 +5,7 @@ import remarkSecretRef from "./remarkSecretRef";
 import SecretSpan from "./SecretSpan";
 import SecretChip from "./SecretChip";
 import HiddenSecret from "./HiddenSecret";
+import MarkdownImage from "./MarkdownImage";
 import { MARKDOWN_PROSE_CLASSES } from "./markdownProseClasses";
 import type { ComponentPropsWithoutRef } from "react";
 
@@ -38,6 +39,7 @@ function ExternalLink(props: ComponentPropsWithoutRef<"a">) {
 const components = {
   span: SecretSpanBridge,
   a: ExternalLink,
+  img: MarkdownImage,
 };
 
 interface MarkdownRendererProps {
