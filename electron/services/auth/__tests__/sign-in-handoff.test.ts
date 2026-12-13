@@ -14,8 +14,14 @@ describe('when a sign-in handed over by a link is taken without asking', () => {
     const { r } = requests();
     const state = r.begin();
     expect(r.judge({ state, handoffUser: 'u1', signedInUser: null })).toBe('adopt');
-    expect(r.judge({ state: null, handoffUser: 'u1', signedInUser: null })).toBe('adopt');
-    expect(r.judge({ state: null, handoffUser: 'u1', signedInUser: 'u1' })).toBe('adopt');
+    expect(r.judge({ state, handoffUser: 'u1', signedInUser: 'u1' })).toBe('adopt');
+  });
+
+  it('a link without a state is asked about, even right after this app opened a sign-in', () => {
+    const { r } = requests();
+    r.begin();
+    expect(r.judge({ state: null, handoffUser: 'u1', signedInUser: null })).toBe('ask');
+    expect(r.judge({ state: null, handoffUser: 'u1', signedInUser: 'u1' })).toBe('ask');
   });
 
   it('with no sign-in opened by this app, the user is asked', () => {

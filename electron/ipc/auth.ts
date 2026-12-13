@@ -85,7 +85,7 @@ export function registerAuthHandlers(): void {
 
   ipcMain.handle('auth_open_team_trial', () => {
     const config = getEnvConfig();
-    shell.openExternal(`${config.websiteUrl}/account/team/setup?plan=monthly&trial=true&state=${state.authService.beginSignIn()}`);
+    shell.openExternal(`${config.websiteUrl}/account/team/setup?plan=monthly&trial=true`);
   });
 
   ipcMain.handle('auth_open_download', () => {

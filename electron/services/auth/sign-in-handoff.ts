@@ -1,5 +1,6 @@
 // The website hands its session back over a conduit:// link. Any page can open that link, so a
-// handoff is taken without asking only right after this app opened the sign-in page itself.
+// handoff is taken without asking only when it echoes the state of a sign-in this app opened in the
+// last 10 minutes.
 
 import { randomBytes } from 'node:crypto';
 
@@ -9,7 +10,7 @@ const KEPT_REQUESTS = 10;
 export type HandoffVerdict = 'adopt' | 'ask' | 'refuse';
 
 export interface Handoff {
-  /** The state the link carries back, when the website echoes it. */
+  /** The state the link carries back; null when the link has none. */
   state: string | null;
   handoffUser: string;
   signedInUser: string | null;
@@ -36,16 +37,10 @@ export class SignInRequests {
   }
 
   judge(handoff: Handoff): HandoffVerdict {
-    const fresh = (r: SignInRequest) => this.now() - r.at < SIGN_IN_WINDOW_MS;
-    let opened: boolean;
-    if (handoff.state !== null) {
-      const request = this.requests.find((r) => r.state === handoff.state);
-      if (!request) return 'refuse';
-      opened = fresh(request);
-    } else {
-      opened = this.requests.some(fresh);
-    }
-    if (!opened) return 'ask';
+    if (handoff.state === null) return 'ask';
+    const request = this.requests.find((r) => r.state === handoff.state);
+    if (!request) return 'refuse';
+    if (this.now() - request.at >= SIGN_IN_WINDOW_MS) return 'ask';
     if (handoff.signedInUser !== null && handoff.signedInUser !== handoff.handoffUser) return 'ask';
     return 'adopt';
   }

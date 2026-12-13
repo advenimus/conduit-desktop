@@ -195,18 +195,20 @@ public; only the API key and the service secret are secret.
 
 The website signs the user in. The app never sees a password.
 
-1. The app opens the website's sign-in or sign-up page (`auth_open_login`, `auth_open_signup`, and the
-   team trial page), adding `state=<random>` to the address and noting the time.
+1. The app opens the website's sign-in or sign-up page (`auth_open_login`, `auth_open_signup`), adding
+   `state=<random>` to the address and noting the time.
 2. The website runs the password step and the MFA step, then hands the verified Appwrite session to the
-   app: `conduit://auth/callback#user_id=<id>&session=<secret>[&state=<state>]`. The website forgets
-   that session. It should echo the `state` from step 1 in the fragment.
+   app: `conduit://auth/callback#user_id=<id>&session=<secret>&state=<state>`. The website forgets
+   that session. It keeps the `state` from step 1 in a cookie next to the session it is about to hand
+   over and echoes it in the fragment. A link from a browser that did not start the sign-in (for
+   example the confirmation email opened elsewhere) has no `state`.
 3. `main.ts` parses the link and calls `AuthService.handleDeepLinkSession(userId, secret, state)`.
 4. The service checks the session belongs to that user and reads its expiry, without making it the
    app's session yet (`sign-in-handoff.ts` decides the rest):
    - a `state` the app never gave out: refused;
-   - within 10 minutes of step 1 (by that state, or any sign-in when the link has none) and no other
-     account signed in: adopted;
-   - otherwise the app asks "Sign in to Conduit as (email)?", naming the account it replaces, and
+   - the state of a sign-in the app opened in the last 10 minutes, and no other account signed in:
+     adopted;
+   - otherwise (no `state`, an older sign-in, another account signed in) the app asks "Sign in to Conduit as (email)?", naming the account it replaces, and
      adopts only on Sign In.
 
    Any web page can open a `conduit://` link, so a link the app did not ask for never switches the

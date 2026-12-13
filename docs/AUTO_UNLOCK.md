@@ -455,7 +455,7 @@ All re-seals go through `sealPassword`, so they check the store (3.2). All are b
 | Turn off (any place) | Forgotten | Kept | new `auto_unlock_disable` |
 | Sign out (user clicks Sign Out) | All forgotten; toast | Kept (it only prompts now) | `auth_sign_out`, `electron/ipc/auth.ts:102-108` [V] |
 | Forced sign-out (MFA required, suspension) | All forgotten | Kept | user id change, below |
-| Any change of signed-in user id (A to null, A to B, null to A), including a `conduit://auth/callback` link | All forgotten; toast | Kept | `processDeepLink` takes the session silently only right after the app opened the sign-in page, else it asks first (`docs/APPWRITE.md`, Sign-in and sign-up); `watchSignOut` sees only A to null today (`state.ts:263-272`) [V]; a new watcher in `auto-unlock-lifecycle.ts` covers every change |
+| Any change of signed-in user id (A to null, A to B, null to A), including a `conduit://auth/callback` link | All forgotten; toast | Kept | `processDeepLink` takes the session silently only when the link echoes the state of a sign-in the app opened in the last 10 minutes, else it asks first (`docs/APPWRITE.md`, Sign-in and sign-up); `watchSignOut` sees only A to null today (`state.ts:263-272`) [V]; a new watcher in `auto-unlock-lifecycle.ts` covers every change |
 | Release ownership | Forgotten for that vault; toast | Reset to Vault Hub when it is that vault | `sync_release_ownership`, `electron/ipc/sync.ts:147` [V] |
 | Make my own copy | Forgotten for the original; toast | Moves to the copy's path and new lineage | `sync_make_own_copy`, `sync.ts:148-150` [V] |
 | Make a separate vault | Unchanged (the original keeps its lineage) | Unchanged | `sync_make_separate_vault`, `sync.ts:133-135` [V] |

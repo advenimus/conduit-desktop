@@ -22,9 +22,9 @@ const liveSecret = (svc: InstanceType<typeof AuthService>) => svc.getRealtimeOpt
 
 async function signedInOwner() {
   const svc = new AuthService();
-  svc.beginSignIn();
+  const state = svc.beginSignIn();
   current = appwriteUser('owner');
-  await svc.handleDeepLinkSession('owner', 'owner-secret');
+  await svc.handleDeepLinkSession('owner', 'owner-secret', state);
   expect(signedInAs(svc)).toBe('owner');
   return svc;
 }
@@ -91,6 +91,20 @@ describe('a sign-in handed over by a conduit:// link', () => {
 
     expect(showMessageBox).not.toHaveBeenCalled();
     expect(signedInAs(svc)).toBe('owner');
+  });
+
+  it('a link without a state is asked about, even right after this app opened the sign-in page', async () => {
+    const svc = new AuthService();
+    svc.beginSignIn();
+    current = appwriteUser('stranger');
+    showMessageBox.mockResolvedValue({ response: 1 });
+
+    await svc.handleDeepLinkSession('stranger', 'stranger-secret');
+
+    expect(showMessageBox).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(showMessageBox.mock.calls[0])).toContain('stranger@example.com');
+    expect(signedInAs(svc)).toBe(null);
+    expect(liveSecret(svc)).toBe(null);
   });
 
   it('a session for another account than the link names is refused', async () => {
