@@ -70,6 +70,8 @@ const SCRUBBED = new Set([
   'WebSessionExecuteJs',
   'WebSessionGetTitle',
   'WebSessionGetUrl',
+  'WebSessionGetTabs',
+  'ConnectionList',
 ]);
 
 const scrubber = new SecretScrubber();

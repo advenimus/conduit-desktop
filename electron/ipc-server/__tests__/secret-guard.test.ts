@@ -113,6 +113,12 @@ describe('guardSecrets', () => {
     expect(res.payload).toEqual({ content: `DB_PASSWORD={{secret:${SECRET}|Local admin}}` });
   });
 
+  it.each(['WebSessionGetTabs', 'ConnectionList'])('scrubs page titles and addresses %s reads', async (type) => {
+    const next = vi.fn(async () => successResponse({ tabs: [{ title: 'Reset done: hunter2-long', url: 'https://a.example/?pw=hunter2-long' }] }));
+    const res = await guardSecrets({ type, payload: { session_id: 'w' } }, state, next, { agent: null }, reachedVault(state));
+    expect(JSON.stringify(res.payload)).not.toContain('hunter2-long');
+  });
+
   it('scrubs other text with every vault given, and offers no scrubber with none', () => {
     expect(scrubberFor([vault])?.('mysql -phunter2-long')).toBe(`mysql -p{{secret:${SECRET}|Local admin}}`);
     expect(scrubberFor([])).toBeNull();

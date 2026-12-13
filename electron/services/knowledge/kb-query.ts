@@ -39,7 +39,7 @@ export function summarize(entry: EntryMeta, kb: KbMeta, now: string, folderNames
     title: entry.name,
     kind: kb.kind,
     scope: kb.scope,
-    summary: kb.summary ?? '',
+    summary: maskSecrets(kb.summary ?? ''),
     owner_id: entry.parent_entry_id ?? entry.folder_id ?? null,
     folder: entry.folder_id ? (folderNames?.get(entry.folder_id) ?? null) : null,
     tags: entry.tags,

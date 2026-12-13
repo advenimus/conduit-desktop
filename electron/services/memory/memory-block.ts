@@ -23,8 +23,11 @@ export interface BlockMemories {
 type LeftOut = { locked: number; unreadable: number; unreadVaults?: number; failed?: true };
 type Capped = { leftOut?: number };
 
+/** The block's closing tag in any case or spacing, so text in the block can't end it. */
+const CLOSING_TAG = /<(\s*)\/(\s*memories)/gi;
+
 /** A vault's name or a memory's text as one quoted line: data the agent reads, never Conduit's own words. */
-const quoted = (text: string): string => JSON.stringify(text.replace(/\s+/g, ' ').trim()).replaceAll('</memories>', '<\\/memories>');
+const quoted = (text: string): string => JSON.stringify(text.replace(/\s+/g, ' ').trim()).replace(CLOSING_TAG, '<$1\\/$2');
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
