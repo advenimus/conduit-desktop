@@ -50,8 +50,8 @@ describe('the Settings, Memory overview', () => {
     clock.tick();
     saveMemory(ports, { text: 'Second', about: 'you' }, person);
     const stranger = makeVault('Other');
-    const foreign = stranger.vault.sealText('Sealed elsewhere');
     const unreadable = personal.vault.listEntries()[0];
+    const foreign = stranger.vault.sealText('Sealed elsewhere', unreadable.id);
     personal.vault.updateEntry(unreadable.id, { config: { ...unreadable.config, memory_text: foreign } });
 
     const [group] = memoryOverview(ports, editorOfEverything).vaults;

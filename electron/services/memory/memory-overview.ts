@@ -43,7 +43,7 @@ function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
     const waiting = waitsForReview(ref.kind, meta);
     let keptText: ReturnType<typeof keptTextOf>;
     try {
-      keptText = waiting ? keptTextOf(ref, entry.config, meta) : null;
+      keptText = waiting ? keptTextOf(ref, entry, meta) : null;
     } catch {
       group.unreadable++;
       continue;

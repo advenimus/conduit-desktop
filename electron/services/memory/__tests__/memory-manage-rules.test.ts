@@ -34,7 +34,7 @@ function rewrite(v: TestVault, id: string, change: (config: Record<string, unkno
 
 function memoryWithText(v: TestVault, text: string, kept = true): string {
   const id = crypto.randomUUID();
-  const config = newMemoryConfig(v.vault, { text, about: 'vault', editor: claude, at: '2026-12-12T10:00:00.000Z', kept });
+  const config = newMemoryConfig(v.vault, id, { text, about: 'vault', editor: claude, at: '2026-12-12T10:00:00.000Z', kept });
   v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   return id;
 }

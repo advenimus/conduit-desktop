@@ -28,7 +28,7 @@ export interface MemoryMeta {
   reviewed_at?: string;
 }
 
-/** Base64 of the vault crypto's AES-256-GCM output of the UTF-8 text. */
+/** The UTF-8 text sealed for one memory: `m1:` and base64 of AES-256-GCM output (memory contract section 3). */
 export type Sealed = string;
 
 export interface MemoryRevision {

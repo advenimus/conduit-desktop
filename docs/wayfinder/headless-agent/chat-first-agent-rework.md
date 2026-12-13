@@ -1123,7 +1123,7 @@ type MemoryEntry = {
     embedded: {};                    // hide marker for apps that predate memory (see below)
   };
 };
-type Sealed = string;                // base64 of the vault crypto's AES-256-GCM output (nonce, ciphertext, tag) of the UTF-8 text
+type Sealed = string;                // 'm1:' + base64 of AES-256-GCM (nonce, ciphertext, tag) under a key derived from the vault key, bound to the entry id (memory contract section 3)
 type Editor = { kind: 'agent' | 'user'; name?: string; person?: string; device?: 'desktop' | 'ios' };
 // name: the agent's display name ("Claude", "Codex"); person: the account's name, set in team vaults only
 ```
@@ -1131,7 +1131,7 @@ type Editor = { kind: 'agent' | 'user'; name?: string; person?: string; device?:
 Why each part:
 
 - **An ordinary entry.** Personal vault sync, team sync, backups and the server's role rules already cover entries. Nothing in the schema changes: `schema_version` stays 10 and `sync_format` stays 1. Older apps never read memory text, so sealing it needs no format change.
-- **The text is sealed with the vault's key**, in personal and team vaults alike. Sealing uses the existing vault crypto, the same functions and key that seal passwords: the personal vault's key, or the team vault's encryption key. Both the current text and every revision are sealed, so the text never appears in plain text in a personal vault file or in a team row on the server. A text is sealed once when it is written; an unchanged text is never sealed again, so a read or a sync never makes a new value.
+- **The text is sealed with the vault's key**, in personal and team vaults alike. Sealing uses a key derived from the key that seals passwords (the personal vault's key, or the team vault's encryption key) and binds each text to its memory's entry id, so no other value of the vault opens as a memory (memory contract section 3). Both the current text and every revision are sealed, so the text never appears in plain text in a personal vault file or in a team row on the server. A text is sealed once when it is written; an unchanged text is never sealed again, so a read or a sync never makes a new value.
 - **Name and notes stay neutral.** The name is always "Memory" and the notes are empty, so nothing about the memory sits outside the sealed value.
 - **Only the main process opens a memory.** Chat loading, `memory_list`, search, tidy and the Settings, Memory page decrypt in the main process. The window gets memory text only as the Settings page and the chat notes show it, never a sealed value or a key: memory entries are left out of the entry data the window receives. Document and entry tools refuse a memory's id and point to `memory_list`.
 - **Key changes re-seal memories.** A master password change, a move to a newer key epoch, and the re-encryption of restore snapshots re-seal memory text and history wherever they re-encrypt passwords today. A move to another vault, export and import treat memory text as they treat passwords: opened with the old key, sealed with the new one.
@@ -1142,7 +1142,7 @@ Why each part:
 - **Review and Undo use the knowledge base's revision rules (KB contract section 5)** on `config.memory` and `config.memory_history`: unseen agent edit, baseline, Keep and Undo, the 20-revision history. The same pure functions serve both; they compare and sort sealed revisions without opening them.
 - **`config.embedded: {}` hides it in apps that predate memory.** KB contract 1.3 already makes every app since desktop 0.18.1 and iOS 1.1.1 leave out of every list, count and search any entry whose `config.kb` or `config.embedded` holds an object. On a document, no shipped code reads anything else from `embedded`: every embedded secret path also checks for a credential (verified in desktop 0.18.3, the integration branch, and the iOS app's main branch). Contract 1.3 gains a third key for new apps: an entry whose `config.memory` holds an object is hidden too, and an embedded secret is a credential only.
 - **Apps from before the knowledge base** (desktop 0.18.0, iOS 1.1.0) show a memory as an empty document named "Memory", as they show articles (KB contract section 10).
-- **A contract for both apps.** The record, the sealing, the hide rule, the conflict rule, the load order and cap, and the review rules go in a memory contract document beside the knowledge base contract, with test vectors both apps run, in the same way. It says how the phone will open memory text later: with the key it already uses to open passwords in that vault.
+- **A contract for both apps.** The record, the sealing, the hide rule, the conflict rule, the load order and cap, and the review rules go in a memory contract document beside the knowledge base contract, with test vectors both apps run, in the same way. It says how the phone will open memory text later: with a key derived from the key it already uses to open passwords in that vault.
 
 Deleting a memory deletes its entry. Undo of a forget makes a new entry with the same text and metadata (author, last editor and time, `reviewed_at`); its history starts again with one revision dated as the old last change, since a note holds only plain metadata and the masked text, never a sealed value.
 

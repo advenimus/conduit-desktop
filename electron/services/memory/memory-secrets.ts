@@ -53,3 +53,9 @@ export function convertSpans(text: string): { text: string; planned: readonly Pl
 export function forAgent(text: string): string {
   return maskSecrets(text);
 }
+
+/** Memory text as a chat loads it: as forAgent, and a saved secret of its vault shows as its ref or name. */
+export function forChatIn(vault: ScrubVault): (text: string) => string {
+  const scrubber = new SecretScrubber();
+  return (text) => scrubber.scrub(vault, forAgent(text));
+}

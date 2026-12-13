@@ -22,7 +22,7 @@ function world(answer: TeamMemoryAnswer) {
   return { home, team, ports };
 }
 
-const texts = (v: TestVault) => v.vault.listEntries().map((e) => v.vault.openText(e.config.memory_text as string));
+const texts = (v: TestVault) => v.vault.listEntries().map((e) => v.vault.openText(e.config.memory_text as string, e.id));
 const save = (ports: MemoryPorts, text: string, editor: typeof claude | typeof person = claude) => saveMemory(ports, { text, about: 'vault', vault: 'Acme Ops' }, editor);
 
 describe("an agent's save to a team vault", () => {

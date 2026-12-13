@@ -174,7 +174,7 @@ describe('a memory text opened by one key only', () => {
     const personal = makeVault('Personal');
     const other = makeVault('Other');
     const id = crypto.randomUUID();
-    const config = newMemoryConfig(other.vault, { text: 'Sealed elsewhere', about: 'you', editor: claude, at: '2026-12-12T10:00:00.000Z', kept: true });
+    const config = newMemoryConfig(other.vault, id, { text: 'Sealed elsewhere', about: 'you', editor: claude, at: '2026-12-12T10:00:00.000Z', kept: true });
     personal.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
 
     const list = listMemories(portsOf([personal]), {});

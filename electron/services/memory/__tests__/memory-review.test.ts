@@ -227,9 +227,9 @@ describe('the review rule on its own', () => {
     const config = team.vault.getEntryMeta(own.id).config;
     const readMeta = meta();
 
-    expect(keptTextOf({ vault: team.vault }, config, readMeta)).toBeNull();
+    expect(keptTextOf({ vault: team.vault }, { id: own.id, config }, readMeta)).toBeNull();
 
     const kept = { ...config, memory_history: [{ at: '2026-12-12T10:00:01.000Z', author: claude, text: 'not a sealed value' }] };
-    expect(() => keptTextOf({ vault: team.vault }, kept, meta('2026-12-12T10:00:02.000Z'))).toThrowError(expect.objectContaining({ code: 'UNREADABLE' }));
+    expect(() => keptTextOf({ vault: team.vault }, { id: own.id, config: kept }, meta('2026-12-12T10:00:02.000Z'))).toThrowError(expect.objectContaining({ code: 'UNREADABLE' }));
   });
 });

@@ -9,10 +9,10 @@ import { isEmbeddedSecret, isHiddenConfig, isKbArticle } from '../../knowledge/k
 import { appendRevision, baselineRevision, hasUnseenAgentEdit } from '../../knowledge/kb-revisions.js';
 import { chooseMemoryText, mergeMemoryHistory, mergeMemoryMeta } from '../../sync/memory-auto-resolve.js';
 import { applyChatEvent, newTranscript, type ChatEvent } from '../../chats/chat-events.js';
-import { decrypt, encrypt } from '../../vault/crypto.js';
+import { decrypt } from '../../vault/crypto.js';
 import { isMemoryEntry, memoryTextProblem, readMemory, readMemoryHistory, readSealedText, type MemoryEditor, type MemoryRevision } from '../memory-model.js';
 import { cutAtCap, isStale, rankMemories, type Rankable } from '../memory-rank.js';
-import { cipherOfKey, UNREADABLE_MESSAGE } from '../memory-seal.js';
+import { cipherOfKey, MEMORY_SEAL_PREFIX, memoryTextKey, UNREADABLE_MESSAGE } from '../memory-seal.js';
 import type { MemoryUse } from '../memory-uses.js';
 
 const VECTORS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '__vectors__');
@@ -89,35 +89,36 @@ run('autoresolve.json', (c) => {
   return mergeMemoryHistory(versions, reviewed_at ?? undefined);
 });
 
-const crypto = { encrypt, decrypt };
 const keyOf = (hex: string) => Buffer.from(hex, 'hex');
 
-type OpenInput = { key: string; ring?: string[]; sealed: string };
-type SealInput = { key: string; text: string };
-type TeamRowInput = { key: string; config_encrypted: string };
+type OpenInput = { key: string; ring?: string[]; entry_id: string; sealed: string };
+type SealInput = { key: string; entry_id: string; text: string };
+type TeamRowInput = { key: string; entry_id: string; config_encrypted: string };
 
 run('seal.json', (c) => {
+  if (c.fn === 'key') return { memory_key: memoryTextKey(keyOf((c.input as { key: string }).key)).toString('hex') };
   if (c.fn === 'seal') {
-    const { key, text } = c.input as SealInput;
-    const cipher = cipherOfKey(keyOf(key), crypto);
-    const a = cipher.sealText(text);
-    const b = cipher.sealText(text);
-    return { bytes: Buffer.from(a, 'base64').length, opens: cipher.openText(a) === text, distinct: a !== b };
+    const { key, entry_id, text } = c.input as SealInput;
+    const cipher = cipherOfKey(keyOf(key));
+    const a = cipher.sealText(text, entry_id);
+    const b = cipher.sealText(text, entry_id);
+    const bytes = Buffer.from(a.slice(MEMORY_SEAL_PREFIX.length), 'base64').length;
+    return { prefix: a.startsWith(MEMORY_SEAL_PREFIX), bytes, opens: cipher.openText(a, entry_id) === text, distinct: a !== b };
   }
   if (c.fn === 'teamRow') {
-    const { key, config_encrypted } = c.input as TeamRowInput;
+    const { key, entry_id, config_encrypted } = c.input as TeamRowInput;
     const config = JSON.parse(decrypt(Buffer.from(config_encrypted, 'base64'), keyOf(key)).toString('utf-8')) as Record<string, unknown>;
-    const cipher = cipherOfKey(keyOf(key), crypto);
+    const cipher = cipherOfKey(keyOf(key));
     return {
-      text: cipher.openText(readSealedText(config)!),
-      history_texts: readMemoryHistory(config).map((r) => cipher.openText(r.text)),
+      text: cipher.openText(readSealedText(config)!, entry_id),
+      history_texts: readMemoryHistory(config).map((r) => cipher.openText(r.text, entry_id)),
       hidden: isHiddenConfig(config) && readMemory(config) !== null,
     };
   }
-  const { key, ring, sealed } = c.input as OpenInput;
-  const cipher = cipherOfKey(keyOf(key), crypto, ring ? () => ring.map(keyOf) : undefined);
+  const { key, ring, entry_id, sealed } = c.input as OpenInput;
+  const cipher = cipherOfKey(keyOf(key), ring ? () => ring.map(keyOf) : undefined);
   try {
-    return { text: cipher.openText(sealed) };
+    return { text: cipher.openText(sealed, entry_id) };
   } catch (err) {
     return { error: (err as Error).message === UNREADABLE_MESSAGE ? 'unreadable' : (err as Error).message };
   }

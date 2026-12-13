@@ -74,9 +74,9 @@ export function keepMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
 export function undoToKept(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget): void {
   const { ref, entry, meta } = locate(ports, roles, input);
   if (!waitsForReview(ref.kind, meta)) throw NOT_WAITING();
-  const kept = keptTextOf(ref, entry.config, meta);
+  const kept = keptTextOf(ref, entry, meta);
   if (kept === null) throw new MemoryError('NO_KEPT_TEXT', 'This memory is new, so there is no kept text to go back to. Delete it instead.');
-  const next = revisedMemoryConfig(ref.vault, entry.config, { text: kept.text, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
+  const next = revisedMemoryConfig(ref.vault, entry, { text: kept.text, editor: DESKTOP_USER, at: ports.now(), reason: UNDO_REASON, kept: true });
   if (next === entry.config) return markKept(ref, entry, meta);
   ref.vault.updateEntry(entry.id, { config: next });
   refreshOrphans(ref.vault, entry.id);
@@ -122,10 +122,10 @@ export function moveMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryT
   const target = openRef(ports, input.targetVaultId);
   if (!canWriteVault(target, roles)) throw readOnlyRefusal(target.name);
 
-  const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry.config));
+  const moved = withNewSecretIds(source, entry.id, openMemoryText(source.vault, entry));
   const id = uuidv4();
   const { at, ...lastEditor } = meta.last_editor;
-  const config = newMemoryConfig(target.vault, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
+  const config = newMemoryConfig(target.vault, id, { text: moved.text, about: aboutAfterMove(ports, meta, target), editor: lastEditor, at, kept: true });
   const written = { ...config, [MEMORY_META_KEY]: { ...(config[MEMORY_META_KEY] as MemoryMeta), author: meta.author } };
   try {
     target.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config: written });

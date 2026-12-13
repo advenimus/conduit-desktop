@@ -17,12 +17,12 @@ afterEach(removeVaults);
 /** A memory as an app from before the no-secrets rule wrote it: a plaintext span in the text. */
 function olderMemory(v: TestVault, text = OLD_TEXT): string {
   const id = crypto.randomUUID();
-  const config = newMemoryConfig(v.vault, { text, about: 'you', editor: { kind: 'user', device: 'ios' }, at: '2026-12-01T10:00:00.000Z', kept: true });
+  const config = newMemoryConfig(v.vault, id, { text, about: 'you', editor: { kind: 'user', device: 'ios' }, at: '2026-12-01T10:00:00.000Z', kept: true });
   v.vault.createEntry({ id, name: MEMORY_NAME, entry_type: 'document', notes: null, tags: [], config });
   return id;
 }
 
-const opened = (v: TestVault, id: string) => v.vault.openText(v.vault.getEntryMeta(id).config.memory_text as string);
+const opened = (v: TestVault, id: string) => v.vault.openText(v.vault.getEntryMeta(id).config.memory_text as string, id);
 
 describe('memory notes are masked', () => {
   it('a forget note shows the span as [SECRET_1]', () => {
