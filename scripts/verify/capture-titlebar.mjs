@@ -15,7 +15,7 @@ import { startTestSite } from './lib/restyle-data.mjs';
 import { launchInMode, referenceMain } from './lib/restyle-flows.mjs';
 import { setSidebar, withStores } from './lib/restyle-data.mjs';
 import { captureWindow } from './lib/window-capture.mjs';
-import { clickSelector, mainEval, sleep } from './lib/ui.mjs';
+import { mainEval, sleep } from './lib/ui.mjs';
 
 const SETS = Object.freeze(['before', 'after']);
 const MODES = Object.freeze(['dark', 'light']);

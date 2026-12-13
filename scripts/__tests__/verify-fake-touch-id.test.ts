@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const { installFakeTouchId } = (await import('../verify/lib/fake-touch-id.mjs' as string)) as {
-  installFakeTouchId(cp: Record<string, any>, answer: string | undefined): { answer: string; prompts: { reason: string | null }[] } | null;
+  installFakeTouchId(cp: typeof childProcess, answer: string | undefined): { answer: string; prompts: { reason: string | null }[] } | null;
 };
 
 const dirs: string[] = [];
@@ -15,7 +15,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 
-const freshChildProcess = () => ({ ...childProcess }) as Record<string, any>;
+const freshChildProcess = () => ({ ...childProcess }) as typeof childProcess;
 
 describe('the launcher Touch ID switch', () => {
   it('changes nothing when the switch is not set', () => {

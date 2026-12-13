@@ -1,5 +1,5 @@
 import { shot } from '../shotlib.mjs';
-import { clickSelector, waitForText, sleep } from '../../lib/ui.mjs';
+import { clickSelector, waitForText } from '../../lib/ui.mjs';
 import { clickInTopDialog, waitForDialogs } from '../../lib/restyle-data.mjs';
 export default async (h) => {
   const { d } = h;

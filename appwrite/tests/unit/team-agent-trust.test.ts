@@ -102,9 +102,31 @@ describe('team admin control of agent trust', () => {
     for (const action of ['agent_trust_allowed', 'agent_trust_blocked', 'agent_memory_allowed', 'agent_memory_blocked']) {
       for (const who of ['member', 'admin']) expect(await w.err(who, audit(who, action))).toMatch(/^42501/);
     }
+    await w.ok('admin', setTrust('acme', true));
     await w.ok('member', audit('member', 'vault_trust_granted'));
     await w.ok('member', audit('member', 'vault_trust_removed'));
     expect((await w.rows('vault_audit_log', [{ column: 'team_id', op: 'eq', value: u('team:acme') }])).map((r) => r.action))
-      .toEqual(['vault_trust_granted', 'vault_trust_removed']);
+      .toEqual(['agent_trust_allowed', 'vault_trust_granted', 'vault_trust_removed']);
+  });
+
+  it('a trust grant is logged only while the team allows agent trust; removing trust is always logged', async () => {
+    const w = await teamWorld();
+    const audit = (who: string, action: string, team = 'acme'): ApiRequest => ({
+      kind: 'query', op: 'insert', table: 'vault_audit_log',
+      rows: { team_id: u(`team:${team}`), actor_id: u(who), actor_email: `${who}@plan.test`, action, target_type: 'team_vault', target_id: u('tv:1') },
+    });
+    const actions = async () => (await w.rows('vault_audit_log', [{ column: 'action', op: 'in', value: ['vault_trust_granted', 'vault_trust_removed'] }])).map((r) => r.action);
+    expect(await w.err('member', audit('member', 'vault_trust_granted'))).toMatch(/^42501/);
+    await w.update('teams', { agent_trust_allowed: null }, [{ column: 'id', op: 'eq', value: u('team:acme') }]);
+    expect(await w.err('admin', audit('admin', 'vault_trust_granted'))).toMatch(/^42501/);
+    await w.ok('member', audit('member', 'vault_trust_removed'));
+    expect(await actions()).toEqual(['vault_trust_removed']);
+    await w.ok('admin', setTrust('acme', true));
+    await w.ok('member', audit('member', 'vault_trust_granted'));
+    expect(await w.err('outsider', audit('outsider', 'vault_trust_granted'))).toMatch(/^42501/);
+    await w.ok('admin', setTrust('acme', false));
+    expect(await w.err('member', audit('member', 'vault_trust_granted'))).toMatch(/^42501/);
+    await w.ok('member', audit('member', 'vault_trust_removed'));
+    expect(await actions()).toEqual(['vault_trust_removed', 'vault_trust_granted', 'vault_trust_removed']);
   });
 });

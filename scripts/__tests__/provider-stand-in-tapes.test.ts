@@ -27,7 +27,12 @@ afterEach(() => {
   for (const dir of temp.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function copyWithHeader(source: string, change: (header: Record<string, any>) => void): string {
+interface TapeHeader {
+  codex?: string;
+  data: { claudeCodeVersion?: string };
+}
+
+function copyWithHeader(source: string, change: (header: TapeHeader) => void): string {
   const [first, ...rest] = fs.readFileSync(source, 'utf8').split('\n');
   const header = JSON.parse(first);
   change(header);

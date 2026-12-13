@@ -33,6 +33,7 @@ describe('the team audit log records who really acted', () => {
 
   it('the app writes only the actions it logs itself; the rest come from the server', async () => {
     const w = await auditWorld();
+    await w.update('teams', { agent_trust_allowed: true }, [{ column: 'id', op: 'eq', value: u('team:acme') }]);
     for (const action of [
       'entry_create', 'entry_update', 'entry_delete', 'entry_view', 'folder_create', 'folder_update', 'folder_delete',
       'member_add', 'member_remove', 'member_role_change', 'vault_create', 'vault_access', 'permission_grant', 'permission_revoke',

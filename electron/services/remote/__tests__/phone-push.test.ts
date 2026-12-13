@@ -49,16 +49,29 @@ describe('what this computer tells its paired phones by push', () => {
     expect(w.sent).toEqual([{ hostId: HOST, kind: 'replied', chatId: 'c1' }]);
   });
 
-  it('says the agent is done when a scheduled run finishes, every run', () => {
+  it("says the agent is done once, when a scheduled run's own reply ends; later turns in that chat push like any chat", () => {
     const w = world();
     w.pushes.chatEvent('run-1', { type: 'scheduled_run', schedule_id: 's1', due: 1 });
     w.pushes.chatEvent('run-1', { type: 'user_message', id: 'm', text: 'go' } as never);
+    w.pushes.chatEvent('run-1', { type: 'turn_ended', outcome: 'done' });
     w.pushes.chatEvent('run-1', { type: 'turn_ended', outcome: 'done' });
     w.pushes.phoneWrote('run-1');
     w.pushes.chatEvent('run-1', { type: 'turn_ended', outcome: 'done' });
     expect(w.sent).toEqual([
       { hostId: HOST, kind: 'done', chatId: 'run-1' },
+      { hostId: HOST, kind: 'replied', chatId: 'run-1' },
+    ]);
+  });
+
+  it("says done for each scheduled run's own chat", () => {
+    const w = world();
+    for (const run of ['run-1', 'run-2']) {
+      w.pushes.chatEvent(run, { type: 'scheduled_run', schedule_id: 's1', due: 1 });
+      w.pushes.chatEvent(run, { type: 'turn_ended', outcome: 'error', message: 'stopped' });
+    }
+    expect(w.sent).toEqual([
       { hostId: HOST, kind: 'done', chatId: 'run-1' },
+      { hostId: HOST, kind: 'done', chatId: 'run-2' },
     ]);
   });
 

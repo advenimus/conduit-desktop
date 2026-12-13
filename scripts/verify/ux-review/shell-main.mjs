@@ -1,11 +1,11 @@
 // UX review: the signed-in shell (layout at three sizes, vault panel, title bar, toasts, focus), every
 // Settings tab, and signing out. Usage: node scripts/verify/ux-review/shell-main.mjs --mode dark|light --part shell|settings|signout
 import { signIn, createVault, waitForScreen } from '../lib/flows.mjs';
-import { clickText, mainEval, sleep, waitFor, bodyText, invoke } from '../lib/ui.mjs';
+import { clickText, sleep, bodyText } from '../lib/ui.mjs';
 import { vaultPath, VAULT_PASSWORD, fillAcme, expandFolders, selectEntry, setSidebar, startTestSite, withStores, openReferenceSessions } from '../lib/restyle-data.mjs';
 import { showReferenceToasts, clearToasts } from '../lib/restyle-flows.mjs';
 import { openSettings, cancelSettings } from '../lib/settings-flows.mjs';
-import { harness, parseArgs, recorder, setSize, SIZES, contrastProbe } from './lib.mjs';
+import { harness, parseArgs, recorder, setSize, contrastProbe } from './lib.mjs';
 
 const { mode, part, sizes } = parseArgs(process.argv.slice(2));
 const log = (...a) => console.log('[ux]', ...a);
@@ -29,27 +29,6 @@ async function setup(ctx, name, { sessions = true, extra = {} } = {}) {
   return { d, user, ids };
 }
 
-// Which parts of the top 38px band drag the window, by sampling the DOM along its middle.
-function dragProbe() {
-  const out = [];
-  const y = 18;
-  let prev = null;
-  for (let x = 0; x < window.innerWidth; x += 4) {
-    const el = document.elementFromPoint(x, y);
-    let region = 'none';
-    let node = el;
-    while (node && node !== document.documentElement) {
-      const r = getComputedStyle(node).getPropertyValue('-webkit-app-region');
-      if (r === 'drag' || r === 'no-drag') { region = r; break; }
-      node = node.parentElement;
-    }
-    const tag = el ? `${el.tagName.toLowerCase()}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}` : 'null';
-    if (!prev || prev.region !== region) { prev = { from: x, region, first: tag }; out.push(prev); }
-    prev.to = x;
-  }
-  return out;
-}
-
 async function focusProbe(d, rec, size, count = 14) {
   await d.page.evaluate(() => document.activeElement?.blur?.());
   const rows = [];
@@ -71,7 +50,7 @@ async function focusProbe(d, rec, size, count = 14) {
 
 async function shellPart(ctx) {
   const rec = recorder('shell', mode);
-  const { d, ids } = await setup(ctx, 'uxs');
+  const { d } = await setup(ctx, 'uxs');
   for (const size of sizes) {
     await section(`shell ${size}`, async () => {
       await setSize(d, size);
@@ -112,7 +91,7 @@ async function shellPart(ctx) {
   });
   await section('focus', async () => {
     await d.page.evaluate(() => document.body.focus());
-    const rows = await focusProbe(d, rec, 'normal');
+    await focusProbe(d, rec, 'normal');
     await rec.shot(d, 'normal', 'focus-after-tabs');
   });
   await section('menus', async () => {

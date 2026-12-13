@@ -39,7 +39,7 @@ function fakeState() {
   let ids = 0;
   const scheduler = new Scheduler({
     store: { load: async () => [], save: async () => {} },
-    host: { start: () => 'run-1', send: async () => {}, close: () => {}, isWorking: () => false, firstEvent: async () => {} },
+    host: { start: () => 'run-1', send: async () => {}, fail: () => true, isWorking: () => false, firstEvent: async () => {} },
     now: () => NOW,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
     viewer: () => null,

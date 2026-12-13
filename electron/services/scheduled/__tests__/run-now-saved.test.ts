@@ -77,6 +77,34 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+async function expectFailedRun(store: ReturnType<typeof build>['store'], scheduleId: string) {
+  await vi.waitFor(async () => expect((await store.list(OWNER)).chats).toHaveLength(1));
+  const [run] = (await store.list(OWNER)).chats;
+  expect(run).toMatchObject({ scheduleId, failed: true });
+  const saved = await store.read(run!.header.chatId, OWNER);
+  expect(saved?.events.at(-1)).toEqual({ type: 'ended', message: 'Claude Code is not installed on this computer.' });
+}
+
+describe('a timed run that could not start', () => {
+  it('is kept as a failed run of its scheduled chat, with the reason, like a run that failed later', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 3, 8, 59).getTime());
+      const { scheduler, store, host } = build(true);
+      await scheduler.start();
+      const { id } = await scheduler.create(setup);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      await vi.advanceTimersByTimeAsync(START_MS);
+      vi.useRealTimers();
+      await expectFailedRun(store, id);
+      expect(host.openChats()).toEqual([]);
+      scheduler.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Run now', () => {
   it('settles once the run is saved, so the window can open it', async () => {
     const { scheduler, store } = build();
@@ -89,12 +117,12 @@ describe('Run now', () => {
     expect(types).toContain('user_message');
   });
 
-  it('refuses with the reason when the run could not start, instead of handing back a chat that never appears', async () => {
+  it('refuses with the reason when the run could not start, and the run is kept as failed with that reason', async () => {
     const { scheduler, store } = build(true);
     await scheduler.start();
     const { id } = await scheduler.create(setup);
     await expect(scheduler.runNow(id)).rejects.toThrow('Claude Code is not installed on this computer.');
-    expect((await store.list(OWNER)).chats).toEqual([]);
+    await expectFailedRun(store, id);
   });
 
   it('closes a run that could not start, so it holds nothing open', async () => {

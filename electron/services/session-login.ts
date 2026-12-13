@@ -127,6 +127,17 @@ export function openingAddress<V extends EntryLoginVault>(
   return { host: from.host, port: from.port ?? defaultPort };
 }
 
+/** The page a web session opens: an entry's own saved address (its host, else its name), or the URL typed for a quick connect. */
+export function openingWebUrl<V extends { getEntryMeta(id: string): { name: string; host?: string | null } }>(opening: CheckedOpening<V>, typed: unknown): string {
+  const entryId = opening.origin.entryId;
+  if (opening.vault !== null && entryId !== null) {
+    const entry = opening.vault.getEntryMeta(entryId);
+    return entry.host || entry.name;
+  }
+  if (typeof typed !== 'string' || typed === '') throw new Error(NO_HOST_MESSAGE);
+  return typed;
+}
+
 export type WindowLogin<T> = Omit<T, 'password' | 'private_key'> & { has_password: boolean; has_private_key: boolean };
 
 /** What the window may see of an entry's resolved login: who signs in, and whether there is a password or key. */

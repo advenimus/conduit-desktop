@@ -11,7 +11,7 @@ import { ipcMain, powerMonitor } from 'electron';
 import { AppState } from '../services/state.js';
 import { isUsable } from '../services/open-vaults.js';
 import type { ConduitVault } from '../services/vault/vault.js';
-import { logAudit } from '../services/audit.js';
+import { logAudit, recordAudit, type AuditEvent } from '../services/audit.js';
 import { readSettings, writeSettings } from './settings.js';
 import { lockOneVault } from './vault-locks.js';
 import { startTrustReview } from './trust-review.js';
@@ -23,6 +23,7 @@ import {
   removeTrust,
   reviewTrust,
   trustEndCause,
+  TEAM_NEEDS_ADMIN_MESSAGE,
   type ReviewContext,
   type TrustDeps,
   type TrustEndCause,
@@ -212,20 +213,31 @@ export function startTrustEnding(state: AppState): () => void {
   });
 }
 
-function auditTeamTrust(state: AppState, trusted: TrustRecord, action: 'vault_trust_granted' | 'vault_trust_removed'): void {
-  if (trusted.kind !== 'team') return;
+function teamTrustAudit(trusted: TrustRecord, action: 'vault_trust_granted' | 'vault_trust_removed'): AuditEvent {
   const teamId = teamTrust().teamIdOf(trusted.vaultId) ?? undefined;
-  logAudit(state, { action, targetType: 'vault', targetId: trusted.vaultId, teamVaultId: trusted.vaultId, teamId });
+  return { action, targetType: 'vault', targetId: trusted.vaultId, teamVaultId: trusted.vaultId, teamId };
 }
 
-/** A team vault's grant reads its team admin's setting again first, so it never rests on an old answer. */
+/**
+ * A team vault's grant reads its team admin's setting again first, so it never rests on an old answer,
+ * and stands only once the server took its audit row: the server refuses that row while the team
+ * blocks agent trust.
+ */
 async function grantFromWindow(state: AppState, args: unknown): Promise<void> {
   const a = record(args);
   const open = typeof a.vaultId === 'string' ? state.openVaults.get(a.vaultId) : null;
   if (open?.kind === 'team' && !(await teamTrust().refresh())) throw new Error(TEAM_TRUST_UNCHECKED_MESSAGE);
   const granted = grantTrust(trustDeps(state), { vaultId: a.vaultId, password: a.password });
+  if (granted.kind === 'team') {
+    try {
+      await recordAudit(state, teamTrustAudit(granted, 'vault_trust_granted'));
+    } catch (err) {
+      removeTrust(trustDeps(state), granted.vaultId);
+      console.warn(`${LOG} the server did not take a team vault's trust grant`, { code: (err as { code?: unknown }).code ?? errName(err) });
+      throw new Error((err as { code?: unknown }).code === '42501' ? TEAM_NEEDS_ADMIN_MESSAGE : TEAM_TRUST_UNCHECKED_MESSAGE);
+    }
+  }
   console.info(`${LOG} vault trusted`);
-  auditTeamTrust(state, granted, 'vault_trust_granted');
 }
 
 /**
@@ -257,7 +269,7 @@ export function registerVaultTrustHandlers(): void {
     const trusted = trustedVaults().find((r) => r.vaultId === vaultId);
     if (trusted && removeTrust(trustDeps(state), vaultId)) {
       console.info(`${LOG} vault trust removed`);
-      auditTeamTrust(state, trusted, 'vault_trust_removed');
+      if (trusted.kind === 'team') logAudit(state, teamTrustAudit(trusted, 'vault_trust_removed'));
     }
     return announce(state);
   });

@@ -16,8 +16,11 @@ interface FakeLink {
   sent: Buffer[];
   started: boolean;
   stopped: boolean;
+  /** Whether a send reaches an open socket; a relay drop closes it until the relay is back. */
+  open: boolean;
   deliver(frame: Buffer): void;
-  state(state: 'waiting' | 'stopped', detail?: string): void;
+  state(state: 'open' | 'waiting' | 'stopped', detail?: string): void;
+  peer(up: boolean): void;
 }
 
 function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknown>) => RpcResult>>; canKeep?: boolean; account?: string | null; addFails?: boolean; addGate?: Promise<void>; hostIdFails?: boolean; removeFails?: boolean } = {}) {
@@ -69,11 +72,20 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
         sent: [],
         started: false,
         stopped: false,
+        open: true,
         deliver: (frame) => o.onFrame(frame),
-        state: (state, detail) => o.onState(state, detail),
+        state: (state, detail) => {
+          link.open = state === 'open';
+          o.onState(state, detail);
+        },
+        peer: (up) => o.onPeer?.(up),
       };
       relays.push(link);
-      return { start: () => void (link.started = true), send: (f) => (link.sent.push(Buffer.from(f)), true), stop: () => void (link.stopped = true) };
+      return {
+        start: () => void (link.started = true),
+        send: (f) => link.open && (link.sent.push(Buffer.from(f)), true),
+        stop: () => void (link.stopped = true),
+      };
     },
     renderQr: (text) => {
       qrTexts.push(text);
@@ -443,15 +455,91 @@ describe('pairing a phone from the host app', () => {
     expect(w.last()).toEqual({ phase: 'saving' });
     relay.deliver(phone.confirm());
     await w.service.confirm(true);
-    w.advance(400_000);
+    w.advance(310_000);
     relay.state('waiting', 'plan');
     await w.service.cancel();
     expect(await w.service.start()).toEqual({ phase: 'saving' });
     release();
     await confirming;
+    relay.state('open');
+    relay.peer(true);
     await vi.waitFor(() => expect(w.last().phase).toBe('paired'));
     expect(w.kept).toHaveLength(1);
     expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm']);
+  });
+
+  it('hands the phone its link once the relay is back, when it dropped between the server confirm and the hand-over', async () => {
+    const w = world({
+      rpc: {
+        pairing_confirm: () => {
+          w.relays[0].state('waiting', 'closed 1006');
+          w.relays[0].peer(false);
+          return { data: { id: PAIRING_ID, status: 'active' }, error: null };
+        },
+      },
+    });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    const sentBefore = relay.sent.length;
+    expect(w.last()).toEqual({ phase: 'saving' });
+    relay.state('open');
+    expect(w.last()).toEqual({ phase: 'saving' });
+    expect(relay.sent).toHaveLength(sentBefore);
+    relay.peer(true);
+    await vi.waitFor(() => expect(w.last()).toEqual({ phase: 'paired', remoteName: "Sam's iPhone" }));
+    expect(relay.sent).toHaveLength(sentBefore + 1);
+    expect(phone.read(relay.sent.at(-1)!)).toEqual({ t: 'linked', linkId: PAIRING_ID, linkSecret: w.kept[0].linkSecret });
+    expect(w.paired).toHaveLength(1);
+    expect(w.pendingTimers()).toBe(0);
+  });
+
+  it('ends the pairing on the server and drops its keys when the phone is not back before it stops waiting', async () => {
+    const w = world({
+      rpc: {
+        pairing_confirm: () => {
+          w.relays[0].state('waiting', 'closed 1006');
+          return { data: { id: PAIRING_ID, status: 'active' }, error: null };
+        },
+        pairing_remove: () => ({ data: { id: PAIRING_ID, status: 'removed' }, error: null }),
+      },
+    });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    const sentBefore = relay.sent.length;
+    w.advance(300_000 + 29_000);
+    expect(w.last()).toEqual({ phase: 'saving' });
+    w.advance(2_000);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'link-broken' }));
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm', 'pairing_remove']);
+    expect(w.calls[2].args).toEqual({ p_id: PAIRING_ID, p_device_name: 'Studio Mac' });
+    expect(w.removed).toEqual([PAIRING_ID]);
+    expect(relay.stopped).toBe(true);
+    relay.state('open');
+    relay.peer(true);
+    expect(relay.sent).toHaveLength(sentBefore);
+    expect(w.paired).toEqual([]);
+  });
+
+  it('gives up at once when the relay removes the link during the hand-over, and keeps the keys while the server cannot end it', async () => {
+    const w = world({
+      rpc: {
+        pairing_confirm: () => {
+          w.relays[0].state('waiting', 'closed 1006');
+          return { data: { id: PAIRING_ID, status: 'active' }, error: null };
+        },
+        pairing_remove: () => ({ data: null, error: { code: 'unreachable', message: 'offline' } }),
+      },
+    });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    relay.state('stopped', 'link');
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'link-broken' }));
+    expect(w.calls.map((c) => c.fn)).toContain('pairing_remove');
+    expect(w.removed).toEqual([]);
+    expect(w.kept).toHaveLength(1);
   });
 
   it('gives the window no keys or secrets, only the picture, the code and names', async () => {

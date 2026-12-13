@@ -1,7 +1,7 @@
 // Empty start view, a Claude chat with tool calls and approval cards, a Codex chat, keyboard focus.
 
 import {
-  CHAT, CARD, MESSAGE_BOX, SEND, answer, chatState, focusStops, bubbleMetrics, headerMetrics, contrastReport, launchReviewDevice, openChatTab, sendAndWaitForReply, sendOnly, waitForCard,
+  CHAT, CARD, MESSAGE_BOX, SEND, answer, chatState, focusStops, bubbleMetrics, headerMetrics, contrastReport, launchReviewDevice, openChatTab, sendOnly, waitForCard,
 } from './review-kit.mjs';
 
 const CODEX_PROMPT = 'SAY slow150 Hello from the stand-in model, streamed in parts.';

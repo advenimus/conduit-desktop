@@ -61,7 +61,6 @@ async function refusesDeviceWithoutStandIns(ctx) {
   ctx.step('a scheduled chat device without the stand-ins env was refused before it started');
 }
 
-const MOVE = 'move the clock, then make the scheduler check';
 const PENDING = [
 ];
 

@@ -8,6 +8,7 @@ import { findInstall } from '../../providers/provider-check.js';
 import type { ChatEvent } from '../../../chats/chat-events.js';
 import { CodexChats, type CodexChat } from '../codex-chats.js';
 import { splitDetails } from '../../../chats/error-detail.js';
+import { NO_TOOLS_MESSAGE } from '../../../chats/conduit-tools.js';
 
 interface CodexStandIn {
   dir: string;
@@ -274,6 +275,23 @@ describe('a Codex chat', () => {
     await host.start({ model: null, onEvent: second.onEvent });
     expect(first.events.filter((e) => e.type === 'notice')).toEqual([{ type: 'notice', text: note }]);
     expect(second.events.filter((e) => e.type === 'notice')).toEqual([]);
+  });
+
+  it("does not start without Conduit's tools, with the same words as a Claude chat, and starts no thread", async () => {
+    const s = standIn(['stream-reply']);
+    const home = tempDir('cv-codex-home-');
+    const env = { PATH: path.dirname(s.executable), HOME: home };
+    const tokens = new IssuedTokens();
+    const host = new CodexChats({
+      install: () => findInstall('codex', { env, home, systemFolders: [] }),
+      chatFolder: path.join(tempDir('cv-codex-data-'), 'codex-chat'),
+      conduitServer: () => null,
+      tokens,
+    });
+    cleanups.push(() => host.dispose());
+    await expect(host.start({ model: null, onEvent: () => {} })).rejects.toThrow(NO_TOOLS_MESSAGE);
+    expect(clientRequests(s, 'thread/start')).toEqual([]);
+    expect(tokens.issued.filter((t) => tokens.isValid(t))).toEqual([]);
   });
 
   it('does not start without Codex, and says how to install it', async () => {

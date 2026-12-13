@@ -140,7 +140,7 @@ When the phone is away the host cannot tell it anything over the link, so the se
 | `needs` | Your agent needs you | A question starts waiting at the host (any chat or an external agent) |
 | `answered` | Your agent needs you, quietly | A question it told is answered, anywhere |
 | `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
-| `done` | Your agent is done | A turn of a scheduled chat's run ends |
+| `done` | Your agent is done | A scheduled chat's run finishes its reply (once per run; later turns in that chat push like any chat's) |
 
 The host asks only while it serves paired phones of the signed-in account on a plan with pairing.
 The server sends to each phone paired to that host that registered a device token and wants that
@@ -181,7 +181,8 @@ On the phone:
 `pairing_push_register(p_id, p_device_token, p_kinds)`: the phone's own session, for each of its
 active pairings, at sign-in, after pairing and when its notification settings change. `p_device_token`
 is the APNs device token in hex (null stops pushes for that pairing); `p_kinds` lists the wanted
-kinds of `needs`, `replied` and `done`. Answers `{"lookup":{"credential":"…","expires_at":"<iso>"}}`
+kinds of `needs`, `replied` and `done`. A device token belongs to one account: registering it ends the
+pushes other accounts had on it. Answers `{"lookup":{"credential":"…","expires_at":"<iso>"}}`
 (`lookup` null where the server signs none). `P0002` means the server no longer has that pairing.
 
 ## Requests

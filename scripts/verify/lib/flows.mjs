@@ -9,7 +9,6 @@ import {
   bodyText,
   clickSelector,
   clickText,
-  dispatchDocumentEvent,
   exists,
   invoke,
   mainEval,

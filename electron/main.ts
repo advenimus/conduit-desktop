@@ -29,6 +29,7 @@ import { deliverMenuAction } from './services/menu/menu-delivery.js';
 import { createQuitGuard } from './services/quit-guard.js';
 import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
 import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
+import { startKeepAwake } from './services/app-keep-awake.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { startTrustEnding } from './ipc/vault-trust.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
@@ -660,6 +661,7 @@ app.whenReady().then(async () => {
   });
   onQuitting(startTeamTrust(AppState.getInstance()));
   startAppScheduler();
+  onQuitting(startKeepAwake(AppState.getInstance()));
 
   // Fire anonymous telemetry — no-op if POSTHOG_API_KEY isn't set or if
   // the user has opted out in Settings.

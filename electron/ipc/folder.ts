@@ -47,8 +47,7 @@ export function registerFolderHandlers(): void {
     const target = vaultFor(state, args);
     const { id, vaultId: _vaultId, ...input } = args;
 
-    let previousName: string | undefined;
-    try { previousName = target.vault.listFolders().find(f => f.id === id)?.name; } catch {}
+    const previousName = target.vault.listFolders().find(f => f.id === id)?.name;
 
     const result = target.vault.updateFolder(id, input);
 
@@ -67,8 +66,7 @@ export function registerFolderHandlers(): void {
   // ── folder_delete ────────────────────────────────────────────
   ipcMain.handle('folder_delete', async (_e, args: Named<{ id: string }>) => {
     const target = vaultFor(state, args);
-    let folderName: string | undefined;
-    try { folderName = target.vault.listFolders().find(f => f.id === args.id)?.name; } catch {}
+    const folderName = target.vault.listFolders().find(f => f.id === args.id)?.name;
 
     target.vault.deleteFolder(args.id);
 
@@ -81,11 +79,7 @@ export function registerFolderHandlers(): void {
   // ── folder_move ──────────────────────────────────────────────
   ipcMain.handle('folder_move', async (_e, args: Named<{ id: string; parent_id: string | null }>) => {
     const target = vaultFor(state, args);
-    let folderMeta: { name?: string; parent_id?: string | null } = {};
-    try {
-      const f = target.vault.listFolders().find(f => f.id === args.id);
-      if (f) folderMeta = { name: f.name, parent_id: f.parent_id };
-    } catch {}
+    const folderMeta: { name?: string; parent_id?: string | null } = target.vault.listFolders().find(f => f.id === args.id) ?? {};
 
     const result = target.vault.updateFolder(args.id, { parent_id: args.parent_id });
 

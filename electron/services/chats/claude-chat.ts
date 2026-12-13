@@ -16,6 +16,7 @@ import { effortsFor, EFFORT_LEVELS, readEffort, type ChatEffort } from './chat-e
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
 import type { ProviderChat } from './chat-host.js';
+import { NO_TOOLS_MESSAGE } from './conduit-tools.js';
 
 export interface ClaudeChatDeps {
   query: (args: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
@@ -56,7 +57,6 @@ export interface ClaudeChatResume {
   firstMessage: string | null;
 }
 
-const NO_TOOLS = "Conduit's tools are not available right now, so the chat cannot start.";
 const STOPPED = 'Claude stopped working on this chat.';
 const REPLY_RUNNING = 'Wait for the reply before sending another message.';
 const ENDED = 'This chat has ended. Start a new chat to go on.';
@@ -275,7 +275,7 @@ export class ClaudeChat implements ProviderChat {
     let approval: ChatToolApproval | null = null;
     try {
       const server = this.deps.conduitServer(launch.env);
-      if (!server) throw new Error(NO_TOOLS);
+      if (!server) throw new Error(NO_TOOLS_MESSAGE);
       approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), this.emit);
       const input = new InputQueue<SDKUserMessage>();
       const query = this.deps.query({ prompt: input, options: this.options(install, server, approval) });

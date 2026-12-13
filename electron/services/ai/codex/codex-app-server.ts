@@ -24,17 +24,17 @@ export interface ThreadListener {
   exit(): void;
 }
 
-/** A thread open with Conduit's settings, and the name Conduit's server has in it (null when none is attached). */
+/** A thread open with Conduit's settings, and the name Conduit's server has in it. */
 export interface OpenedThread {
   threadId: string;
-  serverName: string | null;
+  serverName: string;
 }
 
 export interface ThreadSetup {
   cwd: string;
   model: string | null;
   effort?: ChatEffort | null;
-  conduitServer: ConduitServer | null;
+  conduitServer: ConduitServer;
 }
 
 export interface CodexTurn {

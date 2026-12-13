@@ -95,6 +95,34 @@ describe("a paired phone's push registration", () => {
     expect(await w.ok('ann', register(id, null, []))).toEqual({ lookup: null });
   });
 
+  it('belongs to one account: registering a token takes it from every other account, and leaves the caller own pairings alone', async () => {
+    const w = await world();
+    const annOne = await paired(w);
+    const annTwo = await paired(w, 'ann', OTHER_HOST);
+    const bobs = await paired(w, 'bob');
+    await w.ok('ann', register(annOne));
+    await w.ok('ann', register(annTwo));
+    expect(await w.rows('pairing_push')).toHaveLength(2);
+    await w.ok('bob', register(bobs));
+    expect((await w.rows('pairing_push')).map((r) => [r.pairing_id, r.user_id])).toEqual([[bobs, u('bob')]]);
+    expect(await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 0 });
+    expect(await w.ok('bob', send({ p_kind: 'needs', p_request_id: REQUEST }))).toEqual({ devices: 1 });
+    expect(w.apns.sent.map((s) => s.token)).toEqual([TOKEN]);
+  });
+
+  it('keeps the same account\'s other pairings on the same token, and other accounts\' other tokens', async () => {
+    const w = await world();
+    const annOne = await paired(w);
+    const annTwo = await paired(w, 'ann', OTHER_HOST);
+    const bobs = await paired(w, 'bob');
+    await w.ok('bob', register(bobs, OTHER_TOKEN));
+    await w.ok('ann', register(annOne));
+    await w.ok('ann', register(annTwo));
+    expect((await w.rows('pairing_push')).map((r) => r.pairing_id).sort()).toEqual([annOne, annTwo, bobs].sort());
+    await w.ok('ann', register(annOne, null, []));
+    expect((await w.rows('pairing_push')).map((r) => r.pairing_id).sort()).toEqual([annTwo, bobs].sort());
+  });
+
   it('is dropped when the pairing is removed', async () => {
     const w = await world();
     const id = await paired(w);

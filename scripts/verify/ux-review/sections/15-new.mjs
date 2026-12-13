@@ -1,6 +1,6 @@
 import { shot } from '../shotlib.mjs';
 import { dispatchDocumentEvent, sleep } from '../../lib/ui.mjs';
-import { clickInTopDialog, waitForDialogs } from '../../lib/restyle-data.mjs';
+import { clickInTopDialog } from '../../lib/restyle-data.mjs';
 const dlgText = (d) => d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText ?? null);
 export default async (h) => {
   const { d } = h;

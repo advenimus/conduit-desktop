@@ -466,10 +466,14 @@ describe('the Claude stand-in through the Agent SDK', () => {
 });
 
 /** Drives the stand-in over its stdio protocol directly, for the rules the SDK never lets a host reach. */
+// Raw stdio protocol lines are untyped JSON that the tests read several levels deep.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Wire = Record<string, any>;
+
 function rawProcess(s: ClaudeStandIn, cwd: string) {
   const args = ['--output-format', 'stream-json', '--verbose', '--input-format', 'stream-json', '--permission-prompt-tool=stdio', '--tools=', '--setting-sources=', '--strict-mcp-config', '--permission-mode=default', '--settings', '{"disableClaudeAiConnectors":true}'];
   const child = spawn(s.executable, args, { cwd });
-  const lines: Array<Record<string, any>> = [];
+  const lines: Wire[] = [];
   const waiters: Array<() => void> = [];
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
     lines.push(JSON.parse(line));
@@ -481,7 +485,7 @@ function rawProcess(s: ClaudeStandIn, cwd: string) {
     exited,
     write: (msg: unknown) => child.stdin.write(`${JSON.stringify(msg)}\n`),
     closeInput: () => child.stdin.end(),
-    async waitFor(pred: (m: Record<string, any>) => boolean) {
+    async waitFor(pred: (m: Wire) => boolean) {
       for (;;) {
         const found = lines.find(pred);
         if (found) return found;

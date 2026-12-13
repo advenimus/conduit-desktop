@@ -31,7 +31,7 @@ export interface ScheduledChatsStore {
 
 export interface SchedulerDeps {
   readonly store: ScheduledChatsStore;
-  readonly host: Pick<ChatHost, 'start' | 'send' | 'close' | 'isWorking' | 'firstEvent'>;
+  readonly host: Pick<ChatHost, 'start' | 'send' | 'fail' | 'isWorking' | 'firstEvent'>;
   now(): number;
   newId(): string;
   /** The account signed in now; null in local mode. */
@@ -230,11 +230,13 @@ export class Scheduler {
     });
     this.replace({ ...chat, since, lastRunChatId: chatId });
     await this.save();
-    // Not awaited: a reply can wait on the user for as long as it takes.
+    // Not awaited: a reply can wait on the user for as long as it takes. A run that could not start
+    // ends with the reason, so it shows as a failed run like one that failed later.
     const sent = this.deps.host.send(chatId, chat.instructions);
     sent.catch((err: unknown) => {
-      console.warn(`${LOG} a run did not take its instructions`, { message: err instanceof Error ? err.message : String(err) });
-      this.deps.host.close(chatId);
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`${LOG} a run did not take its instructions`, { message });
+      this.deps.host.fail(chatId, message);
     });
     return { chatId, sent };
   }

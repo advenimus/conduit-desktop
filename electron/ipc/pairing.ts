@@ -28,13 +28,14 @@ function createService(state: AppState): PairingService {
     hostId: async () => hostIdIn(pairingDir()),
     hostName: computerName,
     links: pairingLinks(),
-    openLink: ({ hostId, linkId, onFrame, onState }) =>
+    openLink: ({ hostId, linkId, onFrame, onState, onPeer }) =>
       new RelayLink({
         url: relayLinkUrl(base, { host: hostId, link: linkId, role: 'host' }),
         getToken: () => relayToken(linkId),
         openSocket: openRelaySocket,
         onFrame,
         onState,
+        onPeer,
       }),
     renderQr: qrSvg,
     now: () => Date.now(),

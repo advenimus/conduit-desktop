@@ -132,7 +132,10 @@ export function registerCredentialHandlers(state: AppState): void {
           target.vault.recordPasswordHistory(id, existing.username, existing.password, changedBy);
         }
       }
-    } catch {}
+    } catch (err) {
+      // The change itself still saves: a history that cannot be written must not block a new password.
+      console.warn('[credential] the old password could not be kept in the history', { name: err instanceof Error ? err.name : 'Error' });
+    }
 
     const credential = target.vault.updateCredential(id, {
       name,

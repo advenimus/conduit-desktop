@@ -1,6 +1,6 @@
 import { shot } from '../shotlib.mjs';
 import { pickMenuItem } from '../tools2.mjs';
-import { openMenu, closeMenus } from '../../lib/restyle-flows.mjs';
+import { openMenu } from '../../lib/restyle-flows.mjs';
 import { rightClick } from '../../lib/restyle-data.mjs';
 import { sleep, pressKey } from '../../lib/ui.mjs';
 

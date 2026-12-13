@@ -74,8 +74,10 @@ function fakeState() {
   openVaults.open({ id: 'lin-A', kind: 'personal', vault: fakeVault() });
   openVaults.open({ id: 'tv-clinic', kind: 'team', vault: fakeVault(TEAM_ENTRIES) });
   const connects: string[] = [];
+  const webUrls: string[] = [];
   return {
     connects,
+    webUrls,
     openVaults,
     mcpConnections: new SessionRegistry(),
     getMainWindow: () => null,
@@ -100,8 +102,9 @@ function fakeState() {
     },
     webManager: {
       onPageLoaded: null as unknown,
-      createSession: () => {
+      createSession: (url: string) => {
         connects.push('web');
+        webUrls.push(url);
         return 'web-1';
       },
       closeSession: () => undefined,
@@ -218,6 +221,13 @@ describe('sessions the user opens record their vault, entry and Manual', () => {
 
     expect(origins()).toEqual([['web-1', { vault: PERSONAL, entryId: 'e-site', openedBy: MANUAL }]]);
     expect(state.mcpConnections.get('web-1')?.name).toBe('Router admin');
+  });
+
+  it("a web session opened from an entry goes to the entry's own address, whatever URL the window sends", async () => {
+    await invoke('web_session_create', { url: 'https://elsewhere.example/login', vaultId: 'lin-A', entryId: 'e-site' });
+
+    expect(state.webUrls).toEqual(['https://router.lan']);
+    expect(state.mcpConnections.get('web-1')?.host).toBe('https://router.lan');
   });
 
   it('a quick-connect web session records no vault and no entry', async () => {
