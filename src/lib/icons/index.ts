@@ -38,6 +38,7 @@ export const InfoCircleIcon = createThemedIcon("infoCircle");
 export const CircleCheckIcon = createThemedIcon("circleCheck");
 export const CircleXIcon = createThemedIcon("circleX");
 export const BanIcon = createThemedIcon("ban");
+export const HandIcon = createThemedIcon("hand");
 export const LoaderIcon = createThemedIcon("loader");
 export const WifiOffIcon = createThemedIcon("wifiOff");
 
@@ -108,6 +109,7 @@ export const CloudSyncIcon = createThemedIcon("cloudSync");
 // ── AI / Automation ──
 export const RobotIcon = createThemedIcon("robot");
 export const SparklesIcon = createThemedIcon("sparkles");
+export const BrainIcon = createThemedIcon("brain");
 export const ToolIcon = createThemedIcon("tool");
 export const StackIcon = createThemedIcon("stack");
 export const BoltIcon = createThemedIcon("bolt");
@@ -115,6 +117,7 @@ export const RocketIcon = createThemedIcon("rocket");
 
 // ── Media / Controls ──
 export const PlayerPlayIcon = createThemedIcon("playerPlay");
+export const PlayerPauseIcon = createThemedIcon("playerPause");
 export const PlayerStopIcon = createThemedIcon("playerStop");
 export const PlayerStopFilledIcon = createThemedIcon("playerStopFilled");
 export const PlayerSkipForwardIcon = createThemedIcon("playerSkipForward");

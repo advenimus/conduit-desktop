@@ -75,6 +75,9 @@ import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PinIcon from "@hugeicons/core-free-icons/PinIcon";
 import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import BrainIcon from "@hugeicons/core-free-icons/BrainIcon";
+import HandIcon from "@hugeicons/core-free-icons/HandIcon";
 import Plug01Icon from "@hugeicons/core-free-icons/Plug01Icon";
 import QrCodeIcon from "@hugeicons/core-free-icons/QrCodeIcon";
 import QuoteDownIcon from "@hugeicons/core-free-icons/QuoteDownIcon";
@@ -162,6 +165,7 @@ export const mapping: IconMapping = {
   circleCheck: wrapHugeicon(CheckmarkCircle02Icon, "CheckmarkCircle02Icon"),
   circleX: wrapHugeicon(CancelCircleIcon, "CancelCircleIcon"),
   ban: wrapHugeicon(UnavailableIcon, "UnavailableIcon"),
+  hand: wrapHugeicon(HandIcon, "HandIcon"),
   loader: wrapHugeicon(Loading03Icon, "Loading03Icon"),
   wifiOff: wrapHugeicon(WifiOff01Icon, "WifiOff01Icon"),
 
@@ -232,6 +236,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrapHugeicon(RoboticIcon, "RoboticIcon"),
   sparkles: wrapHugeicon(SparklesIcon, "SparklesIcon"),
+  brain: wrapHugeicon(BrainIcon, "BrainIcon"),
   tool: wrapHugeicon(Wrench01Icon, "Wrench01Icon"),
   stack: wrapHugeicon(Layers01Icon, "Layers01Icon"),
   bolt: wrapHugeicon(FlashIcon, "FlashIcon"),
@@ -239,6 +244,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrapHugeicon(PlayIcon, "PlayIcon"),
+  playerPause: wrapHugeicon(PauseIcon, "PauseIcon"),
   playerStop: wrapHugeicon(StopIcon, "StopIcon"),
   playerStopFilled: wrapHugeicon(StopIcon, "StopIcon", filled),
   playerSkipForward: wrapHugeicon(NextIcon, "NextIcon"),

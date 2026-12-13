@@ -97,6 +97,9 @@ import {
   SkipForward,
   Smartphone,
   Sparkles,
+  Brain,
+  Hand,
+  Pause,
   Square,
   SquareTerminal,
   Star,
@@ -162,6 +165,7 @@ export const mapping: IconMapping = {
   circleCheck: wrapLucide(CircleCheck),
   circleX: wrapLucide(CircleX),
   ban: wrapLucide(Ban),
+  hand: wrapLucide(Hand),
   loader: wrapLucide(LoaderCircle),
   wifiOff: wrapLucide(WifiOff),
 
@@ -232,6 +236,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrapLucide(Bot),
   sparkles: wrapLucide(Sparkles),
+  brain: wrapLucide(Brain),
   tool: wrapLucide(Wrench),
   stack: wrapLucide(Layers),
   bolt: wrapLucide(Zap),
@@ -239,6 +244,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrapLucide(Play),
+  playerPause: wrapLucide(Pause),
   playerStop: wrapLucide(Square),
   playerStopFilled: wrapLucide(Square, filled),
   playerSkipForward: wrapLucide(SkipForward),

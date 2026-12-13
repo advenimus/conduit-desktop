@@ -17,7 +17,7 @@ import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEven
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 
-const TOOL_ICONS = { running: "loader", done: "check", error: "circleX", cut_off: "playerStop" } as const;
+const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "playerStop" } as const;
 
 function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
   const refused = block.refused === true;

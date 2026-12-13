@@ -38,6 +38,7 @@ export const SEMANTIC_ICON_NAMES = [
   "circleCheck",
   "circleX",
   "ban",
+  "hand",
   "loader",
   "wifiOff",
 
@@ -108,6 +109,7 @@ export const SEMANTIC_ICON_NAMES = [
   // ── AI / Automation ──
   "robot",
   "sparkles",
+  "brain",
   "tool",
   "stack",
   "bolt",
@@ -115,6 +117,7 @@ export const SEMANTIC_ICON_NAMES = [
 
   // ── Media / Controls ──
   "playerPlay",
+  "playerPause",
   "playerStop",
   "playerStopFilled",
   "playerSkipForward",

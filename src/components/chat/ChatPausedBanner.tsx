@@ -76,7 +76,7 @@ export default function ChatPausedBanner({ paused, busy, onContinue, vaultOpen =
   return (
     <section data-cv-chat-paused="" aria-label="Paused chat" className="mx-auto mb-2.5 flex w-[calc(100%-48px)] max-w-[712px] shrink-0 flex-col gap-2 rounded-lg border border-card-border bg-well px-3.5 py-3">
       <h3 className="flex items-center gap-2 text-body font-semibold text-ink">
-        <IconSlot icon={lock ? "lock" : "history"} size={16} className="text-ink-muted" />
+        <IconSlot icon={lock ? "lock" : "playerPause"} size={16} className="text-ink-muted" />
         {title}
       </h3>
       <ul className="flex list-disc flex-col gap-0.5 pl-[18px] text-label text-ink-secondary">

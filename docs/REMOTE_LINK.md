@@ -574,3 +574,60 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
 - An event type the phone does not know is skipped, not an error: later hosts add types. The memory
   events (the seven types in `docs/MEMORY_CONTRACT.md` section 8, which lists them) are skipped this
   way until the phone has memory screens.
+
+## Chat icons
+
+The phone and the desktop draw each chat concept with the same shape. The desktop column is the
+semantic icon name in `src/lib/icons/types.ts`, which every one of the six icon packs draws in its own
+style (the shape named is Lucide's, the default pack). The phone column is the SF Symbol. Colours and
+sizes stay each platform's own, and the phone may use a symbol's `.fill` form where its lists draw
+filled marks; neither side adds a circle or badge the other lacks. A new chat concept gets a row here
+before either app ships it. A dash means that side has no such control yet.
+
+| Concept | Desktop (shape) | Phone (SF Symbol) | Notes |
+|---|---|---|---|
+| Thinking | `brain` (Brain) | `brain` | |
+| Tool call | `tool` (Wrench) | `wrench.adjustable` | Leads the row; the outcome trails it |
+| Tool running | `loader`, spinning | `ProgressView` | The system spinner |
+| Tool done | `circleCheck` | `checkmark.circle.fill` | |
+| Tool failed | `circleX` | `xmark.circle.fill` | |
+| Tool did not finish | `playerStop` (Square) | `stop.fill` | |
+| Tool did not run (refused) | `ban` | `nosign` | |
+| Note | `infoCircle` | `info.circle` | |
+| Error note | `alertCircle` | `exclamationmark.circle.fill` | |
+| Warning | `alertTriangle` | `exclamationmark.triangle.fill` | Full auto, Max effort, what a rewind leaves done |
+| Memory note | `sparkles` | `sparkles` | The phone has no memory screens yet |
+| Rewind, and its marker | `restore` (RotateCcw) | `arrow.counterclockwise` | |
+| Copy a message | `copy` | `doc.on.doc` | |
+| Picture | `photo` | `photo` | |
+| Pictures can show secrets | `shieldLock` | `lock.shield` | |
+| Show, hide | `eye`, `eyeOff` | `eye`, `eye.slash` | |
+| Terminal session | `terminal` (SquareTerminal) | `apple.terminal` | |
+| Remote desktop session | `desktop` (Monitor) | `display` | RDP and VNC |
+| Web session | `globe` | `globe` | |
+| Agent is using a session | `robot` | `cpu` | Not matched: SF Symbols has no robot |
+| You have control | `keyboard` | - | |
+| Question | `hand` | `hand.raised.fill` | |
+| Question: show a secret | `eye` | `eye.fill` | Wins over the next row |
+| Question: always asks | `shieldLock` | `lock.shield.fill` | |
+| Allow once, always-ask action | - | `faceid` or `touchid` | The phone's biometry (`DeviceBiometry.symbol`) |
+| Model | provider logo | `cpu` | Not matched: the desktop draws the Claude or OpenAI logo, the phone has no logos |
+| Approval mode | - | `checkmark.shield` | The phone's mode list adds `hand.raised` (Ask), `eye` (Ask for changes), `bolt.shield` (Full auto) |
+| Vault reach | `database` | `cylinder.split.1x2` | |
+| Memory off | `eyeOff` | - | |
+| Picker opens | `chevronDown` | `chevron.down` | |
+| Send | `arrowUp` | `arrow.up.circle.fill` | The circle is the phone's button |
+| Stop | `playerStopFilled` | - | |
+| Running | spinner | `ProgressView` | Header and chat list |
+| Needs you | `hand` | `hand.raised`, `hand.raised.fill` | |
+| Paused | `playerPause` | `pause.fill` | A paused chat, run or scheduled chat |
+| Paused by a locked vault | `lock` | `lock.fill` | |
+| Chat, Chats | `message` (MessageSquare) | `bubble.left`, `bubble.left.fill` | |
+| New chat | `plus` | `plus` | |
+| Scheduled | `calendar` | `calendar` | |
+| Run now, continue | `playerPlay` | `play`, `play.fill` | |
+| Pinned | `pin`, `pinFilled` | - | The phone shows the group name only |
+| Archived | `archive` | - | The phone shows the group name only |
+| More actions | `ellipsis` | - | |
+| Empty chat | `messageChatbot` | - | The phone's New chat is a form |
+| Host offline | `wifiOff` | `wifi.slash` | Shown on the phone only so far |
