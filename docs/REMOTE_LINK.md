@@ -680,7 +680,9 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
 - An error note's event keeps what the provider said apart: `turn_ended` with outcome `error` and
   `ended` carry `message` (plain words) and an optional `detail`, shown behind a Details fold.
 - A change to an open chat's settings comes as its event, which both apps already get: `model`,
-  `effort`, `approval_mode`, `vault_reach`. Once the chat has a message, each is shown as a faint
-  change note ("Switched to Opus."; while a reply runs, "Switched to Opus. The reply that is running
-  finishes on Sonnet."). The events a chat records as it starts or is opened again set its state and
-  show no note. The words follow the desktop's chat reducer (`chat-events.ts`).
+  `effort`, `approval_mode`, `vault_reach`. A change the user made mid chat (a `model` event from a
+  switch carries `switched: true`) shows as a faint change note ("Switched to Opus."; while a reply
+  runs, "Switched to Opus. The reply that is running finishes on Sonnet."); the events a chat records
+  as it starts or is opened again show none. The rule and words are the desktop's own
+  (`electron/services/chats/chat-change-notes.ts`, vectors in
+  `electron/services/chats/__vectors__/chat-change-notes.json`).
