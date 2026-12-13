@@ -6,9 +6,9 @@ import { useStickToBottom } from "../useStickToBottom";
 const scrollIntoView = vi.fn();
 Element.prototype.scrollIntoView = scrollIntoView;
 
-function List({ rows }: { rows: number }) {
+function List({ rows, chat = "a" }: { rows: number; chat?: string }) {
   const end = useRef<HTMLDivElement>(null);
-  useStickToBottom(end, [rows]);
+  useStickToBottom(end, [rows], chat);
   return (
     <div data-testid="scroller" style={{ overflowY: "auto" }}>
       <div>
@@ -54,6 +54,14 @@ describe("useStickToBottom", () => {
     place(scroller, { top: 580 });
     scrollIntoView.mockClear();
     rerender(<List rows={2} />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts at the bottom again for another chat", () => {
+    const { rerender, getByTestId } = render(<List rows={1} chat="a" />);
+    place(getByTestId("scroller"), { top: 100 });
+    scrollIntoView.mockClear();
+    rerender(<List rows={2} chat="b" />);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 });

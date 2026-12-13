@@ -13,10 +13,15 @@ function scrollParent(from: HTMLElement | null): HTMLElement | null {
 
 /**
  * Keeps the nearest scrolling ancestor of `end` at the bottom as `deps` change, until the user scrolls
- * up. Scrolling back to the bottom follows again.
+ * up. Scrolling back to the bottom follows again, and so does a new `resetKey`, for example another chat.
  */
-export function useStickToBottom(end: RefObject<HTMLElement | null>, deps: DependencyList): void {
+export function useStickToBottom(end: RefObject<HTMLElement | null>, deps: DependencyList, resetKey: string): void {
   const stuck = useRef(true);
+  const shownKey = useRef(resetKey);
+  if (shownKey.current !== resetKey) {
+    shownKey.current = resetKey;
+    stuck.current = true;
+  }
 
   useEffect(() => {
     const scroller = scrollParent(end.current);

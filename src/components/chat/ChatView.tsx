@@ -291,7 +291,7 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages key={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
+          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
         )}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}

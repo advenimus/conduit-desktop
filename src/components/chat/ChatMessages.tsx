@@ -168,6 +168,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
  * message on its way to the chat, shown until the chat takes it.
  */
 export default function ChatMessages({
+  chatKey = "",
   transcript,
   pending,
   footer,
@@ -176,6 +177,8 @@ export default function ChatMessages({
   onKeepMemory,
   memoryOffer,
 }: {
+  /** Names the chat shown; a different one starts at the bottom again. */
+  chatKey?: string;
   transcript: ChatTranscript;
   pending: string | null;
   footer?: ReactNode;
@@ -185,7 +188,7 @@ export default function ChatMessages({
   memoryOffer?: MemoryOfferActions;
 }) {
   const end = useRef<HTMLDivElement>(null);
-  useStickToBottom(end, [transcript, pending, footer]);
+  useStickToBottom(end, [transcript, pending, footer], chatKey);
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
