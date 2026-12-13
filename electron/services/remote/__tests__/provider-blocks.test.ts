@@ -11,10 +11,11 @@ const NONE = { claude: null, codex: null };
 function world(statuses: Record<string, BlockingStatus | Error>) {
   const clock = { now: 0 };
   const changed = vi.fn();
-  const check = vi.fn(async (provider: string) => {
+  const check = vi.fn(async (provider: string, signIn: boolean) => {
     const status = statuses[provider];
     if (status instanceof Error) throw status;
-    return status;
+    // Without the sign-in, a check reads the install only, as provider-check.ts does.
+    return signIn || status.chatStart.allowed === false ? status : { ...status, signIn: { state: 'not-checked' } };
   });
   return { clock, check, changed, statuses, blocks: providerBlocks({ check, now: () => clock.now, changed }) };
 }
@@ -27,12 +28,28 @@ describe('why New chat on a phone cannot start on a provider yet', () => {
     expect(await ready.blocks(true)).toEqual({ claude: null, codex: { title: 'Codex needs an update' } });
   });
 
-  it('never waits on a check: it answers with the last result, checks in the background, and says when the answer changed', async () => {
-    const w = world({ claude: READY, codex: SIGNED_OUT });
+  it('never waits on a check: it answers with the last result, checks the installs in the background, and says when the answer changed', async () => {
+    const w = world({ claude: MISSING, codex: READY });
     expect(await w.blocks(false)).toEqual(NONE);
     await vi.waitFor(() => expect(w.changed).toHaveBeenCalledTimes(1));
+    expect(await w.blocks(false)).toEqual({ claude: { title: 'Claude Code is not installed' }, codex: null });
+    expect(w.check.mock.calls).toEqual([['claude', false], ['codex', false]]);
+  });
+
+  it('asks how a program is signed in only on Check again, and a signed-out answer stands until the next one', async () => {
+    const w = world({ claude: READY, codex: SIGNED_OUT });
+    await w.blocks(false);
+    await vi.waitFor(() => expect(w.check).toHaveBeenCalledTimes(2));
+    expect(await w.blocks(false)).toEqual(NONE);
+    w.clock.now = RECHECK_GAP_MS;
+    expect(await w.blocks(true)).toEqual({ claude: null, codex: { title: 'Codex is not signed in' } });
+    w.clock.now += PROVIDER_BLOCKS_FOR_MS;
+    await w.blocks(false);
+    await vi.waitFor(() => expect(w.check).toHaveBeenCalledTimes(6));
     expect(await w.blocks(false)).toEqual({ claude: null, codex: { title: 'Codex is not signed in' } });
-    expect(w.check).toHaveBeenCalledTimes(2);
+    w.statuses.codex = READY;
+    w.clock.now += RECHECK_GAP_MS;
+    expect(await w.blocks(true)).toEqual(NONE);
   });
 
   it('checks again once the result is a minute old, and says nothing when the answer is the same', async () => {

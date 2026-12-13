@@ -151,7 +151,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     useMemory: settingsUseMemory,
     scheduleNames: () => new Map(scheduler.list().map((c) => [c.id, c.name])),
     providerBlocks: providerBlocks({
-      check: (provider) => checkProvider(provider, { signIn: true }),
+      check: (provider, signIn) => checkProvider(provider, { signIn }),
       now: () => Date.now(),
       changed: () => holder.links?.hostChanged(),
     }),

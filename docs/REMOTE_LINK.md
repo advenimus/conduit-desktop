@@ -224,12 +224,13 @@ phone then keeps its own):
 - `blocked`: per provider, the title of the start view's warning when Claude Code or Codex is not
   installed, too old or not signed in (`"Claude Code is not installed"`, `"… needs an update"`,
   `"… is not signed in"`), else null. The phone shows the title with "Fix this at the computer." and
-  Check again, and keeps Send off for that provider. The host runs the same install and sign-in check
-  as Settings, AI, which runs the programs and can take seconds, so `host.info` never waits for it: it
-  gives the last result (nothing blocked before the first check ends) and checks again in the
-  background once that result is a minute old; `host.changed` follows when the answer changes.
-  `recheck` waits for a fresh check. A check that could not run blocks nothing: `chat.start` still
-  checks the program.
+  Check again, and keeps Send off for that provider. The host runs the same check as Settings, AI,
+  which runs the programs and can take seconds, so `host.info` never waits for it: it gives the last
+  result (nothing blocked before the first check ends) and reads the installs again in the background
+  once that result is a minute old; `host.changed` follows when the answer changes. How a program is
+  signed in is asked only on `recheck` (it starts a whole `codex app-server`), which waits for the
+  fresh check; a "not signed in" answer stands until the next `recheck`. A check that could not run
+  blocks nothing: `chat.start` still checks the program.
 - `memory`: `on`, or `off_settings` when Settings, Memory turns memory off for every chat (New chat
   then offers no "Don't use memory").
 
