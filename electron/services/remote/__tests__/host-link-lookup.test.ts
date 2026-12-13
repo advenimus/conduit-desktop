@@ -24,6 +24,7 @@ function lookupWorld(opts: { plan?: boolean } = {}) {
     answer: vi.fn(async () => 'accepted'),
     list: vi.fn(async () => ({ chats: [], needsYou: [QUESTION] })),
     send: vi.fn(),
+    stop: vi.fn(),
     info: vi.fn(),
     summary: vi.fn(),
   } as unknown as RemoteChats & Record<string, ReturnType<typeof vi.fn>>;
@@ -82,12 +83,14 @@ describe("a notification's look at the host", () => {
       ['chats.list'],
       ['host.summary'],
       ['chat.send', { chatId: 'c1', text: 'hi' }],
+      ['chat.stop', { chatId: 'c1' }],
     ] as const) {
       expect(await w.ask(t, args, 'x')).toEqual([{ v: 1, re: 'x', ok: false, error: { code: 'refused', message: 'Open Conduit to do that.' } }]);
     }
     expect(w.chats.answer).not.toHaveBeenCalled();
     expect(w.chats.list).not.toHaveBeenCalled();
     expect(w.chats.send).not.toHaveBeenCalled();
+    expect(w.chats.stop).not.toHaveBeenCalled();
   });
 
   it('serves nothing when the plan does not include pairing', async () => {

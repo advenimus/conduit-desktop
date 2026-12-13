@@ -1,8 +1,8 @@
 // Saves chats as they go: each chat the host starts is named in the store with the account that
 // started it, and every event it publishes is saved scrubbed of secrets. The chat on screen is not
-// scrubbed; only what is written down is. Streamed reply text is held until the reply moves on (a
-// tool call, the turn's end, a quit) and scrubbed whole, so a secret split across two parts is
-// still found; a crash loses only the reply text streaming at that moment.
+// scrubbed; only what is written down is. Streamed reply and thinking text is held until the reply
+// moves on (other text, a tool call, the turn's end, a quit) and scrubbed whole, so a secret split
+// across two parts is still found; a crash loses only the text streaming at that moment.
 
 import type { ChatEvent, ChatEventEnvelope, ChatProvider } from './chat-events.js';
 import { redactChatEvent } from './chat-redaction.js';
@@ -31,6 +31,8 @@ export interface ChatRecorder {
   stop(): void;
 }
 
+type StreamedText = Extract<ChatEvent, { type: 'text_delta' | 'thinking_delta' }>;
+
 function scrubOrFail(deps: ChatRecorderDeps): Scrub | null {
   try {
     return deps.scrub();
@@ -42,7 +44,7 @@ function scrubOrFail(deps: ChatRecorderDeps): Scrub | null {
 }
 
 export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
-  const streaming = new Map<string, string>();
+  const streaming = new Map<string, StreamedText>();
   let stopped = false;
 
   // The store writes in the order events come and never rejects.
@@ -51,10 +53,10 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
   };
 
   const flush = (chatId: string): void => {
-    const text = streaming.get(chatId);
-    if (text === undefined) return;
+    const held = streaming.get(chatId);
+    if (held === undefined) return;
     streaming.delete(chatId);
-    save(chatId, { type: 'text_delta', text });
+    save(chatId, held);
   };
 
   const flushAll = (): void => {
@@ -64,8 +66,10 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
   return {
     started: (chatId, provider) => deps.store().begin({ chatId, provider, ownerId: deps.ownerId(), createdAt: deps.now() }),
     record: ({ chatId, event }) => {
-      if (event.type === 'text_delta') {
-        streaming.set(chatId, (streaming.get(chatId) ?? '') + event.text);
+      if (event.type === 'text_delta' || event.type === 'thinking_delta') {
+        const held = streaming.get(chatId);
+        if (held && held.type !== event.type) flush(chatId);
+        streaming.set(chatId, { type: event.type, text: (streaming.get(chatId)?.text ?? '') + event.text });
         return;
       }
       flush(chatId);

@@ -31,7 +31,7 @@ import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
@@ -382,6 +382,11 @@ export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void>
   await deps.host.send(chatId, textOf(raw));
 }
 
+/** Stops the reply running in a chat open here; a chat with no reply running is left as it is. */
+export async function stopChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  await deps.host.interrupt(chatIdOf(raw));
+}
+
 /** What rewinding an open chat to before the user's message would change, for the confirm step. */
 export function chatRewindPlan(deps: ChatIpcDeps, raw: unknown): RewindPlan {
   const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
@@ -429,6 +434,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_set_model', async (_e, raw) => setChatModel(deps, raw));
   ipc.handle('chat_set_effort', async (_e, raw) => setChatEffort(deps, raw));
   ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
+  ipc.handle('chat_interrupt', async (_e, raw) => stopChat(deps, raw));
   ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
   ipc.handle('chat_rewind_plan', async (_e, raw) => chatRewindPlan(deps, raw));
   ipc.handle('chat_rewind', async (_e, raw) => rewindChat(deps, raw));

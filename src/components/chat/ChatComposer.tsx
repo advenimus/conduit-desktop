@@ -18,13 +18,15 @@ interface Props {
   blockedReason?: string | null;
   /** Sends the text; resolves false when it failed, so the text stays in the box. */
   onSend: (text: string) => Promise<boolean>;
+  /** Stops the reply that is running; present only while one runs, when it takes the place of Send. */
+  onStop?: () => void;
   /** Text put back in the box, for example after a rewind; each new `key` replaces what is there. */
   refill?: { text: string; key: number } | null;
   /** The chat's controls in the box's bottom row, before Send; `focusBox` puts the focus back in the box. */
   controls?: (focusBox: () => void) => ReactNode;
 }
 
-export default function ChatComposer({ draftKey, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, refill, controls }: Props) {
+export default function ChatComposer({ draftKey, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, onStop, refill, controls }: Props) {
   const [text, setText] = useState("");
   const [shownKey, setShownKey] = useState(draftKey);
   const [drafts] = useState(() => new Map<string, string>());
@@ -92,7 +94,11 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
           />
           <div data-cv-chat-controls="" className="@container flex items-end gap-1.5 px-2 pb-1.5">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{controls?.(focusBox)}</div>
-            <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} disabledReason={blockedReason ?? undefined} />
+            {onStop ? (
+              <IconButton icon="playerStopFilled" label="Stop" onClick={onStop} />
+            ) : (
+              <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} disabledReason={blockedReason ?? undefined} />
+            )}
           </div>
         </div>
       </div>

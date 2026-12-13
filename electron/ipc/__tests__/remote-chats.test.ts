@@ -50,6 +50,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
   const host = {
     start: vi.fn((_provider: string, _options: unknown) => 'new-chat'),
     send: vi.fn(async (_chatId: string, _text: string) => {}),
+    interrupt: vi.fn(async (_chatId: string) => {}),
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
@@ -463,6 +464,25 @@ describe('answering a question from a paired phone', () => {
 
 const shot = (data: string, mediaType = 'image/png') => ({ kind: 'image' as const, mediaType: mediaType as 'image/png', data });
 const toolResult = (images: unknown[]): ChatEvent => ({ type: 'tool_result', id: 't1', output: 'took it', isError: false, images: images as never });
+
+describe('stopping a reply from a paired phone', () => {
+  it('stops the reply of an open chat of the account through the desktop path', async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('one')]);
+    await s.remote.stop(RUNNING);
+    expect(s.host.interrupt).toHaveBeenCalledWith(RUNNING);
+  });
+
+  it('leaves a saved chat that is not open as it is, and does not touch a chat of another account', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('one'), replied]);
+    await savedChat(s.saved, THEIRS, [said('one')], 'user-2');
+    await s.remote.stop(MINE);
+    await expect(s.remote.stop(THEIRS)).rejects.toBeInstanceOf(RemoteChatNotFound);
+    await expect(s.remote.stop('not-a-chat')).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.host.interrupt).not.toHaveBeenCalled();
+  });
+});
 
 describe('rewinding a chat from a paired phone', () => {
   it("shows what a rewind would change as the desktop's confirm step, scrubbed, naming only the sessions still open", async () => {

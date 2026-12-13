@@ -69,6 +69,7 @@ const IN_REPLY: ReadonlySet<ChatEvent['type']> = new Set([
   'user_message',
   'text_delta',
   'thinking',
+  'thinking_delta',
   'tool_call',
   'tool_result',
   'question',

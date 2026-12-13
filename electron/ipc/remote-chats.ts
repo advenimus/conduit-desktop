@@ -46,6 +46,7 @@ import {
   setChatModel,
   setChatReach,
   startChat,
+  stopChat,
   withChatDefaults,
   type ChatIpcDeps,
   type ChatListItem,
@@ -271,6 +272,11 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       await visible(chatId);
       if (chat.host.isOpen(chatId)) await sendToChat(chat, { chatId, text });
       else await continueChat(chat, { chatId, text });
+    },
+
+    async stop(chatId) {
+      await visible(chatId);
+      if (chat.host.isOpen(chatId)) await stopChat(chat, { chatId });
     },
 
     async start(start, text) {

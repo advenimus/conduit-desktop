@@ -118,6 +118,8 @@ export interface RemoteChats {
   /** Up to `limit` events ending before `before` (null: the end). */
   read(chatId: string, before: number | null, limit: number): Promise<RemoteChatPage>;
   send(chatId: string, text: string): Promise<void>;
+  /** Stops the reply running in an open chat, as the desktop's Stop does; nothing happens when none is running. */
+  stop(chatId: string): Promise<void>;
   start(start: RemoteChatStart, text: string): Promise<{ chatId: string }>;
   /** What the chat's model button, approval mode and "Can reach" show now. */
   settings(chatId: string): Promise<RemoteChatSettings>;

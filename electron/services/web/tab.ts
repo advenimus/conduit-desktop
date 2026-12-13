@@ -14,6 +14,8 @@ export interface WebTabInfo {
   url: string;
   title: string | null;
   favicon: string | null;
+  /** The favicon as a data: URL, for the app's tab bar. */
+  faviconImage: string | null;
   isLoading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
@@ -25,6 +27,7 @@ export class WebTab {
   url: string;
   title: string | null = null;
   favicon: string | null = null;
+  faviconImage: string | null = null;
   isLoading = false;
   canGoBack = false;
   canGoForward = false;
@@ -64,6 +67,7 @@ export class WebTab {
       url: this.url,
       title: this.title,
       favicon: this.favicon,
+      faviconImage: this.faviconImage,
       isLoading: this.isLoading,
       canGoBack: this.canGoBack,
       canGoForward: this.canGoForward,

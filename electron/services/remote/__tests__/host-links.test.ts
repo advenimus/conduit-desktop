@@ -32,6 +32,7 @@ function world() {
     list: vi.fn(async () => ({ chats: [], needsYou: [] })),
     read: vi.fn(),
     send: vi.fn(),
+    stop: vi.fn(),
     start: vi.fn(),
     watch: vi.fn(),
     question: vi.fn(),

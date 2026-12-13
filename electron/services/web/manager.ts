@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 import { WebSession, type WebSessionInfo } from './session.js';
 import { WebTab, type WebTabInfo } from './tab.js';
+import { faviconDataUrl } from './favicon.js';
 import type { DiscoveryResult, FillResult } from './autofill.js';
 import type { PickerResult } from './picker.js';
 import { resolveWebEngine, type WebEngineType } from './engines/factory.js';
@@ -1200,7 +1201,7 @@ export class WebSessionManager implements EndsSessions {
 
   /** Initialize a tab's WebContentsView at DIP `bounds`: on screen when `shown`, else in the host. */
   private initTabView(session: WebSession, tab: WebTab, bounds: Bounds, shown: boolean): void {
-    const view = new WebContentsView({ webPreferences: { backgroundThrottling: false } });
+    const view = new WebContentsView({ webPreferences: { sandbox: true, backgroundThrottling: false } });
 
     // Set user agent if specified
     if (session.userAgent) {
@@ -1456,11 +1457,14 @@ export class WebSessionManager implements EndsSessions {
 
     // ── Favicon changes ──
     view.webContents.on('page-favicon-updated', (_event, favicons) => {
-      tab.favicon = favicons[0] ?? null;
-      this.send('web:tab-favicon-changed', {
-        sessionId,
-        tabId,
-        favicon: tab.favicon,
+      const favicon = favicons[0] ?? null;
+      if (favicon === tab.favicon) return;
+      tab.favicon = favicon;
+      const image = favicon ? faviconDataUrl(favicon, (url, init) => view.webContents.session.fetch(url, init)) : Promise.resolve(null);
+      void image.then((faviconImage) => {
+        if (tab.favicon !== favicon) return;
+        tab.faviconImage = faviconImage;
+        this.send('web:tab-favicon-changed', { sessionId, tabId, favicon, faviconImage });
       });
     });
 

@@ -61,6 +61,7 @@ export type RemoteRequest =
   | { readonly id: string; readonly t: 'chat.watch'; readonly chatId: string; readonly from: number }
   | { readonly id: string; readonly t: 'chat.unwatch'; readonly chatId: string }
   | { readonly id: string; readonly t: 'chat.send'; readonly chatId: string; readonly text: string }
+  | { readonly id: string; readonly t: 'chat.stop'; readonly chatId: string }
   | { readonly id: string; readonly t: 'chat.start'; readonly start: RemoteChatStart; readonly text: string }
   | { readonly id: string; readonly t: 'question.get'; readonly requestId: string }
   | { readonly id: string; readonly t: 'question.answer'; readonly reply: RemoteAnswer }
@@ -264,6 +265,7 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
   'chat.watch': (id, a) => ({ id, t: 'chat.watch', chatId: chatIdOf(a), from: countOf(a, 'from', 'Say where to watch from.') }),
   'chat.unwatch': (id, a) => ({ id, t: 'chat.unwatch', chatId: chatIdOf(a) }),
   'chat.send': (id, a) => ({ id, t: 'chat.send', chatId: chatIdOf(a), text: textOf(a) }),
+  'chat.stop': (id, a) => ({ id, t: 'chat.stop', chatId: chatIdOf(a) }),
   'chat.start': (id, a) => ({ id, t: 'chat.start', start: startOf(a), text: textOf(a) }),
   'question.get': (id, a) => ({ id, t: 'question.get', requestId: requestIdOf(a) }),
   'question.answer': (id, a) => ({ id, t: 'question.answer', reply: replyOf(a) }),

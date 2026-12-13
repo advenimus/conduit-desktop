@@ -60,7 +60,8 @@ describe("the chat in the Chat tab", () => {
     emit("chat-1", { type: "user_message", text: "Which hosts are down?" });
     emit("chat-1", { type: "text_delta", text: "None " });
     expect(await inTranscript("Which hosts are down?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
     emit("chat-1", { type: "text_delta", text: "are down." });
     emit("chat-1", { type: "turn_ended", outcome: "done" });
     expect(screen.getByText("None are down.")).toBeInTheDocument();

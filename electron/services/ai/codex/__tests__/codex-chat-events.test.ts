@@ -21,6 +21,14 @@ describe('what a Codex chat shows for each thing Codex sends', () => {
     expect(chatEventsFor('item/started', { ...T, item: { type: 'reasoning', id: 'r1' } })).toEqual([{ type: 'thinking' }]);
   });
 
+  it('the reasoning summary arrives as thinking text, its parts apart', () => {
+    const delta = (summaryIndex: number, d: string) => ({ ...T, itemId: 'r1', summaryIndex, delta: d });
+    expect(chatEventsFor('item/reasoning/summaryTextDelta', delta(0, 'Look at '))).toEqual([{ type: 'thinking_delta', text: 'Look at ' }]);
+    expect(chatEventsFor('item/reasoning/summaryTextDelta', delta(0, ''))).toEqual([]);
+    expect(chatEventsFor('item/reasoning/summaryPartAdded', { ...T, itemId: 'r1', summaryIndex: 0 })).toEqual([]);
+    expect(chatEventsFor('item/reasoning/summaryPartAdded', { ...T, itemId: 'r1', summaryIndex: 1 })).toEqual([{ type: 'thinking_delta', text: '\n\n' }]);
+  });
+
   it('a tool call shows its name and input, then its result', () => {
     expect(chatEventsFor('item/started', { ...T, item: toolItem({}) })).toEqual([
       { type: 'tool_call', id: 'exec-1', name: 'entry_list', input: { vault: 'Home' } },

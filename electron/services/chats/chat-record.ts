@@ -21,6 +21,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   user_message: true,
   text_delta: true,
   thinking: true,
+  // The agent's thinking text, scrubbed the way reply text is.
+  thinking_delta: true,
   tool_call: true,
   tool_result: true,
   turn_ended: true,

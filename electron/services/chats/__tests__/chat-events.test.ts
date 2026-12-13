@@ -53,6 +53,28 @@ describe('a chat transcript built from provider-neutral events', () => {
     });
   });
 
+  it('adds thinking text to the thinking block it belongs to, apart from the reply text', () => {
+    const t = applyChatEvents(newTranscript('codex'), [
+      { type: 'user_message', text: 'hi' },
+      { type: 'thinking' },
+      { type: 'thinking_delta', text: 'Plan ' },
+      { type: 'thinking_delta', text: 'the reply.' },
+      { type: 'text_delta', text: 'Hello.' },
+      { type: 'thinking' },
+      { type: 'text_delta', text: 'More.' },
+    ]);
+    expect(t.messages[1]).toEqual({
+      role: 'agent',
+      id: 'm1',
+      blocks: [{ kind: 'thinking', text: 'Plan the reply.' }, { kind: 'text', text: 'Hello.' }, { kind: 'thinking' }, { kind: 'text', text: 'More.' }],
+    });
+  });
+
+  it('starts a thinking block for thinking text that came without one, as a page read mid-thought', () => {
+    const t = applyChatEvents(newTranscript('claude'), [{ type: 'thinking_delta', text: 'still going' }]);
+    expect(t.messages).toEqual([{ role: 'agent', id: 'm0', blocks: [{ kind: 'thinking', text: 'still going' }] }]);
+  });
+
   it('shows a failed turn and an ended chat as notes, and keeps the sign-in label', () => {
     const t = applyChatEvents(newTranscript('claude'), [
       { type: 'sign_in', label: 'Claude subscription' },

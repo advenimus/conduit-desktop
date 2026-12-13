@@ -113,6 +113,33 @@ describe('the reply as chat events', () => {
     expect(chat.running).toBe(false);
   });
 
+  it('streams the thinking text when Claude shares it, and does not repeat it from the whole message', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('think');
+    fake.emit(streamEvent({ type: 'message_start', message: { id: 'msg_t' } }));
+    fake.emit(streamEvent({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }));
+    fake.emit(streamEvent({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Weigh ' } }));
+    fake.emit(streamEvent({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '' } }));
+    fake.emit(streamEvent({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'it.' } }));
+    fake.emit(assistant('msg_t', [{ type: 'thinking', thinking: 'Weigh it.', signature: 'x' }]));
+    await settle();
+    expect(events.slice(2)).toEqual([
+      { type: 'thinking' },
+      { type: 'thinking_delta', text: 'Weigh ' },
+      { type: 'thinking_delta', text: 'it.' },
+    ]);
+  });
+
+  it('shows the thinking text of a whole message that came without deltas', async () => {
+    const fake = fakeQuery();
+    const { chat, events } = chatWith(fake);
+    await chat.send('think');
+    fake.emit(assistant('msg_w', [{ type: 'thinking', thinking: 'All at once.', signature: 'x' }, { type: 'thinking', thinking: '', signature: 'y' }]));
+    await settle();
+    expect(events.slice(-3)).toEqual([{ type: 'thinking' }, { type: 'thinking_delta', text: 'All at once.' }, { type: 'thinking' }]);
+  });
+
   it('shows a whole message that came without deltas', async () => {
     const fake = fakeQuery();
     const { chat, events } = chatWith(fake);
