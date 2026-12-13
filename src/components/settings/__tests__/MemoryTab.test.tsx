@@ -314,7 +314,7 @@ describe("Settings, Memory: To review", () => {
     );
 
     await act(async () => fireEvent.click(within(entry("n1")).getByRole("button", { name: "Keep" })));
-    expect(lastCall("memory_keep")).toEqual({ vaultId: "tv-clinic", memoryId: "n1" });
+    expect(lastCall("memory_keep")).toEqual({ vaultId: "tv-clinic", memoryId: "n1", at: WAITING_AT });
 
     await act(async () => fireEvent.click(within(entry("c1")).getByRole("button", { name: "Undo" })));
     expect(lastCall("memory_review_undo")).toEqual({ vaultId: "tv-clinic", memoryId: "c1" });

@@ -126,6 +126,16 @@ describe('memory_keep and memory_review_undo', () => {
     expect(chatMemories(ports()).vaults.flatMap((v) => v.memories.map((m) => m.text))).toEqual(['Restart servers only after 6 pm']);
   });
 
+  it('keep refuses a change the page did not show: the memory changed again since', async () => {
+    const { lab, call, ports } = setUp();
+    const id = agentTeamMemory(lab, 'Restart servers only after 6 pm', { kind: 'agent', name: 'Claude', person: 'Sam' }, AT);
+
+    await expect(call('memory_keep', { vaultId: lab.id, memoryId: id, at: '2026-12-12T08:00:00.000Z' })).rejects.toThrow(/changed since/);
+    expect(chatMemories(ports()).count).toBe(0);
+    await call('memory_keep', { vaultId: lab.id, memoryId: id, at: AT });
+    expect(chatMemories(ports()).count).toBe(1);
+  });
+
   it('refuse a team viewer, and a request that does not name what it needs', async () => {
     const { lab, call } = setUp({ roles: (v) => (v.kind === 'team' ? 'viewer' : null) });
     const id = agentTeamMemory(lab, 'Restart servers only after 6 pm', { kind: 'agent', name: 'Claude' }, AT);
