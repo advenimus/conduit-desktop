@@ -123,6 +123,13 @@ describe('fetching and answering a waiting question from a paired phone', () => 
   });
 });
 
+describe('stopping a reply from a paired phone', () => {
+  it('reads a stop naming only the chat', () => {
+    expect(parseRemoteRequest(req('chat.stop', { chatId: 'c1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.stop', chatId: 'c1' } });
+    expect(parseRemoteRequest(req('chat.stop', {}))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+  });
+});
+
 describe('rewinding a chat and its pictures from a paired phone', () => {
   it('reads a rewind, its plan, and whether to close the sessions it opened, which stay open unless asked', () => {
     expect(parseRemoteRequest(req('chat.rewind_plan', { chatId: 'c1', messageId: 'm1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.rewind_plan', chatId: 'c1', messageId: 'm1' } });

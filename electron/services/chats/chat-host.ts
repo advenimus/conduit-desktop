@@ -141,6 +141,8 @@ interface FirstMessage {
 
 const UNREADABLE: BlockMemories = { vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0, failed: true };
 
+const STOPPED_NOTE = 'Stopped.';
+
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };
 
 export class ChatHost {
@@ -167,6 +169,8 @@ export class ChatHost {
   private readonly providerEmits = new Map<string, (event: ChatEvent) => void>();
   /** Settles the wait of `firstEvent` for a chat that has not published anything yet. */
   private readonly firstEvents = new Map<string, { promise: Promise<void>; settle: () => void }>();
+  /** The chats the user stopped a reply in: the end of that reply shows as Stopped, whatever the provider calls it. */
+  private readonly stopping = new Set<string>();
   /** The chats started with memory off; the choice is the chat's for as long as it is open. */
   private readonly memoryOffChats = new Set<string>();
 
@@ -361,6 +365,12 @@ export class ChatHost {
       const held = this.held.get(chatId);
       if (held) {
         held.push(event);
+        return;
+      }
+      if (event.type === 'user_message') this.stopping.delete(chatId);
+      if (event.type === 'turn_ended' && this.stopping.delete(chatId)) {
+        emit({ type: 'turn_ended', outcome: 'done' });
+        emit({ type: 'notice', text: STOPPED_NOTE });
         return;
       }
       const shown = this.shown(chatId, event);
@@ -565,8 +575,16 @@ export class ChatHost {
     return chat;
   }
 
+  /** Stops the chat's running reply: it ends as done with a short note, and the chat takes the next message. */
   async interrupt(chatId: string): Promise<void> {
-    await this.open(chatId).interrupt();
+    const chat = this.open(chatId);
+    if (chat.running) this.stopping.add(chatId);
+    try {
+      await chat.interrupt();
+    } catch (err) {
+      this.stopping.delete(chatId);
+      throw err;
+    }
   }
 
   private open(chatId: string): ProviderChat {
@@ -601,6 +619,7 @@ export class ChatHost {
     this.reachRecorders.delete(chatId);
     this.providerEmits.delete(chatId);
     this.memoryOffChats.delete(chatId);
+    this.stopping.delete(chatId);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.
     this.options.reaches?.end(chatId);
     this.options.ended?.(chatId);

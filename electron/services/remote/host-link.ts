@@ -262,6 +262,9 @@ export class HostLink {
         await chats.send(request.chatId, request.text);
         this.deps.wrote?.(request.chatId);
         return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.stop':
+        await chats.stop(request.chatId);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
       case 'chat.start': {
         const started = await chats.start(request.start, request.text);
         this.deps.wrote?.(started.chatId);
