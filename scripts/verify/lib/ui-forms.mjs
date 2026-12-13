@@ -2,7 +2,7 @@
 // buttons inside a titled dialog, sync banners, native menu items, split open/save dialog stubs,
 // and toasts (they render in a separate overlay window; the launcher records them in main).
 
-import { clickText, mainEval, waitFor, withTimeout } from './ui.mjs';
+import { clickSelector, clickText, mainEval, waitFor, withTimeout } from './ui.mjs';
 import { evaluateIn } from './selectors.mjs';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -57,6 +57,19 @@ function selectInPage({ selector, value }) {
 /** Picks option `value` of the visible <select> matching `selector` so React sees it. */
 export async function selectOption(device, selector, value, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   await retryUntil(() => evaluateOn(device.page, device, selectInPage, { selector, value }, `select ${selector}`), 'selected', { timeoutMs, label: `${device.name}: select ${selector} = ${value}` });
+}
+
+const CHAT_MODE_BUTTON = '[data-cv-chat] button[data-cv-chat-mode-button]';
+const CHAT_MODE_MENU = 'body > div:not([aria-hidden="true"]) [data-cv-chat-mode-menu]';
+
+/** Sets the approval mode of the chat in front: opens the pill's menu, clicks the mode, and waits for the pill to show it. */
+export async function selectChatMode(device, mode, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  await clickSelector(device, CHAT_MODE_BUTTON, { timeoutMs });
+  await clickSelector(device, `${CHAT_MODE_MENU} [data-cv-chat-mode-option="${mode}"]`, { timeoutMs });
+  await waitFor(() => device.page.evaluate(({ button, menu, mode }) => {
+    const shown = document.querySelector(button)?.closest('[data-cv-chat-mode]')?.getAttribute('data-cv-chat-mode');
+    return shown === mode && document.querySelector(menu) === null;
+  }, { button: CHAT_MODE_BUTTON, menu: CHAT_MODE_MENU, mode }), { timeoutMs, label: `${device.name}: approval mode ${mode}` });
 }
 
 function checkboxInPage({ text, scope, checked }) {

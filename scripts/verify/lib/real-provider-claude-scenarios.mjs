@@ -8,10 +8,10 @@ import { OLDEST_VERSIONS, TESTED_VERSIONS } from '../../../electron/services/ai/
 import { CheckError } from './context.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { readDeviceSettings } from './settings-file.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 import { chooseModel, modelState } from './chat-picker.mjs';
 import {
-  CHAT, MODE, QUESTION_CARD, VERSION_NOTE,
+  CHAT, QUESTION_CARD, VERSION_NOTE,
   chatState, checkNoErrorNotes, launchOnReal, openRealChat, realEnv, realProgram, replyAnsweringOnce, send,
 } from './real-provider-scenarios.mjs';
 
@@ -101,7 +101,7 @@ const spawns = (ctx, device) => ctx.ui.mainEval(device, () => globalThis.__cvPro
 export async function realCrashThenContinue(ctx, name) {
   const { device, file, env } = await openRealChat(ctx, name, 'claude');
   await ctx.flows.addEntry(device, { name: ENTRY(7), entry_type: 'ssh', host: '192.0.2.10', port: 22 });
-  await selectOption(device, MODE, 'ask');
+  await selectChatMode(device, 'ask');
   const haiku = await onHaiku(ctx, device);
   await send(ctx, device, LIST_PROMPT);
   const asked = await waitForQuestion(ctx, device);
@@ -230,7 +230,7 @@ export async function realVersionRule(ctx, name) {
 export async function realSuspendedQuestion(ctx, name) {
   const { device, file } = await openRealChat(ctx, name, 'claude');
   await ctx.flows.addEntry(device, { name: ENTRY(9), entry_type: 'ssh', host: '192.0.2.10', port: 22 });
-  await selectOption(device, MODE, 'ask');
+  await selectChatMode(device, 'ask');
   await onHaiku(ctx, device);
   await send(ctx, device, LIST_PROMPT);
   await waitForQuestion(ctx, device);

@@ -13,13 +13,12 @@ import { createRecorder, launchPromoDevice } from './lib/promo-capture.mjs';
 import { createVault, enterLocalMode, waitForScreen } from './lib/flows.mjs';
 import { ACME, VAULT_PASSWORD, vaultPath } from './lib/restyle-data.mjs';
 import { fillPromo } from './lib/promo-data.mjs';
-import { selectOption } from './lib/ui-forms.mjs';
+import { selectChatMode } from './lib/ui-forms.mjs';
 
 const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const CARD = `${CHAT} [data-cv-chat-question]`;
-const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
 const SCENE = 'ob';
 
@@ -40,7 +39,7 @@ async function run(ctx, rec) {
   await fillPromo(d);
   await ctx.ui.clickSelector(d, CHAT_TAB);
   await ctx.ui.waitForText(d, 'Chat with Claude');
-  await selectOption(d, MODE, 'ask');
+  await selectChatMode(d, 'ask');
 
   const shot = (name, description) => rec.shot(d, { scene: SCENE, name, description, settleMs: 700 });
   await shot('start', 'A new chat, ready for a message');
