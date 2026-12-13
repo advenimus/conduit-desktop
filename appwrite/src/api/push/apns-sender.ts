@@ -42,7 +42,7 @@ export function apnsSender(opts: { origin: string; topic: string; tokens: Provid
   const connection = () => {
     if (session && !session.closed && !session.destroyed) return session;
     session = http2.connect(opts.origin);
-    session.on('error', () => {});
+    session.on('error', (e: NodeJS.ErrnoException) => console.warn('[push] could not reach APNs', { code: e.code ?? 'error' }));
     return session;
   };
   return {
@@ -71,7 +71,10 @@ export function apnsSender(opts: { origin: string; topic: string; tokens: Provid
           req.on('response', (headers) => (status = Number(headers[':status'])));
           req.on('data', (chunk: Buffer) => (text += chunk.toString('utf8')));
           req.on('end', () => settle(deliveryOf(status, reasonOf(text), opts.tokens)));
-          req.on('error', () => settle('failed'));
+          req.on('error', (e: NodeJS.ErrnoException) => {
+            console.warn('[push] a notification did not reach APNs', { code: e.code ?? 'error' });
+            settle('failed');
+          });
           req.end(JSON.stringify(notification.payload));
         } catch {
           settle('failed');

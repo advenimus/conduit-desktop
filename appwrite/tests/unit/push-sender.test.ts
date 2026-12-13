@@ -1,6 +1,6 @@
 import http2 from 'node:http2';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apnsSender } from '../../src/api/push/apns-sender.ts';
 import { apnsNotification } from '../../src/api/push/notification.ts';
 
@@ -100,9 +100,15 @@ describe('sending a push to APNs', () => {
     expect(() => apnsSender({ origin: 'http://127.0.0.1:1', topic: 't', tokens: tokens(), now: () => 0 }).close()).not.toThrow();
   });
 
-  it('fails without throwing when APNs cannot be reached', async () => {
-    const sender = apnsSender({ origin: 'http://127.0.0.1:1', topic: 't', tokens: tokens(), now: () => 0 });
-    expect(await sender.send(TOKEN, notification)).toBe('failed');
-    sender.close();
+  it('fails without throwing when APNs cannot be reached, and says so in the log', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const sender = apnsSender({ origin: 'http://127.0.0.1:1', topic: 't', tokens: tokens(), now: () => 0 });
+      expect(await sender.send(TOKEN, notification)).toBe('failed');
+      sender.close();
+      expect(warn).toHaveBeenCalledWith('[push] could not reach APNs', { code: 'ECONNREFUSED' });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
