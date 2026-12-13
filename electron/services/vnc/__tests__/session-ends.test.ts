@@ -59,6 +59,18 @@ describe('VNC session ends', () => {
     expect(sent).toEqual([]);
   });
 
+  it('a session closed while it logs in drops the connection the login makes', async () => {
+    await manager.create('screen', { host: '127.0.0.1', port: server.port, password: 'right' });
+    const connecting = manager.connect('screen');
+
+    manager.disconnect('screen');
+
+    await expect(connecting).rejects.toThrow('The session was closed while it was connecting.');
+    expect(manager.get('screen')).toBeUndefined();
+    expect(ended).toEqual(['screen']);
+    await vi.waitFor(() => expect(server.connections).toBe(0));
+  });
+
   it('a session closed and opened again under the same id is not ended by the old one', async () => {
     await open('screen');
     manager.disconnect('screen');
