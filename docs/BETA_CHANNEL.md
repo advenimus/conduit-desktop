@@ -68,7 +68,7 @@ electron-updater downloads on its own (`autoDownload`) and installs on quit (`au
 4. Merge to `main`.
 5. Tag `vX.Y.Z-beta.N` and push the tag.
 
-The release workflow fails early if the tag is not exactly `v` + the `package.json` version. Tags containing `beta`, `alpha` or `rc` become GitHub pre-releases, so they never show as "latest" on GitHub.
+The release workflow fails early if the tag is not of the form `vX.Y.Z` or `vX.Y.Z-suffix`, or is not exactly `v` + the `package.json` version. Tags containing `beta`, `alpha` or `rc` become GitHub pre-releases, so they never show as "latest" on GitHub.
 
 To promote a beta, bump to `X.Y.Z`, write `docs/releases/vX.Y.Z.md` and release as usual.
 

@@ -5,6 +5,7 @@ import { useSyncStore } from "../../stores/syncStore";
 import { toast } from "../common/Toast";
 import { useVaultStore } from "../../stores/vaultStore";
 import { namedOpenVaults } from "../vault-panel/named-vaults";
+import { MIN_MASTER_PASSWORD_LENGTH } from "../../../electron/services/vault/master-password-rules";
 import { Button, Callout, Checkbox, Dialog, FormField, IconButton, TextInput } from "../ui";
 
 interface ChangePasswordDialogProps {
@@ -12,8 +13,6 @@ interface ChangePasswordDialogProps {
   vaultId: string;
   onClose: () => void;
 }
-
-const MIN_PASSWORD_LENGTH = 8;
 
 function vaultNameOf(vaultId: string): string {
   return namedOpenVaults(useVaultStore.getState().openVaults).find((v) => v.id === vaultId)?.name ?? "the vault";
@@ -32,11 +31,11 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
   // Only the sync engine's password change can erase graves (spec 4.7, 4.8 step 6).
   const engineSync = useSyncStore((s) => s.state?.vault?.engine === true);
 
-  const passwordTooShort = newPassword.length > 0 && newPassword.length < MIN_PASSWORD_LENGTH;
+  const passwordTooShort = newPassword.length > 0 && newPassword.length < MIN_MASTER_PASSWORD_LENGTH;
   const passwordsMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
   const isValid =
     currentPassword.length > 0 &&
-    newPassword.length >= MIN_PASSWORD_LENGTH &&
+    newPassword.length >= MIN_MASTER_PASSWORD_LENGTH &&
     newPassword === confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -99,7 +98,7 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
       <FormField
         label="New Password"
         description={
-          passwordTooShort ? <span className="text-warning">Password must be at least {MIN_PASSWORD_LENGTH} characters</span> : undefined
+          passwordTooShort ? <span className="text-warning">Password must be at least {MIN_MASTER_PASSWORD_LENGTH} characters</span> : undefined
         }
       >
         <PasswordField

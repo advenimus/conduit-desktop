@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { safeStorage } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
+import { requireAccountId } from './account-id.js';
 import { getDataDir } from '../env-config.js';
 import { createTeamKeyStore } from './team-key-store.js';
 import { generateRecoveryCode } from './recovery-code.js';
@@ -313,7 +314,7 @@ export function decryptPrivateKeyFromRecovery(
  */
 export function getOrCreateDeviceId(userId: string): string {
   const dataDir = getDataDir();
-  const filePath = path.join(dataDir, `conduit-device-id-${userId}`);
+  const filePath = path.join(dataDir, `conduit-device-id-${requireAccountId(userId)}`);
 
   if (fs.existsSync(filePath)) {
     const existing = fs.readFileSync(filePath, 'utf-8').trim();

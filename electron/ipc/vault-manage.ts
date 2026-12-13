@@ -13,7 +13,7 @@ import type { AppState } from '../services/state.js';
 import { readSettings, writeSettings } from './settings.js';
 import { resolveBiometricKeys, restoreBiometricAfterPasswordChange } from './biometric-lineage.js';
 import { wireBackupServices } from './vault-wiring.js';
-import { openPersonalAndFinish, requireMasterPassword } from './vault-unlock.js';
+import { openPersonalAndFinish, requireMasterPassword, requireNewMasterPassword } from './vault-unlock.js';
 import { withStartupPathMoved } from './startup-vault-core.js';
 import { withTrustPathMoved } from './vault-trust-rules.js';
 import { endTrustBy } from './vault-trust.js';
@@ -109,7 +109,7 @@ interface ChangePasswordArgs {
 function parseChangePassword(args: unknown): ChangePasswordArgs {
   return {
     currentPassword: requireMasterPassword(args, 'currentPassword'),
-    newPassword: requireMasterPassword(args, 'newPassword'),
+    newPassword: requireNewMasterPassword(args, 'newPassword'),
     eraseRecentlyDeleted: record(args).eraseRecentlyDeleted === true,
   };
 }

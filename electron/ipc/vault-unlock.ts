@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppState } from '../services/state.js';
 import type { PersonalOpenOutcome, PersonalOpenRequest } from '../services/sync/app-sync-manager.js';
+import { isAcceptableNewMasterPassword, masterPasswordTooShortMessage } from '../services/vault/master-password-rules.js';
 import { migrateToConduit } from '../services/vault/migration.js';
 import { PersonalVaultOpenError } from '../services/vault-session/open-personal-vault.js';
 import { completePersonalUnlock } from './vault-wiring.js';
@@ -46,6 +47,13 @@ function forRenderer(err: unknown): unknown {
 export function requireMasterPassword(args: unknown, field = 'masterPassword'): string {
   const v = record(args)[field];
   if (typeof v !== 'string') throw new Error(MASTER_PASSWORD_REQUIRED_MESSAGE);
+  return v;
+}
+
+/** A password being set (new vault, password change). Unlocks use requireMasterPassword and accept any length. */
+export function requireNewMasterPassword(args: unknown, field = 'masterPassword'): string {
+  const v = requireMasterPassword(args, field);
+  if (!isAcceptableNewMasterPassword(v)) throw new Error(masterPasswordTooShortMessage());
   return v;
 }
 
@@ -112,7 +120,7 @@ export async function openPersonalAndFinish(
 export function registerPersonalUnlockHandlers(state: AppState): void {
   ipcMain.handle('vault_initialize', async (_e, args) => {
     const filePath = requireVaultPathArg(args);
-    const password = requireMasterPassword(args);
+    const password = requireNewMasterPassword(args);
     await openPersonalAndFinish(state, { path: filePath, password, create: true, source: 'vault_initialize' });
   });
 
@@ -131,7 +139,7 @@ export function registerPersonalUnlockHandlers(state: AppState): void {
 
   ipcMain.handle('vault_create', async (_e, args) => {
     const filePath = requireVaultPathArg(args);
-    const password = requireMasterPassword(args);
+    const password = requireNewMasterPassword(args);
     await openPersonalAndFinish(state, { path: filePath, password, create: true, source: 'vault_create' });
     return filePath;
   });

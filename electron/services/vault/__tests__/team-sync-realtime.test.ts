@@ -320,3 +320,52 @@ describe('team sync Realtime password history rows from the same account', () =>
     expect(vault.getPasswordHistoryEntry(id)?.password).toBe('old-pw');
   });
 });
+
+describe('team sync Realtime rows of another vault', () => {
+  it('drops an entry row that names another vault and logs only its table and id', async () => {
+    const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    push('vault_entries', cloudEntry(entry.id, { vault_id: 'another-vault', host: '10.9.9.9', name: 'secret-name' }));
+    await settle();
+
+    expect(vault.getEntry(entry.id).host).toBe('10.0.0.1');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('not of this vault'), { table: 'vault_entries', id: entry.id });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('secret-name');
+  });
+
+  it('drops a row that carries no vault id', async () => {
+    const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const row = cloudEntry(entry.id, { host: '10.9.9.9' });
+    delete row.vault_id;
+    push('vault_entries', row);
+    await settle();
+
+    expect(vault.getEntry(entry.id).host).toBe('10.0.0.1');
+  });
+
+  it('drops a folder row that names another vault', async () => {
+    const folder = vault.createFolder({ name: 'Servers' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    push('vault_folders', { id: folder.id, vault_id: 'another-vault', name: 'Renamed', parent_id: null, sort_order: 0, icon: null, color: null, updated_by: ME, updated_at: SERVER_LATER, deleted_at: null });
+    await settle();
+
+    expect(vault.listFolders().find((f) => f.id === folder.id)?.name).toBe('Servers');
+  });
+
+  it('still applies a row of this vault', async () => {
+    const entry = vault.createEntry({ name: 'web01', entry_type: 'ssh', host: '10.0.0.1', port: 22 });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    push('vault_entries', cloudEntry(entry.id, { host: '10.0.0.2' }));
+    await settle();
+
+    expect(vault.getEntry(entry.id).host).toBe('10.0.0.2');
+  });
+});

@@ -585,6 +585,10 @@ export class TeamSyncService {
       { column: 'vault_id', value: vaultId },
       (change) => {
         const payload = asPostgresPayload(change);
+        if (change.kind !== 'DELETE' && payload.new.vault_id !== vaultId) {
+          console.warn('[team-sync] Dropped a Realtime row that is not of this vault', { table: change.table, id: payload.new.id });
+          return;
+        }
         handlers[change.table]!(payload).catch((err) => {
           if (change.table === 'vault_entries') {
             const entryId = payload.new.id as string | undefined;
