@@ -38,6 +38,8 @@ export interface RemoteChatRow {
   /** That scheduled chat's name, for the row's "From <name>" line; null when it is not a run, or the scheduled chat is gone. */
   readonly scheduleName: string | null;
   readonly ranLate: boolean;
+  /** The chat's last reply ended in an error: a scheduled run's Failed. */
+  readonly failed: boolean;
 }
 
 /** A question waiting on the user, as the phone shows it in Needs you. */
