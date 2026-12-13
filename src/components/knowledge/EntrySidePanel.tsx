@@ -21,7 +21,7 @@ export default function EntrySidePanel({ entry }: { entry: EntryMeta }) {
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Tabs idBase={idBase} items={items} value={tab} onChange={setTab} variant="underline" className="px-6" />
       <TabPanel idBase={idBase} value={tab} className="min-h-0 flex-1 overflow-y-auto px-6 py-4 allow-select">
         {tab === "knowledge" ? (

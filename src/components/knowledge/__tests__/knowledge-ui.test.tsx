@@ -12,6 +12,7 @@ const { useVaultStore } = await import("../../../stores/vaultStore");
 const { useArticleTabsStore } = await import("../../../stores/articleTabsStore");
 const { invoke } = await import("../../../lib/electron");
 const { default: KnowledgePanel } = await import("../KnowledgePanel");
+const { default: EntrySidePanel } = await import("../EntrySidePanel");
 const { default: VaultKnowledgeView } = await import("../VaultKnowledgeView");
 const { default: ReviewChangesDialog } = await import("../ReviewChangesDialog");
 const { lineDiff } = await import("../lineDiff");
@@ -75,6 +76,15 @@ describe("KnowledgePanel", () => {
     fireEvent.click(screen.getByText("Restart steps"));
     expect(useSessionStore.getState().sessions).toEqual([]);
     expect(useArticleTabsStore.getState().byHost["dashboard::a1"]).toEqual({ open: ["k2"], active: "k2" });
+  });
+});
+
+describe("EntrySidePanel", () => {
+  it("can shrink inside the row beside the details, so its padding stays on screen", () => {
+    const { container } = render(<EntrySidePanel entry={asset as never} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain("min-w-0");
+    expect(screen.getByRole("tabpanel").className).toContain("px-6");
   });
 });
 
