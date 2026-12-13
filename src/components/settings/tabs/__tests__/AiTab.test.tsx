@@ -15,8 +15,8 @@ describe("AiTab", () => {
 
   it("groups the tab under New chats, Chats, External agents and Terminal chats headings, with the providers first", () => {
     render(<AiTab settings={{ cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
-    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["New chats", "Chats", "External agents", "Terminal chats"]);
-    const order = ["Providers on this computer", "New chats", "Chats", "Delete old chats", "External agents", "Allow external agents", "Terminal chats", "Agent terminal font size"].map((t) => screen.getByText(t));
+    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["New chats", "Chats", "Notifications", "External agents", "Terminal chats"]);
+    const order = ["Providers on this computer", "New chats", "Chats", "Delete old chats", "Notifications", "External agents", "Allow external agents", "Terminal chats", "Agent terminal font size"].map((t) => screen.getByText(t));
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   });
 
