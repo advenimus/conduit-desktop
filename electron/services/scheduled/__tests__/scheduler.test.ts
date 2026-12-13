@@ -219,6 +219,23 @@ describe('runs on a timer', () => {
     expect(w.started).toHaveLength(300);
     scheduler.stop();
   });
+
+  it('a run that cannot start does not hold up the others or stop the timer', async () => {
+    const w = world();
+    const start = w.deps.host.start;
+    w.deps.host.start = (provider, options) => {
+      if (provider === 'codex') throw new Error('Codex chats are not available in this version of Conduit.');
+      return start(provider, options);
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const scheduler = await running(w);
+    await scheduler.create(setup({ name: 'Broken', provider: 'codex' }));
+    await scheduler.create(setup({ name: 'Fine' }));
+    await pass(DAY + HOUR);
+    expect(w.started.map((s) => s.options.run?.due)).toEqual([at(2026, 12, 3, 9), at(2026, 12, 4, 9)]);
+    warn.mockRestore();
+    scheduler.stop();
+  });
 });
 
 describe('missed runs', () => {

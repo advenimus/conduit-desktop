@@ -164,24 +164,35 @@ export class Scheduler {
     return this.serial(async () => {
       if (this.stopped) return;
       const now = this.deps.now();
-      if (this.mine().some((c) => this.dueNotRunning(c, now))) await this.askPlan();
-      let fired = false;
-      for (const chat of this.mine()) {
-        const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
-        if (due !== null && this.waitingOf(chat, now) === null) {
-          await this.fire(chat, due, due);
-          fired = true;
+      try {
+        if (this.mine().some((c) => this.dueNotRunning(c, now))) await this.askPlan();
+        let fired = false;
+        for (const chat of this.mine()) {
+          const due = chat.paused ? null : latestDue(chat.timing, chat.since, now);
+          if (due !== null && this.waitingOf(chat, now) === null) fired = (await this.fireDue(chat, due)) || fired;
         }
+        const waiting = JSON.stringify(this.mine().flatMap((c) => {
+          const w = this.waitingOf(c, now);
+          return w === null ? [] : [[c.id, w]];
+        }));
+        if (fired || waiting !== this.toldWaiting) this.deps.changed();
+        this.toldWaiting = waiting;
+        this.tellUnlockWaits(now);
+      } finally {
+        this.arm(now);
       }
-      const waiting = JSON.stringify(this.mine().flatMap((c) => {
-        const w = this.waitingOf(c, now);
-        return w === null ? [] : [[c.id, w]];
-      }));
-      if (fired || waiting !== this.toldWaiting) this.deps.changed();
-      this.toldWaiting = waiting;
-      this.tellUnlockWaits(now);
-      this.arm(now);
     });
+  }
+
+  /** Starts one due run; a run that cannot start is tried again at the next check, and the others go on. */
+  private async fireDue(chat: ScheduledChat, due: number): Promise<boolean> {
+    try {
+      await this.fire(chat, due, due);
+      return true;
+    } catch (err) {
+      console.warn(`${LOG} a due run could not start; it is tried again at the next check`, { name: err instanceof Error ? err.name : 'Error' });
+      return false;
+    }
   }
 
   private tellUnlockWaits(now: number): void {
