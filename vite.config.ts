@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { injectBootScript, loadBootScript } from "./src/lib/appearance/bootScript.mjs";
+import { applyContentSecurityPolicy } from "./src/lib/csp/contentSecurityPolicy.mjs";
 
 const APPEARANCE_DIR = fileURLToPath(new URL("./src/lib/appearance/", import.meta.url));
 
@@ -19,8 +20,25 @@ function conduitAppearanceBoot(): Plugin {
   };
 }
 
+/** Adds the app pages' Content-Security-Policy last, once every inline script is in its final form. */
+function conduitContentSecurityPolicy(): Plugin {
+  let dev = false;
+  return {
+    name: "conduit-content-security-policy",
+    configResolved(config) {
+      dev = config.command === "serve";
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        return applyContentSecurityPolicy(html, { dev, fileName: path.basename(ctx.filename) });
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), conduitAppearanceBoot()],
+  plugins: [react(), conduitAppearanceBoot(), conduitContentSecurityPolicy()],
   base: './',
   clearScreen: false,
   define: {

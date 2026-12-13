@@ -113,9 +113,9 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
             )}
           >
             {/* Favicon */}
-            {tab.favicon ? (
+            {tab.faviconImage ? (
               <img
-                src={tab.favicon}
+                src={tab.faviconImage}
                 alt=""
                 className="w-4 h-4 flex-shrink-0"
                 onError={(e) => {

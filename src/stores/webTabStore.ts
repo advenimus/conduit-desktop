@@ -5,6 +5,8 @@ export interface WebTabInfo {
   url: string;
   title: string | null;
   favicon: string | null;
+  /** The favicon as a data: URL; the app's pages load no remote images. */
+  faviconImage: string | null;
   isLoading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;

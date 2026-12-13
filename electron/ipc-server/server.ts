@@ -792,8 +792,9 @@ async function dispatchRequest(
       case 'WebSessionGetTabs': {
         const { session_id } = request.payload as { session_id: string };
         try {
-          const result = state.webManager.getTabList(session_id);
-          return successResponse(result);
+          const { tabs, activeTabId } = state.webManager.getTabList(session_id);
+          // The icon image is for the app's tab bar; agents get its address.
+          return successResponse({ tabs: tabs.map(({ faviconImage: _image, ...tab }) => tab), activeTabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
         }

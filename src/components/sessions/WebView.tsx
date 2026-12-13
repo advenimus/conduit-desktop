@@ -401,12 +401,13 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   // Tab favicon changes
   useEffect(() => {
     let unlisten: (() => void) | null = null;
-    listen<{ sessionId: string; tabId: string; favicon: string | null }>(
+    listen<{ sessionId: string; tabId: string; favicon: string | null; faviconImage: string | null }>(
       "web:tab-favicon-changed",
       (event) => {
         if (event.payload.sessionId !== sessionId) return;
         useWebTabStore.getState().updateTab(sessionId, event.payload.tabId, {
           favicon: event.payload.favicon,
+          faviconImage: event.payload.faviconImage,
         });
       }
     ).then((fn) => {
