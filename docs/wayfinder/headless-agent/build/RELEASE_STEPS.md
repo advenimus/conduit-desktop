@@ -17,15 +17,30 @@ Written 2026-12-09 from [TESTING.md](TESTING.md) (section 6 and the owner rows i
 
 | Part | Steps | What it gets you |
 |---|---|---|
+| Already done | S1 to S4 | Security review of 2026-12-13: what is live, and where the backup is |
 | Before you start | B1 to B4 | Four small jobs for the build team, so your steps do not hit a wall |
 | 1. Start now | 1 to 4 | Slow things (outside review, Apple setup) and two approvals that only need your eyes |
 | 2. Production backend | 5 to 8 | The server knows about phones, push and the new rules |
 | 3. Relay | 9 to 11 | The phone has somewhere to connect |
 | 4. Phone | 12 to 14 | TestFlight build, then the real-device checks |
 | 5. At your Mac | 15 to 19 | The hands-on checks that need you at the keyboard |
-| 6. Publish | 20 to 27 | Go-ahead, beta, VM checks, release, App Store |
+| 6. Publish | 20 to 27 | Go-ahead, website, beta, VM checks, release, App Store |
+| Later | 28 to 30 | Decisions and clean-up after the release |
 
 The longest chain is 5, 7, 11, 13, 14, then 20 onward. Do 1 and 2 first because they wait on other people or on Apple.
+
+## Already done: security review of 2026-12-13
+
+Done on 2026-12-13 with your go-ahead. Listed so nobody repeats them or undoes them.
+
+| # | What | State |
+|---|---|---|
+| S1 | Full backup of the production Appwrite database before any change | On the server: `/root/backups/appwrite-before-security-deploy-2026-12-13.archive.gz` (owner-only file). Keep it until step 27 |
+| S2 | Production backend deployed from this branch (`deploy.ts`, no `--seed`, no new variables) | Live. New tables, columns and indexes added; nothing dropped. The push, lookup and relay variables are **not** set yet: step 7 sets them |
+| S3 | The same deploy on the `conduit-staging` project | Live. Staging holds a copy of production data from the move to Appwrite. Decide in step 29 whether to keep it |
+| S4 | Local `main` fast-forwarded to the `api` name-lookup rule (`ad48038c`) | Not pushed. Any deploy from `main` now keeps that rule. Step 20 merges the rest |
+
+Deploy keys `deploy-2026-12-13` (production and staging) expire on their own on 2026-12-14. Make a new short-lived key for each later deploy.
 
 ## Before you start: four jobs for the build team
 
@@ -98,9 +113,10 @@ Do these in order. Nothing here touches the public repo.
   2. Make the **lookup signing key**, once. It signs the small passes the phone's notification extension uses:
      `node -e "console.log(require('crypto').generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"`
      Copy the output into your password manager, then clear the terminal.
-  3. Work out its public half now, for step 11:
+  3. Make the **relay signing key** the same way (run the first command again, a second key). The `api` function signs 5-minute relay passes with it. Keep it next to the lookup key.
+  4. Work out the public half of each key now, for step 11:
      `node -e "const c=require('crypto');console.log(c.createPublicKey(c.createPrivateKey({key:Buffer.from(process.argv[1],'base64'),format:'der',type:'pkcs8'})).export({format:'jwk'}).x)" <the key from above>`
-- Works when: the API key, APNs key plus id, team id, lookup private key and lookup public half are all in your password manager.
+- Works when: the API key, APNs key plus id, team id, both private keys and both public halves are in your password manager.
 - Source: `issues/097-push-with-press-and-hold.md` "Production setup" items 1 and 2; [docs/APPWRITE.md](../../../APPWRITE.md) "Secrets".
 
 ### 6. Add the new plan keys to the production plan rows
@@ -128,9 +144,11 @@ Do these in order. Nothing here touches the public repo.
   CONDUIT_LOOKUP_SIGNING_KEY=<lookup private key>   CONDUIT_APNS_KEY=<.p8 text or base64>
   CONDUIT_APNS_KEY_ID=<key id>   CONDUIT_APNS_TEAM_ID=<team id>
   CONDUIT_APNS_TOPIC=com.conduitapp.ios   CONDUIT_APNS_ENVIRONMENT=production
+  CONDUIT_RELAY_SIGNING_KEY=<relay private key>
   node appwrite/scripts/deploy.ts
   ```
   A variable you leave out stays as the server has it. The other function variables (service secret, Resend keys) are already set; do not change them.
+- The schema part was already deployed on 2026-12-13 (S2). Run it again anyway at the final commit: it only adds what is missing, ships the final function, and sets these variables. Take a fresh backup first, like S1.
 - Ask the lead to confirm the commit first. `docs/APPWRITE.md` says production deploys need your explicit yes, and it never drops or renames anything.
 - Works when: the script ends with no error; the console shows a new `api` function deployment; the `pairings` and `pairing_push` tables exist; the push variables show in the function settings (secret ones hidden); `teams` has the `agent_memory_allowed` column. Deploy this before the desktop release: the desktop reads that column with agent trust, and a server without it fails that read, so team agent trust and team memory saves stay off until it is there.
 - Source: [docs/APPWRITE.md](../../../APPWRITE.md) "Deploy" and "Secrets"; `issues/097-push-with-press-and-hold.md` "Production setup" item 1.
@@ -177,9 +195,10 @@ Do these in order. Nothing here touches the public repo.
 
 - Needs: 5, 7, 9. Run 10 first if you can, so you know the size is right. Runs with: 8.
 - Do: run the image as one more container beside the backend, behind the existing proxy.
-  - Settings (names only, the full list is in `docs/RELAY.md` "Settings"): `APPWRITE_ENDPOINT` (the backend address the container can reach), `APPWRITE_PROJECT_ID`, `RELAY_LOOKUP_PUBLIC_KEY` (the public half from step 5), `RELAY_TRUSTED_PROXIES` (the address or range the proxy reaches the container from, for example the proxy network's subnet; without it every client counts as the proxy's address and all users share one upgrade allowance). Limits: half a core, 256 MB.
+  - Settings (names only, the full list is in `docs/RELAY.md` "Settings"): `APPWRITE_ENDPOINT` (the backend address the container can reach), `APPWRITE_PROJECT_ID`, `RELAY_LOOKUP_PUBLIC_KEY` and `RELAY_TOKEN_PUBLIC_KEY` (the two public halves from step 5; the relay refuses phones and computers without a pass signed by the relay key), `RELAY_TRUSTED_PROXIES` (the address or range the proxy reaches the container from, for example the proxy network's subnet; without it every client counts as the proxy's address and all users share one upgrade allowance). Limits: half a core, 256 MB.
   - Proxy: route the path `/v1/relay` to port 8080 of the container. The local stack's route is in `docs/RELAY.md` for a pattern. The production proxy and monitoring settings are kept outside this repo.
   - Monitoring: a health check on `/v1/relay/health` through the proxy, and an uptime alert that emails you, like the existing `/v1/health/version` alert.
+- Deploy this together with step 7's relay variable: a relay with the token key and an `api` without the signing key (or the other way round) refuses every link.
 - Works when: `<production endpoint>/relay/health` answers 200 with the counts, and the uptime alert is set up. A phone cannot pair against production until this is true.
 - Source: [README.md](README.md) D15; [docs/RELAY.md](../../../RELAY.md) "Settings", "Health and stopping"; [findings/084-lean-relay-check.md](findings/084-lean-relay-check.md).
 
@@ -293,9 +312,17 @@ The plan is private because the repo is public and the plan describes the secret
 - Works when: the lead merges the private branch to `main` and pushes. Ask for a last full check first: type check, build, and the unit tests.
 - Source: [issues/082-desktop-final-integration-check.md](issues/082-desktop-final-integration-check.md); [issues/101-phone-phase-final-integration-check.md](issues/101-phone-phase-final-integration-check.md) ("Nothing is pushed to the public repo until the owner says it is ready"); [TESTING.md](TESTING.md) section 6.
 
+### 20a. Deploy the website change
+
+- Needs: 20. Must be live **before** step 21.
+- Do: in the website repo, push branch `build/signin-state` (2 commits: the sign-in hand-off carries the app's check; team invitations match a confirmed email only), merge it to `main`, and let Vercel deploy production.
+- Why first: the new desktop asks "Sign in to Conduit as X?" on every sign-in until the website sends the check back. It still works, but users see an extra question.
+- Works when: signing in from a dev build of the new desktop asks nothing, and a sign-in link opened by hand with no check asks first.
+- Source: website `build/signin-state`; [docs/APPWRITE.md](../../../APPWRITE.md) "Sign-in hand-off".
+
 ### 21. Cut the beta
 
-- Needs: 20, B3, the beta notes file. Backend live (steps 7 and 8). Runs with: nothing.
+- Needs: 20, 20a, B3, the beta notes file. Backend live (steps 7 and 8). Runs with: nothing.
 - Do: set `package.json` to `0.19.0-beta.1`, merge the beta notes file `docs/releases/v0.19.0-beta.1.md` first, then tag `v0.19.0-beta.1` and push the tag.
 - Works when: the GitHub release is a pre-release with the Mac, Windows and Linux installers, and the Mac one is signed and notarized.
 - Why a beta: your 2026-12-03 decision (D13) sends a beta to your Windows and Linux VMs at the end. The macOS notarized check (step 22) also needs the CI build. Ship a beta only when its backend changes are live (`docs/BETA_CHANNEL.md`).
@@ -324,7 +351,8 @@ The plan is private because the repo is public and the plan describes the secret
   | Agent link A1 to A8, terminal pipes T1 to T6, Windows Hello H1 to H13 | [findings/060-windows-hello-from-docs.md](findings/060-windows-hello-from-docs.md) |
   | Helper `conduit-mcp.exe`: setup dialog path, a chat uses a tool, `ping -t` ends with its tab, Defender does not block it | `issues/102-agent-helper-as-its-own-signed-program.md` |
   | VNC: login, picture, typing, clipboard on TightVNC, UltraVNC or RealVNC (step 5 of the VNC list) | [findings/059-vnc-in-the-main-process.md](findings/059-vnc-in-the-main-process.md) |
-  | RDP soak, 30 minutes and 2 hours (needs a Windows RDP host) | [findings/076-soaks.md](findings/076-soaks.md) line 29 |
+  | RDP helper on FreeRDP 3.34.2: connect to a Windows host, accept its server key on first connect, and see a changed key refused. The Windows helper build was not tested before the beta | `docs/BUILD_FREERDP.md` |
+| RDP soak, 30 minutes and 2 hours (needs a Windows RDP host) | [findings/076-soaks.md](findings/076-soaks.md) line 29 |
 
 - Works when: each row passes, or you wrote down the failure. Items W8 to W11 are replaced by the agent link rows.
 - Source: [TESTING.md](TESTING.md) section 5.
@@ -368,6 +396,25 @@ The plan is private because the repo is public and the plan describes the secret
 - Open and not built, from TESTING.md "Notes": team entries left under folders deleted before 2026-12-09 stay live on the server, and cleaning them needs your approval. The iOS app has no credential picker.
 
 ---
+
+## Later: decisions and clean-up
+
+### 28. Team key trust beyond first sight (decision)
+
+- Today each computer pins a teammate's key the first time it sees it and refuses a changed key until the user compares safety numbers. A server that lies before the first sight is not caught.
+- Decide: keep it, or build a signed key history that every app checks (needs iOS work). Also decide when to raise `app_config.min_app_version` so older desktops, which still share team vault keys without these checks, can no longer open team vaults.
+- A new desktop cannot approve a new computer still on 0.18.x (no code to type). Tell users to update the new computer first.
+
+### 29. Sealed records and staging (decisions)
+
+- Sealed records: entry details such as host and user name are stored unencrypted, and the agent typing rule only guards the worst path. The full fix seals them with the vault key. It changes the vault format on desktop and iOS, so it needs its own spec.
+- `conduit-staging`: the move-to-Appwrite runbook said to delete it after the cutover. It still holds a copy of production data, and the website's preview builds use it. Decide to delete it, or keep it and deploy to it with every production deploy (S3).
+- VNC has no server identity check; adding one needs a change to the VNC library.
+
+### 30. Clean-up after the release
+
+- Delete the S1 backup once the release has run a week without trouble.
+- Make sure no deploy key older than a day is left in either project's API keys list.
 
 ## Gaps and conflicts found while writing this
 
