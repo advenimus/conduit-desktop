@@ -220,8 +220,10 @@ with `run`.
 ### flows (`lib/flows.mjs`)
 
 `currentScreen(d)` (`auth`, `hub`, `main`, `loading`), `waitForScreen(d, screen)`, `enterLocalMode(d)`,
-`signIn(d, user)` (password grant, then the real `conduit://auth/callback` deep link through `open-url`;
-returns `{email, tier}`), `signOut(d)`, `createVault(d, path, pw)` (hub "New Vault" with the save dialog
+`signIn(d, user)` (password grant, `auth_open_login` with the browser held back for its `state`, then
+the real `conduit://auth/callback` deep link echoing that state through `open-url`; the question before
+switching accounts is answered Sign In; returns `{email, tier}`), `handOverSignIn(d, user)` (the same
+without waiting for the hub), `signOut(d)`, `createVault(d, path, pw)` (hub "New Vault" with the save dialog
 stubbed), `openVault(d, path, pw, {expect})` (hub "Open Vault File"; returns `{outcome: 'unlocked'}`,
 `{outcome: 'dialog', dialogs, text}` for sync dialogs such as "Vault open on another device", or
 `{outcome: 'error', text}`; `expect: 'unlocked'` throws otherwise), `waitForUnlockOutcome(d)` (reports

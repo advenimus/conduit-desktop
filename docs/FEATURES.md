@@ -91,6 +91,7 @@
 - Coordinate auto-scaling from screenshot image space to viewport CSS pixels
 - Get viewport dimensions query
 - **Web sessions keep running with no window**: every web page that is not on screen (a tab in the background, a session no tab shows, or every session while the window is closed to the tray) waits in a hidden session host window. Pages keep running at full speed there and agents can read, type into and screenshot them; reopening the window shows the same pages live. Every web screenshot gives up after 5 seconds instead of hanging, and a page that has not drawn yet is drawn once and captured again. The same on Windows and Linux. On Windows a web page an agent opens with no window always uses the built-in Chromium engine, since the WebView2 engine draws inside the main window
+- **Web pages stay on the web**: sessions, tabs and agent navigation open only `http` and `https` addresses, and a page or frame cannot navigate to a local file, a `conduit://` link or a link into another app. Pages get only full screen and plain-text clipboard writes; reading the clipboard, the camera, microphone, location, notifications, devices and opening other apps are refused. Accepting a certificate warning trusts that one certificate on that one host for the tab, so a different bad certificate on any host warns again
 - **Multi-tab browsing**: Up to 12 tabs per web session with browser-like tab management
   - Sub-tab bar with tab switching, close buttons, favicons, and loading indicators
   - Drag-to-reorder tabs within a session
@@ -106,10 +107,10 @@
   - Skip/Done buttons for partial configuration
   - Autofill bar with fill/pick controls and status indicator (idle/filling/success/error)
   - Persists selectors to credential entry for future one-click autofill
-  - The login is filled into the tab whose page loaded. Agent tabs fill a login only on the site saved in the asset (same host and port, as for secret typing): a tab an agent opened, sent input or script to, or a popup from such a tab. Tabs the user opens fill as before, including sign-in pages at another address
+  - The login is filled into the tab whose page loaded. Filling on page load, with no click, happens only on the site saved in the asset (same host and port, as for secret typing) or on an address matching the entry's login URL pattern, so a popup or redirect to another site gets nothing. The Autofill button fills a tab the user drives on any page. Agent tabs fill a login only on the saved site, even from the button: a tab an agent opened, sent input or script to, or a popup from such a tab
 - **Download management**: Browser-like download prompt for both Chromium and WebView2 engines
   - Toast notification with file name and size when a download is triggered
-  - **Open**: Downloads to temp directory, then opens with OS default application
+  - **Open**: Downloads to temp directory, then opens documents, pictures, media and zip files with the OS default application; anything else (apps, scripts, shortcuts, installers) is shown in Finder or Explorer instead of run
   - **Save As**: Shows native save dialog, downloads to chosen location
   - **Cancel**: Cancels the download and cleans up temp files
   - Real-time progress bar with percentage, bytes transferred, and download speed
@@ -610,7 +611,7 @@ bring their own agent subscription.
 - Working directory: explicit cwd, then Settings default, then `{userData}/conduit[-dev]/agent/{engine}/`
 - Configurable terminal font size
 - Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
-- Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) open in the default app, with folders opening in Finder or Explorer. Scripts and apps (`.app`, `.sh`, `.command`, `.exe` and similar) are revealed in the file manager instead of run. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
+- Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) are shown in Finder or Explorer, never opened or run. Network paths (`\\host\share`, `file://host/...`) are refused. When an OSC 8 link's text differs from where it goes, Conduit asks first and shows the real target. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
 - Cmd/Ctrl + and - and Cmd/Ctrl+0 zoom the whole app, in dev builds only (the zoom items live in the dev View menu); the agent terminal's own size is the Agent terminal font size setting (Settings, AI)
 - MCP tool access: the agent connects to Conduit via the MCP server. Settings > Chats and agents includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for both Claude Code and Codex, plus `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
@@ -818,7 +819,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 - Browser-based authentication via conduitdesktop.com
   - Sign-in and registration open system browser (no in-app auth forms)
-  - Deep link callback (`conduit://auth/callback#user_id=...&session=...`) receives the verified Appwrite session after browser auth
+  - Deep link callback (`conduit://auth/callback#user_id=...&session=...`) receives the verified Appwrite session after browser auth. It is taken without asking only within 10 minutes of the app opening the sign-in or sign-up page and when no other account is signed in; otherwise Conduit asks "Sign in to Conduit as (email)?" first. The page address carries a `state` the website can echo on the link; a link with a state the app never gave out is refused
   - MFA verification and enrollment handled on website
   - Interstitial "Opening Conduit..." page with fallback manual button
 - Email confirmation flow via website

@@ -8,7 +8,7 @@ import { getTerminalTheme } from "../../lib/terminalTheme";
 import { AGENT_NEWLINE_SEQUENCE, isAgentNewlineKey } from "../../lib/agentTerminalKeys";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
-import { createPathLinkProvider, openTerminalLink } from "../../lib/terminalLinks";
+import { createPathLinkProvider, linkText, openTerminalLink } from "../../lib/terminalLinks";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
 import { useWatchOnly } from "../../lib/sessionDriving";
 import type { TerminalDisplay } from "../../lib/terminalDisplay";
@@ -113,7 +113,10 @@ export default function TerminalView({
       scrollback: termDefaults.scrollback,
       convertEol: true,
       ...(isAgentTerminal && {
-        linkHandler: { allowNonHttpProtocols: true, activate: (_event, text) => void openTerminalLink(text) },
+        linkHandler: {
+          allowNonHttpProtocols: true,
+          activate: (_event, uri, range) => void openTerminalLink(uri, linkText(term, range)),
+        },
       }),
     });
 

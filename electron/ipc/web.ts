@@ -12,6 +12,7 @@ import { handleUserInput } from './user-input.js';
 import { webSessionRecord } from '../services/session-record.js';
 import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
+import { openDownloadedFile } from '../services/open-target.js';
 
 /** Session cards show a page no wider than this. */
 const PREVIEW_MAX_WIDTH = 640;
@@ -38,10 +39,12 @@ export function registerWebHandlers(): void {
       // Read autofill config (custom selectors) if available — but don't require autofill.enabled
       let autofillConfig: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } = {};
       let site: string | null = null;
+      let loginUrlPattern: string | null = null;
       try {
         const entry = vault.getEntry(entryId);
         site = entry.host ?? null;
-        const config = (entry.config ?? {}) as { autofill?: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } };
+        const config = (entry.config ?? {}) as { autofill?: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean; loginUrlPattern?: string } };
+        loginUrlPattern = config.autofill?.loginUrlPattern ?? null;
         if (config.autofill) {
           autofillConfig = {
             usernameSelector: config.autofill.usernameSelector,
@@ -54,7 +57,7 @@ export function registerWebHandlers(): void {
         // Entry not found — proceed with discovery-only
       }
 
-      const result = await state.webManager.autofillTab(sessionId, tabId, cred.username, cred.password, autofillConfig, site);
+      const result = await state.webManager.autofillTab(sessionId, tabId, cred.username, cred.password, autofillConfig, { site, loginUrlPattern });
       console.log(`[autofill] auto-autofill result: success=${result.success} phase=${result.phase} filled=${JSON.stringify(result.fieldsFilled)}${result.error ? ' error=' + result.error : ''}`);
 
       // Notify the renderer so the toolbar can show feedback
@@ -348,7 +351,7 @@ export function registerWebHandlers(): void {
 
   ipcMain.handle('web_download_open_file', async (_e, args) => {
     const { filePath } = args as { filePath: string };
-    const errMsg = await shell.openPath(filePath);
-    if (errMsg) throw new Error(errMsg);
+    if (typeof filePath !== 'string') throw new Error('web_download_open_file: filePath must be a string');
+    await openDownloadedFile(filePath, shell);
   });
 }

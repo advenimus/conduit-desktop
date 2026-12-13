@@ -58,18 +58,60 @@ export async function enterLocalMode(device) {
 }
 
 /**
- * Signs `user` in the way the website does: a password session on the local Appwrite, then the
- * conduit://auth/callback deep link handed to the app's open-url handler. Resolves on the no-vault screen.
+ * Opens the website's sign-in page the way the Sign In button does, with the browser held back, and
+ * returns the state the app put on its address (the website echoes it on the handoff link).
  */
-export async function signIn(device, user) {
+async function openSignInPage(device) {
+  await mainEval(device, ({ shell }) => {
+    globalThis.__verifyOpenExternal = shell.openExternal;
+    globalThis.__verifyOpened = [];
+    shell.openExternal = async (url) => {
+      globalThis.__verifyOpened.push(url);
+    };
+  }, undefined, { label: 'hold the browser' });
+  let opened = [];
+  try {
+    await invoke(device, 'auth_open_login');
+  } finally {
+    opened = await mainEval(device, ({ shell }) => {
+      shell.openExternal = globalThis.__verifyOpenExternal;
+      return globalThis.__verifyOpened;
+    }, undefined, { label: 'release the browser' });
+  }
+  const state = opened.length ? new URL(opened[opened.length - 1]).searchParams.get('state') : null;
+  if (!state) throw new Error(`${device.name}: the sign-in page opened with no state`);
+  return state;
+}
+
+/**
+ * Hands `user`'s session to the app the way the website does: a password session on the local
+ * Appwrite, then the conduit://auth/callback link echoing the sign-in's state, through open-url. When
+ * the app asks before switching accounts, the user agrees.
+ */
+export async function handOverSignIn(device, user) {
   const { userId, sessionSecret } = await passwordSession(user);
-  const url = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}`;
-  await mainEval(device, ({ app }, link) => {
+  const state = await openSignInPage(device);
+  const url = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}&state=${state}`;
+  await mainEval(device, ({ app, dialog }, link) => {
+    if (!globalThis.__verifyAgreesToSignIn) {
+      globalThis.__verifyAgreesToSignIn = true;
+      const real = dialog.showMessageBox;
+      dialog.showMessageBox = async (...args) => {
+        const options = args.find((a) => a && typeof a === 'object' && typeof a.message === 'string');
+        if (options?.message.startsWith('Sign in to Conduit as ')) return { response: 0, checkboxChecked: false };
+        return real.apply(dialog, args);
+      };
+    }
     app.emit('open-url', { preventDefault() {} }, link);
   }, url, { label: 'deliver auth deep link' });
+}
+
+/** Signs `user` in through handOverSignIn. Resolves on the no-vault screen. */
+export async function signIn(device, user) {
+  await handOverSignIn(device, user);
   const state = await waitFor(async () => {
     const s = await invoke(device, 'auth_get_state', undefined, { timeoutMs: 10_000 });
-    return s?.isAuthenticated && s.profile ? s : null;
+    return s?.isAuthenticated && s.profile && s.user?.email?.toLowerCase() === user.email.toLowerCase() ? s : null;
   }, { timeoutMs: 30_000, label: `${device.name}: signed in as ${user.email}` });
   await waitForScreen(device, 'hub');
   return { email: state.user?.email ?? null, tier: state.profile?.tier?.name ?? null };
