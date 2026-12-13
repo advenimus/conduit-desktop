@@ -9,7 +9,7 @@ export type { MemoryChange } from './memory-model.js';
 import { createPlannedSecrets, refreshOrphans } from '../secrets/embedded-secrets.js';
 import { convertSpans, forAgent, secretProblem } from './memory-secrets.js';
 import { isEntryNotFound, type EntryMeta } from '../vault/vault.js';
-import { DESKTOP_USER, isMemoryEntry, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
+import { DESKTOP_USER, isMemoryEntry, isWellFormedMemory, MEMORY_META_KEY, MEMORY_NAME, MEMORY_TEXT_MAX, memoryTextProblem, readMemory, readMemoryHistory, savedByLabel, type EditedChange, type ForgottenChange, type MemoryAbout, type MemoryChange, type MemoryEditor, type MemoryMeta, type SavedChange, type TidiedChange } from './memory-model.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { agentRefusal, canWriteVault, closedSources, editorIn, homeOf, landingVault, MemoryError, readOnlyRefusal, sourcesOf, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
 export { MemoryError };
@@ -168,7 +168,7 @@ export function memoryEntriesOf(ref: MemoryVaultRef, onlyAboutYou: boolean): { e
   return ref.vault.listEntries()
     .filter(isMemoryEntry)
     .map((entry) => ({ entry, meta: readMemory(entry.config)! }))
-    .filter(({ meta }) => !onlyAboutYou || meta.about === 'you')
+    .filter(({ meta }) => isWellFormedMemory(meta) && (!onlyAboutYou || meta.about === 'you'))
     .sort((a, b) => (at(a.meta) < at(b.meta) ? 1 : at(a.meta) > at(b.meta) ? -1 : 0));
 }
 
@@ -339,7 +339,7 @@ export function memoryIn(ref: MemoryVaultRef, id: string): FoundMemory | null {
     throw err;
   }
   const meta = isMemoryEntry(entry) ? readMemory(entry.config) : null;
-  return meta ? { ref, entry, meta } : null;
+  return meta && isWellFormedMemory(meta) ? { ref, entry, meta } : null;
 }
 
 /** Memory `id` in a usable vault the chat may load it from: its reach, or the home for a memory about the user. */

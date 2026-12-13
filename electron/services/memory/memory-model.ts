@@ -63,6 +63,15 @@ export function readMemory(config: unknown): MemoryMeta | null {
   return isPlainObject(memory) ? (memory as unknown as MemoryMeta) : null;
 }
 
+const isEditor = (value: unknown): boolean => isPlainObject(value) && (value.kind === 'agent' || value.kind === 'user');
+
+/** Metadata in the contract's shape. Another device's malformed memory stays hidden and untouched, and is never read. */
+export function isWellFormedMemory(meta: MemoryMeta): boolean {
+  const { about, author, last_editor: last, reviewed_at: reviewed } = meta as Partial<Record<keyof MemoryMeta, unknown>>;
+  return (about === 'you' || about === 'vault') && isEditor(author) && isEditor(last) && typeof (last as { at?: unknown }).at === 'string'
+    && (reviewed === undefined || typeof reviewed === 'string');
+}
+
 export function isMemoryEntry(entry: { entry_type: string; config: unknown }): boolean {
   return entry.entry_type === 'document' && readMemory(entry.config) !== null;
 }
