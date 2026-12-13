@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { deleteMemory, editMemory, moveMemory } from '../memory-manage.js';
 import { memoryOverview, type VaultRoles } from '../memory-overview.js';
 import { readMemory, readMemoryHistory, readSealedText } from '../memory-model.js';
+import { resealedMemoryConfig } from '../memory-seal.js';
 import { listMemories, MemoryError, saveMemory } from '../memory-store.js';
 import { agentTeamMemory, makeVault, portsOf, removeVaults, tickingClock, type TestVault } from './memory-vaults.js';
 
@@ -26,6 +27,20 @@ const refused = (fn: () => unknown): MemoryError => {
 };
 
 describe('editing a memory in Settings', () => {
+  it('changes the memory in the vault the page named, also when another open vault holds the same id', () => {
+    const personal = makeVault('Personal');
+    const copy = makeVault('Personal copy');
+    const ports = portsOf([personal, copy]);
+    const saved = saveMemory(ports, { text: 'I like long answers', about: 'you' }, claude);
+    const original = personal.vault.getEntryMeta(saved.id);
+    copy.vault.createEntry({ id: saved.id, name: original.name, entry_type: 'document', notes: null, tags: [], config: resealedMemoryConfig(original.config, personal.vault, copy.vault)! });
+
+    editMemory(ports, editorEverywhere, { vaultId: copy.id, memoryId: saved.id, text: 'I like short answers' });
+
+    expect(textsIn(copy)).toEqual(['I like short answers']);
+    expect(textsIn(personal)).toEqual(['I like long answers']);
+  });
+
   it('writes the user\'s revision: the new text is current and the agent\'s text stays in the history', () => {
     const personal = makeVault('Personal');
     const clock = tickingClock();

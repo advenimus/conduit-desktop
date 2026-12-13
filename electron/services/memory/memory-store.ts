@@ -40,8 +40,9 @@ export interface SavedMemory {
   change: SavedChange | EditedChange | null;
 }
 
-function text(input: SaveInput): string {
-  const clean = input.text.trim();
+/** The text trimmed, or a refusal when it breaks the memory text rules. */
+export function checkedText(raw: string): string {
+  const clean = raw.trim();
   const problem = memoryTextProblem(clean);
   if (problem) throw new MemoryError('INVALID_ARGUMENT', problem);
   return clean;
@@ -67,7 +68,7 @@ export function saveMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryE
 }
 
 function savedMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryEditor): SavedMemory {
-  const memoryText = text(input);
+  const memoryText = checkedText(input.text);
   if ((input.replaces?.length ?? 0) > 1) {
     throw new MemoryError('INVALID_ARGUMENT', 'replaces takes one memory id: the memory to edit. Forget the others with memory_forget.');
   }

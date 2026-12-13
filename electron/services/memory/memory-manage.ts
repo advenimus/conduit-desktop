@@ -12,7 +12,7 @@ import { DESKTOP_USER, MEMORY_META_KEY, MEMORY_NAME, readMemoryHistory, type Mem
 import { keptTextOf, waitsForReview } from './memory-review.js';
 import { newMemoryConfig, openMemoryText, revisedMemoryConfig } from './memory-seal.js';
 import { canWriteVault, MemoryError, readOnlyRefusal, type MemoryPorts, type MemoryVaultRef, type VaultRoles } from './memory-reach.js';
-import { memoryIn, saveMemory } from './memory-store.js';
+import { checkedText, memoryIn, reviseMemory } from './memory-store.js';
 
 export interface MemoryTarget {
   vaultId: string;
@@ -36,8 +36,9 @@ function locate(ports: MemoryPorts, roles: VaultRoles, { vaultId, memoryId }: Me
 
 /** The user's edit: a new revision in the memory's own history, written as the user. */
 export function editMemory(ports: MemoryPorts, roles: VaultRoles, input: MemoryTarget & { text: string }): void {
-  const { meta } = locate(ports, roles, input);
-  saveMemory(ports, { text: input.text, about: meta.about, replaces: [input.memoryId] }, DESKTOP_USER);
+  const found = locate(ports, roles, input);
+  reviseMemory(ports, found, checkedText(input.text), DESKTOP_USER);
+  ports.uses.record([found.entry.id], ports.now());
 }
 
 /** Deletes the memory; the secrets it owns go with it. */
