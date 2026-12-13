@@ -26,6 +26,13 @@ export function linkWorld() {
     sessionPicture: vi.fn(async () => null),
     settings: vi.fn(),
     change: vi.fn(async () => {}),
+    continue: vi.fn(async () => {}),
+    mark: vi.fn(async () => {}),
+    switchBack: vi.fn(async () => {}),
+    search: vi.fn(async () => []),
+    memoryUndo: vi.fn(async () => {}),
+    memoryKeep: vi.fn(async () => {}),
+    declineMemoryOffer: vi.fn(async () => {}),
   } as Mocked<RemoteChats> & RemoteChats;
   const scheduled = {
     list: vi.fn(async () => []),

@@ -45,6 +45,17 @@ export interface RemoteChatStart {
   readonly effort?: unknown;
   /** A chat of the account the new chat carries a summary of, as the desktop's Continue in does. */
   readonly continueFrom?: string;
+  /** The new chat neither reads nor saves memories, as the desktop's "Don't use memory" pill. */
+  readonly memoryOff?: boolean;
+}
+
+/** A change to a chat's marks, as the desktop's chat list makes it: its name, pinned or archived. */
+export interface RemoteChatMark {
+  readonly name?: string | null;
+  readonly pinned?: boolean;
+  readonly archived?: boolean;
+  /** Archiving closes the chat's sessions unless false, which keeps them as the user's own. */
+  readonly closeSessions?: boolean;
 }
 
 /** A change to an open chat's model, effort, approval mode or vault reach, passed on as the desktop's message box makes it. */
@@ -55,7 +66,7 @@ export type ChatSettingChange =
   | { readonly kind: 'reach'; readonly reach: unknown };
 
 export type RemoteRequest =
-  | { readonly id: string; readonly t: 'host.info' }
+  | { readonly id: string; readonly t: 'host.info'; readonly recheck: boolean }
   | { readonly id: string; readonly t: 'chats.list' }
   | { readonly id: string; readonly t: 'chat.read'; readonly chatId: string; readonly before: number | null; readonly limit: number }
   | { readonly id: string; readonly t: 'chat.watch'; readonly chatId: string; readonly from: number }
@@ -68,7 +79,21 @@ export type RemoteRequest =
   | RewindAndPictureRequest
   | ScheduledRequest
   | HostStateRequest
-  | ChatSettingsRequest;
+  | ChatSettingsRequest
+  | ChatActionRequest
+  | MemoryRequest;
+
+/** What the desktop's chat list and chat pane do to a chat: continue it, name, pin or archive it, switch back, search. */
+export type ChatActionRequest =
+  | { readonly id: string; readonly t: 'chat.continue'; readonly chatId: string }
+  | { readonly id: string; readonly t: 'chat.mark'; readonly chatId: string; readonly mark: RemoteChatMark }
+  | { readonly id: string; readonly t: 'chat.switch_back'; readonly chatId: string; readonly part: string }
+  | { readonly id: string; readonly t: 'chats.search'; readonly query: string };
+
+/** The answers to a chat's memory notes and its offer card, as the desktop's chat gives them. */
+export type MemoryRequest =
+  | { readonly id: string; readonly t: 'memory.undo' | 'memory.keep'; readonly chatId: string; readonly noteId: string }
+  | { readonly id: string; readonly t: 'memory.offer_decline'; readonly chatId: string; readonly offerId: string };
 
 /** An open chat's model, effort, approval mode and vault reach: read, and changed one at a time. */
 export type ChatSettingsRequest =
@@ -159,8 +184,15 @@ function continueFromOf(args: Args): string | undefined {
   return chatIdOf({ chatId: args.continueFrom });
 }
 
+function memoryOffOf(args: Args): boolean | undefined {
+  if (args.memoryOff === undefined) return undefined;
+  if (typeof args.memoryOff !== 'boolean') throw new BadRequest('Say whether to start the chat with memory off.');
+  return args.memoryOff;
+}
+
 function startOf(args: Args): RemoteChatStart {
   const continueFrom = continueFromOf(args);
+  const memoryOff = memoryOffOf(args);
   return {
     provider: args.provider,
     ...(args.approvalMode === undefined ? {} : { approvalMode: args.approvalMode }),
@@ -168,6 +200,7 @@ function startOf(args: Args): RemoteChatStart {
     ...(args.model === undefined ? {} : { model: args.model }),
     ...(args.effort === undefined ? {} : { effort: args.effort }),
     ...(continueFrom === undefined ? {} : { continueFrom }),
+    ...(memoryOff === undefined ? {} : { memoryOff }),
   };
 }
 
@@ -228,6 +261,60 @@ const REWIND_AND_PICTURE_READERS: Record<RewindAndPictureRequest['t'], (id: stri
   'session.unwatch': (id, a) => ({ id, t: 'session.unwatch', sessionId: sessionIdOf(a) }),
 };
 
+// Chat actions and memory answers.
+/** Longer than any chat name the desktop keeps (chat-marks.ts NAME_MAX); the desktop's own check then applies. */
+const MARK_NAME_MAX = 1000;
+export const SEARCH_QUERY_MAX = 200;
+
+function optionalFlag(args: Args, name: 'pinned' | 'archived' | 'closeSessions', what: string): boolean | undefined {
+  const value = args[name];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw new BadRequest(what);
+  return value;
+}
+
+function markOf(args: Args): RemoteChatMark {
+  const name = args.name;
+  if (name !== undefined && name !== null && (typeof name !== 'string' || name.length > MARK_NAME_MAX)) throw new BadRequest('The chat name is not text.');
+  const pinned = optionalFlag(args, 'pinned', 'Say whether to pin the chat.');
+  const archived = optionalFlag(args, 'archived', 'Say whether to archive the chat.');
+  const closeSessions = optionalFlag(args, 'closeSessions', 'Say whether to close the chat’s sessions.');
+  if (name === undefined && pinned === undefined && archived === undefined) throw new BadRequest('Say what to change: the name, pinned or archived.');
+  return {
+    ...(name === undefined ? {} : { name: name as string | null }),
+    ...(pinned === undefined ? {} : { pinned }),
+    ...(archived === undefined ? {} : { archived }),
+    ...(closeSessions === undefined ? {} : { closeSessions }),
+  };
+}
+
+function queryOf(args: Args): string {
+  const query = args.query;
+  if (typeof query !== 'string' || query.length > SEARCH_QUERY_MAX) throw new BadRequest(`Search for up to ${SEARCH_QUERY_MAX} characters.`);
+  return query;
+}
+
+const CHAT_ACTION_READERS: Record<ChatActionRequest['t'], (id: string, args: Args) => RemoteRequest> = {
+  'chat.continue': (id, a) => ({ id, t: 'chat.continue', chatId: chatIdOf(a) }),
+  'chat.mark': (id, a) => ({ id, t: 'chat.mark', chatId: chatIdOf(a), mark: markOf(a) }),
+  'chat.switch_back': (id, a) => ({ id, t: 'chat.switch_back', chatId: chatIdOf(a), part: itemIdOf(a, 'part', 'No hidden part was named.') }),
+  'chats.search': (id, a) => ({ id, t: 'chats.search', query: queryOf(a) }),
+};
+
+const noteIdOf = (args: Args) => itemIdOf(args, 'noteId', 'No memory note was named.');
+
+const MEMORY_READERS: Record<MemoryRequest['t'], (id: string, args: Args) => RemoteRequest> = {
+  'memory.undo': (id, a) => ({ id, t: 'memory.undo', chatId: chatIdOf(a), noteId: noteIdOf(a) }),
+  'memory.keep': (id, a) => ({ id, t: 'memory.keep', chatId: chatIdOf(a), noteId: noteIdOf(a) }),
+  'memory.offer_decline': (id, a) => ({ id, t: 'memory.offer_decline', chatId: chatIdOf(a), offerId: itemIdOf(a, 'offerId', 'No offer was named.') }),
+};
+
+function recheckOf(args: Args): boolean {
+  if (args.recheck === undefined) return false;
+  if (typeof args.recheck !== 'boolean') throw new BadRequest('Say whether to check the providers again.');
+  return args.recheck;
+}
+
 // Scheduled chats.
 const scheduleIdOf = (args: Args) => itemIdOf(args, 'id', 'No scheduled chat was named.');
 
@@ -253,7 +340,9 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
   ...REWIND_AND_PICTURE_READERS,
   ...SETTINGS_READERS,
   ...SCHEDULED_READERS,
-  'host.info': (id) => ({ id, t: 'host.info' }),
+  ...CHAT_ACTION_READERS,
+  ...MEMORY_READERS,
+  'host.info': (id, a) => ({ id, t: 'host.info', recheck: recheckOf(a) }),
   'chats.list': (id) => ({ id, t: 'chats.list' }),
   'chat.read': (id, a) => ({
     id,

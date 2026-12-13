@@ -7,8 +7,9 @@
 
 import type { Answer, AnswerResult } from '../approval-queue.js';
 import type { ChatEvent, ChatImage, ChatProvider, ImageMediaType } from '../chats/chat-events.js';
-import type { ChatSettingChange, RemoteChatStart } from './remote-request.js';
-import type { RemoteChatSettings, RemoteNewChatModels } from './remote-chat-settings.js';
+import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from './remote-request.js';
+import type { RemoteChatSettings, RemoteChatState, RemoteNewChatModels } from './remote-chat-settings.js';
+import type { ModeOption } from '../chats/approval-mode-words.js';
 import type { HostUnlockState } from './host-state.js';
 
 /** A picture in a tool result as the phone first gets it: what it is, without its data. */
@@ -34,6 +35,8 @@ export interface RemoteChatRow {
   readonly questions: number;
   /** The scheduled chat this chat is a run of; null for one the user started. */
   readonly scheduleId: string | null;
+  /** That scheduled chat's name, for the row's "From <name>" line; null when it is not a run, or the scheduled chat is gone. */
+  readonly scheduleName: string | null;
   readonly ranLate: boolean;
 }
 
@@ -50,6 +53,9 @@ export interface RemoteQuestion {
   readonly detail: unknown;
   /** A tag of the exact call asked about, keyed on this computer; an answer from the phone carries it back. */
   readonly call: string;
+  /** The question card's title and Why line, as the desktop's card words them. */
+  readonly title: string;
+  readonly why: string;
 }
 
 export interface RemoteChatList {
@@ -78,7 +84,21 @@ export interface RemoteHostInfo extends HostUnlockState {
     readonly approvalMode: string;
     /** The vaults a new chat can be limited to: those open now. */
     readonly vaults: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+    /** The approval modes in menu order, each with its name and hint. */
+    readonly modes: readonly ModeOption[];
+    /** What the start view suggests asking. */
+    readonly examples: readonly string[];
+    /** Why a chat cannot start on each provider yet; null when it can, or the host could not tell. */
+    readonly blocked: Readonly<Record<ChatProvider, { readonly title: string } | null>>;
+    /** 'off_settings': memory is off for every chat on this computer, so New chat offers no "Don't use memory". */
+    readonly memory: 'on' | 'off_settings';
   };
+}
+
+/** A chat the search found, with the words around the match; `snippet` null when its title shows the match. */
+export interface RemoteSearchHit {
+  readonly chatId: string;
+  readonly snippet: string | null;
 }
 
 /** What a phone with several hosts asks each one for, to build its Needs you section across them. */
@@ -112,7 +132,8 @@ export class RemoteNeedsUnlock extends Error {
 }
 
 export interface RemoteChats {
-  info(): Promise<RemoteHostInfo>;
+  /** `recheck`: run the provider checks again now rather than reuse a recent answer. */
+  info(recheck?: boolean): Promise<RemoteHostInfo>;
   summary(): Promise<RemoteHostSummary>;
   list(): Promise<RemoteChatList>;
   /** Up to `limit` events ending before `before` (null: the end). */
@@ -121,11 +142,23 @@ export interface RemoteChats {
   /** Stops the reply running in an open chat, as the desktop's Stop does; nothing happens when none is running. */
   stop(chatId: string): Promise<void>;
   start(start: RemoteChatStart, text: string): Promise<{ chatId: string }>;
-  /** What the chat's model button, approval mode and "Can reach" show now. */
-  settings(chatId: string): Promise<RemoteChatSettings>;
+  /** What the chat's header, model button, approval mode, "Can reach" and paused banner show now. */
+  settings(chatId: string): Promise<RemoteChatSettings & RemoteChatState>;
   /** Changes one of them on a chat open here, through the desktop's own checks. */
   change(chatId: string, change: ChatSettingChange): Promise<void>;
   watch(chatId: string): Promise<RemoteChatWatch>;
+  /** Carries a saved chat on with no new message, as the desktop's Continue does. */
+  continue(chatId: string): Promise<void>;
+  /** Names, pins or archives a chat, as the desktop's chat list does. */
+  mark(chatId: string, mark: RemoteChatMark): Promise<void>;
+  /** Shows a part a rewind hid again, as the desktop's Switch back does. */
+  switchBack(chatId: string, part: string): Promise<void>;
+  /** The account's chats holding every word of the query, as the desktop's chat search finds them. */
+  search(query: string): Promise<readonly RemoteSearchHit[]>;
+  /** Undo or Keep on a chat's memory note, and Not now on its offer card, through the desktop's own answers. */
+  memoryUndo(chatId: string, noteId: string): Promise<void>;
+  memoryKeep(chatId: string, noteId: string): Promise<void>;
+  declineMemoryOffer(chatId: string, offerId: string): Promise<void>;
   /** One question still waiting on this account; null once it is answered, or when the account cannot see it. */
   question(requestId: string): Promise<RemoteQuestion | null>;
   /**

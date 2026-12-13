@@ -6,7 +6,7 @@ const req = (t: string, args?: unknown, extra: Record<string, unknown> = {}) => 
 
 describe('requests from a paired phone', () => {
   it('reads each request the link carries', () => {
-    expect(parseRemoteRequest(req('host.info'))).toEqual({ ok: true, request: { id: 'r-1', t: 'host.info' } });
+    expect(parseRemoteRequest(req('host.info'))).toEqual({ ok: true, request: { id: 'r-1', t: 'host.info', recheck: false } });
     expect(parseRemoteRequest(req('chats.list'))).toEqual({ ok: true, request: { id: 'r-1', t: 'chats.list' } });
     expect(parseRemoteRequest(req('chat.read', { chatId: 'c1' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.read', chatId: 'c1', before: null, limit: 50 } });
     expect(parseRemoteRequest(req('chat.read', { chatId: 'c1', before: 120, limit: 10 }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.read', chatId: 'c1', before: 120, limit: 10 } });
@@ -15,7 +15,7 @@ describe('requests from a paired phone', () => {
     expect(parseRemoteRequest(req('chat.send', { chatId: 'c1', text: 'hi' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.send', chatId: 'c1', text: 'hi' } });
   });
 
-  it('takes the provider, approval mode, vault reach, model, effort and chat to continue of a new chat, and its first message, and nothing else', () => {
+  it('takes the provider, approval mode, vault reach, model, effort, chat to continue and memory choice of a new chat, and its first message, and nothing else', () => {
     const parsed = parseRemoteRequest(
       req('chat.start', {
         provider: 'claude',
@@ -31,7 +31,7 @@ describe('requests from a paired phone', () => {
     );
     expect(parsed).toStrictEqual({
       ok: true,
-      request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], model: 'opus', effort: null, continueFrom: 'c0' }, text: 'go' },
+      request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], model: 'opus', effort: null, continueFrom: 'c0', memoryOff: true }, text: 'go' },
     });
     const plain = parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go' }));
     expect(plain).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.start', start: { provider: 'codex' }, text: 'go' } });
@@ -240,5 +240,49 @@ describe('scheduled chats from a paired phone', () => {
         error: { code: 'refused', message: 'Set up, change or delete scheduled chats on the computer itself.' },
       });
     }
+  });
+
+  it('asks for a fresh provider check on host.info only when told to', () => {
+    expect(parseRemoteRequest(req('host.info', { recheck: true }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'host.info', recheck: true } });
+    expect(parseRemoteRequest(req('host.info', { recheck: 'yes' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+  });
+
+  it('refuses a memory choice for a new chat that is not true or false', () => {
+    expect(parseRemoteRequest(req('chat.start', { provider: 'claude', text: 'go', memoryOff: 'yes' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+  });
+
+  it("reads Continue, a chat's marks, Switch back and a search", () => {
+    expect(parseRemoteRequest(req('chat.continue', { chatId: 'c1', text: 'ignored' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.continue', chatId: 'c1' } });
+    expect(parseRemoteRequest(req('chat.mark', { chatId: 'c1', name: 'Backups', pinned: true, archived: false, closeSessions: false, other: 1 }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'chat.mark', chatId: 'c1', mark: { name: 'Backups', pinned: true, archived: false, closeSessions: false } },
+    });
+    expect(parseRemoteRequest(req('chat.mark', { chatId: 'c1', name: null }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.mark', chatId: 'c1', mark: { name: null } } });
+    expect(parseRemoteRequest(req('chat.switch_back', { chatId: 'c1', part: 'p1' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.switch_back', chatId: 'c1', part: 'p1' } });
+    expect(parseRemoteRequest(req('chats.search', { query: 'backups' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chats.search', query: 'backups' } });
+  });
+
+  it('refuses a mark that changes nothing or is not well formed, a part not named, and a search that is not text or too long', () => {
+    for (const args of [{ chatId: 'c1' }, { chatId: 'c1', closeSessions: true }, { chatId: 'c1', pinned: 'yes' }, { chatId: 'c1', archived: 1 }, { chatId: 'c1', name: 7 }, { chatId: 'c1', name: 'x'.repeat(1001) }]) {
+      expect(parseRemoteRequest(req('chat.mark', args))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    }
+    for (const part of [undefined, '', 7, 'x'.repeat(101)]) {
+      expect(parseRemoteRequest(req('chat.switch_back', { chatId: 'c1', part }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    }
+    for (const query of [undefined, 7, 'x'.repeat(201)]) {
+      expect(parseRemoteRequest(req('chats.search', { query }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    }
+  });
+
+  it("reads the answers to a chat's memory notes and offer card, each naming its note or offer", () => {
+    expect(parseRemoteRequest(req('memory.undo', { chatId: 'c1', noteId: 'n1' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'memory.undo', chatId: 'c1', noteId: 'n1' } });
+    expect(parseRemoteRequest(req('memory.keep', { chatId: 'c1', noteId: 'n1' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'memory.keep', chatId: 'c1', noteId: 'n1' } });
+    expect(parseRemoteRequest(req('memory.offer_decline', { chatId: 'c1', offerId: 'o1' }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'memory.offer_decline', chatId: 'c1', offerId: 'o1' },
+    });
+    expect(parseRemoteRequest(req('memory.undo', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(parseRemoteRequest(req('memory.offer_decline', { chatId: 'c1', noteId: 'n1' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(parseRemoteRequest(req('memory.create_vault', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'unknown_request' } });
   });
 });

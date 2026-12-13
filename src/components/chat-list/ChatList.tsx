@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
-import { useChatListStore } from "../../stores/chatListStore";
+import { listenForChatListChanges, useChatListStore } from "../../stores/chatListStore";
 import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { groupChats, type ChatGroup, type ChatListEntry } from "../../lib/chatGroups";
@@ -143,6 +143,7 @@ function useListRefresh(): void {
     void refreshScheduled();
   }, [refresh, refreshScheduled, userId]);
   useEffect(() => listenForScheduledChanges(), []);
+  useEffect(() => listenForChatListChanges(), []);
   useEffect(() => {
     if (activity === 0) return;
     const timer = setTimeout(() => void refresh(), REFRESH_DELAY_MS);

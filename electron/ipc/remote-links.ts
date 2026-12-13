@@ -24,7 +24,11 @@ import { AppState } from '../services/state.js';
 import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
 import { computerName, pairingLinks, pairingRelayBase, relayToken } from './pairing-parts.js';
-import { createRemoteChats } from './remote-chats.js';
+import { createRemoteChats, type RemoteMemoryAnswers } from './remote-chats.js';
+import { providerBlocks } from '../services/remote/provider-blocks.js';
+import { CHAT_LIST_CHANGED_EVENT } from '../services/chats/chat-list-event.js';
+import { checkProvider } from '../services/ai/providers/provider-check.js';
+import { settingsUseMemory } from '../services/memory/app-memory-home.js';
 import { createRemoteScheduled } from './remote-scheduled.js';
 import { createSessionPictures } from './remote-session-pictures.js';
 import { appScheduler, onScheduledChanged } from '../services/scheduled/app-scheduler.js';
@@ -109,7 +113,8 @@ function sendPhonePush(state: AppState, push: PhonePush): void {
     );
 }
 
-export function registerRemoteLinks(): void {
+/** `memory`: the desktop's own answers to a chat's memory notes and offer card, shared with its window. */
+export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = {}): void {
   const state = AppState.getInstance();
   const auth = state.authService;
   const base = pairingRelayBase();
@@ -124,6 +129,7 @@ export function registerRemoteLinks(): void {
     now: () => Date.now(),
   });
   const scrub = () => openVaultsScrub(state.openVaults);
+  const scheduler = appScheduler();
   const chats = createRemoteChats({
     chat: appChatDeps(),
     questions: () => state.approvalQueue.listPending(),
@@ -142,8 +148,17 @@ export function registerRemoteLinks(): void {
       encode: encodeRgba,
       scrub,
     }),
+    useMemory: settingsUseMemory,
+    scheduleNames: () => new Map(scheduler.list().map((c) => [c.id, c.name])),
+    providerBlocks: providerBlocks({
+      check: (provider) => checkProvider(provider, { signIn: true }),
+      now: () => Date.now(),
+      changed: () => holder.links?.hostChanged(),
+    }),
+    ...(options.memory ? { memory: options.memory } : {}),
+    marked: () => chatListChanged(),
   });
-  const scheduled = createRemoteScheduled({ scheduler: appScheduler(), scrub });
+  const scheduled = createRemoteScheduled({ scheduler, scrub });
   const notes = createLastUsedNotes({
     now: () => Date.now(),
     write: async (linkId) => {
@@ -191,6 +206,12 @@ export function registerRemoteLinks(): void {
       hostLinks.changed();
     }, CHANGED_AFTER_MS);
   };
+  // Marks are not chat events: the window and the phones are told the list changed.
+  function chatListChanged(): void {
+    const win = state.getMainWindow();
+    if (win && !win.isDestroyed()) win.webContents.send(CHAT_LIST_CHANGED_EVENT);
+    changedSoon();
+  }
   tap.onSaved((chatId, event) => {
     if (LIST_EVENTS.has(event.type)) changedSoon();
     pushes.chatEvent(chatId, event);

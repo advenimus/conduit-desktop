@@ -7,13 +7,19 @@
  * answer from the phone goes through the desktop's own answer path once it names the exact call still
  * waiting. A rewind goes through the desktop's own rewind; a saved picture is read from its encrypted
  * file when asked for, and a session's picture is taken from a session the chat owns, never kept.
+ * Continue, Switch back, naming, pinning, archiving, search and the answers to memory notes go
+ * through the same functions the desktop's chat pane and chat list call.
  */
 
 import { applyChatEvent, applyChatEvents, newTranscript, type ChatEvent, type ChatTranscript } from '../services/chats/chat-events.js';
 import { carryOverSummary } from '../services/chats/chat-context.js';
 import { NO_CHAT_DEFAULTS } from '../services/chats/chat-defaults.js';
-import { chatSettings, newChatModels } from '../services/remote/remote-chat-settings.js';
-import type { ChatSettingChange, RemoteChatStart } from '../services/remote/remote-request.js';
+import { chatSettings, chatState, newChatModels } from '../services/remote/remote-chat-settings.js';
+import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from '../services/remote/remote-request.js';
+import { NO_PROVIDER_BLOCKS, type ProviderBlocks } from '../services/remote/provider-blocks.js';
+import { approvalModeOptions } from '../services/chats/approval-mode-words.js';
+import { NEW_CHAT_EXAMPLES } from '../services/chats/start-words.js';
+import { questionTitle, questionWhy, type TitledDetail } from '../services/chats/question-words.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { keptImage } from '../services/chats/chat-images.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
@@ -39,6 +45,9 @@ import {
   chatRewindPlan,
   continueChat,
   listChats,
+  markChat,
+  searchChats,
+  switchBackChat,
   rewindChat,
   sendToChat,
   setChatApprovalMode,
@@ -70,7 +79,25 @@ export interface RemoteChatsDeps {
   hostState(): HostUnlockState;
   /** The sessions chats own, and their pictures taken now. */
   sessionPictures: ChatSessionPictures;
+  /** Settings, Memory: whether chats use memory at all; on when not given. */
+  useMemory?(): boolean;
+  /** The account's scheduled chats' names by id. */
+  scheduleNames?(): ReadonlyMap<string, string>;
+  /** Why a chat cannot start on each provider yet, from the install and sign-in checks; `recheck` runs them again now. */
+  providerBlocks?(recheck: boolean): Promise<ProviderBlocks>;
+  /** The desktop's own answers to a chat's memory notes and offer card. */
+  memory?: RemoteMemoryAnswers;
+  /** A chat's name, pin or archive changed: the window and the other phones list again. */
+  marked?(chatId: string): void;
 }
+
+export interface RemoteMemoryAnswers {
+  undo(chatId: string, noteId: string): Promise<void>;
+  keep(chatId: string, noteId: string): Promise<void>;
+  declineOffer(chatId: string, offerId: string): void;
+}
+
+const NO_MEMORY = 'Memory cannot be changed from a phone on this computer.';
 
 export interface ChatSessionPictures {
   /** The sessions the chat owns now. */
@@ -119,6 +146,7 @@ function remoteQuestion(q: Question, scrub: ((text: string) => string) | null, c
   } catch {
     texts = { agentName: q.agent_name === null ? null : WITHHELD, chatName: q.chat ? WITHHELD : null, detail: { type: q.detail.type } };
   }
+  const detail = texts.detail as TitledDetail;
   return {
     requestId: q.request_id,
     kind: q.kind,
@@ -130,6 +158,8 @@ function remoteQuestion(q: Question, scrub: ((text: string) => string) | null, c
     mode: q.mode ?? null,
     detail: texts.detail,
     call,
+    title: questionTitle(detail),
+    why: questionWhy(q.kind, q.mode),
   };
 }
 
@@ -203,9 +233,35 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     };
   }
 
+  /** The scheduled chats' names, scrubbed; a name that cannot be checked for secrets is left out. */
+  const scheduleNames = (clean: (text: string) => string) => {
+    const names = deps.scheduleNames?.() ?? new Map<string, string>();
+    return (scheduleId: string | null): string | null => {
+      const name = scheduleId === null ? undefined : names.get(scheduleId);
+      if (name === undefined) return null;
+      try {
+        return clean(name);
+      } catch {
+        return null;
+      }
+    };
+  };
+
+  /** The account's chat list row for a chat, read without the list's auto-delete. */
+  async function listedTitle(chatId: string): Promise<string | null> {
+    const { chats } = await chat.saved.list(chat.viewerId());
+    return chats.find((c) => c.header.chatId === chatId)?.title ?? null;
+  }
+
+  const memory = (): RemoteMemoryAnswers => {
+    if (!deps.memory) throw new Error(NO_MEMORY);
+    return deps.memory;
+  };
+
   return {
-    async info() {
+    async info(recheck = false) {
       const { needsUnlock, lockedVaults } = deps.hostState();
+      const blocked = (await deps.providerBlocks?.(recheck)) ?? NO_PROVIDER_BLOCKS;
       return {
         hostName: deps.hostName(),
         needsUnlock,
@@ -215,6 +271,10 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
           providers: ['claude', 'codex'],
           approvalMode: savedChatMode(chat.lastApprovalMode()),
           vaults: deps.openVaults().map(({ id, name }) => ({ id, name })),
+          modes: approvalModeOptions(),
+          examples: NEW_CHAT_EXAMPLES,
+          blocked,
+          memory: (deps.useMemory?.() ?? true) ? 'on' : 'off_settings',
         },
       };
     },
@@ -225,6 +285,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       const seen = new Set(chats.map((c) => c.chatId));
       const asking = (chatId: string) => pending.filter((q) => q.chat?.id === chatId).length;
       const scrub = chat.scrub();
+      const scheduleNameOf = scheduleNames(remoteText(scrub));
       return {
         chats: chats.map((c) => {
           const questions = asking(c.chatId);
@@ -239,6 +300,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
             activity: activityOf(c, questions),
             questions,
             scheduleId: c.scheduleId,
+            scheduleName: scheduleNameOf(c.scheduleId),
             ranLate: c.ranLate,
           };
         }),
@@ -293,8 +355,59 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async settings(chatId) {
       const saved = await visible(chatId);
-      const t = foldedChat(saved.header.provider, saved.events, chat.host.isOpen(chatId));
-      return chatSettings(chatId, t, chat.host.isRunning(chatId), deps.openVaults());
+      const live = chat.host.isOpen(chatId);
+      const busy = chat.host.isRunning(chatId);
+      const t = foldedChat(saved.header.provider, saved.events, live);
+      const title = await listedTitle(chatId);
+      const state = chatState({
+        t,
+        events: saved.events,
+        live,
+        busy,
+        questions: deps.questions().filter((q) => q.chat?.id === chatId).length,
+        useMemory: deps.useMemory?.() ?? true,
+        title,
+        openVaults: deps.openVaults(),
+      });
+      return { ...chatSettings(chatId, t, busy, deps.openVaults()), ...state };
+    },
+
+    async continue(chatId) {
+      await visible(chatId);
+      if (chat.host.isOpen(chatId)) throw new Error('This chat is already running here. Send it a message instead.');
+      await continueChat(chat, { chatId });
+    },
+
+    async mark(chatId, mark: RemoteChatMark) {
+      await visible(chatId);
+      await markChat(chat, { chatId, ...mark });
+      deps.marked?.(chatId);
+    },
+
+    async switchBack(chatId, part) {
+      await visible(chatId);
+      await switchBackChat(chat, { chatId, part });
+    },
+
+    async search(query) {
+      const { chatIds, snippets } = await searchChats(chat, { query });
+      const clean = remoteText(chat.scrub());
+      return chatIds.map((chatId) => ({ chatId, snippet: snippets[chatId] === undefined ? null : clean(snippets[chatId]) }));
+    },
+
+    async memoryUndo(chatId, noteId) {
+      await visible(chatId);
+      await memory().undo(chatId, noteId);
+    },
+
+    async memoryKeep(chatId, noteId) {
+      await visible(chatId);
+      await memory().keep(chatId, noteId);
+    },
+
+    async declineMemoryOffer(chatId, offerId) {
+      await visible(chatId);
+      memory().declineOffer(chatId, offerId);
     },
 
     async change(chatId, change) {

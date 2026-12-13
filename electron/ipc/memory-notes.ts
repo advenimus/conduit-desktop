@@ -87,8 +87,7 @@ export async function keepMemoryNote(deps: MemoryNoteDeps, raw: unknown, claims:
   });
 }
 
-export function registerMemoryNoteHandlers(deps: () => MemoryNoteDeps, ipc: IpcRegistrar = ipcMain): void {
-  const claims: NoteClaims = new Set();
+export function registerMemoryNoteHandlers(deps: () => MemoryNoteDeps, ipc: IpcRegistrar = ipcMain, claims: NoteClaims = new Set()): void {
   ipc.handle('memory_undo', async (_e, raw) => undoMemoryNote(deps(), raw, claims));
   ipc.handle('memory_keep_note', async (_e, raw) => keepMemoryNote(deps(), raw, claims));
 }

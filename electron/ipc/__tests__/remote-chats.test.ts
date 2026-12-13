@@ -14,6 +14,7 @@ vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) 
 vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () => ({}) }));
 
 const { createRemoteChats } = await import('../remote-chats.js');
+type RemoteChatsDeps = import('../remote-chats.js').RemoteChatsDeps;
 const { createSavedChats } = await import('../../services/chats/saved-chats.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
@@ -46,7 +47,7 @@ function question(over: Partial<Question> = {}): Question {
   };
 }
 
-function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
+function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Partial<RemoteChatsDeps> } = {}) {
   const host = {
     start: vi.fn((_provider: string, _options: unknown) => 'new-chat'),
     send: vi.fn(async (_chatId: string, _text: string) => {}),
@@ -116,6 +117,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue> } = {}) {
     onSaved,
     sessionPictures,
     hostState: () => hostState.value,
+    ...opts.extra,
   });
   return { host, saved: tap.store, remote, lastMode, defaults, pending, answered, scrub, listening, sessionPictures, hostState };
 }
@@ -160,6 +162,8 @@ describe('the chats a paired phone reaches', () => {
       mode: 'ask_for_changes',
       detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-1', summary: 'echo [secret]' },
       call: callTagOf(CALL_KEY, question()),
+      title: 'Run a command on web-1?',
+      why: 'This chat is in Ask for changes, so changes need your OK.',
     });
     s.scrub.fn = () => {
       throw new Error('vault gone');
@@ -641,5 +645,172 @@ describe('the host state a paired phone sees', () => {
     const list = vi.spyOn(s.saved, 'list');
     expect((await s.remote.summary()).needsYou.map((q) => q.requestId)).toEqual(['q-4']);
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('what New chat on a paired phone is told', () => {
+  it('names the modes with their hints, the examples, which providers cannot start yet, and whether memory is on', async () => {
+    const providerBlocks = vi.fn(async (_recheck: boolean) => ({ claude: null, codex: { title: 'Codex is not signed in' } }));
+    const s = setup({ extra: { providerBlocks, useMemory: () => false } });
+    const { newChat } = await s.remote.info(true);
+    expect(newChat.modes.map((m) => [m.value, m.label])).toEqual([['ask', 'Ask'], ['ask_for_changes', 'Ask for changes'], ['full_auto', 'Full auto']]);
+    expect(newChat.modes[2].hint).toBe('Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else.');
+    expect(newChat.examples).toEqual(['List my SSH hosts', 'Open a host and check its disk space', 'Find the login for my router']);
+    expect(newChat.blocked).toEqual({ claude: null, codex: { title: 'Codex is not signed in' } });
+    expect(newChat.memory).toBe('off_settings');
+    expect(providerBlocks).toHaveBeenCalledWith(true);
+  });
+
+  it('says memory is on and blocks nothing where the host cannot check', async () => {
+    const { newChat } = await setup().remote.info();
+    expect(newChat.memory).toBe('on');
+    expect(newChat.blocked).toEqual({ claude: null, codex: null });
+  });
+
+  it('starts a chat with memory off when the phone says so, as the desktop pill does', async () => {
+    const s = setup();
+    await s.remote.start({ provider: 'claude', memoryOff: true }, 'go');
+    expect(s.host.start).toHaveBeenLastCalledWith('claude', { approvalMode: 'full_auto', memoryOff: true });
+  });
+});
+
+describe("a chat's header and paused banner on a paired phone", () => {
+  const conversation: ChatEvent = { type: 'conversation', id: 'thread-1', model: null };
+
+  it('reads Running, Needs you, Ended and Ready as the desktop header does, with the list title', async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('running chat')]);
+    await savedChat(s.saved, ASKING, [said('asking chat')]);
+    await savedChat(s.saved, MINE, [said('done chat'), conversation, replied]);
+    s.host.isOpen.mockImplementation((id: string) => id === RUNNING || id === ASKING);
+    s.pending.push(question());
+    expect(await s.remote.settings(RUNNING)).toMatchObject({ status: 'running', continuable: false, title: 'running chat', paused: null });
+    expect(await s.remote.settings(ASKING)).toMatchObject({ status: 'needs_you', title: 'asking chat' });
+    expect(await s.remote.settings(MINE)).toMatchObject({ status: 'ended', continuable: true, title: 'done chat', paused: null });
+    s.host.isRunning.mockReturnValue(false);
+    expect(await s.remote.settings(RUNNING)).toMatchObject({ status: 'ready' });
+    expect((await s.remote.settings(MINE)).modes.map((m) => m.value)).toEqual(['ask', 'ask_for_changes', 'full_auto']);
+  });
+
+  it('gives a chat Conduit closed under the paused banner, in the desktop banner’s words', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('working'), conversation, { type: 'text_delta', text: 'half' }]);
+    expect(await s.remote.settings(MINE)).toMatchObject({
+      status: 'paused',
+      continuable: true,
+      paused: { title: 'Paused because Conduit closed', lines: ['Nothing restarts by itself.'], vault: null },
+    });
+  });
+
+  it('names the vault a lock paused the chat for, and whether it is open again', async () => {
+    const s = setup();
+    const lock: ChatEvent = { type: 'paused', reason: 'vault_locked', vault: { id: 'lin-work', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] };
+    await savedChat(s.saved, MINE, [said('working'), conversation, lock]);
+    expect((await s.remote.settings(MINE)).paused).toEqual({
+      title: 'Paused because Work was locked',
+      lines: ['Work is open again.', 'Nothing restarts by itself.'],
+      vault: { name: 'Work', open: true },
+    });
+    const other: ChatEvent = { ...lock, vault: { id: 'lin-home', name: 'Home', kind: 'personal', path: null } } as ChatEvent;
+    await savedChat(s.saved, ASKING, [said('working'), conversation, other]);
+    expect((await s.remote.settings(ASKING)).paused).toEqual({
+      title: 'Paused because Home is locked',
+      lines: ['Unlock Home to carry on.', 'Nothing restarts by itself.'],
+      vault: { name: 'Home', open: false },
+    });
+  });
+
+  it('tags memory off for this chat while it runs here, else off for every chat when Settings turns memory off', async () => {
+    const s = setup({ extra: { useMemory: () => false } });
+    await savedChat(s.saved, RUNNING, [{ type: 'memory_off' }, said('running chat')]);
+    await savedChat(s.saved, MINE, [said('done'), replied]);
+    expect((await s.remote.settings(RUNNING)).memory).toBe('off_chat');
+    expect((await s.remote.settings(MINE)).memory).toBe('off_settings');
+    expect((await setupWith(MINE)).memory).toBe('on');
+  });
+});
+
+async function setupWith(chatId: string) {
+  const s = setup();
+  await savedChat(s.saved, chatId, [said('done'), replied]);
+  return s.remote.settings(chatId);
+}
+
+describe('chat actions from a paired phone go through the desktop’s own functions', () => {
+  it('continues a saved chat with no new message, as Continue does, and refuses one already running here', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('working'), { type: 'conversation', id: 'thread-1', model: null }, { type: 'text_delta', text: 'half' }]);
+    await s.remote.continue(MINE);
+    expect(s.host.resume).toHaveBeenCalledWith(MINE, 'codex', expect.objectContaining({ conversationId: 'thread-1' }), expect.any(Array), null);
+    await savedChat(s.saved, RUNNING, [said('running')]);
+    await expect(s.remote.continue(RUNNING)).rejects.toThrow('This chat is already running here. Send it a message instead.');
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    await expect(s.remote.continue(THEIRS)).rejects.toBeInstanceOf(RemoteChatNotFound);
+  });
+
+  it('names, pins and archives a chat of the account, scrubbing a name, and archiving puts away a running one', async () => {
+    const marked = vi.fn();
+    const s = setup({ extra: { marked } });
+    await savedChat(s.saved, RUNNING, [said('running chat')]);
+    await s.remote.mark(RUNNING, { name: 'Fix hunter2', pinned: true });
+    let row = (await s.remote.list()).chats.find((c) => c.chatId === RUNNING)!;
+    expect([row.title, row.pinned, row.archived]).toEqual(['Fix [secret]', true, false]);
+    await s.remote.mark(RUNNING, { archived: true });
+    row = (await s.remote.list()).chats.find((c) => c.chatId === RUNNING)!;
+    expect(row.archived).toBe(true);
+    expect(s.host.close).toHaveBeenCalledWith(RUNNING);
+    expect(marked.mock.calls).toEqual([[RUNNING], [RUNNING]]);
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    await expect(s.remote.mark(THEIRS, { pinned: true })).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(marked).toHaveBeenCalledTimes(2);
+  });
+
+  it('switches back to a hidden part of an open chat of the account, and nothing of another account', async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('running chat')]);
+    await s.remote.switchBack(RUNNING, 'part-1');
+    expect(s.host.switchBack).toHaveBeenCalledWith(RUNNING, 'part-1');
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    await expect(s.remote.switchBack(THEIRS, 'part-1')).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(s.host.switchBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("searches the account's chats as the desktop does, each hit with the words around the match", async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('Check the backups'), { type: 'text_delta', text: 'The nightly backups ran on web-1 without trouble.' }, replied]);
+    await savedChat(s.saved, THEIRS, [said('backups of another account')], 'user-2');
+    const hits = await s.remote.search('nightly');
+    expect(hits).toEqual([{ chatId: MINE, snippet: expect.stringContaining('nightly backups') }]);
+    expect(await s.remote.search('backups')).toEqual([{ chatId: MINE, snippet: null }]);
+  });
+
+  it('names the scheduled chat a run came from in its list row', async () => {
+    const s = setup({ extra: { scheduleNames: () => new Map([['sched-1', 'Backup hunter2 check']]) } });
+    await savedChat(s.saved, MINE, [{ type: 'scheduled_run', schedule_id: 'sched-1', due: 1 }, said('run')]);
+    await savedChat(s.saved, RUNNING, [said('mine')]);
+    const rows = Object.fromEntries((await s.remote.list()).chats.map((c) => [c.chatId, c.scheduleName]));
+    expect(rows).toEqual({ [MINE]: 'Backup [secret] check', [RUNNING]: null });
+    s.scrub.fn = () => {
+      throw new Error('vault gone');
+    };
+    const held = (await s.remote.list()).chats.find((c) => c.chatId === MINE);
+    expect(held?.scheduleName).toBeNull();
+  });
+
+  it("answers a chat's memory notes and offer card through the desktop's answers, for the account's chats only", async () => {
+    const memory = { undo: vi.fn(async () => {}), keep: vi.fn(async () => {}), declineOffer: vi.fn() };
+    const s = setup({ extra: { memory } });
+    await savedChat(s.saved, MINE, [said('mine')]);
+    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
+    await s.remote.memoryUndo(MINE, 'n1');
+    await s.remote.memoryKeep(MINE, 'n2');
+    await s.remote.declineMemoryOffer(MINE, 'o1');
+    expect([memory.undo.mock.calls, memory.keep.mock.calls, memory.declineOffer.mock.calls]).toEqual([[[MINE, 'n1']], [[MINE, 'n2']], [[MINE, 'o1']]]);
+    await expect(s.remote.memoryUndo(THEIRS, 'n1')).rejects.toBeInstanceOf(RemoteChatNotFound);
+    await expect(s.remote.declineMemoryOffer(THEIRS, 'o1')).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(memory.undo).toHaveBeenCalledTimes(1);
+    const none = setup();
+    await savedChat(none.saved, MINE, [said('mine')]);
+    await expect(none.remote.memoryUndo(MINE, 'n1')).rejects.toThrow('Memory cannot be changed from a phone on this computer.');
   });
 });
