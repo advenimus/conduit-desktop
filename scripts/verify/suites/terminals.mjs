@@ -135,6 +135,7 @@ async function loginsStayInMain(ctx) {
   ctx.run.onCleanup('stop the recording SSH server', () => ssh.close());
   const rdpPort = await droppingPort(ctx);
   const device = await ctx.launchDevice('lg');
+  ssh.trustOn(device);
   await flows.enterLocalMode(device);
   await flows.createVault(device, path.join(ctx.cloudDir, 'Logins.conduit'), PASSWORD);
 

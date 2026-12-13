@@ -866,6 +866,7 @@ async function sshServer(ctx, label) {
 /** A login and an SSH asset that signs in with it, on a local recording server, in the vault in front. */
 async function sshAsset(ctx, device, tag, password) {
   const server = await sshServer(ctx, tag);
+  server.trustOn(device);
   const login = await ctx.flows.addEntry(device, { name: `${tag} login`, entry_type: 'credential', host: null, port: null, username: 'svc', password });
   const asset = await ctx.flows.addEntry(device, { name: `${tag}-ssh`, host: '127.0.0.1', port: server.port, credential_id: login.id });
   return { server, login, asset };

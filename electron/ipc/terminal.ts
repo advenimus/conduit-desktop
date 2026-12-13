@@ -129,7 +129,7 @@ export function registerTerminalHandlers(): void {
         }, args.sshAuthMethod ?? null)
         : resolveSshAuthSystem();
 
-      const sessionId = await state.terminalManager.createSshSession({ host, port, auth });
+      const sessionId = await state.terminalManager.createSshSession({ host, port, auth, checkIdentity: state.hostTrust.forUser(opening.entryName) });
 
       registerManualSession(state, opening, {
         sessionId,

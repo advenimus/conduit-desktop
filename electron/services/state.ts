@@ -58,6 +58,9 @@ import { McpGatekeeper } from './mcp-gatekeeper.js';
 import { CommandExecutor } from './command/executor.js';
 import { NetworkVaultWatcher } from './vault/network-watcher.js';
 import { ApprovalQueue } from './approval-queue.js';
+import { HostTrust } from './host-trust/host-trust.js';
+import { KnownHostsStore } from './host-trust/known-hosts.js';
+import { TrustPromptManager } from './host-trust/trust-prompts.js';
 import { SessionRegistry, isJobRecord, type SessionRecord, type SessionVault } from './session-record.js';
 import { sessionsClosedByLock, vaultRefOf } from './vault-lock-scope.js';
 import { SESSION_CLOSED_EVENT } from './session-closed-event.js';
@@ -127,6 +130,9 @@ export class AppState {
   /** The app's scheduled chats, for agents on the socket; null until the scheduler is made. */
   scheduledChats: ScheduledRequestDeps['scheduler'] = null;
   approvalQueue: ApprovalQueue;
+  /** The user's questions about SSH host keys and RDP certificates this device has not trusted yet. */
+  hostTrustPrompts: TrustPromptManager;
+  hostTrust: HostTrust;
   authService: AuthService;
   teamService: TeamService;
   teamVaultManager: TeamVaultManager;
@@ -219,6 +225,8 @@ export class AppState {
     this.vncManager = new VncSessionManager(getMainWindow);
     this.mcpServerPath = new McpServerPath();
     this.approvalQueue = new ApprovalQueue();
+    this.hostTrustPrompts = new TrustPromptManager();
+    this.hostTrust = new HostTrust(new KnownHostsStore(() => path.join(this.getDataDir(), 'known-hosts.json')), this.hostTrustPrompts);
     this.authService = new AuthService();
     this.teamService = new TeamService(this.authService);
     this.teamVaultManager = new TeamVaultManager(this.authService, this.openVaults);

@@ -2,13 +2,14 @@
 // can check exactly what reached a server without touching a real machine.
 
 import { createRequire } from 'node:module';
-import { newHostKey } from './ssh-host-key.mjs';
+import { hostKeyIdentity, newHostKey } from './ssh-host-key.mjs';
+import { trustServer } from './known-hosts.mjs';
 
 const require = createRequire(import.meta.url);
 
 /**
  * Starts the server on 127.0.0.1 with a free port. With `passwordOnly` it accepts only a password
- * sign-in. Returns {port, received(), logins(), dropClients(), close()}.
+ * sign-in. Returns {port, fingerprint, trustOn(device), received(), logins(), dropClients(), close()}.
  */
 export async function startRecordingSsh({ passwordOnly = false } = {}) {
   const { Server } = require('ssh2');
@@ -42,8 +43,13 @@ export async function startRecordingSsh({ passwordOnly = false } = {}) {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const identity = hostKeyIdentity(hostKey);
   return {
-    port: server.address().port,
+    port,
+    fingerprint: identity.fingerprint,
+    /** Trusts this server's host key on the device, so connecting to 127.0.0.1:port asks nothing. */
+    trustOn: (device) => trustServer(device, { port, ...identity }),
     received: () => received,
     /** The username and password of each password sign-in, in order. */
     logins: () => [...logins],

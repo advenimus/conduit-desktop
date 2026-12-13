@@ -118,6 +118,7 @@ export function registerRdpHandlers(): void {
       deviceScaleFactor: args.deviceScaleFactor,
       enableClipboard: args.enableClipboard,
       gateway,
+      checkIdentity: state.hostTrust.forUser(opening.entryName),
     };
 
     rdpLog(`[RDP] rdp_connect called. sharedFolders=${JSON.stringify(config.sharedFolders)}`);

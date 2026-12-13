@@ -66,6 +66,7 @@ import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/cr
 import { handleVncRequest, VNC_REQUEST_TYPES } from './handlers/vnc.js';
 import { handleScheduledRequest, previewScheduledRequest, scheduledDeps, scheduleInQuestion, SCHEDULED_REQUEST_TYPES, withSchedule } from './handlers/scheduled.js';
 import { openEntrySession } from './handlers/open-entry.js';
+import { agentIdentityCheck, type TrustAsker } from './server-trust-question.js';
 import { namesVault } from './session-vault.js';
 import { chooseVaultInReach } from './chat-vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
@@ -217,7 +218,7 @@ async function answerRequest(
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
     // An agent acting in a trusted vault keeps its trust from ending for lack of use.
     noteAgentUse(reached.reached().map((v) => v.label.id));
-    return dispatchRequest(r, state, agent, reached);
+    return dispatchRequest(r, state, agent, reached, gate);
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
@@ -238,6 +239,7 @@ async function dispatchRequest(
   state: AppState,
   agent: AgentIdentity | null,
   reached: Reached,
+  asker: TrustAsker,
 ): Promise<IpcResponse> {
   if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
   if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
@@ -386,12 +388,14 @@ async function dispatchRequest(
               auth = resolveSshAuthSystem();
             }
 
+            const name = `SSH ${host}`;
             const result = await openSshSession(state, {
               host,
               port: port ?? 22,
               auth,
-              name: `SSH ${host}`,
+              name,
               origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
+              checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open', target: name }),
             });
             return successResponse(result);
           } catch (e) {
@@ -429,10 +433,16 @@ async function dispatchRequest(
               width: 1920,
               height: 1080,
               enableNla: true,
-              skipCertVerification: true,
+              skipCertVerification: false,
             };
 
-            const result = await openRdpSession(state, { config, name: `RDP ${host}`, origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) } });
+            const name = `RDP ${host}`;
+            const result = await openRdpSession(state, {
+              config,
+              name,
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
+              checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open', target: name }),
+            });
             return successResponse(result);
           } catch (e) {
             return errorResponse('RDP_ERROR', String(e));
@@ -482,7 +492,7 @@ async function dispatchRequest(
       }
 
       case 'ConnectionOpenEntry':
-        return openEntrySession(request.payload ?? {}, state, agent, reached);
+        return openEntrySession(request.payload ?? {}, state, agent, reached, asker);
 
       case 'ConnectionClose': {
         const { id } = request.payload as { id: string };

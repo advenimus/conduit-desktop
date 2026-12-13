@@ -50,6 +50,7 @@ function fakeState() {
     mcpConnections: new SessionRegistry(),
     sessions: new Map(),
     getMainWindow: () => null,
+    hostTrust: { forUser: (name: string | null) => Object.assign(async () => ({ trusted: true }), { connectionName: name }) },
     terminalManager: {
       createLocalShell: () => 'shell',
       createSshSession: async () => `ssh-${++n}`,

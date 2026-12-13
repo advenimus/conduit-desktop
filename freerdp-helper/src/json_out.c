@@ -28,6 +28,30 @@ char *json_build_error_phase(const char *message, uint32_t code, const char *pha
     return print_and_delete(root);
 }
 
+static bool add_text(cJSON *root, const char *key, const char *value) {
+    return cJSON_AddStringToObject(root, key, value ? value : "") != NULL;
+}
+
+char *json_build_cert_request(const CertRequest *req) {
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return NULL;
+
+    if (!cJSON_AddNumberToObject(root, "id", req->id) ||
+        !add_text(root, "host", req->host) ||
+        !cJSON_AddNumberToObject(root, "port", req->port) ||
+        !cJSON_AddStringToObject(root, "hop", req->gateway ? "gateway" : "target") ||
+        !cJSON_AddBoolToObject(root, "mismatch", req->mismatch) ||
+        !cJSON_AddBoolToObject(root, "changed", req->changed) ||
+        !add_text(root, "commonName", req->common_name) ||
+        !add_text(root, "subject", req->subject) ||
+        !add_text(root, "issuer", req->issuer) ||
+        !add_text(root, "pem", req->pem)) {
+        cJSON_Delete(root);
+        return NULL;
+    }
+    return print_and_delete(root);
+}
+
 const char *connect_error_phase(bool gateway_enabled, bool target_reached) {
     if (!gateway_enabled) return NULL;
     return target_reached ? "target" : "gateway";

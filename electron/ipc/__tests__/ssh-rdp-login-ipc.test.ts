@@ -66,20 +66,25 @@ function fakeState() {
   openVaults.open({ id: 'lin-A', kind: 'personal', vault: vault() });
   const ssh: Record<string, unknown>[] = [];
   const rdp: Record<string, unknown>[] = [];
+  const checks: unknown[] = [];
   return {
     ssh,
     rdp,
+    checks,
     openVaults,
     mcpConnections: new SessionRegistry(),
     authService: { getAuthState: () => ({ authMode: 'cloud', profile: { tier: { features: { max_connections: maxConnections } } } }) },
+    hostTrust: { forUser: (name: string | null) => Object.assign(async () => ({ trusted: true }), { connectionName: name }) },
     terminalManager: {
-      createSshSession: async (config: Record<string, unknown>) => {
+      createSshSession: async ({ checkIdentity, ...config }: Record<string, unknown>) => {
+        checks.push(checkIdentity);
         ssh.push(config);
         return 'ssh-1';
       },
     },
     rdpManager: {
-      create: (_id: string, config: Record<string, unknown>) => {
+      create: (_id: string, { checkIdentity, ...config }: Record<string, unknown>) => {
+        checks.push(checkIdentity);
         rdp.push(config);
         return { connect: async () => undefined, getDimensions: () => ({ width: 1280, height: 800 }) };
       },
@@ -96,6 +101,15 @@ beforeEach(() => {
   state = fakeState();
   registerTerminalHandlers();
   registerRdpHandlers();
+});
+
+describe('the server a user opens', () => {
+  it('is checked with the user rules, named after the entry', async () => {
+    await invoke('ssh_session_create', { vaultId: 'lin-A', entryId: 'web1' });
+    await invoke('ssh_session_create', { host: 'typed.lan' });
+    await invoke('rdp_connect', { sessionId: 'rdp-1', vaultId: 'lin-A', entryId: 'win' });
+    expect(state.checks.map((c) => (c as { connectionName: string | null }).connectionName)).toEqual(['Web server', null, 'Windows box']);
+  });
 });
 
 describe('opening an SSH session from an entry', () => {
