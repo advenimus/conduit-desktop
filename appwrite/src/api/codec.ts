@@ -27,7 +27,7 @@ export const singleKey = (spec: TableSpec): string | null => (spec.primaryKey.le
 
 /** Coerces a client value to the column's type, or throws 22P02 like Postgres does for bad input. */
 export function coerce(spec: TableSpec, column: string, value: unknown): unknown {
-  const col = spec.columns[column];
+  const col = Object.hasOwn(spec.columns, column) ? spec.columns[column] : undefined;
   if (!col) throw new ApiError('PGRST204', `Could not find the '${column}' column of '${spec.name}' in the schema cache`);
   if (value === null || value === undefined) return null;
   const bad = (): never => {
