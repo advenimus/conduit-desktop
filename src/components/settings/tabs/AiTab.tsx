@@ -4,6 +4,7 @@ import McpSetupDialog from "../../ai/McpSetupDialog";
 import ProviderStatusList from "../ProviderStatusList";
 import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
 import NewChatDefaults from "./NewChatDefaults";
+import NotificationsSetting from "./NotificationsSetting";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon, PlugIcon } from "../../../lib/icons";
 import { Button, IconButton, SectionHeader, Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
@@ -73,6 +74,8 @@ export default function AiTab({ settings, setSettings }: TabProps) {
       <ChatScreenshotsSetting />
 
       </section>
+
+      <NotificationsSetting settings={settings} setSettings={setSettings} />
 
       <section className="space-y-3">
         <SectionHeader title="External agents" description="Programs outside Conduit, and terminal chats, that use its tools." />

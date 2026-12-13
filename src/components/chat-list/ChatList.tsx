@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
-import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
 import { useChatListStore } from "../../stores/chatListStore";
 import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
@@ -11,10 +10,10 @@ import { CHAT_SESSION_ID } from "../../lib/dashboardSessions";
 import { ensurePinnedTabs } from "../../lib/openHome";
 import { focusSession } from "../../lib/focusSession";
 import ChatRow, { type ChatRowActions } from "./ChatRow";
-import { archiveChat } from "./chatActions";
+import { deleteChatDialog, pinChat, renameChatDialog, setChatArchived } from "./chatActions";
 import { useChatListUiStore } from "../../stores/chatListUiStore";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
-import { chatSessionCount, sessionsByChat, type SessionsByChat } from "../../lib/chatSessions";
+import { sessionsByChat, type SessionsByChat } from "../../lib/chatSessions";
 import { ChatSessionRows, OpenSessionsGroup } from "./ChatSessionRows";
 import type { OpenSession } from "../../stores/openSessionsStore";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
@@ -32,32 +31,22 @@ function showChatTab(): void {
   focusSession(CHAT_SESSION_ID);
 }
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
-
-const sessionsOf = (chatId: string) => chatSessionCount(useOpenSessionsStore.getState().sessions, chatId);
-
 function useActions(): ChatRowActions {
-  return useMemo(() => {
-    const openDialog = useChatListUiStore.getState().open;
-    const mark = useChatListStore.getState().mark;
-    const failed = (what: string) => (err: unknown) => toast.error(`Could not ${what} the chat`, errorText(err));
-    return {
+  return useMemo(
+    () => ({
       open: (entry) => {
         if (entry.kind === "terminal") useTerminalChatStore.getState().show(entry.id);
         else void useChatStore.getState().openChat(entry.id);
         showChatTab();
       },
-      pin: (entry, pinned) => void mark(entry.id, { pinned }).catch(failed(pinned ? "pin" : "unpin")),
-      archive: (entry, archived) => {
-        if (!archived) return void mark(entry.id, { archived }).catch(failed("unarchive"));
-        if (sessionsOf(entry.id) > 0) openDialog({ kind: "archive", entry });
-        else archiveChat(entry);
-      },
-      rename: (entry) => openDialog({ kind: "rename", entry }),
-      remove: (entry) => openDialog({ kind: "delete", entry }),
+      pin: pinChat,
+      archive: setChatArchived,
+      rename: renameChatDialog,
+      remove: deleteChatDialog,
       endTerminal: (entry) => useTerminalChatStore.getState().close(entry.id),
-    };
-  }, []);
+    }),
+    [],
+  );
 }
 
 const NO_SESSIONS: readonly OpenSession[] = [];
@@ -202,7 +191,7 @@ export default function ChatList() {
           <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
             <Button
               variant="primary"
-              icon="plus"
+              icon="compose"
               className="w-full justify-center"
               onClick={() => {
                 void useChatStore.getState().newChat();

@@ -104,7 +104,7 @@ describe("the chat list", () => {
     expect(groups()[0]).toEqual(["working", ["Move the printer share", "Check the nightly backups"]]);
     expect(row("Check the nightly backups").dataset.cvChatActivity).toBe("paused");
     expect(within(row("Check the nightly backups")).getByText("Paused")).toBeInTheDocument();
-    expect(within(row("Check the nightly backups")).getByText("Paused").querySelector("svg.lucide-pause")).not.toBeNull();
+    expect(within(row("Check the nightly backups")).getByText("Paused").querySelector("svg.lucide-circle-pause")).not.toBeNull();
   });
 
   it("shows a chat as running the moment this window sends it a message", async () => {

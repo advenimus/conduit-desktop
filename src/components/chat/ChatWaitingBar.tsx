@@ -58,7 +58,7 @@ export default function ChatWaitingBar({ questions }: { questions: readonly Ques
         onClick={() => jumpTo(questions[0])}
         className="flex items-center gap-1.5 rounded-full border border-warning-border bg-warning-bg px-3 py-1 text-label font-medium text-warning hover:brightness-95"
       >
-        <IconSlot icon="lock" size={12} />
+        <IconSlot icon="hand" size={12} />
         {label}
         <IconSlot icon="arrowUp" size={12} />
       </button>

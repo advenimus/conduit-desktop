@@ -33,6 +33,7 @@ describe("chat icons", () => {
     const done = shapes(container.querySelector('[data-cv-chat-tool="done"] summary'));
     expect(done).toContain("lucide-wrench");
     expect(done).toContain("lucide-circle-check");
+    expect(container.querySelector('[data-cv-chat-tool="done"] summary svg.lucide-circle-check')?.classList.contains("text-success")).toBe(true);
     expect(shapes(container.querySelector('[data-cv-chat-tool="error"] summary'))).toContain("lucide-circle-x");
   });
 });

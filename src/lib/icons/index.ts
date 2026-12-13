@@ -17,6 +17,9 @@ export const ExternalLinkIcon = createThemedIcon("externalLink");
 export const LoginIcon = createThemedIcon("login");
 export const LogoutIcon = createThemedIcon("logout");
 export const RestoreIcon = createThemedIcon("restore");
+export const RewindIcon = createThemedIcon("rewind");
+export const UndoIcon = createThemedIcon("undo");
+export const ComposeIcon = createThemedIcon("compose");
 export const SettingsIcon = createThemedIcon("settings");
 export const EyeIcon = createThemedIcon("eye");
 export const EyeOffIcon = createThemedIcon("eyeOff");
@@ -86,6 +89,7 @@ export const StarFilledIcon = createThemedIcon("starFilled");
 export const PinIcon = createThemedIcon("pin");
 export const PinFilledIcon = createThemedIcon("pinFilled");
 export const ArchiveIcon = createThemedIcon("archive");
+export const ArchiveRestoreIcon = createThemedIcon("archiveRestore");
 
 // ── Data ──
 export const DatabaseIcon = createThemedIcon("database");
@@ -117,7 +121,7 @@ export const RocketIcon = createThemedIcon("rocket");
 
 // ── Media / Controls ──
 export const PlayerPlayIcon = createThemedIcon("playerPlay");
-export const PlayerPauseIcon = createThemedIcon("playerPause");
+export const PauseCircleIcon = createThemedIcon("pauseCircle");
 export const PlayerStopIcon = createThemedIcon("playerStop");
 export const PlayerStopFilledIcon = createThemedIcon("playerStopFilled");
 export const PlayerSkipForwardIcon = createThemedIcon("playerSkipForward");

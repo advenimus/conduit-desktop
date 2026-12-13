@@ -26,6 +26,7 @@ import { vaultNameOf } from '../services/vault-name.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
 import { readSettings, writeSettings } from './settings.js';
+import { outsideWindowReplies } from './tray.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
@@ -50,6 +51,8 @@ export interface ChatIpcDeps {
   rememberApprovalMode(mode: ApprovalMode): void;
   /** What a new chat starts on when its start names no model or effort, as Settings > AI > New chats keeps it. */
   chatDefaults?(): ChatDefaults;
+  /** Told when the user writes to a chat from this computer (not the phone); returns a way to take that back if the message did not go. */
+  sentFromHere?(chatId: string): () => void;
   /** The vaults a chat may be given: an open vault's name by id (null: not open), and each open chat's reach. */
   reach?: { openVaultName(vaultId: string): string | null; of(chatId: string): VaultReach | null };
 }
@@ -423,7 +426,19 @@ export function appChatDeps(): ChatIpcDeps {
     lastApprovalMode: () => readSettings().chat_approval_mode,
     rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
     chatDefaults: () => readSettings().chat_defaults,
+    sentFromHere: (chatId) => outsideWindowReplies.sentFromHere(chatId),
   };
+}
+
+/** Runs what the user did to a chat from the chat pane, noting first that the reply that follows is theirs to hear about. */
+async function fromHere(deps: ChatIpcDeps, raw: unknown, act: () => Promise<void>): Promise<void> {
+  const takeBack = deps.sentFromHere?.(chatIdOf(raw));
+  try {
+    await act();
+  } catch (err) {
+    takeBack?.();
+    throw err;
+  }
 }
 
 export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: IpcRegistrar = ipcMain): void {
@@ -433,9 +448,9 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));
   ipc.handle('chat_set_model', async (_e, raw) => setChatModel(deps, raw));
   ipc.handle('chat_set_effort', async (_e, raw) => setChatEffort(deps, raw));
-  ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
+  ipc.handle('chat_send', async (_e, raw) => fromHere(deps, raw, () => sendToChat(deps, raw)));
   ipc.handle('chat_interrupt', async (_e, raw) => stopChat(deps, raw));
-  ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
+  ipc.handle('chat_continue', async (_e, raw) => fromHere(deps, raw, () => continueChat(deps, raw)));
   ipc.handle('chat_rewind_plan', async (_e, raw) => chatRewindPlan(deps, raw));
   ipc.handle('chat_rewind', async (_e, raw) => rewindChat(deps, raw));
   ipc.handle('chat_switch_back', async (_e, raw) => {

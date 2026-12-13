@@ -132,8 +132,12 @@ export interface AppSettings {
   external_agents_notice_seen: boolean;
   // How external agents' calls are approved: one mode for every external agent
   external_agent_mode: ApprovalMode;
-  // Desktop notifications for questions that wait while the window is closed or behind; the tray still counts them
+  // "Your agent needs you": a notification for a question (or an unlock) that waits while the window is closed or behind; the tray still counts them
   desktop_notifications: boolean;
+  // "Your agent replied": a chat written to from this computer finished its reply while the window is not in front
+  notify_agent_replied: boolean;
+  // "Your agent is done": a scheduled chat finished a run while the window is not in front
+  notify_agent_done: boolean;
   // Saved chats with no activity for this many days are deleted; 0 = never
   chat_auto_delete_days: number;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
@@ -187,6 +191,8 @@ const defaultSettings: AppSettings = {
   external_agents_notice_seen: true,
   external_agent_mode: EXTERNAL_AGENT_MODE_START,
   desktop_notifications: true,
+  notify_agent_replied: false,
+  notify_agent_done: false,
   chat_auto_delete_days: 0,
   chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
@@ -258,6 +264,8 @@ export function readSettings(): AppSettings {
     parsed.allow_external_agents = raw.allow_external_agents === true;
     parsed.external_agent_mode = savedExternalAgentMode(raw.external_agent_mode);
     parsed.desktop_notifications = raw.desktop_notifications !== false;
+    parsed.notify_agent_replied = raw.notify_agent_replied === true;
+    parsed.notify_agent_done = raw.notify_agent_done === true;
     parsed.use_memory = raw.use_memory !== false;
     parsed.memory_home = parseMemoryHome(raw.memory_home);
     // Remove stale default_ai_model from old settings files

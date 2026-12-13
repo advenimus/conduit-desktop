@@ -11,7 +11,7 @@ import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings, saveSettings } from '../lib/settings-flows.mjs';
 import { restartDevice } from '../lib/trust-flows.mjs';
 import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
-import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
+import { setCheckbox, selectChatMode } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 import { chooseEffort, chooseModel, effortState, modelState, pickerButton, pickerMenu } from '../lib/chat-picker.mjs';
@@ -787,7 +787,8 @@ async function rewindBranch(ctx) {
   for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendInChat(ctx, device, text, i + 1);
   const original = standIns.claude.state().ids[0]['00000000-0000-4000-8000-000000000003'];
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+  await ctx.ui.clickText(device, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes(BANANA), `the confirm step names the message: ${JSON.stringify(confirm)}`);
@@ -873,7 +874,7 @@ async function vaultReach(ctx) {
   ctx.checkEqual(await reachChips(device), ['Work'], 'the message box names the one vault the chat can reach');
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
   await ctx.shot(device, 'chat-reach-new-chat');
 
   const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
@@ -915,7 +916,8 @@ async function codexRewindBranch(ctx) {
   await sendInChat(ctx, device, 'SAY first answer', 1);
   await sendInChat(ctx, device, 'SAY second answer', 2);
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+  await ctx.ui.clickText(device, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes('SAY second answer'), `the confirm step names the message: ${JSON.stringify(confirm)}`);
@@ -1037,7 +1039,7 @@ async function lockVaultInUse(ctx) {
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
 
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(/Vault\s+Work/.test(first.text), `the question names Work: ${JSON.stringify(first.text)}`);
@@ -1162,7 +1164,7 @@ async function lockAllVaultsInUse(ctx) {
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
   await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
 
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults'), true, 'Lock All Vaults is on while vaults are open');

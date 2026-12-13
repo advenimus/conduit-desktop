@@ -3,8 +3,8 @@
 
 import { firstLoad, memoryView } from './memory-scenarios.mjs';
 import { CheckError } from './context.mjs';
-import { checkNoErrorNotes, chatState, CHAT, checkRealStarts, MODE, openRealChat, QUESTION_CARD, send } from './real-provider-scenarios.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { checkNoErrorNotes, chatState, CHAT, checkRealStarts, openRealChat, QUESTION_CARD, send } from './real-provider-scenarios.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 
 const REMEMBER = 'Remember that I like quokka facts in my examples.';
 const ONE_TIME = 'Just this once, write the number 12 in binary. Reply with the binary number only.';
@@ -41,12 +41,12 @@ async function newChatOn(ctx, device, program) {
   await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
   if (program === 'codex') await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
   await ctx.ui.waitForText(device, `Chat with ${NAMES[program]}`);
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
 }
 
 export async function realMemory(ctx, program, name) {
   const { device, file } = await openRealChat(ctx, name, program);
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
 
   await send(ctx, device, REMEMBER);
   await turnEnded(ctx, device, 1);

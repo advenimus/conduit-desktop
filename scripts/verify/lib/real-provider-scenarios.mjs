@@ -10,7 +10,7 @@ import path from 'node:path';
 import { CheckError } from './context.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { restartDevice } from './trust-flows.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 
 const PASSWORD = 'verify-real-providers-password-1';
 const REPLY_MS = 180_000;
@@ -20,7 +20,7 @@ export const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 export const QUESTION_CARD = `${CHAT} [data-cv-chat-question]`;
-export const MODE = `${CHAT} select[aria-label="Approval mode"]`;
+export const MODE = `${CHAT} button[data-cv-chat-mode-button]`;
 export const VERSION_NOTE = /is newer than the version Conduit was tested with/;
 
 const PROVIDERS = {
@@ -238,7 +238,7 @@ export async function realReplyStreams(ctx, program, name) {
 export async function realToolCallAsks(ctx, program, name) {
   const { device, file } = await openRealChat(ctx, name, program);
   await ctx.flows.addEntry(device, { name: 'real-provider-check-01', entry_type: 'ssh', host: '192.0.2.10', port: 22 });
-  await selectOption(device, MODE, 'ask');
+  await selectChatMode(device, 'ask');
   await send(ctx, device, "Use Conduit's entry_list tool once to list the entries in my vault, then reply with only the name of the entry you found. Use no other tool.");
   const questions = await replyAnsweringOnce(ctx, device, 1);
   const state = await chatState(device);

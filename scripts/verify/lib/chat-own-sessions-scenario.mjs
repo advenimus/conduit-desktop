@@ -5,14 +5,13 @@
 
 import { vaultAt } from './scenario-helpers.mjs';
 import { connectChatServer } from './mcp.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 import { sizeWindow } from './chat-list-resize-scenario.mjs';
 
 const PASSWORD = 'verify-chat-own-sessions-password-1';
 const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
-const MODE = `${CHAT} select[aria-label="Approval mode"]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
 const LAYOUT = '[data-cv-chat-layout]';
 const CHATS_LIST = '[data-cv-shell-chats]';
@@ -93,7 +92,7 @@ export async function chatOpenedSessionsStayInChat(ctx) {
   await sizeWindow(ctx, device, 1440, 900);
   await ctx.ui.clickSelector(device, CHAT_TAB);
   await ctx.ui.waitFor(async () => (await openTab(device)) === '__chat__', { label: 'the chat as the open tab' });
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
   await ctx.ui.typeInto(device, MESSAGE_BOX, 'Remember the word APPLE. Reply ok.');
   await ctx.ui.clickSelector(device, SEND);
   await waitForChatReply(ctx, device);

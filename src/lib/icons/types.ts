@@ -17,6 +17,9 @@ export const SEMANTIC_ICON_NAMES = [
   "login",
   "logout",
   "restore",
+  "rewind",
+  "undo",
+  "compose",
   "settings",
   "eye",
   "eyeOff",
@@ -86,6 +89,7 @@ export const SEMANTIC_ICON_NAMES = [
   "pin",
   "pinFilled",
   "archive",
+  "archiveRestore",
 
   // ── Data ──
   "database",
@@ -117,7 +121,7 @@ export const SEMANTIC_ICON_NAMES = [
 
   // ── Media / Controls ──
   "playerPlay",
-  "playerPause",
+  "pauseCircle",
   "playerStop",
   "playerStopFilled",
   "playerSkipForward",

@@ -28,8 +28,12 @@ export interface Settings {
   allow_external_agents: boolean;
   /** How external agents' calls are approved: one mode for all of them. */
   external_agent_mode?: ExternalAgentMode;
-  /** Desktop notifications for questions that wait while the window is closed or behind; missing = on. */
+  /** "Your agent needs you": a notification for a question that waits while the window is closed or behind; missing = on. */
   desktop_notifications?: boolean;
+  /** "Your agent replied": a chat written to from this computer finished its reply while the window is not in front; missing = off. */
+  notify_agent_replied?: boolean;
+  /** "Your agent is done": a scheduled chat finished a run while the window is not in front; missing = off. */
+  notify_agent_done?: boolean;
   /** Saved chats with no activity for this many days are deleted; 0 or missing = never. */
   chat_auto_delete_days?: number;
   /** What a new chat starts on; read and checked by the main process, which fills it for older files. */

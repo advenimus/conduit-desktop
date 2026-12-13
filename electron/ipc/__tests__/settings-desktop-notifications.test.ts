@@ -39,3 +39,22 @@ describe('"Desktop notifications" setting', () => {
     expect(readSettings().desktop_notifications).toBe(true);
   });
 });
+
+describe('"Your agent replied" and "Your agent is done" settings', () => {
+  it('are off for a fresh install and for a file saved before they existed', () => {
+    expect(readSettings().notify_agent_replied).toBe(false);
+    expect(readSettings().notify_agent_done).toBe(false);
+    fs.writeFileSync(path.join(dataDir.current, 'settings.json'), JSON.stringify({ theme: 'dark' }));
+    expect(readSettings().notify_agent_replied).toBe(false);
+    expect(readSettings().notify_agent_done).toBe(false);
+  });
+
+  it('stay on once saved on, and only true means on', () => {
+    writeSettings({ ...readSettings(), notify_agent_replied: true, notify_agent_done: true });
+    expect(readSettings().notify_agent_replied).toBe(true);
+    expect(readSettings().notify_agent_done).toBe(true);
+    fs.writeFileSync(path.join(dataDir.current, 'settings.json'), JSON.stringify({ notify_agent_replied: 'yes', notify_agent_done: 1 }));
+    expect(readSettings().notify_agent_replied).toBe(false);
+    expect(readSettings().notify_agent_done).toBe(false);
+  });
+});

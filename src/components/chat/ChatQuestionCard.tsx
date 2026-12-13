@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
-import { Button, Callout, IconSlot, TextInput } from "../ui";
+import { Button, Callout, IconSlot, TextInput, cx } from "../ui";
 import { QUESTION_TITLES, QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
 import { toolQuestionTitle } from "./toolActions";
 import { ScheduleRows, scheduleQuestionTitle } from "../ai/ScheduleInQuestion";
@@ -71,7 +71,7 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
       className="flex flex-col gap-2.5 rounded-lg border border-warning-border bg-warning-bg px-3.5 py-3 text-body"
     >
       <h3 className="flex items-center gap-1.5 font-semibold text-ink">
-        <IconSlot icon={question.detail.type === "reveal" ? "eye" : always ? "shieldLock" : "hand"} size={16} className="shrink-0 text-warning" />
+        <IconSlot icon={question.detail.type === "reveal" ? "eye" : "hand"} size={16} className={cx("shrink-0", always ? "text-danger" : "text-warning")} />
         {titleOf(question)}
       </h3>
       {question.detail.type === "tool_call" ? (

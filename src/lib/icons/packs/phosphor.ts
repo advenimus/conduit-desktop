@@ -85,8 +85,11 @@ import {
   Lightning,
   Rocket,
   Play,
-  Pause,
   Brain,
+  PauseCircle,
+  ArrowUUpLeft,
+  NotePencil,
+  BoxArrowUp,
   HandPalm,
   Stop,
   SkipForward,
@@ -157,6 +160,9 @@ export const mapping: IconMapping = {
   login: wrap(SignIn),
   logout: wrap(SignOut),
   restore: wrap(ClockCounterClockwise),
+  rewind: wrap(ClockCounterClockwise),
+  undo: wrap(ArrowUUpLeft),
+  compose: wrap(NotePencil),
   settings: wrap(Gear),
   eye: wrap(Eye),
   eyeOff: wrap(EyeSlash),
@@ -227,6 +233,7 @@ export const mapping: IconMapping = {
   pin: wrap(PushPin),
   pinFilled: wrap(PushPin, "fill"),
   archive: wrap(Archive),
+  archiveRestore: wrap(BoxArrowUp),
 
   // ── Data ──
   database: wrap(Database),
@@ -258,7 +265,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(Play),
-  playerPause: wrap(Pause),
+  pauseCircle: wrap(PauseCircle),
   playerStop: wrap(Stop),
   playerStopFilled: wrap(Stop, "fill"),
   playerSkipForward: wrap(SkipForward),

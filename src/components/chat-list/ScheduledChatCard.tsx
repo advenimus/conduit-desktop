@@ -25,7 +25,7 @@ function ResultIcon({ result }: { result: RunResult }) {
   if (result === "running") return <Spinner size={12} className="text-ink-muted" />;
   if (result === "failed") return <IconSlot icon="circleX" size={12} className="text-danger" />;
   if (result === "needs_you") return <IconSlot icon="alertCircle" size={12} className="text-warning" />;
-  if (result === "paused") return <IconSlot icon="playerPause" size={12} className="text-ink-faint" />;
+  if (result === "paused") return <IconSlot icon="pauseCircle" size={12} className="text-ink-faint" />;
   return <IconSlot icon="circleCheck" size={12} className="text-success" />;
 }
 
@@ -129,7 +129,7 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
         >
           <IconSlot icon={expanded ? "chevronDown" : "chevronRight"} size={12} className="mt-[3px] shrink-0 text-ink-faint" />
           <span className="flex min-w-0 flex-1 flex-col gap-px">
-            <span className="flex min-w-0 items-center gap-1.5 pr-8">
+            <span className="flex min-w-0 items-center gap-1.5 pr-14">
               <EngineLogo type={ENGINE_TYPES[chat.provider]} size={13} />
               <span data-cv-scheduled-name="" className={cx("truncate text-body", chat.paused ? "text-ink-muted" : "text-ink")}>{chat.name}</span>
             </span>
@@ -139,8 +139,8 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
           </span>
         </button>
         <div className="absolute top-1 right-1.5 flex items-center gap-1">
-          <span className="flex items-center gap-0.5 rounded bg-sidebar opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:bg-[image:linear-gradient(var(--c-hover),var(--c-hover))] group-hover/row:opacity-100">
-            <IconButton size="sm" icon="playerPlay" label="Run now" onClick={() => runNow(chat)} />
+          <IconButton size="sm" icon="playerPlay" label="Run now" onClick={() => runNow(chat)} />
+          <span className="flex items-center rounded bg-sidebar opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:bg-[image:linear-gradient(var(--c-hover),var(--c-hover))] group-hover/row:opacity-100">
             <RowMenu chat={chat} onEdit={() => edit(chat)} onDelete={() => remove(chat)} />
           </span>
           <Switch checked={!chat.paused} onChange={setOn} label={`Run ${chat.name} on schedule`} title={chat.paused ? "Paused. Turn on to run on schedule." : "On. Turn off to pause."} />
