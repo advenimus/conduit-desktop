@@ -73,6 +73,30 @@ describe('the socket under a relay link', () => {
     expect(r.log).toEqual(['open', 'frame 3,4', 'ping', 'text {"type":"peer","state":"up"}', 'close 4409']);
   });
 
+  it('stops answering a relay that pings without reading once its queue passes the limit, and closes with 1008', async () => {
+    const wss = new WebSocketServer({ noServer: true, autoPong: false });
+    let pongs = 0;
+    const sent = 200_000;
+    const closedWith = new Promise<number>((resolve) => {
+      void server((req, socket, head) =>
+        wss.handleUpgrade(req, socket, head, async (ws) => {
+          ws.on('pong', () => (pongs += 1));
+          ws.on('close', (code) => resolve(code));
+          ws.pause();
+          const payload = Buffer.alloc(125, 7);
+          for (let i = 0; i < sent; i += 1) {
+            ws.ping(payload);
+            if (i % 2_000 === 0) await new Promise((r) => setTimeout(r, 1));
+          }
+          await new Promise((r) => setTimeout(r, 300));
+          ws.resume();
+        }),
+      ).then((url) => openRelaySocket(url, {}, recorder().events));
+    });
+    expect(await closedWith).toBe(1008);
+    expect(pongs).toBeLessThan(sent / 4);
+  }, 20_000);
+
   it('reports a failed connection as a close', async () => {
     const r = recorder();
     openRelaySocket('ws://127.0.0.1:1/v1/relay/link', {}, r.events);

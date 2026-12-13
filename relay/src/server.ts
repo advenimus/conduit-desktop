@@ -12,6 +12,7 @@ import type { RelayConfig } from './config.ts';
 import { Hub, LOOKUP_LANE, type Member, type Port } from './hub.ts';
 import { CLOSE, closeForVerdict, expiryDelay, parseControl, recheckDelay, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
 import { parseLinkRequest, parseRevokeRequest, type LinkRequest } from './link-request.ts';
+import { answerPings } from './pings.ts';
 import { jsonLog, type Log } from './log.ts';
 import { readLookupCredential } from './lookup-credential.ts';
 import { createRevokedLinks } from './revoked-links.ts';
@@ -121,7 +122,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   const lag = monitorEventLoopDelay({ resolution: LAG_RESOLUTION_MS });
   lag.enable();
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_HOST_FRAME_BYTES, perMessageDeflate: false, clientTracking: false, autoPong: false });
 
   const forward = (member: Member, bytes: Buffer) => {
     const result = hub.forward(member, bytes);
@@ -195,6 +196,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     const s: Session = { member, ws, jwt: admitted.jwt, expiresAt: admitted.expiresAt, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
     sessions.add(s);
     ws.on('pong', () => (s.alive = true));
+    answerPings(ws, config.backpressureBytes);
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;
@@ -237,6 +239,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     const s: Session = { member, ws, jwt: '', expiresAt: now() + config.lookupMaxMs, alive: true, refreshing: false, lastRefreshAt: -Infinity, closed: false };
     sessions.add(s);
     ws.on('pong', () => (s.alive = true));
+    answerPings(ws, config.backpressureBytes);
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;

@@ -192,6 +192,31 @@ describe('the relay limits what one link may do', () => {
   });
 });
 
+describe('the relay answers pings only while it can send', () => {
+  it('stops answering a socket that pings without reading once its queue passes the limit, and closes it with 1008', async () => {
+    const { appwrite, base } = await setUp({ backpressureBytes: 64 * 1024 });
+    const l = ids();
+    const jwt = appwrite.user(l.user, { links: [{ id: l.link, host_id: l.host }] });
+    const url = `${base}/link?host=${l.host}&link=${l.link}&role=host`;
+    const flooder = new WebSocket(url, { headers: { authorization: `Bearer ${jwt}` }, autoPong: false });
+    await new Promise((resolve) => flooder.once('open', resolve));
+    let pongs = 0;
+    flooder.on('pong', () => (pongs += 1));
+    const closed = new Promise<number>((resolve) => flooder.once('close', (code) => resolve(code)));
+    flooder.pause();
+    const payload = Buffer.alloc(125, 7);
+    const sent = 200_000;
+    for (let i = 0; i < sent; i += 1) {
+      flooder.ping(payload);
+      if (i % 2_000 === 0) await sleep(1);
+    }
+    await sleep(300);
+    flooder.resume();
+    expect(await closed).toBe(1008);
+    expect(pongs).toBeLessThan(sent / 4);
+  });
+});
+
 describe('the relay stays up and goes down gently', () => {
   it('answers its health check while Appwrite is down, and 503 once it starts stopping', async () => {
     const { appwrite, http, stop } = await setUp();

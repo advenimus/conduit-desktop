@@ -71,7 +71,7 @@ Any other text message closes the link with `1008`.
 
 Close codes: `1000` a lookup's time is over or its host left, `4401` session expired or refused, `4403` plan without pairing, `4404` link removed,
 `4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
-control message, `1009` frame too big.
+control message or too many pings, `1009` frame too big.
 
 `4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing was
 removed: the phone shows its "removed" screen once and drops that host (`docs/PAIRING.md`, "Removing a
@@ -87,6 +87,10 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   so a renewed plan brings the link back.
 - The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
   ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+- The relay answers a client's own ping only while its send queue to that client is under
+  `RELAY_BACKPRESSURE_BYTES`; a client that sends more than 3 pings in a row while past it is closed
+  with `1008`. The desktop holds the relay to the same rule (1 MiB), so neither side can grow the
+  other's memory with pings it never reads the answers to.
 
 ## Lookups
 
