@@ -42,6 +42,7 @@ function teamOnlyState() {
     webManager: { destroyAll: () => closed.push('web'), closeSession: () => undefined },
     commandExecutor: { closeAll: () => closed.push('commands'), close: () => undefined },
     teamVaultManager: {
+      cancelOpening: () => undefined,
       getActiveVaultId: () => (teamOpen ? 'tv-1' : null),
       openVaultIds: () => (teamOpen ? ['tv-1'] : []),
       closeTeamVault: () => {

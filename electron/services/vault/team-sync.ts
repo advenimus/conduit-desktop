@@ -584,6 +584,8 @@ export class TeamSyncService {
       Object.keys(handlers),
       { column: 'vault_id', value: vaultId },
       (change) => {
+        // Rows of another team vault open beside this one never reach this vault's file.
+        if (change.row.vault_id !== vaultId) return;
         const payload = asPostgresPayload(change);
         handlers[change.table]!(payload).catch((err) => {
           if (change.table === 'vault_entries') {

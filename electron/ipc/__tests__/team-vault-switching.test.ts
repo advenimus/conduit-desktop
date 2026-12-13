@@ -63,6 +63,7 @@ function fakeState() {
     mcpConnections: new SessionRegistry(),
     openVaults,
     teamVaultManager: {
+      cancelOpening: () => undefined,
       openTeamVault: async (id: string) => {
         calls.push(`team.open:${id}`);
         const team = teams.get(id) ?? fakeVault(id);
