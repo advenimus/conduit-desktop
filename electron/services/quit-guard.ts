@@ -11,6 +11,8 @@ export interface QuitGuardDeps {
   readonly isQuitting: () => boolean;
   /** Quits again once the user said yes. */
   readonly quit: () => void;
+  /** The held quit does not go ahead: the user said no, or the question could not be shown. */
+  readonly declined?: () => void;
 }
 
 export interface QuitGuard {
@@ -35,12 +37,16 @@ export function createQuitGuard(deps: QuitGuardDeps): QuitGuard {
       void deps
         .confirm(line)
         .then((goAhead) => {
-          if (!goAhead) return;
+          if (!goAhead) {
+            deps.declined?.();
+            return;
+          }
           confirmed = true;
           deps.quit();
         })
         .catch((err: unknown) => {
           console.error('[quit] the question before quitting failed', { name: err instanceof Error ? err.name : 'Error' });
+          deps.declined?.();
         })
         .finally(() => {
           asking = false;
