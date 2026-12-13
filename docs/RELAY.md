@@ -171,9 +171,10 @@ open link is closed at its next re-check (`RELAY_RECHECK_MS`), as before.
 ## Back-pressure
 
 When the reader's send buffer passes `RELAY_BACKPRESSURE_BYTES` (1 MiB) the relay stops reading from
-the sender until the reader drains, so one phone on a stalled network cannot grow the relay's memory.
-A reader still behind after `RELAY_STUCK_READER_MS` is taken off the link and closed with `1013`, and
-the sender goes on.
+every socket that sends to it (a host's remote and its lookup alike) until the reader drains, so one
+device on a stalled network cannot grow the relay's memory. A reader still behind
+`RELAY_STUCK_READER_MS` after its first sender was paused is taken off the link and closed with
+`1013`, and its senders go on.
 
 ## Health and stopping
 

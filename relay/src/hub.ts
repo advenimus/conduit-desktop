@@ -65,7 +65,8 @@ export class Hub {
   private links = new Map<string, Link>();
   private perUser = new Map<string, number>();
   private sockets = 0;
-  private waitingOn = new Map<Member, { sender: Member; timer: { cancel(): void } }>();
+  /** Each reader past the limit, with every sender paused for it and the timer that closes it if it stays stuck. */
+  private waits = new Map<Member, { senders: Set<Member>; timer: { cancel(): void } }>();
   /** When each link's host last left, in memory only, so a phone that joins later can say when it was last seen. */
   private hostLeftAt = new Map<string, number>();
 
@@ -164,21 +165,20 @@ export class Hub {
     if (left > 0) this.perUser.set(member.userId, left);
     else this.perUser.delete(member.userId);
     this.stopWaiting(member);
-    for (const [reader, wait] of this.waitingOn) {
-      if (wait.sender === member) {
-        wait.timer.cancel();
-        this.waitingOn.delete(reader);
-      }
+    for (const [reader, wait] of this.waits) {
+      if (!wait.senders.delete(member) || wait.senders.size > 0) continue;
+      wait.timer.cancel();
+      this.waits.delete(reader);
     }
   }
 
-  /** Ends a wait on `reader`: its sender reads again. */
+  /** Ends a wait on `reader`: every sender paused for it reads again. */
   private stopWaiting(reader: Member): void {
-    const wait = this.waitingOn.get(reader);
+    const wait = this.waits.get(reader);
     if (!wait) return;
     wait.timer.cancel();
-    this.waitingOn.delete(reader);
-    wait.sender.port.resume();
+    this.waits.delete(reader);
+    for (const sender of wait.senders) sender.port.resume();
   }
 
   forward(from: Member, frame: Buffer): Forwarded {
@@ -190,7 +190,7 @@ export class Hub {
     const peer = link[peerOf(from.role)];
     if (!peer) return 'no-peer';
     peer.port.send(frame);
-    if (peer.port.buffered > this.opts.backpressureBytes && !this.waitingOn.has(peer)) this.holdSender(from, peer);
+    if (peer.port.buffered > this.opts.backpressureBytes) this.holdSender(from, peer);
     return 'sent';
   }
 
@@ -198,10 +198,7 @@ export class Hub {
     if (frame[0] === LOOKUP_LANE || !link.host) return 'no-peer';
     if (frame[0] === HANDSHAKE_START && !link.lookupHandshakes.take()) return 'limited';
     link.host.port.send(laned(frame));
-    if (link.host.port.buffered > this.opts.backpressureBytes && !this.waitingOn.has(link.host)) {
-      const lookup = link.lookup!;
-      this.holdSender(lookup, link.host);
-    }
+    if (link.host.port.buffered > this.opts.backpressureBytes) this.holdSender(link.lookup!, link.host);
     return 'sent';
   }
 
@@ -217,15 +214,24 @@ export class Hub {
     return 'sent';
   }
 
-  /** Stops reading from `sender` until `reader` drains; a reader stuck past the limit is closed. */
+  /**
+   * Stops reading from `sender` until `reader` drains, whoever else is already paused for it. The
+   * reader's stuck timer starts with its first paused sender; a reader still stuck then is closed.
+   */
   private holdSender(sender: Member, reader: Member): void {
+    let wait = this.waits.get(reader);
+    if (!wait) {
+      const timer = this.opts.setTimer(() => {
+        this.leave(reader);
+        reader.port.close(CLOSE_SLOW_READER, 'reader too slow');
+      }, this.opts.stuckReaderMs);
+      wait = { senders: new Set(), timer };
+      this.waits.set(reader, wait);
+      reader.port.onDrain(() => this.stopWaiting(reader));
+    }
+    if (wait.senders.has(sender)) return;
+    wait.senders.add(sender);
     sender.port.pause();
-    const timer = this.opts.setTimer(() => {
-      this.leave(reader);
-      reader.port.close(CLOSE_SLOW_READER, 'reader too slow');
-    }, this.opts.stuckReaderMs);
-    this.waitingOn.set(reader, { sender, timer });
-    reader.port.onDrain(() => this.stopWaiting(reader));
   }
 
   /**
