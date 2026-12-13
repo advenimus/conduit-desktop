@@ -308,7 +308,7 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `device_fingerprints`, `abuse_flags` | `id` | Fingerprint and abuse check |
 | `cloud_files` | `bucket, path` | Path to file ID map for the storage buckets |
 | `pairings` | `id` | Phones paired to a host: the link id the relay routes by, its host, the host and phone names (labels only) and status (`pending` until the code is confirmed, then `active`, or `removed`; a pending row whose code lapsed is deleted by the nightly job), when it was last used (written at most once an hour), and for a removed one when and from which device. Owners read their own rows; writes go only through `pairing_start`, `pairing_confirm`, `pairing_cancel`, `pairing_remove` and `pairing_touch` |
-| `pairing_push` | `pairing_id` | Where a paired phone takes pushes for one pairing: its APNs device token and the kinds it wants. No client reads or writes it; written only by `pairing_push_register`, read by `push_send`, dropped with the pairing and when APNs no longer takes the token |
+| `pairing_push` | `pairing_id` | Where a paired phone takes pushes for one pairing: its APNs device token and the kinds it wants. No client reads or writes it; written only by `pairing_push_register`, read by `push_send`, dropped with the pairing, when APNs no longer takes the token, and when another account registers the same token (a device token belongs to one account) |
 | `guards` | internal | Guard revisions; never exposed to clients |
 
 ### `user_profiles`
@@ -646,7 +646,7 @@ member of the vault takes or renews its lock, as itself; the server cuts `expire
 | `pairing_cancel(p_id)` | `{ id, status }`: the caller's own pending pairing ends |
 | `pairing_remove(p_id, p_device_name)` | `{ id, status: 'removed' }`: the caller's own pairing (pending or active) ends on any plan; the row keeps `removed_at` and `removed_from` (the device's name). Removing again changes nothing. The relay is then asked to cut the link (`docs/RELAY.md`) |
 | `pairing_touch(p_id)` | `{ id, last_used_at }`: the caller's own active pairing's last use, written only when the last one is an hour old or more |
-| `pairing_push_register(p_id, p_device_token, p_kinds)` | `{ lookup: { credential, expires_at } \| null }`: the phone says where it takes pushes for its own active pairing (null token: none) and which of `needs`, `replied`, `done` it wants, and gets the 30-day lookup credential its notification extensions join the relay with (`docs/RELAY.md`, Lookups); `lookup` is null without a signing key |
+| `pairing_push_register(p_id, p_device_token, p_kinds)` | `{ lookup: { credential, expires_at } \| null }`: the phone says where it takes pushes for its own active pairing (null token: none; a token registered here is dropped from every other account's pairings) and which of `needs`, `replied`, `done` it wants, and gets the 30-day lookup credential its notification extensions join the relay with (`docs/RELAY.md`, Lookups); `lookup` is null without a signing key |
 | `push_send(p_host_id, p_kind, p_request_id \| p_chat_id)` | `{ devices }`: the host tells the caller's phones paired to it that an agent needs them (`needs`), a question was answered (`answered`), it replied (`replied`) or is done (`done`), through APNs after the call commits. Only the three fixed texts; only ids travel. `42501` without pairing in the plan, `54000` past 60 a minute per account (`docs/REMOTE_LINK.md`, Pushes to the phone) |
 | `submit_fingerprint` | Device fingerprint and abuse check after sign-in |
 

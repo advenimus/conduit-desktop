@@ -596,7 +596,7 @@ export const TABLES: readonly TableSpec[] = [
       kinds: varchar(40, false),
       ...stamps,
     },
-    indexes: [['user_id', 'host_id']],
+    indexes: [['user_id', 'host_id'], ['device_token']],
     foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
   },
 ];
