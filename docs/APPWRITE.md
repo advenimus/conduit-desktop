@@ -78,8 +78,7 @@ A signed-in caller's read, and the rows an update or delete looks at, are first 
 database by the table's `scope` in `policies.ts`: the caller's own rows, rows of the caller's teams,
 or rows of team vaults the caller has a member row in (invitations: the teams the caller administers,
 or the caller's verified address). The row rules then decide each row; a scope only ever leaves out
-rows the rules would hide. One request loads at most 50,000 rows (`MAX_SCANNED_ROWS` in `engine.ts`)
-and fails with `54000` past that. Tables with no read rule answer an empty list without a read.
+rows the rules would hide. Tables with no read rule answer an empty list without a read.
 
 `conduit-backend` (Vercel) is retired. The device fingerprint and abuse check is now the
 `submit_fingerprint` RPC, which the app calls in the background after each sign-in.
@@ -459,7 +458,8 @@ is pinned on the computer the first time it is used (sealed by the OS key store,
 account, `identity-pins-<account hash>.sealed`), and a wrap to any other key for that person is
 refused with a notice naming them, until the user compares the new safety number with them and
 trusts it. Adding someone to a vault (or enrolling a promoted admin) uses a key seen for the first time
-only when its safety number is the one the user was shown. The safety number is
+only when its safety number is the one the user was shown. A person who lists several active keys and has none
+pinned gets the first one the server lists, the key apps before pinning wrap to. The safety number is
 `SHA-256("conduit-identity-fingerprint-v1" || public key DER)`, first 100 bits in Crockford base32,
 shown as five groups of four. Opening a vault wraps it to nobody: team admins not yet in it are added
 by a vault admin from the vault's Members.
@@ -470,7 +470,7 @@ by a vault admin from the vault's Members.
 | `user_id` | UUID | Key, cascade delete |
 | `encrypted_private_key_b64` | text | Recovery-passphrase-encrypted private key |
 | `kdf_salt_b64` | text | PBKDF2 salt |
-| `kdf_algorithm` | text | `pbkdf2-sha256-600k-code140`: the passphrase is a recovery code (7 groups of 4 Crockford base32 symbols joined by `-`, the stored form). `pbkdf2-sha256-600k` (the default): an older 6-word passphrase; apps offer a new one |
+| `kdf_algorithm` | text | `pbkdf2-sha256-600k-code140`: the passphrase is a recovery code (7 groups of 4 lowercase Crockford base32 symbols joined by `-`, the form the key is derived from; an app that takes the text as typed, like iOS 1.2, opens it when it is typed as shown). `pbkdf2-sha256-600k` (the default): an older 6-word passphrase; apps offer a new one |
 | `created_at` | datetime | |
 
 #### `device_auth_requests`
