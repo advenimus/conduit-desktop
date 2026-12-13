@@ -117,6 +117,8 @@ describe('listing memories', () => {
       unreadable: 0,
     });
     expect(listMemories(ports, { query: 'ubuntu' }).memories).toEqual([]);
+    expect(listMemories(ports, { query: 'answers SHORT' }).memories.map((m) => m.id)).toEqual([saved.id]);
+    expect(listMemories(ports, { query: 'short replies' }).memories).toEqual([]);
   });
 
   it('lists only the memories of the vault it names, by id or name, and refuses a vault the chat does not load from', () => {

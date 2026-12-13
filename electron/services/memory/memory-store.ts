@@ -287,11 +287,13 @@ function listedVaultFilter(ports: MemoryPorts, vault: string | undefined): (v: {
 }
 
 /**
- * Every memory the chat may load, optionally only those whose text holds `query` and only those of
+ * Every memory the chat may load, optionally only those whose text holds each word of `query` and only those of
  * `vault` (an id or name). Only a lookup with a query counts as a use, of the memories it returns.
  */
 export function listMemories(ports: MemoryPorts, args: { query?: string; vault?: string }): MemoryList {
-  const query = args.query?.trim().toLowerCase() ?? '';
+  const words = (args.query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const query = words.length > 0;
+  const holdsWords = (text: string) => words.every((word) => text.toLowerCase().includes(word));
   const inVault = listedVaultFilter(ports, args.vault);
   const out: MemoryList = { memories: [], skipped_vaults: closedSources(ports).map(({ id, name }) => ({ id, name, reason: 'locked' })), unreadable: 0 };
   const read: Candidate[] = [];
@@ -311,7 +313,7 @@ export function listMemories(ports: MemoryPorts, args: { query?: string; vault?:
   const now = ports.now();
   for (const c of [...ranked, ...rankMemories(heldBack, ports.uses.of)]) {
     const shown = c.waiting?.text ?? c.text;
-    if (!inVault(c.ref) || (query && !shown.toLowerCase().includes(query))) continue;
+    if (!inVault(c.ref) || !holdsWords(shown)) continue;
     out.memories.push({
       id: c.id, vault: { id: c.ref.id, name: c.ref.name }, about: c.about, text: shown, saved_by: c.meta.author, at: c.at,
       loaded: loaded.has(c.id), stale: isStale(c.at, ports.uses.of(c.id), now), waiting_for_review: c.waiting !== undefined,
