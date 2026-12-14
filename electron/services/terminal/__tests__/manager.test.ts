@@ -62,7 +62,8 @@ vi.mock('../pty.js', () => ({
 }));
 vi.mock('../../ssh/client.js', () => ({ SshSession: fakes.FakeSshSession }));
 
-const { AGENT_ACTIVE_WINDOW_MS, TerminalManager } = await import('../manager.js');
+const { TerminalManager } = await import('../manager.js');
+const { AGENT_ACTIVE_WINDOW_MS } = await import('../terminal-chats.js');
 type Manager = InstanceType<typeof TerminalManager>;
 type FakePtyT = InstanceType<typeof fakes.FakePty>;
 
@@ -345,14 +346,45 @@ describe('TerminalManager session counts', () => {
       expect(manager.terminalChats().map((c) => [c.id, c.provider, c.active])).toEqual([[chat, 'codex', false]]);
       typed(manager, chat, 'fix the tests\r');
       expect(manager.terminalChats()[0].active).toBe(true);
-      expect(changes).toBe(1);
+      expect(changes).toBe(2);
       manager.close(chat);
-      expect([manager.terminalChats(), changes]).toEqual([[], 2]);
+      expect([manager.terminalChats(), changes]).toEqual([[], 3]);
       stop();
       manager.close(manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' }));
-      expect(changes).toBe(2);
+      expect(changes).toBe(3);
     } finally {
       manager.dispose();
+    }
+  });
+
+  it('tells when a terminal chat starts or stops working, so a list it keeps never shows ended work', () => {
+    vi.useFakeTimers();
+    const manager = new TerminalManager(() => null);
+    try {
+      vi.setSystemTime(1_000_000);
+      const chat = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
+      const pty = fakes.state.lastPty!;
+      const seen: boolean[] = [];
+      manager.onTerminalChatsChanged(() => seen.push(manager.terminalChats()[0]?.active ?? false));
+      pty.emit('Welcome to Claude Code\r\n> ');
+      typed(manager, chat, '\x1b[I');
+      expect(seen).toEqual([]);
+      typed(manager, chat, 'fix the tests\r');
+      vi.advanceTimersByTime(90_000);
+      pty.emit('still working...\r\n');
+      vi.advanceTimersByTime(AGENT_ACTIVE_WINDOW_MS);
+      expect(seen).toEqual([true]);
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toEqual([true, false]);
+      pty.emit('a background task finished\r\n');
+      expect(seen).toEqual([true, false, true]);
+      manager.close(chat);
+      vi.advanceTimersByTime(AGENT_ACTIVE_WINDOW_MS * 2);
+      expect(seen).toEqual([true, false, true, false]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      manager.dispose();
+      vi.useRealTimers();
     }
   });
 
