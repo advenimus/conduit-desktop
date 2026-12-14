@@ -17,6 +17,13 @@ const SETUP_PARAMS = {
   instructions: { type: 'string', description: 'What each run should do: the first message of every run, in full' },
   provider: { type: 'string', enum: ['claude', 'codex'], description: 'Which agent runs it: Claude Code or Codex' },
   model: { type: ['string', 'null'], description: 'The model to use; leave it out or null to let the provider choose' },
+  effort: {
+    type: ['string', 'null'],
+    enum: ['low', 'medium', 'high', 'xhigh', 'max', null],
+    description:
+      'How hard each run thinks: low, medium, high, xhigh or max, and only a level the model takes; null for the provider\'s default. ' +
+      'Left out, a change keeps the effort it has when the model still takes it.',
+  },
   approval_mode: {
     type: 'string',
     enum: ['ask', 'ask_for_changes', 'full_auto'],
@@ -62,7 +69,7 @@ export function scheduledChatListDefinition() {
     name: 'scheduled_chat_list',
     description:
       'List the user\'s scheduled chats: chats that run by themselves on a timer. Each has its id, name, instructions, ' +
-      'provider, approval mode, the vaults its runs can use, when it runs, whether it is paused and its next run.',
+      'provider, model, effort, approval mode, the vaults its runs can use, when it runs, whether it is paused and its next run.',
     inputSchema: { type: 'object' as const, properties: {} },
   };
 }

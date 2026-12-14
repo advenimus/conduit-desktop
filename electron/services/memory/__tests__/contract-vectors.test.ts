@@ -144,10 +144,11 @@ run('text.json', (c) => {
 
 describe('events.json', () => {
   const { cases } = JSON.parse(fs.readFileSync(path.join(VECTORS, 'events.json'), 'utf-8')) as {
-    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string; keeps?: string; answers?: string; memoryOff?: true } }[];
+    cases: { name: string; event: ChatEvent; desktop: { role?: string | null; undoes?: string; keeps?: string; answers?: string; memoryOff?: true }; phone: string }[];
   };
   for (const c of cases) {
     it(c.name, () => {
+      expect(c.phone).toBe('shown');
       const saved = applyChatEvent(newTranscript('claude'), { type: 'memory_changed', id: 'n1', change: { action: 'saved', vault: { id: 'v', name: 'V' }, memory_id: 'm', text: 't', at: '2026-12-12T10:00:00.000Z', waiting: true } });
       const noted = c.desktop.answers ? applyChatEvent(saved, { type: 'memory_home_offered', id: c.desktop.answers }) : saved;
       const before = noted.messages.length;

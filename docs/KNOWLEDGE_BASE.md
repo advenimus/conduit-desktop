@@ -141,14 +141,14 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     Pins are kept only on the device (`destination-pins.json` in the data folder), never in the vault
     file or on the server, because entry rows that come from there carry no proof of who wrote
     them. The desktop app writes a pin when the user creates an entry, saves a change to one of
-    those fields (or to notes, for the secrets the notes name), or answers Once to a typing question
+    those fields (or to notes, for the secrets the notes name), or answers Allow once to a typing question
     for that asset. No pin, or one that no longer matches (the address changed on another device,
     the vault key rotated), asks. Other apps keep no pins and ask.
-  - Anywhere else counts as revealing it and asks the user, Once or Deny, in every approval mode:
+  - Anywhere else counts as revealing it and asks the user, Allow once or Deny, in every approval mode:
     a local shell, a server the agent named in `connection_open` (also with a stored
     `credential_id`), another asset, a page off the saved site. A session Conduit has no record of
     is refused.
-  - After Once, nothing is typed if the destination, the open vault or the asking agent's
+  - After Allow once, nothing is typed if the destination, the open vault or the asking agent's
     connection changed while the question was open.
   - The rule decides where a secret may be typed. A secret typed into an asset is given to that
     asset. Scrubbing covers text an agent reads, not screenshots.

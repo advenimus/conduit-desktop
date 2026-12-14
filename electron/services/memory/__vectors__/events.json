@@ -2,7 +2,7 @@
   "format": 1,
   "module": "events",
   "notes": [
-    "Spec M4.3, M4.5 and the memory contract section 8. Chat events as the host saves and sends them. `desktop` is the transcript message the desktop adds for the event; `phone` is 'skipped': an app that does not know the type adds nothing and raises no error (remote link contract, What events carry).",
+    "Spec M4.3, M4.5 and the memory contract section 8. Chat events as the host saves and sends them. `desktop` is the transcript message the desktop adds for the event; `phone` is 'shown': the host sends every memory event over the remote link and the phone folds it as the desktop does, the same message, mark or flag (remote link contract, What events carry). An app that does not know a type adds nothing and raises no error.",
     "`note` on a saved memory change is the id of the event that carries it, as the memory_undone event names it.",
     "`undoes` names the earlier memory_changed note the event marks as undone; it adds no message.",
     "`keeps` names the earlier memory_changed note the event marks as kept, `answers` the memory_home_offered card the event answers; neither adds a message. `memoryOff` marks the whole chat as started with memory off."
@@ -20,7 +20,7 @@
       "desktop": {
         "role": "memories"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "a chat that could not read its memories",
@@ -34,7 +34,7 @@
       "desktop": {
         "role": "memories"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "an agent saved a memory",
@@ -55,7 +55,7 @@
       "desktop": {
         "role": "memory"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "an agent edited a memory",
@@ -77,7 +77,7 @@
       "desktop": {
         "role": "memory"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "an agent forgot a memory",
@@ -102,7 +102,7 @@
       "desktop": {
         "role": "memory"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "an agent tidied several memories",
@@ -144,7 +144,7 @@
       "desktop": {
         "role": "memory"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "the user undid a note",
@@ -155,7 +155,7 @@
       "desktop": {
         "undoes": "n1"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "a person kept a team memory from its note",
@@ -166,7 +166,7 @@
       "desktop": {
         "keeps": "n1"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "a chat started with memory off",
@@ -176,7 +176,7 @@
       "desktop": {
         "memoryOff": true
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "the chat offered a personal vault for memories about the user",
@@ -187,7 +187,7 @@
       "desktop": {
         "role": "memory_offer"
       },
-      "phone": "skipped"
+      "phone": "shown"
     },
     {
       "name": "the user answered the offer",
@@ -199,7 +199,7 @@
       "desktop": {
         "answers": "o1"
       },
-      "phone": "skipped"
+      "phone": "shown"
     }
   ]
 }
