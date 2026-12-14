@@ -211,7 +211,9 @@ async function codexReply(ctx) {
   const deltas = events.filter((e) => e.type === 'text_delta').map((e) => e.text);
   ctx.check(deltas.length > 1, `the reply arrived in ${deltas.length} parts`);
   ctx.checkEqual(deltas.join(''), CODEX_REPLY, 'the reply reads in order');
-  ctx.checkEqual(events.at(-1), { type: 'turn_ended', outcome: 'done' }, 'the reply ended');
+  // The models Codex lists arrive on their own, whenever its app-server answers; they are not part of the reply.
+  ctx.checkEqual(events.filter((e) => e.type !== 'model').at(-1), { type: 'turn_ended', outcome: 'done' }, 'the reply ended');
+  ctx.checkEqual(events.filter((e) => e.type === 'model').map((e) => e.choices.map((c) => c.value)), [['gpt-6-luna', 'gpt-6.1-sol']], 'the chat was told the models Codex lists, once');
 
   const [start] = standIns.codex.state().log.filter((e) => e.method === 'thread/start');
   ctx.checkEqual(

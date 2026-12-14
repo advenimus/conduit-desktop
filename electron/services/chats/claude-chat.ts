@@ -231,9 +231,10 @@ export class ClaudeChat implements ProviderChat {
       await this.change('effort', () => this.process!.query.applyFlagSettings({ effortLevel: null }));
       this.effort = null;
     }
-    this.recordConversation();
+    // The switch is said before the conversation names the new model, so the chat notes it.
     this.emit({ type: 'model', current: model, choices: this.choices, switched: true });
     if (dropEffort) this.emit({ type: 'effort', current: null });
+    this.recordConversation();
   }
 
   /** Changes the effort from the next message on, to one the chat's model takes; null goes back to Claude Code's own. A stopped process starts at it. */
@@ -242,8 +243,8 @@ export class ClaudeChat implements ProviderChat {
     readEffort('claude', effort, this.model, this.choices);
     await this.change('effort', () => this.process!.query.applyFlagSettings({ effortLevel: effort }));
     this.effort = effort;
-    this.recordConversation();
     this.emit({ type: 'effort', current: effort });
+    this.recordConversation();
   }
 
   /** Tells the running process a change now, or before the next message while a reply runs; a stopped process starts with it. */

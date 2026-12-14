@@ -150,6 +150,21 @@ describe("the provider in the model button", () => {
   });
 });
 
+describe("a Claude model switch", () => {
+  it("shows a note in the chat", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    const choices = [{ value: "claude-haiku-5-5", label: "Haiku", efforts: [] }];
+    emit("chat-1", { type: "user_message", text: "hello" });
+    emit("chat-1", { type: "model", current: null, choices });
+    emit("chat-1", { type: "turn_ended", outcome: "done" });
+    pickModel("claude", "claude-haiku-5-5");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "claude-haiku-5-5" }));
+    emit("chat-1", { type: "model", current: "claude-haiku-5-5", choices, switched: true });
+    expect(await inTranscript("Switched to Haiku.")).toBeInTheDocument();
+  });
+});
+
 describe("the model of a Codex chat", () => {
   it("is chosen before the chat starts and changes mid chat, from the next message", async () => {
     render(<ChatView />);

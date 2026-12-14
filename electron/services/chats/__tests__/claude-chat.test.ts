@@ -3,7 +3,7 @@
 // process for the whole chat. These tests check what the chat hands the Agent SDK.
 import { describe, expect, it } from 'vitest';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
-import type { ChatEvent } from '../chat-events.js';
+import { applyChatEvents, newTranscript, type ChatEvent } from '../chat-events.js';
 import { signedOutChatMessage } from '../../ai/providers/provider-help.js';
 import { resumePoint } from '../chat-record.js';
 import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
@@ -567,6 +567,17 @@ describe('a Claude chat across a restart', () => {
     expect(resumePoint(events)).toEqual({ conversationId: 's-1', model: 'haiku' });
   });
 
+  it('notes a model switch in the chat: the switch comes before the conversation names the new model', async () => {
+    const fake = fakeQuery({}, [{ value: 'haiku', displayName: 'Haiku', description: 'Fastest' }]);
+    const { chat, events } = chatWith(fake);
+    await chat.send('one');
+    fake.emit(result);
+    await settle();
+    await chat.setModel('haiku');
+    const notes = applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'note' ? [m.text] : []));
+    expect(notes).toEqual(['Switched to Haiku.']);
+  });
+
   it('opens a saved session on its own, with the same options, and takes the next message there', async () => {
     const fake = fakeQuery();
     const { chat, events } = chatWith(fake, { resume: { current: { sessionId: 's-1', messageIds: ['m1'] }, firstMessage: 'Set up the VPN', hidden: new Map() } });
@@ -651,7 +662,7 @@ describe('an idle Claude chat', () => {
     await settle();
     chat.suspend();
     await chat.setModel('haiku');
-    expect(events.at(-1)).toEqual({ type: 'model', current: 'haiku', choices: [{ value: 'haiku', label: 'Haiku', description: 'Fastest', efforts: [] }], switched: true });
+    expect(events.filter((e) => e.type !== 'conversation').at(-1)).toEqual({ type: 'model', current: 'haiku', choices: [{ value: 'haiku', label: 'Haiku', description: 'Fastest', efforts: [] }], switched: true });
     await chat.send('two');
     expect(fake.calls[1].options.model).toBe('haiku');
     await expect(chat.setModel('gpt-6-luna')).rejects.toThrow('Claude does not offer that model in this chat.');
@@ -702,7 +713,7 @@ describe('the effort of a Claude chat', () => {
     const { fake, chat, events } = await started();
     await chat.setEffort('xhigh');
     expect(fake.flagSettings).toEqual([{ effortLevel: 'xhigh' }]);
-    expect(events.at(-1)).toEqual({ type: 'effort', current: 'xhigh' });
+    expect(events.filter((e) => e.type !== 'conversation').at(-1)).toEqual({ type: 'effort', current: 'xhigh' });
     expect(fake.calls).toHaveLength(1);
   });
 
@@ -723,7 +734,7 @@ describe('the effort of a Claude chat', () => {
     const { fake, chat, events } = await started({ effort: 'low' });
     await chat.setEffort(null);
     expect(fake.flagSettings).toEqual([{ effortLevel: null }]);
-    expect(events.at(-1)).toEqual({ type: 'effort', current: null });
+    expect(events.filter((e) => e.type !== 'conversation').at(-1)).toEqual({ type: 'effort', current: null });
   });
 
   it("takes only an effort the chat's model accepts", async () => {
@@ -761,7 +772,7 @@ describe('the effort of a Claude chat', () => {
     const { fake, chat, events } = await started();
     chat.suspend();
     await chat.setEffort('low');
-    expect(events.at(-1)).toEqual({ type: 'effort', current: 'low' });
+    expect(events.filter((e) => e.type !== 'conversation').at(-1)).toEqual({ type: 'effort', current: 'low' });
     await chat.send('two');
     expect(fake.calls[1].options.effort).toBe('low');
     expect(fake.flagSettings).toEqual([]);
