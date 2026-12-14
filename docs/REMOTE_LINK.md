@@ -781,8 +781,8 @@ The who-answered line and the receipt read the same on both apps:
 | No `by` (older chats) | You allowed it, You allowed this asset, You denied it | Your note: <note> |
 
 On the phone the lines differ in two places, the phone's own view: an answer whose `by.linkId` is
-the phone's own link reads "You allowed it here" (with " with Face ID, Touch ID or the passcode"
-when `verified`), "You allowed this asset for the chat here" or "You denied it here"; an answer
+the phone's own link reads "You allowed it here", "You allowed this asset for the chat here" or
+"You denied it here", with no added words when `verified`; an answer
 given at the computer (`window` or `notice`) names the computer: "Allowed on <host name>", "Allowed
 this asset for the chat on <host name>", "Denied on <host name>". Every other line is as in the
 table. A phone with no name reads as "a paired phone". A receipt reads "<head>: <title without its question

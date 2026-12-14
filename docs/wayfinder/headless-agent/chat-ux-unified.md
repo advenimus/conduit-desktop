@@ -289,7 +289,7 @@ Phone adds Stop, these rules, a draft per chat, the Continue button, a red failu
 
 - At the end of the transcript; "Waiting for your OK" (count when several) above the composer when the card is under half on screen; tap scrolls to it. The phone's dock goes.
 - Title from the host; rows Action (whole text, scroll box, "This is long..." line), Asset, Vault, Why.
-- Buttons in this order: Allow once, This asset, Deny. Normal: Allow once filled. Always-ask: Deny filled and "Always asks, in every approval mode." Phone adds "Allow once needs Face ID or your passcode." and the Face ID icon. Phone stacks them when they don't fit.
+- Normal: buttons in the order Allow once, This asset, Deny, with Allow once filled. Always-ask: Deny comes first and is filled, and "Always asks, in every approval mode." Phone adds "Allow once needs Face ID or your passcode." and the Face ID icon. Phone stacks them when they don't fit.
 - Deny: the buttons turn into a field "Optional: tell the agent why", Back, "Deny" / "Deny with this note". The phone's alert goes.
 - Answered: the card leaves on both. The phone's Needs you list keeps its result line.
 - Every place says "Allow once", including the phone's notification buttons (today "Once").
