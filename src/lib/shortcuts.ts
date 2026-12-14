@@ -3,9 +3,10 @@ import { shortcutLabel } from "./shortcutLabel";
 /**
  * Every keyboard shortcut of the app, for the Keyboard Shortcuts list and to keep the two owners
  * apart: the menu registers a key (so it works wherever the cursor is, including the chat box) and
- * the window registers only the ones the menu has no accelerator for.
+ * the window registers only the ones the menu has no accelerator for. A "box" key works only while the
+ * cursor is in the chat's message box.
  */
-export type ShortcutOwner = "menu" | "window";
+export type ShortcutOwner = "menu" | "window" | "box";
 
 export type ShortcutGroup = "Chats" | "Sessions" | "Vaults" | "View" | "Tools" | "Help";
 
@@ -25,6 +26,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "next-chat", label: "Next chat", group: "Chats", owner: "menu", keys: { key: "Down", alt: true } },
   { id: "previous-chat", label: "Previous chat", group: "Chats", owner: "menu", keys: { key: "Up", alt: true } },
   { id: "needs-you", label: "Needs you", group: "Chats", owner: "menu", keys: { key: "u", shift: true } },
+  { id: "stop-reply", label: "Stop the reply (in the message box)", group: "Chats", owner: "box", written: "Esc" },
   { id: "new-terminal", label: "New local terminal", group: "Sessions", owner: "menu", keys: { key: "t" } },
   { id: "quick-connect", label: "Quick Connect", group: "Sessions", owner: "menu", keys: { key: "k", shift: true } },
   { id: "close-tab", label: "Close tab", group: "Sessions", owner: "menu", keys: { key: "w" } },

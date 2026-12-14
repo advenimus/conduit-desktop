@@ -21,6 +21,12 @@ describe("the shortcut list and the menu", () => {
     expect(texts.filter((t, i) => texts.indexOf(t) !== i)).toEqual([]);
   });
 
+  it("leaves Escape to the message box, never to the menu", () => {
+    const stop = SHORTCUTS.find((s) => s.id === "stop-reply")!;
+    expect(stop.owner).toBe("box");
+    expect(menuAccelerator(stop)).toBeNull();
+  });
+
   it("keeps Cmd+K free", () => {
     expect(SHORTCUTS.map((s) => shortcutText(s, true))).not.toContain("⌘K");
   });
