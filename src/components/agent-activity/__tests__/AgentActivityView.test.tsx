@@ -61,7 +61,8 @@ describe("the Agent activity view", () => {
     expect(row.textContent).toContain("Allowed");
     expect(row.textContent).toContain("asked");
     expect(row.textContent).toContain("df -h");
-    expect(row.textContent).toContain("web-01, Work");
+    expect(row.textContent).toContain("Ran a command on web-01");
+    expect(row.textContent).toContain("Work");
     expect(row.textContent).toContain("Claude in Fix the disk");
     const days = screen.getAllByRole("region");
     expect(days).toHaveLength(2);

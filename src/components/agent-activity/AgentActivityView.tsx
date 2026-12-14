@@ -90,7 +90,7 @@ export default function AgentActivityView() {
 
   const filtered = isFiltered(filters);
   return (
-    <div data-cv-agent-activity="" className="flex h-full min-h-0 flex-1 flex-col bg-editor">
+    <div data-cv-agent-activity="" data-cv-activity-ready={data ? "" : undefined} className="flex h-full min-h-0 flex-1 flex-col bg-editor">
       <header className="flex items-start gap-3 border-b border-divider px-6 py-5">
         <div className="min-w-0 flex-1">
           <h2 className="text-title font-semibold text-ink">Agent activity</h2>
@@ -112,7 +112,7 @@ export default function AgentActivityView() {
       <div className="flex flex-col gap-3 border-b border-divider px-6 py-3">
         {data && <StoreNotices data={data} onStartOver={() => void startOver()} />}
         <ActivityFilters value={filters} onChange={setFilters} page={page} />
-        {page && (
+        {page && (page.total > 0 || filtered || page.hiddenLocked > 0) && (
           <p className="text-label text-ink-muted" data-cv-activity-count="">
             {filtered ? `${count(page.total, "action matches", "actions match")}` : count(page.total, "action", "actions")}
             {page.hiddenLocked > 0 && `. ${count(page.hiddenLocked, "action", "actions")} in locked vaults hidden until you unlock them`}

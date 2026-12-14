@@ -11,6 +11,7 @@ import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatModes, codexChatModes } from '../lib/chat-modes-scenario.mjs';
 import { answerFromNeedsYou } from '../lib/needs-you-scenario.mjs';
 import { answerFromNotification } from '../lib/tray-chat-scenario.mjs';
+import { agentActivity } from '../lib/agent-activity.mjs';
 
 const PASSWORD = 'verify-approvals-password-1';
 const SECRET = 'verify-approvals-secret-3318';
@@ -46,6 +47,15 @@ async function questionAnswered(ctx) {
   ctx.checkEqual([allowed.result.isError, allowed.result.data?.password], [false, SECRET], 'Allow once returns the value');
   ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
   ctx.step('Allow once answered in the app; the agent got the value; nothing left waiting');
+
+  const reveals = (await agentActivity(device, { kind: 'secret', asked: true })).page.items.filter((r) => r.tool === 'credential_read');
+  const window = { via: 'window', phone: null, verified: false };
+  ctx.checkEqual(
+    reveals.map((r) => [r.outcome, r.approval, r.asked?.about, r.answered_by]),
+    [['allowed', 'once', 'reveal', window], ['denied', 'denied', 'reveal', window]],
+    'Agent activity says each reveal asked, why, and that the answer came from the window',
+  );
+  ctx.step('Agent activity names the question and the window that answered it');
 }
 
 const TYPED_SECRET = 'verify-typed-secret-5527';

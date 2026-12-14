@@ -109,7 +109,7 @@ async function activityNamesTheAgent(ctx) {
 
   const rows = await agentActivityRows(device);
   const shown = rows.find((r) => r.includes('Looked at an entry'));
-  ctx.check(shown?.includes(`${agent.name} (self-declared)`) && shown.includes(`${entry.name}, Vault`), `Agent activity shows the self-declared name: ${JSON.stringify(shown)}`);
+  ctx.check(shown?.includes(`${agent.name} (self-declared)`) && shown.includes(`Looked at an entry on ${entry.name}`), `Agent activity shows the self-declared name: ${JSON.stringify(shown)}`);
   ctx.check(shown?.includes('Allowed') && !shown.includes('asked'), 'the row says it ran without asking');
   ctx.checkEqual(activityFilesHold(device, agent.name), false, 'the name is not readable in the files on disk');
   await ctx.shot(device, 'agent-activity');

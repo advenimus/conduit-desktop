@@ -3,7 +3,7 @@ import type { ActivityRecord } from "../../types/agentActivity";
 import { formatDateTime } from "../../lib/format";
 import { Button, IconButton } from "../ui";
 import { Outcome } from "./ActivityTimeline";
-import { KINDS, PROVIDERS, actionLabel, agentLabel, answeredByLabel, approvalLabel, askedReason, chatLabel, whereLabel } from "./activityLabels";
+import { KINDS, PROVIDERS, actionLabel, durationLabel, agentLabel, answeredByLabel, approvalLabel, askedReason, chatLabel, whereLabel } from "./activityLabels";
 
 interface DetailProps {
   readonly record: ActivityRecord;
@@ -66,7 +66,7 @@ export function ActivityDetail({ record, onClose, onOpenChat, onOpenAsset, onSho
           </Field>
         )}
         <Field label="Took">
-          <span className="tabular-nums">{record.duration_ms} ms</span>
+          <span className="tabular-nums">{durationLabel(record.duration_ms)}</span>
         </Field>
       </dl>
 

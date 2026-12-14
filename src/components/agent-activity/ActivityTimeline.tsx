@@ -1,6 +1,6 @@
 import type { ActivityRecord } from "../../types/agentActivity";
 import { cx } from "../ui";
-import { OUTCOMES, actionLabel, agentLabel, chatLabel, dayLabel, groupByDay, timeLabel, whereLabel } from "./activityLabels";
+import { OUTCOMES, actionLabel, agentLabel, chatLabel, dayLabel, groupByDay, timeLabel } from "./activityLabels";
 
 interface TimelineProps {
   readonly items: readonly ActivityRecord[];
@@ -25,7 +25,10 @@ export function Outcome({ record }: { record: Pick<ActivityRecord, "outcome" | "
   );
 }
 
-const ROW_GRID = "grid grid-cols-[72px_112px_minmax(0,1fr)_minmax(0,14rem)_minmax(0,16rem)] items-center gap-3";
+// The vault column shows only when the list is wide enough; the asset is named in the action either way.
+const ROW_GRID =
+  "grid grid-cols-[6rem_7.5rem_minmax(0,3fr)_minmax(0,2fr)] @3xl:grid-cols-[6rem_7.5rem_minmax(0,5fr)_minmax(0,2fr)_minmax(0,3fr)] items-center gap-3";
+const VAULT_CELL = "hidden truncate @3xl:block";
 
 function Row({ record, selected, onSelect }: { record: ActivityRecord; selected: boolean; onSelect: () => void }) {
   return (
@@ -41,13 +44,16 @@ function Row({ record, selected, onSelect }: { record: ActivityRecord; selected:
           selected ? "bg-selected" : "hover:bg-hover",
         )}
       >
-        <span className="text-ink-muted tabular-nums">{timeLabel(record.at)}</span>
+        <span className="whitespace-nowrap text-ink-muted tabular-nums">{timeLabel(record.at)}</span>
         <Outcome record={record} />
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="shrink-0 text-ink">{actionLabel(record.tool)}</span>
-          {record.summary && <span className="truncate font-mono text-meta text-ink-muted">{record.summary}</span>}
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="truncate text-ink">
+            {actionLabel(record.tool)}
+            {record.asset?.name && <span className="text-ink-secondary"> on {record.asset.name}</span>}
+          </span>
+          {record.summary && <span className="min-w-0 shrink-[2] truncate font-mono text-meta text-ink-muted">{record.summary}</span>}
         </span>
-        <span className="truncate text-ink-secondary">{whereLabel(record)}</span>
+        <span className={cx(VAULT_CELL, "text-ink-secondary")}>{record.vault?.name ?? "No vault open"}</span>
         <span data-cv-activity-agent="" className="truncate text-ink-secondary">
           {whoLabel(record)}
         </span>
@@ -60,12 +66,12 @@ function Row({ record, selected, onSelect }: { record: ActivityRecord; selected:
 export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps) {
   const now = Date.now();
   return (
-    <div data-cv-activity-timeline="">
+    <div data-cv-activity-timeline="" className="@container">
       <div className={cx(ROW_GRID, "sticky top-0 z-10 border-b border-divider bg-editor px-2 py-1.5 text-meta text-ink-muted")}>
         <span>Time</span>
         <span>Outcome</span>
         <span>Action</span>
-        <span>Asset and vault</span>
+        <span className={VAULT_CELL}>Vault</span>
         <span>Agent</span>
       </div>
       {groupByDay(items).map((group) => (

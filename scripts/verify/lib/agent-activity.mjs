@@ -26,8 +26,8 @@ export async function agentActivityRows(device) {
   await clickMenu(device, 'Tools', 'Agent Activity');
   const rows = await withTimeout(
     device.page.waitForFunction(() => {
-      const view = document.querySelector('[data-cv-agent-activity]');
-      if (!view || view.querySelector('[data-cv-activity-count]') === null) return null;
+      const view = document.querySelector('[data-cv-agent-activity][data-cv-activity-ready]');
+      if (!view) return null;
       return [...view.querySelectorAll('[data-cv-activity-row]')].map((r) => r.innerText);
     }).then((handle) => handle.jsonValue()),
     10_000,
