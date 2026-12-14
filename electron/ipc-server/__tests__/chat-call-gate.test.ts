@@ -19,10 +19,10 @@ const OK = { type: 'Success' as const, payload: { ran: true } };
 const LOCKED = { type: 'Error' as const, payload: { code: 'VAULT_LOCKED', message: 'locked' } };
 const EXECUTE = { type: 'TerminalExecute', payload: { session_id: 'session-1', command: 'df -h' }, token: 'chat-token' };
 
-function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null; asksItself?: boolean; mode?: ApprovalMode; asset?: string | null } = {}) {
+function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null; asksItself?: boolean; mode?: ApprovalMode; asset?: string | null; provider?: 'claude' | 'codex' } = {}) {
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
-  const book = passes.register('chat-token', () => CHAT);
+  const book = passes.register('chat-token', () => CHAT, opts.provider);
   const rules = new ChatApprovals();
   rules.begin(CHAT.id, opts.mode ?? 'ask', () => {});
   const deps: ChatGateDeps = {
@@ -67,6 +67,29 @@ describe("a request from a chat's session token", () => {
     const covered = collectApprovals(() => run());
     await covered.result;
     expect(covered.notes).toEqual([{ kind: 'answer', choice: 'once' }]);
+  });
+
+  it('notes what opened the pass: the mode, or the question and who answered it', async () => {
+    const byMode = setup();
+    byMode.book.open({ toolUseId: 't', tool: 'terminal_execute', vaultId: 'vault-a', targetId: 'session-1', allowedBy: { kind: 'mode', mode: 'full_auto' } });
+    const mode = collectApprovals(() => byMode.run());
+    await mode.result;
+    expect(mode.notes).toEqual([{ kind: 'mode', mode: 'full_auto' }]);
+
+    const answered = { kind: 'answer', choice: 'once', asked: { kind: 'normal', about: 'tool_call', mode: 'ask' }, by: { via: 'phone', phone: 'Pocket', verified: false } } as const;
+    const byAnswer = setup();
+    byAnswer.book.open({ toolUseId: 't', tool: 'terminal_execute', vaultId: 'vault-a', targetId: 'session-1', allowedBy: answered });
+    const answer = collectApprovals(() => byAnswer.run());
+    await answer.result;
+    expect(answer.notes).toEqual([answered]);
+  });
+
+  it('notes the chat that sent it, with its provider', async () => {
+    const { book, run } = setup({ provider: 'codex' });
+    allow(book);
+    const covered = collectApprovals(() => run());
+    await covered.result;
+    expect(covered.chat()).toEqual({ ...CHAT, provider: 'codex' });
   });
 
   it('asks the user in the chat when no pass covers it, and runs it on Once', async () => {

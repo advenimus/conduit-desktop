@@ -8,6 +8,10 @@ export const HOME_TITLE = "Home";
 export const KNOWLEDGE_SESSION_ID = "knowledge::vault";
 export const KNOWLEDGE_TITLE = "Knowledge";
 
+/** The Agent activity view (Tools > Agent Activity). */
+export const AGENT_ACTIVITY_SESSION_ID = "agent-activity::log";
+export const AGENT_ACTIVITY_TITLE = "Agent activity";
+
 const ENTRY_INFO_PREFIX = "dashboard::";
 const FOLDER_VIEW_PREFIX = "folder::";
 
@@ -33,12 +37,14 @@ export type DashboardView =
   | { readonly kind: "home" }
   | { readonly kind: "entry"; readonly entryId: string }
   | { readonly kind: "folder"; readonly folderId: string }
-  | { readonly kind: "knowledge" };
+  | { readonly kind: "knowledge" }
+  | { readonly kind: "agent-activity" };
 
 /** What a "dashboard" session shows: a folder view carries metadata.folderId, an entry info tab its entryId. */
 export function dashboardViewOf(session: Pick<Session, "id" | "entryId" | "metadata">): DashboardView {
   if (isHomeSession(session.id)) return { kind: "home" };
   if (session.id === KNOWLEDGE_SESSION_ID) return { kind: "knowledge" };
+  if (session.id === AGENT_ACTIVITY_SESSION_ID) return { kind: "agent-activity" };
   const folderId = session.metadata?.folderId;
   if (typeof folderId === "string" && folderId) return { kind: "folder", folderId };
   if (session.entryId) return { kind: "entry", entryId: session.entryId };

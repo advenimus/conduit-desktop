@@ -24,7 +24,7 @@ import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { keptImage } from '../services/chats/chat-images.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
-import type { Answer, AnswerResult, Question } from '../services/approval-queue.js';
+import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
 import { callTagOf } from '../services/remote/remote-approvals.js';
 import type { HostUnlockState } from '../services/remote/host-state.js';
 import {
@@ -67,7 +67,7 @@ export interface RemoteChatsDeps {
   /** Every question waiting on the user now. */
   questions(): readonly Question[];
   /** The desktop's answer path: the approval queue, where the first answer wins. */
-  answer(requestId: string, answer: Answer): AnswerResult;
+  answer(requestId: string, answer: Answer, by: AnswerSource): AnswerResult;
   /** The key the call tags are made with; it never leaves this computer. */
   callKey: Buffer;
   hostName(): string;
@@ -421,11 +421,11 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       return q ? shown(q, chat.scrub()) : null;
     },
 
-    async answer(requestId, call, answer) {
+    async answer(requestId, call, answer, by) {
       const q = await waiting(requestId);
       if (!q) return 'not_waiting';
       if (callTagOf(deps.callKey, q) !== call) return 'call_changed';
-      return deps.answer(requestId, answer);
+      return deps.answer(requestId, answer, by);
     },
 
     async rewindPlan(chatId, messageId) {

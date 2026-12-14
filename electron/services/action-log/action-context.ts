@@ -1,31 +1,50 @@
 /**
  * What allowed the request being served, noted as it happens (a user's answer, or the approval
- * mode) and carried through every await of that request, so its action record can say so.
+ * mode), and the chat that sent it, carried through every await of that request, so its action
+ * record can say so.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { NotedApproval } from './action-record.js';
+import type { NotedApproval, NotedChat } from './action-record.js';
 
-const storage = new AsyncLocalStorage<NotedApproval[]>();
+interface Notes {
+  readonly approvals: NotedApproval[];
+  chat: NotedChat | null;
+}
 
-/** Runs `fn` with its own list of notes; the list fills as `fn`'s work goes on. */
-export function collectApprovals<T>(fn: () => T): { readonly notes: readonly NotedApproval[]; readonly result: T } {
-  const notes: NotedApproval[] = [];
-  return { notes, result: storage.run(notes, fn) };
+const storage = new AsyncLocalStorage<Notes>();
+
+export interface Collected<T> {
+  readonly notes: readonly NotedApproval[];
+  /** The chat noted while `fn` ran, read when asked: it is noted after the work starts. */
+  readonly chat: () => NotedChat | null;
+  readonly result: T;
+}
+
+/** Runs `fn` with its own notes; they fill as `fn`'s work goes on. */
+export function collectApprovals<T>(fn: () => T): Collected<T> {
+  const notes: Notes = { approvals: [], chat: null };
+  return { notes: notes.approvals, chat: () => notes.chat, result: storage.run(notes, fn) };
 }
 
 /** Outside a request this does nothing. */
 export function noteApproval(approval: NotedApproval): void {
-  storage.getStore()?.push(approval);
+  storage.getStore()?.approvals.push(approval);
+}
+
+/** Outside a request this does nothing. */
+export function noteChat(chat: NotedChat): void {
+  const notes = storage.getStore();
+  if (notes) notes.chat = chat;
 }
 
 /** Notes into the request being served now, even when called later from elsewhere (an answer from a screen). */
 export function approvalNoter(): (approval: NotedApproval) => void {
   const notes = storage.getStore();
-  return (approval) => notes?.push(approval);
+  return (approval) => notes?.approvals.push(approval);
 }
 
 /** What allowed the request being served, noted so far; empty outside a request. */
 export function notedApprovals(): readonly NotedApproval[] {
-  return storage.getStore() ?? [];
+  return storage.getStore()?.approvals ?? [];
 }

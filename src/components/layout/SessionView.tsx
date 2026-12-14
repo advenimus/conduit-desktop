@@ -1,3 +1,4 @@
+import AgentActivityView from "../agent-activity/AgentActivityView";
 import type { ReactNode } from "react";
 import VaultKnowledgeView from "../knowledge/VaultKnowledgeView";
 import DashboardSubTabs from "../knowledge/DashboardSubTabs";
@@ -141,6 +142,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
       if (view.kind === "folder") return withArticles("Folder", <FolderDashboard folderId={view.folderId} />);
       if (view.kind === "entry") return withArticles("Info", <EntryDashboard entryId={view.entryId} />);
       if (view.kind === "knowledge") return withArticles("All knowledge", <VaultKnowledgeView />);
+      if (view.kind === "agent-activity") return <AgentActivityView />;
       return <DashboardOverview active={isPaneActive} />;
     }
     default:

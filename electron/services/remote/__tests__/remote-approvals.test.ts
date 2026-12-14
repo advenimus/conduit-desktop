@@ -94,7 +94,7 @@ describe('offers to answer a question from the phone', () => {
     const { store, clock } = offers();
     store.offer(asked());
     clock.now += NORMAL_OFFER_MS - 1;
-    expect(store.check(answer())).toEqual({ ok: true, chatId: 'c1' });
+    expect(store.check(answer())).toEqual({ ok: true, chatId: 'c1', signed: false });
   });
 
   it('refuses an answer naming another question than the offer was made for', () => {
@@ -123,8 +123,8 @@ describe('offers to answer a question from the phone', () => {
     const offer = store.offer(asked({ kind: 'always_ask' }));
     const notVerified = { ok: false, error: { code: 'not_verified', message: 'Confirm it is you on your phone to allow this.' } };
     expect(store.check(answer())).toEqual(notVerified);
-    expect(store.check(answer({ sig: sign(offer, 'once') }))).toEqual({ ok: true, chatId: 'c1' });
-    expect(store.check(answer({ answer: { choice: 'deny', note: null } }))).toEqual({ ok: true, chatId: 'c1' });
+    expect(store.check(answer({ sig: sign(offer, 'once') }))).toEqual({ ok: true, chatId: 'c1', signed: true });
+    expect(store.check(answer({ answer: { choice: 'deny', note: null } }))).toEqual({ ok: true, chatId: 'c1', signed: false });
     clock.now += ALWAYS_ASK_OFFER_MS - 1;
     expect(store.check(answer({ sig: sign(offer, 'once') })).ok).toBe(true);
     clock.now += 1;
@@ -165,7 +165,7 @@ describe('offers to answer a question from the phone', () => {
   it('asks no Face ID for a normal question', () => {
     const { store } = offers();
     store.offer(asked());
-    expect(store.check(answer({ answer: { choice: 'asset_in_chat' } }))).toEqual({ ok: true, chatId: 'c1' });
+    expect(store.check(answer({ answer: { choice: 'asset_in_chat' } }))).toEqual({ ok: true, chatId: 'c1', signed: false });
   });
 
   it('keeps an earlier offer good until it expires when the question is offered again', () => {

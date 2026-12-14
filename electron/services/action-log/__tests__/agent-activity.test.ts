@@ -10,6 +10,7 @@ vi.mock('../../audit.js', () => audit);
 
 const { activityViewer, installAgentActivitySink, readAgentActivity } = await import('../agent-activity.js');
 const { writeAction } = await import('../action-sink.js');
+const { parseActivityFilter } = await import('../action-log-query.js');
 const { buildActionRecord } = await import('../action-record.js');
 type AppState = Parameters<typeof installAgentActivitySink>[0];
 
@@ -67,7 +68,7 @@ describe('the sink the socket server writes to', () => {
     const state = fakeState({ teamId: 'tv-1' });
     installAgentActivitySink(state as unknown as AppState);
     writeAction(teamRecord('r1'));
-    expect(await readAgentActivity(state as never, { vaultId: null, agent: null, offset: 0, limit: 10 }))
+    expect(await readAgentActivity(state as never, parseActivityFilter({ limit: 10 })))
       .toMatchObject({ status: 'not_saved', skipped: 0, page: { total: 1, items: [{ id: 'r1' }] } });
     expect(audit.logAudit).toHaveBeenCalledWith(state, expect.objectContaining({ action: 'entry_delete', teamVaultId: 'tv-1' }));
   });
@@ -85,5 +86,38 @@ describe('the sink the socket server writes to', () => {
     installAgentActivitySink(state as unknown as AppState);
     writeAction(teamRecord('r4', 'tv-1'));
     expect(audit.logAudit).toHaveBeenCalledWith(state, expect.objectContaining({ teamVaultId: 'tv-1', teamId: 'org-of-tv-1' }));
+  });
+});
+
+describe('the Agent activity view', () => {
+  it('is told of each new record, so it updates while it is open', async () => {
+    const { onAgentActivity } = await import('../agent-activity.js');
+    const state = fakeState({ teamId: 'tv-1' });
+    installAgentActivitySink(state as unknown as AppState);
+    let told = 0;
+    const stop = onAgentActivity(() => (told += 1));
+    writeAction(teamRecord('live-1'));
+    await vi.waitFor(() => expect(told).toBe(1));
+    stop();
+    writeAction(teamRecord('live-2'));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(told).toBe(1);
+  });
+
+  it("names a record's chat by its title now, and marks a scheduled run", async () => {
+    const state = fakeState({ teamId: 'tv-1' });
+    installAgentActivitySink(state as unknown as AppState);
+    writeAction({ ...teamRecord('chatty'), chat_id: 'c-9' });
+    const chats = async () => new Map([['c-9', { title: 'Nightly check', scheduled: true }]]);
+    const { page } = await readAgentActivity(state as never, parseActivityFilter({ search: 'nightly' }), chats);
+    expect(page.items.map((i) => [i.id, i.chat_title, i.kinds])).toEqual([['chatty', 'Nightly check', ['secret', 'schedule']]]);
+  });
+
+  it('exports every matching record, past one page', async () => {
+    const { allAgentActivity } = await import('../agent-activity.js');
+    const state = fakeState({ teamId: 'tv-1' });
+    installAgentActivitySink(state as unknown as AppState);
+    for (let i = 0; i < 205; i += 1) writeAction({ ...teamRecord(`bulk-${i}`), tool: 'bulk_probe' });
+    await vi.waitFor(async () => expect((await allAgentActivity(state as never, parseActivityFilter({ search: 'bulk_probe' }))).length).toBe(205));
   });
 });

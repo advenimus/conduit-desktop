@@ -25,6 +25,10 @@ describe("a paired phone's request in the action log", () => {
       result: 'ran',
       error_code: null,
       approval: 'none_needed',
+      chat_name: null,
+      provider: null,
+      asked: null,
+      answered_by: null,
     });
     expect(parseActionRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
   });

@@ -5,7 +5,7 @@
 
 import { ipcMain, type BrowserWindow } from 'electron';
 import { AppState } from '../services/state.js';
-import { parseAnswer, type ApprovalQueue, type QuestionNotifier } from '../services/approval-queue.js';
+import { parseAnswer, WINDOW_ANSWER, type ApprovalQueue, type QuestionNotifier } from '../services/approval-queue.js';
 import { clearSecretScrubber } from '../ipc-server/secret-guard.js';
 import { onPersonalLocked } from './vault-events.js';
 import type { IpcRegistrar } from './sync-errors.js';
@@ -79,7 +79,7 @@ export function registerApprovalHandlers(deps: ApprovalDeps = defaultDeps(), ipc
     const answer = parseAnswer(raw);
     const requestId = (raw as { request_id?: unknown } | null)?.request_id;
     if (!answer || typeof requestId !== 'string') throw new Error('This is not an answer to a question');
-    const result = queue.answer(requestId, answer);
+    const result = queue.answer(requestId, answer, WINDOW_ANSWER);
     if (result === 'not_waiting') throw new Error('This question was already answered');
     if (result === 'not_offered') throw new Error('That choice is not offered for this question');
     return true;

@@ -473,3 +473,48 @@ describe('a call the user already answered after a restart', () => {
     expect(await ask('mcp__conduit__terminal_execute', INPUT)).toEqual({ behavior: 'allow', updatedInput: INPUT });
   });
 });
+
+describe('a chat tool call in the agent activity log', () => {
+  const coverOf = (passes: ToolCallPasses) =>
+    passes.coverOf('token-1', { tool: 'terminal_execute', toolClass: 'act', vaultId: 'vault-a', targetId: 'session-1' });
+
+  it("gives the pass the mode that let it run, so the call's record names the mode", async () => {
+    const { ask, passes } = setUp({}, 'full_auto');
+    await ask();
+    expect(coverOf(passes)?.allowedBy).toEqual({ kind: 'mode', mode: 'full_auto' });
+  });
+
+  it('gives the pass the question and who answered it', async () => {
+    const { queue, ask, passes } = setUp();
+    const answer = ask();
+    await vi.advanceTimersByTimeAsync(0);
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' }, { via: 'phone', phone: 'Pocket', verified: false });
+    await answer;
+    expect(coverOf(passes)?.allowedBy).toEqual({
+      kind: 'answer',
+      choice: 'once',
+      asked: { kind: 'normal', about: 'tool_call', mode: 'ask' },
+      by: { via: 'phone', phone: 'Pocket', verified: false },
+    });
+  });
+
+  it('logs a call the user denied, since it never reaches the main process', async () => {
+    const denied: unknown[] = [];
+    const { queue, ask } = setUp({ logDenied: (call) => denied.push(call), passes: new ToolCallPasses().register('token-2', () => CHAT, 'claude') });
+    const answer = ask();
+    await vi.advanceTimersByTimeAsync(0);
+    queue.answer(queue.listPending()[0].request_id, { choice: 'deny', note: null }, { via: 'window', phone: null, verified: false });
+    await answer;
+    expect(denied).toEqual([{
+      chat: CHAT,
+      provider: 'claude',
+      agentName: 'Claude',
+      tool: 'terminal_execute',
+      toolClass: 'act',
+      vault: VAULT,
+      target: 'web-01',
+      targetId: 'session-1',
+      answer: { kind: 'answer', choice: 'deny', asked: { kind: 'normal', about: 'tool_call', mode: 'ask' }, by: { via: 'window', phone: null, verified: false } },
+    }]);
+  });
+});

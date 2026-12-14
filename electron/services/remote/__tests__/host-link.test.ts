@@ -467,7 +467,7 @@ describe('answering a question from the paired phone', () => {
   it('takes one tap on a normal question and answers it through the chats, naming the phone and the choice in the log', async () => {
     const w = await asked();
     expect(await w.ask('question.answer', reply(w.offerOf('q-1')), 'a')).toEqual([{ v: 1, re: 'a', ok: true, result: {} }]);
-    expect(w.chats.answer).toHaveBeenCalledWith('q-1', 'tag-1', { choice: 'once' });
+    expect(w.chats.answer).toHaveBeenCalledWith('q-1', 'tag-1', { choice: 'once' }, { via: 'phone', phone: "Sam's iPhone", verified: false });
     expect(w.logged.at(-1)).toMatchObject({ remoteName: "Sam's iPhone", request: 'question.answer', chatId: 'c1', result: 'ran', errorCode: null, answer: 'once' });
   });
 
@@ -516,7 +516,8 @@ describe('answering a question from the paired phone', () => {
     expect(w.chats.answer).not.toHaveBeenCalled();
     expect(await w.ask('question.answer', { ...bound, choice: 'once', sig: signed(w.listedAs('q-2')) }, 'b')).toMatchObject([{ ok: true }]);
     expect(await w.ask('question.answer', { ...bound, choice: 'deny', note: 'no' }, 'c')).toMatchObject([{ ok: true }]);
-    expect(w.chats.answer.mock.calls).toEqual([['q-2', 'tag-2', { choice: 'once' }], ['q-2', 'tag-2', { choice: 'deny', note: 'no' }]]);
+    const phone = (verified: boolean) => ({ via: 'phone', phone: "Sam's iPhone", verified });
+    expect(w.chats.answer.mock.calls).toEqual([['q-2', 'tag-2', { choice: 'once' }, phone(true)], ['q-2', 'tag-2', { choice: 'deny', note: 'no' }, phone(false)]]);
     expect(w.logged.at(-1)).toMatchObject({ chatId: null, answer: 'deny' });
   });
 

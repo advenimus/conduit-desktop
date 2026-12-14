@@ -25,7 +25,7 @@ export interface ClaudeChatFactoryOptions {
   mcpServerPath(): string | null;
   dataDir(): string;
   /** What the chat's questions say about a tool call, and the queue they wait in. */
-  approvals(chatId: string): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
+  approvals(chatId: string): Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue' | 'logDenied'>;
 }
 
 function chatFolder(dataDir: string, chatId: string): string {
@@ -60,7 +60,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
           ...opts.approvals(chatId),
           chat,
           agentName: 'Claude',
-          passes: toolCallPasses.register(token, chat),
+          passes: toolCallPasses.register(token, chat, 'claude'),
           rules: chatApprovals,
           emit: record,
           restart: restartAnswers,

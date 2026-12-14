@@ -1,7 +1,7 @@
 import { invoke } from "./electron";
 import { closeActiveTab } from "./closeTab";
 import { showNeighbourChat } from "./chatCycle";
-import { openKnowledgeView } from "./openDashboard";
+import { openAgentActivityView, openKnowledgeView } from "./openDashboard";
 import { showNeedsYou, showNewChat } from "./showChat";
 import { toast } from "../components/common/Toast";
 import { confirmLockAll } from "../stores/lockWarningStore";
@@ -52,6 +52,7 @@ const ACTIONS: Readonly<Record<string, () => void>> = {
   "needs-you": showNeedsYou,
   "scheduled-chats": showScheduledChats,
   knowledge: openKnowledgeView,
+  "agent-activity": openAgentActivityView,
   "next-chat": () => showNeighbourChat(1),
   "previous-chat": () => showNeighbourChat(-1),
   "next-tab": fire("conduit:next-tab"),

@@ -31,6 +31,9 @@ import { appCodexChats } from './ai/codex/app-codex-chats.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
 import { chatApprovals } from './chats/chat-approvals.js';
+import type { DeniedChatCall } from './chats/chat-tool-approval.js';
+import { chatDenialRecord } from './action-log/chat-denial.js';
+import { writeAction } from './action-log/action-sink.js';
 import { chatReaches } from './chats/chat-reach.js';
 import { chatVaultActs } from './chats/chat-vault-acts.js';
 import { appVaultLockPause, isVaultOpenIn } from './chats/app-vault-lock-pause.js';
@@ -246,6 +249,13 @@ export class AppState {
       describe: (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this, chatReaches.of(chatId)),
       asksItself: callAsksItself,
       queue: this.approvalQueue,
+      logDenied: (call: DeniedChatCall) =>
+        writeAction(chatDenialRecord(call, {
+          id: randomUUID(),
+          at: Date.now(),
+          userId: this.authService.getAuthState().user?.id ?? null,
+          vaultKind: this.teamVaultManager.vaultOf(call.vault.id) ? 'team' : 'personal',
+        })),
     });
 
     const codexChats = appCodexChats(this.mcpServerPath, chatToolApprovals);

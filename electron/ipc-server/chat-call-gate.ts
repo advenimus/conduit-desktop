@@ -11,18 +11,20 @@
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../services/approval-queue.js';
 import { runInChat, type Caller, type ChatRef } from '../services/request-caller.js';
-import type { PassedRequest } from '../services/chats/tool-call-passes.js';
+import type { PassedRequest, ToolCallPass } from '../services/chats/tool-call-passes.js';
+import type { ChatProvider } from '../services/chats/chat-events.js';
 import type { ChatApprovals, ChatCall } from '../services/chats/chat-approvals.js';
 import { deniedResponse, type GateConnection, type GateRequest } from './external-agent-gate.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
 import { requestTool } from './request-classes.js';
-import { noteApproval } from '../services/action-log/action-context.js';
+import { noteApproval, noteChat } from '../services/action-log/action-context.js';
 
 export interface ChatGateDeps {
   readonly passes: {
     chatOf(token: unknown): ChatRef | null;
     ended(token: unknown): boolean;
-    covers(token: unknown, request: PassedRequest): boolean;
+    coverOf(token: unknown, request: PassedRequest): ToolCallPass | null;
+    providerOf(token: unknown): ChatProvider | null;
   };
   readonly classOf: (request: GateRequest) => ToolClass;
   /** The vault the request reaches, as a question names it; null when none is open. */
@@ -60,6 +62,7 @@ export async function gateChatCall(
     if (ctx.caller === 'conduit') return errorResponse(CHAT_NOT_READY_CODE, "This chat can't ask the user about its tools, so they don't run.");
     return next();
   }
+  noteChat({ ...chat, provider: deps.passes.providerOf(request.token) });
   return runInChat(chat, () => gateInChat(request, chat, ctx, deps, next));
 }
 
@@ -75,8 +78,9 @@ async function gateInChat(
   if (vault === null) return deps.lockedResponse();
   const toolClass = deps.classOf(request);
   const passed: PassedRequest = { tool: requestTool(request.type), toolClass, vaultId: vault.id, targetId: deps.target(request) };
-  if (deps.passes.covers(request.token, passed)) {
-    noteApproval({ kind: 'answer', choice: 'once' });
+  const pass = deps.passes.coverOf(request.token, passed);
+  if (pass) {
+    noteApproval(pass.allowedBy ?? { kind: 'answer', choice: 'once' });
     return next();
   }
   const call: ChatCall = { toolClass, vaultId: vault.id, assetId: deps.asset(request) };

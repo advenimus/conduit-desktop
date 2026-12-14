@@ -5,7 +5,7 @@
  * whole, and each picture named without its data, which the phone asks for while it shows it.
  */
 
-import type { Answer, AnswerResult } from '../approval-queue.js';
+import type { Answer, AnswerResult, AnswerSource } from '../approval-queue.js';
 import type { ChatEvent, ChatImage, ChatProvider, ImageMediaType } from '../chats/chat-events.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from './remote-request.js';
 import type { RemoteChatSettings, RemoteChatState, RemoteNewChatModels } from './remote-chat-settings.js';
@@ -167,7 +167,8 @@ export interface RemoteChats {
    * Answers a question through the desktop's own answer path, if the question still waiting under
    * that id is the exact call `call` names: 'call_changed' when it is not.
    */
-  answer(requestId: string, call: string, answer: Answer): Promise<AnswerResult | 'call_changed'>;
+  /** `by`: the phone that answered, and whether its key signed the answer. */
+  answer(requestId: string, call: string, answer: Answer, by: AnswerSource): Promise<AnswerResult | 'call_changed'>;
   /** What rewinding an open chat to before the user's message would change, as the desktop's confirm step shows it. */
   rewindPlan(chatId: string, messageId: string): Promise<RemoteRewindPlan>;
   /** Rewinds an open chat through the desktop's own rewind; its sessions stay open unless `closeSessions`. */

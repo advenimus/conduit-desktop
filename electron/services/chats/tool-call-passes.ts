@@ -7,6 +7,8 @@
 
 import type { ToolClass } from '../ai/tool-classes.js';
 import type { ChatRef } from '../request-caller.js';
+import type { NotedApproval } from '../action-log/action-record.js';
+import type { ChatProvider } from './chat-events.js';
 
 export type { ChatRef };
 
@@ -18,6 +20,8 @@ export interface ToolCallPass {
   readonly vaultId: string;
   /** The session or entry the call acts on, by id; null when it names none. */
   readonly targetId: string | null;
+  /** What opened the pass, for the action log: the chat's mode, or the user's answer. Absent: an answer of Once. */
+  readonly allowedBy?: NotedApproval;
 }
 
 /** One request on the socket, as the pass check sees it. */
@@ -44,6 +48,8 @@ export function passCovers(pass: ToolCallPass, request: PassedRequest): boolean 
 
 /** The passes of one chat; `release` when the chat ends. */
 export interface PassBook {
+  /** The provider of the chat that holds the book; null when not given. */
+  readonly provider: ChatProvider | null;
   open(pass: ToolCallPass): void;
   close(toolUseId: string): void;
   closeAll(): void;
@@ -52,6 +58,7 @@ export interface PassBook {
 
 interface Registered {
   readonly chat: () => ChatRef;
+  readonly provider: ChatProvider | null;
   readonly passes: Map<string, ToolCallPass>;
 }
 
@@ -61,10 +68,11 @@ export class ToolCallPasses {
   private readonly endedTokens = new Set<string>();
 
   /** `chat` is read each time: a chat's name follows its first message. */
-  register(token: string, chat: () => ChatRef): PassBook {
-    const entry: Registered = { chat, passes: new Map() };
+  register(token: string, chat: () => ChatRef, provider: ChatProvider | null = null): PassBook {
+    const entry: Registered = { chat, provider, passes: new Map() };
     this.byToken.set(token, entry);
     return {
+      provider,
       open: (pass) => {
         entry.passes.set(pass.toolUseId, pass);
       },
@@ -91,10 +99,19 @@ export class ToolCallPasses {
     return entry ? entry.chat() : null;
   }
 
+  providerOf(token: unknown): ChatProvider | null {
+    return this.byToken.get(token as string)?.provider ?? null;
+  }
+
   covers(token: unknown, request: PassedRequest): boolean {
+    return this.coverOf(token, request) !== null;
+  }
+
+  /** The pass that covers the request; null when none does. */
+  coverOf(token: unknown, request: PassedRequest): ToolCallPass | null {
     const entry = this.byToken.get(token as string);
-    if (!entry) return false;
-    return [...entry.passes.values()].some((pass) => passCovers(pass, request));
+    if (!entry) return null;
+    return [...entry.passes.values()].find((pass) => passCovers(pass, request)) ?? null;
   }
 }
 

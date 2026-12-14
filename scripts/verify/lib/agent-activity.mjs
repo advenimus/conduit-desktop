@@ -1,11 +1,9 @@
-// The agent activity log: what the app recorded (through the same IPC the Settings screen uses),
-// what Settings > Agent activity shows, and what its files on disk hold.
+// The agent activity log: what the app recorded (through the same IPC the Agent activity view uses),
+// what the view shows (opened from Tools > Agent Activity), and what its files on disk hold.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { invoke } from './ui.mjs';
-import { cancelSettings, openSettings } from './settings-flows.mjs';
-import { withTimeout } from './ui.mjs';
+import { invoke, mainEval, withTimeout } from './ui.mjs';
 
 const ACTIVITY_DIR = 'agent-activity';
 
@@ -14,15 +12,28 @@ export function agentActivity(device, filter = {}) {
   return invoke(device, 'agent_activity_list', { limit: 100, ...filter });
 }
 
-/** Settings > Agent activity: the text of each row as shown, newest first. Closes Settings again. */
+/** Clicks an item of the application menu, as the user would. */
+function clickMenu(device, menu, label) {
+  return mainEval(device, ({ Menu }, [m, l]) => {
+    const item = Menu.getApplicationMenu()?.items.find((i) => i.label === m)?.submenu?.items.find((i) => i.label === l);
+    if (!item) throw new Error(`${m} > ${l} is not in the menu`);
+    item.click();
+  }, [menu, label], { label: `click ${menu} > ${label}` });
+}
+
+/** Tools > Agent Activity: the text of each row as shown, newest first. Closes the view again. */
 export async function agentActivityRows(device) {
-  await openSettings(device, 'ai/activity');
+  await clickMenu(device, 'Tools', 'Agent Activity');
   const rows = await withTimeout(
-    device.page.evaluate(() => [...document.querySelectorAll('[data-cv-agent-activity] [data-cv-activity-row]')].map((r) => r.innerText)),
+    device.page.waitForFunction(() => {
+      const view = document.querySelector('[data-cv-agent-activity][data-cv-activity-ready]');
+      if (!view) return null;
+      return [...view.querySelectorAll('[data-cv-activity-row]')].map((r) => r.innerText);
+    }).then((handle) => handle.jsonValue()),
     10_000,
     `${device.name}: read Agent activity rows`,
   );
-  await cancelSettings(device);
+  await clickMenu(device, 'File', 'Close Tab');
   return rows;
 }
 
