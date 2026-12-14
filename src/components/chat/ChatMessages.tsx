@@ -218,8 +218,8 @@ export default function ChatMessages({
           {PROVIDER_NAMES[transcript.provider]} is working
         </p>
       )}
-      {canRewind && <RewindTip />}
       {footer}
+      {canRewind && <RewindTip />}
       <div ref={end} />
     </div>
   );
