@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import MarkdownImage from "../../markdown/MarkdownImage";
 import CodeBlockCopy from "../../chat/CodeBlockCopy";
+import { INLINE_CODE_CLASSES } from "../../markdown/inlineCodeClasses";
 
 /** A wide table scrolls sideways in its own box; its cells break at spaces, not inside words. */
 function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
@@ -15,8 +16,10 @@ function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"tabl
 
 const components = { img: MarkdownImage, pre: CodeBlockCopy, table: ScrollingTable };
 
-const PROSE_CLASSES =
-  "prose prose-sm dark:prose-invert max-w-none prose-p:my-1 prose-pre:bg-code prose-pre:border prose-pre:border-card-border prose-code:text-link prose-headings:text-ink";
+const PROSE_CLASSES = [
+  "prose prose-sm dark:prose-invert max-w-none prose-p:my-1 prose-headings:text-ink",
+  INLINE_CODE_CLASSES,
+].join(" ");
 
 export default function TextBlock({ content, className = "" }: { content: string; className?: string }) {
   if (!content.trim()) return null;

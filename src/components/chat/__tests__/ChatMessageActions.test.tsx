@@ -132,6 +132,19 @@ describe("Copy on a code block", () => {
     expect(screen.getAllByRole("button", { name: "Copy code" })).toHaveLength(2);
   });
 
+  it("keeps Copy in a header row above the code, with the language on the left", () => {
+    render(<TextBlock content={"```bash\nuptime\n```\n\n```\nplain\n```\n"} />);
+    const blocks = document.querySelectorAll("[data-cv-code-block]");
+    expect(blocks).toHaveLength(2);
+    const [withLang, plain] = Array.from(blocks);
+    const header = withLang.querySelector("[data-cv-code-header]")!;
+    expect(header).toHaveTextContent("bash");
+    expect(header.querySelector("button[aria-label='Copy code']")).not.toBeNull();
+    expect(withLang.querySelector("pre button")).toBeNull();
+    expect(header.compareDocumentPosition(withLang.querySelector("pre")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(plain.querySelector("[data-cv-code-header]")).toHaveTextContent("Code");
+  });
+
   it("shows the error toast when the clipboard can't be reached", async () => {
     writeText.mockRejectedValue(new Error("denied"));
     const error = vi.spyOn(toast, "error");
