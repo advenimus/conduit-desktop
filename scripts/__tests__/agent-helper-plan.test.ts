@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { helperOutputPath, nodeBuild, NODE_VERSION, postjectArgs, seaConfig, SHIPPED_TARGETS } from '../agent-helper/plan.mjs';
+import { bundleDefine, helperOutputPath, nodeBuild, NODE_VERSION, postjectArgs, seaConfig, SHIPPED_TARGETS } from '../agent-helper/plan.mjs';
 import { agentHelperPath } from '../../electron/services/ai/conduit-mcp-launch';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -77,5 +77,13 @@ describe('the agent helper build', () => {
       const packaged = agentHelperPath({ packaged: true, resourcesPath: '/R', appPath: '/unused', platform, arch });
       expect(packaged).toBe(path.join('/R', 'agent-helper', path.basename(helperOutputPath(root, target))));
     }
+  });
+
+  it("reports the version of the app it ships in, from the root package.json and nowhere else", () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string };
+    expect(bundleDefine(root)).toEqual({ __CONDUIT_APP_VERSION__: JSON.stringify(version) });
+    const index = fs.readFileSync(path.join(root, 'mcp', 'src', 'index.ts'), 'utf8');
+    expect(index).toMatch(/import \{ SERVER_VERSION as VERSION \} from '\.\/version\.js'/);
+    expect(index).not.toMatch(/VERSION\s*=\s*['"]/);
   });
 });

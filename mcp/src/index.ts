@@ -22,8 +22,7 @@ import { isTextResult } from './tool-result.js';
 import { toolErrorBody } from './tool-error.js';
 import { buildToolRegistry } from './tool-registry.js';
 import { SERVER_INSTRUCTIONS } from './server-instructions.js';
-
-const VERSION = '0.1.0';
+import { SERVER_VERSION as VERSION } from './version.js';
 
 // ---------- CLI argument handling ----------
 

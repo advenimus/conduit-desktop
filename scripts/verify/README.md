@@ -941,6 +941,19 @@ run also merges a `shots.json` into the output folder: per file, a description a
 elements a viewer should look at. The page screenshot has no native window frame, so the macOS window
 buttons are drawn on, as in `capture-titlebar.mjs`.
 
+`node scripts/verify/capture-tour.mjs [--clip vault,connections,...] [--out <dir>] [--keep <dir>]` records the
+first-run tour videos again (`src/assets/onboarding/*.webm`, one per step with a video in
+`src/components/onboarding/onboarding-steps.ts`), for example after a layout change. It takes about 12 minutes
+and needs Docker and the local Appwrite for `cloud-sync` (two devices of a Pro user) and the team clips (an admin
+and a member of a test team; `team-vaults`, `permissions` and `audit-trail` build on each other, so asking for a
+later one runs the earlier ones too). Each clip is a quiet 1280x720 dark device at scale 2, driven with the real
+pointer and keyboard at a person's pace (`lib/tour-scenes.mjs`). Chromium's screencast takes the frames of the
+main window and of its popup menus and toasts, which are windows of their own and are laid over it at their
+place (`lib/tour-capture.mjs`). The render follows a camera that zooms in on the part being used, draws the
+macOS arrow where the pointer was (a page has no pointer), cuts time spent waiting on sync or the server, and
+encodes VP9 at 768x432 and 20 fps. Nothing else is drawn. Take the live lock first. `--keep` keeps each
+clip's raw frames and manifest.
+
 ## Knowledge base checks
 
 `node scripts/verify/capture-knowledge-interact.mjs [outDir]` drives the knowledge and secret chip screens like a

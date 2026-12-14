@@ -20,7 +20,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { helperOutputPath, nodeBuild, NODE_VERSION, postjectArgs, seaConfig, SHIPPED_TARGETS } from './plan.mjs';
+import { bundleDefine, helperOutputPath, nodeBuild, NODE_VERSION, postjectArgs, seaConfig, SHIPPED_TARGETS } from './plan.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
@@ -79,6 +79,7 @@ async function bundle(workDir) {
     format: 'cjs',
     target: 'node24',
     outfile,
+    define: bundleDefine(REPO),
     logLevel: 'warning',
   });
   return outfile;

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // The built agent helper for this computer (npm run build makes it): it serves Conduit's MCP tools
 // with no Node.js on the PATH and runs nothing but its own script.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,7 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const root = path.join(here, '..', '..');
 const helper = helperOutputPath(root, `${process.platform}-${process.arch}`);
 const mcpRequire = createRequire(path.join(root, 'mcp', 'package.json'));
+const APP_VERSION = (JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }).version;
 const PATH_WITHOUT_NODE = process.platform === 'win32' ? (process.env.SystemRoot ?? 'C:\\Windows') : '/usr/bin:/bin:/usr/sbin:/sbin';
 
 const dirs: string[] = [];
@@ -46,9 +48,16 @@ describe.skipIf(!fs.existsSync(helper))('the built agent helper', () => {
       await client.connect(transport);
       const { tools } = await client.listTools();
       expect(tools.map((t: { name: string }) => t.name)).toContain('entry_list');
+      expect(client.getServerVersion()).toMatchObject({ name: 'conduit', version: APP_VERSION });
     } finally {
       await client.close();
     }
     expect(fs.existsSync(marker)).toBe(false);
   }, 30_000);
+
+  it('prints the version of the app it ships in', () => {
+    const run = spawnSync(helper, ['--version'], { encoding: 'utf8' });
+    expect(run.status).toBe(0);
+    expect(run.stderr).toBe(`conduit-mcp ${APP_VERSION}\n`);
+  });
 });

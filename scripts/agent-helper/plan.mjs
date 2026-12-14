@@ -2,6 +2,7 @@
 // a Node single executable application on one pinned Node release, so programs start it directly and
 // the Conduit program never runs as Node.
 
+import fs from 'node:fs';
 import path from 'node:path';
 
 export const NODE_VERSION = '24.22.3';
@@ -61,4 +62,11 @@ export function seaConfig({ main, output }) {
 export function postjectArgs(binary, blob, platform) {
   const args = [binary, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', SEA_FUSE];
   return platform === 'darwin' ? [...args, '--macho-segment-name', 'NODE_SEA'] : args;
+}
+
+/** Build-time values for the helper's bundle: it reports the version of the app it ships in. */
+export function bundleDefine(repoRoot) {
+  const { version } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf-8'));
+  if (typeof version !== 'string' || version === '') throw new Error('The root package.json has no version');
+  return { __CONDUIT_APP_VERSION__: JSON.stringify(version) };
 }
