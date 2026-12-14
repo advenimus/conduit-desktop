@@ -154,6 +154,20 @@ describe('a host sending a push', () => {
     expect(w.apns.closed).toBe(w.apns.opened);
   });
 
+  it("carries the host's count of waiting questions for the app icon, from 0 to a small bound", async () => {
+    const w = await world();
+    await w.ok('ann', register(await paired(w), TOKEN));
+    await w.ok('ann', send({ p_kind: 'needs', p_request_id: REQUEST, p_badge: 2 }));
+    await w.ok('ann', send({ p_kind: 'answered', p_request_id: REQUEST, p_badge: 0 }));
+    await w.ok('ann', send({ p_kind: 'replied', p_chat_id: CHAT, p_badge: 999 }));
+    await w.ok('ann', send({ p_kind: 'done', p_chat_id: CHAT }));
+    expect(w.apns.sent.map((s) => s.notification.payload.aps.badge)).toEqual([2, 0, 999, undefined]);
+    for (const badge of [-1, 1000, 1.5, '2', null, Number.NaN, true]) {
+      expect(await w.err('ann', send({ p_kind: 'needs', p_request_id: REQUEST, p_badge: badge }))).toMatch(/^22023/);
+    }
+    expect(w.apns.sent).toHaveLength(4);
+  });
+
   it('tells an answered question only to the phones that were told it waited', async () => {
     const w = await world();
     const wants = await paired(w);

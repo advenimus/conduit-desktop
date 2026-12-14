@@ -154,6 +154,12 @@ kind (`pairing_push_register`, below); an `answered` push goes to the phones tha
 What a push carries besides the text: `aps.mutable-content` (the phone's service extension runs for
 every push), `aps.category` `conduit.agent` on a question (press and hold), and
 `{"conduit":{"v":1,"k":"needs"|"answered"|"replied"|"done","h":"<host id>","r":"<request id>"|"c":"<chat id>"}}`.
+`aps.badge` is the app icon's count: how many questions wait on the user at the host that asked
+for the push, counted as that host's `host.summary` counts its `needsYou`. Every kind carries it, so an
+`answered` push that leaves nothing waiting clears the icon. A phone paired to several hosts shows, while
+the app is closed, the count of the host that pushed last; once the app is open it shows the sum across
+its hosts again. A push from an older host carries no `aps.badge` and leaves the icon as it is.
+
 A question's pushes share one `apns-collapse-id`, and a chat's replies share another, so a later push
 takes the earlier one's place. An `answered` push is sent at priority 5, with no sound and the
 `passive` interruption level.

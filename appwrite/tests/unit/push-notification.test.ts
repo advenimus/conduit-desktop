@@ -46,6 +46,14 @@ describe('what a push to a paired phone carries', () => {
     expect(replied.headers['apns-collapse-id']).not.toBe(apnsNotification({ kind: 'needs', hostId: HOST, requestId: CHAT }, NOW_S).headers['apns-collapse-id']);
   });
 
+  it("sets the app icon to the host's count when the host sends one, and leaves the icon alone when it does not", () => {
+    const needs = apnsNotification({ kind: 'needs', hostId: HOST, requestId: REQUEST, badge: 3 }, NOW_S);
+    const answered = apnsNotification({ kind: 'answered', hostId: HOST, requestId: REQUEST, badge: 0 }, NOW_S);
+    const replied = apnsNotification({ kind: 'replied', hostId: HOST, chatId: CHAT, badge: 1 }, NOW_S);
+    expect([needs, answered, replied].map((n) => n.payload.aps.badge)).toEqual([3, 0, 1]);
+    expect('badge' in apnsNotification({ kind: 'needs', hostId: HOST, requestId: REQUEST }, NOW_S).payload.aps).toBe(false);
+  });
+
   it('gives each question and each chat its own collapse id, within what APNs takes', () => {
     const other = 'bbbbbbbb-4a5b-4c6d-8e7f-90a1b2c3d4e5';
     const id = (e: Parameters<typeof apnsNotification>[0]) => apnsNotification(e, NOW_S).headers['apns-collapse-id']!;

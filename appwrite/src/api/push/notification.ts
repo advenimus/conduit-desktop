@@ -7,9 +7,11 @@ export const PUSH_TEXTS = { needs: 'Your agent needs you', replied: 'Your agent 
 export const AGENT_CATEGORY = 'conduit.agent';
 const KEEP_SECONDS = 24 * 60 * 60;
 
-export type PushEvent =
+/** `badge`: how many questions wait on the user at the host that asked; the app icon shows it as sent. */
+export type PushEvent = (
   | { kind: 'needs' | 'answered'; hostId: string; requestId: string }
-  | { kind: 'replied' | 'done'; hostId: string; chatId: string };
+  | { kind: 'replied' | 'done'; hostId: string; chatId: string }
+) & { badge?: number };
 
 export type PushKind = PushEvent['kind'];
 
@@ -38,6 +40,7 @@ export function apnsNotification(event: PushEvent, nowSeconds: number): ApnsNoti
   if ('requestId' in event) aps.category = AGENT_CATEGORY;
   aps['thread-id'] = AGENT_CATEGORY;
   if (answered) aps['interruption-level'] = 'passive';
+  if (event.badge !== undefined) aps.badge = event.badge;
   const conduit = 'requestId' in event ? { v: 1, k: event.kind, h: event.hostId, r: event.requestId } : { v: 1, k: event.kind, h: event.hostId, c: event.chatId };
   return {
     headers: {

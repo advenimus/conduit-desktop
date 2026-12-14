@@ -26,6 +26,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const DEVICE_TOKEN_RE = /^[0-9a-f]{64,200}$/;
 const KINDS = ['needs', 'replied', 'done'] as const;
 const LOOKUP_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+/** The largest app icon count a host may send; a host never has this many questions waiting. */
+export const MAX_BADGE = 999;
 /** Pushes one account's hosts may send a minute: far above an agent's pace, well below a runaway loop. */
 const PUSHES_PER_MINUTE = 60;
 
@@ -84,16 +86,26 @@ function uuidArg(args: Json, name: string): string {
   return v;
 }
 
+/** Optional: older hosts send no count, and their pushes leave the app icon as it is. */
+function badgeArg(args: Json): { badge?: number } {
+  const v = args.p_badge;
+  if (v === undefined) return {};
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > MAX_BADGE) {
+    throw new ApiError('22023', `p_badge must be a whole number from 0 to ${MAX_BADGE}`);
+  }
+  return { badge: v };
+}
+
 function eventOf(args: Json): PushEvent {
   const hostId = uuidArg(args, 'p_host_id');
   const kind = args.p_kind;
   if (kind === 'needs' || kind === 'answered') {
     if (args.p_chat_id !== undefined) throw new ApiError('22023', 'a question push names its request only');
-    return { kind, hostId, requestId: uuidArg(args, 'p_request_id') };
+    return { kind, hostId, requestId: uuidArg(args, 'p_request_id'), ...badgeArg(args) };
   }
   if (kind === 'replied' || kind === 'done') {
     if (args.p_request_id !== undefined) throw new ApiError('22023', 'a chat push names its chat only');
-    return { kind, hostId, chatId: uuidArg(args, 'p_chat_id') };
+    return { kind, hostId, chatId: uuidArg(args, 'p_chat_id'), ...badgeArg(args) };
   }
   throw new ApiError('22023', 'p_kind must be needs, answered, replied or done');
 }
