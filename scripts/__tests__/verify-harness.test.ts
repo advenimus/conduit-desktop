@@ -381,6 +381,7 @@ describe('the chats suite', () => {
       ['lock-all-vaults-in-use', false],
       ['lock-vault-in-use', false],
       ['header-fits-narrow-pane', false],
+      ['reply-wraps-in-pane', false],
       ['list-dialog-survives-resize', false],
       ['window-never-slides', false],
       ['agent-session-stays-in-chat', false],

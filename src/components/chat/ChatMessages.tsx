@@ -61,7 +61,7 @@ function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks:
     { id: "copy-reply", label: "Copy reply", icon: "copy", onSelect: () => void copyToClipboard(reply, "Reply copied", "Could not copy the reply") },
   ];
   return (
-    <MessageMenu label="Reply actions" items={items} align="start" className="flex flex-col items-start gap-0.5">
+    <MessageMenu label="Reply actions" items={items} align="start" className="flex flex-col gap-0.5">
       {body}
     </MessageMenu>
   );
@@ -95,7 +95,7 @@ interface UserRewind {
 /** `menu` is absent for a message still on its way to the chat. */
 function UserMessage({ text, context, rewind, menu = false }: { text: string; context?: string; rewind?: UserRewind; menu?: boolean }) {
   const said = (
-    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap break-words rounded-lg bg-selected px-3 py-2 text-body text-ink">
+    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg bg-selected px-3 py-2 text-body text-ink">
       {text}
     </p>
   );
@@ -209,7 +209,7 @@ export default function ChatMessages({
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
 
   return (
-    <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
+    <div data-cv-chat-transcript="" className="mx-auto flex w-full min-w-0 max-w-[760px] flex-col gap-4 px-6 py-5 wrap-anywhere allow-select">
       <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} />
       {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (

@@ -73,7 +73,7 @@ export function MemoryNote({ message, onUndo, onKeep }: MemoryNoteProps) {
         <span className="text-ink-secondary">
           {TITLES[change.action]} <span className="text-ink-faint">in {change.vault.name}</span>
         </span>
-        <span className={cx("break-words text-ink", (undone || change.action === "forgotten") && "line-through text-ink-muted")}>{change.text}</span>
+        <span className={cx("wrap-anywhere text-ink", (undone || change.action === "forgotten") && "line-through text-ink-muted")}>{change.text}</span>
       </div>
       <ReviewState review={review} note={message.note} onKeep={onKeep} />
       <UndoSlot message={message} onUndo={onUndo} />
@@ -83,7 +83,7 @@ export function MemoryNote({ message, onUndo, onKeep }: MemoryNoteProps) {
 
 /** One tidy: what was merged into what and what was dropped, with the one Undo for all of it. */
 function TidiedNote({ message, change, onUndo }: { message: MemoryMessage; change: TidiedChange; onUndo?: (note: string) => void }) {
-  const struck = cx("break-words line-through text-ink-muted");
+  const struck = cx("wrap-anywhere line-through text-ink-muted");
   return (
     <div data-cv-chat-memory="tidied" className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-label">
       <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-faint" />
@@ -97,7 +97,7 @@ function TidiedNote({ message, change, onUndo }: { message: MemoryMessage; chang
                 {gone.text}
               </span>
             ))}
-            <span className="break-words text-ink">{merge.text}</span>
+            <span className="wrap-anywhere text-ink">{merge.text}</span>
           </div>
         ))}
         {change.dropped.map((gone) => (

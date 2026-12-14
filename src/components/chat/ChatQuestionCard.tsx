@@ -18,9 +18,9 @@ export default function ChatQuestionCard({ question }: { question: Question }) {
       data-cv-chat-question-card=""
       className="flex flex-col gap-2.5 rounded-lg border border-warning-border bg-warning-bg px-3.5 py-3 text-body"
     >
-      <h3 className="flex items-center gap-1.5 font-semibold text-ink">
-        <IconSlot icon={question.detail.type === "reveal" ? "eye" : "hand"} size={16} className={cx("shrink-0", always ? "text-danger" : "text-warning")} />
-        {titleOf(question)}
+      <h3 className="flex items-start gap-1.5 font-semibold text-ink">
+        <IconSlot icon={question.detail.type === "reveal" ? "eye" : "hand"} size={16} className={cx("mt-0.5 shrink-0", always ? "text-danger" : "text-warning")} />
+        <span className="min-w-0">{titleOf(question)}</span>
       </h3>
       <QuestionForm question={question} />
     </div>

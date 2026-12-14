@@ -19,6 +19,7 @@ import { dialogSurvivesResize } from '../lib/chat-list-resize-scenario.mjs';
 import { windowNeverSlides } from '../lib/window-clamp-scenario.mjs';
 import { agentOpenedSessionStaysInChat } from '../lib/stay-in-chat-scenario.mjs';
 import { chatOpenedSessionsStayInChat } from '../lib/chat-own-sessions-scenario.mjs';
+import { WRAP_WIDTHS, measureTranscript } from '../lib/chat-wrap.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -665,6 +666,33 @@ async function thinkingInline(ctx) {
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude chat matched the recording');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex chat matched the recording');
   ctx.step('Claude and Codex replies each start with a folded Thinking row that opens to the thinking text, live and after a restart');
+}
+
+const WIDE_LINK = 'https://192.168.50.202:5000/api/events?camera=front_door&label=person&has_clip=1&include_thumbnails=0&limit=500&after=1733961600&before=1734048000&sort=desc';
+
+/**
+ * A reply with a wide table, nested lists, long inline code, a long link and a long command in a code
+ * block wraps inside the chat's column as the pane narrows: the chat never scrolls sideways, and only
+ * the table and the code block scroll, each in its own box.
+ */
+async function replyWrapsInPane(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['wide-reply'] });
+  const device = await openChatTab(ctx, 'ch70', standIns);
+  await sendInChat(ctx, device, `Check the containers and the frigate link ${WIDE_LINK}`, 1);
+  ctx.check(await device.page.evaluate(() => document.querySelector('[data-cv-chat-agent] table') !== null), 'the reply shows its table');
+
+  const seen = [];
+  for (const width of WRAP_WIDTHS) {
+    const m = await measureTranscript(device, width);
+    seen.push(`${width}px (column ${m.columnWidth}px)`);
+    ctx.check(m.scrollWidth <= m.clientWidth + 1, `at ${width}px the chat does not scroll sideways: ${JSON.stringify(m)}`);
+    ctx.checkEqual(m.outside, [], `at ${width}px nothing in the chat reaches past its column outside a box that scrolls on its own`);
+    ctx.check(m.tableBoxScrolls === true, `at ${width}px the table sits in its own sideways-scrolling box`);
+    ctx.check(m.codeScrolls === 'auto', `at ${width}px the code block scrolls in its own box: ${m.codeScrolls}`);
+    if (width === WRAP_WIDTHS[0]) await ctx.shot(device, 'chat-wraps-narrow');
+  }
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+  ctx.step(`the reply wraps inside the chat's column at every width: ${seen.join(', ')}`);
 }
 
 const LIST = '[data-cv-chat-list]';
@@ -1372,6 +1400,12 @@ export default {
       title: 'The chat header and the message box keep every control inside the pane at any width, the box wrapping its controls when it is narrow',
       needsBackend: false,
       run: onProviderStandIns(headerFitsNarrowPane),
+    },
+    {
+      id: 'reply-wraps-in-pane',
+      title: 'A reply with a wide table, long inline code, a long link and a long command wraps inside the chat at any pane width; only the table and the code block scroll, each in its own box',
+      needsBackend: false,
+      run: onProviderStandIns(replyWrapsInPane),
     },
     {
       id: 'list-dialog-survives-resize',

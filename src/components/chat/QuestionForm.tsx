@@ -20,7 +20,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
       <dt className="text-ink-secondary">{label}</dt>
-      <dd className="min-w-0 break-words text-ink allow-select">{children}</dd>
+      <dd className="min-w-0 wrap-anywhere text-ink allow-select">{children}</dd>
     </>
   );
 }

@@ -17,7 +17,7 @@ export default function AnswerLines({ answer }: { answer: QuestionOutcome }) {
       {note && (
         <span data-cv-chat-tool-answer-note="" className="flex min-w-0 items-start gap-1 text-meta text-ink-faint">
           <IconSlot icon="message" size={12} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 whitespace-pre-wrap break-words">{note}</span>
+          <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">{note}</span>
         </span>
       )}
     </>

@@ -23,10 +23,10 @@ function AskingRow({ question }: { question: Question }) {
       data-cv-chat-question={question.request_id}
       className="flex flex-col rounded border border-warning-border bg-well text-label"
     >
-      <div className="flex items-center gap-1.5 px-2 py-1.5">
-        <IconSlot icon="chevronDown" size={12} className="text-ink-faint" />
+      <div className="flex items-start gap-1.5 px-2 py-1.5">
+        <IconSlot icon="chevronDown" size={12} className="mt-0.5 text-ink-faint" />
         <IconSlot icon={question.detail.type === "reveal" ? "eye" : "hand"} size={16} className={cx("shrink-0", always ? "text-danger" : "text-warning")} />
-        <span className="min-w-0 flex-1 truncate font-semibold text-ink">{titleOf(question)}</span>
+        <span className="min-w-0 flex-1 font-semibold text-ink">{titleOf(question)}</span>
         <span className="shrink-0 text-meta text-ink-faint">Waiting for your OK</span>
       </div>
       <div className="flex flex-col gap-2.5 px-3 pb-3 pl-7 text-body">
@@ -50,10 +50,10 @@ export default function ToolRow({ block, question }: { block: ToolBlock; questio
         <IconSlot icon="tool" size={12} className="self-start mt-0.5 text-ink-faint" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono", failure !== "" && "shrink-0 max-w-[40%]")}>
+            <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono group-open:whitespace-pre-wrap", failure !== "" && "shrink-0 max-w-[40%]")}>
               {summary ?? name}
             </span>
-            {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger">{failure}</span>}
+            {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger group-open:whitespace-pre-wrap">{failure}</span>}
           </span>
           {summary !== null && <span data-cv-chat-tool-name="" className="truncate text-meta text-ink-faint">{name}</span>}
           {block.answer && <AnswerLines answer={block.answer} />}
@@ -69,7 +69,7 @@ export default function ToolRow({ block, question }: { block: ToolBlock; questio
           className={cx("self-start mt-0.5", refused ? "text-ink-faint" : TOOL_TONES[block.status], block.status === "running" && !refused && "animate-spin")}
         />
       </summary>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
         {block.output ?? JSON.stringify(block.input, null, 2)}
       </pre>
     </details>
