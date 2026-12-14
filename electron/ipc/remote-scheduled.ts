@@ -24,6 +24,7 @@ export function createRemoteScheduled(deps: RemoteScheduledDeps): RemoteSchedule
     instructions: clean(chat.instructions),
     provider: chat.provider,
     model: chat.model,
+    effort: chat.effort,
     approvalMode: chat.approvalMode,
     reach: chat.reach,
     timing: chat.timing,

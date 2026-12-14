@@ -453,6 +453,27 @@ refused), a note is undone or kept once from any screen or device ("This change 
 already."), and the chat records `memory_undone`, `memory_kept` or `memory_home_answered`. Creating the
 offered vault is done at the host. Answers `{}`.
 
+### `scheduled.list`, `scheduled.set_paused` and `scheduled.run_now`
+
+`scheduled.list` takes no arguments and answers `{"scheduled":[...]}`, the signed-in account's
+scheduled chats. `scheduled.set_paused` takes `scheduleId` and `paused` and answers
+`{"scheduled":<the row>}`; `scheduled.run_now` takes `scheduleId`, starts a run with the desktop's own
+plan and vault checks and answers with the run's chat. A row:
+
+```json
+{"id":"…","name":"Backup check","instructions":"Check the backups on nas-01.","provider":"claude",
+ "model":"opus","effort":"high","approvalMode":"ask","reach":{"kind":"all"},
+ "timing":{"kind":"daily","hour":9,"minute":0},"paused":false,"createdAt":<ms>,"nextRunAt":<ms>,
+ "waiting":null,"lastRunChatId":null}
+```
+
+`name` and `instructions` are scrubbed of secrets. `model` is the model each run starts on and
+`effort` its effort (`low` to `max`); null for either is the provider's default, and older hosts may
+leave `effort` out: read it as null. The phone shows them as the desktop's Scheduled card does: the
+model's name, and the effort only when it is not the provider's default ("Opus · High"). `waiting`
+says what a due run waits for (`{"on":"vaults","vaults":[...]}`, `{"on":"any_vault"}`,
+`{"on":"previous_run","chatId":"…"}` or `{"on":"plan"}`), or null.
+
 ### Done only at the host
 
 `scheduled.create`, `scheduled.update` and `scheduled.delete` are answered `refused` ("Set up, change
