@@ -32,7 +32,7 @@ function Row({ label, changed, children }: { label: string; changed: boolean; ch
   return (
     <>
       <dt className="text-ink-secondary">{label}</dt>
-      <dd className="min-w-0 break-words text-ink allow-select">
+      <dd className="min-w-0 wrap-anywhere text-ink allow-select">
         {children}
         {changed && (
           <span title="Changed by this call" className="ml-1.5 rounded border border-warning-border px-1 text-badge font-semibold text-warning">

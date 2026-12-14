@@ -35,6 +35,7 @@ is the `verify` skill.
 | `vault-reach` | runs | A chat limited to one of two open vaults is asked about that vault only and refused the other; its header chips show and change its reach. |
 | `lock-all-vaults-in-use` | runs | File > Lock All Vaults warns once naming the chats it pauses, then locks every vault and stays in the app with locked rows; Quit asks with the tray words. |
 | `header-fits-narrow-pane` | runs | The chat header and the message box keep every control inside the pane at any width, the box wrapping its controls when it is narrow. |
+| `reply-wraps-in-pane` | runs | A Claude reply (`wide-reply`) with a wide table, nested lists, long inline code, a long link and a long command in a code block wraps inside the chat at 340 to 1000px: the chat never scrolls sideways, and only the table and the code block scroll, each in its own box. |
 | `list-dialog-survives-resize` | runs | A dialog opened from the chat list and its typed text survive the window crossing the width where the side panes fold into one rail. |
 | `window-never-slides` | runs | With a chat open beside a live session, a box that outgrows the shell does not make the window scroll by wheel, script or focus. |
 | `agent-session-stays-in-chat` | runs | A session an outside agent opens gets a tab and a place in the Outside agents group of the Chats list, and the open tab stays the chat, or the session the user is in. |
