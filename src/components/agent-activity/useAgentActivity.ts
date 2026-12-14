@@ -15,6 +15,8 @@ export interface AgentActivityState {
   readonly error: string | null;
   readonly hasMore: boolean;
   readonly showOlder: () => void;
+  /** Reads the newest page again in place of what shows. */
+  readonly reload: () => void;
 }
 
 /** The newest page on top of what was already shown below it, each record once. */
@@ -53,11 +55,15 @@ export function useAgentActivity(query: ActivityQuery): AgentActivityState {
     [key],
   );
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     setLoading(true);
-    setItems([]);
     void fetchPage(0, (page) => setItems(page));
   }, [fetchPage]);
+
+  useEffect(() => {
+    setItems([]);
+    reload();
+  }, [reload]);
 
   useEffect(() => listenSync(ACTIVITY_CHANGED_EVENT, () => void fetchPage(0, (page) => setItems((shown) => mergeNewest(page, shown)))), [fetchPage]);
 
@@ -67,5 +73,5 @@ export function useAgentActivity(query: ActivityQuery): AgentActivityState {
     void fetchPage(count.current, (page) => setItems((shown) => [...shown, ...page.filter((r) => !shown.some((s) => s.id === r.id))]));
   }, [fetchPage]);
 
-  return { data, items, loading, error, hasMore: data !== null && items.length < data.page.total, showOlder };
+  return { data, items, loading, error, hasMore: data !== null && items.length < data.page.total, showOlder, reload };
 }
