@@ -12,52 +12,12 @@ import MessageMenu, { type MessageMenuItem } from "./MessageMenu";
 import RewindTip from "./RewindTip";
 import { copyToClipboard } from "./copyToClipboard";
 import { useStickToBottom } from "../../hooks/useStickToBottom";
-import { toolDisplayName } from "../../lib/toolName";
-import { toolErrorLine } from "../../lib/toolErrorLine";
-import { toolSummary } from "../../lib/toolSummary";
+import ToolRow from "./ToolRow";
+import ChatReceipt from "./ChatReceipt";
+import type { Question } from "../ai/ApprovalQuestionBody";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
-
-const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "playerStop" } as const;
-const TOOL_TONES = { running: "text-ink-faint", done: "text-success", error: "text-danger", cut_off: "text-warning" } as const;
-
-function ToolRow({ block }: { block: Extract<AgentBlock, { kind: "tool" }> }) {
-  const refused = block.refused === true;
-  const failure = block.status === "error" && !refused ? toolErrorLine(block.output) : "";
-  const name = toolDisplayName(block.name);
-  const summary = toolSummary(block.input);
-  return (
-    <details data-cv-chat-tool={block.status} className="group rounded border border-card-border bg-well text-label">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
-        <IconSlot icon="chevronRight" size={12} className="text-ink-faint transition-transform group-open:rotate-90" />
-        <IconSlot icon="tool" size={12} className="text-ink-faint" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono", failure !== "" && "shrink-0 max-w-[40%]")}>
-              {summary ?? name}
-            </span>
-            {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger">{failure}</span>}
-          </span>
-          {summary !== null && <span data-cv-chat-tool-name="" className="truncate text-meta text-ink-faint">{name}</span>}
-        </span>
-        {refused ? (
-          <span className="shrink-0 text-ink-faint">Did not run</span>
-        ) : (
-          block.status === "cut_off" && <span className="shrink-0 text-ink-faint">Did not finish</span>
-        )}
-        <IconSlot
-          icon={refused ? "ban" : TOOL_ICONS[block.status]}
-          size={12}
-          className={cx(refused ? "text-ink-faint" : TOOL_TONES[block.status], block.status === "running" && !refused && "animate-spin")}
-        />
-      </summary>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">
-        {block.output ?? JSON.stringify(block.input, null, 2)}
-      </pre>
-    </details>
-  );
-}
 
 const REWIND_WAIT = "Wait for the reply to finish";
 const REWIND_ENDED = "This chat no longer runs here, so it can't go back.";
@@ -72,7 +32,12 @@ export interface ChatRewindActions {
   onSwitchBack: (part: string) => void;
 }
 
-function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null }) {
+/** Waiting questions by the id of the tool call row each opens on. */
+export type RowQuestions = ReadonlyMap<string, Question>;
+
+const NO_QUESTIONS: RowQuestions = new Map();
+
+function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
   const body = (
     <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
       {blocks.map((block, i) => {
@@ -80,7 +45,7 @@ function AgentMessage({ blocks, working, cards, noticeTool }: { blocks: AgentBlo
         if (block.kind === "tool") {
           return (
             <Fragment key={i}>
-              <ToolRow block={block} />
+              <ToolRow block={block} question={waiting.get(block.id)} />
               <ChatScreenshots block={block} withNotice={block.id === noticeTool} />
               {cards && <OpenedSessionCard block={block} />}
             </Fragment>
@@ -175,10 +140,12 @@ interface ListProps {
   onKeepMemory?: (note: string) => void;
   /** Create and Not now on the offer of a personal vault for memories; absent where there is no chat to answer in. */
   memoryOffer?: MemoryOfferActions;
+  /** Waiting questions that open on their tool call rows; none in a hidden part. */
+  waiting?: RowQuestions;
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer }: ListProps) {
+function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
@@ -189,6 +156,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
           return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} menu />;
         }
         if (message.role === "note") return <Note key={message.id} message={message} />;
+        if (message.role === "receipt") return <ChatReceipt key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
         if (message.role === "memory") return <MemoryNote key={message.id} message={message} onUndo={onUndoMemory} onKeep={onKeepMemory} />;
         if (message.role === "memory_offer") return <MemoryOfferCard key={message.id} message={message} actions={memoryOffer} />;
@@ -201,7 +169,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
             </ChatHiddenPart>
           );
         }
-        return <AgentMessage key={message.id} blocks={message.blocks} working={running && message === last} cards={cards} noticeTool={noticeTool} />;
+        return <AgentMessage key={message.id} blocks={message.blocks} working={running && message === last} cards={cards} noticeTool={noticeTool} waiting={waiting} />;
       })}
     </>
   );
@@ -220,6 +188,7 @@ export default function ChatMessages({
   onUndoMemory,
   onKeepMemory,
   memoryOffer,
+  waiting,
 }: {
   /** Names the chat shown; a different one starts at the bottom again. */
   chatKey?: string;
@@ -230,9 +199,10 @@ export default function ChatMessages({
   onUndoMemory?: (note: string) => void;
   onKeepMemory?: (note: string) => void;
   memoryOffer?: MemoryOfferActions;
+  waiting?: RowQuestions;
 }) {
   const end = useRef<HTMLDivElement>(null);
-  useStickToBottom(end, [transcript, pending, footer], chatKey);
+  useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
   const last = transcript.messages[transcript.messages.length - 1];
   const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
@@ -240,7 +210,7 @@ export default function ChatMessages({
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 py-5 allow-select">
-      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} />
+      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} />
       {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (
         <p data-cv-chat-working="" className="flex items-center gap-2 text-label text-ink-muted">

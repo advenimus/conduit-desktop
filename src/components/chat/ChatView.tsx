@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Question } from "../ai/ApprovalQuestionBody";
 import { Button, EmptyState, IconButton, IconSlot, Spinner } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
@@ -17,7 +18,8 @@ import { invoke } from "../../lib/electron";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelPicker from "./ChatModelPicker";
 import ChatContextChip from "./ChatContextChip";
-import ChatWaitingBar from "./ChatWaitingBar";
+import ChatJumpButton from "./ChatJumpButton";
+import { questionRow } from "../../../electron/services/chats/question-rows";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
 import ChatReachChips from "./ChatReachChips";
@@ -182,6 +184,7 @@ export default function ChatView() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refreshMemorySwitch]);
   const questions = useChatQuestions(chatId);
+  const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void loadSaved();
   }, [loadSaved, userId]);
@@ -244,7 +247,18 @@ export default function ChatView() {
   const lastMessage = transcript.messages[transcript.messages.length - 1];
   const shownTranscript: ChatTranscript =
     paused?.lock && lastMessage?.role === "note" && lastMessage.tone === "info" ? { ...transcript, messages: transcript.messages.slice(0, -1) } : transcript;
-  const cards = questions.length > 0 ? questions.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
+  // A question opens on its tool call row when the chat shows that row; any other waits as a card at the end.
+  const { onRows, unrowed } = useMemo(() => {
+    const rows = new Map<string, Question>();
+    const rest: Question[] = [];
+    for (const q of questions) {
+      const row = questionRow(shownTranscript.messages, q);
+      if (row !== null && !rows.has(row)) rows.set(row, q);
+      else rest.push(q);
+    }
+    return { onRows: rows, unrowed: rest };
+  }, [questions, shownTranscript.messages]);
+  const cards = unrowed.length > 0 ? unrowed.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; one that ended keeps Rewind in the menu, off, with the reason.
   const actions: ChatRewindActions | undefined =
     chatId !== null
@@ -295,7 +309,8 @@ export default function ChatView() {
       />
       {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
       <SavedChatsNotice />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
           isNew ? (
             <ChatStartView
@@ -313,8 +328,10 @@ export default function ChatView() {
             <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
+          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
         )}
+      </div>
+      {!empty && <ChatJumpButton scroller={scroller} questions={questions} chatKey={chatId ?? "new"} />}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
       {sendError !== null && chatId === null && !versionRefused && (
@@ -341,7 +358,6 @@ export default function ChatView() {
           onTrust={trustLockedVault}
         />
       )}
-      <ChatWaitingBar questions={questions} />
       <ChatComposer
         draftKey={chatId ?? "new"}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
