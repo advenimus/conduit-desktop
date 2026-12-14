@@ -246,6 +246,10 @@ function toolStatuses(device) {
   return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool]`)].map((el) => el.getAttribute('data-cv-chat-tool')), CHAT);
 }
 
+function toolAnswers(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool-answer], ${chat} [data-cv-chat-tool-answer-note]`)].map((el) => el.textContent.trim()), CHAT);
+}
+
 function toolOutputs(device) {
   return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool] pre`)].map((el) => el.textContent.trim()), CHAT);
 }
@@ -278,12 +282,13 @@ async function toolCallAsks(ctx) {
   ctx.checkEqual(first.label, 'Approval request, always asks', 'a tool Conduit does not know asks as an always-ask action');
   ctx.check(first.text.includes('Use echo?') && /Vault\s+Vault/.test(first.text) && first.text.includes('hello'), `the card names the tool, the vault and what it would do: ${JSON.stringify(first.text)}`);
   ctx.checkEqual((await chatState(device)).status, 'needs-you', 'the chat header says it needs you');
-  ctx.checkEqual(await toolOutputs(device), [JSON.stringify({ text: 'hello' }, null, 2)], 'the call has not run while the question waits');
+  ctx.checkEqual(await toolStatuses(device), ['asking'], "the call has not run: its row is open into the question while it waits");
   ctx.check((await device.page.$('[role="dialog"]')) === null, 'the external agent dialog did not open');
   await ctx.shot(device, 'chat-question-waiting');
   await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
   ctx.checkEqual(await toolOutputs(device), ['echo: hello'], 'Once let the call run');
+  ctx.checkEqual(await toolAnswers(device), ['You allowed it here'], 'the row folds back saying who allowed it');
 
   await sendAndWaitForQuestion(ctx, device, 'Call echo with world.');
   await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${QUESTION_CARD} button` });
@@ -293,6 +298,7 @@ async function toolCallAsks(ctx) {
   await waitForReply(ctx, device, 2);
   const outputs = await toolOutputs(device);
   ctx.check(outputs[1]?.includes('Their note: do not echo that.'), `the note reached the agent as its tool result: ${JSON.stringify(outputs[1])}`);
+  ctx.checkEqual(await toolAnswers(device), ['You allowed it here', 'You denied it here', 'Your note: do not echo that'], 'the denied row says who denied it, with the note');
   await ctx.shot(device, 'chat-question-answered');
 
   const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
@@ -968,7 +974,7 @@ async function restartShowsPaused(ctx) {
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(first.text.includes('survives?'), `the question waits in the chat: ${JSON.stringify(first.text)}`);
   const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
-  ctx.checkEqual(await toolStatuses(device), ['running'], 'the call spins while its question waits in the live reply');
+  ctx.checkEqual(await toolStatuses(device), ['asking'], "the call's row is open into its question while it waits in the live reply");
 
   const restarted = await restartDevice(ctx, device, { env: standIns.env });
   const listed = (await ctx.ui.invoke(restarted, 'chat_list')).chats.find((c) => c.chatId === chatId);
