@@ -10,6 +10,7 @@ interface Asked {
   input: Record<string, unknown>;
   id: string;
   signal: AbortSignal;
+  rowless: boolean;
   settle: (r: PermissionResult) => void;
 }
 
@@ -19,7 +20,7 @@ function fakeApprover() {
   const approver: ChatApprover = {
     canUseTool: (tool, input, options) =>
       new Promise((settle) => {
-        asked.push({ tool, input, id: options.toolUseID, signal: options.signal, settle });
+        asked.push({ tool, input, id: options.toolUseID, signal: options.signal, rowless: options.rowless === true, settle });
       }),
     toolResult: (id) => log.push(`result ${id}`),
     turnEnded: () => log.push('turn ended'),
@@ -104,6 +105,7 @@ describe('a Codex tool approval in a chat', () => {
     void approval.answer(approvalRequest('entry_info', { entry_id: 'e1' }), 9);
     await flush();
     expect(asked.map((a) => a.id)).toEqual(['codex-request-7', 'call-1', 'codex-request-9']);
+    expect(asked.map((a) => a.rowless)).toEqual([true, false, true]);
   });
 
   it('takes a call with no arguments as one with empty input', async () => {

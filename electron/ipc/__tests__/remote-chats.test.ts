@@ -43,6 +43,7 @@ function question(over: Partial<Question> = {}): Question {
     chat: { id: ASKING, name: 'Fix the web server' },
     mode: 'ask_for_changes',
     self_declared: false,
+    tool_call_id: 'toolu_01',
     ...over,
   };
 }
@@ -164,6 +165,7 @@ describe('the chats a paired phone reaches', () => {
       call: callTagOf(CALL_KEY, question()),
       title: 'Run a command on web-1?',
       why: 'This chat is in Ask for changes, so changes need your OK.',
+      toolCallId: 'toolu_01',
     });
     s.scrub.fn = () => {
       throw new Error('vault gone');

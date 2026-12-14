@@ -495,7 +495,7 @@ bring their own agent subscription.
 - Your own API key: Conduit never asks for, stores, shows or passes on a provider key. To use one, sign the program itself in with it (`claude auth login --console` for Claude Code; `printenv OPENAI_API_KEY | codex login --with-api-key` for Codex), and the program keeps it. Settings, AI gives that one-line help under each provider not already on a key, and "Check sign-in" then shows "Anthropic API key" or "OpenAI API key"
 - A chat shows the sign-in method its start-up reported ("Signed in with Claude subscription"), read from the account and the login end date, not from the API key source alone
 - Claude chats run in the Chat tab (see Native Chats below)
-- Approval flow for agent operations (approve/deny inline in chat)
+- Approval flow for agent operations, inline in the chat: the tool call's row that waits opens into its question in place (Action, Asset, Vault, Why; Allow once, This asset, Deny, with Deny first on an always-ask action; Deny takes a note in place), then folds back into a normal tool row that says who answered ("You allowed it here", "Allowed on iPhone with Face ID, Touch ID or the passcode", "Denied on iPhone" with the note, "Conduit stopped waiting"); saved and reopened chats keep those lines. A question with no tool row (a secret a call reveals or types, a Codex question no running call matched) shows as a card at that point and shrinks to a one-line receipt once answered. Scrolled away, the jump to latest button gets a small amber dot and brings the question into view. A paired phone shows the same (`toolCallId` and `by` in `docs/REMOTE_LINK.md`)
 - Default working directory for agent sessions
 
 ### Native Chats (Beta)

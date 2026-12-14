@@ -79,6 +79,23 @@ describe('approval IPC', () => {
     expect(outside.answered).toHaveBeenCalledWith(question.request_id, { choice: 'once' });
   });
 
+  it("leaves a receipt in the asking chat for a question with no tool call row, and none for one on a row or outside a chat", () => {
+    const queue = new ApprovalQueue();
+    const noteChat = vi.fn();
+    registerApprovalHandlers({ queue, getMainWindow: () => null, onLocked: () => {}, onTeamVaultClosed: () => {}, clearScrubber: vi.fn(), noteChat }, new FakeIpc());
+    const chat = { id: 'chat-1', name: 'Check the NAS' };
+    void queue.ask({ ...QUESTION, chat });
+    void queue.ask({ ...QUESTION, chat, tool_call_id: 'toolu_1' });
+    void queue.ask(QUESTION);
+    const [reveal, onRow, outside] = queue.listPending();
+    queue.answer(reveal.request_id, { choice: 'deny', note: 'not now' }, { via: 'phone', phone: 'iPhone', verified: false });
+    queue.answer(onRow.request_id, { choice: 'once' });
+    queue.answer(outside.request_id, { choice: 'once' });
+    expect(noteChat.mock.calls).toEqual([
+      ['chat-1', { type: 'question_receipt', id: reveal.request_id, title: 'Show a secret to an agent?', choice: 'deny', note: 'not now', by: { via: 'phone', phone: 'iPhone', verified: false } }],
+    ]);
+  });
+
   it('takes the first answer, tells the window, and refuses a second', async () => {
     const win = fakeWindow();
     const { queue, ipc } = setup(win);

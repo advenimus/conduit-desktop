@@ -57,6 +57,8 @@ export interface Question {
   mode?: "ask" | "ask_for_changes" | "full_auto";
   /** True when an external agent asks: its name is only its own claim. */
   self_declared?: boolean;
+  /** The chat's tool call the question is about: it opens on that call's row. Absent when it has none. */
+  tool_call_id?: string;
 }
 
 export { QUESTION_TITLES } from "../../../electron/services/chats/question-words";

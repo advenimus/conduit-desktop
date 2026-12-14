@@ -11,6 +11,8 @@ import { onPersonalLocked } from './vault-events.js';
 import type { IpcRegistrar } from './sync-errors.js';
 import { outsideWindowNotices } from './tray.js';
 import { remoteQuestionNotices } from '../services/remote/question-changes.js';
+import { questionReceipt } from '../services/chats/question-receipts.js';
+import type { ChatEvent } from '../services/chats/chat-events.js';
 
 export const QUESTION_ASKED_EVENT = 'mcp:approval_request';
 export const QUESTION_ANSWERED_EVENT = 'mcp:approval_resolved';
@@ -31,6 +33,8 @@ export interface ApprovalDeps {
   clearScrubber(): void;
   /** Notices outside the window, such as desktop notifications; told of every question and answer, window or not. */
   outsideWindow?: QuestionNotifier;
+  /** Adds an event to a chat open here (a receipt for a question that had no tool call row). */
+  noteChat?: (chatId: string, event: ChatEvent) => void;
 }
 
 function defaultDeps(): ApprovalDeps {
@@ -41,6 +45,9 @@ function defaultDeps(): ApprovalDeps {
     onLocked: (listener) => { onPersonalLocked((e) => listener(e.paths)); },
     onTeamVaultClosed: (listener) => { state.teamVaultManager.onClosed(listener); },
     clearScrubber: clearSecretScrubber,
+    noteChat: (chatId, event) => {
+      if (state.chatHost.isOpen(chatId)) state.chatHost.note(chatId, event);
+    },
     outsideWindow: {
       asked: (question) => {
         outsideWindowNotices.asked(question);
@@ -69,9 +76,11 @@ export function registerApprovalHandlers(deps: ApprovalDeps = defaultDeps(), ipc
       send(QUESTION_ASKED_EVENT, question);
       deps.outsideWindow?.asked(question);
     },
-    answered: (requestId, answer) => {
+    answered: (requestId, answer, by, question) => {
       send(QUESTION_ANSWERED_EVENT, { request_id: requestId, answer });
       deps.outsideWindow?.answered(requestId, answer);
+      const receipt = question && by ? questionReceipt(question, answer, by) : null;
+      if (receipt) deps.noteChat?.(receipt.chatId, receipt.event);
     },
   });
 
