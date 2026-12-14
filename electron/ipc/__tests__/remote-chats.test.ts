@@ -163,13 +163,13 @@ describe('the chats a paired phone reaches', () => {
     const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'claude', startedAt: 1000, active: false }] } });
     const r = s.remote;
     const tries: Array<[string, () => Promise<unknown>]> = [
-      ['read', () => r.read(TERMINAL)],
+      ['read', () => r.read(TERMINAL, null, 50)],
       ['watch', () => r.watch(TERMINAL)],
       ['send', () => r.send(TERMINAL, 'hi')],
       ['stop', () => r.stop(TERMINAL)],
       ['settings', () => r.settings(TERMINAL)],
       ['continue', () => r.continue(TERMINAL)],
-      ['rename', () => r.mark(TERMINAL, { title: 'Mine' })],
+      ['rename', () => r.mark(TERMINAL, { name: 'Mine' })],
       ['pin', () => r.mark(TERMINAL, { pinned: true })],
       ['archive', () => r.mark(TERMINAL, { archived: true })],
       ['switch back', () => r.switchBack(TERMINAL, 'p')],
