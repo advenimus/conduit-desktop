@@ -1,3 +1,5 @@
+import { INLINE_CODE_CLASSES } from "./inlineCodeClasses";
+
 export const MARKDOWN_PROSE_CLASSES = [
   "prose prose-sm dark:prose-invert max-w-none",
   // Headings
@@ -13,7 +15,8 @@ export const MARKDOWN_PROSE_CLASSES = [
   "prose-td:border-b prose-td:border-divider prose-td:p-2 prose-td:text-ink-secondary",
   // Code
   "prose-pre:bg-code prose-pre:border prose-pre:border-divider prose-pre:rounded-md",
-  "prose-code:text-ink prose-code:text-label prose-code:before:content-none prose-code:after:content-none",
+  "prose-code:text-label",
+  INLINE_CODE_CLASSES,
   // Strong / links
   "prose-strong:text-ink prose-strong:font-semibold",
   "prose-a:text-link hover:prose-a:text-link-hover prose-a:no-underline hover:prose-a:underline",
