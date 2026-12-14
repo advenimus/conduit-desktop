@@ -58,6 +58,7 @@ describe('scheduled chats an agent sets up, once the user allowed it', () => {
         instructions: 'Check the backups on nas-01.',
         provider: 'claude',
         model: null,
+        effort: null,
         approval_mode: 'ask_for_changes',
         vaults: [{ id: 'v-home', name: 'Home' }],
         timing: { kind: 'daily', hour: 9, minute: 0 },
@@ -187,12 +188,33 @@ describe('scheduled chats an agent sets up, once the user allowed it', () => {
     expect([chat.name, chat.paused, chat.model]).toEqual(['Renamed', true, 'opus']);
   });
 
-  it("keeps the effort the user set in the app when the agent changes other parts, and shows no effort to the agent", async () => {
+  it('keeps the effort the user set in the app when the agent changes other parts, and shows it to the agent', async () => {
     const { send, scheduler, id } = await withOne();
     const { name, instructions, provider, model, approvalMode, reach, memoryOff, timing } = scheduler.list()[0];
     await scheduler.update(id, { name, instructions, provider, model, effort: 'high', approvalMode, reach, memoryOff, timing });
-    await send('ScheduledChatUpdate', { scheduled_chat_id: id, name: 'Renamed', provider: 'codex' });
+    const answer = await send('ScheduledChatUpdate', { scheduled_chat_id: id, name: 'Renamed', provider: 'codex' });
     expect(scheduler.list().map((c) => [c.name, c.provider, c.effort])).toEqual([['Renamed', 'codex', 'high']]);
+    expect(answer.payload).toMatchObject({ scheduled_chat: { effort: 'high' } });
+  });
+
+  it('sets the effort the agent names, and null goes back to the provider default', async () => {
+    const { send, scheduler, id } = await withOne(null, { effort: 'max' });
+    expect(scheduler.list()[0].effort).toBe('max');
+    const listed = (await send('ScheduledChatList')).payload as { scheduled_chats: Array<Record<string, unknown>> };
+    expect(listed.scheduled_chats[0].effort).toBe('max');
+    await send('ScheduledChatUpdate', { scheduled_chat_id: id, effort: 'low' });
+    expect(scheduler.list()[0].effort).toBe('low');
+    await send('ScheduledChatUpdate', { scheduled_chat_id: id, effort: null });
+    expect(scheduler.list()[0].effort).toBeNull();
+  });
+
+  it('refuses an effort that is not a level, and changes nothing', async () => {
+    const { send, scheduler, id } = await withOne(null, { effort: 'high' });
+    for (const effort of ['extreme', 7, '']) {
+      expect((await send('ScheduledChatUpdate', { scheduled_chat_id: id, effort })).payload).toEqual({ code: 'INVALID_ARGUMENT', message: 'That effort is not offered.' });
+    }
+    expect((await send('ScheduledChatCreate', { ...NEW, effort: 'turbo' })).payload).toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(scheduler.list().map((c) => c.effort)).toEqual(['high']);
   });
 
   it('reads only an id of the length Conduit gives, and answers unknown requests as such', async () => {
@@ -222,7 +244,7 @@ describe('what a question about an agent\'s scheduled chat call shows, before an
   const preview = (deps: ScheduledRequestDeps, type: string, payload: Record<string, unknown> = {}) => previewScheduledRequest({ type, payload }, deps);
   const base = {
     current_name: 'Backup check',
-    name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null, approval_mode: 'ask_for_changes',
+    name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null, effort: null, approval_mode: 'ask_for_changes',
     vaults: { kind: 'chosen', vaults: [{ id: 'v-home', name: 'Home' }] }, timing: { kind: 'daily', hour: 9, minute: 0 }, paused: false,
   };
 
@@ -253,6 +275,7 @@ describe('what a question about an agent\'s scheduled chat call shows, before an
     expect(changed({ instructions: 'Other.' })).toEqual(['change', ['instructions']]);
     expect(changed({ provider: 'codex' })).toEqual(['change', ['provider']]);
     expect(changed({ model: 'opus' })).toEqual(['change', ['model']]);
+    expect(changed({ effort: 'max' })).toEqual(['change', ['effort']]);
   });
 
   it('shows pausing and resuming as such', async () => {

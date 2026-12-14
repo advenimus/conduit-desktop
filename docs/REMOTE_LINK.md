@@ -16,7 +16,7 @@ checks the provider, approval mode and vault reach the same way, a message reach
 typed in the window, and what the agent then does is asked about, refused or allowed by the chat's
 approval mode, the always-ask actions, the secret rule and the chat's vault reach exactly as for a
 chat started at the desktop. An answer to a question goes through the same answer path as the
-desktop's Once, This asset in this chat and Deny, and the first answer wins from any screen or device.
+desktop's Allow once, This asset in this chat and Deny, and the first answer wins from any screen or device.
 The phone sees only the signed-in account's chats. Each request is
 written to the host's action log under the phone's name (Settings, Agent activity shows it as
 "<phone> (paired phone)").
@@ -170,10 +170,10 @@ On the phone:
   lookup can never answer it. A question no longer waiting shows "Already answered". A lookup session
   takes no other request (`refused`). Whether a locked phone shows this follows the phone's own
   Show Previews setting.
-- **Under the question it read**, press and hold offers buttons: a normal question its own Once and
+- **Under the question it read**, press and hold offers buttons: a normal question its own Allow once and
   Deny, and Open chat (Open Conduit for a question outside a chat); an always-ask question only Open
   chat, since allowing it needs the signed proof Face ID or Touch ID gives in the app (The approval key,
-  `docs/PAIRING.md`); a question no longer waiting, nothing. Once and Deny ask a locked phone to
+  `docs/PAIRING.md`); a question no longer waiting, nothing. Allow once and Deny ask a locked phone to
   unlock first. The app answers them, never the extension: its own link to that host (joined for it
   even while Chats is closed) fetches the question afresh with `question.get` and answers with its
   `call` and that fresh `offer`, as a tap in Chats would. Deny from a notification has no note.

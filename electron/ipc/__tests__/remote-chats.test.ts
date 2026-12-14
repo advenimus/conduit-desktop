@@ -374,6 +374,20 @@ describe('the chats a paired phone reaches', () => {
     expect(got).toHaveLength(3);
   });
 
+  it('sends every memory event to a watching phone, saved and live, as the memory contract vectors list them', async () => {
+    const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, '../../services/memory/__vectors__/events.json'), 'utf-8')) as { cases: { event: ChatEvent }[] };
+    const events = vectors.cases.map((c) => c.event);
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('a'), ...events]);
+    const watch = await s.remote.watch(MINE);
+    expect(watch.events).toEqual([said('a'), ...events]);
+    const got: unknown[] = [];
+    watch.listen((_i, e) => got.push(e));
+    for (const e of events) await s.saved.append(MINE, e);
+    expect(got).toEqual(events);
+    watch.stop();
+  });
+
   it('fetches one waiting question as the list shows it, and nothing for one answered or of a chat the account cannot see', async () => {
     const s = setup();
     await savedChat(s.saved, ASKING, [said('asking chat')]);

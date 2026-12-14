@@ -9,6 +9,7 @@ import { approvalNoter } from './action-log/action-context.js';
 import type { AnswerSource, AskedFacts } from './action-log/action-record.js';
 import type { ApprovalMode } from './ai/approval-mode.js';
 import type { VaultReach } from './chats/vault-reach.js';
+import type { ChatEffort } from './chats/chat-effort.js';
 import type { ScheduleTiming } from './scheduled/schedule-timing.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
@@ -78,7 +79,7 @@ export interface ToolCallDetail {
 
 export type ScheduleAction = 'create' | 'change' | 'pause' | 'resume' | 'delete';
 
-export type ScheduleField = 'name' | 'instructions' | 'provider' | 'model' | 'approval_mode' | 'vaults' | 'timing' | 'paused';
+export type ScheduleField = 'name' | 'instructions' | 'provider' | 'model' | 'effort' | 'approval_mode' | 'vaults' | 'timing' | 'paused';
 
 /** A scheduled chat in a question: what it is called, does and reaches, in which mode, and when it runs. */
 export interface ScheduleInQuestion {
@@ -89,6 +90,8 @@ export interface ScheduleInQuestion {
   readonly instructions: string;
   readonly provider: 'claude' | 'codex';
   readonly model: string | null;
+  /** null: the provider's default. */
+  readonly effort: ChatEffort | null;
   readonly approval_mode: ApprovalMode;
   readonly vaults: VaultReach;
   readonly timing: ScheduleTiming;

@@ -5,7 +5,7 @@
       "version": "0.19.0",
       "date": "2026-12-10",
       "title": "Chat With Your Agent, You Stay in Charge",
-      "summary": "Talk to Claude Code or Codex in a chat inside Conduit, choose what it may do, open several vaults at once, and answer from your phone.",
+      "summary": "Talk to Claude Code or Codex in a chat inside Conduit, choose what it may do, open several vaults at once, let it remember how you work, and answer from your phone.",
       "highlights": [
         {
           "text": "**Chats with your agent (beta)**: the new Chat tab runs your own Claude Code or Codex with Conduit's tools. Replies stream in, and every action shows in the chat.",
@@ -30,6 +30,14 @@
         {
           "text": "**Scheduled chats (beta, Pro and Team)**: run a chat by itself every day, week or month.",
           "category": "feature"
+        },
+        {
+          "text": "**Memory (beta)**: your agent keeps short notes about you and how you work, sealed in your vault, and every new chat starts with them. Each change shows in the chat with Undo. See them all in [Settings > Memory](conduit://settings/memory).",
+          "category": "feature"
+        },
+        {
+          "text": "**Questions in the chat**: an action that needs your OK opens right on its row. Answer Allow once, This asset or Deny. Switch the model or effort mid chat, and open a Thinking row to see how the agent got there.",
+          "category": "improvement"
         },
         {
           "text": "**Outside agents are off by default**: turn on \"Allow external agents\" in [Settings, Chats and agents](conduit://settings/ai/agent) to let programs outside Conduit use its tools.",

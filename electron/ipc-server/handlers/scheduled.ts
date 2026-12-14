@@ -8,6 +8,7 @@
 
 import type { Scheduler, ScheduledChatView } from '../../services/scheduled/scheduler.js';
 import { scheduledInput, type ScheduledChatSetup } from '../../services/scheduled/scheduled-chat.js';
+import { effortsFor, type ChatEffort } from '../../services/chats/chat-effort.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import type { ScheduleAction, ScheduleField, ScheduleInQuestion, ToolCallDetail } from '../../services/approval-queue.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
@@ -51,8 +52,8 @@ type Schedules = NonNullable<ScheduledRequestDeps['scheduler']>;
 type Outcome<T> = { readonly ok: T } | { readonly refused: IpcResponse };
 
 const INVALID = 'INVALID_ARGUMENT';
-const SETUP_FIELDS = ['name', 'instructions', 'provider', 'model', 'approval_mode', 'vaults', 'timing'] as const;
-const QUESTION_FIELDS: readonly ScheduleField[] = ['name', 'instructions', 'provider', 'model', 'approval_mode', 'vaults', 'timing', 'paused'];
+const SETUP_FIELDS = ['name', 'instructions', 'provider', 'model', 'effort', 'approval_mode', 'vaults', 'timing'] as const;
+const QUESTION_FIELDS: readonly ScheduleField[] = ['name', 'instructions', 'provider', 'model', 'effort', 'approval_mode', 'vaults', 'timing', 'paused'];
 /** Longer than any id Conduit gives a scheduled chat. */
 const ID_LIMIT = 100;
 const NAME_VAULTS = 'Say which vaults its runs can use in vaults: "all", or open vaults\' ids or names.';
@@ -65,6 +66,7 @@ export function agentView(chat: ScheduledChatView) {
     instructions: chat.instructions,
     provider: chat.provider,
     model: chat.model,
+    effort: chat.effort,
     approval_mode: chat.approvalMode,
     vaults: chat.reach.kind === 'all' ? 'all' : chat.reach.vaults.map(({ id, name }) => ({ id, name })),
     timing: chat.timing,
@@ -84,6 +86,13 @@ function reachOf(payload: Payload, current: ScheduledChatView | null, deps: Sche
   return { ok: current.reach.kind === 'all' ? 'all' : current.reach.vaults.map((v) => v.id) };
 }
 
+/** The effort a change that names none keeps: the current one while the provider and model still take it, else the default. */
+function keptEffort(current: ScheduledChatView | null, provider: unknown, model: unknown): ChatEffort | null {
+  const effort = current?.effort ?? null;
+  if (effort === null || (provider !== 'claude' && provider !== 'codex') || (model !== null && typeof model !== 'string')) return null;
+  return effortsFor(provider, model, []).includes(effort) ? effort : null;
+}
+
 /**
  * A scheduled chat's setup from the fields the agent gave over `current` (null for a new one). Vaults
  * it names must be open and in the asking chat's reach; a vault it already reaches keeps its place.
@@ -92,12 +101,14 @@ function setupOf(payload: Payload, current: ScheduledChatView | null, deps: Sche
   const reach = reachOf(payload, current, deps);
   if ('refused' in reach) return reach;
   const pick = (field: string, kept: unknown) => (payload[field] === undefined ? kept : payload[field]);
+  const provider = pick('provider', current?.provider);
+  const model = pick('model', current?.model ?? null);
   const raw = {
     name: pick('name', current?.name),
     instructions: pick('instructions', current?.instructions),
-    provider: pick('provider', current?.provider),
-    model: pick('model', current?.model ?? null),
-    effort: current?.effort ?? null,
+    provider,
+    model,
+    effort: payload.effort === undefined ? keptEffort(current, provider, model) : payload.effort,
     approvalMode: pick('approval_mode', current?.approvalMode),
     reach: reach.ok,
     memoryOff: current?.memoryOff ?? false,
@@ -172,6 +183,7 @@ function shown(setup: ScheduledChatSetup, paused: boolean, currentName: string |
     instructions: setup.instructions,
     provider: setup.provider,
     model: setup.model,
+    effort: setup.effort,
     approval_mode: setup.approvalMode,
     vaults: setup.reach,
     timing: setup.timing,
