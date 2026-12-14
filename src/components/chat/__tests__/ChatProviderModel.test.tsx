@@ -54,35 +54,26 @@ describe("the provider of a chat", () => {
     expect(useChatStore.getState().transcript.provider).toBe("claude");
   });
 
-  it("switches by starting a new chat on the other provider that carries a summary of this one", async () => {
+  it("shows each provider's logo in the new chat's switch, and the chosen one's logo large above it", () => {
     render(<ChatView />);
-    await typeAndSend("Check the backups");
-    emit("chat-1", { type: "user_message", text: "Check the backups" });
-    emit("chat-1", { type: "text_delta", text: "They passed." });
-    emit("chat-1", { type: "turn_ended", outcome: "done" });
-
-    fireEvent.click(screen.getByRole("button", { name: "Continue in Codex" }));
-    expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
-    expect(invoke).not.toHaveBeenCalledWith("chat_close", expect.anything());
-    expect(useChatStore.getState().parked["chat-1"]).toBeDefined();
-
-    await typeAndSend("Go on");
-    expect(invoke).toHaveBeenCalledWith("chat_start", {
-      provider: "codex",
-      context: { kind: "carry_over", from: "claude", summary: "User: Check the backups\nClaude: They passed.", chatId: "chat-1" },
-    });
+    const logo = (el: Element | null, name: string) => el?.querySelector(`svg[aria-label="${name}"]`) ?? null;
+    expect(logo(screen.getByRole("radio", { name: "Claude" }), "Claude")).not.toBeNull();
+    expect(logo(screen.getByRole("radio", { name: "Codex" }), "OpenAI Codex")).not.toBeNull();
+    const hero = () => document.querySelector("[data-cv-chat-start-logo]")!;
+    expect(hero()).toHaveAttribute("data-cv-chat-start-logo", "claude");
+    expect(logo(hero(), "Claude")?.getAttribute("width")).toBe("32");
+    fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(logo(hero(), "OpenAI Codex")?.getAttribute("width")).toBe("32");
   });
 
-  it("can start the new chat without the summary", async () => {
+  it("stays for the chat's life: no Continue in, and no other provider in a started chat's model menu", async () => {
     render(<ChatView />);
     await typeAndSend("Check the backups");
     emit("chat-1", { type: "user_message", text: "Check the backups" });
     emit("chat-1", { type: "turn_ended", outcome: "done" });
-    fireEvent.click(screen.getByRole("button", { name: "Continue in Codex" }));
-    await waitFor(() => expect(screen.getByText("Summary of the Claude chat")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Leave out Summary of the Claude chat" }));
-    await typeAndSend("Start fresh");
-    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex" });
+    expect(screen.queryByRole("button", { name: /Continue in/ })).toBeNull();
+    expect(openPicker().querySelector('[data-cv-chat-flyout="codex"]')).toBeNull();
+    expect(within(menu()).queryByText(/Codex/)).toBeNull();
   });
 });
 
@@ -122,25 +113,6 @@ describe("the provider in the model button", () => {
     expect(useChatStore.getState().transcript.reach).toEqual({ kind: "chosen", vaults: [{ id: "v-1", name: "Personal" }] });
   });
 
-  it("starts a new chat on the other provider from a started one, told a summary of it", async () => {
-    render(<ChatView />);
-    await typeAndSend("Check the backups");
-    emit("chat-1", { type: "user_message", text: "Check the backups" });
-    emit("chat-1", { type: "turn_ended", outcome: "done" });
-    expect(within(openFlyout("codex")).getByText("Codex can't pick up this chat as it is. Picking a Codex model starts a new Codex chat with a summary of this one.")).toBeInTheDocument();
-    pickModel("codex", "gpt-6.1-sol");
-    expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
-    expect(useChatStore.getState()).toMatchObject({ chatId: null, transcript: { provider: "codex", model: "gpt-6.1-sol" } });
-    expect(useChatStore.getState().parked["chat-1"]).toBeDefined();
-  });
-
-  it("does not switch while a reply is coming", async () => {
-    render(<ChatView />);
-    await typeAndSend("hello");
-    emit("chat-1", { type: "user_message", text: "hello" });
-    expect(modelRow("codex", "gpt-6-luna")).toBeDisabled();
-    expect(within(openFlyout("codex")).getByText("Wait for the reply to finish to switch to Codex.")).toBeInTheDocument();
-  });
 
   it("names the sign-in of a started chat in the menu", async () => {
     render(<ChatView />);

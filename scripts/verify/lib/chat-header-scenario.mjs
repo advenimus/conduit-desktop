@@ -39,7 +39,6 @@ function measureBars(device, width) {
         scrolls: header.scrolls || controls.scrolls,
         outside: [...header.out, ...controls.out].slice(0, 6),
         newChat: header.pick('button[aria-label="New chat"]'),
-        continueIn: header.pick('[data-cv-chat-continue-in]'),
         mode: controls.pick('[data-cv-chat-mode]'),
         model: controls.pick('button[data-cv-chat-model]'),
         reach: controls.pick('[data-cv-chat-reach]'),
@@ -68,7 +67,7 @@ export async function headerFitsNarrowPane(ctx) {
     seen.push(`${width}px (controls ${m.controlsHeight}px high)`);
     ctx.checkEqual(m.outside, [], `at ${width}px no control of the header or the message box is past the pane's edge`);
     ctx.check(!m.scrolls, `at ${width}px neither bar scrolls sideways`);
-    ctx.check(m.newChat?.inside === true && m.continueIn?.inside === true, `at ${width}px New chat and Continue in are inside the header: ${JSON.stringify(m)}`);
+    ctx.check(m.newChat?.inside === true, `at ${width}px New chat is inside the header: ${JSON.stringify(m)}`);
     ctx.check([m.model, m.mode, m.reach, m.send].every((c) => c?.inside === true && c.shown), `at ${width}px the model button, approval mode, reach and Send are shown inside the message box: ${JSON.stringify(m)}`);
     if (width === WIDTHS[0]) await ctx.shot(device, 'chat-header-narrow');
   }

@@ -6,21 +6,19 @@ import { buttonParts, chatMenu } from "./chatModelMenu";
 
 /**
  * The chat's model, effort and provider, from one button in the message box. A new chat picks any
- * model of either provider; a started chat changes what its provider allows, and a model of the other
- * provider starts a new chat on it.
+ * model of either provider; a started chat keeps its provider and changes what that provider allows.
  */
-export default function ChatModelPicker({ transcript, started, busy, onChooseModel, onChooseEffort, onSwitchProvider, onClosed }: {
+export default function ChatModelPicker({ transcript, started, onChooseModel, onChooseEffort, onSwitchProvider, onClosed }: {
   transcript: ChatTranscript;
   started: boolean;
-  busy: boolean;
   onChooseModel: (model: string | null) => void;
   onChooseEffort: (effort: ChatEffort | null) => void;
-  /** A model of the other provider: switches a new chat, or starts a new chat beside a started one. */
+  /** A model of the other provider, offered only before the chat starts: switches the new chat to it. */
   onSwitchProvider: (provider: ChatProvider, model: string | null) => void;
   onClosed?: () => void;
 }) {
   const parts = buttonParts(transcript);
-  const { groups, effort } = chatMenu(transcript, { started, busy });
+  const { groups, effort } = chatMenu(transcript, { started });
   const label = `Model: ${parts.provider}, ${parts.model}${parts.effort ? `, effort ${parts.effort}` : ""}`;
   return (
     <ModelButton

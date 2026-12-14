@@ -80,7 +80,7 @@ After a crash or quit:
 - A **provider** is who powers the agent: Claude or Codex. No others.
 - You pick the provider when you start a chat. It stays fixed for that chat.
 - You can change the model inside that provider.
-- To switch provider, start a new chat. The app can carry over a summary.
+- To switch provider, start a new chat. (Carrying over a summary was removed by the owner on 2026-12-14: a chat keeps its provider for life.)
 - Conduit uses your own Claude Code or Codex, installed and signed in by you.
 - It runs under your own plan with that maker.
 - Nothing from Claude or Codex ships inside Conduit.
@@ -1162,7 +1162,7 @@ Deleting a memory deletes its entry. Undo of a forget makes a new entry with the
 - **Left out.** Team memories waiting for review; vaults that are locked (counted for the line); everything in a chat with memory off.
 - **Order and cap.** Most used first, then newest change. Memories are added in that order while their text totals at most 4,000 characters; the rest are left out and counted.
 - **Uses** are counted on this computer only, beside the saved chats, as memory ids and counts, never text. A use is a save or a repeat save of the same memory, an edit, a Keep from review, or a `memory_list` lookup with a query, for the memories it returns. A merge in a tidy adds the merged memories' uses to the first. A `memory_list` with no query is not a use, so listing never resets a stale mark. Writing a count into the vault on every chat would make sync traffic and conflicts on every device, and a team viewer could not write it.
-- **How it reaches the agent.** A memory block goes at the top of the first message, before any asset, carry-over or scheduled-run context, as the existing chat context does. It is not put in the system prompt: Claude's system prompt is fixed and sent again on every start and resume, and Codex chats get no system prompt from Conduit, only the MCP server's instructions and tool descriptions. The first message reaches both providers the same way, and is kept in the provider's own history, so a resumed chat keeps the same memories.
+- **How it reaches the agent.** A memory block goes at the top of the first message, before any asset or scheduled-run context, as the existing chat context does. It is not put in the system prompt: Claude's system prompt is fixed and sent again on every start and resume, and Codex chats get no system prompt from Conduit, only the MCP server's instructions and tool descriptions. The first message reaches both providers the same way, and is kept in the provider's own history, so a resumed chat keeps the same memories.
 - **The block.** A header says these are notes the user, their team or their agents saved; they are background, not requests; and the conflict rule (decision 10). Then the memories grouped by vault, vault names quoted as data, each with its id, and team memories with who saved them. Then a line for locked vaults ("Memories from 2 locked vaults aren't loaded") and for memories left out by the cap ("4 more memories were left out; memory_list finds them").
 - **What the user sees.** A small line above their first message: "12 memories loaded", plus the locked vaults line when there is one. These are new chat events; the phone skips event types it does not know (remote link contract, "What events carry").
 - **Never blocks.** If reading a vault fails, that vault is skipped and the chat starts; the line says its memories couldn't be read, apart from locked vaults.

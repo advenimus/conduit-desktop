@@ -8,7 +8,6 @@ import { startingModelChoices } from './chat-models.js';
 
 export const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' } as const;
 export const PROVIDERS: readonly ChatProvider[] = ['claude', 'codex'];
-export const OTHER_PROVIDER = { claude: 'codex', codex: 'claude' } as const;
 export const CLAUDE_WAITS = 'The model can change once Claude Code has started, after your first message.';
 const ENDED = 'This chat no longer runs here, so its model and effort stay as they were.';
 

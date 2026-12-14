@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { IconSlot, Popover, cx } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import type { ChatProvider } from "../../lib/chatEvents";
-import { ENGINE_TYPES } from "./ModelMenu";
+import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 
 /**
  * The model button: the provider's logo, its name, the model and any effort that is not the default; it
@@ -56,7 +56,7 @@ export default function ModelButton({ provider, parts, label, title, className, 
         )}
         {...data}
       >
-        <EngineLogo type={ENGINE_TYPES[provider]} size={12} className="shrink-0" />
+        <EngineLogo type={PROVIDER_ENGINES[provider]} size={12} className="shrink-0" />
         <span data-cv-chat-provider="" className="shrink-0 @max-[26rem]:sr-only">
           {parts.provider}
         </span>

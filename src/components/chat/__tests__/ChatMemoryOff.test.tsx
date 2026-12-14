@@ -114,16 +114,6 @@ describe("starting a chat with memory off", () => {
     expect(choice()).toBeNull();
   });
 
-  it("keeps memory off when the user continues the chat in the other provider", async () => {
-    render(<ChatView />);
-    fireEvent.click(choice()!);
-    send("hi");
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_send", expect.anything()));
-    emit({ type: "user_message", text: "hi" });
-    emit({ type: "turn_ended", outcome: "done" });
-    await act(async () => useChatStore.getState().continueIn("codex"));
-    expect(choice()).toHaveAttribute("aria-pressed", "true");
-  });
 });
 
 const MEMORY_OFF_ON_THIS_COMPUTER = "Memory is off on this computer. Turn it back on in Settings, Memory.";

@@ -148,14 +148,20 @@ export async function startAChatWithModeAndReach(ctx) {
     closedVault: await session.request('chat.start', { provider: 'codex', reach: ['not-an-open-vault'], text: 'SAY first answer' }),
     badMode: await session.request('chat.start', { provider: 'codex', approvalMode: 'yolo', text: 'SAY first answer' }),
     badProvider: await session.request('chat.start', { provider: 'gemini', text: 'SAY first answer' }),
+    continueFrom: await session.request('chat.start', { provider: 'codex', continueFrom: 'an-older-phone-chat', text: 'SAY first answer' }),
   };
   ctx.checkEqual(
     Object.fromEntries(Object.entries(refusals).map(([k, r]) => [k, r.ok ? 'started' : r.error.message])),
-    { closedVault: 'That vault is not open.', badMode: 'That is not an approval mode.', badProvider: 'Unknown chat provider.' },
-    'a new chat is refused as New chat refuses it: a vault not open, a mode or provider that does not exist',
+    {
+      closedVault: 'That vault is not open.',
+      badMode: 'That is not an approval mode.',
+      badProvider: 'Unknown chat provider.',
+      continueFrom: 'A chat keeps its provider. Start a new chat instead.',
+    },
+    'a new chat is refused as New chat refuses it: a vault not open, a mode or provider that does not exist, or a chat to go on from as older phones sent',
   );
   ctx.checkEqual((await ctx.ui.invoke(device, 'chat_list')).chats, [], 'nothing was started');
-  ctx.step('a new chat reaching a vault that is not open, in an unknown mode or on an unknown provider was refused');
+  ctx.step('a new chat reaching a vault that is not open, in an unknown mode, on an unknown provider or going on from another chat was refused');
 
   const started = await session.request('chat.start', { provider: 'codex', approvalMode: 'ask', reach: [vaults[0].id], text: 'SAY first answer' });
   const chatId = started.result?.chatId;

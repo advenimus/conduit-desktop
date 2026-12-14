@@ -30,7 +30,7 @@ Decided with the user on 2026-12-02.
 4. Session end: when a chat is archived or deleted, or after sitting idle for a while once the agent is done, the sessions its agent opened close. A session the user took over becomes a manual session and stays open.
 5. Two chats, one asset: each chat opens its own session. A session belongs to one chat at a time. If an asset allows only one connection, the second chat waits and tells the user.
 6. Reach: by default a chat can use every vault that is open (trusted, or unlocked by the user). The user can limit a chat to chosen vaults when starting it or later. The chat header shows which vaults it can reach.
-7. Provider: fixed per chat (Claude or Codex), chosen at the start. The model can change within that provider. To switch provider the user starts a new chat; the app can carry over a summary.
+7. Provider: fixed per chat (Claude or Codex), chosen at the start. The model can change within that provider. To switch provider the user starts a new chat. (Carrying over a summary was removed by the owner on 2026-12-14.)
 8. After a quit or crash: every chat is saved as it goes. After restart, chats that were running show as paused with a note. Their sessions are gone and the agent is told so. A pending approval is asked again. The user presses continue to resume. Nothing restarts by itself.
 9. Earlier premises that still hold: chat history lives on the host only and the remote views it live; chats run in parallel.
 

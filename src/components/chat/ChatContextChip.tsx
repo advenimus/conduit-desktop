@@ -3,7 +3,6 @@ import { contextLabel, type ChatContext } from "../../lib/chatContext";
 
 const TITLES = {
   asset: "Told to the agent with your first message. It still asks before it acts.",
-  carry_over: "A summary of the last chat, told to the agent with your first message as background.",
   scheduled: "Told to the agent with the saved instructions of a scheduled chat.",
 } as const;
 
