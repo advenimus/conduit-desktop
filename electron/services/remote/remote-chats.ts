@@ -57,7 +57,8 @@ export interface RemoteQuestion {
   readonly call: string;
   /** The question card's title and Why line, as the desktop's card words them. */
   readonly title: string;
-  readonly why: string;
+  readonly why: string;  /** The chat tool call the question is about (its `tool_call` event's id): the question opens on that row; null when it has none. */
+  readonly toolCallId: string | null;
 }
 
 export interface RemoteChatList {

@@ -249,7 +249,7 @@ describe('"This asset in this chat"', () => {
 
   it('records the answer with the question, and the allowed asset in the chat', async () => {
     const { events, ruleEvents } = await answeredForAsset();
-    expect(events.at(-1)).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'asset_in_chat', note: null });
+    expect(events.at(-1)).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'asset_in_chat', note: null, by: { via: 'conduit', phone: null, verified: false } });
     expect(ruleEvents.at(-1)).toEqual({ type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' });
   });
 
@@ -346,7 +346,7 @@ describe('what the chat records of its questions', () => {
     expect(events).toEqual([ASKED]);
     queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
     await answer;
-    expect(events).toEqual([ASKED, { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null }]);
+    expect(events).toEqual([ASKED, { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null, by: { via: 'conduit', phone: null, verified: false } }]);
   });
 
   it('records Deny with its note', async () => {
@@ -355,7 +355,7 @@ describe('what the chat records of its questions', () => {
     await vi.advanceTimersByTimeAsync(0);
     queue.answer(queue.listPending()[0].request_id, { choice: 'deny', note: 'not on prod' });
     await answer;
-    expect(events.at(-1)).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'deny', note: 'not on prod' });
+    expect(events.at(-1)).toEqual({ type: 'question_answered', id: 'toolu_1', choice: 'deny', note: 'not on prod', by: { via: 'conduit', phone: null, verified: false } });
   });
 
   it('records a question taken down when the chat closes, when its Claude process ends, or when Claude stops waiting', async () => {

@@ -14,6 +14,7 @@ import type { ChatEvent } from './chat-events.js';
 import type { PausedQuestion } from './chat-pause.js';
 import { NO_VAULT, type ChatToolApprovalDeps } from './chat-tool-approval.js';
 import type { RestartAnswers } from './restart-answers.js';
+import { collectApprovals } from '../action-log/action-context.js';
 
 export interface AskAgainDeps extends Pick<ChatToolApprovalDeps, 'describe' | 'agentName'> {
   readonly queue: Pick<ChatToolApprovalDeps['queue'], 'ask'>;
@@ -55,15 +56,18 @@ export async function askAgain(
   if (outcome === 'run') return notAsked('allowed', null);
   const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
 
-  const answer = await deps.queue.ask(
-    { kind, vault, agent_name: deps.agentName, detail: call.detail, chat_scope: deps.rules.offersAsset(asked), chat, mode: deps.rules.modeOf(chat.id) },
+  const asking = collectApprovals(() => deps.queue.ask(
+    { kind, vault, agent_name: deps.agentName, detail: call.detail, chat_scope: deps.rules.offersAsset(asked), chat, mode: deps.rules.modeOf(chat.id), tool_call_id: id },
     stopped,
-  );
+  ));
+  const answer = await asking.result;
+  const noted = asking.notes.at(-1);
+  const by = noted?.kind === 'answer' ? noted.by : undefined;
   if (stopped.aborted) {
     emit({ type: 'question_taken_down', id, reason: 'chat_closed' });
     return null;
   }
-  emit({ type: 'question_answered', id, choice: answer.choice, note: answer.choice === 'deny' ? answer.note : null });
+  emit({ type: 'question_answered', id, choice: answer.choice, note: answer.choice === 'deny' ? answer.note : null, ...(by ? { by } : {}) });
   if (answer.choice === 'asset_in_chat' && asked.assetId !== null && asked.toolClass !== 'always-ask') {
     deps.rules.allowAsset(chat.id, { vaultId: vault.id, assetId: asked.assetId, toolClass: asked.toolClass });
   }

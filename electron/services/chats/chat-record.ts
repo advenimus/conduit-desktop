@@ -34,6 +34,8 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   question: true,
   question_answered: true,
   question_taken_down: true,
+  // A question with no tool call row, answered: its card's title (scrubbed like any text), the answer and who gave it.
+  question_receipt: true,
   rewound: true,
   switched_back: true,
   // The provider's conversation id (a Codex thread) and model: not secret, and what Continue resumes.

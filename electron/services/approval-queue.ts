@@ -110,6 +110,12 @@ export interface Question {
   readonly mode?: ApprovalMode;
   /** True when an external agent asks: it names itself, so its name is only its own claim. */
   readonly self_declared: boolean;
+  /**
+   * The id of the chat's tool call the question is about, as the chat's `tool_call` event names it:
+   * the question opens on that call's row. Absent when no row matches (a secret a call reveals or
+   * types, a Codex question no running call matched, an external agent).
+   */
+  readonly tool_call_id?: string;
 }
 
 export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat' | 'self_declared'> & {
@@ -157,7 +163,8 @@ export type AnswerResult = 'accepted' | 'not_waiting' | 'not_offered';
 
 export interface QuestionNotifier {
   asked(question: Question): void;
-  answered(requestId: string, answer: Answer): void;
+  /** `question` and `by`: what was asked and where the answer came from. */
+  answered(requestId: string, answer: Answer, by?: AnswerSource, question?: Question): void;
 }
 
 interface Waiting {
@@ -207,7 +214,7 @@ export class ApprovalQueue {
     if (!entry.question.choices.includes(answer.choice)) return 'not_offered';
     this.waiting.delete(requestId);
     entry.settle(answer, by);
-    this.notifier?.answered(requestId, answer);
+    this.notifier?.answered(requestId, answer, by, entry.question);
     return 'accepted';
   }
 

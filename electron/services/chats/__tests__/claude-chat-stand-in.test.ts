@@ -296,6 +296,22 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     expect(standIn.state().diverged).toBeNull();
   });
 
+  it("ties each question to its tool call: the call's row is in the chat before its question, and the question carries the row's id", async () => {
+    const { chat, events, question, queue } = startChat(['ask-allow-deny']);
+    await chat.send('Call echo with hello.');
+    const asked = await question();
+    const row = events.find((e) => e.type === 'tool_call');
+    expect(row).toMatchObject({ type: 'tool_call', name: 'mcp__conduit__echo' });
+    const rowId = (row as { id: string }).id;
+    expect(asked.tool_call_id).toBe(rowId);
+    const at = (type: string) => events.findIndex((e) => e.type === type);
+    expect(at('tool_call')).toBeLessThan(at('question'));
+    queue.answer(asked.request_id, { choice: 'once' });
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'turn_ended')).toBe(true), { timeout: 10_000 });
+    const tool = applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'agent' ? m.blocks : [])).find((b) => b.kind === 'tool');
+    expect(tool).toMatchObject({ id: rowId, asked: { summary: 'hello' }, answer: { choice: 'once', note: null, by: { via: 'conduit' } } });
+  });
+
   it('waits for the answer for hours: no timer runs out (fake clock)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     cleanups.push(() => vi.useRealTimers());

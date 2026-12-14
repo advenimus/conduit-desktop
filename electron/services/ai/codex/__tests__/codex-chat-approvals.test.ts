@@ -125,6 +125,19 @@ const ACCEPT = { action: 'accept', content: null, _meta: null };
 const DECLINE = { action: 'decline', content: null, _meta: null };
 
 describe('a Codex chat\'s tool calls', () => {
+  it("tie each question to its tool call: the item's row is in the chat before its question, and the question carries the item's id", async () => {
+    const { queue, events, start } = setUp(['codex-chat-modes']);
+    const chat = await start();
+    const sent = chat.send('Look at web-01.');
+    const asked = await nextQuestion(queue);
+    const row = events.find((e) => e.type === 'tool_call');
+    expect(row).toMatchObject({ type: 'tool_call', name: 'entry_info' });
+    expect(asked.tool_call_id).toBe((row as { id: string }).id);
+    expect(events.findIndex((e) => e.type === 'tool_call')).toBeLessThan(events.findIndex((e) => e.type === 'question'));
+    queue.answer(asked.request_id, { choice: 'once' });
+    await sent;
+  });
+
   it('ask exactly as the chat\'s mode and This asset answers decide, like a Claude chat\'s', async () => {
     const { s, queue, rules, events, start } = setUp(['codex-chat-modes']);
     const chat = await start();

@@ -191,10 +191,7 @@ describe('a tool call that never got its result', () => {
   });
 
   it('returns the same transcript for an event that changes nothing, whether the reply ran or ended', () => {
-    const noChange: ChatEvent[] = [
-      { type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' },
-      { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null },
-    ];
+    const noChange: ChatEvent[] = [{ type: 'asset_allowed', vault_id: 'vault-a', asset_id: 'entry:web-01', tool_class: 'act' }];
     const live = applyChatEvents(newTranscript('claude'), asked);
     const cutOff = applyChatEvents(live, [{ type: 'turn_ended', outcome: 'done' }]);
     const finished = applyChatEvents(newTranscript('claude'), [{ type: 'user_message', text: 'hi' }, { type: 'text_delta', text: 'hello' }, { type: 'turn_ended', outcome: 'done' }]);
@@ -273,5 +270,41 @@ describe('the model a saved chat shows', () => {
     expect(t.messages.map((m) => m.role)).toEqual(['user', 'agent', 'memory', 'agent']);
     const [, first] = t.messages;
     expect(first.role === 'agent' && first.blocks).toEqual([expect.objectContaining({ kind: 'tool', id: 'toolu_1', status: 'done', output: '{"status":"saved"}' })]);
+  });
+});
+
+describe('how a question ended, on its tool call row or as a receipt', () => {
+  const PHONE = { via: 'phone', phone: 'iPhone', verified: true } as const;
+  const asked: ChatEvent[] = [
+    { type: 'user_message', text: 'tidy the vault', id: 'u1' },
+    { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__credential_delete', input: { credential_id: 'c1' } },
+    { type: 'question', id: 'toolu_1', tool: 'credential_delete', input: { credential_id: 'c1' }, kind: 'always_ask', vault: { id: 'v', name: 'Personal' }, detail: { type: 'tool_call', tool: 'credential_delete', tool_class: 'always-ask', target: 'nas-01 old admin', summary: null } },
+  ];
+  const tool = (events: ChatEvent[]) => applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'agent' ? m.blocks : [])).find((b) => b.kind === 'tool');
+
+  it('keeps the answer and who gave it on the row; a deny also marks the call as not run', () => {
+    expect(tool([...asked, { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null, by: PHONE }])).toMatchObject({ answer: { choice: 'once', note: null, by: PHONE } });
+    const denied = tool([...asked, { type: 'question_answered', id: 'toolu_1', choice: 'deny', note: 'keep it', by: PHONE }]);
+    expect(denied).toMatchObject({ refused: true, answer: { choice: 'deny', note: 'keep it', by: PHONE } });
+  });
+
+  it('reads an answer saved before who answered was kept as from no one in particular', () => {
+    expect(tool([...asked, { type: 'question_answered', id: 'toolu_1', choice: 'once', note: null }])).toMatchObject({ answer: { choice: 'once', by: null } });
+  });
+
+  it('marks a question that went away unanswered as stopped', () => {
+    expect(tool([...asked, { type: 'question_taken_down', id: 'toolu_1', reason: 'agent_stopped' }])).toMatchObject({ refused: true, answer: { choice: 'stopped' } });
+  });
+
+  it('adds a receipt where a question with no row was answered, and the reply goes on after it', () => {
+    const t = applyChatEvents(newTranscript('claude'), [
+      ...asked.slice(0, 2),
+      { type: 'question_receipt', id: 'req-1', title: 'Show a secret to an agent?', choice: 'deny', note: null, by: PHONE },
+      { type: 'tool_result', id: 'toolu_1', output: 'denied', isError: true },
+      { type: 'text_delta', text: 'Understood.' },
+    ]);
+    expect(t.messages.map((m) => m.role)).toEqual(['user', 'agent', 'receipt', 'agent']);
+    expect(t.messages[2]).toMatchObject({ role: 'receipt', title: 'Show a secret to an agent?', answer: { choice: 'deny', note: null, by: PHONE } });
+    expect(tool([...asked.slice(0, 2), { type: 'tool_result', id: 'toolu_1', output: 'x', isError: true }])).toMatchObject({ status: 'error' });
   });
 });

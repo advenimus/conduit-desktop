@@ -260,7 +260,7 @@ No arguments. Result:
     {"requestId":"…","kind":"normal","choices":["once","asset_in_chat","deny"],"vault":{"id":"…","name":"Work"},
      "agentName":"Claude","selfDeclared":false,"chat":{"id":"…","name":"Check the backups"},"mode":"ask_for_changes",
      "detail":{"type":"tool_call","tool":"terminal_execute","tool_class":"act","target":"web-01","summary":"systemctl restart nginx","summary_cut":false},
-     "title":"Run a command on web-01?","why":"This chat is in Ask for changes, so changes need your OK."}
+     "title":"Run a command on web-01?","why":"This chat is in Ask for changes, so changes need your OK.","toolCallId":"toolu_01…"}
   ]
 }
 ```
@@ -289,7 +289,11 @@ No arguments. Result:
   U+202E and U+2066 to U+2069 as visible escapes (`\x1B`, `\u202E`), as the desktop does. `title`
   and `why` are the question card's title and Why line in the desktop's words, built from the
   scrubbed detail (absent from older hosts; vectors in
-  `electron/services/remote/__vectors__/remote-words.json` `questions`). Each
+  `electron/services/remote/__vectors__/remote-words.json` `questions`). `toolCallId` is the id of
+  the chat's tool call the question is about, as that call's `tool_call` event names it, or null when
+  the question has no row (a secret a call reveals or types, a Codex question no running call matched,
+  an external agent); absent from older hosts, read it as null. Questions in the transcript (below)
+  says where the phone shows the question. Each
   question also carries `call` and `offer`, which bind an answer to it (Answering a question, below):
 
 ```json
@@ -689,6 +693,59 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
   as it starts or is opened again show none. The rule and words are the desktop's own
   (`electron/services/chats/chat-change-notes.ts`, vectors in
   `electron/services/chats/__vectors__/chat-change-notes.json`).
+
+## Questions in the transcript
+
+A waiting question shows in its chat where the agent is waiting, and its answer stays there. Both apps
+follow the same rule:
+
+- **On its tool row.** When the question's `toolCallId` (in `needsYou` and `question.get`) names a
+  tool row the phone shows in that chat (a `tool_call` event with that `id`, not inside a hidden part),
+  that row opens into the question in place: the title and "Waiting for your OK", then Action, Asset,
+  Vault and Why, then the answers. A normal question leads with Allow once, then This asset, then Deny;
+  an always-ask one leads with Deny, then Allow once. Deny turns the answers into a note box with Back
+  and "Deny with this note" (or "Deny" while the box is empty). A long action shows whole in a box that
+  scrolls, with "This is long. Scroll to read all of it before you answer." when `summary_cut` is true.
+- **As a card.** With no `toolCallId`, or no such row yet (a row can arrive a moment after its
+  question: move the question onto the row once it does), the question shows as a card at the end of
+  the chat, with the same parts.
+- **Answered.** The row folds back into a normal tool row with a line saying who answered, and a
+  second line with the user's note to the agent, or why Conduit stopped waiting. A card shrinks to a
+  one-line receipt where it stood.
+- **Scrolled away.** Only a small amber dot on the jump-to-latest button; tapping it brings the
+  waiting question into view.
+
+The saved events that carry this (each is also in `chat.read` and `chat.watch`):
+
+- `question` (`id`: the tool call's id) and `question_answered` (same `id`, `choice`, `note`) as before;
+  `question_answered` now also carries `by`, where the answer came from:
+  `{"via":"window"|"notice"|"phone"|"conduit","phone":<name or null>,"verified":<bool>}`. `window` and
+  `notice` are this computer; `phone` a paired phone (`phone` its name; `verified`: signed with its
+  approval key, so Face ID, Touch ID or the passcode was checked); `conduit` is Conduit itself (a
+  vault locked, the agent stopped waiting). Absent from older hosts and in chats saved before it.
+- `question_taken_down` (`id`): the question went away unanswered; the call did not run.
+- `question_receipt`, new: a question with no row was answered.
+  `{"type":"question_receipt","id":"<request id>","title":"Show a secret to an agent?","choice":"once"|"asset_in_chat"|"deny","note":<text or null>,"by":{...}}`.
+  It comes in order, so it sits where the card stood. A phone that does not know it skips it.
+
+The who-answered line and the receipt read the same on both apps:
+
+| Answer | Line | Second line |
+|---|---|---|
+| Allow once, this computer | You allowed it here | |
+| This asset, this computer | You allowed this asset for the chat here | |
+| Deny, this computer | You denied it here | Your note: <note>, when there is one |
+| Allow once, a phone | Allowed on <phone name> (with " with Face ID, Touch ID or the passcode" when `verified`) | |
+| Deny, a phone | Denied on <phone name> | Your note: <note> |
+| Conduit (`via` `conduit`), or `question_taken_down` | Conduit stopped waiting | The note, as Conduit wrote it, when there is one |
+| No `by` (older chats) | You allowed it, You allowed this asset, You denied it | Your note: <note> |
+
+A phone with no name reads as "a paired phone". A receipt reads "<head>: <title without its question
+mark>", the head being Allowed once, Allowed for this asset, Denied, or Not answered when Conduit
+answered; then the who-answered line. Vectors: `electron/services/remote/__vectors__/remote-approval-rows.json`
+(`rows`: events and a `toolCallId`, then the row it opens on or null for the card; `answers` and
+`receipts`: the words). A phone that does not know `toolCallId` or `by` keeps showing its card and
+plain rows; nothing breaks.
 
 ## Chat icons
 

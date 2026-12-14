@@ -78,7 +78,7 @@ describe('a question asked again after a restart', () => {
     const outcome = ask();
     await answerWith({ choice: 'once' });
     expect(await outcome).toEqual({ question: QUESTION, result: 'allowed', message: null });
-    expect(events).toEqual([{ type: 'question_answered', id: 'toolu_old', choice: 'once', note: null }]);
+    expect(events).toEqual([{ type: 'question_answered', id: 'toolu_old', choice: 'once', note: null, by: { via: 'conduit', phone: null, verified: false } }]);
     expect(rules.decide(CHAT.id, { toolClass: 'act', vaultId: VAULT.id, assetId: 'entry:router' })).toBe('ask_normal');
     expect(restart.take(CHAT.id, { tool: 'web_click', input: INPUT, vaultId: VAULT.id, kind: 'normal' })).toEqual({ choice: 'once' });
   });
@@ -92,7 +92,7 @@ describe('a question asked again after a restart', () => {
       result: 'denied',
       message: 'The user did not allow this action (web_click). Their note: wait for me. Do not try it another way; ask the user what to do.',
     });
-    expect(events).toEqual([{ type: 'question_answered', id: 'toolu_old', choice: 'deny', note: 'wait for me' }]);
+    expect(events).toEqual([{ type: 'question_answered', id: 'toolu_old', choice: 'deny', note: 'wait for me', by: { via: 'conduit', phone: null, verified: false } }]);
     expect(restart.take(CHAT.id, { tool: 'web_click', input: INPUT, vaultId: VAULT.id, kind: 'normal' })).toEqual({ choice: 'deny', note: 'wait for me' });
   });
 

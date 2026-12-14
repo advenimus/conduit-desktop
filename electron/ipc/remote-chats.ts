@@ -160,6 +160,7 @@ function remoteQuestion(q: Question, scrub: ((text: string) => string) | null, c
     call,
     title: questionTitle(detail),
     why: questionWhy(q.kind, q.mode),
+    toolCallId: q.tool_call_id ?? null,
   };
 }
 

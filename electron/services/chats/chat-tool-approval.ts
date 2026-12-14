@@ -76,6 +76,13 @@ export interface ChatToolApprovalDeps {
 export const NO_VAULT = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
 const CHAT_ENDED = 'This chat has ended.';
 
+/** The SDK's callback; a Codex chat also says when no tool call item matches the question (`rowless`). */
+type ChatCanUseTool = (
+  toolName: Parameters<CanUseTool>[0],
+  input: Parameters<CanUseTool>[1],
+  options: Parameters<CanUseTool>[2] & { readonly rowless?: boolean },
+) => ReturnType<CanUseTool>;
+
 const deny = (message: string): PermissionResult => ({ behavior: 'deny', message });
 
 function conduitTool(toolName: string, server: { name: string } | undefined): string | null {
@@ -90,7 +97,7 @@ export class ChatToolApproval {
 
   constructor(private readonly deps: ChatToolApprovalDeps) {}
 
-  readonly canUseTool: CanUseTool = async (toolName, input, options) => {
+  readonly canUseTool: ChatCanUseTool = async (toolName, input, options) => {
     const tool = conduitTool(toolName, options.mcpServer);
     if (tool === null) return deny("Only Conduit's tools can be used in this chat.");
     if (this.stop.signal.aborted) return deny(CHAT_ENDED);
@@ -102,6 +109,7 @@ export class ChatToolApproval {
     if (vault === null) return deny(NO_VAULT);
     const chatId = this.deps.chat().id;
     const id = options.toolUseID;
+    const rowless = options.rowless === true;
     const asked: ChatCall = { toolClass: call.toolClass, vaultId: vault.id, assetId: call.assetId };
     const pass = { toolUseId: id, tool, vaultId: vault.id, targetId: call.targetId };
     const outcome = this.deps.rules.decide(chatId, asked);
@@ -125,6 +133,7 @@ export class ChatToolApproval {
         chat_scope: this.deps.rules.offersAsset(asked),
         chat: this.deps.chat(),
         mode: this.deps.rules.modeOf(chatId),
+        ...(rowless ? {} : { tool_call_id: id }),
       },
       AbortSignal.any([options.signal, this.stop.signal]),
     ));
@@ -141,7 +150,8 @@ export class ChatToolApproval {
       denied();
       return deny(deniedMessage(tool, answer.note));
     }
-    this.deps.emit?.({ type: 'question_answered', id, choice: answer.choice, note: answer.choice === 'deny' ? answer.note : null });
+    const by = allowedBy.kind === 'answer' ? allowedBy.by : undefined;
+    this.deps.emit?.({ type: 'question_answered', id, choice: answer.choice, note: answer.choice === 'deny' ? answer.note : null, ...(by ? { by } : {}) });
     if (answer.choice === 'deny') {
       denied();
       return deny(deniedMessage(tool, answer.note));
