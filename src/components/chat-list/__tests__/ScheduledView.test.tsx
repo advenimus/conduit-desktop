@@ -96,9 +96,19 @@ describe("scheduled chats in the chat list", () => {
     const view = await shownScheduled();
     const card = cardOf(view, "Backup check");
     const lines = [...card.querySelectorAll("button[aria-expanded] > span:nth-child(2) > span")].map((l) => l.textContent);
-    expect(lines).toEqual(["Backup check", "Every day at 9:00 AM", "Next run today at 9:00 AM", "DoneToday at 8:00 AM"]);
+    expect(lines).toEqual(["Backup check", "Every day at 9:00 AM", "Default", "Next run today at 9:00 AM", "DoneToday at 8:00 AM"]);
     expect(within(card).getByRole("switch", { name: "Run Backup check on schedule" })).toHaveAttribute("aria-checked", "true");
     expect(scheduledRow().textContent).toBe("Scheduled1");
+  });
+
+  it("shows the model each run starts on, and the effort when it is not the provider's default, as the model button words them", async () => {
+    list = [
+      scheduled({ model: "opus", effort: "high" }),
+      scheduled({ id: "a1b2c3d4-0000-4000-8000-000000000001", name: "Codex check", provider: "codex", model: null, effort: "medium" }),
+    ];
+    const view = await shownScheduled();
+    const modelLine = (name: string) => cardOf(view, name).querySelector("[data-cv-scheduled-model]")?.textContent;
+    expect([modelLine("Backup check"), modelLine("Codex check")]).toEqual(["Opus · High", "Default"]);
   });
 
   it("names the row only Scheduled, and shows the empty view with its own New button", async () => {

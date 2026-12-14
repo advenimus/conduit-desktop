@@ -30,6 +30,7 @@ import {
   RemoteChatNotFound,
   RemoteNeedsUnlock,
   type RemoteChatActivity,
+  type RemoteChatRow,
   type RemoteChats,
   type RemoteChatEvent,
   type RemoteChatWatch,
@@ -40,6 +41,8 @@ import {
   type RemoteSessionRow,
 } from '../services/remote/remote-chats.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
+import type { TerminalChatInfo } from '../services/terminal/manager.js';
+import { terminalChatTitle } from '../services/chats/terminal-chat-title.js';
 import {
   chatRewindPlan,
   continueChat,
@@ -88,6 +91,8 @@ export interface RemoteChatsDeps {
   memory?: RemoteMemoryAnswers;
   /** A chat's name, pin or archive changed: the window and the other phones list again. */
   marked?(chatId: string): void;
+  /** The terminal chats running here. A phone lists them and can do nothing else with them. */
+  terminalChats?(): readonly TerminalChatInfo[];
 }
 
 export interface RemoteMemoryAnswers {
@@ -187,6 +192,26 @@ async function applyChange(chat: ChatIpcDeps, chatId: string, change: ChatSettin
     case 'reach':
       return setChatReach(chat, { chatId, reach: change.reach });
   }
+}
+
+/** A terminal chat as a phone lists it: what it is and whether it works, nothing of what it says. */
+function terminalRow(t: TerminalChatInfo): RemoteChatRow {
+  return {
+    kind: 'terminal',
+    chatId: t.id,
+    provider: t.provider,
+    title: terminalChatTitle(t.provider),
+    createdAt: t.startedAt,
+    updatedAt: t.startedAt,
+    pinned: false,
+    archived: false,
+    activity: t.active ? 'running' : 'idle',
+    questions: 0,
+    scheduleId: null,
+    scheduleName: null,
+    ranLate: false,
+    failed: false,
+  };
 }
 
 export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
@@ -291,7 +316,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
             ranLate: c.ranLate,
             failed: c.failed,
           };
-        }),
+        }).concat((deps.terminalChats?.() ?? []).map(terminalRow)),
         needsYou: pending.filter((q) => q.chat === null || seen.has(q.chat.id)).map((q) => shown(q, scrub)),
       };
     },

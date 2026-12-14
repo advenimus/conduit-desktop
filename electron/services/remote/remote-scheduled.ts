@@ -7,6 +7,7 @@
 import type { RunWaiting } from '../scheduled/scheduled-view.js';
 import type { ScheduleTiming } from '../scheduled/schedule-timing.js';
 import type { ChatProvider, VaultReach } from '../chats/chat-events.js';
+import type { ChatEffort } from '../chats/chat-effort.js';
 
 export interface RemoteScheduledChat {
   readonly id: string;
@@ -15,6 +16,8 @@ export interface RemoteScheduledChat {
   readonly instructions: string;
   readonly provider: ChatProvider;
   readonly model: string | null;
+  /** null: the provider's default. */
+  readonly effort: ChatEffort | null;
   readonly approvalMode: string;
   readonly reach: VaultReach;
   readonly timing: ScheduleTiming;

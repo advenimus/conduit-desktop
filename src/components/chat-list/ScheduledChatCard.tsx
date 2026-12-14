@@ -3,6 +3,7 @@ import { errorText } from "./chatActions";
 import { Button, IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner, Switch, cx } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
+import { modelParts } from "../chat/chatModelMenu";
 import { toast } from "../common/Toast";
 import { nextRunLabel, runTimeLabel, timingLabel, waitingLabel } from "../../lib/scheduleLabels";
 import { runResultLabel, type RunResult, type ScheduledRun } from "../../lib/scheduledRuns";
@@ -115,6 +116,7 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
       .setPaused(chat.id, !on)
       .catch((err) => toast.error(`Could not ${on ? "resume" : "pause"} the scheduled chat`, errorText(err)));
   const state = stateOf(chat, now);
+  const runsOn = modelParts(chat.provider, chat.model, chat.effort);
 
   return (
     <div data-cv-scheduled-chat={chat.id} data-cv-scheduled-paused={chat.paused ? "" : undefined} data-cv-scheduled-expanded={expanded ? "" : undefined}>
@@ -134,6 +136,10 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
               <span data-cv-scheduled-name="" className={cx("truncate text-body", chat.paused ? "text-ink-muted" : "text-ink")}>{chat.name}</span>
             </span>
             <span className="truncate text-meta text-ink-muted">{timingLabel(chat.timing)}</span>
+            <span data-cv-scheduled-model="" className="truncate text-meta text-ink-faint">
+              {runsOn.model}
+              {runsOn.effort && ` · ${runsOn.effort}`}
+            </span>
             <span className={cx("truncate text-meta", chat.waiting ? "text-warning" : "text-ink-muted")}>{state}</span>
             <LastRun run={runs[0]} now={now} />
           </span>

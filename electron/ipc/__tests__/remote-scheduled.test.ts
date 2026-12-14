@@ -47,6 +47,7 @@ describe('scheduled chats a paired phone reaches', () => {
         instructions: 'Log in with [secret] and check.',
         provider: 'claude',
         model: null,
+        effort: null,
         approvalMode: 'ask',
         reach: { kind: 'chosen', vaults: [{ id: 'v-home', name: 'Home' }] },
         timing: { kind: 'daily', hour: 9, minute: 0 },
@@ -57,6 +58,16 @@ describe('scheduled chats a paired phone reaches', () => {
         lastRunChatId: null,
       },
     ]);
+    s.scheduler.stop();
+  });
+
+  it('lists the model and effort each run starts on, null for the provider default', async () => {
+    const s = setup();
+    const made = await s.create('Nightly');
+    const { name, instructions, provider, approvalMode, reach, memoryOff, timing } = made;
+    await s.scheduler.update(made.id, { name, instructions, provider, model: 'opus', effort: 'high', approvalMode, reach, memoryOff, timing });
+    await s.create('Defaults');
+    expect((await s.remote.list()).map((c) => [c.name, c.model, c.effort])).toEqual([['Nightly', 'opus', 'high'], ['Defaults', null, null]]);
     s.scheduler.stop();
   });
 

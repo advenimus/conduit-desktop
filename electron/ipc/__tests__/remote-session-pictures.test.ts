@@ -75,6 +75,14 @@ describe("a chat's sessions and their pictures for a paired phone", () => {
     expect(deps.terminal.readScreen).not.toHaveBeenCalled();
   });
 
+  it("takes no picture of a terminal chat's terminal, which has no session record, whichever chat or id asks", async () => {
+    const { pictures, deps } = setup();
+    const terminalChat = '5c1d2e3f-4a5b-4c6d-8e7f-901234567890';
+    for (const chat of [CHAT, terminalChat]) expect(await pictures.take(chat, terminalChat, 800)).toBe('gone');
+    expect(pictures.owned(terminalChat)).toEqual([]);
+    expect(deps.terminal.readScreen).not.toHaveBeenCalled();
+  });
+
   it("shows a terminal's screen as text with every secret scrubbed", async () => {
     const { pictures, deps } = setup();
     expect(await pictures.take(CHAT, 'ssh-1', 800)).toEqual({ kind: 'text', lines: ['$ echo [secret]', '[secret]'] });

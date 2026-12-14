@@ -150,8 +150,18 @@ export function chatMenu(t: ChatTranscript, { started }: { started: boolean }): 
   return { groups, effort };
 }
 
+/** A model and effort in words: the model's name, and the effort when it is not the provider's default. */
+export function modelParts(
+  provider: ChatProvider,
+  model: string | null,
+  effort: ChatEffort | null,
+  live: readonly ModelChoice[] = [],
+): { model: string; effort: string | null } {
+  const shownEffort = effort !== null && effort !== defaultEffort(provider) ? effortLabel(effort) : null;
+  return { model: modelLabel(provider, model, live), effort: shownEffort };
+}
+
 /** The model button's words: provider, model, and the effort when it is not the provider's default. */
 export function buttonParts(t: ChatTranscript): { provider: string; model: string; effort: string | null } {
-  const shownEffort = t.effort !== null && t.effort !== defaultEffort(t.provider) ? effortLabel(t.effort) : null;
-  return { provider: PROVIDER_NAMES[t.provider], model: modelLabel(t.provider, t.model, t.modelChoices), effort: shownEffort };
+  return { provider: PROVIDER_NAMES[t.provider], ...modelParts(t.provider, t.model, t.effort, t.modelChoices) };
 }

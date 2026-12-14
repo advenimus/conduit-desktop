@@ -280,6 +280,16 @@ No arguments. Result:
   chat the user started or a scheduled chat since deleted (absent from older hosts).
   `failed` is true when the chat's last reply ended in an error; Scheduled shows such a run as Failed
   (absent from older hosts: read it as false).
+- A terminal chat running on the host (Claude Code or Codex in a terminal pane) comes after the saved
+  chats with `"kind":"terminal"`; a saved chat has no `kind`. Conduit does not save a terminal chat, so
+  its row carries only what it is: `chatId` (its terminal's id), `provider`, `title` ("Claude Code in a
+  terminal" or "Codex in a terminal", the desktop's words), `createdAt` and `updatedAt` (when it
+  started), and `activity` `running` while its program had input or output in the last two minutes,
+  else `idle`; the other fields are the empty values. The phone shows it greyed with no actions and
+  the line "Terminal chat. Opens only on <host>.". Every request about it (`chat.read`, `chat.watch`,
+  `chat.send`, `chat.stop`, `chat.settings`, `chat.continue`, `chat.mark`, the `chat.set_*` requests,
+  rewinds, pictures, sessions and memory answers) is answered `not_found`. `chats.changed` is pushed
+  when one starts or closes (absent from older hosts).
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal
@@ -458,6 +468,27 @@ offer card, through the desktop's own answers: Undo and Keep follow the vault ro
 refused), a note is undone or kept once from any screen or device ("This change was undone
 already."), and the chat records `memory_undone`, `memory_kept` or `memory_home_answered`. Creating the
 offered vault is done at the host. Answers `{}`.
+
+### `scheduled.list`, `scheduled.set_paused` and `scheduled.run_now`
+
+`scheduled.list` takes no arguments and answers `{"scheduled":[...]}`, the signed-in account's
+scheduled chats. `scheduled.set_paused` takes `scheduleId` and `paused` and answers
+`{"scheduled":<the row>}`; `scheduled.run_now` takes `scheduleId`, starts a run with the desktop's own
+plan and vault checks and answers with the run's chat. A row:
+
+```json
+{"id":"…","name":"Backup check","instructions":"Check the backups on nas-01.","provider":"claude",
+ "model":"opus","effort":"high","approvalMode":"ask","reach":{"kind":"all"},
+ "timing":{"kind":"daily","hour":9,"minute":0},"paused":false,"createdAt":<ms>,"nextRunAt":<ms>,
+ "waiting":null,"lastRunChatId":null}
+```
+
+`name` and `instructions` are scrubbed of secrets. `model` is the model each run starts on and
+`effort` its effort (`low` to `max`); null for either is the provider's default, and older hosts may
+leave `effort` out: read it as null. The phone shows them as the desktop's Scheduled card does: the
+model's name, and the effort only when it is not the provider's default ("Opus · High"). `waiting`
+says what a due run waits for (`{"on":"vaults","vaults":[...]}`, `{"on":"any_vault"}`,
+`{"on":"previous_run","chatId":"…"}` or `{"on":"plan"}`), or null.
 
 ### Done only at the host
 

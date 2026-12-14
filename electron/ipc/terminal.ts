@@ -88,6 +88,7 @@ export function registerTerminalHandlers(): void {
           cwd,
           env: launch.env,
           onExit: launch.release,
+          chatProvider: engineType === 'codex' ? 'codex' : 'claude',
         });
       } catch (err) {
         // The program never started, so its exit will not end the token.

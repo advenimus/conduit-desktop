@@ -335,6 +335,27 @@ describe('TerminalManager session counts', () => {
     }
   });
 
+  it('lists the terminal chats running here with their provider, tells when one starts or closes, and leaves out other agent terminals', () => {
+    const manager = new TerminalManager(() => null);
+    try {
+      let changes = 0;
+      const stop = manager.onTerminalChatsChanged(() => changes++);
+      manager.createAgentTerminal({ command: 'claude' });
+      const chat = manager.createAgentTerminal({ command: 'codex', chatProvider: 'codex' });
+      expect(manager.terminalChats().map((c) => [c.id, c.provider, c.active])).toEqual([[chat, 'codex', false]]);
+      typed(manager, chat, 'fix the tests\r');
+      expect(manager.terminalChats()[0].active).toBe(true);
+      expect(changes).toBe(1);
+      manager.close(chat);
+      expect([manager.terminalChats(), changes]).toEqual([[], 2]);
+      stop();
+      manager.close(manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' }));
+      expect(changes).toBe(2);
+    } finally {
+      manager.dispose();
+    }
+  });
+
   it('starts an agent terminal with exactly the environment it is given and reports when it ends, whether it exits or is closed', () => {
     const manager = new TerminalManager(() => null);
     try {
