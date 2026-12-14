@@ -15,7 +15,7 @@ describe('requests from a paired phone', () => {
     expect(parseRemoteRequest(req('chat.send', { chatId: 'c1', text: 'hi' }))).toEqual({ ok: true, request: { id: 'r-1', t: 'chat.send', chatId: 'c1', text: 'hi' } });
   });
 
-  it('takes the provider, approval mode, vault reach, model, effort, chat to continue and memory choice of a new chat, and its first message, and nothing else', () => {
+  it('takes the provider, approval mode, vault reach, model, effort and memory choice of a new chat, and its first message, and nothing else', () => {
     const parsed = parseRemoteRequest(
       req('chat.start', {
         provider: 'claude',
@@ -23,7 +23,6 @@ describe('requests from a paired phone', () => {
         reach: ['v1'],
         model: 'opus',
         effort: null,
-        continueFrom: 'c0',
         text: 'go',
         context: { kind: 'carry_over', from: 'codex', summary: 'made up' },
         memoryOff: true,
@@ -31,15 +30,18 @@ describe('requests from a paired phone', () => {
     );
     expect(parsed).toStrictEqual({
       ok: true,
-      request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], model: 'opus', effort: null, continueFrom: 'c0', memoryOff: true }, text: 'go' },
+      request: { id: 'r-1', t: 'chat.start', start: { provider: 'claude', approvalMode: 'full_auto', reach: ['v1'], model: 'opus', effort: null, memoryOff: true }, text: 'go' },
     });
     const plain = parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go' }));
     expect(plain).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.start', start: { provider: 'codex' }, text: 'go' } });
   });
 
-  it('refuses a new chat that continues something other than a chat id', () => {
-    for (const continueFrom of ['', 7, null, 'x'.repeat(101)]) {
-      expect(parseRemoteRequest(req('chat.start', { provider: 'claude', text: 'go', continueFrom }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+  it('refuses a new chat that names a chat to go on from, as older phones sent: a chat keeps its provider', () => {
+    for (const continueFrom of ['c0', '', 7, null]) {
+      expect(parseRemoteRequest(req('chat.start', { provider: 'claude', text: 'go', continueFrom }))).toMatchObject({
+        ok: false,
+        error: { code: 'bad_request', message: 'A chat keeps its provider. Start a new chat instead.' },
+      });
     }
   });
 

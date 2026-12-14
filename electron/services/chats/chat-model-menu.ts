@@ -1,5 +1,5 @@
-// What the model button's menu offers for a chat: its provider's models, its effort and the other
-// provider. Pure: no Node or DOM imports, so the desktop's menu and the phone's (over the chat link)
+// What the model button's menu offers for a chat: its provider's models, its effort, and before the
+// chat starts the other provider (a chat keeps its provider for life). Pure: no Node or DOM imports, so the desktop's menu and the phone's (over the chat link)
 // show the same choices under the same rules.
 
 import type { ChatProvider, ChatTranscript, ModelChoice } from './chat-events.js';
@@ -8,7 +8,6 @@ import { startingModelChoices } from './chat-models.js';
 
 export const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' } as const;
 export const PROVIDERS: readonly ChatProvider[] = ['claude', 'codex'];
-export const OTHER_PROVIDER = { claude: 'codex', codex: 'claude' } as const;
 export const CLAUDE_WAITS = 'The model can change once Claude Code has started, after your first message.';
 const ENDED = 'This chat no longer runs here, so its model and effort stay as they were.';
 
@@ -133,27 +132,18 @@ function ownGroup(t: ChatTranscript, started: boolean): ModelGroup {
   return { ...base, rows: olderMarked(rows), checked: t.model ?? (hasDefault ? 'default' : null), note: t.ended ? ENDED : null };
 }
 
-/** The other provider: picked before the start it switches the chat; after, it starts a new chat. */
-function otherGroup(provider: ChatProvider, started: boolean, busy: boolean, hasMessages: boolean): ModelGroup {
-  const name = PROVIDER_NAMES[provider];
-  if (!started) return { provider, rows: startingRows(provider) };
-  const note = busy
-    ? `Wait for the reply to finish to switch to ${name}.`
-    : hasMessages
-      ? `${name} can't pick up this chat as it is. Picking a ${name} model starts a new ${name} chat with a summary of this one.`
-      : `Starts a new ${name} chat.`;
-  return { provider, rows: startingRows(provider, busy), note };
-}
-
 export interface ChatMenuState {
   groups: ModelGroup[];
   effort: EffortPart | null;
 }
 
-/** What the model button's menu shows for a chat: the chat's own provider first. */
-export function chatMenu(t: ChatTranscript, { started, busy }: { started: boolean; busy: boolean }): ChatMenuState {
-  const hasMessages = t.messages.length > 0;
-  const groups = [ownGroup(t, started), ...PROVIDERS.filter((p) => p !== t.provider).map((p) => otherGroup(p, started, busy, hasMessages))];
+/**
+ * What the model button's menu shows for a chat: the chat's own provider first; before the chat starts,
+ * the other provider's models too, which switch it. A started chat keeps its provider.
+ */
+export function chatMenu(t: ChatTranscript, { started }: { started: boolean }): ChatMenuState {
+  const others = started ? [] : PROVIDERS.filter((p) => p !== t.provider).map((p): ModelGroup => ({ provider: p, rows: startingRows(p) }));
+  const groups = [ownGroup(t, started), ...others];
   const levels = effortsFor(t.provider, t.model, started ? t.modelChoices : []);
   const effort: EffortPart | null =
     levels.length === 0 ? null : { levels, value: t.effort ?? defaultEffort(t.provider), disabled: started && t.ended };

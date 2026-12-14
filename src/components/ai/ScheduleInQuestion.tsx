@@ -5,6 +5,7 @@ import type { ScheduleTiming } from "../../../electron/services/scheduled/schedu
 import { timingLabel } from "../../lib/scheduleLabels";
 import { MODE_LABELS } from "../../lib/approvalModes";
 import type { ApprovalMode } from "../../lib/chatEvents";
+import ProviderName from "./ProviderName";
 
 type ScheduleField = "name" | "instructions" | "provider" | "model" | "approval_mode" | "vaults" | "timing" | "paused";
 
@@ -24,7 +25,6 @@ export interface ScheduleInQuestion {
 }
 
 
-const PROVIDERS: Record<ScheduleInQuestion["provider"], string> = { claude: "Claude", codex: "Codex" };
 
 export { scheduleQuestionTitle } from "../../../electron/services/chats/question-words";
 
@@ -48,7 +48,6 @@ function Row({ label, changed, children }: { label: string; changed: boolean; ch
 export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
   const changed = (...fields: ScheduleField[]) => fields.some((f) => schedule.changes.includes(f));
   const vaults = schedule.vaults.kind === "all" ? "Every open vault" : schedule.vaults.vaults.map((v) => v.name).join(", ");
-  const agent = PROVIDERS[schedule.provider] + (schedule.model ? ` (${schedule.model})` : "");
   const showState = schedule.paused || changed("paused");
   return (
     <>
@@ -65,7 +64,10 @@ export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
           MODE_LABELS[schedule.approval_mode]
         )}
       </Row>
-      <Row label="Agent" changed={changed("provider", "model")}>{agent}</Row>
+      <Row label="Agent" changed={changed("provider", "model")}>
+        <ProviderName provider={schedule.provider} />
+        {schedule.model && ` (${schedule.model})`}
+      </Row>
       {showState && (
         <Row label="State" changed={changed("paused")}>{schedule.paused ? "Paused" : "Runs on its schedule"}</Row>
       )}

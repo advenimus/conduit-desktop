@@ -3,7 +3,8 @@ import type { ActivityRecord } from "../../types/agentActivity";
 import { formatDateTime } from "../../lib/format";
 import { Button, IconButton } from "../ui";
 import { Outcome } from "./ActivityTimeline";
-import { KINDS, PROVIDERS, actionLabel, durationLabel, agentLabel, answeredByLabel, approvalLabel, askedReason, chatLabel, whereLabel } from "./activityLabels";
+import ProviderName from "../ai/ProviderName";
+import { KINDS, actionLabel, durationLabel, agentLabel, answeredByLabel, approvalLabel, askedReason, chatLabel, whereLabel } from "./activityLabels";
 
 interface DetailProps {
   readonly record: ActivityRecord;
@@ -46,7 +47,7 @@ export function ActivityDetail({ record, onClose, onOpenChat, onOpenAsset, onSho
         </Field>
         <Field label="Agent">{agentLabel(record)}</Field>
         {chat && <Field label="Chat">{chat}</Field>}
-        {record.provider && <Field label="Provider">{PROVIDERS[record.provider]}</Field>}
+        {record.provider && <Field label="Provider"><ProviderName provider={record.provider} /></Field>}
         <Field label="Where">{whereLabel(record)}</Field>
         {record.summary && (
           <Field label="What it sent">

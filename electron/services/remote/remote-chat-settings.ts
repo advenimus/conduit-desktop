@@ -99,7 +99,7 @@ export interface RemoteChatSettings {
   /** A reply is in flight. */
   readonly busy: boolean;
   readonly button: { readonly provider: string; readonly model: string; readonly effort: string | null };
-  /** The chat's own provider first, then the other provider, whose models start a new chat. */
+  /** The chat's own provider only: a started chat keeps its provider. A list, so older phones read it unchanged. */
   readonly groups: readonly RemoteModelGroup[];
   readonly effort: { readonly value: ChatEffort | null; readonly disabled: boolean; readonly options: readonly EffortOption[] } | null;
   readonly effortHint: string;
@@ -128,7 +128,7 @@ function remoteGroup(group: ModelGroup): RemoteModelGroup {
 
 /** The chat as the desktop's message box shows it once it started; `t` is folded from its saved events, ended unless it runs here. */
 export function chatSettings(chatId: string, t: ChatTranscript, busy: boolean, openVaults: readonly ReachVault[]): RemoteChatSettings {
-  const { groups, effort } = chatMenu(t, { started: true, busy });
+  const { groups, effort } = chatMenu(t, { started: true });
   return {
     chatId,
     provider: t.provider,

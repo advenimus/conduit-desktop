@@ -196,35 +196,10 @@ describe('chat IPC', () => {
     });
   });
 
-  it('starts a chat that continues a saved chat of the viewer, linked to it by its name in the chat list', async () => {
-    const { host, ipc, saved } = setup();
-    await savedChat(saved, OLDER, 'Check the backups on nas-01');
-    await saved.mark(OLDER, 'user-1', { name: 'Backups' });
-    const context = { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups', chatId: OLDER };
-    await ipc.invoke('chat_start', { provider: 'claude', context });
-    expect(host.start).toHaveBeenCalledWith('claude', {
-      context: { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups', chatId: OLDER },
-      continuedFrom: { chatId: OLDER, provider: 'codex', name: 'Backups' },
-      approvalMode: 'ask_for_changes',
-    });
-  });
-
-  it('names the continued chat to the saved chats, so its pointer to the new chat is saved after a restart too', async () => {
-    const first = setup();
-    await savedChat(first.saved, OLDER, 'Check the backups');
-    const { ipc, saved } = setup({ restartOf: { dir: first.dir, secureStore: first.secureStore } });
-    await ipc.invoke('chat_start', { provider: 'claude', context: { kind: 'carry_over', from: 'codex', summary: 'User: hi', chatId: OLDER } });
-    await saved.append(OLDER, { type: 'continued', to: 'chat-1', provider: 'claude' });
-    expect((await saved.read(OLDER, 'user-1'))?.events.at(-1)).toEqual({ type: 'continued', to: 'chat-1', provider: 'claude' });
-  });
-
-  it('does not continue a chat the viewer cannot see, or one that is gone', async () => {
-    const { host, ipc, saved } = setup();
-    await savedChat(saved, OTHER, 'Not yours', 'user-2');
-    for (const chatId of [OTHER, FRESH]) {
-      const context = { kind: 'carry_over', from: 'codex', summary: 'User: hi', chatId };
-      await expect(ipc.invoke('chat_start', { provider: 'claude', context })).rejects.toThrow('The chat to continue is no longer here.');
-    }
+  it('refuses a context that carries a summary of another chat: a chat keeps its provider', async () => {
+    const { host, ipc } = setup();
+    const context = { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups' };
+    await expect(ipc.invoke('chat_start', { provider: 'claude', context })).rejects.toThrow('The chat context is not one Conduit knows.');
     expect(host.start).not.toHaveBeenCalled();
   });
 

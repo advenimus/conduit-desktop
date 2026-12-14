@@ -14,7 +14,7 @@ import {
   type VaultReach,
 } from "../lib/chatEvents";
 import { reachArg } from "../lib/chatReach";
-import { carryOverSummary, defaultEffortFor, effortsFor, startingChoice, type ChatContext, type ChatDefaults, type ChatEffort } from "../lib/chatContext";
+import { defaultEffortFor, effortsFor, startingChoice, type ChatContext, type ChatDefaults, type ChatEffort } from "../lib/chatContext";
 import { useSettingsStore } from "./settingsStore";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { APPROVAL_MODES } from "../lib/approvalModes";
@@ -134,8 +134,6 @@ interface ChatState {
    * provider stopped; a paused chat carries on with `text` when the user typed any. False when it failed.
    */
   continueChat: (text?: string) => Promise<boolean>;
-  /** Starts a new chat on the other provider, told a summary of this one; on `model` when one is named. */
-  continueIn: (provider: ChatProvider, model?: string | null) => Promise<void>;
   /** Leaves the context out of the next chat. */
   dropContext: () => void;
   receive: (envelope: ChatEventEnvelope) => void;
@@ -438,14 +436,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       s.chatId === chatId ? { activity: s.activity + 1, paused: null, transcript: { ...s.transcript, ended: false } } : { activity: s.activity + 1 },
     );
     return true;
-  },
-
-  continueIn: async (provider, model) => {
-    const { transcript, chatId } = get();
-    const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript), ...(chatId === null ? {} : { chatId }) };
-    await get().newChat();
-    set((s) => ({ transcript: freshTranscript(provider, s.lastMode, undefined, chatDefaults(), transcript.memoryOff), context, providerCarried: false }));
-    if (model !== undefined) await get().chooseModel(model);
   },
 
   dropContext: () => set({ context: null }),

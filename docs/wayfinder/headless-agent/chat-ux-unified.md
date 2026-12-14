@@ -2,6 +2,8 @@
 
 Design only. Part A is the parity matrix. Part B is the design that closes every gap. Part C is the build plan.
 
+**Removed by the owner on 2026-12-14:** Continue in the other provider, everywhere. A chat keeps its provider for life; switching models within the provider stays. The header button, the model menu's other-provider section in a started chat, the summary chip, the `continued` events and notes, and `chat.start` `continueFrom` are gone. Where this design still describes them below, it is marked removed.
+
 Sources read: every file in desktop `src/components/chat/` and `src/components/chat-list/`, the chat parts of `electron/services/menu/app-menu.ts`, `src/lib/shortcuts.ts`, `electron/services/tray/` (tray menu, question notices, Needs you badge), `chat-model-menu.ts`, `chat-models.ts`, `chat-events.ts`, `docs/REMOTE_LINK.md`, `UI_PASS.md`, `GLOSSARY.md`. Phone (`advenimus/headless-remote`): every file in `ConduitiOS/Features/Chats/` and the chat models in `Packages/ConduitSync/Sources/ConduitChats/`. Codex's own request types were generated from codex-cli 0.177.4 to check model switching (below).
 
 The older audit `chat-parity.md` is out of date in places. The desktop now has Stop, Copy, tool summaries and Thinking rows. The phone now has the model, effort, mode and reach pickers as header chips, plus the screenshots note.
@@ -25,7 +27,7 @@ Key: **H** hover only (invisible until the pointer is over it). **LP** long pres
 | Full auto warning | Orange strip under header | Orange box over Start, "Start in Full auto" button | Different words and place |
 | Can reach | Pill in the box, popover | Section with toggles | Place differs |
 | Don't use memory | Pill in the box | Missing | Phone gap |
-| Summary of another chat | Chip above the box, x to leave it out | Footer line, can't be removed | Phone can't remove it |
+| Summary of another chat | (removed by the owner on 2026-12-14: a chat keeps its provider for life) | | |
 | Terminal chat | "Start in a terminal instead" | Missing | By nature: the terminal is on the computer |
 | First send | Send; chat appears in place | Start chat; pushes the chat screen | Different |
 
@@ -48,7 +50,7 @@ Key: **H** hover only (invisible until the pointer is over it). **LP** long pres
 | Name | Header; click to rename | Nav title, read only | Phone can't rename |
 | State | Chip: Ready, Running, Needs you, Paused, Ended | Missing | Phone gap |
 | Memory off tag | Tag beside the state | Missing | Phone gap |
-| Continue in other provider | Header icon; other provider in model menu | Other provider in model menu only | Phone has no header button |
+| Continue in other provider | (removed by the owner on 2026-12-14: a chat keeps its provider for life) | | |
 | New chat from a chat | Header + icon | Missing | Phone gap |
 | Pin, archive, delete this chat | Only from the list row | Missing | Both lack it in the chat itself |
 | Next / previous chat | Cmd+Alt+Down / Up; Window menu | Missing | By nature on iPhone; iPad with keyboard could have it |
@@ -147,7 +149,7 @@ Key: **H** hover only (invisible until the pointer is over it). **LP** long pres
 | Claude chat, another Claude model | Works from the model button; no note in the chat | Works from the chip; no note |
 | Codex chat, another Codex model | Refused: "A Codex chat keeps the model it started with." | Same |
 | Effort mid chat | Works for both providers | Works |
-| Other provider | Starts a new chat with a summary | Same |
+| Other provider | (removed by the owner on 2026-12-14: a chat keeps its provider for life) | |
 
 Codex can switch: its `turn/start` takes `model` ("Override the model for this turn and subsequent turns") and it offers `model/list` (checked in types generated from codex-cli 0.177.4). Conduit already sends `effort` this way (`codex-app-server.ts` `startTurn`). So the Codex refusal is Conduit's own choice, not a limit, and can go.
 
@@ -157,10 +159,10 @@ Codex can switch: its `turn/start` takes `model` ("Override the model for this t
 
 ### Ten decisions
 
-1. **Chat settings live in the message box on both.** The phone's chips move into the composer's bottom row, matching the desktop. The header keeps name, state, Continue in, New chat.
+1. **Chat settings live in the message box on both.** The phone's chips move into the composer's bottom row, matching the desktop. The header keeps name, state, New chat (Continue in was removed by the owner on 2026-12-14).
 2. **New chat is the empty chat screen on both.** The phone's modal form goes. The first Send starts the chat in place.
 3. **One model menu, the desktop's.** The host already builds it for both. Phone: native `Menu` with submenus. Reach: sheet on phone, popover on desktop.
-4. **Switch models mid chat on both providers, from the same button.** It takes effect on the next message. The chat shows "Switched to Opus." Another provider still means a new chat with a summary, offered in the same menu.
+4. **Switch models mid chat on both providers, from the same button.** It takes effect on the next message. The chat shows "Switched to Opus." Another provider means a new chat; the carried summary was removed by the owner on 2026-12-14.
 5. **Every message gets a visible "..." menu on both.** It holds Copy and Rewind to here (and Copy reply on agent replies). The phone also opens it on long press, the desktop on right-click. Nothing is hover only.
 6. **Questions sit in the transcript on both.** A "Waiting for your OK" bar shows when the card is off screen. Same rows, same button order, inline deny note.
 7. **List actions are visible on both.** Desktop rows keep hover icons but also get right-click. Phone rows get swipe actions and a long-press menu. Both get the same items.
@@ -185,11 +187,11 @@ Both open the same screen: header "New chat", start view in the middle, composer
 
 **Full auto:** the orange strip under the header on both: "Actions run without asking. Always-ask actions still ask." The mode pill is orange. The phone's "Start in Full auto" button goes.
 
-**From another chat:** a chip above the box, "Summary of <chat name>", with an x, on both.
+**From another chat:** (removed by the owner on 2026-12-14: a chat keeps its provider for life).
 
 **Composer pills on a new chat, left to right (both):** model, approval mode, Can reach, Don't use memory; Send at the right. The phone row scrolls sideways and keeps every word except the provider name (logo plus model, as on a narrow desktop box). The "Last used" tag goes; the tick shows it.
 
-**First send:** phone sends `chat.start` with provider, model, effort, mode, reach, `memoryOff`, `continueFrom`, text. The screen keeps its place and takes the chat's id; no push animation.
+**First send:** phone sends `chat.start` with provider, model, effort, mode, reach, `memoryOff`, text (`continueFrom` was removed by the owner on 2026-12-14). The screen keeps its place and takes the chat's id; no push animation.
 
 **Link:** `host.info newChat` adds `modes` (`[{value,label,hint}]`), `examples`, `blocked` (per provider `{title}` or null), `memory` (`on` / `off_settings`). `chat.start` adds `memoryOff`.
 
@@ -200,9 +202,9 @@ Both open the same screen: header "New chat", start view in the middle, composer
 | Name | Click to rename | Tap the title to rename (native title rename) |
 | State | Chip: Ready, Running, Needs you, Paused, Ended | Second line under the title, same words |
 | Memory | "Memory off" tag | On the second line: "Running · Memory off" |
-| Right | Continue in Codex, New chat, "..." | Same three in the toolbar |
+| Right | New chat, "..." (Continue in removed by the owner on 2026-12-14) | Same two in the toolbar |
 
-The header "..." (new on both) holds: Rename, Continue in Codex, Pin, Archive, and on desktop Delete. Continue in is off while a reply runs ("Wait for the reply to finish").
+The header "..." (new on both) holds: Rename, Pin, Archive, and on desktop Delete. (Continue in was removed by the owner on 2026-12-14.)
 
 **Link:** `chat.settings` adds `status`, `continuable`, `memory` (`on`, `off_chat`, `off_settings`), `title`. New `chat.mark` `{chatId, name?, pinned?, archived?}`.
 
@@ -238,8 +240,7 @@ Phone adds Stop, these rules, a draft per chat, the Continue button, a red failu
 - The chat adds a faint note: "Switched to Opus." While a reply runs: "Switched to Opus. The reply that is running finishes on Sonnet."
 - Effort: "Effort set to High." Same rules.
 - Codex chats switch too: the host passes the model with the next turn and lists Codex's models from `model/list`. The note "A Codex chat keeps the model it started with" goes.
-- Picking a model of the other provider: same place, the bottom row of the menu. Its note says it plainly: "Codex can't pick up this chat as it is. Picking a Codex model starts a new Codex chat with a summary of this one." It opens New chat on that model with the summary chip. Off while a reply runs: "Wait for the reply to finish to switch to Codex." The header's Continue in does the same with the provider's default model.
-- The two chats point at each other: the new one starts with "Continued from <chat name>" (tap to open), and the old one ends with "Continued in a new Codex chat" (tap to open).
+- Picking a model of the other provider in a started chat, the summary, and the pointers between the two chats: (removed by the owner on 2026-12-14: a chat keeps its provider for life). A started chat's menu lists only its own provider.
 
 **Before and after the start:**
 
@@ -247,7 +248,7 @@ Phone adds Stop, these rules, a draft per chat, the Continue button, a red failu
 |---|---|---|
 | Own models | Starting list (Default, Opus, Sonnet, Haiku; Codex's list) | Live list; older ones under More models |
 | Effort | Changes | Changes; off once ended |
-| Other provider | Switches this new chat | New chat with a summary |
+| Other provider | Switches this new chat | (removed by the owner on 2026-12-14: a chat keeps its provider for life) |
 | Provider switch in start view | Yes | Gone |
 | Mode, reach | Change | Change until ended, with a note: "Approval mode: Full auto.", "Can reach: Work, Lab." |
 | Memory | "Don't use memory" pill | Fixed; header tag |
@@ -330,7 +331,6 @@ Scheduled on both: Run now visible on the card (not hover only on desktop); the 
 | Claude, Codex | Provider logos | logos | CPU icon; add logos |
 | New chat | Pencil on square | plus | compose |
 | Message menu, more | Three dots | ellipsis | add |
-| Continue in other provider | Two arrows swapping | arrowsExchange | none |
 | Rename | Pencil | pencil | none |
 | Pin, Unpin | Pin, filled pin | pin, pinFilled | none |
 | Archive / Unarchive | Box / box with arrow up | archive / restore (clash) | none |

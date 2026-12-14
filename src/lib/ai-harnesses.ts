@@ -1,6 +1,11 @@
+import type { ChatProvider } from "./chatEvents";
+
 export type EngineType = "claude-code" | "codex";
 
 export const ENGINE_TYPES: EngineType[] = ["claude-code", "codex"];
+
+/** The program each chat provider runs, so every place a chat names its provider shows the same logo. */
+export const PROVIDER_ENGINES = { claude: "claude-code", codex: "codex" } as const satisfies Record<ChatProvider, EngineType>;
 
 export interface AiHarnessInfo {
   id: EngineType;

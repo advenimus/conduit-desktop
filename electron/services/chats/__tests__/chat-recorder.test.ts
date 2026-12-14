@@ -160,21 +160,6 @@ describe('chats saved as they go', () => {
     expect(await store.read(IDS[1], 'user-1')).toBeNull();
   });
 
-  it('saves a chat carried over to the other provider as a new chat, the old one kept, with its first message labelled', async () => {
-    const h = host();
-    const first = h.start('claude');
-    await h.send(first, 'remember APPLE');
-    h.close(first);
-    const second = h.start('claude', { context: { kind: 'carry_over', from: 'claude', summary: `The user asked to remember APPLE and ${SECRET}.` } });
-    await h.send(second, 'what was it?');
-    const later = await reopen();
-    expect((await later.list('user-1')).chats.map((c) => c.header.chatId).sort()).toEqual([first, second].sort());
-    expect((await later.read(first, 'user-1'))?.events[0]).toEqual({ type: 'user_message', text: 'remember APPLE' });
-    const carried = await later.read(second, 'user-1');
-    expect(carried?.events[0]).toEqual({ type: 'user_message', text: 'what was it?', context: 'Summary of the Claude chat' });
-    expect(JSON.stringify(carried)).not.toContain(SECRET);
-  });
-
   it('withholds the text of an event that could not be checked for secrets', async () => {
     scrubFails = true;
     const h = host();

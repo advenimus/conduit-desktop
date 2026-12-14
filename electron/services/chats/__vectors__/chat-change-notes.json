@@ -1,5 +1,5 @@
 {
-  "about": "The faint lines a chat shows when its model, effort, approval mode or vault reach changes, and the pointers between a chat and the chat it continued in. Each case folds `events` into a new transcript on `provider` (model null, no effort, mode null, all open vaults) and expects the note lines it shows, in order. Shared with the phone.",
+  "about": "The faint lines a chat shows when its model, effort, approval mode or vault reach changes. Each case folds `events` into a new transcript on `provider` (model null, no effort, mode null, all open vaults) and expects the note lines it shows, in order. Shared with the phone.",
   "cases": [
     {
       "name": "settings a chat starts with are not changes",
@@ -105,24 +105,6 @@
         { "type": "approval_mode", "mode": "ask" }
       ],
       "notes": []
-    },
-    {
-      "name": "the new chat points at the chat it continues",
-      "provider": "codex",
-      "events": [
-        { "type": "continued", "from": "chat-a", "provider": "claude", "name": "Patch web-01" }
-      ],
-      "notes": [{ "text": "Continued from Patch web-01", "chatId": "chat-a" }]
-    },
-    {
-      "name": "the old chat points at the chat it continued in",
-      "provider": "claude",
-      "events": [
-        { "type": "user_message", "text": "Patch web-01" },
-        { "type": "turn_ended", "outcome": "done" },
-        { "type": "continued", "to": "chat-b", "provider": "codex" }
-      ],
-      "notes": [{ "text": "Continued in a new Codex chat", "chatId": "chat-b" }]
     }
   ]
 }

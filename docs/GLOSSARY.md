@@ -33,7 +33,7 @@ A tool outside Conduit (for example Claude Code or Codex in a terminal) that con
 _Avoid_: Outside agent
 
 **Provider**:
-Who powers an agent: Claude or Codex.
+Who powers an agent: Claude or Codex. A chat keeps its provider for life; its model can change within it.
 _Avoid_: Engine
 
 **Session**:

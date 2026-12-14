@@ -1,6 +1,5 @@
 export {
   CLAUDE_WAITS,
-  OTHER_PROVIDER,
   PROVIDERS,
   buttonParts,
   chatMenu,

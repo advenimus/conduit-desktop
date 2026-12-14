@@ -1,5 +1,5 @@
 // The model button in a chat's message box and its menu: the chat's own provider's current models, then
-// rows that open a side menu: Effort, More models (older Claude models) and the other provider.
+// rows that open a side menu: Effort, More models (older Claude models) and, in a new chat, the other provider.
 // Each helper opens the menu when it is closed, reads or clicks in it, and leaves it as a pick leaves it.
 
 const CHAT = '[data-cv-chat]';
@@ -119,7 +119,7 @@ export async function effortState(ctx, device) {
   return (await pickerMenu(ctx, device))?.effort ?? null;
 }
 
-/** Picks a model of `provider` ('' for its default); a model of the other provider switches or starts a new chat. */
+/** Picks a model of `provider` ('' for its default); a model of the other provider, listed only in a new chat, switches it. */
 export async function chooseModel(ctx, device, provider, value) {
   await openPicker(ctx, device);
   const option = `[data-cv-chat-model-option="${value}"][data-provider="${provider}"]`;

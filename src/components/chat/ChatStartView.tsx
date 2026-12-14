@@ -1,15 +1,17 @@
 import { Button, EmptyState, SegmentedControl, type SegmentOption } from "../ui";
+import { PROVIDER_LOGO_ICONS } from "../ai/providerLogoIcons";
+import ProviderName from "../ai/ProviderName";
 import ProviderNotice, { providerBlock } from "./ProviderNotice";
 import type { ChatProvider } from "../../lib/chatEvents";
 import type { ProviderStatus } from "../../lib/provider-status";
 import { NEW_CHAT_EXAMPLES } from "../../../electron/services/chats/start-words";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
-const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
-  { value: "claude", label: "Claude" },
-  { value: "codex", label: "Codex" },
-];
 
+const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
+  { value: "claude", label: <ProviderName provider="claude" /> },
+  { value: "codex", label: <ProviderName provider="codex" /> },
+];
 
 /** What the empty chat shows: who answers, a warning if the program is not ready, and things to ask. */
 export default function ChatStartView({ provider, carried, status, checking, canStartTerminal, onCheckAgain, onChooseProvider, onExample, onStartTerminal }: {
@@ -28,7 +30,8 @@ export default function ChatStartView({ provider, carried, status, checking, can
   const blocked = providerBlock(provider, status) !== null;
   return (
     <EmptyState
-      icon="messageChatbot"
+      icon={PROVIDER_LOGO_ICONS[provider]}
+      data-cv-chat-start-logo={provider}
       title={<span className="text-title font-semibold text-ink">Chat with {name}</span>}
       description={
         <>

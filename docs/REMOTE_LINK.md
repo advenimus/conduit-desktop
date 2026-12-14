@@ -347,14 +347,13 @@ Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `as
 `full_auto`; default `host.info`'s), optional `reach` (`"all"`, or a list of open vault ids from
 `host.info`; default every open vault, including vaults opened later), optional `model` (a row's
 `value` from `host.info` `models`; `null` is the provider's Default), optional `effort` (a level the
-model takes, or `null` for the default), optional `continueFrom` (a chat id of the account),
-optional `memoryOff` (true: the chat neither reads nor saves memories, as the desktop's "Don't use
+model takes, or `null` for the default), optional `memoryOff` (true: the chat neither reads nor saves memories, as the desktop's "Don't use
 memory"), and `text`, the first message. These are checked as the desktop's New chat checks them; any other argument
 is ignored. Without `model` (and `effort`) the chat runs on the model and effort the host sets for new
 chats on that provider (Settings, AI, New chats; the provider's own defaults when none are set).
-With `continueFrom` the new chat starts with a summary of that chat and with memory off if that chat
-had it off, as the desktop's Continue in does: the host builds the summary from its own saved chat,
-the phone never sends one. The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the
+A chat keeps its provider for life, so there is no going on from one chat in a new one: a start that
+names `continueFrom` (older phones sent it) is refused with `bad_request` "A chat keeps its provider.
+Start a new chat instead." rather than started without what it asked for. The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the
 first message was taken; when it could not be sent the new chat is closed and the answer says why.
 
 ### `chat.settings`
@@ -365,8 +364,7 @@ desktop's own message box code (Model, effort, mode and reach, below):
 ```json
 {"chatId":"…","provider":"claude","ended":false,"busy":false,
  "button":{"provider":"Claude","model":"Sonnet","effort":"High"},
- "groups":[{"provider":"claude","label":"Claude","rows":[{"value":"sonnet","label":"Sonnet","description":"…","disabled":false,"more":false,"checked":true}],"note":null,"signIn":"Claude Max"},
-           {"provider":"codex","label":"Codex","rows":[…],"note":"Starts a new Codex chat with a summary of this one.","signIn":null}],
+ "groups":[{"provider":"claude","label":"Claude","rows":[{"value":"sonnet","label":"Sonnet","description":"…","disabled":false,"more":false,"checked":true}],"note":null,"signIn":"Claude Max"}],
  "effort":{"value":"high","disabled":false,"options":[{"value":null,"label":"Default","tag":"Recommended"},{"value":"low","label":"Low"},…]},
  "effortHint":"…","noEffort":"…",
  "approvalMode":"full_auto",
@@ -478,7 +476,9 @@ New chats settings and `chat.settings` for given chat events.
 
 The model button reads "<provider> · <model>", then " · <effort>" when `button.effort` (new chat: when
 an effort is picked and is not `defaultEffort`). Its menu is the chat's own provider's rows (those with
-`more` go under More models), then Effort, then each other provider as its own submenu.
+`more` go under More models), then Effort; in a new chat, then each other provider as its own submenu.
+A started chat keeps its provider: `chat.settings` `groups` holds only the chat's own group (a list,
+so a phone built when it also held the other provider reads it unchanged).
 
 New chat, from `host.info` `newChat`:
 
@@ -499,8 +499,6 @@ An open chat, from `chat.settings`:
   `value` is null changes nothing.
 - An effort option, when `effort.disabled` is false: `chat.set_effort`. With `effort` null the menu
   shows `noEffort`.
-- A row of another group that is not `disabled`: New chat on that provider and model with
-  `continueFrom` set to this chat; the group's `note` says what it does.
 - `note` is shown under its group, and `signIn` as "Signed in with <signIn>".
 - Approval mode and reach change only while `ended` is false. Approval mode is hidden when null.
 - Reach: "All open vaults" (includes vaults opened later) or the ticked `rows`; a row not `open` is
@@ -770,7 +768,7 @@ either app ships it. A dash means that side has no such control.
 
 | Concept | Desktop (shape) | Phone (`ChatIcon`) | Notes |
 |---|---|---|---|
-| Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip |
+| Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip, the chat list rows, the new chat's provider switch, and large above it in the empty chat |
 | Thinking | `brain` (Brain) | `thinking`: `brain` | |
 | Memory note, memories line | `sparkles` | `memory`: `sparkles` | The phone has no memory screens yet |
 | Tool call | `tool` (Wrench) | `tool`: `wrench.adjustable` | Leads the row; the outcome trails it |
@@ -805,7 +803,6 @@ either app ships it. A dash means that side has no such control.
 | Picker opens | `chevronDown` | `picker`: `chevron.down` | |
 | Send | `arrowUp` | `send`: `arrow.up.circle.fill` | |
 | Stop | `playerStopFilled` | `stop`: `stop.circle.fill` | |
-| Continue in the other provider | `arrowsExchange` | `continueIn`: `arrow.left.arrow.right` | |
 | Running | spinner | `ProgressView` | Header and chat list |
 | Needs you | `hand` | `needsYou`, `needsYouMark`: `hand.raised`, `hand.raised.fill` | |
 | Paused | `pauseCircle` | `paused`: `pause.circle.fill` | A paused chat, run or scheduled chat |

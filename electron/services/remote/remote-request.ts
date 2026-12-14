@@ -43,8 +43,6 @@ export interface RemoteChatStart {
   readonly reach?: unknown;
   readonly model?: unknown;
   readonly effort?: unknown;
-  /** A chat of the account the new chat carries a summary of, as the desktop's Continue in does. */
-  readonly continueFrom?: string;
   /** The new chat neither reads nor saves memories, as the desktop's "Don't use memory" pill. */
   readonly memoryOff?: boolean;
 }
@@ -179,10 +177,8 @@ function replyOf(args: Args): RemoteAnswer {
   return { requestId, call, offer, answer, sig: sigOf(args) };
 }
 
-function continueFromOf(args: Args): string | undefined {
-  if (args.continueFrom === undefined) return undefined;
-  return chatIdOf({ chatId: args.continueFrom });
-}
+/** Older phones offered to go on in a new chat on the other provider; a chat now keeps its provider, so that start is refused rather than run without what it asked for. */
+const NO_CONTINUE_FROM = 'A chat keeps its provider. Start a new chat instead.';
 
 function memoryOffOf(args: Args): boolean | undefined {
   if (args.memoryOff === undefined) return undefined;
@@ -191,7 +187,7 @@ function memoryOffOf(args: Args): boolean | undefined {
 }
 
 function startOf(args: Args): RemoteChatStart {
-  const continueFrom = continueFromOf(args);
+  if (args.continueFrom !== undefined) throw new BadRequest(NO_CONTINUE_FROM);
   const memoryOff = memoryOffOf(args);
   return {
     provider: args.provider,
@@ -199,7 +195,6 @@ function startOf(args: Args): RemoteChatStart {
     ...(args.reach === undefined ? {} : { reach: args.reach }),
     ...(args.model === undefined ? {} : { model: args.model }),
     ...(args.effort === undefined ? {} : { effort: args.effort }),
-    ...(continueFrom === undefined ? {} : { continueFrom }),
     ...(memoryOff === undefined ? {} : { memoryOff }),
   };
 }

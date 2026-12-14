@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
+import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { whenLabel, type ChatListEntry } from "../../lib/chatGroups";
 import { Highlighted } from "./Highlighted";
 
-const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 
 interface Point {
   x: number;
@@ -23,7 +23,7 @@ export interface ChatRowActions {
 function Leading({ entry }: { entry: ChatListEntry }) {
   return (
     <span data-cv-chat-kind={entry.kind} className="flex size-4 shrink-0 items-center justify-center text-ink-muted">
-      {entry.kind === "terminal" ? <IconSlot icon="terminal" size={16} /> : <EngineLogo type={ENGINE_TYPES[entry.provider]} size={13} />}
+      {entry.kind === "terminal" ? <IconSlot icon="terminal" size={16} /> : <EngineLogo type={PROVIDER_ENGINES[entry.provider]} size={13} />}
     </span>
   );
 }

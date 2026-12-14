@@ -17,6 +17,7 @@ import { toast } from "../common/Toast";
 import { invoke } from "../../lib/electron";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelPicker from "./ChatModelPicker";
+import { PROVIDER_LOGO_ICONS } from "../ai/providerLogoIcons";
 import ChatContextChip from "./ChatContextChip";
 import ChatJumpButton from "./ChatJumpButton";
 import { questionRow } from "../../../electron/services/chats/question-rows";
@@ -44,7 +45,6 @@ function unlockPausedVault(vault: PausedVault): Promise<void> {
 }
 
 import { PROVIDER_NAMES } from "./ModelMenu";
-import { OTHER_PROVIDER } from "./chatModelMenu";
 import ChatHeaderMenu from "./ChatHeaderMenu";
 import type { ChatListEntry } from "../../lib/chatGroups";
 
@@ -89,12 +89,10 @@ interface HeaderProps {
   entry: ChatListEntry | null;
   onNewChat: () => void;
   onRename: () => void;
-  onContinueIn: (provider: ChatProvider) => void;
 }
 
-/** The chat's name and state, with Continue in and New chat; its model, effort, mode and reach sit in the message box. */
-function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewChat, onRename, onContinueIn }: HeaderProps) {
-  const other = OTHER_PROVIDER[transcript.provider];
+/** The chat's name and state, with New chat; its model, effort, mode and reach sit in the message box. */
+function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewChat, onRename }: HeaderProps) {
   const useMemory = useMemorySwitchStore((s) => s.on);
   const chosen = open && transcript.memoryOff;
   return (
@@ -120,18 +118,8 @@ function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewC
           {(chosen || !useMemory) && <MemoryOffTag chosen={chosen} />}
         </div>
         <div className="flex shrink-0 items-center">
-          {open && transcript.messages.length > 0 && (
-            <IconButton
-              data-cv-chat-continue-in={other}
-              icon="arrowsExchange"
-              label={`Continue in ${PROVIDER_NAMES[other]}`}
-              onClick={() => onContinueIn(other)}
-              disabled={busy}
-              disabledReason="Wait for the reply to finish"
-            />
-          )}
           <IconButton icon="compose" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
-          <ChatHeaderMenu entry={entry} other={other} busy={busy} onRename={onRename} onContinueIn={onContinueIn} />
+          <ChatHeaderMenu entry={entry} onRename={onRename} />
         </div>
       </div>
     </div>
@@ -154,7 +142,6 @@ export default function ChatView() {
   const chooseModel = useChatStore((s) => s.chooseModel);
   const chooseEffort = useChatStore((s) => s.chooseEffort);
   const chooseMode = useChatStore((s) => s.chooseApprovalMode);
-  const continueIn = useChatStore((s) => s.continueIn);
   const continueChat = useChatStore((s) => s.continueChat);
   const paused = useChatStore((s) => s.paused);
   const lockedVaultId = paused?.lock?.vault.id ?? null;
@@ -190,10 +177,8 @@ export default function ChatView() {
   }, [loadSaved, userId]);
 
   const startInTerminal = () => startTerminal(transcript.provider);
-  /** A model of the other provider: a new chat switches to it; a started chat goes on in a new chat on it. */
+  /** A model of the other provider, offered only before the chat starts: the new chat switches to it. */
   const switchProvider = async (provider: ChatProvider, model: string | null) => {
-    if (chatId !== null && transcript.messages.length > 0) return continueIn(provider, model);
-    if (chatId !== null) await newChat();
     chooseProvider(provider);
     await chooseModel(model);
   };
@@ -305,7 +290,6 @@ export default function ChatView() {
         entry={headerEntry}
         onNewChat={() => void newChat()}
         onRename={() => setRenamingChat(true)}
-        onContinueIn={(provider) => void continueIn(provider)}
       />
       {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
       <SavedChatsNotice />
@@ -325,7 +309,7 @@ export default function ChatView() {
               onStartTerminal={startInTerminal}
             />
           ) : (
-            <EmptyState icon="messageChatbot" title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
+            <EmptyState icon={PROVIDER_LOGO_ICONS[transcript.provider]} title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
           <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
@@ -374,7 +358,6 @@ export default function ChatView() {
             <ChatModelPicker
               transcript={transcript}
               started={chatId !== null}
-              busy={busy}
               onChooseModel={(model) => void chooseModel(model)}
               onChooseEffort={(effort) => void chooseEffort(effort)}
               onSwitchProvider={(provider, model) => void switchProvider(provider, model)}

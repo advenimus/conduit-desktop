@@ -3,12 +3,12 @@ import { AlertTriangleIcon } from "../../lib/icons";
 import { invoke } from "../../lib/electron";
 import { Button, Callout, IconSlot, Spinner } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
+import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import TerminalView from "../sessions/TerminalView";
 import { useAgentTerminal } from "./useAgentTerminal";
 import type { ChatProvider } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
-const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 const MODE_NAMES: Record<string, string> = { ask: "Ask", ask_for_changes: "Ask for changes", full_auto: "Full auto" };
 
 function lacks(name: string): string[] {
@@ -47,7 +47,7 @@ interface Props {
 /** A terminal chat: the provider's own program in a terminal pane, gated like an external agent. */
 export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNormalChat }: Props) {
   const name = PROVIDER_NAMES[provider];
-  const { sessionId, error, loading, retry } = useAgentTerminal(paneId, ENGINE_TYPES[provider]);
+  const { sessionId, error, loading, retry } = useAgentTerminal(paneId, PROVIDER_ENGINES[provider]);
   const mode = useExternalAgentMode();
 
   return (
@@ -59,7 +59,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
           data-cv-chat-provider=""
           className="flex h-6 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
         >
-          <EngineLogo type={ENGINE_TYPES[provider]} size={13} />
+          <EngineLogo type={PROVIDER_ENGINES[provider]} size={13} />
           {name}
         </span>
         {mode && <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-faint">{mode}</span>}

@@ -58,13 +58,12 @@ describe('a started chat’s settings follow the desktop’s message box', () =>
     expect(haiku.effort).toBeNull();
   });
 
-  it('lets a Codex chat change its model while a reply runs, and offers the other provider as a new chat that waits for the reply', () => {
+  it('lets a Codex chat change its model while a reply runs, and offers only its own provider', () => {
     const codex = { ...claude, provider: 'codex' as const, events: [{ type: 'user_message', text: 'hi' } as ChatEvent], busy: true };
     const s = settingsOf(codex);
     expect(s.groups[0].note).toBeNull();
     expect(s.groups[0].rows.every((r) => !r.disabled)).toBe(true);
-    expect(s.groups[1].note).toBe('Wait for the reply to finish to switch to Claude.');
-    expect(s.groups[1].rows.every((r) => r.disabled)).toBe(true);
+    expect(s.groups.map((g) => g.provider)).toEqual(['codex']);
   });
 
   it('changes nothing in a chat that no longer runs here', () => {

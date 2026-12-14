@@ -1,4 +1,4 @@
-/** The "..." in a chat's header holds the list's actions for the chat, plus Continue in the other provider. */
+/** The "..." in a chat's header holds the list's actions for the chat. A chat keeps its provider, so there is no Continue in. */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
@@ -55,12 +55,12 @@ describe("the chat header's More menu", () => {
     expect(more()).toHaveAttribute("title", "Send a message first");
   });
 
-  it("lists Rename, Continue in the other provider, Pin, Archive, then Delete", async () => {
+  it("lists Rename, Pin, Archive, then Delete, and no way to go on in the other provider", async () => {
     await startedChat();
     expect(more()).toBeEnabled();
     fireEvent.click(more());
     const menu = await screen.findByRole("menu", { name: "Chat actions" });
-    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Continue in Codex", "Pin", "Archive", "Delete"]);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Pin", "Archive", "Delete"]);
     expect(menu.querySelector('[role="separator"]')?.nextElementSibling).toBe(screen.getByRole("menuitem", { name: "Delete" }));
   });
 
@@ -96,20 +96,9 @@ describe("the chat header's More menu", () => {
     expect(useChatListUiStore.getState().dialog).toMatchObject({ kind: "delete", entry: { id: "chat-1" } });
   });
 
-  it("continues in the other provider like the header button", async () => {
+  it("has no Continue in button in the header either", async () => {
     await startedChat();
-    fireEvent.click(more());
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Continue in Codex" }));
-    expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
-  });
-
-  it("turns Continue in off while a reply runs, saying why", async () => {
-    await startedChat(false);
-    fireEvent.click(more());
-    const item = await screen.findByRole("menuitem", { name: "Continue in Codex" });
-    expect(item).toBeDisabled();
-    expect(item).toHaveAttribute("title", "Wait for the reply to finish");
-    expect(screen.getByRole("menuitem", { name: "Pin" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Continue in/ })).toBeNull();
   });
 
   it("opens from the keyboard onto its first item and closes on Escape", async () => {

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { Badge, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
 import { overlapsSessionArea } from "../ui/Popover";
 import EngineLogo from "../ai/EngineLogo";
+import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { flyoutPlace } from "./flyoutPlace";
 import { useFreeze } from "../../lib/native-freeze";
 import type { ChatProvider } from "../../lib/chatEvents";
@@ -19,7 +20,6 @@ import {
 
 export { EFFORT_HINT, PROVIDER_NAMES };
 export type { EffortPart, ModelGroup, ModelRow };
-export const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 
 type FlyoutId = "effort" | "more" | ChatProvider;
 
@@ -274,7 +274,7 @@ export default function ModelMenu({ groups, effort, onPickModel, onPickEffort }:
       >
         <div role="group" aria-label={PROVIDER_NAMES[own.provider]}>
           <MenuHeader className="gap-1.5">
-            <EngineLogo type={ENGINE_TYPES[own.provider]} size={12} />
+            <EngineLogo type={PROVIDER_ENGINES[own.provider]} size={12} />
             {PROVIDER_NAMES[own.provider]}
           </MenuHeader>
           {current.map((row) => (
@@ -295,7 +295,7 @@ export default function ModelMenu({ groups, effort, onPickModel, onPickEffort }:
         {others.map((group) => (
           <FlyoutTrigger key={group.provider} {...trigger(group.provider)}>
             <span aria-hidden className="flex shrink-0">
-              <EngineLogo type={ENGINE_TYPES[group.provider]} size={12} />
+              <EngineLogo type={PROVIDER_ENGINES[group.provider]} size={12} />
             </span>
             {PROVIDER_NAMES[group.provider]}
           </FlyoutTrigger>

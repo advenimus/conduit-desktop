@@ -2,12 +2,12 @@ import { useId, useRef, useState } from "react";
 import { errorText } from "./chatActions";
 import { Button, IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner, Switch, cx } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
+import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { toast } from "../common/Toast";
 import { nextRunLabel, runTimeLabel, timingLabel, waitingLabel } from "../../lib/scheduleLabels";
 import { runResultLabel, type RunResult, type ScheduledRun } from "../../lib/scheduledRuns";
 import { useScheduledChatsStore, type ScheduledChat } from "../../stores/scheduledChatsStore";
 
-const ENGINE_TYPES = { claude: "claude-code", codex: "codex" } as const;
 /** Runs listed before "Show all"; most schedules are checked for their last few runs. */
 const RUNS_SHOWN = 5;
 
@@ -130,7 +130,7 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
           <IconSlot icon={expanded ? "chevronDown" : "chevronRight"} size={12} className="mt-[3px] shrink-0 text-ink-faint" />
           <span className="flex min-w-0 flex-1 flex-col gap-px">
             <span className="flex min-w-0 items-center gap-1.5 pr-14">
-              <EngineLogo type={ENGINE_TYPES[chat.provider]} size={13} />
+              <EngineLogo type={PROVIDER_ENGINES[chat.provider]} size={13} />
               <span data-cv-scheduled-name="" className={cx("truncate text-body", chat.paused ? "text-ink-muted" : "text-ink")}>{chat.name}</span>
             </span>
             <span className="truncate text-meta text-ink-muted">{timingLabel(chat.timing)}</span>
