@@ -344,7 +344,7 @@ async function modelPerChat(ctx) {
   ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'launch').length, 1, 'the model changed in the same Claude process');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
 
-  ctx.checkEqual((await pickerMenu(ctx, device))?.codex ?? null, null, 'a started Claude chat lists no Codex models: a chat keeps its provider');
+  ctx.checkEqual((await pickerMenu(ctx, device))?.codex?.options, [], 'a started Claude chat lists no Codex models: a chat keeps its provider');
   const continueIn = await device.page.evaluate(
     (chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-header] button`)].filter((b) => /^Continue in/.test(b.getAttribute('aria-label') ?? b.textContent ?? '')).length,
     CHAT,
