@@ -3,18 +3,26 @@
  * you (each question as it starts waiting) and, once answered, that it was, so the phone takes the
  * notification away; the agent replied (when a turn ends after a message the phone sent); the agent
  * is done (once, when a scheduled run's own reply ends; later turns in its chat push like any chat's).
- * The server only ever shows its three fixed texts.
+ * The server only ever shows its three fixed texts. Each push carries how many questions wait here as
+ * the phone's app icon count, so the icon is right while the app is closed; a phone paired to several
+ * computers shows the count of the one that pushed last, and the sum again once the app is open.
  */
 
 import type { ChatEvent } from '../chats/chat-events.js';
 
-export type PhonePush =
+export type PhonePush = (
   | { readonly hostId: string; readonly kind: 'needs' | 'answered'; readonly requestId: string }
-  | { readonly hostId: string; readonly kind: 'replied' | 'done'; readonly chatId: string };
+  | { readonly hostId: string; readonly kind: 'replied' | 'done'; readonly chatId: string }
+) & {
+  /** Questions waiting here that the phone can see, the Needs you count of `host.summary`; absent when it could not be counted. */
+  readonly badge?: number;
+};
 
 export interface PhonePushDeps {
   /** The host ids this computer's paired phones of the signed-in account know it by; none while it serves no phone. */
   hostIds(): readonly string[];
+  /** How many questions wait here, counted as `host.summary` counts its Needs you. */
+  waiting(): Promise<number>;
   send(push: PhonePush): void;
 }
 
@@ -27,6 +35,8 @@ export interface PhonePushes {
 }
 
 const REMEMBERED_MAX = 500;
+/** The server's bound on the app icon count (`push_send` `p_badge`). */
+const MAX_BADGE = 999;
 
 /** A set that forgets its oldest entries past the bound. */
 function boundedSet(): { add(v: string): void; take(v: string): boolean } {
@@ -45,10 +55,22 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
   const told = boundedSet();
   const wrote = boundedSet();
   const runs = boundedSet();
+  // One push at a time, so a count taken later never goes out before one taken earlier.
+  let queue: Promise<void> = Promise.resolve();
   const send = (push: (hostId: string) => PhonePush): boolean => {
     const hosts = deps.hostIds();
-    for (const hostId of hosts) deps.send(push(hostId));
-    return hosts.length > 0;
+    if (hosts.length === 0) return false;
+    queue = queue.then(async () => {
+      const badge = await deps.waiting().then(
+        (n) => ({ badge: Math.min(Math.max(0, Math.floor(n)), MAX_BADGE) }),
+        (err: unknown) => {
+          console.warn('[remote] could not count the waiting questions for the phone icon', { name: err instanceof Error ? err.name : 'Error' });
+          return {};
+        },
+      );
+      for (const hostId of hosts) deps.send({ ...push(hostId), ...badge });
+    });
+    return true;
   };
   return {
     asked(requestId) {

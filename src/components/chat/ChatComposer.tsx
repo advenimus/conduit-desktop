@@ -18,7 +18,7 @@ interface Props {
   blockedReason?: string | null;
   /** Sends the text; resolves false when it failed, so the text stays in the box. */
   onSend: (text: string) => Promise<boolean>;
-  /** Stops the reply that is running; present only while one runs, when it takes the place of Send. */
+  /** Stops the reply that is running; present only while one runs, when it takes the place of Send. Escape in the box does the same. */
   onStop?: () => void;
   /** Text put back in the box, for example after a rewind; each new `key` replaces what is there. */
   refill?: { text: string; key: number } | null;
@@ -85,9 +85,15 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
             placeholder={ended ? endedText : placeholder}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 void send();
+              } else if (e.key === "Escape" && onStop) {
+                // An open menu or dialog takes Escape first (ui/layers.ts), so it only reaches the box with none open.
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.repeat) onStop();
               }
             }}
             className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 text-body text-(--c-input-fg) outline-none placeholder:text-(--c-input-placeholder) disabled:opacity-60"

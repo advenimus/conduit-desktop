@@ -101,7 +101,12 @@ function appHostState(state: AppState): HostUnlockState {
 
 /** Hands one push to the server, which tells the phones; a push that does not go out is only noted. */
 function sendPhonePush(state: AppState, push: PhonePush): void {
-  const args = { p_host_id: push.hostId, p_kind: push.kind, ...('requestId' in push ? { p_request_id: push.requestId } : { p_chat_id: push.chatId }) };
+  const args = {
+    p_host_id: push.hostId,
+    p_kind: push.kind,
+    ...('requestId' in push ? { p_request_id: push.requestId } : { p_chat_id: push.chatId }),
+    ...(push.badge !== undefined ? { p_badge: push.badge } : {}),
+  };
   void state.authService
     .getDb()
     .rpc('push_send', args)
@@ -168,7 +173,11 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     },
   });
   const holder: { links: HostLinks | null } = { links: null };
-  const pushes = phonePushes({ hostIds: () => holder.links?.hostIds() ?? [], send: (push) => sendPhonePush(state, push) });
+  const pushes = phonePushes({
+    hostIds: () => holder.links?.hostIds() ?? [],
+    waiting: async () => (await chats.summary()).needsYou.length,
+    send: (push) => sendPhonePush(state, push),
+  });
   const hostLinks = createHostLinks({
     account,
     links: pairingLinks(),
