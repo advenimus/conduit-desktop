@@ -7,8 +7,8 @@
  * taken only with an offer that binds it to its question and call and has not expired, and an
  * always-ask allow only with the phone key's signature over that offer (remote-approvals.ts); then
  * it goes through the desktop's own answer path. A rewind acts once per id
- * too, as do a scheduled chat's pause and run now; session pictures come only while watched
- * (session-pictures.ts).
+ * too, as do a scheduled chat's pause and run now, a chat's Continue, marks and Switch back, and the
+ * answers to its memory notes; session pictures come only while watched (session-pictures.ts).
  */
 
 import { randomBytes } from 'node:crypto';
@@ -18,7 +18,7 @@ import { LinkSession } from './link-session.js';
 import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, type RemoteError, type RemoteRequest } from './remote-request.js';
 import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChatEvent, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
 import { ApprovalOffers, type RemoteAnswer } from './remote-approvals.js';
-import type { RewindAndPictureRequest, ScheduledRequest } from './remote-request.js';
+import type { ChatActionRequest, MemoryRequest, RewindAndPictureRequest, ScheduledRequest } from './remote-request.js';
 import type { RemoteScheduled } from './remote-scheduled.js';
 import { PICTURE_WATCH_MAX, SessionPictures } from './session-pictures.js';
 
@@ -38,6 +38,12 @@ const ACTS_ONCE: ReadonlySet<string> = new Set([
   'chat.set_effort',
   'chat.set_approval_mode',
   'chat.set_reach',
+  'chat.continue',
+  'chat.mark',
+  'chat.switch_back',
+  'memory.undo',
+  'memory.keep',
+  'memory.offer_decline',
 ]);
 const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
 const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
@@ -251,7 +257,7 @@ export class HostLink {
     if (this.deps.lookup) return this.lookAt(request);
     switch (request.t) {
       case 'host.info':
-        return { reply: ok(request.id, await chats.info()), chatId: null };
+        return { reply: ok(request.id, await chats.info(request.recheck)), chatId: null };
       case 'host.summary': {
         const summary = await chats.summary();
         return { reply: ok(request.id, { ...summary, needsYou: summary.needsYou.map((q) => this.offered(q)) }), chatId: null };
@@ -306,7 +312,50 @@ export class HostLink {
       case 'chat.set_reach':
         await chats.change(request.chatId, request.change);
         return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.continue':
+      case 'chat.mark':
+      case 'chat.switch_back':
+      case 'chats.search':
+        return this.chatAction(request);
+      case 'memory.undo':
+      case 'memory.keep':
+      case 'memory.offer_decline':
+        return this.memoryAnswer(request);
     }
+  }
+
+  private async chatAction(request: ChatActionRequest): Promise<Outcome> {
+    const { chats } = this.deps;
+    switch (request.t) {
+      case 'chat.continue':
+        await chats.continue(request.chatId);
+        this.deps.wrote?.(request.chatId);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.mark':
+        await chats.mark(request.chatId, request.mark);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.switch_back':
+        await chats.switchBack(request.chatId, request.part);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chats.search':
+        return { reply: ok(request.id, { hits: await chats.search(request.query) }), chatId: null };
+    }
+  }
+
+  private async memoryAnswer(request: MemoryRequest): Promise<Outcome> {
+    const { chats } = this.deps;
+    switch (request.t) {
+      case 'memory.undo':
+        await chats.memoryUndo(request.chatId, request.noteId);
+        break;
+      case 'memory.keep':
+        await chats.memoryKeep(request.chatId, request.noteId);
+        break;
+      case 'memory.offer_decline':
+        await chats.declineMemoryOffer(request.chatId, request.offerId);
+        break;
+    }
+    return { reply: ok(request.id, {}), chatId: request.chatId };
   }
 
   private async rewindOrPicture(request: RewindAndPictureRequest, generation: number): Promise<Outcome> {
@@ -369,7 +418,8 @@ export class HostLink {
   private async answer(id: string, reply: RemoteAnswer): Promise<Outcome> {
     const checked = this.offers.check(reply);
     if (!checked.ok) throw new Refused(checked.error);
-    const result = await this.deps.chats.answer(reply.requestId, reply.call, reply.answer);
+    const by = { via: 'phone' as const, phone: this.link.remoteName, verified: checked.signed, linkId: this.link.linkId };
+    const result = await this.deps.chats.answer(reply.requestId, reply.call, reply.answer, by);
     if (result === 'accepted') return { reply: ok(id, {}), chatId: checked.chatId, answer: reply.answer.choice };
     const error = result === 'not_waiting' ? ALREADY_ANSWERED : result === 'not_offered' ? NOT_OFFERED : NOT_THIS;
     return { reply: failed(id, error), chatId: checked.chatId };

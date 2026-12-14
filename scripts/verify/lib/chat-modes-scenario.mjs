@@ -5,15 +5,15 @@
 
 import { pendingQuestions } from './approval-flows.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 
 const PASSWORD = 'verify-chat-modes-password-1';
 const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const CARD = `${CHAT} [data-cv-chat-question]`;
-const MODE = `${CHAT} select[aria-label="Approval mode"]`;
-const WAITING_BAR = `${CHAT} [data-cv-chat-waiting-bar]`;
+const MODE = `${CHAT} button[data-cv-chat-mode-button]`;
+const JUMP_WAITING = `${CHAT} [data-cv-chat-jump-waiting]`;
 const FULL_AUTO_NOTE = 'Actions run without asking. Always-ask actions still ask.';
 const ASK_CHOICES = ['once', 'asset_in_chat', 'deny'];
 
@@ -21,18 +21,20 @@ function chatView(device) {
   return device.page.evaluate(({ chat, card, mode, bar }) => {
     const root = document.querySelector(chat);
     const shown = root?.querySelector(card);
-    const select = root?.querySelector(mode);
+    const pill = root?.querySelector(mode);
     return {
       replies: root ? root.querySelectorAll('[data-cv-chat-agent]').length : 0,
       status: root?.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
       card: shown ? { text: shown.innerText, buttons: [...shown.querySelectorAll('button')].map((b) => b.textContent.trim()) } : null,
-      mode: select?.value ?? null,
+      mode: pill?.closest('[data-cv-chat-mode]')?.getAttribute('data-cv-chat-mode') ?? null,
       modeTone: root?.querySelector('[data-cv-chat-mode]')?.getAttribute('data-cv-chat-mode') ?? null,
       note: root?.innerText.includes('Actions run without asking.') ?? false,
-      bar: root?.querySelector(bar)?.innerText.trim() ?? null,
+      jumpDot: !!root?.querySelector(bar),
+      onRow: shown ? shown.getAttribute('data-cv-chat-tool') === 'asking' : null,
+      answers: [...(root?.querySelectorAll('[data-cv-chat-tool-answer]') ?? [])].map((a) => a.textContent.trim()),
       focusInCard: !!shown && shown.contains(document.activeElement),
     };
-  }, { chat: CHAT, card: CARD, mode: MODE, bar: WAITING_BAR });
+  }, { chat: CHAT, card: CARD, mode: MODE, bar: JUMP_WAITING });
 }
 
 async function send(ctx, device, text) {
@@ -108,29 +110,31 @@ async function providerChatModes(ctx, provider) {
 
   const fresh = await ctx.ui.waitFor(async () => ((await chatView(device)).mode ? chatView(device) : null), { label: 'the mode of the new chat' });
   ctx.checkEqual([fresh.mode, fresh.note], ['ask_for_changes', false], 'before any chat picked a mode, a new chat starts in Ask for changes');
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
   const full = await chatView(device);
   ctx.checkEqual([full.modeTone, full.note], ['full_auto', true], 'Full auto picked on a new chat shows in its own colour, with the note under it');
   await ctx.shot(device, `${provider.shotPrefix}chat-modes-new-chat-full-auto`);
-  await selectOption(device, MODE, 'ask');
+  await selectChatMode(device, 'ask');
 
   // Ask: Look asks; "This asset" on a Look covers Looks only, so the Act on the same asset asks again.
   const look = await sendAndWaitForCard(ctx, device, 'Look at web-01.');
   ctx.checkEqual([look.question?.kind, look.question?.choices, look.question?.mode, look.question?.detail?.tool], ['normal', ASK_CHOICES, 'ask', 'entry_info'], 'in Ask a Look call asks, offering Once, This asset or Deny');
   ctx.checkEqual(look.view.card.buttons, ['Allow once', 'This asset', 'Deny'], 'the card shows Once, This asset and Deny');
   ctx.check(look.view.card.text.includes('This chat is in Ask, so every action needs your OK.'), `the card says which mode asked: ${JSON.stringify(look.view.card.text)}`);
-  ctx.checkEqual(look.view.bar, null, 'no bar above the message box while the waiting card is in view');
+  ctx.checkEqual(look.view.onRow, true, "the question opens on its tool call's row");
+  ctx.checkEqual(look.view.jumpDot, false, 'no amber dot on jump to latest while the waiting question is in view');
   await ctx.shot(device, `${provider.shotPrefix}chat-modes-ask-card`);
   await answerCard(ctx, device, 'This asset', 1);
 
   const act = await sendAndWaitForCard(ctx, device, 'Note that web-01 is patched.');
   ctx.checkEqual([act.question?.detail?.tool, act.question?.choices], ['entry_update_notes', ASK_CHOICES], 'a change to the same asset still asks: This asset on a Look does not cover changes');
   await answerCard(ctx, device, 'Allow once', 2);
+  ctx.checkEqual((await chatView(device)).answers.slice(-2), ['You allowed this asset for the chat here', 'You allowed it here'], 'each answered row folds back saying who answered');
   await sendAsksNothing(ctx, device, 'Look at web-01 again.', 3);
   ctx.step('Ask: a Look asked; This asset covered the next Look on web-01, not the change');
 
   // Ask for changes: Looks run; "This asset" on a change covers the next change to that asset.
-  await selectOption(device, MODE, 'ask_for_changes');
+  await selectChatMode(device, 'ask_for_changes');
   await sendAsksNothing(ctx, device, 'Look at db-01.', 4);
   const change = await sendAndWaitForCard(ctx, device, 'Note on db-01 that it is tuned.');
   ctx.checkEqual([change.question?.detail?.tool, change.question?.mode], ['entry_update_notes', 'ask_for_changes'], 'in Ask for changes a change asks');
@@ -139,11 +143,11 @@ async function providerChatModes(ctx, provider) {
   ctx.step('Ask for changes: a Look ran; This asset covered the next change to db-01');
 
   // Full auto: changes run; an always-ask call still asks, Once or Deny only; the first answer wins.
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
   await sendAsksNothing(ctx, device, 'Note on app-01 that it runs by itself.', 7);
   const always = await sendAndWaitForCard(ctx, device, 'Delete the old credential.');
   ctx.checkEqual([always.question?.kind, always.question?.choices], ['always_ask', ['once', 'deny']], 'in Full auto an always-ask call still asks, Once or Deny only');
-  ctx.checkEqual(always.view.card.buttons, ['Allow once', 'Deny'], 'the always-ask card shows only Once and Deny');
+  ctx.checkEqual(always.view.card.buttons, ['Deny', 'Allow once'], 'the always-ask question shows only Deny and Once, Deny first');
   await ctx.shot(device, `${provider.shotPrefix}chat-modes-full-auto-always-ask`);
   await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${CARD} button` });
   await answerCard(ctx, device, 'Deny', 8);

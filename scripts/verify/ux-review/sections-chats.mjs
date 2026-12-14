@@ -3,7 +3,7 @@
 import {
   CHAT, CARD, LIST, MESSAGE_BOX, MODE, ROW, answer, chatList, chatState, focusStops, launchReviewDevice, openChatTab, rowByTitle, sendAndWaitForReply, sendOnly, waitForCard,
 } from './review-kit.mjs';
-import { selectOption } from '../lib/ui-forms.mjs';
+import { selectChatMode } from '../lib/ui-forms.mjs';
 
 const APPLE = 'Remember the word APPLE. Reply ok.';
 const BANANA = 'Remember the word BANANA. Reply ok.';
@@ -27,11 +27,11 @@ export const modes = {
     const standIns = ctx.providerStandIns({ claude: ['chat-modes'] });
     const d = await launchReviewDevice(ctx, rec, 'mo', standIns);
     await openChatTab(ctx, d);
-    await ctx.ui.waitFor(async () => (await d.page.$(MODE)) !== null, { label: 'the mode select' });
+    await ctx.ui.waitFor(async () => (await d.page.$(MODE)) !== null, { label: 'the mode pill' });
 
-    await selectOption(d, MODE, 'full_auto');
+    await selectChatMode(d, 'full_auto');
     await rec.shot(d, 'mode-new-chat-full-auto', 'New chat set to Full auto: warning colour and note');
-    await selectOption(d, MODE, 'ask');
+    await selectChatMode(d, 'ask');
 
     await sendOnly(ctx, d, 'Look at web-01.');
     await waitForCard(ctx, d);
@@ -49,7 +49,7 @@ export const modes = {
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 2 && !(await chatState(d))?.card, { label: 'reply 2' });
     await quiet(ctx, d, 'Look at web-01 again.', 3);
 
-    await selectOption(d, MODE, 'ask_for_changes');
+    await selectChatMode(d, 'ask_for_changes');
     await quiet(ctx, d, 'Look at db-01.', 4);
     await sendOnly(ctx, d, 'Note on db-01 that it is tuned.');
     await waitForCard(ctx, d);
@@ -58,7 +58,7 @@ export const modes = {
     await ctx.ui.waitFor(async () => (await chatState(d))?.agent.length === 5 && !(await chatState(d))?.card, { label: 'reply 5' });
     await quiet(ctx, d, 'Note on db-01 that it is tuned again.', 6);
 
-    await selectOption(d, MODE, 'full_auto');
+    await selectChatMode(d, 'full_auto');
     await rec.shot(d, 'mode-full-auto-chat', 'A running chat in Full auto (header colour)');
     await quiet(ctx, d, 'Note on app-01 that it runs by itself.', 7);
     await sendOnly(ctx, d, 'Delete the old credential.');
@@ -151,9 +151,9 @@ export const rewind = {
     const d = await launchReviewDevice(ctx, rec, 'rw', standIns);
     await openChatTab(ctx, d);
     for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendAndWaitForReply(ctx, d, text, i + 1);
-    await d.page.hover(`${CHAT} [data-cv-chat-user]`);
-    await rec.shot(d, 'rewind-hover', 'Hovering a message reveals the Rewind button');
-    await ctx.ui.clickSelector(d, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+    await ctx.ui.clickSelector(d, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+    await rec.shot(d, 'rewind-menu', 'The ... under a message opens Copy and Rewind to here');
+    await ctx.ui.clickText(d, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
     await ctx.ui.waitFor(async () => (await d.page.evaluate((s) => document.querySelector(s)?.innerText ?? '', DIALOG)).includes('kept as a hidden part'), { label: 'rewind dialog' });
     await rec.shot(d, 'rewind-confirm', 'Rewind confirmation dialog');
     await ctx.ui.clickText(d, 'Rewind', { exact: true, selector: `${DIALOG} button` });

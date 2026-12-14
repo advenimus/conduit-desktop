@@ -2,7 +2,8 @@
 
 Once a phone is paired (`docs/PAIRING.md`), it reaches the host's chats over the same link: it lists
 and reads them, sends messages, starts new chats, picks and changes a chat's model, effort, approval
-mode and vault reach, answers the questions agents ask, rewinds a chat,
+mode and vault reach, continues, names, pins, archives and searches chats, answers the questions agents
+ask and the chat's memory notes, rewinds a chat and switches back,
 sees a chat's pictures and its sessions' pictures, sees its scheduled chats, pauses or resumes one and
 runs one now, and hears what changes. This page is the contract
 for the phone side. The host side lives in `electron/services/remote/` (the session, the messages,
@@ -93,7 +94,7 @@ take at least 16 MiB from the host.
 | `unsupported_version` | Another protocol version |
 | `not_found` | No such chat, or not one of this account's |
 | `refused` | The host refuses it now (signed out there, too many watches), or it is done only at the host (creating or changing a scheduled chat) |
-| `failed` | The chat refused or could not do it; `message` says why, as the desktop would |
+| `failed` | The chat refused or could not do it; `message` says why, as the desktop would. It may carry what the provider said after the marker `"\n\nDetails: "` (a blank line, `Details:`, a space): show the words before it as the failure line, and what follows behind a Details fold, as the desktop's message box does. Vectors: `electron/services/remote/__vectors__/remote-words.json` `details` |
 | `already_answered` | The question is no longer waiting: answered at the host or on another device, or its agent stopped waiting. Show "Already answered" |
 | `expired` | The offer to answer is past its time, or the host does not know it (it restarted). Fetch the question again with `question.get` |
 | `not_verified` | An always-ask question was allowed without a good signature by the phone's approval key over that offer, or by a phone paired without one (below) |
@@ -104,8 +105,9 @@ Answers can come in a different order from the requests.
 
 ### Sent again after a drop
 
-`chat.send`, `chat.start`, `question.answer`, `chat.rewind`, `scheduled.set_paused`, `scheduled.run_now` and the four
-`chat.set_*` requests act once per id. Sent again under the same id, in the same session or a
+`chat.send`, `chat.start`, `chat.continue`, `chat.mark`, `chat.switch_back`, `question.answer`,
+`chat.rewind`, `scheduled.set_paused`, `scheduled.run_now`, the four `chat.set_*` requests and
+`memory.undo`, `memory.keep` and `memory.offer_decline` act once per id. Sent again under the same id, in the same session or a
 later one, they are not acted on twice: the host answers with the first answer (the host remembers
 the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
 again.
@@ -125,8 +127,9 @@ again.
 - `chat.event`: an event of a watched chat, numbered by its place in the chat (0 is the first).
 - `session.picture`: a picture of a watched session (`session.watch`, below), or that the session
   left the chat and is no longer watched.
-- `host.changed`: a vault opened or locked on the host, so what `host.info` and `host.summary` say
-  may have changed; the phone asks again. Changes that come together are told once.
+- `host.changed`: a vault opened or locked on the host, or a provider check changed what
+  `host.info` `newChat.blocked` says, so what `host.info` and `host.summary` say may have changed; the
+  phone asks again. Changes that come together are told once.
 
 ```json
 {"v":1,"t":"host.changed"}
@@ -191,12 +194,16 @@ pushes other accounts had on it. Answers `{"lookup":{"credential":"…","expires
 
 ### `host.info`
 
-No arguments. Result:
+Optional argument `recheck` (true: check the providers again now, for New chat's Check again). Result:
 
 ```json
 {"hostName":"Studio Mac","needsUnlock":false,"lockedVaults":[],
  "newChat":{"providers":["claude","codex"],"approvalMode":"ask_for_changes","vaults":[{"id":"<open vault id>","name":"Work"}],
-            "provider":null,"models":{"claude":{…},"codex":{…}},"effortHint":"Higher effort means …","noEffort":"This model has no effort setting."}}
+            "provider":null,"models":{"claude":{…},"codex":{…}},"effortHint":"Higher effort means …","noEffort":"This model has no effort setting.",
+            "modes":[{"value":"ask","label":"Ask","hint":"Every action needs your OK, even looking."},…],
+            "examples":["List my SSH hosts","Open a host and check its disk space","Find the login for my router"],
+            "blocked":{"claude":null,"codex":{"title":"Codex is not signed in"}},
+            "memory":"on"}}
 ```
 
 `needsUnlock` and `lockedVaults` are the host's state (Host states, below).
@@ -208,6 +215,24 @@ limited to.
 `provider`, `models`, `effortHint` and `noEffort` are what New chat's model button offers, built by the
 desktop's own menu code (Model, effort, mode and reach, below). Older hosts leave them out: the phone
 then offers no model or effort and the chat starts on the host's defaults.
+
+The rest is the desktop start view's words, so the two cannot drift (older hosts leave each out; the
+phone then keeps its own):
+
+- `modes`: the approval modes in menu order, each with its name and one-line hint.
+- `examples`: the three things to ask; a tap fills the message box.
+- `blocked`: per provider, the title of the start view's warning when Claude Code or Codex is not
+  installed, too old or not signed in (`"Claude Code is not installed"`, `"… needs an update"`,
+  `"… is not signed in"`), else null. The phone shows the title with "Fix this at the computer." and
+  Check again, and keeps Send off for that provider. The host runs the same check as Settings, AI,
+  which runs the programs and can take seconds, so `host.info` never waits for it: it gives the last
+  result (nothing blocked before the first check ends) and reads the installs again in the background
+  once that result is a minute old; `host.changed` follows when the answer changes. How a program is
+  signed in is asked only on `recheck` (it starts a whole `codex app-server`), which waits for the
+  fresh check; a "not signed in" answer stands until the next `recheck`. A check that could not run
+  blocks nothing: `chat.start` still checks the program.
+- `memory`: `on`, or `off_settings` when Settings, Memory turns memory off for every chat (New chat
+  then offers no "Don't use memory").
 
 ### `host.summary`
 
@@ -229,12 +254,13 @@ No arguments. Result:
 {
   "chats": [
     {"chatId":"…","provider":"codex","title":"Check the backups","createdAt":<ms>,"updatedAt":<ms>,
-     "pinned":false,"archived":false,"activity":"needs_you","questions":1,"scheduleId":null,"ranLate":false}
+     "pinned":false,"archived":false,"activity":"needs_you","questions":1,"scheduleId":null,"scheduleName":null,"ranLate":false,"failed":false}
   ],
   "needsYou": [
     {"requestId":"…","kind":"normal","choices":["once","asset_in_chat","deny"],"vault":{"id":"…","name":"Work"},
      "agentName":"Claude","selfDeclared":false,"chat":{"id":"…","name":"Check the backups"},"mode":"ask_for_changes",
-     "detail":{"type":"tool_call","tool":"terminal_execute","tool_class":"act","target":"web-01","summary":"systemctl restart nginx","summary_cut":false}}
+     "detail":{"type":"tool_call","tool":"terminal_execute","tool_class":"act","target":"web-01","summary":"systemctl restart nginx","summary_cut":false},
+     "title":"Run a command on web-01?","why":"This chat is in Ask for changes, so changes need your OK.","toolCallId":"toolu_01…"}
   ]
 }
 ```
@@ -244,6 +270,10 @@ No arguments. Result:
   on) or `idle`. The phone groups them as the desktop does: Working now is everything not `idle` and
   not archived (needs you first), then Pinned, Today, Yesterday, Earlier by `updatedAt` in the phone's
   own time, then Archived. Scheduled is the chats with a `scheduleId` (runs of that scheduled chat).
+  `scheduleName` is that scheduled chat's name, scrubbed, for the row's "From <name>" line; null for a
+  chat the user started or a scheduled chat since deleted (absent from older hosts).
+  `failed` is true when the chat's last reply ended in an error; Scheduled shows such a run as Failed
+  (absent from older hosts: read it as false).
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal
@@ -256,7 +286,14 @@ No arguments. Result:
   read it as false). A view that shows only part of `summary` (a list row, a notification) says the
   rest is in the question, and Allow once is offered only where the whole summary can be read. Show
   C0 control characters other than line break and tab, DEL, and the bidirectional controls U+202A to
-  U+202E and U+2066 to U+2069 as visible escapes (`\x1B`, `\u202E`), as the desktop does. Each
+  U+202E and U+2066 to U+2069 as visible escapes (`\x1B`, `\u202E`), as the desktop does. `title`
+  and `why` are the question card's title and Why line in the desktop's words, built from the
+  scrubbed detail (absent from older hosts; vectors in
+  `electron/services/remote/__vectors__/remote-words.json` `questions`). `toolCallId` is the id of
+  the chat's tool call the question is about, as that call's `tool_call` event names it, or null when
+  the question has no row (a secret a call reveals or types, a Codex question no running call matched,
+  an external agent); absent from older hosts, read it as null. Questions in the transcript (below)
+  says where the phone shows the question. Each
   question also carries `call` and `offer`, which bind an answer to it (Answering a question, below):
 
 ```json
@@ -310,8 +347,9 @@ Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `as
 `full_auto`; default `host.info`'s), optional `reach` (`"all"`, or a list of open vault ids from
 `host.info`; default every open vault, including vaults opened later), optional `model` (a row's
 `value` from `host.info` `models`; `null` is the provider's Default), optional `effort` (a level the
-model takes, or `null` for the default), optional `continueFrom` (a chat id of the account), and
-`text`, the first message. These are checked as the desktop's New chat checks them; any other argument
+model takes, or `null` for the default), optional `continueFrom` (a chat id of the account),
+optional `memoryOff` (true: the chat neither reads nor saves memories, as the desktop's "Don't use
+memory"), and `text`, the first message. These are checked as the desktop's New chat checks them; any other argument
 is ignored. Without `model` (and `effort`) the chat runs on the model and effort the host sets for new
 chats on that provider (Settings, AI, New chats; the provider's own defaults when none are set).
 With `continueFrom` the new chat starts with a summary of that chat and with memory off if that chat
@@ -335,6 +373,32 @@ desktop's own message box code (Model, effort, mode and reach, below):
  "reach":{"kind":"chosen","rows":[{"id":"…","name":"Work","open":true,"checked":true},{"id":"…","name":"Old","open":false,"checked":true}]}}
 ```
 
+The header and banner part, read as the desktop's chat pane reads them (older hosts leave it out):
+
+```json
+{"status":"paused","continuable":true,"memory":"on","title":"Check the backups",
+ "modes":[{"value":"ask","label":"Ask","hint":"…"},…],
+ "paused":{"title":"Paused because Work is locked","lines":["Unlock Work to carry on.","Nothing restarts by itself."],"vault":{"name":"Work","open":false}}}
+```
+
+- `status`: `paused` (the banner shows), else `needs_you` (a question waits in the chat), else
+  `running` (a reply is in flight), else `ended` (it no longer runs on the host), else `ready`.
+- `continuable`: the chat no longer runs on the host and its record names a conversation to carry
+  on: `chat.continue` carries it on. A paused chat is continuable too; its banner offers Continue.
+- `memory`: `off_chat` (the chat was started with memory off and runs on the host), `off_settings`
+  (Settings, Memory turns memory off for every chat) or `on`. The header shows "Memory off" for
+  either off value.
+- `title`: the chat list's title (the user's name for it, else its first message), or `Chat`.
+- `modes`: as `host.info`'s.
+- `paused`: the paused banner's title and lines, built by the desktop banner's own word module
+  (`electron/services/chats/paused-words.ts`), or null. `vault` names the vault a lock paused the chat
+  for and whether it is open again; null when Conduit closing paused it. The phone shows "Unlock
+  <name> at the computer to carry on." in place of the desktop's Unlock button while `open` is false,
+  Continue once it is true (`host.changed` tells), and "Or type a message first to change the plan."
+
+Vectors: `electron/services/remote/__vectors__/remote-chat-state.json` has this part for given chat
+events and host facts.
+
 Older hosts answer `unknown_request`: the phone then shows the chat's model, mode and reach from its
 events, and changes none of them.
 
@@ -348,6 +412,49 @@ open). Each goes through the same code as the desktop's message box: the chat mu
 becomes the one used last. Answers `{}`; the chat then records the change as an event (`model`,
 `effort`, `approval_mode`, `vault_reach`), so every screen shows it.
 
+### `chat.continue`
+
+Argument: `chatId`. Carries a saved chat on with no new message, as the desktop's Continue and the
+paused banner's Continue do (`chat.send` carries one on with a message). Refused (`failed`) for a chat
+running on the host now, and for one that cannot carry on ("This chat cannot continue. Start a new
+chat to carry on."). Answers `{}` once the chat is open again; the reply comes as events.
+
+### `chat.mark`
+
+Arguments: `chatId` and at least one of `name` (text, or null or empty for the default title),
+`pinned` and `archived` (true or false); optional `closeSessions`. The same change as the desktop's
+chat list: a name longer than 80 characters is refused and a name is scrubbed of secrets; archiving a
+chat stops it if it runs and closes its sessions, or keeps them as the user's own when `closeSessions`
+is false. Answers `{}`; the host's window lists its chats again and `chats.changed` follows. Deleting a
+chat is done only at the host.
+
+### `chat.switch_back`
+
+Arguments: `chatId` and `part` (a `rewound` event's `id`). Shows that hidden part again, as the
+desktop's Switch back does: the chat must run on the host. Answers `{}`; the chat records a
+`switched_back` event.
+
+### `chats.search`
+
+Argument: `query` (up to 200 characters). The account's chats holding every word of it, as the
+desktop's chat search finds them, in the list's order:
+
+```json
+{"hits":[{"chatId":"…","snippet":"…the nightly backups ran on web-01…"},{"chatId":"…","snippet":null}]}
+```
+
+`snippet` is the words around the first match, scrubbed, cut with an ellipsis; null when the title
+already shows the match. The phone shows the match in bold.
+
+### `memory.undo`, `memory.keep` and `memory.offer_decline`
+
+Arguments: `chatId`, and `noteId` (a `memory_changed` event's `id`) or, for `memory.offer_decline`,
+`offerId` (a `memory_home_offered` event's `id`). Undo and Keep on a memory note and Not now on the
+offer card, through the desktop's own answers: Undo and Keep follow the vault role (a team viewer is
+refused), a note is undone or kept once from any screen or device ("This change was undone
+already."), and the chat records `memory_undone`, `memory_kept` or `memory_home_answered`. Creating the
+offered vault is done at the host. Answers `{}`.
+
 ### Done only at the host
 
 `scheduled.create`, `scheduled.update` and `scheduled.delete` are answered `refused` ("Set up, change
@@ -356,9 +463,9 @@ the host, and an agent's suggestion to make one is always asked there.
 
 ### Not on this link
 
-Taking over or handing back a session, typing into one, switching back to a hidden part, deleting or
-archiving a chat are not requests of this version; each is answered `unknown_request`. A remote never
-takes over a session by hand.
+Taking over or handing back a session, typing into one, deleting a chat and creating a memory vault
+are not requests of this version; each is answered `unknown_request`. A remote never takes over a
+session by hand.
 
 ## Model, effort, mode and reach
 
@@ -401,7 +508,9 @@ An open chat, from `chat.settings`:
   needs at least one vault."). `chat.set_reach` sends `"all"` or the ticked ids.
 - The phone asks `chat.settings` again when the chat's events change what it shows (`model`,
   `effort`, `approval_mode`, `vault_reach`, `sign_in`, `user_message`, `turn_ended`, `ended`,
-  `paused`), on `host.changed`, and when a session opens.
+  `paused`, and for `status` `question`, `question_answered` and `question_taken_down`), on
+  `chats.changed` (a rename) and `host.changed` (a vault opened, for the paused banner), and when a
+  session opens.
 
 ## Host states
 
@@ -572,5 +681,143 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
   shows the picture. A picture can show anything that was on the screen it was taken of, secrets
   included: pictures are not scrubbed.
 - An event type the phone does not know is skipped, not an error: later hosts add types. The memory
-  events (the seven types in `docs/MEMORY_CONTRACT.md` section 8, which lists them) are skipped this
-  way until the phone has memory screens.
+  events are the seven types in `docs/MEMORY_CONTRACT.md` section 8; the phone shows them as the
+  desktop does ("Using N memories", saved, changed, forgotten and tidied notes with Undo and Keep, and
+  the offer card), answering with `memory.undo`, `memory.keep` and `memory.offer_decline`.
+- An error note's event keeps what the provider said apart: `turn_ended` with outcome `error` and
+  `ended` carry `message` (plain words) and an optional `detail`, shown behind a Details fold.
+- A change to an open chat's settings comes as its event, which both apps already get: `model`,
+  `effort`, `approval_mode`, `vault_reach`. A change the user made mid chat (a `model` event from a
+  switch carries `switched: true`) shows as a faint change note ("Switched to Opus."; while a reply
+  runs, "Switched to Opus. The reply that is running finishes on Sonnet."); the events a chat records
+  as it starts or is opened again show none. The rule and words are the desktop's own
+  (`electron/services/chats/chat-change-notes.ts`, vectors in
+  `electron/services/chats/__vectors__/chat-change-notes.json`).
+
+## Questions in the transcript
+
+A waiting question shows in its chat where the agent is waiting, and its answer stays there. Both apps
+follow the same rule:
+
+- **On its tool row.** When the question's `toolCallId` (in `needsYou` and `question.get`) names a
+  tool row the phone shows in that chat (a `tool_call` event with that `id`, not inside a hidden part),
+  that row opens into the question in place: the title and "Waiting for your OK", then Action, Asset,
+  Vault and Why, then the answers. A normal question leads with Allow once, then This asset, then Deny;
+  an always-ask one leads with Deny, then Allow once. Deny turns the answers into a note box with Back
+  and "Deny with this note" (or "Deny" while the box is empty). A long action shows whole in a box that
+  scrolls, with "This is long. Scroll to read all of it before you answer." when `summary_cut` is true.
+- **As a card.** With no `toolCallId`, or no such row yet (a row can arrive a moment after its
+  question: move the question onto the row once it does), the question shows as a card at the end of
+  the chat, with the same parts.
+- **Answered.** The row folds back into a normal tool row with a line saying who answered, and a
+  second line with the user's note to the agent, or why Conduit stopped waiting. A card shrinks to a
+  one-line receipt where it stood.
+- **Scrolled away.** Only a small amber dot on the jump-to-latest button; tapping it brings the
+  waiting question into view.
+
+The saved events that carry this (each is also in `chat.read` and `chat.watch`). A question about a
+call comes after that call's `tool_call` event, and how it ended comes after the question, so a phone
+folding the events puts each on its row:
+
+- `question` (`id`: the tool call's id) and `question_answered` (same `id`, `choice`, `note`) as before;
+  `question_answered` now also carries `by`, where the answer came from:
+  `{"via":"window"|"notice"|"phone"|"conduit","phone":<name or null>,"verified":<bool>,"linkId":"<link id>"}`.
+  `window` and `notice` are this computer; `phone` a paired phone (`phone` its name; `verified`:
+  signed with its approval key, so Face ID, Touch ID or the passcode was checked; `linkId`: the
+  pairing link the answer came on, the link id from pairing, so a phone knows its own answers);
+  `conduit` is Conduit itself (a vault locked, the agent stopped waiting). `by` is absent from older
+  hosts and in chats saved before it; `linkId` is absent from older hosts (read every phone answer as
+  another phone's). The same `by` is on `question_receipt`.
+- `question_taken_down` (`id`): the question went away unanswered; the call did not run.
+- `question_receipt`, new: a question with no row was answered.
+  `{"type":"question_receipt","id":"<request id>","title":"Show a secret to an agent?","choice":"once"|"asset_in_chat"|"deny","note":<text or null>,"by":{...}}`.
+  It comes in order, so it sits where the card stood. A phone that does not know it skips it.
+
+The who-answered line and the receipt read the same on both apps:
+
+| Answer | Line | Second line |
+|---|---|---|
+| Allow once, this computer | You allowed it here | |
+| This asset, this computer | You allowed this asset for the chat here | |
+| Deny, this computer | You denied it here | Your note: <note>, when there is one |
+| Allow once, a phone | Allowed on <phone name> (with " with Face ID, Touch ID or the passcode" when `verified`) | |
+| Deny, a phone | Denied on <phone name> | Your note: <note> |
+| Conduit (`via` `conduit`), or `question_taken_down` | Conduit stopped waiting | The note, as Conduit wrote it, when there is one |
+| No `by` (older chats) | You allowed it, You allowed this asset, You denied it | Your note: <note> |
+
+On the phone the lines differ in two places, the phone's own view: an answer whose `by.linkId` is
+the phone's own link reads "You allowed it here" (with " with Face ID, Touch ID or the passcode"
+when `verified`), "You allowed this asset for the chat here" or "You denied it here"; an answer
+given at the computer (`window` or `notice`) names the computer: "Allowed on <host name>", "Allowed
+this asset for the chat on <host name>", "Denied on <host name>". Every other line is as in the
+table. A phone with no name reads as "a paired phone". A receipt reads "<head>: <title without its question
+mark>", the head being Allowed once, Allowed for this asset, Denied, or Not answered when Conduit
+answered; then the who-answered line. Vectors: `electron/services/remote/__vectors__/remote-approval-rows.json`
+(`rows`: events and a `toolCallId`, then the row it opens on or null for the card; `answers` and
+`receipts`: the words; `phoneAnswers`: the phone's own view, given `hostName` and `ownLinkId`). A phone that does not know `toolCallId` or `by` keeps showing its card and
+plain rows; nothing breaks.
+
+## Chat icons
+
+The phone and the desktop draw each chat concept with the same shape, and no two concepts share one.
+The desktop column is the semantic icon name in `src/lib/icons/types.ts`, which every one of the six
+icon packs draws in its own style (the shape named is Lucide's, the default pack). The phone column is
+the SF Symbol, kept in `ConduitiOS/Features/Chats/ChatIcons.swift` (`ChatIcon`). Colours and sizes stay
+each platform's own, and the phone may use a symbol's `.fill` form where its lists draw filled marks;
+neither side adds a circle or badge the other lacks, except that the phone's Send and Stop draw the
+round button the desktop draws around its arrow and square. A new chat concept gets a row here before
+either app ships it. A dash means that side has no such control.
+
+| Concept | Desktop (shape) | Phone (`ChatIcon`) | Notes |
+|---|---|---|---|
+| Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip |
+| Thinking | `brain` (Brain) | `thinking`: `brain` | |
+| Memory note, memories line | `sparkles` | `memory`: `sparkles` | The phone has no memory screens yet |
+| Tool call | `tool` (Wrench) | `tool`: `wrench.adjustable` | Leads the row; the outcome trails it |
+| Tool running | `loader`, spinning | `ProgressView` | The system spinner |
+| Tool done | `circleCheck`, success colour | `toolDone`: `checkmark.circle.fill`, green | |
+| Tool failed | `circleX`, danger colour | `toolFailed`: `xmark.circle.fill`, red | |
+| Tool did not finish | `playerStop` (Square), warning colour | `toolCutOff`: `stop.fill`, orange | |
+| Tool did not run | `ban` | `toolRefused`: `nosign` | |
+| Note | `infoCircle` | `note`: `info.circle` | |
+| Error note | `alertCircle` | `errorNote`: `exclamationmark.circle.fill` | |
+| Warning | `alertTriangle` | `warning`: `exclamationmark.triangle.fill` | Full auto, Max effort, what a rewind leaves done |
+| Change note | `arrowsExchange` | `changeNote`: `arrow.left.arrow.right` | "Switched to Opus." and the like |
+| Rewind, and its marker | `rewind` (History) | `rewind`: `clock.arrow.circlepath` | |
+| Undo a memory | `undo` (Undo2) | `undo`: `arrow.uturn.backward` | |
+| Copy | `copy` | `copy`: `doc.on.doc` | A message, a reply, a code block |
+| More, message menu | `ellipsis` | `more`: `ellipsis` | |
+| Picture | `photo` | `picture`: `photo` | |
+| Pictures can show secrets | `shieldLock` | `picturesShowSecrets`: `lock.shield` | |
+| Show, hide | `eye`, `eyeOff` | `show`, `hide`: `eye`, `eye.slash` | |
+| Terminal session | `terminal` (SquareTerminal) | `terminal`: `apple.terminal` | |
+| Remote desktop session | `desktop` (Monitor) | `remoteDesktop`: `display` | RDP and VNC |
+| Web session | `globe` | `web`: `globe` | |
+| Agent is using a session | `robot` | `agent`: `cpu` | Not matched: SF Symbols has no robot |
+| You have control | `keyboard` | - | The phone cannot take over |
+| Question | `hand`, warning colour | `question`: `hand.raised.fill`, orange | |
+| Question: always asks | `hand`, danger colour | `question`, red | The shield with a lock is the vault mark, so it is not used here |
+| Question: show a secret | `eye` | `reveal`: `eye.fill` | Wins over the two rows above |
+| Allow once, always-ask action | - | `faceid` or `touchid` | The phone's biometry (`DeviceBiometry.symbol`) |
+| Approval mode | `shieldCheck` | `approvalMode`: `checkmark.shield` | The phone's mode list adds `hand.raised` (Ask), `eye` (Ask for changes), `bolt.shield` (Full auto) |
+| Can reach | `shieldLock` | `vault`: `lock.shield` | The app's vault mark on both |
+| Memory off | `eyeOff` | - | |
+| Picker opens | `chevronDown` | `picker`: `chevron.down` | |
+| Send | `arrowUp` | `send`: `arrow.up.circle.fill` | |
+| Stop | `playerStopFilled` | `stop`: `stop.circle.fill` | |
+| Continue in the other provider | `arrowsExchange` | `continueIn`: `arrow.left.arrow.right` | |
+| Running | spinner | `ProgressView` | Header and chat list |
+| Needs you | `hand` | `needsYou`, `needsYouMark`: `hand.raised`, `hand.raised.fill` | |
+| Paused | `pauseCircle` | `paused`: `pause.circle.fill` | A paused chat, run or scheduled chat |
+| Paused by a locked vault | `lock` | `vaultLocked`: `lock.fill` | |
+| Chat, Chats | `message` (MessageSquare) | `chat`, `chatFilled`: `bubble.left`, `bubble.left.fill` | |
+| New chat | `compose` (SquarePen) | `newChat`: `square.and.pencil` | |
+| Rename | `pencil` | `rename`: `pencil` | |
+| Pin, Unpin | `pin`, `pinFilled` | `pin`, `unpin`: `pin`, `pin.fill` | |
+| Archive, Unarchive | `archive`, `archiveRestore` | `archive`, `unarchive`: `archivebox`, `arrow.up.bin` | |
+| Delete | `trash` | `delete`: `trash` | The phone cannot delete a chat |
+| Scheduled chats | `calendar` | `scheduled`: `calendar` | |
+| Scheduled run | `clock` | `scheduledRun`: `clock` | The mark on a run's row |
+| Run now, continue | `playerPlay` | `runNow`: `play.fill` | |
+| Empty chat | `messageChatbot` | - | The desktop's start view |
+| Host offline | `wifiOff` | `hostOffline`: `wifi.slash` | Shown on the phone only so far |

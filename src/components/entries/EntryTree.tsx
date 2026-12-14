@@ -1162,7 +1162,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
                 return null;
               })()}
               {!isFolder && !isLocked && favoriteIds.has(node.id) && (
-                <StarFilledIcon size={12} className="text-favorite flex-shrink-0" />
+                <StarFilledIcon size={12} className="shrink-0 text-ink-muted" />
               )}
               <KnowledgeBadge info={knowledgeCounts.get(node.id)} />
               {tagRows && vault && (

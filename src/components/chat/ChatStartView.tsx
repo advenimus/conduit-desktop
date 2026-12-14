@@ -2,6 +2,7 @@ import { Button, EmptyState, SegmentedControl, type SegmentOption } from "../ui"
 import ProviderNotice, { providerBlock } from "./ProviderNotice";
 import type { ChatProvider } from "../../lib/chatEvents";
 import type { ProviderStatus } from "../../lib/provider-status";
+import { NEW_CHAT_EXAMPLES } from "../../../electron/services/chats/start-words";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
@@ -9,7 +10,6 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
   { value: "codex", label: "Codex" },
 ];
 
-const EXAMPLES = ["List my SSH hosts", "Open a host and check its disk space", "Find the login for my router"] as const;
 
 /** What the empty chat shows: who answers, a warning if the program is not ready, and things to ask. */
 export default function ChatStartView({ provider, carried, status, checking, canStartTerminal, onCheckAgain, onChooseProvider, onExample, onStartTerminal }: {
@@ -42,7 +42,7 @@ export default function ChatStartView({ provider, carried, status, checking, can
           <SegmentedControl data-cv-chat-provider-choice="" aria-label="Provider" className="mt-2" options={PROVIDER_OPTIONS} value={provider} onChange={onChooseProvider} />
           <ProviderNotice provider={provider} status={status} checking={checking} onCheckAgain={onCheckAgain} onStartTerminal={canStartTerminal ? onStartTerminal : undefined} />
           <div data-cv-chat-examples="" className="mt-3 flex max-w-xl flex-wrap justify-center gap-2">
-            {EXAMPLES.map((example) => (
+            {NEW_CHAT_EXAMPLES.map((example) => (
               <Button key={example} size="sm" variant="secondary" onClick={() => onExample(example)}>
                 {example}
               </Button>

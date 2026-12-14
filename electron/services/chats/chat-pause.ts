@@ -75,6 +75,7 @@ const IN_REPLY: ReadonlySet<ChatEvent['type']> = new Set([
   'question',
   'question_answered',
   'question_taken_down',
+  'question_receipt',
 ]);
 
 /** Events after which no reply runs. */

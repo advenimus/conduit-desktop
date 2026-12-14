@@ -9,6 +9,7 @@ import {
   InfoCircleIcon,
   HomeIcon,
   NotesIcon,
+  HistoryIcon,
   MessageIcon,
   RobotIcon,
 } from "../../lib/icons";
@@ -521,6 +522,10 @@ function TabIcon({ session }: { session: Session }) {
 
   if (view?.kind === "knowledge") {
     return <span className="flex"><NotesIcon size={16} className="text-link" /></span>;
+  }
+
+  if (view?.kind === "agent-activity") {
+    return <span className="flex"><HistoryIcon size={16} className="text-link" /></span>;
   }
 
   return <span className="flex">{typeIcons[session.type]}</span>;

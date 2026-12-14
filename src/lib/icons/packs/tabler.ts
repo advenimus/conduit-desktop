@@ -79,6 +79,12 @@ import {
   IconArchive,
   IconPinFilled,
   IconPlayerPlay,
+  IconPlayerPause,
+  IconBrain,
+  IconArrowBackUp,
+  IconEdit,
+  IconPackageExport,
+  IconHandStop,
   IconPlayerSkipForward,
   IconPlayerStop,
   IconPlayerStopFilled,
@@ -160,6 +166,9 @@ export const mapping: IconMapping = {
   login: wrap(IconLogin),
   logout: wrap(IconLogout),
   restore: wrap(IconRestore),
+  rewind: wrap(IconHistory),
+  undo: wrap(IconArrowBackUp),
+  compose: wrap(IconEdit),
   settings: wrap(IconSettings),
   eye: wrap(IconEye),
   eyeOff: wrap(IconEyeOff),
@@ -181,6 +190,7 @@ export const mapping: IconMapping = {
   circleCheck: wrap(IconCircleCheck),
   circleX: wrap(IconCircleX),
   ban: wrap(IconBan),
+  hand: wrap(IconHandStop),
   loader: wrap(IconLoader2),
   wifiOff: wrap(IconWifiOff),
 
@@ -229,6 +239,7 @@ export const mapping: IconMapping = {
   pin: wrap(IconPin),
   pinFilled: wrap(IconPinFilled),
   archive: wrap(IconArchive),
+  archiveRestore: wrap(IconPackageExport),
 
   // ── Data ──
   database: wrap(IconDatabase),
@@ -252,6 +263,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrap(IconRobot),
   sparkles: wrap(IconSparkles),
+  brain: wrap(IconBrain),
   tool: wrap(IconTool),
   stack: wrap(IconStack2),
   bolt: wrap(IconBolt),
@@ -259,6 +271,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(IconPlayerPlay),
+  pauseCircle: wrap(IconPlayerPause),
   playerStop: wrap(IconPlayerStop),
   playerStopFilled: wrap(IconPlayerStopFilled),
   playerSkipForward: wrap(IconPlayerSkipForward),

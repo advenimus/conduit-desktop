@@ -27,7 +27,14 @@ function emit(chatId: string, event: ChatEvent) {
 }
 
 const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-const modeControl = () => screen.queryByRole("combobox", { name: "Approval mode" }) as HTMLSelectElement | null;
+const modeControl = () => screen.queryByRole("button", { name: /^Approval mode/ }) as HTMLButtonElement | null;
+const currentMode = () => modeControl()?.closest("[data-cv-chat-mode]")?.getAttribute("data-cv-chat-mode") ?? null;
+const menuItems = () => screen.getAllByRole("menuitemradio");
+
+async function chooseMode(label: string) {
+  fireEvent.click(modeControl()!);
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: label }));
+}
 
 async function typeAndSend(text: string) {
   fireEvent.change(box(), { target: { value: text } });
@@ -53,16 +60,15 @@ beforeEach(() => {
 describe("the approval mode of a new chat", () => {
   it("starts in the mode used last", async () => {
     render(<ChatView />);
-    await waitFor(() => expect(modeControl()?.value).toBe("ask_for_changes"));
-    expect([...modeControl()!.options].map((o) => o.textContent)).toEqual(["Ask", "Ask for changes", "Full auto"]);
+    await waitFor(() => expect(currentMode()).toBe("ask_for_changes"));
+    expect(modeControl()).toHaveTextContent("Ask for changes");
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   it("starts in Full auto when that was used last, in a warning colour with a note under it", async () => {
     lastMode = "full_auto";
     render(<ChatView />);
-    await waitFor(() => expect(modeControl()?.value).toBe("full_auto"));
-    expect(modeControl()!.closest("[data-cv-chat-mode]")).toHaveAttribute("data-cv-chat-mode", "full_auto");
+    await waitFor(() => expect(currentMode()).toBe("full_auto"));
     expect(modeControl()!.className).toContain("text-warning");
     expect(screen.getByText(NOTE)).toBeInTheDocument();
   });
@@ -70,7 +76,7 @@ describe("the approval mode of a new chat", () => {
   it("starts the chat in the mode picked", async () => {
     render(<ChatView />);
     await waitFor(() => expect(modeControl()).not.toBeNull());
-    fireEvent.change(modeControl()!, { target: { value: "ask" } });
+    await chooseMode("Ask");
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", approvalMode: "ask" });
   });
@@ -78,13 +84,13 @@ describe("the approval mode of a new chat", () => {
   it("shows the note while Full auto is picked, and not once the chat started", async () => {
     render(<ChatView />);
     await waitFor(() => expect(modeControl()).not.toBeNull());
-    fireEvent.change(modeControl()!, { target: { value: "full_auto" } });
+    await chooseMode("Full auto");
     expect(screen.getByText(NOTE)).toBeInTheDocument();
     await typeAndSend("hello");
     emit("chat-1", { type: "approval_mode", mode: "full_auto" });
     emit("chat-1", { type: "user_message", text: "hello" });
     expect(screen.queryByText(NOTE)).toBeNull();
-    expect(modeControl()?.value).toBe("full_auto");
+    expect(currentMode()).toBe("full_auto");
   });
 
   it("still shows the newest saved chat, in the mode it recorded", async () => {
@@ -97,17 +103,17 @@ describe("the approval mode of a new chat", () => {
     });
     render(<ChatView />);
     expect(await inTranscript("saved words")).toBeInTheDocument();
-    expect(modeControl()?.value).toBe("ask");
+    expect(currentMode()).toBe("ask");
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   it("starts the next new chat in the mode the last chat used", async () => {
     render(<ChatView />);
     await waitFor(() => expect(modeControl()).not.toBeNull());
-    fireEvent.change(modeControl()!, { target: { value: "full_auto" } });
+    await chooseMode("Full auto");
     await typeAndSend("hello");
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-    await waitFor(() => expect(modeControl()?.value).toBe("full_auto"));
+    await waitFor(() => expect(currentMode()).toBe("full_auto"));
   });
 });
 
@@ -116,12 +122,12 @@ describe("the approval mode of an open chat", () => {
     useChatStore.setState({ chatId: "chat-1", transcript: { ...newTranscript("claude", null, "ask"), messages: [{ role: "user", id: "m0", text: "hi" }] } });
   });
 
-  it("changes in the header and follows what the chat records", async () => {
+  it("changes from the pill and follows what the chat records", async () => {
     render(<ChatView />);
-    fireEvent.change(modeControl()!, { target: { value: "ask_for_changes" } });
+    await chooseMode("Ask for changes");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_approval_mode", { chatId: "chat-1", mode: "ask_for_changes" }));
     emit("chat-1", { type: "approval_mode", mode: "ask_for_changes" });
-    expect(modeControl()?.value).toBe("ask_for_changes");
+    expect(currentMode()).toBe("ask_for_changes");
   });
 
   it("says why a change could not be made", async () => {
@@ -130,15 +136,49 @@ describe("the approval mode of an open chat", () => {
       return undefined;
     });
     render(<ChatView />);
-    fireEvent.change(modeControl()!, { target: { value: "full_auto" } });
+    await chooseMode("Full auto");
     expect(await screen.findByText("This chat is not open.")).toBeInTheDocument();
-    expect(modeControl()?.value).toBe("ask");
+    expect(currentMode()).toBe("ask");
   });
 
   it("cannot change once the chat ended", () => {
     useChatStore.setState((s) => ({ transcript: { ...s.transcript, ended: true } }));
     render(<ChatView />);
     expect(modeControl()).toBeDisabled();
+    fireEvent.click(modeControl()!);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("lists the three modes with a hint each and a tick on the current one", async () => {
+    render(<ChatView />);
+    fireEvent.click(modeControl()!);
+    await screen.findByRole("menu", { name: "Approval mode" });
+    expect(menuItems().map((i) => i.textContent)).toEqual([
+      "AskEvery action needs your OK, even looking.",
+      "Ask for changesLooking is free. Changing things needs your OK.",
+      "Full autoActs freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else.",
+    ]);
+    expect(menuItems().map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
+    expect(menuItems()[0].querySelector("svg")).not.toBeNull();
+    expect(menuItems()[1].querySelector("svg")).toBeNull();
+  });
+
+  it("opens with Down, moves with the arrows and closes with Escape", async () => {
+    render(<ChatView />);
+    fireEvent.keyDown(modeControl()!, { key: "ArrowDown" });
+    await screen.findByRole("menu", { name: "Approval mode" });
+    await waitFor(() => expect(document.activeElement).toBe(menuItems()[0]));
+    fireEvent.keyDown(menuItems()[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(menuItems()[1]);
+    fireEvent.keyDown(menuItems()[1], { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(invoke).not.toHaveBeenCalledWith("chat_set_approval_mode", expect.anything());
+  });
+
+  it("does not ask again for the mode it already has", async () => {
+    render(<ChatView />);
+    await chooseMode("Ask");
+    expect(invoke).not.toHaveBeenCalledWith("chat_set_approval_mode", expect.anything());
   });
 
   it("is not shown for a chat saved before chats had modes", () => {

@@ -63,7 +63,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
   return (
     <div role="group" aria-label="Hidden part" data-cv-chat-part={part.how} className="rounded-lg border border-dashed border-card-border bg-well text-label">
       <div className="flex items-center gap-2 px-3 py-2 text-ink-muted">
-        <IconSlot icon="restore" size={12} className="shrink-0 text-ink-faint" />
+        <IconSlot icon="rewind" size={12} className="shrink-0 text-ink-faint" />
         <span className="min-w-0 flex-1">{summary(part)}</span>
         <Button size="sm" variant="ghost" icon={shown ? "eyeOff" : "eye"} onClick={() => setShown(!shown)}>
           {shown ? "Hide it" : "Show hidden part"}

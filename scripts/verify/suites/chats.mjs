@@ -11,7 +11,7 @@ import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { cancelSettings, openSettings, saveSettings } from '../lib/settings-flows.mjs';
 import { restartDevice } from '../lib/trust-flows.mjs';
 import { deviceAgentHelper, startServerWithoutNode } from '../lib/mcp.mjs';
-import { selectOption, setCheckbox } from '../lib/ui-forms.mjs';
+import { setCheckbox, selectChatMode } from '../lib/ui-forms.mjs';
 import { pendingQuestions } from '../lib/approval-flows.mjs';
 import { headerFitsNarrowPane } from '../lib/chat-header-scenario.mjs';
 import { chooseEffort, chooseModel, effortState, modelState, pickerButton, pickerMenu } from '../lib/chat-picker.mjs';
@@ -248,6 +248,10 @@ function toolStatuses(device) {
   return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool]`)].map((el) => el.getAttribute('data-cv-chat-tool')), CHAT);
 }
 
+function toolAnswers(device) {
+  return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool-answer], ${chat} [data-cv-chat-tool-answer-note]`)].map((el) => el.textContent.trim()), CHAT);
+}
+
 function toolOutputs(device) {
   return device.page.evaluate((chat) => [...document.querySelectorAll(`${chat} [data-cv-chat-tool] pre`)].map((el) => el.textContent.trim()), CHAT);
 }
@@ -280,12 +284,13 @@ async function toolCallAsks(ctx) {
   ctx.checkEqual(first.label, 'Approval request, always asks', 'a tool Conduit does not know asks as an always-ask action');
   ctx.check(first.text.includes('Use echo?') && /Vault\s+Vault/.test(first.text) && first.text.includes('hello'), `the card names the tool, the vault and what it would do: ${JSON.stringify(first.text)}`);
   ctx.checkEqual((await chatState(device)).status, 'needs-you', 'the chat header says it needs you');
-  ctx.checkEqual(await toolOutputs(device), [JSON.stringify({ text: 'hello' }, null, 2)], 'the call has not run while the question waits');
+  ctx.checkEqual(await toolStatuses(device), ['asking'], "the call has not run: its row is open into the question while it waits");
   ctx.check((await device.page.$('[role="dialog"]')) === null, 'the external agent dialog did not open');
   await ctx.shot(device, 'chat-question-waiting');
   await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${QUESTION_CARD} button` });
   await waitForReply(ctx, device, 1);
   ctx.checkEqual(await toolOutputs(device), ['echo: hello'], 'Once let the call run');
+  ctx.checkEqual(await toolAnswers(device), ['You allowed it here'], 'the row folds back saying who allowed it');
 
   await sendAndWaitForQuestion(ctx, device, 'Call echo with world.');
   await ctx.ui.clickText(device, 'Deny', { exact: true, selector: `${QUESTION_CARD} button` });
@@ -295,6 +300,7 @@ async function toolCallAsks(ctx) {
   await waitForReply(ctx, device, 2);
   const outputs = await toolOutputs(device);
   ctx.check(outputs[1]?.includes('Their note: do not echo that.'), `the note reached the agent as its tool result: ${JSON.stringify(outputs[1])}`);
+  ctx.checkEqual(await toolAnswers(device), ['You allowed it here', 'You denied it here', 'Your note: do not echo that'], 'the denied row says who denied it, with the note');
   await ctx.shot(device, 'chat-question-answered');
 
   const answers = standIns.claude.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
@@ -808,7 +814,8 @@ async function rewindBranch(ctx) {
   for (const [i, text] of [APPLE, BANANA, CHERRY].entries()) await sendInChat(ctx, device, text, i + 1);
   const original = standIns.claude.state().ids[0]['00000000-0000-4000-8000-000000000003'];
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+  await ctx.ui.clickText(device, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes(BANANA), `the confirm step names the message: ${JSON.stringify(confirm)}`);
@@ -894,7 +901,7 @@ async function vaultReach(ctx) {
   ctx.checkEqual(await reachChips(device), ['Work'], 'the message box names the one vault the chat can reach');
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
   await ctx.shot(device, 'chat-reach-new-chat');
 
   const card = await sendAndWaitForQuestion(ctx, device, 'List the entries in Work.');
@@ -936,7 +943,8 @@ async function codexRewindBranch(ctx) {
   await sendInChat(ctx, device, 'SAY first answer', 1);
   await sendInChat(ctx, device, 'SAY second answer', 2);
 
-  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Rewind to here"]`, { index: 1 });
+  await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="Message actions"]`, { index: 1 });
+  await ctx.ui.clickText(device, 'Rewind to here', { exact: true, selector: '[role=menu] [role=menuitem]' });
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes('SAY second answer'), `the confirm step names the message: ${JSON.stringify(confirm)}`);
@@ -987,7 +995,7 @@ async function restartShowsPaused(ctx) {
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(first.text.includes('survives?'), `the question waits in the chat: ${JSON.stringify(first.text)}`);
   const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
-  ctx.checkEqual(await toolStatuses(device), ['running'], 'the call spins while its question waits in the live reply');
+  ctx.checkEqual(await toolStatuses(device), ['asking'], "the call's row is open into its question while it waits in the live reply");
 
   const restarted = await restartDevice(ctx, device, { env: standIns.env });
   const listed = (await ctx.ui.invoke(restarted, 'chat_list')).chats.find((c) => c.chatId === chatId);
@@ -1058,7 +1066,7 @@ async function lockVaultInUse(ctx) {
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
 
   const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
   ctx.check(/Vault\s+Work/.test(first.text), `the question names Work: ${JSON.stringify(first.text)}`);
@@ -1183,7 +1191,7 @@ async function lockAllVaultsInUse(ctx) {
   await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectOption(device, `${CHAT} select[aria-label="Approval mode"]`, 'ask');
+  await selectChatMode(device, 'ask');
   await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
 
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults'), true, 'Lock All Vaults is on while vaults are open');

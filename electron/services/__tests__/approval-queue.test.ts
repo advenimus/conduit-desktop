@@ -55,7 +55,7 @@ describe('ApprovalQueue', () => {
 
     expect(await answer).toEqual({ choice: 'deny', note: 'not now' });
     expect(answered).toHaveBeenCalledTimes(1);
-    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: 'not now' });
+    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: 'not now' }, { via: 'conduit', phone: null, verified: false }, expect.objectContaining({ request_id }));
     expect(queue.listPending()).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ describe('a question whose asker stops waiting', () => {
     expect(ASKER_GONE_NOTE).toBe('The agent stopped waiting for an answer.');
     expect(await stateOf(answer)).toEqual({ choice: 'deny', note: ASKER_GONE_NOTE });
     expect(queue.listPending()).toEqual([]);
-    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: ASKER_GONE_NOTE });
+    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: ASKER_GONE_NOTE }, { via: 'conduit', phone: null, verified: false }, expect.objectContaining({ request_id }));
     expect(queue.answer(request_id, { choice: 'once' })).toBe('not_waiting');
   });
 
@@ -265,26 +265,39 @@ describe('questions with no chat to scope an answer to', () => {
 });
 
 describe('the answer in the action log', () => {
-  it('is noted in the request that asked, so its record can say what allowed it', async () => {
+  const ASKED = { kind: 'always_ask', about: 'reveal', mode: null } as const;
+  const CONDUIT = { via: 'conduit', phone: null, verified: false } as const;
+
+  it('is noted in the request that asked, with the question and where the answer came from', async () => {
     const queue = new ApprovalQueue();
     const asked = collectApprovals(() => queue.ask(reveal()));
     const other = collectApprovals(() => Promise.resolve('no question'));
-    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' }, { via: 'window', phone: null, verified: false });
     await asked.result;
     await other.result;
-    expect(asked.notes).toEqual([{ kind: 'answer', choice: 'once' }]);
+    expect(asked.notes).toEqual([{ kind: 'answer', choice: 'once', asked: ASKED, by: { via: 'window', phone: null, verified: false } }]);
     expect(other.notes).toEqual([]);
   });
 
-  it('notes a deny, including the one for an asker that already left', async () => {
+  it('names the mode that asked and a phone that answered', async () => {
+    const queue = new ApprovalQueue();
+    const asked = collectApprovals(() => queue.ask(reveal({ kind: 'normal', mode: 'ask', detail: { type: 'tool_call', tool: 't', tool_class: 'act', target: null, summary: null } })));
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' }, { via: 'phone', phone: 'Pocket', verified: true });
+    await asked.result;
+    expect(asked.notes).toEqual([{ kind: 'answer', choice: 'once', asked: { kind: 'normal', about: 'tool_call', mode: 'ask' }, by: { via: 'phone', phone: 'Pocket', verified: true } }]);
+  });
+
+  it('notes a deny, including the ones Conduit gives itself', async () => {
     const queue = new ApprovalQueue();
     const denied = collectApprovals(() => queue.ask(reveal()));
     queue.answer(queue.listPending()[0].request_id, { choice: 'deny', note: null });
     await denied.result;
     const left = collectApprovals(() => queue.ask(reveal(), AbortSignal.abort()));
     await left.result;
-    expect(denied.notes).toEqual([{ kind: 'answer', choice: 'deny' }]);
-    expect(left.notes).toEqual([{ kind: 'answer', choice: 'deny' }]);
+    const locked = collectApprovals(() => queue.ask(reveal()));
+    queue.denyFor([VAULT.id], 'locked');
+    await locked.result;
+    for (const n of [denied, left, locked]) expect(n.notes).toEqual([{ kind: 'answer', choice: 'deny', asked: ASKED, by: CONDUIT }]);
   });
 });
 

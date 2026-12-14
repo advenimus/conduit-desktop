@@ -38,12 +38,71 @@ describe("a vault section's header", () => {
     expect(controls().textContent).not.toContain("Open on another device");
   });
 
-  it("lets a long name wrap beside the tags, which stay on its first line and never wrap under it", () => {
-    const { q, tags } = draw(HOME, { startup: true, trusted: true });
-    expect(q("[data-cv-vault-title]")!.className).toContain("line-clamp-2");
+  it("keeps the name on one line, cut with an ellipsis and never broken mid-word, with the full name in the tooltip", () => {
+    const long = { ...HOME, name: "Northwind Production Infrastructure Credentials" };
+    const { q, tags } = draw(long, { startup: true, trusted: true });
+    const title = q("[data-cv-vault-title]")!;
+    expect(title.className).toContain("truncate");
+    expect(title.className).not.toMatch(/wrap-anywhere|break-all|line-clamp/);
+    expect(q("[data-cv-vault-toggle]")!.getAttribute("title")).toContain("Northwind Production Infrastructure Credentials");
     expect(tags()!.className).toContain("shrink-0");
     expect(tags()!.className).toContain("h-5");
     expect(tags()!.className).not.toContain("flex-wrap");
+  });
+
+  it("narrows the members button out of a tight header; the vault menu still has it", () => {
+    const { q } = draw(TEAM, { onSettings: () => {} });
+    expect(q("[data-cv-vault-head]")!.className).toContain("@container/vault-head");
+    expect(q("[data-cv-vault-settings]")!.className).toMatch(/@max-\[[\d.]+rem\]\/vault-head:hidden/);
+  });
+
+  describe("tag words, measured against the name", () => {
+    // jsdom has no layout: give the toggle, name and tags the widths a real panel would.
+    function layout({ room, name, tagsFull }: { room: number; name: number; tagsFull: number }) {
+      const proto = HTMLElement.prototype;
+      const rect = vi.spyOn(proto, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const box = (left: number, width: number) => ({ left, right: left + width, width, x: left, y: 0, top: 0, bottom: 20, height: 20, toJSON: () => ({}) }) as DOMRect;
+        if (this.hasAttribute("data-cv-vault-toggle")) return box(0, 28 + room);
+        if (this.hasAttribute("data-cv-vault-title")) return box(28, Math.min(name, room));
+        if (this.hasAttribute("data-cv-vault-tags")) return box(0, this.hasAttribute("data-cv-vault-tags-compact") ? 40 : tagsFull);
+        return box(0, 0);
+      });
+      const scroll = vi.spyOn(proto, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-cv-vault-title") ? name : 0;
+      });
+      return () => {
+        rect.mockRestore();
+        scroll.mockRestore();
+      };
+    }
+    const words = () => ["Trusted", "Team", "Startup"].map((w) => screen.getByText(w));
+
+    it("keeps the words beside a short name that fits", () => {
+      const restore = layout({ room: 70, name: 60, tagsFull: 180 });
+      const { tags } = draw(TEAM, { startup: true, trusted: true });
+      restore();
+      expect(tags()!.hasAttribute("data-cv-vault-tags-compact")).toBe(false);
+      for (const w of words()) expect(w.className).not.toContain("sr-only");
+    });
+
+    it("keeps the words beside a long name that still shows about ten letters", () => {
+      const restore = layout({ room: 120, name: 300, tagsFull: 180 });
+      const { tags } = draw(TEAM, { startup: true, trusted: true });
+      restore();
+      expect(tags()!.hasAttribute("data-cv-vault-tags-compact")).toBe(false);
+    });
+
+    it("shows each tag as its icon alone once the name would be cut short, the word kept for screen readers and the tooltip", () => {
+      const restore = layout({ room: 40, name: 300, tagsFull: 180 });
+      const { tags } = draw(TEAM, { startup: true, trusted: true });
+      restore();
+      expect(tags()!.hasAttribute("data-cv-vault-tags-compact")).toBe(true);
+      for (const w of words()) {
+        expect(w.className).toBe("sr-only");
+        expect(w.parentElement!.querySelector("svg")).not.toBeNull();
+      }
+      expect(screen.getByTitle(/^Startup: opens when Conduit starts/)).toBeTruthy();
+    });
   });
 
   it("keeps Startup last, next to the controls, whatever the trust mark is", () => {
@@ -82,7 +141,7 @@ describe("a vault section's header", () => {
   it("indents the note line to line up with the name", () => {
     const { notes } = draw(HOME, { note: "Changes not yet synced" });
     expect(notes()!.textContent).toBe("Changes not yet synced");
-    expect(notes()!.className).toContain("pl-[50px]");
+    expect(notes()!.className).toMatch(/\bpl-8\b/);
   });
 
   it("never nests a button in a button", () => {
@@ -102,19 +161,25 @@ describe("a vault section's header", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("draws the trust mark at the Startup badge's height and type size", () => {
-    draw(HOME, { startup: true, trusted: true });
-    const startup = screen.getByText("Startup");
+  it("draws every tag in one quiet style on the name's 20px line: 11px medium, no box, colour only on trust", () => {
+    draw(TEAM, { startup: true, trusted: true });
     const trusted = screen.getByRole("button", { name: /^Trusted/ });
-    expect(startup.className).toContain("min-h-4");
-    expect(trusted.className).toContain("h-4");
-    for (const el of [startup, trusted]) expect(el.className).toContain("text-badge");
+    const team = screen.getByTitle(/^Team vault/);
+    const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
+    for (const el of [trusted, team, startup]) {
+      for (const cls of ["h-5", "leading-5", "text-meta", "font-medium", "rounded"]) expect(el.className.split(" ")).toContain(cls);
+      expect(el.className).not.toMatch(/\bborder\b|\bbg-(?!hover)|font-semibold|text-badge/);
+      expect(el.querySelector("svg")!.getAttribute("width")).toBe("12");
+    }
+    expect(trusted.className).toContain("text-link");
+    for (const el of [team, startup]) expect(el.className).toContain("text-ink-muted");
   });
 
   it("draws Agents ask first as a small shield at the same height, with its words for screen readers and the tooltip", () => {
     draw(HOME, { startup: true, onTrust: () => {} });
     const ask = screen.getByRole("button", { name: "Agents ask first" });
-    expect(ask.className).toContain("h-4");
+    expect(ask.className.split(" ")).toContain("h-5");
+    expect(ask.className).toContain("text-ink-muted");
     expect(ask.querySelector(".sr-only")!.textContent).toBe("Agents ask first");
     expect(ask.getAttribute("title")).toMatch(/Agents must ask you to unlock/);
   });

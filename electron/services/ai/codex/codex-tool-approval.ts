@@ -13,7 +13,8 @@ type Params = Record<string, unknown>;
 
 /** The chat approval a Codex chat answers through (ChatToolApproval). */
 export interface ChatApprover {
-  canUseTool(toolName: string, input: Params, options: { signal: AbortSignal; toolUseID: string; requestId: string }): Promise<{ behavior: string } | null>;
+  /** `rowless`: no tool call item in the chat matches the question, so it has no row to open on. */
+  canUseTool(toolName: string, input: Params, options: { signal: AbortSignal; toolUseID: string; requestId: string; rowless?: boolean }): Promise<{ behavior: string } | null>;
   toolResult(toolUseId: string): void;
   turnEnded(): void;
   end(reason: Exclude<QuestionTakenDown, 'agent_stopped'>): void;
@@ -58,13 +59,14 @@ export class CodexToolApproval {
   async answer(params: Params, requestId: number | string): Promise<ServerRequestAnswer> {
     const call = readToolApproval(params, this.serverName);
     if (call.kind === 'refused') return { reply: toolCallReply(false), notice: call.notice };
-    const id = matchToolCall([...this.running.values()], this.asked, String(params.serverName), call.tool, call.input) ?? `codex-request-${requestId}`;
+    const matched = matchToolCall([...this.running.values()], this.asked, String(params.serverName), call.tool, call.input);
+    const id = matched ?? `codex-request-${requestId}`;
     this.asked.add(id);
     const stop = new AbortController();
     const key = String(requestId);
     this.waiting.set(key, stop);
     try {
-      const result = await this.approval.canUseTool(`mcp__${CONDUIT_SERVER}__${call.tool}`, call.input, { signal: stop.signal, toolUseID: id, requestId: key });
+      const result = await this.approval.canUseTool(`mcp__${CONDUIT_SERVER}__${call.tool}`, call.input, { signal: stop.signal, toolUseID: id, requestId: key, ...(matched === null ? { rowless: true } : {}) });
       return { reply: toolCallReply(result?.behavior === 'allow'), notice: null };
     } finally {
       this.waiting.delete(key);

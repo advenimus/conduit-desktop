@@ -80,7 +80,14 @@ export type ChatEvent =
    * the approval queue.
    */
   | { type: 'question'; id: string; tool: string; input: unknown; kind: QuestionKind; vault: { id: string; name: string }; detail: QuestionToolDetail }
-  | { type: 'question_answered'; id: string; choice: 'once' | 'asset_in_chat' | 'deny'; note: string | null }
+  /** `by`: where the answer came from; absent in chats saved before it was kept. */
+  | { type: 'question_answered'; id: string; choice: 'once' | 'asset_in_chat' | 'deny'; note: string | null; by?: QuestionAnswerSource }
+  /**
+   * A question with no tool call row to fold into (a secret a call reveals or types, a Codex question
+   * no running call matched) was answered: it leaves a one-line receipt where it stood. `id` is the
+   * question's request id; `title` its card's title.
+   */
+  | { type: 'question_receipt'; id: string; title: string; choice: 'once' | 'asset_in_chat' | 'deny'; note: string | null; by: QuestionAnswerSource }
   /** The chat's approval mode, when it starts and whenever it changes. */
   | { type: 'approval_mode'; mode: ApprovalMode }
   /** "This asset in this chat": that kind of action on that asset, in that vault, runs for the rest of the chat. */
@@ -140,6 +147,24 @@ export type QuestionKind = 'normal' | 'always_ask';
 
 export type QuestionTakenDown = 'chat_closed' | 'process_ended' | 'agent_stopped';
 
+/**
+ * Where an answer came from: this computer's window or a notification, a paired phone (`phone` its
+ * name; `verified`: signed with the phone's approval key, which takes Face ID, Touch ID or the
+ * passcode), or Conduit itself (a vault locked, the agent stopped waiting).
+ */
+export interface QuestionAnswerSource {
+  via: 'window' | 'notice' | 'phone' | 'conduit';
+  phone: string | null;
+  verified: boolean;
+  /** For a phone's answer, the pairing link it came on; absent from hosts before it was kept. */
+  linkId?: string;
+}
+
+/** How a question ended: the answer and who gave it, or `stopped` when it went away unanswered. */
+export type QuestionOutcome =
+  | { choice: 'once' | 'asset_in_chat' | 'deny'; note: string | null; by: QuestionAnswerSource | null }
+  | { choice: 'stopped'; note: null; by: null };
+
 /** What a question says about a tool call: the tool, its class, the asset by name and the action in the agent's words. */
 export interface QuestionToolDetail {
   type: 'tool_call';
@@ -171,6 +196,8 @@ export type AgentBlock =
       asked?: { toolClass: QuestionToolDetail['tool_class']; target: string | null; summary: string | null };
       /** The user denied the call, or its question went away: it did not run. */
       refused?: true;
+      /** How the question about the call ended; absent when none was asked or it still waits. */
+      answer?: QuestionOutcome;
     };
 
 export type ChatMessage =
@@ -184,6 +211,8 @@ export type ChatMessage =
   | { role: 'memory'; id: string; note: string; change: MemoryChange; undone: boolean; kept?: true }
   /** The card offering a small personal vault for memories about the user; `offer` is the memory_home_offered event's id. */
   | { role: 'memory_offer'; id: string; offer: string; status: 'open' | 'declined' | 'created' }
+  /** What became of a question that had no tool call row: one line where its card stood. */
+  | { role: 'receipt'; id: string; title: string; answer: QuestionOutcome }
   /** A marker where the chat was rewound (or switched back): the messages behind it are hidden, read only. */
   | { role: 'part'; id: string; how: 'rewound' | 'switched_back'; at: number; hidden: ChatMessage[] };
 
@@ -280,6 +309,8 @@ function withTool(t: ChatTranscript, id: string, change: Partial<Extract<AgentBl
   return withAgentBlocks(t, (blocks) => blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, ...change } : b)));
 }
 
+const STOPPED: QuestionOutcome = { choice: 'stopped', note: null, by: null };
+
 /** Every call still waiting for its result, hidden parts included, shown as cut off: no reply runs to bring it. */
 function cutOff(t: ChatTranscript): ChatTranscript {
   const waiting = (m: ChatMessage): boolean =>
@@ -351,10 +382,14 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
     // The waiting card comes from the approval queue; the call keeps what was asked and whether it was refused.
     case 'question':
       return withTool(t, event.id, { asked: { toolClass: event.detail.tool_class, target: event.detail.target, summary: event.detail.summary } });
-    case 'question_answered':
-      return event.choice === 'deny' ? withTool(t, event.id, { refused: true }) : t;
+    case 'question_answered': {
+      const answer: QuestionOutcome = { choice: event.choice, note: event.note, by: event.by ?? null };
+      return withTool(t, event.id, event.choice === 'deny' ? { refused: true, answer } : { answer });
+    }
     case 'question_taken_down':
-      return withTool(t, event.id, { refused: true });
+      return withTool(t, event.id, { refused: true, answer: STOPPED });
+    case 'question_receipt':
+      return withMessage(t, { role: 'receipt', title: event.title, answer: { choice: event.choice, note: event.note, by: event.by } });
     case 'rewound':
       return rewound(t, event);
     case 'switched_back':

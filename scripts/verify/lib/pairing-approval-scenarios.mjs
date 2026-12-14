@@ -93,8 +93,8 @@ export async function approveFromTheRemote(ctx) {
   const call = page.items.find((r) => r.tool === 'local_shell_create');
   ctx.checkEqual([call?.agent.name, call?.result, call?.approval], [agent.name, 'ran', 'once'], "the agent's own record says it was allowed once");
   const rows = await agentActivityRows(device);
-  const row = rows.find((r) => r.includes('question.answer') && r.includes('Allowed once')) ?? null;
-  ctx.checkEqual(row?.includes(`${PHONE} (paired phone)`) ?? rows, true, 'Settings, Agent activity shows the answer under the paired phone');
+  const row = rows.find((r) => r.includes('Answered a question') && r.includes('Allowed')) ?? null;
+  ctx.checkEqual(row?.includes(`${PHONE} (paired phone)`) ?? rows, true, 'Agent activity shows the answer under the paired phone');
   ctx.step('the action log names the phone for each answer and the agent call says it was allowed once');
 }
 

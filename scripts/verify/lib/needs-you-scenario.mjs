@@ -5,14 +5,14 @@
 
 import { pendingQuestions } from './approval-flows.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
-import { selectOption } from './ui-forms.mjs';
+import { selectChatMode } from './ui-forms.mjs';
 
 const PASSWORD = 'verify-needs-you-password-1';
 const CHAT = '[data-cv-chat]';
 const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const CARD = `${CHAT} [data-cv-chat-question]`;
-const MODE = `${CHAT} select[aria-label="Approval mode"]`;
+const MODE = `${CHAT} button[data-cv-chat-mode-button]`;
 const LIST = '[data-cv-chat-list]';
 const ITEM = '[data-cv-needs-you-item]';
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
@@ -65,7 +65,7 @@ export async function answerFromNeedsYou(ctx) {
   await ctx.ui.clickSelector(device, CHAT_TAB);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   await ctx.ui.waitFor(async () => (await device.page.$(MODE)) !== null, { label: 'the mode of the new chat' });
-  await selectOption(device, MODE, 'ask');
+  await selectChatMode(device, 'ask');
   await ctx.ui.clickSelector(device, `${LIST} [role=tab][data-value="needs_you"]`);
   ctx.checkEqual((await screen(device)).count, 0, 'Needs you counts nothing before any question');
 
@@ -93,7 +93,7 @@ export async function answerFromNeedsYou(ctx) {
   ctx.step('the card answered first; Needs you dropped the question and a later answer was refused');
 
   // Full auto: changes run; the always-ask delete offers only "Open to answer", which brings the chat forward.
-  await selectOption(device, MODE, 'full_auto');
+  await selectChatMode(device, 'full_auto');
   const quiet = ['Look at web-01 again.', 'Look at db-01.', 'Note on db-01 that it is tuned.', 'Note on db-01 that it is tuned again.', 'Note on app-01 that it runs by itself.'];
   for (const [i, text] of quiet.entries()) {
     await send(ctx, device, text);

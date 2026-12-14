@@ -97,6 +97,12 @@ import {
   SkipForward,
   Smartphone,
   Sparkles,
+  Brain,
+  CirclePause,
+  Undo2,
+  SquarePen,
+  ArchiveRestore,
+  Hand,
   Square,
   SquareTerminal,
   Star,
@@ -141,6 +147,9 @@ export const mapping: IconMapping = {
   login: wrapLucide(LogIn),
   logout: wrapLucide(LogOut),
   restore: wrapLucide(RotateCcw),
+  rewind: wrapLucide(History),
+  undo: wrapLucide(Undo2),
+  compose: wrapLucide(SquarePen),
   settings: wrapLucide(Settings),
   eye: wrapLucide(Eye),
   eyeOff: wrapLucide(EyeOff),
@@ -162,6 +171,7 @@ export const mapping: IconMapping = {
   circleCheck: wrapLucide(CircleCheck),
   circleX: wrapLucide(CircleX),
   ban: wrapLucide(Ban),
+  hand: wrapLucide(Hand),
   loader: wrapLucide(LoaderCircle),
   wifiOff: wrapLucide(WifiOff),
 
@@ -209,6 +219,7 @@ export const mapping: IconMapping = {
   pin: wrapLucide(Pin),
   pinFilled: wrapLucide(Pin, filled),
   archive: wrapLucide(Archive),
+  archiveRestore: wrapLucide(ArchiveRestore),
 
   // ── Data ──
   database: wrapLucide(Database),
@@ -232,6 +243,7 @@ export const mapping: IconMapping = {
   // ── AI / Automation ──
   robot: wrapLucide(Bot),
   sparkles: wrapLucide(Sparkles),
+  brain: wrapLucide(Brain),
   tool: wrapLucide(Wrench),
   stack: wrapLucide(Layers),
   bolt: wrapLucide(Zap),
@@ -239,6 +251,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrapLucide(Play),
+  pauseCircle: wrapLucide(CirclePause),
   playerStop: wrapLucide(Square),
   playerStopFilled: wrapLucide(Square, filled),
   playerSkipForward: wrapLucide(SkipForward),

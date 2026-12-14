@@ -76,7 +76,7 @@ export default function RewindDialog({ messageId, text, onClose }: Props) {
 
   return (
     <Dialog open onClose={onClose} title="Rewind to before this message?" width={480} layout="custom">
-      <DialogHeader icon="restore" />
+      <DialogHeader icon="rewind" />
       <DialogBody className="flex flex-col gap-3 pb-4">
         <blockquote className="line-clamp-3 whitespace-pre-wrap border-l-2 border-divider pl-3 text-body text-ink-secondary">{text}</blockquote>
         <section className="flex flex-col gap-1">
@@ -108,7 +108,7 @@ export default function RewindDialog({ messageId, text, onClose }: Props) {
       </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" icon="restore" disabled={!plan} loading={working} loadingLabel="Rewinding..." onClick={() => void go()}>
+        <Button variant="primary" icon="rewind" disabled={!plan} loading={working} loadingLabel="Rewinding..." onClick={() => void go()}>
           Rewind
         </Button>
       </DialogFooter>

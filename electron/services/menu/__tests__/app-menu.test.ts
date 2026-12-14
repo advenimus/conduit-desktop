@@ -112,6 +112,14 @@ describe('items with nothing to act on', () => {
     expect(open.enabled).toBe(true);
   });
 
+  it('opens Agent activity from the Tools menu, with its own key', () => {
+    const { template, send } = build();
+    const activity = item(template, 'Tools', 'Agent Activity');
+    expect(activity.accelerator).toBe('CmdOrCtrl+Shift+A');
+    (activity.click as () => void)();
+    expect(send).toHaveBeenCalledWith('agent-activity');
+  });
+
   it('keeps New Chat, New Vault and Open Vault available with nothing open', () => {
     const t = build({}).template;
     for (const label of ['New Chat', 'New Vault', 'Open Vault...', 'Quick Connect...']) expect(item(t, 'File', label).enabled).not.toBe(false);

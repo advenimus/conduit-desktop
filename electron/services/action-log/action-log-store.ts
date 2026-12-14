@@ -3,8 +3,13 @@
  * random key sealed by the OS secure store, the way the app keeps its other local secrets. Records older than KEEP_DAYS are dropped. When the key cannot be used, new
  * records are kept in memory until the app quits and nothing on disk is touched. A line cut short
  * when the app quit mid-write is removed the next time the log opens.
+ *
+ * Each sealed record also holds a digest of the line before it, so a record taken out of the log or
+ * moved shows as a break when the log is read. Dropping old records keeps the lines as written, so a
+ * break stays visible; only the first line's link is not checked, which is what dropping old ones does.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseActionRecord, type ActionRecord } from './action-record.js';
@@ -36,6 +41,8 @@ export interface ActionLogRead {
   readonly records: readonly ActionRecord[];
   /** Damaged lines on disk, or removed from it since the app started. */
   readonly skipped: number;
+  /** Places where a record does not follow the one before it: something was taken out or moved. */
+  readonly breaks: number;
 }
 
 /** Every call runs after the calls made before it, so records land in the order they came. Append never rejects. */
@@ -51,18 +58,61 @@ function errName(err: unknown): string {
   return err instanceof Error ? err.name : 'Error';
 }
 
-function seal(key: Buffer, record: ActionRecord): string {
-  return sealLine(key, AAD, JSON.stringify(record));
+const DIGEST_CHARS = 22;
+
+/** What the next line names as the one before it. The first line of a new log names none. */
+export function lineDigest(line: string | null): string {
+  return line === null ? '' : crypto.createHash('sha256').update(line).digest('base64url').slice(0, DIGEST_CHARS);
 }
 
-function open(key: Buffer, line: string): ActionRecord | null {
+function seal(key: Buffer, record: ActionRecord, previous: string | null): string {
+  return sealLine(key, AAD, JSON.stringify({ p: lineDigest(previous), r: record }));
+}
+
+interface Opened {
+  readonly record: ActionRecord;
+  /** The digest of the line before it; null for a line written before lines were linked. */
+  readonly previous: string | null;
+}
+
+function open(key: Buffer, line: string): Opened | null {
   const text = openLine(key, AAD, line);
   if (text === null) return null;
   try {
-    return parseActionRecord(JSON.parse(text));
+    const raw = JSON.parse(text) as { p?: unknown; r?: unknown } | null;
+    const previous = typeof raw?.p === 'string' && raw.r !== undefined ? raw.p : null;
+    const record = parseActionRecord(previous === null ? raw : raw?.r);
+    return record ? { record, previous } : null;
   } catch {
     return null;
   }
+}
+
+interface FileRead {
+  readonly lines: ReadonlyArray<{ readonly line: string; readonly record: ActionRecord }>;
+  readonly skipped: number;
+  readonly breaks: number;
+}
+
+/** Every line of the log: the records that open, with how many lines did not and how many links break. */
+function readFile(key: Buffer, file: string): FileRead {
+  const lines: Array<{ line: string; record: ActionRecord }> = [];
+  let skipped = 0;
+  let breaks = 0;
+  let before: string | null = null;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (line === '') continue;
+    const opened = open(key, line);
+    if (!opened) {
+      skipped += 1;
+      continue;
+    }
+    // The first line's link is not checked: it names a line dropped as old, or none.
+    if (before !== null && opened.previous !== null && opened.previous !== lineDigest(before)) breaks += 1;
+    lines.push({ line, record: opened.record });
+    before = line;
+  }
+  return { lines, skipped, breaks };
 }
 
 export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
@@ -76,6 +126,9 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   let dropped = 0;
   /** The saved records, read and decrypted once; Home polls the log, so it is not read again each time. */
   let loaded: ActionRecord[] | null = null;
+  let loadedBreaks = 0;
+  /** The last line on disk, which the next record links to. */
+  let lastLine: string | null = null;
 
   const oldest = () => deps.now() - KEEP_DAYS * DAY_MS;
   const exists = (file: string) => fs.existsSync(file);
@@ -93,28 +146,34 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
 
   const readLines = (): { records: ActionRecord[]; skipped: number } => {
     if (loaded) return { records: loaded, skipped: 0 };
-    if (!key || !exists(logFile())) return { records: (loaded = []), skipped: 0 };
-    const records: ActionRecord[] = [];
-    let skipped = 0;
-    for (const line of fs.readFileSync(logFile(), 'utf8').split('\n')) {
-      if (line === '') continue;
-      const record = open(key, line);
-      if (record) records.push(record);
-      else skipped += 1;
+    if (!key || !exists(logFile())) {
+      lastLine = null;
+      loadedBreaks = 0;
+      return { records: (loaded = []), skipped: 0 };
     }
-    loaded = records;
-    return { records, skipped };
+    const read = readFile(key, logFile());
+    loaded = read.lines.map((l) => l.record);
+    loadedBreaks = read.breaks;
+    lastLine = read.lines.at(-1)?.line ?? null;
+    return { records: loaded, skipped: read.skipped };
   };
 
   const prune = (): void => {
     prunedAt = deps.now();
-    const { records, skipped } = readLines();
-    const kept = records.filter((r) => r.at >= oldest());
-    loaded = kept;
-    if (kept.length === records.length && skipped === 0) return;
-    if (skipped > 0) console.warn(`${LOG} removed damaged activity records`, { count: skipped });
-    dropped += skipped;
-    writeAtomic(logFile(), kept.map((r) => `${seal(key as Buffer, r)}\n`).join(''));
+    const first = loaded === null;
+    const { skipped } = readLines();
+    const records = loaded as ActionRecord[];
+    if (skipped === 0 && records.every((r) => r.at >= oldest())) return;
+    if (!first && !exists(logFile())) return;
+    // The kept lines are written as they were, so their links (and any break) stay as they are.
+    const read = readFile(key as Buffer, logFile());
+    const kept = read.lines.filter((l) => l.record.at >= oldest());
+    const damaged = first ? skipped : read.skipped;
+    if (damaged > 0) console.warn(`${LOG} removed damaged activity records`, { count: damaged });
+    dropped += damaged;
+    writeAtomic(logFile(), kept.map((l) => `${l.line}\n`).join(''));
+    loaded = null;
+    readLines();
   };
 
   const ready = async (): Promise<ActionLogStatus> => {
@@ -135,7 +194,10 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
 
   const writeLine = async (record: ActionRecord): Promise<void> => {
     key ??= await createKey();
-    fs.appendFileSync(logFile(), `${seal(key, record)}\n`, { mode: FILE_MODE });
+    if (loaded === null) readLines();
+    const line = seal(key, record, lastLine);
+    fs.appendFileSync(logFile(), `${line}\n`, { mode: FILE_MODE });
+    lastLine = line;
     // In place: copying the whole log on every request would cost more than the request.
     loaded?.push(record);
   };
@@ -153,9 +215,9 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
 
   const read = async (): Promise<ActionLogRead> => {
     if ((await ready()) === 'saved' && deps.now() - prunedAt >= PRUNE_EVERY_MS) prune();
-    if (state !== 'saved') return { records: memory.filter((r) => r.at >= oldest()), skipped: 0 };
+    if (state !== 'saved') return { records: memory.filter((r) => r.at >= oldest()), skipped: 0, breaks: 0 };
     const { records, skipped } = readLines();
-    return { records, skipped: skipped + dropped };
+    return { records, skipped: skipped + dropped, breaks: loadedBreaks };
   };
 
   const startOver = async (): Promise<void> => {
@@ -163,6 +225,8 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     for (const file of [logFile(), keyFile()]) fs.rmSync(file, { force: true });
     key = null;
     loaded = null;
+    lastLine = null;
+    loadedBreaks = 0;
     state = 'saved';
     const held = memory;
     memory = [];

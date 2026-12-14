@@ -108,12 +108,12 @@ async function activityNamesTheAgent(ctx) {
   ctx.step(`logged: ${JSON.stringify(record)}`);
 
   const rows = await agentActivityRows(device);
-  const shown = rows.find((r) => r.includes('entry_info'));
-  ctx.check(shown?.includes(`${agent.name} (self-declared) in Vault, ${entry.name}`), `Settings > Agent activity shows the self-declared name: ${JSON.stringify(shown)}`);
-  ctx.check(shown?.includes('Allowed by the Full auto mode'), 'the row says the mode let it run');
+  const shown = rows.find((r) => r.includes('Looked at an entry'));
+  ctx.check(shown?.includes(`${agent.name} (self-declared)`) && shown.includes(`Looked at an entry on ${entry.name}`), `Agent activity shows the self-declared name: ${JSON.stringify(shown)}`);
+  ctx.check(shown?.includes('Allowed') && !shown.includes('asked'), 'the row says it ran without asking');
   ctx.checkEqual(activityFilesHold(device, agent.name), false, 'the name is not readable in the files on disk');
   await ctx.shot(device, 'agent-activity');
-  ctx.step(`Settings > Agent activity shows "${shown?.split('\n').join(' | ')}"`);
+  ctx.step(`Agent activity shows "${shown?.split('\n').join(' | ')}"`);
 }
 
 /** `tool` from `agent`, answering any question it raises with `label`: {asked, agentName, ok, text}. */
@@ -251,7 +251,7 @@ export default {
   scenarios: [
     { id: 'outside-program-connects', title: 'An outside program connects over MCP, uses the vault tools and leaves nothing running', needsBackend: false, run: outsideProgramConnects },
     { id: 'switch-off-refuses', title: 'With "Allow external agents" off (the default) an outside program is refused with the message; on, it connects and stays on after a restart; off again, it is refused', needsBackend: false, run: switchOffRefuses },
-    { id: 'activity-names-the-agent', title: "An outside program's call shows in Settings > Agent activity under the name it gave itself, marked self-declared", needsBackend: false, run: activityNamesTheAgent },
+    { id: 'activity-names-the-agent', title: "An outside program's call shows in Agent activity under the name it gave itself, marked self-declared", needsBackend: false, run: activityNamesTheAgent },
     { id: 'one-mode-for-all', title: 'With the switch on, one approval mode covers every external agent and starts at Ask for changes', needsBackend: false, run: oneModeForAll },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'terminal-chat-gated', title: 'A terminal chat works with "Allow external agents" off and is gated like an external agent: Look runs, Act asks over the window', needsBackend: false, run: onProviderStandIns(terminalChatGated) },

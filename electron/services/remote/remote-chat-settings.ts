@@ -2,10 +2,14 @@
  * The model, effort, approval mode and vault reach a phone shows and changes, built by the same menu
  * code as the desktop's message box (chats/chat-model-menu.ts) so both offer the same choices under the
  * same rules. The phone keeps no list of its own: New chat reads `newChatModels` in `host.info`, and an
- * open chat reads `chatSettings` with `chat.settings`.
+ * open chat reads `chatSettings` with `chat.settings`. The chat's header state and paused banner
+ * (`chatState`) are read the way the desktop's chat pane reads them, and worded by the same modules.
  */
 
-import type { ApprovalMode, ChatProvider, ChatTranscript } from '../chats/chat-events.js';
+import type { ApprovalMode, ChatEvent, ChatProvider, ChatTranscript } from '../chats/chat-events.js';
+import { approvalModeOptions, type ModeOption } from '../chats/approval-mode-words.js';
+import { pausedChat } from '../chats/chat-pause.js';
+import { pausedWords } from '../chats/paused-words.js';
 import { defaultEffort, effortsFor, type ChatEffort } from '../chats/chat-effort.js';
 import { defaultEffortFor, startingChoice, type ChatDefaults } from '../chats/chat-defaults.js';
 import { reachRows, type ReachRow, type ReachVault } from '../chats/vault-reach.js';
@@ -137,5 +141,74 @@ export function chatSettings(chatId: string, t: ChatTranscript, busy: boolean, o
     noEffort: NO_EFFORT,
     approvalMode: t.approvalMode,
     reach: { kind: t.reach.kind, rows: reachRows(t.reach, openVaults) },
+  };
+}
+
+export type RemoteChatStatus = 'ready' | 'running' | 'needs_you' | 'paused' | 'ended';
+
+/** Whether the chat reads and saves memories: off for this chat, off for every chat (Settings), or on. */
+export type RemoteChatMemory = 'on' | 'off_chat' | 'off_settings';
+
+export interface RemotePausedBanner {
+  readonly title: string;
+  readonly lines: readonly string[];
+  /** The vault a lock paused the chat for, and whether it is open again; null when Conduit closing paused it. */
+  readonly vault: { readonly name: string; readonly open: boolean } | null;
+}
+
+/** `chat.settings`' header and banner part: what the desktop's chat header and paused banner show. */
+export interface RemoteChatState {
+  readonly status: RemoteChatStatus;
+  /** The chat no longer runs here and its record names a conversation to carry on: `chat.continue` carries it on. */
+  readonly continuable: boolean;
+  readonly memory: RemoteChatMemory;
+  readonly title: string;
+  readonly modes: readonly ModeOption[];
+  readonly paused: RemotePausedBanner | null;
+}
+
+export interface ChatStateInput {
+  /** The chat folded as the desktop folds one it opens: ended unless it runs here. */
+  readonly t: ChatTranscript;
+  readonly events: readonly ChatEvent[];
+  /** The chat is open on this computer. */
+  readonly live: boolean;
+  readonly busy: boolean;
+  /** Questions waiting on the user in this chat. */
+  readonly questions: number;
+  /** Settings, Memory: whether chats use memory at all. */
+  readonly useMemory: boolean;
+  /** The chat list's title: the user's name for it, else its first message; null before one. */
+  readonly title: string | null;
+  readonly openVaults: ReadonlyArray<{ readonly id: string }>;
+}
+
+function pausedBanner(input: ChatStateInput): RemotePausedBanner | null {
+  // As the desktop's chat pane: a chat open here is not paused, nor one with no conversation to carry on.
+  const paused = input.live || !input.t.continuable ? null : pausedChat(input.events);
+  if (paused === null) return null;
+  const lock = paused.lock;
+  const open = lock !== undefined && input.openVaults.some((v) => v.id === lock.vault.id);
+  const { title, lines } = pausedWords(paused, open);
+  return { title, lines, vault: lock ? { name: lock.vault.name, open } : null };
+}
+
+function statusOf(input: ChatStateInput, paused: boolean): RemoteChatStatus {
+  if (paused) return 'paused';
+  if (input.questions > 0) return 'needs_you';
+  if (input.busy) return 'running';
+  return input.t.ended ? 'ended' : 'ready';
+}
+
+/** The chat's header state, memory tag, title and paused banner, read as the desktop's chat pane reads them. */
+export function chatState(input: ChatStateInput): RemoteChatState {
+  const paused = pausedBanner(input);
+  return {
+    status: statusOf(input, paused !== null),
+    continuable: input.t.ended && input.t.continuable,
+    memory: input.live && input.t.memoryOff ? 'off_chat' : input.useMemory ? 'on' : 'off_settings',
+    title: input.title ?? 'Chat',
+    modes: approvalModeOptions(),
+    paused,
   };
 }

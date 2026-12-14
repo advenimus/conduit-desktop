@@ -15,6 +15,7 @@ import type { ChatEvent, ModelChoice } from './chat-events.js';
 import { effortsFor, EFFORT_LEVELS, readEffort, type ChatEffort } from './chat-effort.js';
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
+import { RowsBeforeQuestions } from './rows-before-questions.js';
 import type { ProviderChat } from './chat-host.js';
 import { NO_TOOLS_MESSAGE } from './conduit-tools.js';
 
@@ -83,6 +84,7 @@ interface Running {
   query: Query;
   launch: AgentLaunchToken;
   approval: ChatToolApproval;
+  order: RowsBeforeQuestions;
 }
 
 export class ClaudeChat implements ProviderChat {
@@ -302,11 +304,12 @@ export class ClaudeChat implements ProviderChat {
     try {
       const server = this.deps.conduitServer(launch.env);
       if (!server) throw new Error(NO_TOOLS_MESSAGE);
-      approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), this.emit);
+      const order = new RowsBeforeQuestions(this.emit);
+      approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), (event) => order.approval(event));
       const input = new InputQueue<SDKUserMessage>();
       const query = this.deps.query({ prompt: input, options: this.options(install, server, approval) });
       this.pending = { model: false, effort: false };
-      const running = { input, query, launch, approval };
+      const running = { input, query, launch, approval, order };
       this.process = running;
       void this.consume(running);
       return running;
@@ -373,14 +376,17 @@ export class ClaudeChat implements ProviderChat {
             this.turnRunning = false;
             lastTurnFailed = event.outcome === 'error';
           }
-          this.emit(event);
+          running.order.stream(event);
         }
       }
+      running.order.end();
       if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : STOPPED);
     } catch (err) {
+      running.order.end();
       const reason = err instanceof Error ? err.message : String(err);
       if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : isSignInFailure(reason) ? signedOutChatMessage('claude') : STOPPED, reason);
     } finally {
+      running.order.end();
       running.approval.end(this.closing ? 'chat_closed' : 'process_ended');
       running.input.close();
       running.launch.release();

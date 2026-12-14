@@ -57,13 +57,11 @@ export interface Question {
   mode?: "ask" | "ask_for_changes" | "full_auto";
   /** True when an external agent asks: its name is only its own claim. */
   self_declared?: boolean;
+  /** The chat's tool call the question is about: it opens on that call's row. Absent when it has none. */
+  tool_call_id?: string;
 }
 
-export const QUESTION_TITLES: Record<Question["detail"]["type"], string> = {
-  reveal: "Show a secret to an agent?",
-  type_secret: "Type a secret outside its asset?",
-  tool_call: "Allow an external agent's action?",
-};
+export { QUESTION_TITLES } from "../../../electron/services/chats/question-words";
 
 const PART_LABELS: Record<SecretPart, string | null> = {
   value: null,

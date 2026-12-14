@@ -87,9 +87,9 @@ export async function logRequest(
 ): Promise<IpcResponse> {
   if (UNLOGGED.has(request.type)) return run();
   const before = factsBefore(request, logging);
-  const { notes, result } = collectApprovals(run);
+  const { notes, chat, result } = collectApprovals(run);
   const finish = (outcome: ActionFacts['outcome']) =>
-    write(logging, buildActionRecord({ ...before, durationMs: logging.now() - before.at, approvals: notes, outcome }));
+    write(logging, buildActionRecord({ ...before, durationMs: logging.now() - before.at, approvals: notes, chat: chat(), outcome }));
   try {
     const response = await result;
     finish(response);

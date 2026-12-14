@@ -197,12 +197,11 @@ describe("VaultPanel header", () => {
     expect(sectionToggle().title).toBe(`Acme Infrastructure\n${VAULT_PATH}`);
   });
 
-  it("wraps a long vault name to a second line, cuts it short after two, and shows it whole on hover", () => {
+  it("keeps a long vault name on one line cut with an ellipsis, never broken mid-word, and shows it whole on hover", () => {
     setup({ vaultPath: `/tmp/vaults/${LONG_NAME}.conduit` });
     const name = within(sectionToggle()).getByText(LONG_NAME);
-    expect(name.className).toMatch(/\bline-clamp-2\b/);
-    expect(name.className).toMatch(/\bwrap-anywhere\b/);
-    expect(name.className).not.toMatch(/\btruncate\b/);
+    expect(name.className).toMatch(/\btruncate\b/);
+    expect(name.className).not.toMatch(/\b(line-clamp-\d|wrap-anywhere|break-all)\b/);
     expect(sectionToggle().title.split("\n")[0]).toBe(LONG_NAME);
     expect(sectionToggle().className).toMatch(/\bmin-w-0\b/);
     const switcher = switcherButton();
@@ -463,10 +462,10 @@ describe("VaultPanel footer", () => {
 });
 
 describe("VaultPanel team vault", () => {
-  it("marks the team vault's section with the team edge, tint and tag, and puts its members and access in its own section", () => {
+  it("marks the team vault with its Team tag alone, no accent edge or tint, and puts its members and access in its own section", () => {
     setup({ team: "editor", signedIn: "authenticated" });
-    expect(section().className).toContain("border-l-team-border-strong");
-    expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).toContain("bg-team");
+    expect(section().className).not.toMatch(/border-l|team-border/);
+    expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).not.toContain("bg-team");
     expect(section().querySelector("[data-cv-vault-title]")!.textContent).toBe("Acme Team Vault");
     expect(within(section()).getByText("Team")).toBeTruthy();
     expect(sectionToggle().title).toBe("Acme Team Vault");

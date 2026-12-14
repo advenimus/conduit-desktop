@@ -196,8 +196,8 @@ export async function noHandTakeover(ctx) {
     'each refused request is in the action log under the phone',
   );
   const rows = await agentActivityRows(device);
-  const takeOver = rows.find((r) => r.includes('session.take_over')) ?? null;
-  ctx.checkEqual(takeOver?.includes(`${PHONE} (paired phone) in Chats`) ?? rows, true, 'Settings, Agent activity shows the refused take-over under the paired phone');
+  const takeOver = rows.find((r) => r.includes('Session take over')) ?? null;
+  ctx.checkEqual((takeOver?.includes(`${PHONE} (paired phone)`) && takeOver.includes('Blocked')) ?? rows, true, 'Agent activity shows the refused take-over under the paired phone');
   await ctx.shot(device, 'remote-requests-in-agent-activity');
   ctx.step('every request to take over a session was refused and logged under the paired phone');
 }

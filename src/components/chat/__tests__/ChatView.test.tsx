@@ -418,7 +418,7 @@ describe("a chat Conduit closed while it was working", () => {
     render(<ChatView />);
     await waitFor(() => expect(banner()).not.toBeNull());
     expect(toolRows()).toEqual([
-      ["done", "connection_open"],
+      ["done", "connection_openYou allowed it"],
       ["cut_off", "web_click Did not finish"],
     ]);
     expect(document.querySelector("[data-cv-chat-tool] .animate-spin")).toBeNull();

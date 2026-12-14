@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { currentCaller, currentChat, type Caller, type ChatRef } from './request-caller.js';
 import { approvalNoter } from './action-log/action-context.js';
+import type { AnswerSource, AskedFacts } from './action-log/action-record.js';
 import type { ApprovalMode } from './ai/approval-mode.js';
 import type { VaultReach } from './chats/vault-reach.js';
 import type { ScheduleTiming } from './scheduled/schedule-timing.js';
@@ -109,6 +110,12 @@ export interface Question {
   readonly mode?: ApprovalMode;
   /** True when an external agent asks: it names itself, so its name is only its own claim. */
   readonly self_declared: boolean;
+  /**
+   * The id of the chat's tool call the question is about, as the chat's `tool_call` event names it:
+   * the question opens on that call's row. Absent when no row matches (a secret a call reveals or
+   * types, a Codex question no running call matched, an external agent).
+   */
+  readonly tool_call_id?: string;
 }
 
 export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat' | 'self_declared'> & {
@@ -126,6 +133,17 @@ export type Answer =
   | { readonly choice: 'once' }
   | { readonly choice: 'asset_in_chat' }
   | { readonly choice: 'deny'; readonly note: string | null };
+
+export type { AnswerSource };
+
+/** An answer Conduit gives itself: a vault locked, the asker stopped waiting, external agents turned off. */
+export const CONDUIT_ANSWER: AnswerSource = { via: 'conduit', phone: null, verified: false };
+export const WINDOW_ANSWER: AnswerSource = { via: 'window', phone: null, verified: false };
+export const NOTICE_ANSWER: AnswerSource = { via: 'notice', phone: null, verified: false };
+
+function askedFacts(input: QuestionInput): AskedFacts {
+  return { kind: input.kind, about: input.detail.type, mode: input.mode ?? null };
+}
 
 export const DENY_NOTE_MAX = 500;
 
@@ -145,12 +163,13 @@ export type AnswerResult = 'accepted' | 'not_waiting' | 'not_offered';
 
 export interface QuestionNotifier {
   asked(question: Question): void;
-  answered(requestId: string, answer: Answer): void;
+  /** `question` and `by`: what was asked and where the answer came from. */
+  answered(requestId: string, answer: Answer, by?: AnswerSource, question?: Question): void;
 }
 
 interface Waiting {
   readonly question: Question;
-  readonly settle: (answer: Answer) => void;
+  readonly settle: (answer: Answer, by: AnswerSource) => void;
   readonly caller: Caller | null;
 }
 
@@ -166,9 +185,11 @@ export class ApprovalQueue {
   ask(input: QuestionInput, stopped?: AbortSignal): Promise<Answer> {
     if (!input.vault.id || !input.vault.name.trim()) throw new Error('A question must name its vault');
     // The answer comes from a screen; it is noted in the asker's request for the action log.
-    const note = approvalNoter();
+    const noter = approvalNoter();
+    const facts = askedFacts(input);
+    const note = (choice: Answer['choice'], by: AnswerSource) => noter({ kind: 'answer', choice, asked: facts, by });
     if (stopped?.aborted) {
-      note({ kind: 'answer', choice: 'deny' });
+      note('deny', CONDUIT_ANSWER);
       return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
     }
     const { chat_scope: _scope, chat, ...asked } = input;
@@ -176,8 +197,8 @@ export class ApprovalQueue {
     const question: Question = { ...asked, chat: chat ?? currentChat(), choices: choicesFor(input), self_declared: caller === 'outside', request_id: randomUUID() };
     stopped?.addEventListener('abort', () => this.answer(question.request_id, { choice: 'deny', note: ASKER_GONE_NOTE }), { once: true });
     return new Promise<Answer>((resolve) => {
-      const settle = (answer: Answer) => {
-        note({ kind: 'answer', choice: answer.choice });
+      const settle = (answer: Answer, by: AnswerSource) => {
+        note(answer.choice, by);
         resolve(answer);
       };
       this.waiting.set(question.request_id, { question, settle, caller });
@@ -186,13 +207,14 @@ export class ApprovalQueue {
   }
 
   /** The first answer wins; any later answer to the same question is 'not_waiting'. */
-  answer(requestId: string, answer: Answer): AnswerResult {
+  /** `by`: where the answer came from; Conduit's own answer unless a screen or a phone says otherwise. */
+  answer(requestId: string, answer: Answer, by: AnswerSource = CONDUIT_ANSWER): AnswerResult {
     const entry = this.waiting.get(requestId);
     if (!entry) return 'not_waiting';
     if (!entry.question.choices.includes(answer.choice)) return 'not_offered';
     this.waiting.delete(requestId);
-    entry.settle(answer);
-    this.notifier?.answered(requestId, answer);
+    entry.settle(answer, by);
+    this.notifier?.answered(requestId, answer, by, entry.question);
     return 'accepted';
   }
 

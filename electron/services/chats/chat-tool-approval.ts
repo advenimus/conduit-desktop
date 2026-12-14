@@ -14,9 +14,25 @@ import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../ap
 import type { ChatRef } from '../request-caller.js';
 import { deniedMessage } from '../../ipc-server/external-agent-gate.js';
 import type { PassBook } from './tool-call-passes.js';
-import type { ChatEvent, QuestionTakenDown } from './chat-events.js';
+import type { ChatEvent, ChatProvider, QuestionTakenDown } from './chat-events.js';
 import type { ChatApprovals, ChatCall } from './chat-approvals.js';
 import type { RestartAnswers } from './restart-answers.js';
+import { collectApprovals } from '../action-log/action-context.js';
+import type { NotedApproval } from '../action-log/action-record.js';
+
+/** A call the user denied in a chat: it never reaches the main process, so the chat logs it. */
+export interface DeniedChatCall {
+  readonly chat: ChatRef;
+  readonly provider: ChatProvider | null;
+  readonly agentName: string;
+  readonly tool: string;
+  readonly toolClass: ToolClass;
+  readonly vault: QuestionVault;
+  /** The session or entry the call acts on, by its name and id. */
+  readonly target: string | null;
+  readonly targetId: string | null;
+  readonly answer: NotedApproval;
+}
 
 /** The MCP server name Claude sees; its tools read mcp__conduit__<tool>. */
 export const CONDUIT_SERVER = 'conduit';
@@ -48,7 +64,9 @@ export interface ChatToolApprovalDeps {
   };
   readonly passes: PassBook;
   /** The chat's approval mode and its "This asset in this chat" answers. */
-  readonly rules: Pick<ChatApprovals, 'decide' | 'offersAsset' | 'allowAsset' | 'modeOf'>;
+  readonly rules: Pick<ChatApprovals, 'decide' | 'offersAsset' | 'allowAsset' | 'modeOf'> & Partial<Pick<ChatApprovals, 'coveredByAsset'>>;
+  /** Writes a denied call to the agent activity log. */
+  readonly logDenied?: (call: DeniedChatCall) => void;
   /** Records the chat's questions in its events, so a saved chat can ask them again after a restart. */
   readonly emit?: (event: ChatEvent) => void;
   /** Answers the user gave after a restart, each covering the agent's next same call once. */
@@ -57,6 +75,13 @@ export interface ChatToolApprovalDeps {
 
 export const NO_VAULT = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
 const CHAT_ENDED = 'This chat has ended.';
+
+/** The SDK's callback; a Codex chat also says when no tool call item matches the question (`rowless`). */
+type ChatCanUseTool = (
+  toolName: Parameters<CanUseTool>[0],
+  input: Parameters<CanUseTool>[1],
+  options: Parameters<CanUseTool>[2] & { readonly rowless?: boolean },
+) => ReturnType<CanUseTool>;
 
 const deny = (message: string): PermissionResult => ({ behavior: 'deny', message });
 
@@ -72,7 +97,7 @@ export class ChatToolApproval {
 
   constructor(private readonly deps: ChatToolApprovalDeps) {}
 
-  readonly canUseTool: CanUseTool = async (toolName, input, options) => {
+  readonly canUseTool: ChatCanUseTool = async (toolName, input, options) => {
     const tool = conduitTool(toolName, options.mcpServer);
     if (tool === null) return deny("Only Conduit's tools can be used in this chat.");
     if (this.stop.signal.aborted) return deny(CHAT_ENDED);
@@ -84,18 +109,22 @@ export class ChatToolApproval {
     if (vault === null) return deny(NO_VAULT);
     const chatId = this.deps.chat().id;
     const id = options.toolUseID;
+    const rowless = options.rowless === true;
     const asked: ChatCall = { toolClass: call.toolClass, vaultId: vault.id, assetId: call.assetId };
     const pass = { toolUseId: id, tool, vaultId: vault.id, targetId: call.targetId };
     const outcome = this.deps.rules.decide(chatId, asked);
     if (outcome === 'run') {
-      this.deps.passes.open(pass);
+      const allowedBy: NotedApproval = this.deps.rules.coveredByAsset?.(chatId, asked)
+        ? { kind: 'answer', choice: 'asset_in_chat' }
+        : { kind: 'mode', mode: this.deps.rules.modeOf(chatId) };
+      this.deps.passes.open({ ...pass, allowedBy });
       return { behavior: 'allow', updatedInput: input };
     }
     const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
     this.deps.emit?.({ type: 'question', id, tool, input, kind, vault, detail: call.detail });
 
     const carried = this.deps.restart?.take(chatId, { tool, input, vaultId: vault.id, kind }) ?? null;
-    const answer = carried ?? await this.deps.queue.ask(
+    const asking = carried ? null : collectApprovals(() => this.deps.queue.ask(
       {
         kind,
         vault,
@@ -104,23 +133,33 @@ export class ChatToolApproval {
         chat_scope: this.deps.rules.offersAsset(asked),
         chat: this.deps.chat(),
         mode: this.deps.rules.modeOf(chatId),
+        ...(rowless ? {} : { tool_call_id: id }),
       },
       AbortSignal.any([options.signal, this.stop.signal]),
-    );
+    ));
+    const answer = carried ?? (await (asking as NonNullable<typeof asking>).result);
+    const allowedBy: NotedApproval = asking?.notes.at(-1) ?? { kind: 'answer', choice: answer.choice };
     if (this.stop.signal.aborted) {
       this.deps.emit?.({ type: 'question_taken_down', id, reason: this.endedBy });
       return deny(CHAT_ENDED);
     }
+    const denied = (): void =>
+      this.deps.logDenied?.({ chat: this.deps.chat(), provider: this.deps.passes.provider ?? null, agentName: this.deps.agentName, tool, toolClass: call.toolClass, vault, target: call.detail.target, targetId: call.targetId, answer: allowedBy });
     if (answer.choice === 'deny' && options.signal.aborted) {
       this.deps.emit?.({ type: 'question_taken_down', id, reason: 'agent_stopped' });
+      denied();
       return deny(deniedMessage(tool, answer.note));
     }
-    this.deps.emit?.({ type: 'question_answered', id, choice: answer.choice, note: answer.choice === 'deny' ? answer.note : null });
-    if (answer.choice === 'deny') return deny(deniedMessage(tool, answer.note));
+    const by = allowedBy.kind === 'answer' ? allowedBy.by : undefined;
+    this.deps.emit?.({ type: 'question_answered', id, choice: answer.choice, note: answer.choice === 'deny' ? answer.note : null, ...(by ? { by } : {}) });
+    if (answer.choice === 'deny') {
+      denied();
+      return deny(deniedMessage(tool, answer.note));
+    }
     if (answer.choice === 'asset_in_chat' && asked.assetId !== null && asked.toolClass !== 'always-ask') {
       this.deps.rules.allowAsset(chatId, { vaultId: vault.id, assetId: asked.assetId, toolClass: asked.toolClass });
     }
-    this.deps.passes.open(pass);
+    this.deps.passes.open({ ...pass, allowedBy });
     return { behavior: 'allow', updatedInput: input };
   };
 

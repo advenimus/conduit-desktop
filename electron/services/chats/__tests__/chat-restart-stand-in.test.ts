@@ -134,7 +134,7 @@ describe('a chat that was waiting on a question when Conduit closed (provider st
 
     const events = after.events();
     expect(events.filter((e) => e.type === 'question_answered')).toEqual([
-      { type: 'question_answered', id: (asked as { id: string }).id, choice: 'once', note: null },
+      { type: 'question_answered', id: (asked as { id: string }).id, choice: 'once', note: null, by: { via: 'conduit', phone: null, verified: false } },
       { type: 'question_answered', id: expect.not.stringMatching((asked as { id: string }).id), choice: 'once', note: null },
     ]);
     expect(events).toContainEqual({ type: 'tool_result', id: expect.any(String), output: 'echo: survives?', isError: false });

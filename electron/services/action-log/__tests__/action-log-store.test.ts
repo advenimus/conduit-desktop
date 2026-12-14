@@ -46,7 +46,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('the agent activity store', () => {
   it('starts empty on first run and creates its key and log only when needed', async () => {
     const store = open();
-    expect(await store.read()).toEqual({ records: [], skipped: 0 });
+    expect(await store.read()).toEqual({ records: [], skipped: 0, breaks: 0 });
     expect(await store.status()).toBe('saved');
     await store.append(record('a', clock));
     expect(fs.existsSync(file(KEY_FILE))).toBe(true);
@@ -176,6 +176,56 @@ describe('the agent activity store', () => {
     });
   });
 
+  describe('tamper evidence', () => {
+    const lines = () => fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n');
+    const write = (kept: string[]) => fs.writeFileSync(file(LOG_FILE), kept.map((l) => `${l}\n`).join(''));
+
+    it('reads an untouched log with no breaks', async () => {
+      const store = open();
+      for (const id of ['a', 'b', 'c']) await store.append(record(id, clock));
+      expect(await open().read()).toMatchObject({ breaks: 0 });
+      expect(await store.read()).toMatchObject({ breaks: 0 });
+    });
+
+    it('notices a record taken out of the middle, and still reads the rest', async () => {
+      const store = open();
+      for (const id of ['a', 'b', 'c']) await store.append(record(id, clock));
+      const [a, , c] = lines();
+      write([a, c]);
+      expect(await open().read()).toMatchObject({ records: [{ id: 'a' }, { id: 'c' }], breaks: 1 });
+    });
+
+    it('notices records put in another order', async () => {
+      const store = open();
+      for (const id of ['a', 'b', 'c']) await store.append(record(id, clock));
+      const [a, b, c] = lines();
+      write([a, c, b]);
+      expect((await open().read()).breaks).toBe(2);
+    });
+
+    it('keeps noticing after old records are dropped', async () => {
+      const store = open();
+      await store.append(record('old', clock));
+      for (const id of ['a', 'b', 'c']) await store.append(record(id, clock + 10 * DAY));
+      const [old, a, , c] = lines();
+      write([old, a, c]);
+      clock += (KEEP_DAYS + 1) * DAY;
+      expect(await open().read()).toMatchObject({ records: [{ id: 'a' }, { id: 'c' }], breaks: 1 });
+      expect(await open().read()).toMatchObject({ breaks: 1 });
+    });
+
+    it('does not count dropping the oldest records as a break', async () => {
+      const store = open();
+      await store.append(record('old', clock));
+      await store.append(record('new', clock + 10 * DAY));
+      clock += (KEEP_DAYS + 1) * DAY;
+      expect(await open().read()).toMatchObject({ records: [{ id: 'new' }], breaks: 0 });
+      const reopened = open();
+      await reopened.append(record('newer', clock));
+      expect(await open().read()).toMatchObject({ breaks: 0 });
+    });
+  });
+
   describe('a damaged log', () => {
     it('skips a line cut short when the app quit mid-write, and the next record still reads', async () => {
       await open().append(record('a', clock));
@@ -197,7 +247,7 @@ describe('the agent activity store', () => {
     it('starts empty when the log file was removed by hand', async () => {
       await open().append(record('a', clock));
       fs.rmSync(file(LOG_FILE));
-      expect(await open().read()).toEqual({ records: [], skipped: 0 });
+      expect(await open().read()).toEqual({ records: [], skipped: 0, breaks: 0 });
     });
   });
 

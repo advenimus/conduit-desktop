@@ -1,11 +1,7 @@
 import type { AiActivityItem, AiActivityOutcome } from "../../../types/dashboard";
 import type { BadgeTone } from "../../ui";
 
-/** "terminal_execute" becomes "Terminal execute"; "kb_write" becomes "Knowledge write". */
-export function toolLabel(tool: string): string {
-  const words = tool.replace(/^kb_/, "knowledge_").replace(/_/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
+export { toolLabel } from "../../../../electron/services/chats/tool-actions";
 
 export const OUTCOME_BADGES: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: BadgeTone }>> = {
   error: { text: "Failed", tone: "danger" },

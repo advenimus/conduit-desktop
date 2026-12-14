@@ -27,6 +27,7 @@ import { vaultNameOf } from '../services/vault-name.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
 import { readSettings, writeSettings } from './settings.js';
+import { outsideWindowReplies } from './tray.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { IpcRegistrar } from './sync-errors.js';
@@ -51,6 +52,8 @@ export interface ChatIpcDeps {
   rememberApprovalMode(mode: ApprovalMode): void;
   /** What a new chat starts on when its start names no model or effort, as Settings > AI > New chats keeps it. */
   chatDefaults?(): ChatDefaults;
+  /** Told when the user writes to a chat from this computer (not the phone); returns a way to take that back if the message did not go. */
+  sentFromHere?(chatId: string): () => void;
   /** The vaults a chat may be given: an open vault's name by id (null: not open), and each open chat's reach. */
   reach?: { openVaultName(vaultId: string): string | null; of(chatId: string): VaultReach | null };
 }
@@ -286,7 +289,8 @@ function closeSessionsOf(raw: unknown): boolean {
   return value;
 }
 
-async function markChat(deps: ChatIpcDeps, raw: unknown): Promise<ChatMarks> {
+/** Names, pins or archives a chat of the viewer, as the chat list does; an archived chat is put away. */
+export async function markChat(deps: ChatIpcDeps, raw: unknown): Promise<ChatMarks> {
   const chatId = chatIdOf(raw);
   const change = marksChangeOf(raw, deps.scrub);
   const closeSessions = closeSessionsOf(raw);
@@ -407,6 +411,21 @@ export async function rewindChat(deps: ChatIpcDeps, raw: unknown): Promise<void>
   await deps.host.rewind(chatId, messageIdOf(raw), { closeSessions: rewindClosesSessions(raw) });
 }
 
+/** Shows a part of an open chat that a rewind hid, as Switch back does. */
+export async function switchBackChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
+  const chatId = chatIdOf(raw);
+  await deps.host.switchBack(chatId, idOf(raw, 'part', 'No hidden part was named.'));
+}
+
+/** The viewer's chats holding every word of the query, each with the words around the match. */
+export async function searchChats(deps: ChatIpcDeps, raw: unknown): Promise<{ chatIds: string[]; snippets: Record<string, string> }> {
+  const hits = await deps.search.hits(queryOf(raw), deps.viewerId());
+  return {
+    chatIds: hits.map((hit) => hit.chatId),
+    snippets: Object.fromEntries(hits.flatMap((hit) => (hit.snippet === null ? [] : [[hit.chatId, hit.snippet]]))),
+  };
+}
+
 export function appChatDeps(): ChatIpcDeps {
   const state = AppState.getInstance();
   const saved = appSavedChats();
@@ -430,7 +449,19 @@ export function appChatDeps(): ChatIpcDeps {
     lastApprovalMode: () => readSettings().chat_approval_mode,
     rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
     chatDefaults: () => readSettings().chat_defaults,
+    sentFromHere: (chatId) => outsideWindowReplies.sentFromHere(chatId),
   };
+}
+
+/** Runs what the user did to a chat from the chat pane, noting first that the reply that follows is theirs to hear about. */
+async function fromHere(deps: ChatIpcDeps, raw: unknown, act: () => Promise<void>): Promise<void> {
+  const takeBack = deps.sentFromHere?.(chatIdOf(raw));
+  try {
+    await act();
+  } catch (err) {
+    takeBack?.();
+    throw err;
+  }
 }
 
 export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: IpcRegistrar = ipcMain): void {
@@ -440,15 +471,12 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));
   ipc.handle('chat_set_model', async (_e, raw) => setChatModel(deps, raw));
   ipc.handle('chat_set_effort', async (_e, raw) => setChatEffort(deps, raw));
-  ipc.handle('chat_send', async (_e, raw) => sendToChat(deps, raw));
+  ipc.handle('chat_send', async (_e, raw) => fromHere(deps, raw, () => sendToChat(deps, raw)));
   ipc.handle('chat_interrupt', async (_e, raw) => stopChat(deps, raw));
-  ipc.handle('chat_continue', async (_e, raw) => continueChat(deps, raw));
+  ipc.handle('chat_continue', async (_e, raw) => fromHere(deps, raw, () => continueChat(deps, raw)));
   ipc.handle('chat_rewind_plan', async (_e, raw) => chatRewindPlan(deps, raw));
   ipc.handle('chat_rewind', async (_e, raw) => rewindChat(deps, raw));
-  ipc.handle('chat_switch_back', async (_e, raw) => {
-    const chatId = chatIdOf(raw);
-    await deps.host.switchBack(chatId, idOf(raw, 'part', 'No hidden part was named.'));
-  });
+  ipc.handle('chat_switch_back', async (_e, raw) => switchBackChat(deps, raw));
   ipc.handle('chat_close', async (_e, raw) => {
     deps.host.close(chatIdOf(raw));
   });
@@ -460,13 +488,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: openedChat(deps, await deps.saved.read(chatIdOf(raw), deps.viewerId())) }));
   ipc.handle('chat_mark', async (_e, raw) => markChat(deps, raw));
   ipc.handle('chat_delete', async (_e, raw) => deleteChat(deps, raw));
-  ipc.handle('chat_search', async (_e, raw) => {
-    const hits = await deps.search.hits(queryOf(raw), deps.viewerId());
-    return {
-      chatIds: hits.map((hit) => hit.chatId),
-      snippets: Object.fromEntries(hits.flatMap((hit) => (hit.snippet === null ? [] : [[hit.chatId, hit.snippet]]))),
-    };
-  });
+  ipc.handle('chat_search', async (_e, raw) => searchChats(deps, raw));
   ipc.handle('chat_screenshots_count', async () => ({ count: await deps.saved.screenshotCount(deps.viewerId()) }));
   ipc.handle('chat_screenshots_delete', async () => ({ deleted: await deps.saved.deleteScreenshots(deps.viewerId()) }));
 }

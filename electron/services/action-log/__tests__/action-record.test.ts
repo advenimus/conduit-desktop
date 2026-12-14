@@ -43,7 +43,32 @@ describe('an action record', () => {
       result: 'ran',
       error_code: null,
       approval: 'mode_full_auto',
+      chat_name: null,
+      provider: null,
+      asked: null,
+      answered_by: null,
     });
+  });
+
+  it('names the chat that sent it, with its provider', () => {
+    const record = buildActionRecord(facts({ caller: 'conduit', chat: { id: 'chat-1', name: 'Fix the disk', provider: 'codex' } }));
+    expect([record.chat_id, record.chat_name, record.provider]).toEqual(['chat-1', 'Fix the disk', 'codex']);
+  });
+
+  it('says why it asked and who answered, from the answer that let it through', () => {
+    const record = buildActionRecord(facts({
+      approvals: [{
+        kind: 'answer',
+        choice: 'once',
+        asked: { kind: 'always_ask', about: 'reveal', mode: 'ask_for_changes' },
+        by: { via: 'phone', phone: 'Pocket', verified: true },
+      }],
+    }));
+    expect([record.approval, record.asked, record.answered_by]).toEqual([
+      'once',
+      { kind: 'always_ask', about: 'reveal', mode: 'ask_for_changes' },
+      { via: 'phone', phone: 'Pocket', verified: true },
+    ]);
   });
 
   it('marks only an external agent\'s name as self-declared', () => {
@@ -131,6 +156,20 @@ describe('reading a stored record back', () => {
     for (const caller of ['conduit', 'terminal', 'outside']) expect(parseActionRecord({ ...good, agent: { ...good.agent, caller } })?.agent.caller).toBe(caller);
   });
 
+  it('reads a record written before chats, questions and answers were kept, with those as null', () => {
+    const good = JSON.parse(JSON.stringify(buildActionRecord(facts())));
+    const { chat_name: _c, provider: _p, asked: _a, answered_by: _b, ...older } = good;
+    expect(parseActionRecord(older)).toMatchObject({ chat_name: null, provider: null, asked: null, answered_by: null });
+  });
+
+  it('reads back the chat, the question and the answer', () => {
+    const record = buildActionRecord(facts({
+      chat: { id: 'c', name: 'n', provider: 'claude' },
+      approvals: [{ kind: 'answer', choice: 'deny', asked: { kind: 'normal', about: 'tool_call', mode: null }, by: { via: 'window', phone: null, verified: false } }],
+    }));
+    expect(parseActionRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
+  });
+
   it('accepts text up to 400 characters and no longer', () => {
     const good = JSON.parse(JSON.stringify(buildActionRecord(facts())));
     expect(parseActionRecord({ ...good, summary: 's'.repeat(400) })?.summary).toHaveLength(400);
@@ -167,6 +206,14 @@ describe('reading a stored record back', () => {
       { ...good, result: 'maybe' },
       { ...good, error_code: 1 },
       { ...good, approval: 'sure' },
+      { ...good, provider: 'gemini' },
+      { ...good, chat_name: 5 },
+      { ...good, asked: { kind: 'odd', about: 'tool_call', mode: null } },
+      { ...good, asked: { kind: 'normal', about: 'peek', mode: null } },
+      { ...good, asked: { kind: 'normal', about: 'reveal', mode: 'yolo' } },
+      { ...good, answered_by: { via: 'email', phone: null, verified: false } },
+      { ...good, answered_by: { via: 'phone', phone: 1, verified: false } },
+      { ...good, answered_by: { via: 'phone', phone: null, verified: 'yes' } },
     ];
     for (const raw of broken) expect(parseActionRecord(raw)).toBeNull();
   });

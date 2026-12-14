@@ -24,6 +24,7 @@ import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remov
 import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
 import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
 import { pickModelEffortModeAndReach } from '../lib/pairing-picker-scenarios.mjs';
+import { chatActionsFromTheRemote } from '../lib/pairing-chat-action-scenarios.mjs';
 import { hostPushesThroughTheServer, lookupBesideTheApp } from '../lib/pairing-push-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
@@ -258,6 +259,12 @@ export default {
       title: "The remote picks a new chat's model and effort, and changes a chat's effort, mode and reach, with the desktop's own choices and checks",
       needsBackend: true,
       run: pickModelEffortModeAndReach,
+    },
+    {
+      id: 'chat-actions-from-the-remote',
+      title: "The remote is told New chat's and a chat header's words by the host, names, pins, archives, searches and continues a chat, each through the desktop's own functions",
+      needsBackend: true,
+      run: chatActionsFromTheRemote,
     },
     {
       id: 'no-hand-takeover',

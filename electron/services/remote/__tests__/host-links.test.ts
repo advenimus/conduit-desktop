@@ -44,6 +44,13 @@ function world() {
     sessionPicture: vi.fn(),
     settings: vi.fn(),
     change: vi.fn(),
+    continue: vi.fn(),
+    mark: vi.fn(),
+    switchBack: vi.fn(),
+    search: vi.fn(),
+    memoryUndo: vi.fn(),
+    memoryKeep: vi.fn(),
+    declineMemoryOffer: vi.fn(),
   };
   const logged: unknown[] = [];
   const sendFails = { on: false };

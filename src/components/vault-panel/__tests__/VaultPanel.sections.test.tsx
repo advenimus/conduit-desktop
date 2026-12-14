@@ -124,16 +124,19 @@ describe("the Vaults panel with several vaults", () => {
     }
   });
 
-  it("marks each vault open or locked, greys a locked vault and offers Unlock instead of Lock", async () => {
+  it("marks each vault open or locked with one lock control, greys a locked vault and offers Unlock instead of Lock", async () => {
     await setup();
     const old = sectionOf("Old servers");
-    expect(within(old).getByTitle("Locked")).toBeTruthy();
+    expect(old.querySelector("[data-cv-vault-lock-state]")!.textContent).toBe("Locked");
+    expect(old.querySelector("[data-cv-vault-lock-state]")!.className).toContain("sr-only");
     expect(old.querySelector("[data-cv-vault-head]")!.className).toContain("text-ink-faint");
     expect(within(old).getByRole("button", { name: "Unlock" })).toBeTruthy();
     expect(within(old).queryByRole("button", { name: /^Lock / })).toBeNull();
     expect(old.querySelector("[data-cv-vault-body]")).toBeNull();
-    expect(within(sectionOf("Clients")).getByTitle("Open")).toBeTruthy();
-    expect(within(sectionOf("Clients")).getByRole("button", { name: "Lock Clients" })).toBeTruthy();
+    const clients = sectionOf("Clients");
+    expect(clients.querySelector("[data-cv-vault-lock-state]")!.textContent).toBe("Open");
+    expect(within(clients).getByRole("button", { name: "Lock Clients" })).toBeTruthy();
+    expect(clients.querySelector("[data-cv-vault-toggle]")!.querySelectorAll("svg")).toHaveLength(1);
   });
 
   it("marks each open personal vault that unlocks by itself on this computer, and no other", async () => {
@@ -142,7 +145,9 @@ describe("the Vaults panel with several vaults", () => {
     const marked = [...document.querySelectorAll("[data-cv-auto-unlock-indicator]")];
     useStartupVaultStore.setState({ status: null } as never);
     expect(marked.map((m) => m.closest("[data-cv-vault-section]")!.getAttribute("data-cv-vault-name"))).toEqual(["Home lab"]);
-    expect(marked[0].getAttribute("title")).toBe("Open. Unlocks automatically on this computer");
+    expect(marked[0].textContent).toBe("Open. Unlocks automatically on this computer");
+    const lock = within(sectionOf("Home lab")).getByRole("button", { name: "Lock Home lab" });
+    expect(lock.getAttribute("title")).toBe("Lock. Unlocks automatically on this computer");
   });
 
   it("marks trusted vaults, open or locked, and offers Not trusted only on open personal vaults", async () => {
