@@ -1,0 +1,86 @@
+import type { ActivityRecord } from "../../types/agentActivity";
+import { cx } from "../ui";
+import { OUTCOMES, actionLabel, agentLabel, chatLabel, dayLabel, groupByDay, timeLabel, whereLabel } from "./activityLabels";
+
+interface TimelineProps {
+  readonly items: readonly ActivityRecord[];
+  readonly selectedId: string | null;
+  readonly onSelect: (record: ActivityRecord) => void;
+}
+
+/** Who acted: the chat when a chat did, else the agent. */
+function whoLabel(record: ActivityRecord): string {
+  const chat = chatLabel(record);
+  return chat ? `${record.agent.name ?? "Agent"} in ${chat}` : agentLabel(record);
+}
+
+export function Outcome({ record }: { record: Pick<ActivityRecord, "outcome" | "was_asked"> }) {
+  const outcome = OUTCOMES[record.outcome];
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full bg-current", outcome.tone)} />
+      <span className={cx("truncate", outcome.tone)}>{outcome.label}</span>
+      {record.was_asked && <span className="truncate text-ink-muted">asked</span>}
+    </span>
+  );
+}
+
+const ROW_GRID = "grid grid-cols-[72px_112px_minmax(0,1fr)_minmax(0,14rem)_minmax(0,16rem)] items-center gap-3";
+
+function Row({ record, selected, onSelect }: { record: ActivityRecord; selected: boolean; onSelect: () => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        data-cv-activity-row=""
+        aria-current={selected ? "true" : undefined}
+        onClick={onSelect}
+        className={cx(
+          ROW_GRID,
+          "w-full rounded px-2 py-1 text-left text-label transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-(--c-focus)",
+          selected ? "bg-selected" : "hover:bg-hover",
+        )}
+      >
+        <span className="text-ink-muted tabular-nums">{timeLabel(record.at)}</span>
+        <Outcome record={record} />
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="shrink-0 text-ink">{actionLabel(record.tool)}</span>
+          {record.summary && <span className="truncate font-mono text-meta text-ink-muted">{record.summary}</span>}
+        </span>
+        <span className="truncate text-ink-secondary">{whereLabel(record)}</span>
+        <span data-cv-activity-agent="" className="truncate text-ink-secondary">
+          {whoLabel(record)}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** The log newest first, one run per day, each row one action. */
+export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps) {
+  const now = Date.now();
+  return (
+    <div data-cv-activity-timeline="">
+      <div className={cx(ROW_GRID, "sticky top-0 z-10 border-b border-divider bg-editor px-2 py-1.5 text-meta text-ink-muted")}>
+        <span>Time</span>
+        <span>Outcome</span>
+        <span>Action</span>
+        <span>Asset and vault</span>
+        <span>Agent</span>
+      </div>
+      {groupByDay(items).map((group) => (
+        <section key={group.day} aria-label={dayLabel(group.day, now)} className="pt-3">
+          <h3 className="flex items-baseline gap-2 px-2 pb-1 text-label font-semibold text-ink">
+            {dayLabel(group.day, now)}
+            <span className="font-normal text-ink-muted tabular-nums">{group.items.length}</span>
+          </h3>
+          <ul>
+            {group.items.map((record) => (
+              <Row key={record.id} record={record} selected={record.id === selectedId} onSelect={() => onSelect(record)} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

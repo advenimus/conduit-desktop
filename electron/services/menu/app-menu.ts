@@ -61,6 +61,7 @@ export const KEYS = {
   toggleVaults: 'CmdOrCtrl+B',
   needsYou: 'CmdOrCtrl+Shift+U',
   passwordGenerator: 'CmdOrCtrl+G',
+  agentActivity: 'CmdOrCtrl+Shift+A',
   nextChat: 'CmdOrCtrl+Alt+Down',
   previousChat: 'CmdOrCtrl+Alt+Up',
   help: 'F1',
@@ -167,6 +168,8 @@ function toolsMenu({ state, send }: AppMenuInput): Item {
     submenu: [
       { label: 'Password Generator', accelerator: KEYS.passwordGenerator, click: () => send('password-generator') },
       { label: 'SSH Key Generator', click: () => send('ssh-key-generator') },
+      SEPARATOR,
+      { label: 'Agent Activity', accelerator: KEYS.agentActivity, click: () => send('agent-activity') },
       SEPARATOR,
       { label: countLabel('Close My Sessions', state.mySessions), enabled: state.mySessions > 0, click: () => send('close-my-sessions') },
     ],

@@ -43,6 +43,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "toggle-vaults", label: "Show or hide vaults", group: "View", owner: "menu", keys: { key: "b" } },
   { id: "settings", label: "Settings", group: "View", owner: "menu", keys: { key: "," } },
   { id: "password-generator", label: "Password generator", group: "Tools", owner: "menu", keys: { key: "g" } },
+  { id: "agent-activity", label: "Agent activity", group: "Tools", owner: "menu", keys: { key: "a", shift: true } },
   { id: "help", label: "Conduit Help", group: "Help", owner: "menu", written: "F1" },
 ];
 

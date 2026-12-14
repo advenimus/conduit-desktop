@@ -212,7 +212,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
       case "ai/agent":
         return <AiTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "ai/activity":
-        return <AgentActivityTab />;
+        return <AgentActivityTab onClose={onClose} />;
       case "memory":
         return <MemoryTab />;
       case "backup":
