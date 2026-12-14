@@ -95,7 +95,7 @@ Where the app runs on the VM, it is the beta build. W and L numbers are the chec
 
 - Gaps noted: iOS has no credential picker (a new feature, left for later). Fixed 2026-12-09: iOS team vaults now refresh while open; Switch Vault and Lock Vault lead the vault menu on every iPhone; iOS folder delete (team and personal) matches the desktop. Still open: team entries left under folders deleted before 2026-12-09 stay live on the server (needs an owner-approved cleanup).
 
-- Known gaps of the effort picker (2026-12-10): an agent cannot set a scheduled chat's effort through the scheduled-chat tools (it keeps the one the user set in the app when it changes other parts), and the phone's scheduled list does not show the effort. The effort of a Codex chat changed mid-chat (sent as `effort` on `turn/start`) was run only on the provider stand-in, never on the real Codex.
+- Known gaps of the effort picker (2026-12-10): the phone's scheduled list does not show the effort. Agents set a scheduled chat's effort through the scheduled-chat tools since 2026-12-13. The effort of a Codex chat changed mid-chat (sent as `effort` on `turn/start`) was run only on the provider stand-in, never on the real Codex.
 - 061 steps 1 to 5 are not listed. Ticket 102 answered them on a Developer ID build (the helper cannot read the app's Keychain item), so only step 6 stays, and it sits with 076 above.
 - 028 ran on 2026-12-09 (see Done since). 083, 001 and 090 are built.
 - 071 is merged (2026-12-09): the VNC tab draws frames from the main process and the window never holds the VNC password. The two VNC rows (macOS in section 1, Windows in section 5) are its check before the beta.

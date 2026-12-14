@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "../ScheduleInQuestion";
 
@@ -9,6 +9,7 @@ const NEW: ScheduleInQuestion = {
   instructions: "Check the backups on nas-01.",
   provider: "claude",
   model: null,
+  effort: null,
   approval_mode: "full_auto",
   vaults: { kind: "chosen", vaults: [{ id: "v1", name: "Home" }, { id: "v2", name: "Clinic" }] },
   timing: { kind: "hours", every: 6, from: 0 },
@@ -51,6 +52,12 @@ describe("a question about an agent's scheduled chat", () => {
   it("shows every open vault and a chosen model in words", () => {
     const shown = rows({ ...NEW, vaults: { kind: "all" }, approval_mode: "ask", provider: "codex", model: "gpt-5" });
     expect([shown.Vaults, shown.Mode, shown.Agent]).toEqual(["Every open vault", "Ask", "Codex (gpt-5)"]);
+  });
+
+  it("shows a chosen effort with the model, and marks a change of effort on the agent", () => {
+    expect(rows({ ...NEW, provider: "codex", model: "gpt-5", effort: "high" }).Agent).toBe("Codex (gpt-5, High effort)");
+    cleanup();
+    expect(rows({ ...NEW, effort: "max", action: "change", current_name: "Backup check", changes: ["effort"] }).Agent).toBe("Claude (Max effort)Changed");
   });
 
   it("marks the parts a change changes, and whether it would be paused", () => {

@@ -10,6 +10,7 @@ const SETUP = {
   instructions: s('What each run does'),
   provider: s('claude or codex'),
   model: s('Model, or null for the default'),
+  effort: { type: ['string', 'null'], enum: ['low', 'medium', 'high', 'xhigh', 'max', null], description: 'Effort, or null for the default' },
   approval_mode: s('ask, ask_for_changes or full_auto'),
   vaults: { description: '"all", or a list of open vaults\' ids or names' },
   timing: { type: 'object', description: 'kind daily, weekly, monthly or hours, with hour, minute, weekday, day or every' },

@@ -6,8 +6,9 @@ import { timingLabel } from "../../lib/scheduleLabels";
 import { MODE_LABELS } from "../../lib/approvalModes";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import ProviderName from "./ProviderName";
+import { effortLabel, type ChatEffort } from "../../lib/chatContext";
 
-type ScheduleField = "name" | "instructions" | "provider" | "model" | "approval_mode" | "vaults" | "timing" | "paused";
+type ScheduleField = "name" | "instructions" | "provider" | "model" | "effort" | "approval_mode" | "vaults" | "timing" | "paused";
 
 /** A scheduled chat in a question, as the main process's approval queue sends it. */
 export interface ScheduleInQuestion {
@@ -17,6 +18,7 @@ export interface ScheduleInQuestion {
   instructions: string;
   provider: "claude" | "codex";
   model: string | null;
+  effort: ChatEffort | null;
   approval_mode: ApprovalMode;
   vaults: { kind: "all" } | { kind: "chosen"; vaults: { id: string; name: string }[] };
   timing: ScheduleTiming;
@@ -49,6 +51,7 @@ export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
   const changed = (...fields: ScheduleField[]) => fields.some((f) => schedule.changes.includes(f));
   const vaults = schedule.vaults.kind === "all" ? "Every open vault" : schedule.vaults.vaults.map((v) => v.name).join(", ");
   const showState = schedule.paused || changed("paused");
+  const runsOn = [schedule.model, schedule.effort && `${effortLabel(schedule.effort)} effort`].filter(Boolean).join(", ");
   return (
     <>
       <Row label="Name" changed={changed("name")}>{schedule.name}</Row>
@@ -64,9 +67,9 @@ export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
           MODE_LABELS[schedule.approval_mode]
         )}
       </Row>
-      <Row label="Agent" changed={changed("provider", "model")}>
+      <Row label="Agent" changed={changed("provider", "model", "effort")}>
         <ProviderName provider={schedule.provider} />
-        {schedule.model && ` (${schedule.model})`}
+        {runsOn && ` (${runsOn})`}
       </Row>
       {showState && (
         <Row label="State" changed={changed("paused")}>{schedule.paused ? "Paused" : "Runs on its schedule"}</Row>
