@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { logRequest, type ActionLogging } from '../action-logging.js';
-import { noteApproval } from '../../services/action-log/action-context.js';
+import { noteApproval, noteChat } from '../../services/action-log/action-context.js';
 import type { ActionRecord } from '../../services/action-log/action-record.js';
 
 const OK = { type: 'Success' as const, payload: {} };
@@ -63,6 +63,15 @@ describe('logging a request', () => {
     await logRequest(request(), logging, async () => OFF);
     expect([scrub, asset].map((f) => f.mock.calls.length)).toEqual([0, 0]);
     expect(written[0]).toMatchObject({ result: 'refused', asset: null, summary: null, vault: { id: '/v/work.conduit' } });
+  });
+
+  it("keeps the chat's name with its secrets masked and the open vaults' values scrubbed", async () => {
+    const { logging, written } = setup({ callerOf: () => 'conduit', scrub: () => (t) => t.replace('Tr0ub4dor', '[secret]') });
+    await logRequest(request(), logging, async () => {
+      noteChat({ id: 'chat-1', name: 'Use !!hunter22!! and Tr0ub4dor on web-01', provider: 'claude' });
+      return OK;
+    });
+    expect(written[0]).toMatchObject({ chat_id: 'chat-1', chat_name: 'Use [SECRET_1] and [secret] on web-01', provider: 'claude' });
   });
 
   it('records what allowed it, noted while it ran', async () => {

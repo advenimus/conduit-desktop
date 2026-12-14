@@ -125,6 +125,24 @@ describe("the Agent activity view", () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Exported 1 action"));
   });
 
+  it("reads the log again once a new log is started over an unreadable one", async () => {
+    ipc.invoke.mockImplementation(async (channel: string) => (channel === "agent_activity_list" ? response([], { status: "unreadable" }) : undefined));
+    render(<AgentActivityView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete it and start a new log" }));
+    ipc.invoke.mockImplementation(async (channel: string) => (channel === "agent_activity_list" ? response([]) : undefined));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Started a new activity log"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete it and start a new log" })).toBeNull());
+    expect(ipc.invoke.mock.calls.filter((c) => c[0] === "agent_activity_list")).toHaveLength(2);
+  });
+
+  it("tries again after the log could not be loaded", async () => {
+    ipc.invoke.mockRejectedValueOnce(new Error("The log is busy"));
+    render(<AgentActivityView />);
+    ipc.invoke.mockResolvedValue(response());
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Ran a command")).toBeTruthy();
+  });
+
   it("says when the saved log has a record taken out or moved", async () => {
     ipc.invoke.mockResolvedValue(response([rec()], { breaks: 2 }));
     render(<AgentActivityView />);

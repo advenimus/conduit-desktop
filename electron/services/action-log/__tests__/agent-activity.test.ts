@@ -113,6 +113,22 @@ describe('the Agent activity view', () => {
     expect(page.items.map((i) => [i.id, i.chat_title, i.kinds])).toEqual([['chatty', 'Nightly check', ['secret', 'schedule']]]);
   });
 
+  it('exports the log as it was when the export began, each record once, while agents keep acting', async () => {
+    const { allAgentActivity } = await import('../agent-activity.js');
+    const state = fakeState({ teamId: 'tv-1' });
+    installAgentActivitySink(state as unknown as AppState);
+    for (let i = 0; i < 205; i += 1) writeAction({ ...teamRecord(`steady-${i}`), tool: 'steady_probe' });
+    await vi.waitFor(async () => expect((await readAgentActivity(state as never, parseActivityFilter({ search: 'steady_probe' }))).page.total).toBe(205));
+    let acted = 0;
+    const chats = async () => {
+      writeAction({ ...teamRecord(`during-${(acted += 1)}`), tool: 'steady_probe' });
+      return new Map();
+    };
+    const ids = (await allAgentActivity(state as never, parseActivityFilter({ search: 'steady_probe' }), chats)).map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => id.startsWith('steady-'))).toHaveLength(205);
+  });
+
   it('exports every matching record, past one page', async () => {
     const { allAgentActivity } = await import('../agent-activity.js');
     const state = fakeState({ teamId: 'tv-1' });

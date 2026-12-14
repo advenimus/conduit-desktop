@@ -59,14 +59,14 @@ export default function AgentActivityView() {
   const [selected, setSelected] = useState<ActivityRecord | null>(null);
   const search = useSettled(filters.search, SEARCH_WAIT_MS);
   const query = useMemo(() => queryOf({ ...filters, search }), [filters, search]);
-  const { data, items, loading, error, hasMore, showOlder } = useAgentActivity(query);
+  const { data, items, loading, error, hasMore, showOlder, reload } = useAgentActivity(query);
   const page = data?.page;
 
   const startOver = async () => {
     try {
       await invoke("agent_activity_start_over");
       toast.success("Started a new activity log");
-      setFilters({ ...filters });
+      reload();
     } catch (err) {
       console.error("[agent-activity] could not start over", err);
       toast.error("Could not start a new activity log");
@@ -128,7 +128,7 @@ export default function AgentActivityView() {
               <Spinner text="Loading agent activity" className="text-label text-ink-muted" />
             </div>
           ) : error && !data ? (
-            <EmptyState icon="history" title="Agent activity could not be loaded" description={error} action={<Button onClick={() => setFilters({ ...filters })}>Try again</Button>} />
+            <EmptyState icon="history" title="Agent activity could not be loaded" description={error} action={<Button onClick={reload}>Try again</Button>} />
           ) : items.length === 0 ? (
             filtered ? (
               <EmptyState

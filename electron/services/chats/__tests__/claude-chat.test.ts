@@ -791,6 +791,23 @@ describe('the effort of a Claude chat', () => {
     expect(fake.flagSettings).toEqual([{ effortLevel: 'max' }]);
   });
 
+  it('keeps a model picked while a reply ran until Claude Code takes it', async () => {
+    const fake = fakeQuery({}, MODELS);
+    const { chat } = chatWith(fake);
+    await chat.send('hello');
+    fake.emit(result);
+    await settle();
+    await chat.send('long job');
+    await settle();
+    await chat.setModel('claude-opus-4-6');
+    fake.emit(result);
+    await settle();
+    fake.refuseModels = 1;
+    await expect(chat.send('next')).rejects.toThrow('Claude Code could not switch the model.');
+    await chat.send('next');
+    expect(fake.modelsSet).toEqual(['claude-opus-4-6']);
+  });
+
   it("sends Claude Code's own default again when the user picks Default", async () => {
     const { fake, chat, events } = await started({ effort: 'low' });
     await chat.setEffort(null);

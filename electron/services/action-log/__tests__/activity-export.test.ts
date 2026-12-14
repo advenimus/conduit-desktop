@@ -22,7 +22,7 @@ describe('exporting agent activity', () => {
     expect(lines[1]).toContain('2026-12-13T09:30:00.000Z');
     expect(lines[1]).toContain('"Work, main"');
     expect(lines[1]).toContain('Allowed once');
-    expect(lines[1]).toContain('Pocket (Face ID or passcode)');
+    expect(lines[1]).toContain('"You, on Pocket, with Face ID, Touch ID or the passcode"');
   });
 
   it('keeps a cell from being read as a formula, and quotes what needs quoting', () => {

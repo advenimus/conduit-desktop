@@ -255,6 +255,7 @@ export class AppState {
           at: Date.now(),
           userId: this.authService.getAuthState().user?.id ?? null,
           vaultKind: this.teamVaultManager.vaultOf(call.vault.id) ? 'team' : 'personal',
+          scrub: () => openVaultsScrub(this.openVaults),
         })),
     });
 

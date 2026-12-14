@@ -7,6 +7,7 @@
 import { requestTool } from '../../ipc-server/request-classes.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
 import type { ChatProvider } from '../chats/chat-events.js';
+import type { AnswerSource, AskedFacts, RecordedApproval } from './activity-words.js';
 import type { ToolClass } from '../ai/tool-classes.js';
 import type { Choice } from '../approval-queue.js';
 import type { Caller } from '../request-caller.js';
@@ -20,15 +21,7 @@ export type ActionResult = 'ran' | 'denied' | 'failed' | 'refused';
 /** Who acted: an agent on the socket (its Caller), or 'remote', a phone paired to this computer. */
 export type RecordCaller = Caller | 'remote';
 
-export type RecordedApproval =
-  | 'none_needed'
-  | 'not_asked'
-  | 'once'
-  | 'asset_in_chat'
-  | 'denied'
-  | 'mode_ask'
-  | 'mode_ask_for_changes'
-  | 'mode_full_auto';
+export type { AnswerSource, AskedFacts, RecordedApproval };
 
 const RESULTS: readonly ActionResult[] = ['ran', 'denied', 'failed', 'refused'];
 const APPROVALS: readonly RecordedApproval[] = [
@@ -60,26 +53,6 @@ export interface RecordAsset {
   readonly session_id: string | null;
 }
 
-/** Why the user was asked: the kind of question, what it was about, and the chat's mode that asked (null outside a chat's mode). */
-export interface AskedFacts {
-  readonly kind: 'normal' | 'always_ask';
-  readonly about: 'tool_call' | 'reveal' | 'type_secret';
-  readonly mode: ApprovalMode | null;
-}
-
-/**
- * Where an answer came from: Conduit's window, a notification, a paired phone (verified: the phone's
- * key signed it, which takes Face ID, Touch ID or the passcode), or Conduit itself (a vault locked,
- * the agent stopped waiting).
- */
-export interface AnswerSource {
-  readonly via: 'window' | 'notice' | 'phone' | 'conduit';
-  readonly phone: string | null;
-  readonly verified: boolean;
-  /** The pairing link the phone answered on, so that phone can tell its own answers apart. */
-  readonly linkId?: string;
-}
-
 /** What let a request through, noted while it ran: a user's answer or the mode. */
 export type NotedApproval =
   | { readonly kind: 'answer'; readonly choice: Choice; readonly asked?: AskedFacts; readonly by?: AnswerSource }
@@ -88,7 +61,8 @@ export type NotedApproval =
 /** The chat whose agent sent a request. */
 export interface NotedChat {
   readonly id: string;
-  readonly name: string;
+  /** As noted, the chat's name; in a record's facts, scrubbed (action-redaction.ts), or null when it could not be. */
+  readonly name: string | null;
   readonly provider: ChatProvider | null;
 }
 
@@ -188,7 +162,7 @@ export function buildActionRecord(facts: ActionFacts): ActionRecord {
     result,
     error_code,
     approval: recordedApproval(facts.approvals, result),
-    chat_name: chat ? chat.name.slice(0, TEXT_MAX) : null,
+    chat_name: chat?.name ? chat.name.slice(0, TEXT_MAX) : null,
     provider: chat?.provider ?? null,
     asked: answer?.asked ?? null,
     answered_by: answer?.by ? { ...answer.by, phone: answer.by.phone?.slice(0, NAME_MAX) ?? null } : null,
@@ -241,7 +215,8 @@ function parseAsked(v: unknown): AskedFacts | undefined {
 
 function parseSource(v: unknown): AnswerSource | undefined {
   if (!isObject(v) || !oneOf(VIAS, v.via) || !isTextOrNull(v.phone) || typeof v.verified !== 'boolean') return undefined;
-  return { via: v.via, phone: v.phone, verified: v.verified };
+  if (v.linkId !== undefined && !isText(v.linkId)) return undefined;
+  return { via: v.via, phone: v.phone, verified: v.verified, ...(v.linkId === undefined ? {} : { linkId: v.linkId }) };
 }
 
 /** A record read from storage, or null when it is not one this build wrote. */
