@@ -424,7 +424,7 @@ The plan is private because the repo is public and the plan describes the secret
 
 ### 30. Clean-up after the release
 
-- Record the first-run tour videos again from the new layout: vault, connections, organize, cloud-sync, team-vaults, permissions and audit-trail all date from 2026-04-17 (`src/components/onboarding/onboarding-steps.ts`). Use real app captures.
+- Watch the seven first-run tour videos once (Help > Getting Started). They were recorded again on 2026-12-14 from the new layout with `node scripts/verify/capture-tour.mjs`; run it again after any layout change.
 
 - Delete the S1 backup once the release has run a week without trouble.
 - Make sure no deploy key older than a day is left in either project's API keys list.
