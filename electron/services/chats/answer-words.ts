@@ -48,7 +48,8 @@ export function phoneAnswerWords(outcome: QuestionOutcome, phone: { readonly hos
   if (outcome.choice === 'stopped' || outcome.by === null) return words;
   const { choice, by } = outcome;
   if (by.via === 'phone' && by.linkId === phone.linkId) {
-    return { ...words, line: hereLine(choice, ' here') + (by.verified && choice !== 'deny' ? VERIFIED : '') };
+    // The phone that answered asked for Face ID, Touch ID or the passcode itself, so naming it again adds nothing.
+    return { ...words, line: hereLine(choice, ' here') };
   }
   if (by.via === 'window' || by.via === 'notice') {
     const host = phone.hostName.trim() || 'the computer';

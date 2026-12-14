@@ -413,7 +413,7 @@
    },
    "hostName": "Studio Mac",
    "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
-   "line": "You allowed it here with Face ID, Touch ID or the passcode",
+   "line": "You allowed it here",
    "tone": "allowed",
    "note": null
   },
