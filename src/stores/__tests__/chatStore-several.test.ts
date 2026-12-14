@@ -55,6 +55,27 @@ describe("several chats at once", () => {
     expect(invoke.mock.calls.filter(([c]) => c === "chat_saved_read")).toEqual([]);
   });
 
+  it("keeps a model or effort change that failed with the chat it was for, not the one shown when it failed", async () => {
+    const first = await startChat("Check the backups");
+    for (const [channel, choose] of [
+      ["chat_set_model", () => useChatStore.getState().chooseModel("claude-opus-4-6")],
+      ["chat_set_effort", () => useChatStore.getState().chooseEffort("high")],
+    ] as const) {
+      let refuse!: (err: Error) => void;
+      invoke.mockImplementation(async (c: string) => {
+        if (c === channel) await new Promise((_, reject) => (refuse = reject));
+        return c === "chat_start" ? { chatId: `chat-${++started}` } : undefined;
+      });
+      if (useChatStore.getState().chatId !== first) await act(() => useChatStore.getState().openChat(first));
+      const changing = choose();
+      await act(() => useChatStore.getState().newChat());
+      refuse(new Error("Codex does not offer that model in this chat."));
+      await act(() => changing);
+      expect(useChatStore.getState().sendError).toBeNull();
+      expect(useChatStore.getState().parked[first]?.sendError).toBe("Codex does not offer that model in this chat.");
+    }
+  });
+
   it("opens a saved chat from the list by reading it", async () => {
     invoke.mockImplementation(async (channel: string) =>
       channel === "chat_saved_read"
