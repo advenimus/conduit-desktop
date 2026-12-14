@@ -1,12 +1,7 @@
-import type {
-  ActivityAnswerSource,
-  ActivityApproval,
-  ActivityKind,
-  ActivityMode,
-  ActivityOutcome,
-  ActivityProvider,
-  ActivityRecord,
-} from "../../types/agentActivity";
+import type { ActivityKind, ActivityOutcome, ActivityProvider, ActivityRecord } from "../../types/agentActivity";
+import { askedReason as askedWords } from "../../../electron/services/action-log/activity-words";
+
+export { approvalLabel, answeredByLabel } from "../../../electron/services/action-log/activity-words";
 
 /** What each tool or phone request did, in plain words. Anything new reads from its own name. */
 const ACTIONS: Readonly<Record<string, string>> = {
@@ -113,45 +108,9 @@ export const KINDS: Readonly<Record<ActivityKind, string>> = {
 
 export const PROVIDERS: Readonly<Record<ActivityProvider, string>> = { claude: "Claude", codex: "Codex" };
 
-const MODES: Readonly<Record<ActivityMode, string>> = {
-  ask: "Ask",
-  ask_for_changes: "Ask for changes",
-  full_auto: "Full auto",
-};
-
-const APPROVALS: Readonly<Record<ActivityApproval, string>> = {
-  none_needed: "No approval needed",
-  not_asked: "Stopped before anyone was asked",
-  once: "Allowed once",
-  asset_in_chat: "Allowed for this asset in this chat",
-  denied: "Denied",
-  mode_ask: "Allowed by the Ask mode",
-  mode_ask_for_changes: "Allowed by the Ask for changes mode",
-  mode_full_auto: "Allowed by the Full auto mode",
-};
-
-export function approvalLabel(approval: ActivityApproval): string {
-  return APPROVALS[approval];
-}
-
 /** Why the user was asked, in one sentence. */
 export function askedReason(record: Pick<ActivityRecord, "asked">): string | null {
-  const asked = record.asked;
-  if (!asked) return null;
-  if (asked.about === "reveal") return "Showing a secret always asks you.";
-  if (asked.about === "type_secret") return "Typing a secret outside its own asset always asks you.";
-  if (asked.kind === "always_ask") return "This action always asks you.";
-  return asked.mode ? `The chat's ${MODES[asked.mode]} mode asks before this kind of action.` : "Conduit's approval mode asks before this kind of action.";
-}
-
-/** Who answered and how. */
-export function answeredByLabel(by: ActivityAnswerSource | null): string | null {
-  if (!by) return null;
-  if (by.via === "window") return "You, in Conduit";
-  if (by.via === "notice") return "You, from a notification";
-  if (by.via === "conduit") return "Conduit, because the agent stopped waiting or the vault locked";
-  const phone = by.phone ?? "a paired phone";
-  return by.verified ? `You, on ${phone}, with Face ID, Touch ID or the passcode` : `You, on ${phone}`;
+  return askedWords(record.asked);
 }
 
 /** Who acted. */

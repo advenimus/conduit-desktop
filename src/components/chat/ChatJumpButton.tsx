@@ -26,33 +26,52 @@ function useAtBottom(scroller: RefObject<HTMLElement | null>, key: string): bool
   return atBottom;
 }
 
-/** Whether some waiting question is out of view. Without a way to tell, it counts as out of view. */
+/**
+ * Whether some waiting question is out of view. Without a way to tell, it counts as out of view. A
+ * question can move while it waits (from its card onto its tool call row when the row arrives), so
+ * the element watched for each question follows the one the chat shows now.
+ */
 function useQuestionOutOfView(root: RefObject<HTMLElement | null>, requestIds: readonly string[]): boolean {
   const [inView, setInView] = useState<ReadonlySet<string>>(new Set());
   const key = requestIds.join("|");
   const canObserve = typeof IntersectionObserver === "function";
   useEffect(() => {
-    if (!canObserve || !root.current) return;
+    const el = root.current;
+    if (!canObserve || !el || key === "") return;
+    const ids = key.split("|");
+    const watched = new Map<string, Element>();
     const observer = new IntersectionObserver(
       (entries) =>
         setInView((before) => {
           const next = new Set(before);
           for (const entry of entries) {
             const id = entry.target.getAttribute("data-cv-chat-question");
-            if (id === null) continue;
+            if (id === null || watched.get(id) !== entry.target) continue;
             if (entry.intersectionRatio >= IN_VIEW_RATIO) next.add(id);
             else next.delete(id);
           }
           return next;
         }),
-      { root: root.current, threshold: [0, IN_VIEW_RATIO, 1] },
+      { root: el, threshold: [0, IN_VIEW_RATIO, 1] },
     );
-    for (const id of requestIds) {
-      const shown = root.current.querySelector(QUESTION(id));
-      if (shown) observer.observe(shown);
-    }
-    return () => observer.disconnect();
-    // The ids are read through `key`, so the observer is rebuilt only when the waiting questions change.
+    const follow = () => {
+      for (const id of ids) {
+        const shown = el.querySelector(QUESTION(id));
+        const before = watched.get(id);
+        if (shown === before) continue;
+        if (before) observer.unobserve(before);
+        if (shown) watched.set(id, shown);
+        else watched.delete(id);
+        if (shown) observer.observe(shown);
+      }
+    };
+    follow();
+    const moves = new MutationObserver(follow);
+    moves.observe(el, { childList: true, subtree: true });
+    return () => {
+      moves.disconnect();
+      observer.disconnect();
+    };
   }, [key, canObserve, root]);
   return requestIds.length > 0 && (!canObserve || requestIds.some((id) => !inView.has(id)));
 }

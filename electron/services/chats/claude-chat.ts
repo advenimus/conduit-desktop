@@ -256,11 +256,18 @@ export class ClaudeChat implements ProviderChat {
     else await tell();
   }
 
+  /** Each change stays pending until the process took it, so a message that failed to send tries it again. */
   private async applyPending(running: Running): Promise<void> {
-    const { model, effort } = this.pending;
-    this.pending = { model: false, effort: false };
-    if (model) await running.query.setModel(this.model ?? undefined);
-    if (effort) await running.query.applyFlagSettings({ effortLevel: this.effort });
+    if (this.pending.model) {
+      const model = this.model;
+      await running.query.setModel(model ?? undefined);
+      if (this.model === model) this.pending = { ...this.pending, model: false };
+    }
+    if (this.pending.effort) {
+      const effort = this.effort;
+      await running.query.applyFlagSettings({ effortLevel: effort });
+      if (this.effort === effort) this.pending = { ...this.pending, effort: false };
+    }
   }
 
   async interrupt(): Promise<void> {

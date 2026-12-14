@@ -295,7 +295,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       await invoke("chat_set_model", { chatId, model });
     } catch (err) {
-      set({ sendError: errorText(err) });
+      updateSlot(chatId, { sendError: errorText(err) });
     }
   },
 
@@ -309,7 +309,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       await invoke("chat_set_effort", { chatId, effort });
     } catch (err) {
-      set({ sendError: errorText(err) });
+      updateSlot(chatId, { sendError: errorText(err) });
     }
   },
 

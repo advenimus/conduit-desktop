@@ -11,7 +11,7 @@ import { getAutoUnlockStore } from '../vault/auto-unlock-electron.js';
 import { logAudit } from '../audit.js';
 import type { AppState } from '../state.js';
 import { createActionLogStore, type ActionLogStatus, type ActionLogStore } from './action-log-store.js';
-import { PAGE_MAX, pageOfActivity, type ActivityChat, type ActivityFilter, type ActivityItem, type ActivityPage, type ActivityViewer } from './action-log-query.js';
+import { pageOfActivity, type ActivityChat, type ActivityFilter, type ActivityItem, type ActivityPage, type ActivityViewer } from './action-log-query.js';
 import { setActionSink } from './action-sink.js';
 import type { ActionRecord } from './action-record.js';
 import { teamAuditEventOf } from './team-audit.js';
@@ -54,7 +54,8 @@ export type ActivityChats = (userId: string | null) => Promise<ReadonlyMap<strin
 
 const noChats: ActivityChats = async () => new Map();
 
-export async function readAgentActivity(state: ViewerState, filter: ActivityFilter, chats: ActivityChats = noChats): Promise<AgentActivity> {
+/** The log once, with what the viewer may see of it. */
+async function readOnce(state: ViewerState, chats: ActivityChats) {
   const s = agentActivityStore();
   const { records, skipped, breaks } = await s.read();
   const viewer = activityViewer(state);
@@ -62,17 +63,18 @@ export async function readAgentActivity(state: ViewerState, filter: ActivityFilt
     console.warn('[action-log] could not read the chat list for agent activity', { name: err instanceof Error ? err.name : 'Error' });
     return new Map<string, ActivityChat>();
   });
-  return { status: await s.status(), skipped, breaks, page: pageOfActivity(records, filter, { ...viewer, chats: known }) };
+  return { status: await s.status(), skipped, breaks, records, viewer: { ...viewer, chats: known } };
 }
 
-/** Every record the filter matches, newest first, for an export. */
+export async function readAgentActivity(state: ViewerState, filter: ActivityFilter, chats: ActivityChats = noChats): Promise<AgentActivity> {
+  const { records, viewer, ...rest } = await readOnce(state, chats);
+  return { ...rest, page: pageOfActivity(records, filter, viewer) };
+}
+
+/** Every record the filter matches, newest first, for an export: the log as it was when the export began. */
 export async function allAgentActivity(state: ViewerState, filter: ActivityFilter, chats: ActivityChats = noChats): Promise<readonly ActivityItem[]> {
-  const items: ActivityItem[] = [];
-  for (let offset = 0; ; offset += PAGE_MAX) {
-    const { page } = await readAgentActivity(state, { ...filter, offset, limit: PAGE_MAX }, chats);
-    items.push(...page.items);
-    if (offset + PAGE_MAX >= page.total) return items;
-  }
+  const { records, viewer } = await readOnce(state, chats);
+  return pageOfActivity(records, { ...filter, offset: 0, limit: records.length }, viewer).items;
 }
 
 type Listener = () => void;

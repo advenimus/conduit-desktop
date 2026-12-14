@@ -148,14 +148,15 @@ describe("a folded row says who answered", () => {
 });
 
 describe("jump to latest", () => {
-  function observeWith(ratio: () => number) {
+  function observeWith(ratio: (target: Element) => number) {
     vi.stubGlobal(
       "IntersectionObserver",
       class {
         constructor(private readonly callback: (entries: Array<{ target: Element; intersectionRatio: number }>) => void) {}
         observe(target: Element) {
-          this.callback([{ target, intersectionRatio: ratio() }]);
+          this.callback([{ target, intersectionRatio: ratio(target) }]);
         }
+        unobserve() {}
         disconnect() {}
       },
     );
@@ -168,6 +169,22 @@ describe("jump to latest", () => {
       render(<ChatView />);
       ask(RUN);
       expect(document.querySelector("[data-cv-chat-jump]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("follows a question from its card onto its row when the row arrives out of view", async () => {
+    observeWith((target) => (target.hasAttribute("data-cv-chat-question-card") ? 1 : 0));
+    try {
+      show(opened.slice(0, 3));
+      render(<ChatView />);
+      ask(RUN);
+      expect(document.querySelector("[data-cv-chat-jump]")).toBeNull();
+      act(() => show(opened));
+      expect(row("asking")).toHaveLength(1);
+      const jump = await screen.findByRole("button", { name: "Jump to the question waiting for your OK" });
+      expect(jump.querySelector("[data-cv-chat-jump-dot]")).not.toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

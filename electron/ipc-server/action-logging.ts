@@ -6,8 +6,8 @@
 
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import { collectApprovals } from '../services/action-log/action-context.js';
-import { buildActionRecord, type ActionFacts, type ActionRecord, type RecordAsset, type RecordVault } from '../services/action-log/action-record.js';
-import { redactSummary, type Scrub } from '../services/action-log/action-redaction.js';
+import { buildActionRecord, type ActionFacts, type ActionRecord, type NotedChat, type RecordAsset, type RecordVault } from '../services/action-log/action-record.js';
+import { redactChatName, redactSummary, type Scrub } from '../services/action-log/action-redaction.js';
 import type { Caller } from '../services/request-caller.js';
 import { agentDisplayName } from './agent-names.js';
 import { parseAgentIdentity } from './agent-requests.js';
@@ -50,7 +50,10 @@ function read<T>(what: string, fn: () => T): T | null {
   }
 }
 
-type Before = Omit<ActionFacts, 'durationMs' | 'approvals' | 'outcome'>;
+type Before = Omit<ActionFacts, 'durationMs' | 'approvals' | 'outcome'> & {
+  /** False when nothing may be read from the vault for this request. */
+  readonly admitted: boolean;
+};
 
 function factsBefore(request: LoggedRequest, logging: ActionLogging): Before {
   const payload = request.payload ?? {};
@@ -59,6 +62,7 @@ function factsBefore(request: LoggedRequest, logging: ActionLogging): Before {
   const admitted = logging.admitted(caller);
   const scrub = admitted ? read('scrubber', logging.scrub) : null;
   return {
+    admitted,
     id: logging.newId(),
     at: logging.now(),
     userId: read('account', logging.userId),
@@ -86,10 +90,12 @@ export async function logRequest(
   run: () => Promise<IpcResponse>,
 ): Promise<IpcResponse> {
   if (UNLOGGED.has(request.type)) return run();
-  const before = factsBefore(request, logging);
+  const { admitted, ...before } = factsBefore(request, logging);
   const { notes, chat, result } = collectApprovals(run);
+  const scrubbed = (noted: NotedChat | null): NotedChat | null =>
+    noted && { ...noted, name: admitted && noted.name !== null ? redactChatName(noted.name, logging.scrub) : null };
   const finish = (outcome: ActionFacts['outcome']) =>
-    write(logging, buildActionRecord({ ...before, durationMs: logging.now() - before.at, approvals: notes, chat: chat(), outcome }));
+    write(logging, buildActionRecord({ ...before, durationMs: logging.now() - before.at, approvals: notes, chat: scrubbed(chat()), outcome }));
   try {
     const response = await result;
     finish(response);
