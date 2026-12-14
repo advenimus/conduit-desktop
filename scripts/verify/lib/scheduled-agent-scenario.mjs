@@ -47,7 +47,7 @@ export async function agentChangeAlwaysAsks(ctx) {
   const asked = denied.question?.request;
   ctx.checkEqual([asked?.kind, asked?.choices, asked?.agent_name], ['always_ask', ['once', 'deny'], 'Claude terminal chat'], 'creating one asked with Once or Deny only, in Full auto');
   ctx.checkEqual(asked?.detail.schedule, {
-    action: 'create', current_name: null, name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null,
+    action: 'create', current_name: null, name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null, effort: null,
     approval_mode: 'full_auto', vaults: { kind: 'all' }, timing: { kind: 'daily', hour: 9, minute: 0 }, paused: false, changes: [],
   }, 'the question carries the scheduled chat as it would be made');
   for (const text of ['wants to set up the scheduled chat "Backup check".', 'Check the backups on nas-01.', 'Every open vault', 'Full auto: its runs act without asking', 'always asks, in every approval mode']) {
@@ -71,7 +71,12 @@ export async function agentChangeAlwaysAsks(ctx) {
   const changing = await answering('scheduled_chat_update', { scheduled_chat_id: made.id, approval_mode: 'ask' }, 'Deny');
   ctx.checkEqual([changing.question?.request.kind, changing.question?.request.detail.schedule?.changes], ['always_ask', ['approval_mode']], 'changing its mode asked, naming the part it changes');
   ctx.checkEqual((await scheduled(ctx, device))[0].approvalMode, 'full_auto', 'Deny left its mode');
-  ctx.step('pausing, resuming and changing it each asked; only Allow once changed it');
+  const effort = await answering('scheduled_chat_update', { scheduled_chat_id: made.id, effort: 'high' }, 'Deny');
+  const effortAsked = effort.question?.request.detail.schedule;
+  ctx.checkEqual([effort.question?.request.kind, effortAsked?.effort, effortAsked?.changes], ['always_ask', 'high', ['effort']], 'changing its effort asked, showing the effort it would get');
+  ctx.check(effort.question?.text.includes('High effort'), `the question shows the effort: ${effort.question?.text.slice(0, 300)}`);
+  ctx.checkEqual((await scheduled(ctx, device))[0].effort, null, 'Deny left its effort');
+  ctx.step('pausing, resuming and changing its mode or effort each asked; only Allow once changed it');
 
   const keep = await answering('scheduled_chat_delete', { scheduled_chat_id: made.id }, 'Deny');
   ctx.checkEqual([keep.question?.request.kind, keep.question?.request.detail.target], ['always_ask', 'Backup check'], 'deleting it asked, naming it');

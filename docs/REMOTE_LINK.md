@@ -289,7 +289,7 @@ No arguments. Result:
   the line "Terminal chat. Opens only on <host>.". Every request about it (`chat.read`, `chat.watch`,
   `chat.send`, `chat.stop`, `chat.settings`, `chat.continue`, `chat.mark`, the `chat.set_*` requests,
   rewinds, pictures, sessions and memory answers) is answered `not_found`. `chats.changed` is pushed
-  when one starts or closes (absent from older hosts).
+  when one starts, closes, or starts or stops working (absent from older hosts).
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal

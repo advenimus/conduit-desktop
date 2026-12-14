@@ -41,7 +41,7 @@ import {
   type RemoteSessionRow,
 } from '../services/remote/remote-chats.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
-import type { TerminalChatInfo } from '../services/terminal/manager.js';
+import type { TerminalChatInfo } from '../services/terminal/terminal-chats.js';
 import { terminalChatTitle } from '../services/chats/terminal-chat-title.js';
 import {
   chatRewindPlan,
