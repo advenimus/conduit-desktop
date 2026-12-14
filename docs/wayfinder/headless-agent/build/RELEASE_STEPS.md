@@ -139,7 +139,7 @@ Do these in order. Nothing here touches the public repo.
 ### 7. Deploy the production backend
 
 - Needs: 5, 6, and a copy of the desktop repo at the final commit. Runs with: 9 and 10.
-- This is the "production server redeploy". It brings: the phone pairing and push tables (`pairings`, `pairing_push`), the push and lookup-pass functions, the team Agent trust switch, the team "Agents can save team memories" switch (`teams.agent_memory_allowed`, `set_team_agent_memory` and its two audit actions, ticket 112), the scheduled chat plan check, and the new rule that refuses a team entry linked to a credential in another vault.
+- This is the "production server redeploy". It brings: the phone pairing and push tables (`pairings`, `pairing_push`), the push and lookup-pass functions, the team Agent trust switch, the team "Agents can save team memories" switch (`teams.agent_memory_allowed`, `set_team_agent_memory` and its two audit actions, ticket 112), the scheduled chat plan check, the app icon count on pushes (`push_send` takes `p_badge`; until this deploy, pushes carry no count), and the new rule that refuses a team entry linked to a credential in another vault.
 - Do: in one terminal, set the deploy values and the function variables, then run the deploy. Use no `--seed`.
   ```
   APPWRITE_ENDPOINT=<production endpoint>   APPWRITE_PROJECT_ID=<production project id>   APPWRITE_API_KEY=<API key>
@@ -227,12 +227,15 @@ Do these in order. Nothing here touches the public repo.
 - Do, with the same account on the iPad:
   1. Scan the host's QR code from Settings, Remotes. The short codes match on both screens and the host lists the iPad.
   2. Open Chats (Touch ID or passcode). Start a chat from the iPad and watch a reply stream in.
-  3. Make the agent ask a question. A push arrives that says only "Your agent needs you", with no computer, chat or work named. Touch and hold it: the real question shows. Answer Once from the notification.
+  3. Make the agent ask a question. A push arrives that says only "Your agent needs you", with no computer, chat or work named. Touch and hold it: the real question shows. Answer Allow once from the notification.
   4. Ask another question, answer it on the Mac first. The notification then says "Already answered".
   5. Remove the iPad in Settings, Remotes on the desktop. The iPad shows its "removed" screen.
   6. Sign in a Free account on the iPad: tapping Chats shows the plan sheet from step 3.
+  7. With a hardware keyboard on the iPad: Return sends, Shift+Return makes a new line, Esc stops a running reply.
+  8. Close the app and make the agent ask a question: the app icon shows a count. Answer on the Mac: the count clears. If you answered the notification prompt on an older build, turn on Badges for Conduit in the Settings app first.
+  9. Start a terminal chat on the Mac: the iPad's chat list shows it greyed, with "Terminal chat. Opens only on <host>.", and it does not open.
 - For the lock screen part, set Conduit's Show Previews to Always for the run. With "When Unlocked" the locked screen hides the text on purpose (D24 d). Set it back after.
-- Works when: all six pass, and the push in 3 came through production APNs (not the dev sandbox). This is the proof for 097 production, 101 and the whole phone path.
+- Works when: all nine pass, and the push in 3 came through production APNs (not the dev sandbox). This is the proof for 097 production, 101 and the whole phone path.
 - If it fails: write down what you saw, with the time. The lead reads the relay log and the server log. Do not rerun to polish it.
 - Source: [issues/101-phone-phase-final-integration-check.md](issues/101-phone-phase-final-integration-check.md); [issues/097-push-with-press-and-hold.md](issues/097-push-with-press-and-hold.md) "Proof"; [findings/097-run/README.md](findings/097-run/README.md).
 
@@ -419,6 +422,9 @@ The plan is private because the repo is public and the plan describes the secret
 - VNC has no server identity check; adding one needs a change to the VNC library.
 
 ### 30. Clean-up after the release
+
+- Record the first-run tour videos again from the new layout: vault, connections, organize, cloud-sync, team-vaults, permissions and audit-trail all date from 2026-04-17 (`src/components/onboarding/onboarding-steps.ts`). Use real app captures.
+- Decide on the optional "New chat" Home Screen quick action on the phone. It needs a scene delegate the app does not have yet.
 
 - Delete the S1 backup once the release has run a week without trouble.
 - Make sure no deploy key older than a day is left in either project's API keys list.
