@@ -133,7 +133,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
   const chats = createRemoteChats({
     chat: appChatDeps(),
     questions: () => state.approvalQueue.listPending(),
-    answer: (requestId, answer) => state.approvalQueue.answer(requestId, answer),
+    answer: (requestId, answer, by) => state.approvalQueue.answer(requestId, answer, by),
     callKey: randomBytes(CALL_KEY_BYTES),
     hostName: computerName,
     openVaults: openVaultList,

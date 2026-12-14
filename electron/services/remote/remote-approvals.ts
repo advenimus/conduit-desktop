@@ -41,7 +41,7 @@ export interface ApprovalOffer {
   readonly nonce: string;
 }
 
-export type OfferCheck = { readonly ok: true; readonly chatId: string | null } | { readonly ok: false; readonly error: RemoteError };
+export type OfferCheck = { readonly ok: true; readonly chatId: string | null; /** The phone's key signed the answer (Face ID, Touch ID or the passcode). */ readonly signed: boolean } | { readonly ok: false; readonly error: RemoteError };
 
 interface Kept extends OfferedQuestion {
   readonly expiresAt: number;
@@ -94,11 +94,12 @@ export class ApprovalOffers {
     const kept = this.kept.get(reply.offer);
     if (!kept || kept.expiresAt <= this.deps.now()) return { ok: false, error: EXPIRED };
     if (kept.requestId !== reply.requestId || kept.call !== reply.call) return { ok: false, error: NOT_THIS };
-    if (kept.kind === 'always_ask' && reply.answer.choice !== 'deny') {
+    const signs = kept.kind === 'always_ask' && reply.answer.choice !== 'deny';
+    if (signs) {
       const refused = this.unsigned(reply, kept);
       if (refused) return { ok: false, error: refused };
     }
-    return { ok: true, chatId: kept.chatId };
+    return { ok: true, chatId: kept.chatId, signed: signs };
   }
 
   /** Why an always-ask allow is not proven by the phone's key, or null when it is. */

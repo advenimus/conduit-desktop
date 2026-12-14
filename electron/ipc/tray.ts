@@ -9,7 +9,7 @@ import { app, ipcMain, Menu, nativeImage, Notification, type BrowserWindow, type
 import { AppState } from '../services/state.js';
 import { isUsable } from '../services/open-vaults.js';
 import { owningChat } from '../services/session-record.js';
-import type { QuestionNotifier } from '../services/approval-queue.js';
+import { NOTICE_ANSWER, type QuestionNotifier } from '../services/approval-queue.js';
 import { questionNotices, type NoticeHandlers, type NoticeSpec } from '../services/tray/question-notices.js';
 import { trayMenu, trayTitle } from '../services/tray/tray-menu.js';
 import { trayFace, type TrayLike } from '../services/tray/tray-face.js';
@@ -232,7 +232,7 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
       show: showNotice,
       windowInFront,
       answer: (requestId, answer) => {
-        state.approvalQueue.answer(requestId, answer);
+        state.approvalQueue.answer(requestId, answer, NOTICE_ANSWER);
       },
       open,
     });

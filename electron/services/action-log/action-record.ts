@@ -6,6 +6,7 @@
 
 import { requestTool } from '../../ipc-server/request-classes.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
+import type { ChatProvider } from '../chats/chat-events.js';
 import type { ToolClass } from '../ai/tool-classes.js';
 import type { Choice } from '../approval-queue.js';
 import type { Caller } from '../request-caller.js';
@@ -59,10 +60,35 @@ export interface RecordAsset {
   readonly session_id: string | null;
 }
 
+/** Why the user was asked: the kind of question, what it was about, and the chat's mode that asked (null outside a chat's mode). */
+export interface AskedFacts {
+  readonly kind: 'normal' | 'always_ask';
+  readonly about: 'tool_call' | 'reveal' | 'type_secret';
+  readonly mode: ApprovalMode | null;
+}
+
+/**
+ * Where an answer came from: Conduit's window, a notification, a paired phone (verified: the phone's
+ * key signed it, which takes Face ID, Touch ID or the passcode), or Conduit itself (a vault locked,
+ * the agent stopped waiting).
+ */
+export interface AnswerSource {
+  readonly via: 'window' | 'notice' | 'phone' | 'conduit';
+  readonly phone: string | null;
+  readonly verified: boolean;
+}
+
 /** What let a request through, noted while it ran: a user's answer or the mode. */
 export type NotedApproval =
-  | { readonly kind: 'answer'; readonly choice: Choice }
+  | { readonly kind: 'answer'; readonly choice: Choice; readonly asked?: AskedFacts; readonly by?: AnswerSource }
   | { readonly kind: 'mode'; readonly mode: ApprovalMode };
+
+/** The chat whose agent sent a request. */
+export interface NotedChat {
+  readonly id: string;
+  readonly name: string;
+  readonly provider: ChatProvider | null;
+}
 
 export interface ActionRecord {
   readonly v: typeof ACTION_RECORD_VERSION;
@@ -83,6 +109,11 @@ export interface ActionRecord {
   readonly result: ActionResult;
   readonly error_code: string | null;
   readonly approval: RecordedApproval;
+  readonly chat_name: string | null;
+  readonly provider: ChatProvider | null;
+  /** The question the user was asked before it ran; null when nothing asked. */
+  readonly asked: AskedFacts | null;
+  readonly answered_by: AnswerSource | null;
 }
 
 interface Response {
@@ -105,6 +136,7 @@ export interface ActionFacts {
   readonly summary: string | null;
   readonly approvals: readonly NotedApproval[];
   readonly outcome: Response | 'threw';
+  readonly chat?: NotedChat | null;
 }
 
 function codeOf(payload: unknown): string {
@@ -128,8 +160,15 @@ export function recordedApproval(approvals: readonly NotedApproval[], result: Ac
   return last.choice === 'deny' ? 'denied' : last.choice;
 }
 
+function lastAnswer(approvals: readonly NotedApproval[]): Extract<NotedApproval, { kind: 'answer' }> | null {
+  const last = approvals.at(-1);
+  return last?.kind === 'answer' ? last : null;
+}
+
 export function buildActionRecord(facts: ActionFacts): ActionRecord {
   const { result, error_code } = resultOf(facts.outcome);
+  const answer = lastAnswer(facts.approvals);
+  const chat = facts.chat ?? null;
   return {
     v: ACTION_RECORD_VERSION,
     id: facts.id,
@@ -137,7 +176,7 @@ export function buildActionRecord(facts: ActionFacts): ActionRecord {
     duration_ms: facts.durationMs,
     user_id: facts.userId,
     agent: { caller: facts.caller, name: facts.agentName?.slice(0, NAME_MAX) ?? null, self_declared: facts.caller === 'outside' },
-    chat_id: null,
+    chat_id: chat?.id ?? null,
     tool: (requestTool(facts.requestType) ?? facts.requestType).slice(0, NAME_MAX),
     request: facts.requestType.slice(0, NAME_MAX),
     tool_class: facts.toolClass,
@@ -147,6 +186,10 @@ export function buildActionRecord(facts: ActionFacts): ActionRecord {
     result,
     error_code,
     approval: recordedApproval(facts.approvals, result),
+    chat_name: chat ? chat.name.slice(0, TEXT_MAX) : null,
+    provider: chat?.provider ?? null,
+    asked: answer?.asked ?? null,
+    answered_by: answer?.by ? { ...answer.by, phone: answer.by.phone?.slice(0, NAME_MAX) ?? null } : null,
   };
 }
 
@@ -177,12 +220,39 @@ function parseAgent(v: unknown): ActionRecord['agent'] | undefined {
   return { caller: v.caller, name: v.name, self_declared: v.self_declared };
 }
 
+const PROVIDERS: readonly ChatProvider[] = ['claude', 'codex'];
+const ASKED_KINDS = ['normal', 'always_ask'] as const;
+const ASKED_ABOUT = ['tool_call', 'reveal', 'type_secret'] as const;
+const MODES: readonly ApprovalMode[] = ['ask', 'ask_for_changes', 'full_auto'];
+const VIAS = ['window', 'notice', 'phone', 'conduit'] as const;
+
+/** Fields added after the first records were written read as null when absent; undefined when present but not valid. */
+function optional<T>(v: unknown, parse: (v: unknown) => T | undefined): T | null | undefined {
+  return v === undefined || v === null ? null : parse(v);
+}
+
+function parseAsked(v: unknown): AskedFacts | undefined {
+  if (!isObject(v) || !oneOf(ASKED_KINDS, v.kind) || !oneOf(ASKED_ABOUT, v.about)) return undefined;
+  if (v.mode !== null && !oneOf(MODES, v.mode)) return undefined;
+  return { kind: v.kind, about: v.about, mode: v.mode as ApprovalMode | null };
+}
+
+function parseSource(v: unknown): AnswerSource | undefined {
+  if (!isObject(v) || !oneOf(VIAS, v.via) || !isTextOrNull(v.phone) || typeof v.verified !== 'boolean') return undefined;
+  return { via: v.via, phone: v.phone, verified: v.verified };
+}
+
 /** A record read from storage, or null when it is not one this build wrote. */
 export function parseActionRecord(raw: unknown): ActionRecord | null {
   if (!isObject(raw) || raw.v !== ACTION_RECORD_VERSION) return null;
   const vault = parseVault(raw.vault);
   const asset = parseAsset(raw.asset);
   const agent = parseAgent(raw.agent);
+  const chatName = optional(raw.chat_name, (v) => (isText(v) ? v : undefined));
+  const provider = optional(raw.provider, (v) => (oneOf(PROVIDERS, v) ? v : undefined));
+  const asked = optional(raw.asked, parseAsked);
+  const answeredBy = optional(raw.answered_by, parseSource);
+  if (chatName === undefined || provider === undefined || asked === undefined || answeredBy === undefined) return null;
   const valid =
     isText(raw.id) && isTime(raw.at) && isTime(raw.duration_ms) && isTextOrNull(raw.user_id) &&
     agent !== undefined && isTextOrNull(raw.chat_id) && isText(raw.tool) && isText(raw.request) &&
@@ -206,5 +276,9 @@ export function parseActionRecord(raw: unknown): ActionRecord | null {
     result: raw.result as ActionResult,
     error_code: raw.error_code as string | null,
     approval: raw.approval as RecordedApproval,
+    chat_name: chatName,
+    provider,
+    asked,
+    answered_by: answeredBy,
   };
 }

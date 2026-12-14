@@ -13,7 +13,7 @@ import { chatApprovals } from '../../chats/chat-approvals.js';
 import { restartAnswers } from '../../chats/restart-answers.js';
 
 /** What a chat's questions say about a tool call, and the queue they wait in, for the chat `chatId`. */
-export type CodexChatApprovals = (chatId: string) => Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue'>;
+export type CodexChatApprovals = (chatId: string) => Pick<ChatToolApprovalDeps, 'describe' | 'asksItself' | 'queue' | 'logDenied'>;
 
 /** Conduit's own folder for Codex chats, apart from the terminal agent's folder and the user's projects. */
 export const CODEX_CHAT_FOLDER = 'codex-chat';
@@ -28,7 +28,7 @@ export function codexToolApproval(approvals: CodexChatApprovals): NonNullable<Co
       ...approvals(chat().id),
       chat,
       agentName: 'Codex',
-      passes: toolCallPasses.register(token, chat),
+      passes: toolCallPasses.register(token, chat, 'codex'),
       rules: chatApprovals,
       emit,
       restart: restartAnswers,

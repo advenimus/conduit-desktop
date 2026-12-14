@@ -80,7 +80,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
   const lastMode = { value: 'full_auto' as unknown };
   const defaults = { value: NO_CHAT_DEFAULTS as ChatDefaults };
   const pending: Question[] = [];
-  const answered: [string, unknown][] = [];
+  const answered: unknown[][] = [];
   const hostState = { value: { needsUnlock: false, lockedVaults: [] } as HostUnlockState };
   const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
   const chat = {
@@ -107,9 +107,9 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
   const remote = createRemoteChats({
     chat,
     questions: () => (opts.queue ? opts.queue.listPending() : pending),
-    answer: (requestId, answer) => {
-      answered.push([requestId, answer]);
-      return opts.queue ? opts.queue.answer(requestId, answer) : 'accepted';
+    answer: (requestId, answer, by) => {
+      answered.push([requestId, answer, by]);
+      return opts.queue ? opts.queue.answer(requestId, answer, by) : 'accepted';
     },
     callKey: CALL_KEY,
     hostName: () => 'Desk',
@@ -404,6 +404,8 @@ describe('the chats a paired phone reaches', () => {
   });
 });
 
+const PHONE = { via: 'phone' as const, phone: 'Pocket', verified: false };
+
 describe('answering a question from a paired phone', () => {
   const vault = { id: 'lin-work', name: 'Work' };
   const toolCall = { type: 'tool_call' as const, tool: 'terminal_execute', tool_class: 'act' as const, target: 'web-1', summary: 'uptime' };
@@ -419,28 +421,28 @@ describe('answering a question from a paired phone', () => {
 
   it('answers through the same queue as the desktop, and the asking agent gets the answer', async () => {
     const { s, asked, q, call } = await asking();
-    expect(await s.remote.answer(q.request_id, call, { choice: 'once' })).toBe('accepted');
+    expect(await s.remote.answer(q.request_id, call, { choice: 'once' }, PHONE)).toBe('accepted');
     await expect(asked).resolves.toEqual({ choice: 'once' });
-    expect(s.answered).toEqual([[q.request_id, { choice: 'once' }]]);
+    expect(s.answered).toEqual([[q.request_id, { choice: 'once' }, PHONE]]);
   });
 
   it('lets the first answer win: once answered at the desktop the phone is told, and the other way round', async () => {
     const first = await asking();
     expect(first.queue.answer(first.q.request_id, { choice: 'deny', note: null })).toBe('accepted');
-    expect(await first.s.remote.answer(first.q.request_id, first.call, { choice: 'once' })).toBe('not_waiting');
+    expect(await first.s.remote.answer(first.q.request_id, first.call, { choice: 'once' }, PHONE)).toBe('not_waiting');
     await expect(first.asked).resolves.toEqual({ choice: 'deny', note: null });
 
     const second = await asking();
-    expect(await second.s.remote.answer(second.q.request_id, second.call, { choice: 'deny', note: 'not now' })).toBe('accepted');
+    expect(await second.s.remote.answer(second.q.request_id, second.call, { choice: 'deny', note: 'not now' }, PHONE)).toBe('accepted');
     expect(second.queue.answer(second.q.request_id, { choice: 'once' })).toBe('not_waiting');
-    expect(await second.s.remote.answer(second.q.request_id, second.call, { choice: 'once' })).toBe('not_waiting');
+    expect(await second.s.remote.answer(second.q.request_id, second.call, { choice: 'once' }, PHONE)).toBe('not_waiting');
     await expect(second.asked).resolves.toEqual({ choice: 'deny', note: 'not now' });
   });
 
   it('refuses an answer bound to another call than the one waiting under that id, and leaves the question waiting', async () => {
     const { s, queue, q } = await asking();
     const other = callTagOf(CALL_KEY, { ...q, detail: { ...toolCall, summary: 'reboot' } });
-    expect(await s.remote.answer(q.request_id, other, { choice: 'once' })).toBe('call_changed');
+    expect(await s.remote.answer(q.request_id, other, { choice: 'once' }, PHONE)).toBe('call_changed');
     expect(s.answered).toEqual([]);
     expect(queue.listPending().map((p) => p.request_id)).toEqual([q.request_id]);
   });
@@ -450,7 +452,7 @@ describe('answering a question from a paired phone', () => {
     const s = setup({ queue });
     void queue.ask({ kind: 'always_ask', vault, agent_name: null, detail: toolCall, chat: null });
     const [q] = queue.listPending();
-    expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'asset_in_chat' })).toBe('not_offered');
+    expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'asset_in_chat' }, PHONE)).toBe('not_offered');
     expect(queue.listPending()).toHaveLength(1);
   });
 
@@ -460,7 +462,7 @@ describe('answering a question from a paired phone', () => {
     await savedChat(s.saved, THEIRS, [said('another account')], 'user-2');
     void queue.ask({ kind: 'normal', vault, agent_name: 'Claude', detail: toolCall, chat: { id: THEIRS, name: 'theirs' } });
     const [q] = queue.listPending();
-    expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'once' })).toBe('not_waiting');
+    expect(await s.remote.answer(q.request_id, callTagOf(CALL_KEY, q), { choice: 'once' }, PHONE)).toBe('not_waiting');
     expect(s.answered).toEqual([]);
     expect(queue.listPending()).toHaveLength(1);
   });

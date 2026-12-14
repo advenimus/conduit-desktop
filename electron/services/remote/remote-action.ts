@@ -33,5 +33,9 @@ export function remoteActionRecord(entry: RemoteActionEntry, facts: { id: string
     result: entry.result,
     error_code: entry.errorCode,
     approval: approvalOf(entry),
+    chat_name: null,
+    provider: null,
+    asked: null,
+    answered_by: null,
   };
 }
