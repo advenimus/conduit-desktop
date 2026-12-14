@@ -40,6 +40,7 @@ import { ConnectionHistoryStore, HISTORY_FILE_NAME } from '../services/dashboard
 import { historyVaultKey } from '../services/dashboard/vault-key.js';
 import { aiActivityFrom } from '../services/dashboard/ai-activity.js';
 import { readAgentActivity } from '../services/action-log/agent-activity.js';
+import { parseActivityFilter } from '../services/action-log/action-log-query.js';
 import { ReachabilityChecker, type ReachabilityEntry } from '../services/dashboard/reachability.js';
 
 export const VAULT_LOCKED_MESSAGE = 'Vault is locked';
@@ -144,7 +145,7 @@ export function defaultDeps(state: DashboardAppState = AppState.getInstance()): 
     },
     openedHistoryStore: () => store,
     aiActivity: async (limit) => {
-      const { page } = await readAgentActivity(AppState.getInstance(), { vaultId: null, agent: null, offset: 0, limit });
+      const { page } = await readAgentActivity(AppState.getInstance(), parseActivityFilter({ limit }));
       return aiActivityFrom(page.items);
     },
     reachability: new ReachabilityChecker(),
