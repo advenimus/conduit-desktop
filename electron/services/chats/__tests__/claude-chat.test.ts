@@ -3,7 +3,7 @@
 // process for the whole chat. These tests check what the chat hands the Agent SDK.
 import { describe, expect, it } from 'vitest';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
-import type { ChatEvent } from '../chat-events.js';
+import { applyChatEvents, newTranscript, type ChatEvent } from '../chat-events.js';
 import { signedOutChatMessage } from '../../ai/providers/provider-help.js';
 import { resumePoint } from '../chat-record.js';
 import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
@@ -366,15 +366,16 @@ describe("the chat's tool calls ask the user", () => {
     const queue = new ApprovalQueue();
     const passes = new ToolCallPasses();
     const made = chatWith(fake, {
-      toolApproval: (token, chat) =>
+      toolApproval: (token, chat, emit) =>
         new ChatToolApproval({
           chat,
           agentName: 'Claude',
-          describe: (tool) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, assetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: null } }),
+          describe: (tool, input) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, assetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: String((input as { text?: string }).text ?? '') } }),
           asksItself: () => false,
           queue,
           passes: passes.register(token, chat),
           rules: new ChatApprovals(),
+          emit,
         }),
     });
     return { ...made, queue, passes };
@@ -425,6 +426,41 @@ describe("the chat's tool calls ask the user", () => {
     fake.emit({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: 's-1' });
     await settle();
     expect(covers(passes, 'token-1')).toBe(false);
+  });
+
+  // The SDK hands Claude's permission request to the chat as soon as it reads it, ahead of the assistant
+  // message that holds the call, which waits in the message stream until the chat reads it.
+  it("records the call's row before its question when the permission request overtakes the assistant message", async () => {
+    const fake = fakeQuery();
+    const { chat, events, queue } = asking(fake);
+    await chat.send('echo');
+    const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    expect(queue.listPending()[0].tool_call_id).toBe('toolu_1');
+    fake.emit({ type: 'assistant', message: { id: 'msg_1', content: [{ type: 'tool_use', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' } }] }, session_id: 's-1', parent_tool_use_id: null });
+    await settle();
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    await answer;
+    const at = (type: string) => events.findIndex((e) => e.type === type);
+    expect(at('tool_call')).toBeGreaterThanOrEqual(0);
+    expect(at('tool_call')).toBeLessThan(at('question'));
+    expect(at('question')).toBeLessThan(at('question_answered'));
+    const tool = applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'agent' ? m.blocks : [])).find((b) => b.kind === 'tool');
+    expect(tool).toMatchObject({ id: 'toolu_1', asked: { summary: 'hi' }, answer: { choice: 'once' } });
+  });
+
+  it("keeps a question whose row never came when the Claude process ends, so a saved chat can ask it again", async () => {
+    const fake = fakeQuery();
+    const { chat, events } = asking(fake);
+    await chat.send('echo');
+    const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    fake.finish(new Error('Claude Code process terminated by signal SIGKILL'));
+    await answer;
+    await settle();
+    const types = events.map((e) => e.type);
+    expect(types.filter((t) => t.startsWith('question'))).toEqual(['question', 'question_taken_down']);
+    expect(types.indexOf('question')).toBeLessThan(types.indexOf('ended'));
   });
 
   it('takes a waiting question down when the chat closes, and the call does not run', async () => {
