@@ -242,7 +242,8 @@ function parseAsked(v: unknown): AskedFacts | undefined {
 
 function parseSource(v: unknown): AnswerSource | undefined {
   if (!isObject(v) || !oneOf(VIAS, v.via) || !isTextOrNull(v.phone) || typeof v.verified !== 'boolean') return undefined;
-  return { via: v.via, phone: v.phone, verified: v.verified };
+  if (v.linkId !== undefined && !isText(v.linkId)) return undefined;
+  return { via: v.via, phone: v.phone, verified: v.verified, ...(v.linkId === undefined ? {} : { linkId: v.linkId }) };
 }
 
 /** A record read from storage, or null when it is not one this build wrote. */

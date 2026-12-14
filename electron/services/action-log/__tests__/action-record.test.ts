@@ -170,6 +170,14 @@ describe('reading a stored record back', () => {
     expect(parseActionRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
   });
 
+  it('reads back the pairing link a phone answered on', () => {
+    const record = buildActionRecord(facts({
+      approvals: [{ kind: 'answer', choice: 'once', by: { via: 'phone', phone: 'Pocket', verified: true, linkId: 'link-1' } }],
+    }));
+    expect(parseActionRecord(JSON.parse(JSON.stringify(record)))?.answered_by).toEqual({ via: 'phone', phone: 'Pocket', verified: true, linkId: 'link-1' });
+    expect(parseActionRecord({ ...JSON.parse(JSON.stringify(record)), answered_by: { via: 'phone', phone: 'Pocket', verified: true, linkId: 7 } })).toBeNull();
+  });
+
   it('accepts text up to 400 characters and no longer', () => {
     const good = JSON.parse(JSON.stringify(buildActionRecord(facts())));
     expect(parseActionRecord({ ...good, summary: 's'.repeat(400) })?.summary).toHaveLength(400);
