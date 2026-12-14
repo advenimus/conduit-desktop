@@ -55,7 +55,7 @@ describe('ApprovalQueue', () => {
 
     expect(await answer).toEqual({ choice: 'deny', note: 'not now' });
     expect(answered).toHaveBeenCalledTimes(1);
-    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: 'not now' });
+    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: 'not now' }, { via: 'conduit', phone: null, verified: false }, expect.objectContaining({ request_id }));
     expect(queue.listPending()).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ describe('a question whose asker stops waiting', () => {
     expect(ASKER_GONE_NOTE).toBe('The agent stopped waiting for an answer.');
     expect(await stateOf(answer)).toEqual({ choice: 'deny', note: ASKER_GONE_NOTE });
     expect(queue.listPending()).toEqual([]);
-    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: ASKER_GONE_NOTE });
+    expect(answered).toHaveBeenCalledWith(request_id, { choice: 'deny', note: ASKER_GONE_NOTE }, { via: 'conduit', phone: null, verified: false }, expect.objectContaining({ request_id }));
     expect(queue.answer(request_id, { choice: 'once' })).toBe('not_waiting');
   });
 
