@@ -505,38 +505,6 @@
             ],
             "note": null,
             "signIn": "Claude Max"
-          },
-          {
-            "provider": "codex",
-            "label": "Codex",
-            "rows": [
-              {
-                "value": null,
-                "label": "Default",
-                "description": "The model Codex picks",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "gpt-6-luna",
-                "label": "gpt-6-luna",
-                "description": null,
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "gpt-6.1-sol",
-                "label": "gpt-6.1-sol",
-                "description": null,
-                "disabled": false,
-                "more": false,
-                "checked": false
-              }
-            ],
-            "note": "Codex can't pick up this chat as it is. Picking a Codex model starts a new Codex chat with a summary of this one.",
-            "signIn": null
           }
         ],
         "effort": {
@@ -645,38 +613,6 @@
               }
             ],
             "note": "The model can change once Claude Code has started, after your first message.",
-            "signIn": null
-          },
-          {
-            "provider": "codex",
-            "label": "Codex",
-            "rows": [
-              {
-                "value": null,
-                "label": "Default",
-                "description": "The model Codex picks",
-                "disabled": true,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "gpt-6-luna",
-                "label": "gpt-6-luna",
-                "description": null,
-                "disabled": true,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "gpt-6.1-sol",
-                "label": "gpt-6.1-sol",
-                "description": null,
-                "disabled": true,
-                "more": false,
-                "checked": false
-              }
-            ],
-            "note": "Wait for the reply to finish to switch to Codex.",
             "signIn": null
           }
         ],
@@ -806,46 +742,6 @@
             ],
             "note": null,
             "signIn": null
-          },
-          {
-            "provider": "claude",
-            "label": "Claude",
-            "rows": [
-              {
-                "value": null,
-                "label": "Default",
-                "description": "The model Claude Code picks for your plan",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "opus",
-                "label": "Opus",
-                "description": "Most capable, for complex work",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "sonnet",
-                "label": "Sonnet",
-                "description": "Fast and capable, for everyday work",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "haiku",
-                "label": "Haiku",
-                "description": "Fastest, for quick answers",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              }
-            ],
-            "note": "Claude can't pick up this chat as it is. Picking a Claude model starts a new Claude chat with a summary of this one.",
-            "signIn": null
           }
         ],
         "effort": {
@@ -969,46 +865,6 @@
               }
             ],
             "note": "This chat no longer runs here, so its model and effort stay as they were.",
-            "signIn": null
-          },
-          {
-            "provider": "claude",
-            "label": "Claude",
-            "rows": [
-              {
-                "value": null,
-                "label": "Default",
-                "description": "The model Claude Code picks for your plan",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "opus",
-                "label": "Opus",
-                "description": "Most capable, for complex work",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "sonnet",
-                "label": "Sonnet",
-                "description": "Fast and capable, for everyday work",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              },
-              {
-                "value": "haiku",
-                "label": "Haiku",
-                "description": "Fastest, for quick answers",
-                "disabled": false,
-                "more": false,
-                "checked": false
-              }
-            ],
-            "note": "Claude can't pick up this chat as it is. Picking a Claude model starts a new Claude chat with a summary of this one.",
             "signIn": null
           }
         ],

@@ -216,41 +216,6 @@ describe('the provider and model of a chat', () => {
   });
 });
 
-describe('a chat continued on the other provider', () => {
-  const from = { chatId: 'chat-old', provider: 'claude' as const, name: 'Check the backups' };
-
-  it('records where it came from with its first event, and points the old chat at it once it starts', async () => {
-    const { h, published } = host();
-    const id = h.start('codex', { continuedFrom: from });
-    expect(published).toEqual([]);
-    await h.send(id, 'go on');
-    expect(published).toEqual([
-      { chatId: id, event: { type: 'continued', from: 'chat-old', provider: 'claude', name: 'Check the backups' } },
-      { chatId: 'chat-old', event: { type: 'continued', to: id, provider: 'codex' } },
-      { chatId: id, event: { type: 'user_message', text: 'go on' } },
-    ]);
-  });
-
-  it('points an old chat still open here at the new one through its own transcript', async () => {
-    const { h, published } = host();
-    const old = h.start('claude');
-    await h.send(old, 'Check the backups');
-    const id = h.start('codex', { continuedFrom: { ...from, chatId: old } });
-    await h.send(id, 'go on');
-    expect(published.filter((p) => p.chatId === old).map((p) => p.event)).toEqual([
-      { type: 'user_message', text: 'Check the backups' },
-      { type: 'continued', to: id, provider: 'codex' },
-    ]);
-  });
-
-  it('leaves the old chat alone when the new one never starts', () => {
-    const { h, published } = host();
-    const id = h.start('codex', { continuedFrom: from });
-    h.close(id);
-    expect(published.filter((p) => p.chatId === 'chat-old')).toEqual([]);
-  });
-});
-
 describe('the effort of a chat', () => {
   it('starts the chat at the effort chosen, or the provider default when none was', () => {
     const { h, startedWith } = host();

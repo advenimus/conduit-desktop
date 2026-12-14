@@ -1,6 +1,5 @@
 // The faint lines a chat shows when its model, effort, approval mode or vault reach changes after the
-// first message, and the two pointers between a chat and the one it continued in. Pure: no Node or DOM
-// imports, so the desktop's transcript and the phone (through the vectors) show the same words.
+// first message. Pure: no Node or DOM imports, so the desktop's transcript and the phone (through the vectors) show the same words.
 //
 // Rules: nothing before the chat's first message (the settings it starts with are not changes); a
 // model note only for a model event marked `switched`, since a provider also names the model it runs
@@ -9,7 +8,7 @@
 // message, so while a reply runs the note says what that reply finishes on.
 
 import type { ApprovalMode, ChatEvent, ChatMessage, ChatProvider, ChatTranscript } from './chat-events.js';
-import { modelLabel, PROVIDER_NAMES } from './chat-model-menu.js';
+import { modelLabel } from './chat-model-menu.js';
 import { defaultEffort, effortLabel, type ChatEffort } from './chat-effort.js';
 import { readReach, type VaultReach } from './vault-reach.js';
 
@@ -58,10 +57,4 @@ export function changeNote(t: ChatTranscript, event: ChatEvent): string | null {
     default:
       return null;
   }
-}
-
-/** The pointer a `continued` event shows: on the new chat, where it came from; on the old one, where it went. */
-export function continuedNote(event: Extract<ChatEvent, { type: 'continued' }>): string {
-  if ('from' in event) return `Continued from ${event.name}`;
-  return `Continued in a new ${PROVIDER_NAMES[event.provider]} chat`;
 }

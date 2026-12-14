@@ -174,6 +174,13 @@ describe('the saved chats store', () => {
     expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, done], skipped: 1 });
   });
 
+  it('opens a chat saved with pointers to a chat on the other provider, leaving the pointers out', async () => {
+    const from = { type: 'continued', from: OTHER_CHAT, provider: 'codex', name: 'Backups' } as unknown as ChatEvent;
+    const to = { type: 'continued', to: OTHER_CHAT, provider: 'codex' } as unknown as ChatEvent;
+    await saved(open(), [from, hello, reply, done, to]);
+    expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, reply, done], skipped: 2 });
+  });
+
   it('does not open a line copied in from another chat', async () => {
     const store = open();
     await saved(store, [hello]);

@@ -131,7 +131,7 @@ describe('rewinding a chat', () => {
 
   it('tells the chat its context again with the next message after a rewind to before the first message', async () => {
     const { h, made, published } = host();
-    const chatId = h.start('claude', { context: { kind: 'carry_over', from: 'codex', summary: 'We patched web-01.' } });
+    const chatId = h.start('claude', { context: { kind: 'asset', asset: { id: 'e-1', name: 'web-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } } });
     await h.send(chatId, 'go on');
     await h.send(chatId, 'and then');
     await h.rewind(chatId, 'msg-2', { closeSessions: false });
@@ -142,7 +142,7 @@ describe('rewinding a chat', () => {
     await h.rewind(chatId, 'msg-1', { closeSessions: false });
     await h.send(chatId, 'start over');
     const last = published.map((p) => p.event).filter((e) => e.type === 'user_message').at(-1);
-    expect(last).toMatchObject({ text: 'start over', context: 'Summary of the Codex chat' });
+    expect(last).toMatchObject({ text: 'start over', context: 'About web-01 in Personal' });
     expect(made[0].rewinds.map(([m]) => m)).toEqual(['msg-2', 'msg-1']);
   });
 

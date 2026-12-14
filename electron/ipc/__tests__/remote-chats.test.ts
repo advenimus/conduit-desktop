@@ -321,26 +321,6 @@ describe('the chats a paired phone reaches', () => {
     await expect(s.remote.start({ provider: 'codex', model: 'gpt-6-luna', effort: 'loud' }, 'go')).rejects.toThrow('That effort is not offered.');
   });
 
-  it('continues a chat of the account in a new one with its summary and its memory choice, as Continue in does', async () => {
-    const s = setup();
-    await savedChat(s.saved, MINE, [{ type: 'memory_off' }, said('Check the backups'), { type: 'text_delta', text: 'All fine.' }, replied]);
-    await s.remote.start({ provider: 'claude', continueFrom: MINE }, 'go on');
-    expect(s.host.start).toHaveBeenLastCalledWith('claude', {
-      approvalMode: 'full_auto',
-      memoryOff: true,
-      context: { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups\nCodex: All fine.', chatId: MINE },
-      continuedFrom: { chatId: MINE, provider: 'codex', name: 'Check the backups' },
-    });
-    expect(s.host.send).toHaveBeenLastCalledWith('new-chat', 'go on');
-  });
-
-  it('does not continue a chat of another account, and starts nothing', async () => {
-    const s = setup();
-    await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
-    await expect(s.remote.start({ provider: 'claude', continueFrom: THEIRS }, 'go')).rejects.toBeInstanceOf(RemoteChatNotFound);
-    expect(s.host.start).not.toHaveBeenCalled();
-  });
-
   it("shows a chat's model, effort, mode and reach as the desktop's message box does, and none for another account's chat", async () => {
     const s = setup();
     await savedChat(s.saved, RUNNING, [{ type: 'approval_mode', mode: 'ask' }, said('hi'), { type: 'conversation', id: 't', model: 'gpt-6-luna' }, { type: 'effort', current: 'high' }]);
@@ -348,7 +328,7 @@ describe('the chats a paired phone reaches', () => {
     await savedChat(s.saved, THEIRS, [said('theirs')], 'user-2');
     const running = await s.remote.settings(RUNNING);
     expect(running).toMatchObject({ chatId: RUNNING, provider: 'codex', ended: false, busy: true, approvalMode: 'ask', button: { provider: 'Codex', model: 'gpt-6-luna', effort: 'High' } });
-    expect(running.groups[1].note).toBe('Wait for the reply to finish to switch to Claude.');
+    expect(running.groups.map((g) => g.provider)).toEqual(['codex']);
     expect(running.reach.rows.map((r) => r.id)).toEqual(['lin-work', 'tv-clinic']);
     expect(await s.remote.settings(MINE)).toMatchObject({ ended: true, busy: false, effort: { disabled: true } });
     await expect(s.remote.settings(THEIRS)).rejects.toBeInstanceOf(RemoteChatNotFound);

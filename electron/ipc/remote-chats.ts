@@ -12,7 +12,6 @@
  */
 
 import { applyChatEvent, applyChatEvents, newTranscript, type ChatEvent, type ChatTranscript } from '../services/chats/chat-events.js';
-import { carryOverSummary } from '../services/chats/chat-context.js';
 import { NO_CHAT_DEFAULTS } from '../services/chats/chat-defaults.js';
 import { chatSettings, chatState, newChatModels } from '../services/remote/remote-chat-settings.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from '../services/remote/remote-request.js';
@@ -55,7 +54,6 @@ import {
   setChatModel,
   setChatReach,
   startChat,
-  continuedFromStart,
   stopChat,
   withChatDefaults,
   type ChatIpcDeps,
@@ -222,19 +220,6 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     return saved;
   }
 
-  /** The start as New chat gets it; one that continues a chat of the account carries its summary and its memory choice, as Continue in does. */
-  async function carriedOver({ continueFrom, ...start }: RemoteChatStart): Promise<Record<string, unknown>> {
-    if (continueFrom === undefined) return { ...start };
-    const saved = await visible(continueFrom);
-    const from = foldedChat(saved.header.provider, saved.events, true);
-    const summary = carryOverSummary(from);
-    return {
-      ...start,
-      ...(summary === '' ? {} : { context: { kind: 'carry_over', from: from.provider, summary, chatId: continueFrom } }),
-      ...(from.memoryOff ? { memoryOff: true } : {}),
-    };
-  }
-
   /** The scheduled chats' names, scrubbed; a name that cannot be checked for secrets is left out. */
   const scheduleNames = (clean: (text: string) => string) => {
     const names = deps.scheduleNames?.() ?? new Map<string, string>();
@@ -346,8 +331,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async start(start, text) {
       if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
-      const raw = withChatDefaults(chat, await carriedOver(start));
-      const { chatId } = startChat(chat, raw, await continuedFromStart(chat, raw));
+      const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
       try {
         await sendToChat(chat, { chatId, text });
       } catch (err) {
