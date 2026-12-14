@@ -11,9 +11,9 @@ is an ordinary `entries` row, and all of its data lives in existing columns and 
 `config` keys. Each top-level `config` key is its own synced register, so sync, backup, team sync,
 conflicts and key rotation work without changes.
 
-The iOS app does not show or edit memories yet. It must hide them (section 4), carry them through
-sync untouched (section 9), and skip the memory chat events (section 8). This document is what a
-later phone release builds on.
+The iOS app does not list or edit memories. It must hide them (section 4), carry them through sync
+untouched (section 9), and show the memory chat events of a paired computer's chats as the desktop
+does (section 8). This document is what a later phone memory screen builds on.
 
 ## 1. The record
 
@@ -209,8 +209,12 @@ plaintext `!!value!!` spans shown as `[SECRET_n]`) and what Undo needs: a forget
 memory's `last_editor` and `reviewed_at`, and `masked: true` when its text held a plaintext span (Undo
 then refuses). `unreadVaults` counts vaults in reach that could not be read at all, apart from locked ones.
 
-**The phone skips them.** An event type an app does not know adds nothing to its transcript and
-raises no error. The phone shows no memory screens yet, so it skips them all.
+**The phone shows them as the desktop does.** The host sends all seven types over the remote link
+and the phone folds each into the same message, mark or flag: the loaded line, the notes with Undo
+and Keep, and the offer card. It answers with `memory.undo`, `memory.keep` and
+`memory.offer_decline` (`docs/REMOTE_LINK.md`, What events carry), which go through the desktop's
+own Undo, Keep and Not now. An event type an app does not know adds nothing to its transcript and
+raises no error.
 
 ## 9. Older apps
 
