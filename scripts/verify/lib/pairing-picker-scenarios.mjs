@@ -34,7 +34,7 @@ export async function pickModelEffortModeAndReach(ctx) {
 
   const settings = (await session.request('chat.settings', { chatId })).result;
   ctx.checkEqual(settings?.button, { provider: 'Codex', model: 'gpt-6.1-sol', effort: 'High' }, 'the phone’s model button reads as the desktop’s');
-  ctx.checkEqual(settings?.groups[0].note, 'A Codex chat keeps the model it started with. Start a new chat to use another model.', 'a Codex chat keeps its model, as at the desktop');
+  ctx.checkEqual([settings?.groups[0].rows.map((r) => r.value), settings?.groups[0].note], [['gpt-6-luna', 'gpt-6.1-sol'], null], 'a started Codex chat offers the models it can change to, as at the desktop');
   ctx.checkEqual([settings?.approvalMode, settings?.reach.kind, settings?.ended], ['ask_for_changes', 'all', false], 'the chat’s mode and reach are shown, and they can change');
   ctx.step('the phone reads the chat’s model, effort, mode and reach as the desktop’s message box shows them');
 
@@ -46,14 +46,15 @@ export async function pickModelEffortModeAndReach(ctx) {
   };
   ctx.checkEqual(
     Object.fromEntries(Object.entries(answers).map(([k, a]) => [k, a.ok ? 'changed' : a.error.message])),
-    { effort: 'changed', mode: 'changed', reach: 'changed', model: 'A Codex chat keeps the model it started with. Start a new chat to use another model.' },
-    'effort, mode and reach change; the model of a Codex chat does not, in the desktop’s words',
+    { effort: 'changed', mode: 'changed', reach: 'changed', model: 'changed' },
+    'effort, mode, reach and the model of a Codex chat change',
   );
-  await ctx.waitFor(async () => lastOf(await savedEvents(ctx, device, chatId), 'vault_reach')?.reach.kind === 'chosen', { timeoutMs: CHANGE_MS, label: 'the changes are in the chat' });
+  await ctx.waitFor(async () => lastOf(await savedEvents(ctx, device, chatId), 'conversation')?.model === 'gpt-6-luna', { timeoutMs: CHANGE_MS, label: 'the changes are in the chat' });
   const after = await savedEvents(ctx, device, chatId);
   ctx.checkEqual(lastOf(after, 'effort')?.current, 'low', 'the chat runs at the effort the phone picked');
   ctx.checkEqual(lastOf(after, 'approval_mode')?.mode, 'full_auto', 'the chat runs in the mode the phone picked');
   ctx.checkEqual(lastOf(after, 'vault_reach')?.reach, { kind: 'chosen', vaults: [{ id: vault.id, name: vault.name }] }, 'the chat reaches only the vault the phone picked');
+  ctx.checkEqual(lastOf(after, 'conversation')?.model, 'gpt-6-luna', 'the chat runs on the model the phone picked from its next message');
   ctx.checkEqual((await ctx.ui.invoke(device, 'chat_approval_mode_last')).mode, 'full_auto', 'the mode is remembered as the one used last, as from the desktop');
   const again = (await session.request('chat.settings', { chatId })).result;
   ctx.checkEqual([again?.effort?.value, again?.approvalMode, again?.reach.kind], ['low', 'full_auto', 'chosen'], 'the phone reads the changes back');
@@ -63,5 +64,5 @@ export async function pickModelEffortModeAndReach(ctx) {
     ctx.checkEqual(logged.some(([tool, result]) => tool === t && result !== 'refused'), true, `${t} is in the action log under the phone`);
   }
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
-  ctx.step('the phone changed the chat’s effort, mode and reach through the desktop’s own checks, and was told why its model stays');
+  ctx.step('the phone changed the chat’s effort, mode, reach and model through the desktop’s own checks');
 }

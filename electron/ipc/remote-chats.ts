@@ -55,6 +55,7 @@ import {
   setChatModel,
   setChatReach,
   startChat,
+  continuedFromStart,
   stopChat,
   withChatDefaults,
   type ChatIpcDeps,
@@ -229,7 +230,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     const summary = carryOverSummary(from);
     return {
       ...start,
-      ...(summary === '' ? {} : { context: { kind: 'carry_over', from: from.provider, summary } }),
+      ...(summary === '' ? {} : { context: { kind: 'carry_over', from: from.provider, summary, chatId: continueFrom } }),
       ...(from.memoryOff ? { memoryOff: true } : {}),
     };
   }
@@ -345,7 +346,8 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async start(start, text) {
       if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
-      const { chatId } = startChat(chat, withChatDefaults(chat, await carriedOver(start)));
+      const raw = withChatDefaults(chat, await carriedOver(start));
+      const { chatId } = startChat(chat, raw, await continuedFromStart(chat, raw));
       try {
         await sendToChat(chat, { chatId, text });
       } catch (err) {

@@ -59,6 +59,7 @@ const EVENT_TYPES: Record<ChatEvent['type'], true> = {
   // The card's id and the answer: not secret.
   memory_home_offered: true,
   memory_home_answered: true,
+  continued: true,
 };
 
 /** Longer than any provider's conversation id. */

@@ -52,7 +52,7 @@ not fail the run (unless `--strict`).
 **chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, under 15 s)
 - `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
 - `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
-- `model-per-chat`: a Claude chat changes model mid-chat; switching to Codex starts a new chat on a chosen model that carries a summary.
+- `model-per-chat`: a Claude chat changes model mid-chat; switching to Codex starts a linked new chat on a chosen model that carries a summary, and the Codex chat changes model mid-chat; each change shows a note.
 - `saved-across-restart`: a chat is saved encrypted as it goes and is back in the Chat tab after a quit and restart, read with no password.
 - `two-chats-at-once`: a Codex chat keeps running while a Claude chat is open from the list; switching keeps both, and the list pins and finds them.
 - `rewind-branch`: rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker, and switching back resumes the original.

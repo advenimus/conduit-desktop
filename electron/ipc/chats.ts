@@ -6,7 +6,8 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import type { ChatHost, ChatStartOptions } from '../services/chats/chat-host.js';
+import type { ChatHost, ChatStartOptions, ContinuedFrom } from '../services/chats/chat-host.js';
+import { continuedFrom } from '../services/chats/chat-continued.js';
 import type { RewindPlan } from '../services/chats/rewind-plan.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
@@ -331,12 +332,18 @@ export async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<voi
  * Starts a chat as New chat does: the provider, approval mode and vault reach checked the same way,
  * and the mode remembered as the one used last.
  */
-export function startChat(deps: ChatIpcDeps, raw: unknown): { chatId: string } {
+export function startChat(deps: ChatIpcDeps, raw: unknown, continued?: ContinuedFrom): { chatId: string } {
   const provider = providerOf(raw);
-  const options = startOptionsOf(raw, deps);
+  const options = { ...startOptionsOf(raw, deps), ...(continued ? { continuedFrom: continued } : {}) };
   const chatId = deps.host.start(provider, options);
   if (options.approvalMode) deps.rememberApprovalMode(options.approvalMode);
   return { chatId };
+}
+
+/** The saved chat a start's carried-over summary is of, checked to be the viewer's; undefined when it names none. */
+export async function continuedFromStart(deps: Pick<ChatIpcDeps, 'saved' | 'viewerId'>, raw: unknown): Promise<ContinuedFrom | undefined> {
+  const context = field(raw, 'context');
+  return continuedFrom(deps.saved, deps.viewerId(), context === undefined || context === null ? undefined : parseChatContext(context));
 }
 
 /**
@@ -458,7 +465,7 @@ async function fromHere(deps: ChatIpcDeps, raw: unknown, act: () => Promise<void
 }
 
 export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: IpcRegistrar = ipcMain): void {
-  ipc.handle('chat_start', async (_e, raw) => startChat(deps, raw));
+  ipc.handle('chat_start', async (_e, raw) => startChat(deps, raw, await continuedFromStart(deps, raw)));
   ipc.handle('chat_set_reach', async (_e, raw) => setChatReach(deps, raw));
   ipc.handle('chat_set_approval_mode', async (_e, raw) => setChatApprovalMode(deps, raw));
   ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));

@@ -10,7 +10,8 @@ import { CodexRpc, CodexRpcError } from './codex-rpc.js';
 import { withDetails } from '../../chats/error-detail.js';
 import { signedOutChatMessage } from '../providers/provider-help.js';
 import { codexSignInFromAccount } from '../providers/sign-in.js';
-import type { ChatEffort } from '../../chats/chat-effort.js';
+import { EFFORT_LEVELS, type ChatEffort } from '../../chats/chat-effort.js';
+import type { ModelChoice } from '../../chats/chat-events.js';
 
 type Params = Record<string, unknown>;
 
@@ -37,6 +38,12 @@ export interface ThreadSetup {
   conduitServer: ConduitServer;
 }
 
+/** What a turn changes for itself and the turns after it; absent: the thread's own. */
+export interface TurnOverrides {
+  effort?: ChatEffort;
+  model?: string;
+}
+
 export interface CodexTurn {
   id: string;
   status: string;
@@ -48,6 +55,17 @@ const settingsRefusal = (refused: 'start' | 'continue'): string =>
   `Codex did not accept the settings Conduit needs for a safe chat, so the chat did not ${refused}. Check Codex's own config for approval or sandbox settings, then send again.`;
 
 const record = (v: unknown): Params => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Params) : {});
+
+const isEffort = (v: unknown): v is ChatEffort => typeof v === 'string' && (EFFORT_LEVELS as readonly string[]).includes(v);
+
+/** A model `model/list` names, as the chat offers it; null for a hidden one or one without a name. */
+function modelChoice(raw: unknown): ModelChoice | null {
+  const m = record(raw);
+  if (m.hidden === true || typeof m.model !== 'string' || m.model === '') return null;
+  const label = typeof m.displayName === 'string' && m.displayName !== '' ? m.displayName : m.model;
+  const efforts = (Array.isArray(m.supportedReasoningEfforts) ? m.supportedReasoningEfforts : []).map((e) => record(e).reasoningEffort).filter(isEffort);
+  return { value: m.model, label, ...(typeof m.description === 'string' && m.description !== '' ? { description: m.description } : {}), efforts };
+}
 
 /** The text of a turn's user message, from the items `thread/turns/list` gives. */
 function userText(items: unknown): string | null {
@@ -140,10 +158,18 @@ export class CodexAppServer {
     return turns.map((t) => ({ id: String(record(t).id), status: String(record(t).status), text: userText(record(t).items) }));
   }
 
-  /** `effort` overrides the thread's reasoning effort for this turn and the ones after it. */
-  async startTurn(threadId: string, text: string, effort?: ChatEffort): Promise<string> {
-    const answer = record(await this.rpc.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], ...(effort ? { effort } : {}) }));
+  /** `effort` and `model` override the thread's reasoning effort and model for this turn and the ones after it. */
+  async startTurn(threadId: string, text: string, { effort, model }: TurnOverrides = {}): Promise<string> {
+    const answer = record(
+      await this.rpc.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], ...(effort ? { effort } : {}), ...(model ? { model } : {}) }),
+    );
     return String(record(answer.turn).id);
+  }
+
+  /** The models Codex offers, as its picker lists them (the first page; hidden ones left out). */
+  async listModels(): Promise<ModelChoice[]> {
+    const answer = record(await this.rpc.request('model/list', {}));
+    return (Array.isArray(answer.data) ? answer.data : []).flatMap((m) => modelChoice(m) ?? []);
   }
 
   async interruptTurn(threadId: string, turnId: string): Promise<void> {

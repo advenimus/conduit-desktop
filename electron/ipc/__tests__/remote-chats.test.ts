@@ -328,7 +328,8 @@ describe('the chats a paired phone reaches', () => {
     expect(s.host.start).toHaveBeenLastCalledWith('claude', {
       approvalMode: 'full_auto',
       memoryOff: true,
-      context: { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups\nCodex: All fine.' },
+      context: { kind: 'carry_over', from: 'codex', summary: 'User: Check the backups\nCodex: All fine.', chatId: MINE },
+      continuedFrom: { chatId: MINE, provider: 'codex', name: 'Check the backups' },
     });
     expect(s.host.send).toHaveBeenLastCalledWith('new-chat', 'go on');
   });

@@ -4,7 +4,7 @@
 
 import type { ChatProvider, ChatTranscript, ModelChoice } from './chat-events.js';
 import { defaultEffort, effortLabel, effortsFor, type ChatEffort } from './chat-effort.js';
-import { keepsModel, modelChangesInChat, startingModelChoices } from './chat-models.js';
+import { startingModelChoices } from './chat-models.js';
 
 export const PROVIDER_NAMES = { claude: 'Claude', codex: 'Codex' } as const;
 export const PROVIDERS: readonly ChatProvider[] = ['claude', 'codex'];
@@ -94,23 +94,40 @@ function olderMarked(rows: ModelRow[]): ModelRow[] {
   return rows.map((r) => (isAlias(r) ? r : { ...r, more: true }));
 }
 
-/** The live list, with a model picked before the chat started kept in it when Claude Code does not name it. */
-function withPicked(t: ChatTranscript): readonly ModelChoice[] {
-  if (t.model === null || t.modelChoices.some((c) => c.value === t.model)) return t.modelChoices;
-  return [{ value: t.model, label: modelLabel(t.provider, t.model) }, ...t.modelChoices];
+/** The list, with the model the chat runs on kept in it when the provider does not name it. */
+function withPicked(t: ChatTranscript, listed: readonly ModelChoice[]): readonly ModelChoice[] {
+  if (t.model === null || listed.some((c) => c.value === t.model)) return listed;
+  return [{ value: t.model, label: modelLabel(t.provider, t.model) }, ...listed];
+}
+
+/**
+ * What a started chat can change to: the models its provider listed. Claude lists them once its Claude
+ * Code started; Codex, when its app-server answered, else the models of the tested Codex version.
+ */
+function listedModels(t: ChatTranscript): readonly ModelChoice[] {
+  if (t.modelChoices.length > 0 || t.provider === 'claude') return t.modelChoices;
+  return startingModelChoices(t.provider);
+}
+
+/**
+ * The provider's default as a row: Claude Code takes it back mid-chat; a Codex turn only names a model,
+ * so Codex's default stays listed only while the chat runs on it.
+ */
+function defaultRow(t: ChatTranscript, choices: readonly ModelChoice[]): boolean {
+  if (choices.some((c) => c.value === 'default')) return false;
+  return t.provider === 'claude' || t.model === null;
 }
 
 /** The chat's own provider: every model before it starts; once started, what that provider can change to. */
 function ownGroup(t: ChatTranscript, started: boolean): ModelGroup {
   const base = { provider: t.provider, signIn: t.signIn };
   if (!started) return { ...base, rows: startingRows(t.provider), checked: t.model };
-  const current: ModelRow = { value: t.model, label: modelLabel(t.provider, t.model, t.modelChoices) };
-  if (!modelChangesInChat(t.provider)) return { ...base, rows: [current], checked: t.model, note: keepsModel(t.provider) };
-  if (t.modelChoices.length === 0) return { ...base, rows: [current], checked: t.model, note: CLAUDE_WAITS };
-  const choices = withPicked(t);
+  const listed = listedModels(t);
+  if (listed.length === 0) return { ...base, rows: [{ value: t.model, label: modelLabel(t.provider, t.model) }], checked: t.model, note: CLAUDE_WAITS };
+  const choices = withPicked(t, listed);
   const hasDefault = choices.some((c) => c.value === 'default');
   const rows: ModelRow[] = [
-    ...(hasDefault ? [] : [{ value: null, ...DEFAULT_ROWS[t.provider], disabled: t.ended }]),
+    ...(defaultRow(t, choices) ? [{ value: null, ...DEFAULT_ROWS[t.provider], disabled: t.ended }] : []),
     ...choices.map((c) => ({ value: c.value, label: c.label, description: c.description, disabled: t.ended })),
   ];
   return { ...base, rows: olderMarked(rows), checked: t.model ?? (hasDefault ? 'default' : null), note: t.ended ? ENDED : null };
@@ -120,7 +137,11 @@ function ownGroup(t: ChatTranscript, started: boolean): ModelGroup {
 function otherGroup(provider: ChatProvider, started: boolean, busy: boolean, hasMessages: boolean): ModelGroup {
   const name = PROVIDER_NAMES[provider];
   if (!started) return { provider, rows: startingRows(provider) };
-  const note = busy ? `Wait for the reply to finish to switch to ${name}.` : hasMessages ? `Starts a new ${name} chat with a summary of this one.` : `Starts a new ${name} chat.`;
+  const note = busy
+    ? `Wait for the reply to finish to switch to ${name}.`
+    : hasMessages
+      ? `${name} can't pick up this chat as it is. Picking a ${name} model starts a new ${name} chat with a summary of this one.`
+      : `Starts a new ${name} chat.`;
   return { provider, rows: startingRows(provider, busy), note };
 }
 

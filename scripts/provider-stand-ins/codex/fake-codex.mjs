@@ -11,7 +11,7 @@ import readline from 'node:readline';
 import { pinnedVersions } from '../errors.mjs';
 import { writeStateFile } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
-import { configReadAnswer, loadCodexTape } from './tape.mjs';
+import { configReadAnswer, loadCodexTape, modelListAnswer } from './tape.mjs';
 import { runTerminal } from '../terminal.mjs';
 
 const EXIT_DIVERGED = 3;
@@ -70,12 +70,18 @@ function mcpServersOf(params) {
 }
 
 /**
- * config/read is answered outside the recordings: the recorded client's config/read carried the
- * recorder's whole config, so it was left out. The answer is a real one from a decoy Codex home, with
- * the stand-in's decoy server names as the user's own MCP servers.
+ * config/read and model/list are answered outside the recordings. The recorded client's config/read
+ * carried the recorder's whole config, so it was left out; the answer is a real one from a decoy Codex
+ * home, with the stand-in's decoy server names as the user's own MCP servers. model/list may be sent
+ * at any point and is answered with the tested catalog's models.
  */
+const OUTSIDE_RECORDING = {
+  'config/read': () => configReadAnswer(readState().userMcpServers ?? []),
+  'model/list': () => modelListAnswer(),
+};
+
 function answersOutsideRecording(msg) {
-  return msg.method === 'config/read' && msg.id !== undefined;
+  return Object.hasOwn(OUTSIDE_RECORDING, msg.method) && msg.id !== undefined;
 }
 
 /** Client messages in arrival order; null once the client closed the input. */
@@ -96,7 +102,7 @@ class Inbox {
       }
       if (answersOutsideRecording(msg)) {
         updateState((st) => st.log.push({ kind: 'client', method: msg.method, params: hideEnv(msg.params ?? {}), outsideRecording: true }));
-        void send({ id: msg.id, result: configReadAnswer(readState().userMcpServers ?? []) });
+        void send({ id: msg.id, result: OUTSIDE_RECORDING[msg.method]() });
         return;
       }
       const w = this.waiters.shift();

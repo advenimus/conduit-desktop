@@ -69,7 +69,7 @@ describe("the provider of a chat", () => {
     await typeAndSend("Go on");
     expect(invoke).toHaveBeenCalledWith("chat_start", {
       provider: "codex",
-      context: { kind: "carry_over", from: "claude", summary: "User: Check the backups\nClaude: They passed." },
+      context: { kind: "carry_over", from: "claude", summary: "User: Check the backups\nClaude: They passed.", chatId: "chat-1" },
     });
   });
 
@@ -127,7 +127,7 @@ describe("the provider in the model button", () => {
     await typeAndSend("Check the backups");
     emit("chat-1", { type: "user_message", text: "Check the backups" });
     emit("chat-1", { type: "turn_ended", outcome: "done" });
-    expect(within(openFlyout("codex")).getByText("Starts a new Codex chat with a summary of this one.")).toBeInTheDocument();
+    expect(within(openFlyout("codex")).getByText("Codex can't pick up this chat as it is. Picking a Codex model starts a new Codex chat with a summary of this one.")).toBeInTheDocument();
     pickModel("codex", "gpt-6.1-sol");
     expect(await screen.findByText("Summary of the Claude chat")).toBeInTheDocument();
     expect(useChatStore.getState()).toMatchObject({ chatId: null, transcript: { provider: "codex", model: "gpt-6.1-sol" } });
@@ -150,8 +150,23 @@ describe("the provider in the model button", () => {
   });
 });
 
+describe("a Claude model switch", () => {
+  it("shows a note in the chat", async () => {
+    render(<ChatView />);
+    await typeAndSend("hello");
+    const choices = [{ value: "claude-haiku-5-5", label: "Haiku", efforts: [] }];
+    emit("chat-1", { type: "user_message", text: "hello" });
+    emit("chat-1", { type: "model", current: null, choices });
+    emit("chat-1", { type: "turn_ended", outcome: "done" });
+    pickModel("claude", "claude-haiku-5-5");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "claude-haiku-5-5" }));
+    emit("chat-1", { type: "model", current: "claude-haiku-5-5", choices, switched: true });
+    expect(await inTranscript("Switched to Haiku.")).toBeInTheDocument();
+  });
+});
+
 describe("the model of a Codex chat", () => {
-  it("is chosen before the chat starts and then kept", async () => {
+  it("is chosen before the chat starts and changes mid chat, from the next message", async () => {
     render(<ChatView />);
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
     expect(modelValues("codex")).toEqual(["", "gpt-6-luna", "gpt-6.1-sol"]);
@@ -159,10 +174,16 @@ describe("the model of a Codex chat", () => {
     await typeAndSend("hello");
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex", model: "gpt-6-luna" });
 
+    emit("chat-1", { type: "conversation", id: "thread-1", model: "gpt-6-luna" });
     emit("chat-1", { type: "user_message", text: "hello" });
-    expect(modelValues("codex")).toEqual(["gpt-6-luna"]);
-    expect(within(menu()).getByText("A Codex chat keeps the model it started with. Start a new chat to use another model.")).toBeInTheDocument();
+    expect(modelValues("codex")).toEqual(["gpt-6-luna", "gpt-6.1-sol"]);
+    expect(within(menu()).queryByText(/keeps the model/)).toBeNull();
     expect(pickerButton()).toHaveTextContent("gpt-6-luna");
+    pickModel("codex", "gpt-6.1-sol");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "gpt-6.1-sol" }));
+    emit("chat-1", { type: "model", current: "gpt-6.1-sol", choices: [], switched: true });
+    expect(pickerButton()).toHaveTextContent("gpt-6.1-sol");
+    expect(await inTranscript("Switched to gpt-6.1-sol. The reply that is running finishes on gpt-6-luna.")).toBeInTheDocument();
   });
 });
 

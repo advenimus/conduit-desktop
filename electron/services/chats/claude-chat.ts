@@ -103,6 +103,8 @@ export class ClaudeChat implements ProviderChat {
   private line: Line = { sessionId: null, ids: new Map() };
   /** The lines of the chat's hidden parts, to switch back to. */
   private readonly hidden = new Map<string, Line>();
+  /** A model or effort picked while a reply ran: the process takes it before the next message, so the reply finishes on what it started on. */
+  private pending = { model: false, effort: false };
   /** The session, model and effort last recorded as the chat's conversation. */
   private recorded: { sessionId: string | null; model: string | null; effort: ChatEffort | null } = { sessionId: null, model: null, effort: null };
 
@@ -143,6 +145,12 @@ export class ClaudeChat implements ProviderChat {
     const running = await this.started();
     if (this.turnRunning) throw new Error(REPLY_RUNNING);
     this.turnRunning = true;
+    try {
+      await this.applyPending(running);
+    } catch (err) {
+      this.turnRunning = false;
+      throw err;
+    }
     this.firstMessage ??= ownWords;
     // Claude Code keeps the id given here for the message, so a rewind can find it.
     const id = randomUUID();
@@ -210,31 +218,49 @@ export class ClaudeChat implements ProviderChat {
     running.query.close();
   }
 
-  /** Changes the model for the next replies, to one the chat's Claude Code listed; a stopped process starts on it. */
+  /**
+   * Changes the model from the next message on, to one the chat's Claude Code listed: between replies
+   * at once, while a reply runs once it finished. A stopped process starts on it.
+   */
   async setModel(model: string): Promise<void> {
     if (this.ended) throw new Error(ENDED);
     if (!this.process && this.choices.length === 0) throw new Error(NOT_STARTED);
     if (!this.choices.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
-    await this.process?.query.setModel(model);
+    await this.change('model', () => this.process!.query.setModel(model));
     this.model = model;
     const dropEffort = this.effort !== null && !effortsFor('claude', model, this.choices).includes(this.effort);
     if (dropEffort) {
-      await this.process?.query.applyFlagSettings({ effortLevel: null });
+      await this.change('effort', () => this.process!.query.applyFlagSettings({ effortLevel: null }));
       this.effort = null;
     }
-    this.recordConversation();
-    this.emit({ type: 'model', current: model, choices: this.choices });
+    // The switch is said before the conversation names the new model, so the chat notes it.
+    this.emit({ type: 'model', current: model, choices: this.choices, switched: true });
     if (dropEffort) this.emit({ type: 'effort', current: null });
+    this.recordConversation();
   }
 
-  /** Changes the effort for the next replies, to one the chat's model takes; null goes back to Claude Code's own. A stopped process starts at it. */
+  /** Changes the effort from the next message on, to one the chat's model takes; null goes back to Claude Code's own. A stopped process starts at it. */
   async setEffort(effort: ChatEffort | null): Promise<void> {
     if (this.ended) throw new Error(ENDED);
     readEffort('claude', effort, this.model, this.choices);
-    await this.process?.query.applyFlagSettings({ effortLevel: effort });
+    await this.change('effort', () => this.process!.query.applyFlagSettings({ effortLevel: effort }));
     this.effort = effort;
-    this.recordConversation();
     this.emit({ type: 'effort', current: effort });
+    this.recordConversation();
+  }
+
+  /** Tells the running process a change now, or before the next message while a reply runs; a stopped process starts with it. */
+  private async change(what: 'model' | 'effort', tell: () => Promise<void>): Promise<void> {
+    if (!this.process) return;
+    if (this.turnRunning) this.pending = { ...this.pending, [what]: true };
+    else await tell();
+  }
+
+  private async applyPending(running: Running): Promise<void> {
+    const { model, effort } = this.pending;
+    this.pending = { model: false, effort: false };
+    if (model) await running.query.setModel(this.model ?? undefined);
+    if (effort) await running.query.applyFlagSettings({ effortLevel: this.effort });
   }
 
   async interrupt(): Promise<void> {
@@ -282,6 +308,7 @@ export class ClaudeChat implements ProviderChat {
       approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), (event) => order.approval(event));
       const input = new InputQueue<SDKUserMessage>();
       const query = this.deps.query({ prompt: input, options: this.options(install, server, approval) });
+      this.pending = { model: false, effort: false };
       const running = { input, query, launch, approval, order };
       this.process = running;
       void this.consume(running);

@@ -441,8 +441,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   continueIn: async (provider, model) => {
-    const { transcript } = get();
-    const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript) };
+    const { transcript, chatId } = get();
+    const context: ChatContext = { kind: "carry_over", from: transcript.provider, summary: carryOverSummary(transcript), ...(chatId === null ? {} : { chatId }) };
     await get().newChat();
     set((s) => ({ transcript: freshTranscript(provider, s.lastMode, undefined, chatDefaults(), transcript.memoryOff), context, providerCarried: false }));
     if (model !== undefined) await get().chooseModel(model);
