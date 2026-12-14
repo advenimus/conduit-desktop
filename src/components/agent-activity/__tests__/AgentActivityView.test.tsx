@@ -42,7 +42,7 @@ function response(items: ActivityRecord[] = [rec()], over: Partial<AgentActivity
   };
 }
 
-const lastList = () => ipc.invoke.mock.calls.filter((c) => c[0] === "agent_activity_list").at(-1)?.[1];
+const lastList = () => ipc.invoke.mock.calls.filter((c) => c[0] === "agent_activity_list").slice(-1)[0]?.[1];
 
 beforeEach(() => {
   ipc.invoke.mockReset();
