@@ -715,7 +715,9 @@ follow the same rule:
 - **Scrolled away.** Only a small amber dot on the jump-to-latest button; tapping it brings the
   waiting question into view.
 
-The saved events that carry this (each is also in `chat.read` and `chat.watch`):
+The saved events that carry this (each is also in `chat.read` and `chat.watch`). A question about a
+call comes after that call's `tool_call` event, and how it ended comes after the question, so a phone
+folding the events puts each on its row:
 
 - `question` (`id`: the tool call's id) and `question_answered` (same `id`, `choice`, `note`) as before;
   `question_answered` now also carries `by`, where the answer came from:

@@ -1,9 +1,9 @@
 // @vitest-environment node
 // A Claude chat starts the user's own Claude Code once, with only Conduit's tools, and keeps that one
 // process for the whole chat. These tests check what the chat hands the Agent SDK.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
-import type { ChatEvent } from '../chat-events.js';
+import { applyChatEvents, newTranscript, type ChatEvent } from '../chat-events.js';
 import { signedOutChatMessage } from '../../ai/providers/provider-help.js';
 import { resumePoint } from '../chat-record.js';
 import { fakeQuery, settle, type FakeQuery } from './claude-chat-fake.js';
@@ -11,6 +11,7 @@ import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
 import { ToolCallPasses } from '../tool-call-passes.js';
 import { ChatApprovals } from '../chat-approvals.js';
+import { ROW_WAIT_MS } from '../rows-before-questions.js';
 
 const USER_INSTALL = { path: '/Users/sam/.local/bin/claude', env: { HOME: '/Users/sam', PATH: '/usr/bin:/bin' }, chatStart: { allowed: true as const } };
 
@@ -366,15 +367,16 @@ describe("the chat's tool calls ask the user", () => {
     const queue = new ApprovalQueue();
     const passes = new ToolCallPasses();
     const made = chatWith(fake, {
-      toolApproval: (token, chat) =>
+      toolApproval: (token, chat, emit) =>
         new ChatToolApproval({
           chat,
           agentName: 'Claude',
-          describe: (tool) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, assetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: null } }),
+          describe: (tool, input) => ({ kind: 'ask', toolClass: 'always-ask', vault: { id: 'vault-a', name: 'Work' }, targetId: null, assetId: null, detail: { type: 'tool_call', tool, tool_class: 'always-ask', target: null, summary: String((input as { text?: string }).text ?? '') } }),
           asksItself: () => false,
           queue,
           passes: passes.register(token, chat),
           rules: new ChatApprovals(),
+          emit,
         }),
     });
     return { ...made, queue, passes };
@@ -425,6 +427,65 @@ describe("the chat's tool calls ask the user", () => {
     fake.emit({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: 's-1' });
     await settle();
     expect(covers(passes, 'token-1')).toBe(false);
+  });
+
+  // The SDK hands Claude's permission request to the chat as soon as it reads it, ahead of the assistant
+  // message that holds the call, which waits in the message stream until the chat reads it.
+  it("records the call's row before its question when the permission request overtakes the assistant message", async () => {
+    const fake = fakeQuery();
+    const { chat, events, queue } = asking(fake);
+    await chat.send('echo');
+    const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    expect(queue.listPending()[0].tool_call_id).toBe('toolu_1');
+    fake.emit({ type: 'assistant', message: { id: 'msg_1', content: [{ type: 'tool_use', id: 'toolu_1', name: 'mcp__conduit__echo', input: { text: 'hi' } }] }, session_id: 's-1', parent_tool_use_id: null });
+    await settle();
+    queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+    await answer;
+    const at = (type: string) => events.findIndex((e) => e.type === type);
+    expect(at('tool_call')).toBeGreaterThanOrEqual(0);
+    expect(at('tool_call')).toBeLessThan(at('question'));
+    expect(at('question')).toBeLessThan(at('question_answered'));
+    const tool = applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'agent' ? m.blocks : [])).find((b) => b.kind === 'tool');
+    expect(tool).toMatchObject({ id: 'toolu_1', asked: { summary: 'hi' }, answer: { choice: 'once' } });
+  });
+
+  it('asks and records a question whose row never comes while the stream stays open, once the wait for the row runs out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fake = fakeQuery();
+      const { chat, events, queue } = asking(fake);
+      await chat.send('echo');
+      const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_lost'));
+      await settle();
+      expect(queue.listPending().map((q) => q.tool_call_id)).toEqual(['toolu_lost']);
+      expect(events.some((e) => e.type === 'question')).toBe(false);
+      await vi.advanceTimersByTimeAsync(ROW_WAIT_MS);
+      expect(events.filter((e) => e.type === 'question').map((e) => (e as { id: string }).id)).toEqual(['toolu_lost']);
+      queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
+      expect(await answer).toMatchObject({ behavior: 'allow' });
+      expect(events.at(-1)).toMatchObject({ type: 'question_answered', id: 'toolu_lost', choice: 'once' });
+      fake.emit({ type: 'assistant', message: { id: 'msg_1', content: [{ type: 'tool_use', id: 'toolu_lost', name: 'mcp__conduit__echo', input: { text: 'hi' } }] }, session_id: 's-1', parent_tool_use_id: null });
+      await settle();
+      expect(events.at(-1)).toMatchObject({ type: 'tool_call', id: 'toolu_lost' });
+      expect(events.filter((e) => e.type.startsWith('question')).map((e) => e.type)).toEqual(['question', 'question_answered']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a question whose row never came when the Claude process ends, so a saved chat can ask it again", async () => {
+    const fake = fakeQuery();
+    const { chat, events } = asking(fake);
+    await chat.send('echo');
+    const answer = (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
+    await settle();
+    fake.finish(new Error('Claude Code process terminated by signal SIGKILL'));
+    await answer;
+    await settle();
+    const types = events.map((e) => e.type);
+    expect(types.filter((t) => t.startsWith('question'))).toEqual(['question', 'question_taken_down']);
+    expect(types.indexOf('question')).toBeLessThan(types.indexOf('ended'));
   });
 
   it('takes a waiting question down when the chat closes, and the call does not run', async () => {
