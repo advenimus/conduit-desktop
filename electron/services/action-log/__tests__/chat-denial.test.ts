@@ -17,7 +17,7 @@ const CALL = {
 
 describe("a chat's denied tool call as an action record", () => {
   it('names the chat, its provider, the vault, the asset, the question and who said no', () => {
-    const record = chatDenialRecord(CALL, { id: 'r1', at: 5, userId: 'u1', vaultKind: 'team' });
+    const record = chatDenialRecord(CALL, { id: 'r1', at: 5, userId: 'u1', vaultKind: 'team', scrub: () => null });
     expect(record).toEqual({
       v: 1,
       id: 'r1',
@@ -44,6 +44,19 @@ describe("a chat's denied tool call as an action record", () => {
   });
 
   it('names no asset when the call names none', () => {
-    expect(chatDenialRecord({ ...CALL, target: null }, { id: 'r', at: 1, userId: null, vaultKind: 'personal' }).asset).toBeNull();
+    expect(chatDenialRecord({ ...CALL, target: null }, { id: 'r', at: 1, userId: null, vaultKind: 'personal', scrub: () => null }).asset).toBeNull();
+  });
+
+  it("keeps the chat's name with its secrets masked and the open vaults' values scrubbed", () => {
+    const call = { ...CALL, chat: { id: 'chat-1', name: 'Use !!hunter22!! on Tr0ub4dor web-01' } };
+    const scrub = () => (text: string) => text.replace('Tr0ub4dor', '[secret]');
+    expect(chatDenialRecord(call, { id: 'r', at: 1, userId: null, vaultKind: 'personal', scrub }).chat_name).toBe('Use [SECRET_1] on [secret] web-01');
+  });
+
+  it('leaves the chat name out when it cannot be scrubbed', () => {
+    const scrub = () => () => {
+      throw new Error('vault closed');
+    };
+    expect(chatDenialRecord(CALL, { id: 'r', at: 1, userId: null, vaultKind: 'personal', scrub }).chat_name).toBeNull();
   });
 });

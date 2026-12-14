@@ -88,7 +88,8 @@ export type NotedApproval =
 /** The chat whose agent sent a request. */
 export interface NotedChat {
   readonly id: string;
-  readonly name: string;
+  /** As noted, the chat's name; in a record's facts, scrubbed (action-redaction.ts), or null when it could not be. */
+  readonly name: string | null;
   readonly provider: ChatProvider | null;
 }
 
@@ -188,7 +189,7 @@ export function buildActionRecord(facts: ActionFacts): ActionRecord {
     result,
     error_code,
     approval: recordedApproval(facts.approvals, result),
-    chat_name: chat ? chat.name.slice(0, TEXT_MAX) : null,
+    chat_name: chat?.name ? chat.name.slice(0, TEXT_MAX) : null,
     provider: chat?.provider ?? null,
     asked: answer?.asked ?? null,
     answered_by: answer?.by ? { ...answer.by, phone: answer.by.phone?.slice(0, NAME_MAX) ?? null } : null,
