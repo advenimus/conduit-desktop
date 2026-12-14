@@ -85,7 +85,7 @@ export class CodexAppServer {
     const child = spawn(executable, ['app-server'], {
       env,
       cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'ignore'],
       shell: process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd'),
     });
     this.stopped = new Promise((resolve) => {
