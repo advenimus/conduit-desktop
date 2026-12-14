@@ -76,6 +76,8 @@ export interface AnswerSource {
   readonly via: 'window' | 'notice' | 'phone' | 'conduit';
   readonly phone: string | null;
   readonly verified: boolean;
+  /** The pairing link the phone answered on, so that phone can tell its own answers apart. */
+  readonly linkId?: string;
 }
 
 /** What let a request through, noted while it ran: a user's answer or the mode. */

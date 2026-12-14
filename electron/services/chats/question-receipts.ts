@@ -16,7 +16,7 @@ export function questionReceipt(question: Question, answer: Answer, by: AnswerSo
       title: questionTitle(question.detail),
       choice: answer.choice,
       note: answer.choice === 'deny' ? answer.note : null,
-      by: { via: by.via, phone: by.phone, verified: by.verified },
+      by: { via: by.via, phone: by.phone, verified: by.verified, ...(by.linkId ? { linkId: by.linkId } : {}) },
     },
   };
 }

@@ -148,6 +148,8 @@ export interface QuestionAnswerSource {
   via: 'window' | 'notice' | 'phone' | 'conduit';
   phone: string | null;
   verified: boolean;
+  /** For a phone's answer, the pairing link it came on; absent from hosts before it was kept. */
+  linkId?: string;
 }
 
 /** How a question ended: the answer and who gave it, or `stopped` when it went away unanswered. */

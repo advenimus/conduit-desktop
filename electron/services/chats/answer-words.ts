@@ -39,6 +39,25 @@ export function answerWords(outcome: QuestionOutcome): AnswerWords {
   return { line, tone: choice === 'deny' ? 'denied' : 'allowed', note: said ? `Your note: ${said}` : null };
 }
 
+/**
+ * The same line as a paired phone shows it: an answer given on that phone (its own `linkId`) reads
+ * "You ... here", one given at the computer names the computer, the rest read as on the computer.
+ */
+export function phoneAnswerWords(outcome: QuestionOutcome, phone: { readonly hostName: string; readonly linkId: string }): AnswerWords {
+  const words = answerWords(outcome);
+  if (outcome.choice === 'stopped' || outcome.by === null) return words;
+  const { choice, by } = outcome;
+  if (by.via === 'phone' && by.linkId === phone.linkId) {
+    return { ...words, line: hereLine(choice, ' here') + (by.verified && choice !== 'deny' ? VERIFIED : '') };
+  }
+  if (by.via === 'window' || by.via === 'notice') {
+    const host = phone.hostName.trim() || 'the computer';
+    const verb = choice === 'deny' ? 'Denied' : choice === 'asset_in_chat' ? 'Allowed this asset for the chat' : 'Allowed';
+    return { ...words, line: `${verb} on ${host}` };
+  }
+  return words;
+}
+
 const RECEIPT_HEADS: Readonly<Record<QuestionOutcome['choice'], string>> = {
   once: 'Allowed once',
   asset_in_chat: 'Allowed for this asset',

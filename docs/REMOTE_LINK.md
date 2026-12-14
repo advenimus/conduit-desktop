@@ -719,10 +719,13 @@ The saved events that carry this (each is also in `chat.read` and `chat.watch`):
 
 - `question` (`id`: the tool call's id) and `question_answered` (same `id`, `choice`, `note`) as before;
   `question_answered` now also carries `by`, where the answer came from:
-  `{"via":"window"|"notice"|"phone"|"conduit","phone":<name or null>,"verified":<bool>}`. `window` and
-  `notice` are this computer; `phone` a paired phone (`phone` its name; `verified`: signed with its
-  approval key, so Face ID, Touch ID or the passcode was checked); `conduit` is Conduit itself (a
-  vault locked, the agent stopped waiting). Absent from older hosts and in chats saved before it.
+  `{"via":"window"|"notice"|"phone"|"conduit","phone":<name or null>,"verified":<bool>,"linkId":"<link id>"}`.
+  `window` and `notice` are this computer; `phone` a paired phone (`phone` its name; `verified`:
+  signed with its approval key, so Face ID, Touch ID or the passcode was checked; `linkId`: the
+  pairing link the answer came on, the link id from pairing, so a phone knows its own answers);
+  `conduit` is Conduit itself (a vault locked, the agent stopped waiting). `by` is absent from older
+  hosts and in chats saved before it; `linkId` is absent from older hosts (read every phone answer as
+  another phone's). The same `by` is on `question_receipt`.
 - `question_taken_down` (`id`): the question went away unanswered; the call did not run.
 - `question_receipt`, new: a question with no row was answered.
   `{"type":"question_receipt","id":"<request id>","title":"Show a secret to an agent?","choice":"once"|"asset_in_chat"|"deny","note":<text or null>,"by":{...}}`.
@@ -740,11 +743,16 @@ The who-answered line and the receipt read the same on both apps:
 | Conduit (`via` `conduit`), or `question_taken_down` | Conduit stopped waiting | The note, as Conduit wrote it, when there is one |
 | No `by` (older chats) | You allowed it, You allowed this asset, You denied it | Your note: <note> |
 
-A phone with no name reads as "a paired phone". A receipt reads "<head>: <title without its question
+On the phone the lines differ in two places, the phone's own view: an answer whose `by.linkId` is
+the phone's own link reads "You allowed it here" (with " with Face ID, Touch ID or the passcode"
+when `verified`), "You allowed this asset for the chat here" or "You denied it here"; an answer
+given at the computer (`window` or `notice`) names the computer: "Allowed on <host name>", "Allowed
+this asset for the chat on <host name>", "Denied on <host name>". Every other line is as in the
+table. A phone with no name reads as "a paired phone". A receipt reads "<head>: <title without its question
 mark>", the head being Allowed once, Allowed for this asset, Denied, or Not answered when Conduit
 answered; then the who-answered line. Vectors: `electron/services/remote/__vectors__/remote-approval-rows.json`
 (`rows`: events and a `toolCallId`, then the row it opens on or null for the card; `answers` and
-`receipts`: the words). A phone that does not know `toolCallId` or `by` keeps showing its card and
+`receipts`: the words; `phoneAnswers`: the phone's own view, given `hostName` and `ownLinkId`). A phone that does not know `toolCallId` or `by` keeps showing its card and
 plain rows; nothing breaks.
 
 ## Chat icons

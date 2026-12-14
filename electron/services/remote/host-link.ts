@@ -418,7 +418,7 @@ export class HostLink {
   private async answer(id: string, reply: RemoteAnswer): Promise<Outcome> {
     const checked = this.offers.check(reply);
     if (!checked.ok) throw new Refused(checked.error);
-    const by = { via: 'phone' as const, phone: this.link.remoteName, verified: checked.signed };
+    const by = { via: 'phone' as const, phone: this.link.remoteName, verified: checked.signed, linkId: this.link.linkId };
     const result = await this.deps.chats.answer(reply.requestId, reply.call, reply.answer, by);
     if (result === 'accepted') return { reply: ok(id, {}), chatId: checked.chatId, answer: reply.answer.choice };
     const error = result === 'not_waiting' ? ALREADY_ANSWERED : result === 'not_offered' ? NOT_OFFERED : NOT_THIS;
