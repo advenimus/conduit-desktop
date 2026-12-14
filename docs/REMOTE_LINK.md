@@ -274,6 +274,16 @@ No arguments. Result:
   chat the user started or a scheduled chat since deleted (absent from older hosts).
   `failed` is true when the chat's last reply ended in an error; Scheduled shows such a run as Failed
   (absent from older hosts: read it as false).
+- A terminal chat running on the host (Claude Code or Codex in a terminal pane) comes after the saved
+  chats with `"kind":"terminal"`; a saved chat has no `kind`. Conduit does not save a terminal chat, so
+  its row carries only what it is: `chatId` (its terminal's id), `provider`, `title` ("Claude Code in a
+  terminal" or "Codex in a terminal", the desktop's words), `createdAt` and `updatedAt` (when it
+  started), and `activity` `running` while its program had input or output in the last two minutes,
+  else `idle`; the other fields are the empty values. The phone shows it greyed with no actions and
+  the line "Terminal chat. Opens only on <host>.". Every request about it (`chat.read`, `chat.watch`,
+  `chat.send`, `chat.stop`, `chat.settings`, `chat.continue`, `chat.mark`, the `chat.set_*` requests,
+  rewinds, pictures, sessions and memory answers) is answered `not_found`. `chats.changed` is pushed
+  when one starts or closes (absent from older hosts).
 - `needsYou` is every question waiting on the user, from this account's chats and from external
   agents (`chat` null, `selfDeclared` true: the program named itself). Every text in it is scrubbed of
   the open vaults' secret values. `detail.type` is `tool_call`, `reveal` or `type_secret`; a reveal

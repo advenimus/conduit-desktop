@@ -1,14 +1,11 @@
-import type { ChatProvider } from "./chatEvents";
 import type { ChatListEntry } from "./chatGroups";
 import type { ChatListItem } from "../stores/chatListStore";
 import type { TerminalChat } from "../stores/terminalChatStore";
 
-const TERMINAL_TITLES: Record<ChatProvider, string> = { claude: "Claude Code in a terminal", codex: "Codex in a terminal" };
-export const UNTITLED = "New chat";
+import { terminalChatTitle } from "../../electron/services/chats/terminal-chat-title";
 
-export function terminalChatTitle(provider: ChatProvider): string {
-  return TERMINAL_TITLES[provider];
-}
+export { terminalChatTitle };
+export const UNTITLED = "New chat";
 
 /** A waiting question comes first. What this window holds of a chat is newer than the last list: running there wins over the list's word. */
 export function activityOf(item: ChatListItem, runningHere: ReadonlyMap<string, boolean>, waiting: ReadonlySet<string>): ChatListEntry["activity"] {

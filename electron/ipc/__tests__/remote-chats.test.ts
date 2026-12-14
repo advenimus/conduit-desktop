@@ -145,6 +145,45 @@ describe('the chats a paired phone reaches', () => {
     expect(list.needsYou.map((q) => [q.requestId, q.chat?.id ?? null, q.selfDeclared])).toEqual([['q-1', ASKING, false], ['q-2', null, true]]);
   });
 
+  it('lists each terminal chat running here after the saved chats, as what it is and whether it works, and nothing it says', async () => {
+    const TERMINAL = '5c1d2e3f-4a5b-4c6d-8e7f-901234567890';
+    const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'codex', startedAt: 1000, active: true }] } });
+    await savedChat(s.saved, MINE, [said('idle chat')]);
+    const list = await s.remote.list();
+    expect(list.chats.map((c) => c.chatId)).toEqual([MINE, TERMINAL]);
+    expect(list.chats[0]).not.toHaveProperty('kind');
+    expect(list.chats[1]).toEqual({
+      kind: 'terminal', chatId: TERMINAL, provider: 'codex', title: 'Codex in a terminal', createdAt: 1000, updatedAt: 1000,
+      pinned: false, archived: false, activity: 'running', questions: 0, scheduleId: null, scheduleName: null, ranLate: false, failed: false,
+    });
+  });
+
+  it('refuses every request about a terminal chat: it opens only on the host', async () => {
+    const TERMINAL = '5c1d2e3f-4a5b-4c6d-8e7f-901234567890';
+    const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'claude', startedAt: 1000, active: false }] } });
+    const r = s.remote;
+    const tries: Array<[string, () => Promise<unknown>]> = [
+      ['read', () => r.read(TERMINAL)],
+      ['watch', () => r.watch(TERMINAL)],
+      ['send', () => r.send(TERMINAL, 'hi')],
+      ['stop', () => r.stop(TERMINAL)],
+      ['settings', () => r.settings(TERMINAL)],
+      ['continue', () => r.continue(TERMINAL)],
+      ['rename', () => r.mark(TERMINAL, { title: 'Mine' })],
+      ['pin', () => r.mark(TERMINAL, { pinned: true })],
+      ['archive', () => r.mark(TERMINAL, { archived: true })],
+      ['switch back', () => r.switchBack(TERMINAL, 'p')],
+      ['change', () => r.change(TERMINAL, { kind: 'model', model: null })],
+      ['rewind plan', () => r.rewindPlan(TERMINAL, 'm')],
+      ['rewind', () => r.rewind(TERMINAL, 'm', false)],
+      ['picture', () => r.picture(TERMINAL, 0, 0)],
+      ['sessions', () => r.sessions(TERMINAL)],
+      ['memory undo', () => r.memoryUndo(TERMINAL, 'n')],
+    ];
+    for (const [name, call] of tries) await expect(call(), name).rejects.toBeInstanceOf(RemoteChatNotFound);
+    expect(await r.question('q-none')).toBeNull();
+  });
+
   it('never shows a secret value in a question, and leaves out a question of a chat the account cannot see', async () => {
     const s = setup();
     await savedChat(s.saved, ASKING, [said('asking chat')]);

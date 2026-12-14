@@ -23,6 +23,8 @@ export type RemoteChatEvent = Exclude<ChatEvent, ToolResult> | (Omit<ToolResult,
 export type RemoteChatActivity = 'needs_you' | 'running' | 'paused' | 'idle';
 
 export interface RemoteChatRow {
+  /** Present only for a terminal chat: Conduit does not save it, and it opens only on the host. */
+  readonly kind?: 'terminal';
   readonly chatId: string;
   readonly provider: ChatProvider;
   readonly title: string | null;

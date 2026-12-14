@@ -28,6 +28,7 @@ import { DisplayFilter } from './display-filter.js';
 import { TerminalError } from './errors.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { OutputCapture } from './output-capture.js';
+import type { ChatProvider } from '../chats/chat-events.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
 import {
   detectShellKind,
@@ -120,6 +121,14 @@ export function agentTerminalActive(s: { readonly lastInputAt: number | null; re
   return nowMs - Math.max(s.lastInputAt, s.lastOutputAt) <= AGENT_ACTIVE_WINDOW_MS;
 }
 
+/** A terminal chat running here: its agent terminal's id, its provider, when it started and whether it works now. */
+export interface TerminalChatInfo {
+  readonly id: string;
+  readonly provider: ChatProvider;
+  readonly startedAt: number;
+  readonly active: boolean;
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -135,6 +144,9 @@ export class TerminalManager implements EndsSessions {
   private sessions = new Map<string, SessionEntry>();
   private readonly ends = new SessionEnds();
   private agentSessionIds = new Set<string>();
+  /** The agent terminals that are terminal chats, with their provider. */
+  private readonly terminalChatProviders = new Map<string, ChatProvider>();
+  private readonly terminalChatListeners = new Set<() => void>();
   private getMainWindow: () => BrowserWindow | null;
 
   /**
@@ -151,6 +163,24 @@ export class TerminalManager implements EndsSessions {
     private readonly answersQueries: (sessionId: string) => boolean = () => false,
   ) {
     this.getMainWindow = getMainWindow;
+  }
+
+  /** Hears a terminal chat start or close. Returns a function that stops listening. */
+  onTerminalChatsChanged(listener: () => void): () => void {
+    this.terminalChatListeners.add(listener);
+    return () => this.terminalChatListeners.delete(listener);
+  }
+
+  /** The terminal chats running here, oldest first. */
+  terminalChats(nowMs: number = Date.now()): TerminalChatInfo[] {
+    return [...this.terminalChatProviders].flatMap(([id, provider]) => {
+      const entry = this.sessions.get(id);
+      return entry ? [{ id, provider, startedAt: entry.createdAt, active: agentTerminalActive(entry, nowMs) }] : [];
+    });
+  }
+
+  private terminalChatsChanged(): void {
+    for (const listener of this.terminalChatListeners) listener();
   }
 
   /** Hears every session that ends: its shell or command exits, its connection drops, or it is closed. */
@@ -192,12 +222,18 @@ export class TerminalManager implements EndsSessions {
     /** The program's whole environment: an agent's is built by hand, never copied from the app's. */
     env?: Readonly<Record<string, string>>;
     onExit?: () => void;
+    /** The provider of the terminal chat this terminal is; a paired phone lists it. */
+    chatProvider?: ChatProvider;
   }): string {
     const id = randomUUID();
     const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env, inheritEnv: false });
     if (opts.onExit) pty.pty.onExit(opts.onExit);
     this.attachLocal(id, pty, 'unknown');
     this.agentSessionIds.add(id);
+    if (opts.chatProvider) {
+      this.terminalChatProviders.set(id, opts.chatProvider);
+      this.terminalChatsChanged();
+    }
     return id;
   }
 
@@ -602,6 +638,7 @@ export class TerminalManager implements EndsSessions {
       this.ends.report(sessionId, entry);
       this.sessions.delete(sessionId);
       this.agentSessionIds.delete(sessionId);
+      if (this.terminalChatProviders.delete(sessionId)) this.terminalChatsChanged();
     }
     this.disposeState(entry);
   }

@@ -157,6 +157,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     }),
     ...(options.memory ? { memory: options.memory } : {}),
     marked: () => chatListChanged(),
+    terminalChats: () => state.terminalManager.terminalChats(),
   });
   const scheduled = createRemoteScheduled({ scheduler, scrub });
   const notes = createLastUsedNotes({
@@ -219,6 +220,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
   onQuestionsChanged(changedSoon);
   onQuestionPushes(pushes);
   onScheduledChanged(changedSoon);
+  state.terminalManager.onTerminalChatsChanged(changedSoon);
 
   let hostSeen = JSON.stringify([hostState(), openVaultList()]);
   let hostTimer: ReturnType<typeof setTimeout> | null = null;
