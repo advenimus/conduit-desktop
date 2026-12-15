@@ -4,7 +4,10 @@ import { fitWithin, screenCanvas, watchPreview } from "../../lib/sessionPreview"
 import { terminalScreenLines } from "../sessions/TerminalView";
 
 const PREVIEW_HEIGHT = 150;
-const TERMINAL_ROWS = 9;
+const TERMINAL_LINE_PX = 16;
+const TERMINAL_PAD_Y_PX = 8;
+/** As many whole 16px lines as fit inside the card's padding, so the last line is never cut. */
+export const TERMINAL_ROWS = Math.floor((PREVIEW_HEIGHT - 2 * TERMINAL_PAD_Y_PX) / TERMINAL_LINE_PX);
 /** A page is captured in the main process, so it refreshes less often than a screen drawn here. */
 const WEB_EVERY_TICKS = 3;
 
