@@ -90,7 +90,7 @@ export default function AgentActivityView() {
     <div data-cv-agent-activity="" data-cv-activity-ready={data ? "" : undefined} className="flex h-full min-h-0 flex-1 flex-col bg-editor">
       <PageHeader
         title="Agent activity"
-        meta="What agents and paired phones did with Conduit's tools here. Kept encrypted for 90 days, never synced."
+        meta="Kept encrypted on this computer for 90 days, never synced"
         actions={
           <>
             <Button size="sm" icon="download" disabled={!page || page.total === 0} onClick={() => void exportAs("csv")}>

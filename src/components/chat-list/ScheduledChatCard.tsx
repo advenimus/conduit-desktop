@@ -167,7 +167,7 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
           meta={<LastRun run={runs[0]} now={now} />}
           open={expanded}
           onOpenChange={onToggle}
-          className="mt-1 ml-5"
+          className="mt-1"
         >
           <RunHistory chat={chat} runs={runs} now={now} openChatId={openChatId} openRun={openRun} />
         </Disclosure>

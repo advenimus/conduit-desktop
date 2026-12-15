@@ -33,11 +33,11 @@ afterEach(() => {
 });
 
 describe("AccountFooter", () => {
-  it("is one band under a hairline: the email, then Knowledge and Settings (Home is a pinned tab), then Sign Out", () => {
+  it("is one 32px band under a hairline, level with the vault footer: the email, then Knowledge and Settings (Home is a pinned tab), then Sign Out", () => {
     setup("authenticated");
     expect(footer().className).toContain("border-t");
     expect(footer().className).toContain("border-divider");
-    expect(footer().className).toContain("h-10");
+    expect(footer().className).toContain("h-8");
     expect(footer().querySelectorAll(".border-t")).toHaveLength(0);
     expect(buttonsIn(footer()).map(describeButton)).toEqual([
       { text: "ops@example.com", title: "Account settings", aria: undefined },
