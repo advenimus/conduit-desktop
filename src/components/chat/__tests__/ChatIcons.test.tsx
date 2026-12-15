@@ -17,7 +17,8 @@ const shapes = (el: Element | null) =>
 
 describe("chat icons", () => {
   it("draws thinking as a plain line, with no icon", () => {
-    const container = show([{ type: "user_message", text: "hi" }, { type: "thinking" }, { type: "text_delta", text: "Hello." }, { type: "turn_ended", outcome: "done" }]);
+    const container = show([{ type: "user_message", text: "hi" }, { type: "thinking" }]);
+    expect(container.querySelector("[data-cv-chat-thinking]")).not.toBeNull();
     expect(shapes(container.querySelector("[data-cv-chat-thinking]"))).toEqual([]);
   });
 
