@@ -24,7 +24,7 @@ export const TOUR_SCALE = 2;
 // one of 480x240 at 1.5:1. The video is twice the slot's pixels, for Retina screens.
 export const REGION = Object.freeze({ w: 720, h: 360 });
 export const ZOOMS = Object.freeze([1, 1.5]);
-export const CLIP = Object.freeze({ width: 1440, height: 720, fps: 20, crf: 48 });
+export const CLIP = Object.freeze({ width: 1440, height: 720, fps: 20, crf: 50 });
 
 const CHILD_ROLES = new Set(['menu', 'overlay']);
 const WINDOW_POLL_MS = 120;

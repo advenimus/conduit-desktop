@@ -139,9 +139,10 @@ async function connections(ctx, record, mode) {
   const { d } = await acmeDevice(ctx, 'tc', mode);
   const entry = { name: 'web-03', host: '10.0.10.13' };
   await record(d, async (u) => {
+    // Opens on the New entry menu: SSH, RDP, VNC, web and the rest.
+    await u.offCamera(() => u.click(button(d.page, 'New entry'), { after: 600 }));
     await u.focus(...panelTop(d));
-    await u.pause(600);
-    await u.click(button(d.page, 'New entry'));
+    await u.pause(1400);
     await u.menuItem('SSH');
     await waitVisible(dialog(d));
     const name = dialog(d).getByRole('textbox', { name: /^Name/ }).first();
@@ -428,12 +429,14 @@ async function openMembers(d, u) {
 function teamVaults(ctx, record, mode) {
   return withTeam(ctx, mode, 'ttv', teamDevice, async ({ d }) => {
     await record(d, async (u) => {
-      await u.focus(...panelTop(d));
-      await u.pause(600);
-      await u.click(button(d.page, 'Open or create a vault'));
-      await u.click(d.page.getByRole('menuitem', { name: /^Create team vault/ }).first());
-      await waitVisible(dialog(d));
+      // Opens on the Create team vault dialog.
+      await u.offCamera(async () => {
+        await u.click(button(d.page, 'Open or create a vault'));
+        await u.click(d.page.getByRole('menuitem', { name: /^Create team vault/ }).first());
+        await waitVisible(dialog(d));
+      });
       await u.focus(dialog(d), { y: 'start' });
+      await u.pause(900);
       await u.click(field(dialog(d), 'Name'));
       await u.type(SHARED);
       await u.click(field(dialog(d), 'Description'));
@@ -461,10 +464,12 @@ function permissions(ctx, record, mode) {
     await refreshEntries(d);
     await sleep(800);
     await record(d, async (u) => {
-      await u.focus(...panelTop(d));
-      await u.pause(500);
-      await openMembers(d, u);
-      await u.click(button(dialog(d), 'Permissions'), { after: 700 });
+      // Opens on the vault's Permissions page.
+      await u.offCamera(async () => {
+        await openMembers(d, u);
+        await u.click(button(dialog(d), 'Permissions'), { after: 700 });
+      });
+      await u.pause(900);
       await u.click(dialog(d).getByRole('button', { name: /^Finance/ }).first(), { after: 600 });
       await u.click(button(dialog(d), 'Add override'));
       await u.choose(dialog(d).getByRole('combobox').nth(0), SAM.name);
@@ -487,11 +492,12 @@ function auditTrail(ctx, record, mode) {
     await sleep(1500);
     const group = (name) => dialog(d).getByRole('radio', { name, exact: true }).first();
     await record(d, async (u) => {
-      await u.focus(...panelTop(d));
-      await u.pause(500);
-      await openMembers(d, u);
-      await u.click(button(dialog(d), 'Activity'), { after: 1800 });
-      await u.pause(1200);
+      // Opens on the vault's Activity page.
+      await u.offCamera(async () => {
+        await openMembers(d, u);
+        await u.click(button(dialog(d), 'Activity'), { after: 1800 });
+      });
+      await u.pause(1800);
       await u.click(group('Entries'), { after: 1700 });
       await u.click(button(dialog(d), 'Event types'), { after: 900 });
       await u.click(d.page.getByRole('menuitemcheckbox', { name: 'Viewed entry', exact: true }).first(), { after: 1500 });

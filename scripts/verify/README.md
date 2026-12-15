@@ -954,7 +954,9 @@ frames of the main window and of its popup menus and toasts, which are windows o
 their place (`lib/tour-capture.mjs`). Every frame is cropped to a 720x360 region (1:1 in the tour's 720px column, or
 480x240 at 1.5:1) placed from a real element's bounds, never a typed pixel box. No pointer is drawn. The render cuts
 time spent waiting on sync or the server and encodes VP9 at 1440x720 and 20 fps. The two chat stills of the tour
-come from `capture-whatsnew-chat.mjs --tour-only`, cut the same way. Take the live lock first. `--keep` keeps each
+and the What's New picture come from `capture-whatsnew-chat.mjs` on the same tour device, cut the same way: the
+stills to 720x360, the picture to 436x245, the media slot of the What's New dialog, at 1:1 (`--tour-only` writes the
+stills alone). Take the live lock first. `--keep` keeps each
 clip's raw frames and manifest.
 
 ## Knowledge base checks

@@ -67,6 +67,8 @@ async function chatScene(ctx, mode, onShot) {
   await onShot('typed', d);
   await ctx.ui.clickSelector(d, SEND);
   await ctx.ui.waitFor(async () => d.page.evaluate((card) => document.querySelector(card) !== null, CARD), { label: 'the approval card' });
+  // The one-time rewind tip under the card would show half cut in What's New's short slot; the person closes it.
+  await ctx.ui.clickSelector(d, `${CHAT} [data-cv-chat-rewind-tip] button[aria-label="Close tip"]`);
   await onShot('approval', d);
   await ctx.quitDevice(d);
 }
@@ -78,7 +80,7 @@ const guarded = (fn) => (ctx) => onProviderStandIns(fn)(ctx);
  */
 const TARGETS = {
   start: (chat) => [chat.getByRole('heading', { name: /^Chat with / }), chat.getByLabel('Provider'), chat.getByRole('button', { name: 'Start in a terminal instead' })],
-  typed: (chat) => [chat.getByRole('textbox', { name: 'Message' })],
+  typed: (chat) => [chat.getByRole('textbox', { name: 'Message' }), chat.getByRole('button', { name: 'Send' })],
   // The chat's title says the same words, so the message is the last match.
   approval: (chat) => [chat.getByText('Look at web-01.', { exact: true }).last(), chat.locator('[data-cv-chat-question]')],
 };
