@@ -517,6 +517,11 @@ function TabIcon({ session }: { session: Session }) {
   const folderId = view?.kind === "folder" ? view.folderId : null;
   const folder = useEntryStore((s) => (folderId ? s.folders.find((f) => f.id === folderId) : undefined));
 
+  // An entry's info tab carries the info glyph, so it reads apart from the entry's own session tab beside it.
+  if (view?.kind === "entry") {
+    return <span className="flex"><InfoCircleIcon size={16} /></span>;
+  }
+
   if (folder) {
     const Icon = getEntryIcon("folder", false, folder.icon);
     const colorResult = getEntryColor("folder", folder.color);

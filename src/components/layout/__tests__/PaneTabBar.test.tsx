@@ -12,6 +12,7 @@ import { showContextMenu, type PopupMenuItem } from "../../../utils/contextMenu"
 import { useChatSessionTabsStore } from "../../../stores/chatSessionTabsStore";
 import { CHAT_SESSION_ID, HOME_SESSION_ID, folderViewSessionId } from "../../../lib/dashboardSessions";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
+import { InfoCircleIcon } from "../../../lib/icons";
 
 // The real one caches the version per window; these tests change it between renders.
 vi.mock("../../../lib/appVersion", () => ({ getAppVersion: async () => window.electron.invoke("app_get_version") }));
@@ -508,6 +509,17 @@ describe("PaneTabBar folder view tab", () => {
     expect(icon.getAttribute("class")).not.toContain("text-link");
     expect(icon.getAttribute("style")).toContain("color: rgb(255, 0, 0)");
     expect(tab(folderTab.id).querySelector(".cv-tab-close")).not.toBeNull();
+  });
+});
+
+describe("PaneTabBar entry info tab", () => {
+  it("carries the info glyph, apart from the entry's own session tab", () => {
+    useEntryStore.setState({ entries: [{ id: "e-web", name: "web-01", entry_type: "ssh" }] as never });
+    const info: Session = { id: "dashboard::e-web", type: "dashboard", title: "web-01", status: "connected", entryId: "e-web" };
+    const { tab } = setup({ sessions: [SESSIONS[2], info], active: info.id });
+    const glyph = render(<InfoCircleIcon size={16} />).container.querySelector("svg")!.getAttribute("class");
+    expect(tab(info.id).querySelector("svg")!.getAttribute("class")).toBe(glyph);
+    expect(tab("s-web").querySelector("svg")!.getAttribute("class")).not.toBe(glyph);
   });
 });
 
