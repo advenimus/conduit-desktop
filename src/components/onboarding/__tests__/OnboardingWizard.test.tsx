@@ -108,9 +108,9 @@ describe("OnboardingWizard", () => {
     document.documentElement.classList.remove("dark");
   });
 
-  it("has a dark and a light capture for every step that shows one", () => {
+  it("has a dark and a light capture for every step", () => {
     const shown = getStepsForTier("teams").filter((s) => s.media);
-    expect(shown).toHaveLength(9);
+    expect(shown).toHaveLength(12);
     for (const step of shown) {
       expect(mediaFor(step, "light")!.src).toMatch(/-light\./);
       expect(mediaFor(step, "dark")!.src).not.toMatch(/-light\./);
@@ -137,11 +137,58 @@ describe("OnboardingWizard", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("labels each step with its tier in sentence case", () => {
+});
+
+describe("OnboardingWizard layout", () => {
+  const walk = (tier: "free" | "pro" | "teams", each: (step: (typeof freeSteps)[number]) => void) => {
+    useAuthStore.setState({
+      profile: tier === "free" ? null : ({ tier: { name: tier === "pro" ? "pro" : "free" }, is_team_member: tier === "teams" } as never),
+    });
+    const steps = getStepsForTier(tier);
     render(<OnboardingWizard onComplete={() => {}} />);
-    const label = screen.getByText("Included");
-    expect(label.className).toContain("text-meta");
-    expect(label.className).not.toContain("uppercase");
+    steps.forEach((step, i) => {
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(step.title);
+      each(step);
+      if (i < steps.length - 1) {
+        fireEvent.click(button("Next"));
+        advance();
+      }
+    });
+  };
+
+  it("tags only the Pro and Team steps, after the title, and never says Included", () => {
+    walk("teams", (step) => {
+      const tag = screen.getByRole("heading", { level: 2 }).nextElementSibling;
+      if (step.minTier === "free") expect(tag).toBeNull();
+      else expect(tag?.textContent).toBe(step.minTier === "pro" ? "Pro feature" : "Team feature");
+      expect(screen.queryByText("Included")).toBeNull();
+    });
+  });
+
+  it("keeps the step count, Skip and the forward action in the footer on every step", () => {
+    walk("teams", () => {
+      const footer = document.querySelector("[data-cv-tour-footer]")!;
+      expect(footer).not.toBeNull();
+      expect(footer.textContent).toMatch(/\d+ of 12/);
+      expect(footer.querySelector("button")!.textContent).toBe("Skip");
+      expect(footer.lastElementChild!.textContent).toMatch(/^(Next|Get started)$/);
+    });
+  });
+
+  it("is one column: the clip slot, the title, one body line and top-aligned bullets, the footer pinned last", () => {
+    walk("teams", (step) => {
+      const column = document.querySelector("[data-cv-tour-column]")!;
+      expect(column.className).toContain("max-w-content");
+      expect(column.lastElementChild!.hasAttribute("data-cv-tour-footer")).toBe(true);
+      expect(column.querySelector("[data-cv-tour-footer]")!.className).toContain("mt-auto");
+      const clip = column.querySelector("[data-cv-tour-clip]")!;
+      expect(clip.className).toContain("aspect-2/1");
+      expect(clip.className).toContain("rounded-lg");
+      expect(clip.querySelector("img, video")).not.toBeNull();
+      expect(column.querySelectorAll("p.text-body")).toHaveLength(1);
+      expect(column.querySelector("ul")!.parentElement!.className).not.toMatch(/justify-center/);
+      expect(step.details.length).toBeLessThanOrEqual(4);
+    });
   });
 });
 
