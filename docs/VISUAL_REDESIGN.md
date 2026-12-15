@@ -25,6 +25,62 @@ Paths written `<scratchpad>` mean `/private/tmp/claude-501/-Volumes-SSD-Storage-
 
 ---
 
+## System v2 (2026-12-14)
+
+These values supersede every conflicting number in the sections below. They live in `src/styles/tokens.css`, `src/styles/schemes.css` and the `@theme` block of `src/index.css`; `src/styles/__tests__/tokenContract.ts` pins them and the contrast gates in `tokens-cascade.test.ts` check every scheme in both modes. Tailwind's own text, radius and shadow scales are cleared (`--text-*`, `--radius-*`, `--shadow-*: initial`), so only these names compile, and `scripts/redesign/legacy-classes.mjs` reports the removed ones.
+
+Rule of thumb for every screen: quiet chrome, one accent, no box unless it holds something you act on, no icon unless it tells things apart, no sentence unless it changes what the person does.
+
+**Type** (system font, weights 400 and 600 only; nothing under 12px):
+
+| Role | Size / line | Weight | Tailwind | Use |
+|---|---|---|---|---|
+| display | 28 / 36 | 600 | `text-display` | Sign-in and first run only |
+| title | 20 / 28 | 600 | `text-title` | Page titles (`PageHeader`) |
+| heading | 15 / 20 | 600 | `text-heading` | Dialog titles, section and card titles, the chat title |
+| body | 13 / 20 | 400 | `text-body` | Everything read as text; control labels |
+| meta | 12 / 16 | 400 | `text-meta` | Secondary lines, timestamps, counts, small buttons, tags, section labels (600) |
+
+600 is for headings and at most one key label per row.
+
+**Text roles**, three per scheme and mode: `ink` (primary), `ink-secondary` (body-secondary, control labels at rest), `ink-muted` (meta, icons, placeholders). Modern dark `#EDEDED` / `#B4B4B4` / `#8C8C8C`, Modern light `#1F1F1F` / `#4A4A4A` / `#6B6B6B`. Muted passes 4.5:1 on the page, the side pane, raised surfaces and wells in every scheme. Inactive pane tabs use `ink-secondary` in light mode, where the strip is a step darker than the page.
+
+**Spacing**: the 4px grid (4, 8, 12, 16, 20, 24, 32, 40, 48); 2px steps only inside a control. No arbitrary `[Npx]` margins or paddings in app code.
+
+**Density**:
+
+| Token | Value | Tailwind | Use |
+|---|---|---|---|
+| `--c-row-h` | 28px | `h-row` | Side pane rows (chat list, vault tree, nav lists, session lists), menu items |
+| `--c-row-h-lg` | 32px | `h-row-lg` | One-line rows in content lists (`ListRow size="lg"`) |
+| `--c-row-h-2line` | 44px | `h-row-2line` | Rows with a second line |
+| `--c-control-h-sm` / `--c-control-h` / `--c-control-h-lg` | 24 / 28 / 32px | `h-control-sm`, `h-control`, `h-control-lg` | Buttons, inputs, selects; small buttons use 12px text |
+| `--c-toolbar-btn` | 28px | `size-toolbar` | `IconButton` md (sm is 24); both draw a 16px glyph |
+| `--c-tabstrip-h` | 38px | `h-tabstrip` | Pane tab bars, pane headers, the chat header row |
+| `--c-tab-h` | 28px | (tabs.css) | A pane tab |
+| `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close |
+| `--c-banner-h` | 28px | `min-h-(--c-banner-h)` | Banners |
+| `--c-content-w` | 720px | `max-w-content` | The chat transcript and composer column; Home and text pages run 720 to 960 |
+
+Icons are 16px in chrome and rows, 12px only inside tags and for chevrons, 20px for empty states. Dialog headers have 16px padding and a 15/20 title.
+
+**Radius**, three steps, one name each: `rounded` 4px (tags, keycaps, checkboxes, tree rows), `rounded-md` 6px (buttons, inputs, list rows, menu items, tab fills), `rounded-lg` 10px (cards, callouts, the composer, menus, popovers, dialogs, toasts). `rounded-full` only for dots, switches, avatars and the count badge.
+
+**Surfaces**: page `editor`, pane `sidebar`, raised `overlay`, recessed `well` (code and input wells only). A `Card` is raised: `bg-overlay`, a hairline border (`--c-card-border`, ink at 10%), radius 10, padding 16. Dark themes get depth from surface steps and hairlines; shadows (`shadow-overlay`, `shadow-modal`) are only for floating layers: menus, popovers, dialogs, toasts.
+
+**Colour**: the accent marks the primary action, the focus ring, links, the composer focus edge and a selected toggle, nothing else. Hover and selection are neutral everywhere, DOM menus and popup menus included (`--c-menu-hover-bg`, no outline). Status colours carry meaning only. Entry-type hues live in the tree and the tab glyph only. Text fields and selects draw their edge in `--c-input-border` (the checkbox border, at least 3:1 on every surface).
+
+**Motion**: one easing (`--c-ease-out`), 100ms for feedback (`--c-motion-fast`, Tailwind's default transition), 150 to 250ms for enter and exit (`--c-motion-close`, `--c-motion-open`; toasts use them too). Name the properties; no `transition-all`. Nothing loops unless it is live right now: a connecting dot, a running command, a reply being written.
+
+**Primitives** (`src/components/ui`):
+
+- Changed: `Button` (24/28/32, 6px radius, sm text 12px, 16px icons at every size), `IconButton` (sm 24, md 28), `Card` (raised), `DialogHeader` (no tile; a 16px inline icon only for `warn` and `danger`), `Tag` (was `Badge`: 20px, 4px radius, 12px regular, tones neutral, info, success, warning, danger, subtle fill, no border), `CountBadge` (16px minimum, 12px), `EmptyState` (`compact`: one muted line and an optional action; default: 20px icon, title, one line; titles have no period), `Callout` (`icon={null}` hides the icon; for things that need action, not tips), `Menu` and the popup menu (28px rows, 10px panel, 6px items, neutral hover), `ListRow`, `TreeRow`, `NavList` (28px, 8px gap), `SectionHeader` (the one section label: 12/16, 600, muted, sentence case, never uppercase).
+- Added: `InlineNote` (one quiet line in a flow, no box), `Disclosure` (a one-line row that opens into a well), `FieldLabel` and `Hint` (plus `FIELD_LABEL_CLASS`, `HINT_CLASS`, `SECTION_LABEL_CLASS` for labels that keep their own element), `InlineCode` and `CodeBlock`, `SubTabList` and `SubTab` (the closable sub-tab strip of chat sessions and article tabs), `PageHeader`, `StatusDot` (the 8px connection dot) and `StatusText` (a dot or a 16px icon, then one word: the one way to show a state in a row).
+
+**Removed names**: `text-label` and `text-badge` (use `text-meta`), `text-xs`, `text-sm`, `text-lg`, `ink-faint` (use `ink-muted`), `rounded-xs`, `rounded-sm`, `rounded-xl`, `rounded-control`, `rounded-container`, `rounded-overlay`, `shadow-sm`, `shadow-md`, `shadow-lg`, `shadow-xl` (use `shadow-overlay` or `shadow-modal`), `--c-dropdown-*` (selects use the input tokens), `--c-menu-selection-bg` and `--c-menu-selection-border` (use `--c-menu-hover-bg`), `--c-icon*`, `--c-list-inset`, `--c-section-h`, `Badge` (use `Tag`).
+
+---
+
 ## 0. Summary
 
 - **Restyle, not redesign.** Today's layout stays exactly: the native OS title bar, the side bar with every control (vault switcher, favorites, new entry, new folder, search, tree, onboarding and trial cards, footer with item count, sync indicators, Home, Settings and account), the PR #12 pin and auto-hide behavior, one tab bar per pane with its hamburger, `+` popup and AI toggle, splits and drag and drop, the right-docked AI panel, the banners, the StartupStatus strip, every dialog and screen. Section 3 fixes that layout as hard rules and gives the new styling of each existing component. Behavior stays too: tabs shrink to fit as today and keep their close buttons, every dialog closes exactly as it does today (3.12.1), banner actions stay buttons.
@@ -248,7 +304,7 @@ Contrast on Modern's grays [V computed with an sRGB script during the restyle re
 | `--c-tab-underline` | `var(--c-accent)` | `var(--c-ink)` | `#0EA5E9` | `#000000` | `panelTitle.activeBorder`; only `Tabs variant="underline"` |
 | `--c-input-bg` | `var(--c-well)` | `var(--c-editor)` | `#191A1B` | `#FFFFFF` | `input.background` |
 | `--c-input-fg` | `var(--c-ink)` | same | `#BFBFBF` | `#202020` | `input.foreground` |
-| `--c-input-border` | `var(--c-control-border)` | same | `#333536` | `#D8D8D866` | `input.border` |
+| `--c-input-border` | `var(--c-checkbox-border)` | same | `#707070` | `#868686` | `input.border` role; [ADAPT] the checkbox border, so a field's edge is at least 3:1 on every surface (2.10) |
 | `--c-input-placeholder` | `var(--c-ink-faint)` | same | `#8C8C8C` | `#6B6B6B` | [ADAPT] VS Code's placeholder colors fail AA |
 | `--c-dropdown-bg` | `var(--c-input-bg)` | same | `#191A1B` | `#FFFFFF` | `dropdown.background` |
 | `--c-dropdown-border` | `var(--c-control-border)` | same | `#333536` | `#D8D8D8` | `dropdown.border` |
@@ -425,14 +481,11 @@ Font stacks (VS Code 1.139 `.monaco-workbench` stacks [V], set on `<html data-os
 
 | Token | Value | Tailwind | Use |
 |---|---|---|---|
-| `--c-tabstrip-h` | 33px | `h-tabstrip` | Pane tab bars; also the side bar header and the AI header (D-5) |
-| `--c-tab-h` | 24px | (tabs.css) | Painted tab body |
-| `--c-tab-gutter-top` | 4px | (tabs.css) | Strip space above a tab |
-| `--c-tab-min-w` | 78px | (tabs.css) | A tab's floor while tabs shrink to fit: padding 8 + 4, icon 16, dot 12, close 20, three 6px gaps, the label at 0 (D-2) |
-| `--c-list-inset` | 4px | (`px-1`) | Row inset in the tree and lists |
-| `--c-banner-h` | 26px | `min-h-banner` | Banners (3.8) |
+| `--c-tabstrip-h` | 38px | `h-tabstrip` | Pane tab bars; also the side pane headers and the chat header (D-5) |
+| `--c-tab-h` | 28px | (tabs.css) | A tab, centred in the strip |
+| `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close (D-2) |
+| `--c-banner-h` | 28px | `min-h-(--c-banner-h)` | Banners (3.8) |
 | `--c-part-title-h` | 32px | `h-part-title` | `Tabs` strips (Markdown editor) |
-| `--c-section-h` | 28px | `h-section` | The team context bar |
 
 There is no TypeScript mirror of the layout tokens any more: `src/styles/metrics.ts` only fed the clone's chrome math.
 
