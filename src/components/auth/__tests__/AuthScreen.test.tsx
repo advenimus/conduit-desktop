@@ -45,7 +45,8 @@ describe("AuthScreen", () => {
     expect(signIn.className).toContain("bg-btn-primary");
     expect(signIn.className).toContain("w-full");
     expect(button("Create account").className).toContain("text-link");
-    expect(button("Continue without signing in").className).toContain("text-link");
+    expect(button("Continue without signing in").className).toContain("text-ink-secondary!");
+    expect(button("Continue without signing in").className).toContain("hover:underline");
   });
 
   it("says the trial in one muted line, with no icon row", () => {
