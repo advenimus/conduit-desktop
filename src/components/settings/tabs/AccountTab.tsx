@@ -62,7 +62,6 @@ export default function AccountTab({ onClose }: AccountTabProps) {
             <Value>
               {profile?.tier?.display_name ?? "Free"}
               {isTrialing && " (trial)"}
-              {profile?.is_team_member && <Tag tone="neutral">Team member</Tag>}
             </Value>
           }
         />
