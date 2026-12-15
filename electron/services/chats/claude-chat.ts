@@ -58,7 +58,7 @@ export interface ClaudeChatResume {
   firstMessage: string | null;
 }
 
-const STOPPED = 'Claude stopped working on this chat.';
+const STOPPED = 'Claude stopped working on this chat';
 const REPLY_RUNNING = 'Wait for the reply before sending another message.';
 const ENDED = 'This chat has ended. Start a new chat to go on.';
 const NOT_STARTED = 'The model can change once the chat has started.';

@@ -80,7 +80,7 @@ describe('a chat transcript built from provider-neutral events', () => {
       { type: 'sign_in', label: 'Claude subscription' },
       { type: 'notice', text: 'Newer than tested.' },
       { type: 'user_message', text: 'hi' },
-      { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'Prompt is too long' },
+      { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply', detail: 'Prompt is too long' },
       { type: 'ended', message: 'Claude stopped.', detail: 'The process was killed.' },
     ]);
     expect(t.signIn).toBe('Claude subscription');
@@ -89,7 +89,7 @@ describe('a chat transcript built from provider-neutral events', () => {
     expect(t.messages).toEqual([
       { role: 'note', id: 'm0', tone: 'info', text: 'Newer than tested.' },
       { role: 'user', id: 'm1', text: 'hi' },
-      { role: 'note', id: 'm2', tone: 'error', text: 'Claude could not finish this reply.', detail: 'Prompt is too long' },
+      { role: 'note', id: 'm2', tone: 'error', text: 'Claude could not finish this reply', detail: 'Prompt is too long' },
       { role: 'note', id: 'm3', tone: 'error', text: 'Claude stopped.', detail: 'The process was killed.' },
     ]);
   });

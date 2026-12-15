@@ -292,7 +292,7 @@ describe('a Codex chat', () => {
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
     await chat.send('SAY write a note');
-    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped working on this chat.' });
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped working on this chat' });
     await expect(chat.send('again')).rejects.toThrow(/ended/);
   });
 

@@ -48,7 +48,7 @@ export interface ChatOptions {
   chat?: () => ChatRef;
 }
 
-const STOPPED = 'Codex stopped working on this chat.';
+const STOPPED = 'Codex stopped working on this chat';
 
 type Params = Record<string, unknown>;
 
@@ -106,7 +106,7 @@ export class CodexChat implements ProviderChat {
       if (this.ended || (turn.stopAsked && this.turn === turn)) await this.server.interruptTurn(this.threadId, turn.id);
     } catch (err) {
       if (this.turn === turn) {
-        this.emit({ type: 'turn_ended', outcome: 'error', message: 'Codex could not start this reply.', detail: err instanceof Error ? err.message : String(err) });
+        this.emit({ type: 'turn_ended', outcome: 'error', message: 'Codex could not start this reply', detail: err instanceof Error ? err.message : String(err) });
         this.finishTurn();
       }
     }

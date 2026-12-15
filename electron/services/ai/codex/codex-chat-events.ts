@@ -38,7 +38,7 @@ function turnEnded(turn: Params | null): ChatEvent {
     };
   }
   const why = text(error?.message);
-  return { type: 'turn_ended', outcome: 'error', message: 'Codex could not finish this reply.', ...(why ? { detail: why } : {}) };
+  return { type: 'turn_ended', outcome: 'error', message: 'Codex could not finish this reply', ...(why ? { detail: why } : {}) };
 }
 
 /** The chat events for one notification on the chat's thread; [] when the chat shows nothing for it. */

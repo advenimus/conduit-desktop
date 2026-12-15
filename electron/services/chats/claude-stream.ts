@@ -47,7 +47,7 @@ export class ClaudeStream {
         const detail = failure(result);
         const signedOut = this.signInFailed || isSignInFailure(detail);
         this.signInFailed = false;
-        return [{ type: 'turn_ended', outcome: 'error', message: signedOut ? signedOutChatMessage('claude') : 'Claude could not finish this reply.', detail }];
+        return [{ type: 'turn_ended', outcome: 'error', message: signedOut ? signedOutChatMessage('claude') : 'Claude could not finish this reply', detail }];
       }
       default:
         return [];
