@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { toast } from "../common/Toast";
+import { openTeamVaultSettings } from "../vault-panel/useVaultSections";
 import { TEAM_IDENTITY_NOTICE_EVENT, isIdentityNotice } from "./identityKeys";
 
 function waitingTitle(names: readonly string[], vaultName: string | null): string {
@@ -23,7 +24,7 @@ export default function TeamIdentityNotices() {
             {
               label: "Review",
               variant: "primary",
-              onClick: () => document.dispatchEvent(new CustomEvent("conduit:vault-settings", { detail: { tab: "members" } })),
+              onClick: () => void openTeamVaultSettings(payload.teamVaultId),
             },
           ],
         });

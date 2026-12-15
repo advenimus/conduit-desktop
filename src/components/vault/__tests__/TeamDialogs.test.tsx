@@ -240,6 +240,15 @@ describe("VaultSettingsDialog", () => {
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });
 
+  it("closes, instead of loading for ever, when no team vault is in front", async () => {
+    useVaultStore.setState({ vaultType: "personal", teamVaultId: null });
+    const onClose = vi.fn();
+    await show(<VaultSettingsDialog onClose={onClose} />);
+    expect(onClose).toHaveBeenCalled();
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith("team_vault_list_members", expect.anything());
+  });
+
   it("shows each member's safety number, and adds a teammate only with the number that was shown", async () => {
     replies = {
       ...replies,

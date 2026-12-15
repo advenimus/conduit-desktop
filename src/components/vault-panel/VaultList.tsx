@@ -14,7 +14,7 @@ import type { PanelVault } from "./panel-vaults";
 import VaultSection from "./VaultSection";
 import { heldId } from "./vault-actions";
 import { useVaultMenu } from "./useVaultMenu";
-import { bringToFront, expandKeyOf, lockSection, unlockSection, useVaultSections } from "./useVaultSections";
+import { bringToFront, expandKeyOf, lockSection, openTeamVaultSettings, unlockSection, useVaultSections } from "./useVaultSections";
 import { searchVaults, skippedNote } from "./vault-search";
 import { trustRecordOf, useTrustStore } from "../../stores/trustStore";
 import { toast } from "../common/Toast";
@@ -35,11 +35,6 @@ const TEAM_SYNC_TEXT: Readonly<Record<string, { text: string; attention: boolean
   offline: { text: "Offline", attention: true },
   error: { text: "Sync error", attention: true },
 };
-
-async function openTeamVaultSettings(vaultId: string): Promise<void> {
-  await bringToFront(vaultId);
-  document.dispatchEvent(new CustomEvent("conduit:vault-settings", { detail: { tab: "members" } }));
-}
 
 function startsUp(status: Parameters<typeof opensAtStartup>[0], vault: PanelVault): boolean {
   if (vault.kind === "personal") return vault.path !== null && opensAtStartup(status, { path: vault.path });
