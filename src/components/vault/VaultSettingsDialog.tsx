@@ -823,7 +823,7 @@ export default function VaultSettingsDialog({
           items={navItems}
           value={activeTab}
           onChange={(id) => setActiveTab(id as VaultSettingsTab)}
-          className="w-44 shrink-0 border-r border-divider p-2"
+          className="w-44 shrink-0 overflow-y-auto border-r border-divider p-2"
         />
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
