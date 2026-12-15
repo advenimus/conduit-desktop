@@ -22,7 +22,6 @@ import { onProviderStandIns } from './lib/chat-guard.mjs';
 import { createVault, enterLocalMode, waitForScreen } from './lib/flows.mjs';
 import { ACME, VAULT_PASSWORD, vaultPath } from './lib/restyle-data.mjs';
 import { fillPromo } from './lib/promo-data.mjs';
-import { selectChatMode } from './lib/ui-forms.mjs';
 import { launchTourDevice, REGION, regionAround, unionBox } from './lib/tour-capture.mjs';
 import { sleep, withTimeout } from './lib/ui.mjs';
 
@@ -59,20 +58,30 @@ async function chatScene(ctx, mode, onShot) {
   await createVault(d, vaultPath(d, ACME), VAULT_PASSWORD);
   await waitForScreen(d, 'main');
   await fillPromo(d);
-  await ctx.ui.clickSelector(d, CHAT_TAB);
+  await pointerClick(d, d.page.locator(CHAT_TAB));
   await ctx.ui.waitForText(d, 'Chat with Claude');
-  await selectChatMode(d, 'ask');
+  await pointerClick(d, d.page.locator(`${CHAT} button[data-cv-chat-mode-button]`));
+  await pointerClick(d, d.page.locator('[data-cv-chat-mode-menu] [data-cv-chat-mode-option="ask"]'));
   await onShot('start', d);
-  await ctx.ui.typeInto(d, MESSAGE_BOX, 'Look at web-01.');
+  await pointerClick(d, d.page.locator(MESSAGE_BOX));
+  await d.page.keyboard.type('Look at web-01.', { delay: 20 });
   await onShot('typed', d);
-  await ctx.ui.clickSelector(d, SEND);
+  await pointerClick(d, d.page.locator(SEND));
   await ctx.ui.waitFor(async () => d.page.evaluate((card) => document.querySelector(card) !== null, CARD), { label: 'the approval card' });
   // The one-time rewind tip under the card would show half cut in What's New's short slot; the person closes it.
-  await ctx.ui.clickSelector(d, `${CHAT} [data-cv-chat-rewind-tip] button[aria-label="Close tip"]`);
+  await pointerClick(d, d.page.getByRole('button', { name: 'Close tip' }));
   await onShot('approval', d);
   await ctx.quitDevice(d);
 }
 const guarded = (fn) => (ctx) => onProviderStandIns(fn)(ctx);
+
+/** A real pointer click in the middle of `locator`: a DOM click would leave focus rings a pointer never shows. */
+async function pointerClick(d, locator) {
+  const box = await locator.first().boundingBox({ timeout: 15_000 });
+  if (!box) throw new Error(`whatsnew: no box for ${String(locator)}`);
+  await d.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await sleep(400);
+}
 
 /**
  * The elements each moment is cut around: the new chat's start, the composer with the typed message, and the
