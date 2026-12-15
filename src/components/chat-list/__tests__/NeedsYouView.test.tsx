@@ -106,6 +106,7 @@ describe("the Needs you count", () => {
     pending = [RUN];
     await shown();
     await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you1"));
+    expect(within(needsTab()).getByText("1")).toHaveClass("bg-warning-bg", "text-warning");
     ask(REVEAL);
     ask(OUTSIDE);
     expect(needsTab()).toHaveTextContent("Needs you3");

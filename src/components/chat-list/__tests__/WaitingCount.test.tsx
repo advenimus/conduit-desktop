@@ -19,6 +19,7 @@ describe("the waiting count", () => {
     act(() => useNeedsYouStore.setState({ questions: [question("a"), question("b")] }));
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(container.querySelector("[data-cv-waiting-count]")?.getAttribute("data-cv-waiting-count")).toBe("2");
+    expect(container.querySelector("[data-cv-waiting-count]")).toHaveClass("bg-warning-bg", "text-warning");
     act(() => useNeedsYouStore.setState({ questions: [] }));
     expect(container.firstChild).toBeNull();
   });
