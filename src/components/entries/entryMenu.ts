@@ -1,6 +1,6 @@
 import type { PopupMenuItem } from "../../utils/contextMenu";
 import { SEE_PLANS } from "../../lib/plans";
-import { newHereSubmenu } from "./createMenu";
+import { newEntrySubmenu, newFolderItem, newHereSubmenu } from "./createMenu";
 
 /** What the right-click menu of one entry depends on. */
 export interface EntryMenuFacts {
@@ -72,6 +72,33 @@ export function entryMenuItems(f: EntryMenuFacts): PopupMenuItem[] {
     items.push(SEPARATOR("sep_new"));
     items.push(withoutIcon(newHereSubmenu(f.inFolder ? "New in this folder" : "New at top level")));
   }
+  if (f.isAdmin) items.push(SEPARATOR("sep2"), DELETE);
+  return items;
+}
+
+/** What the right-click menu of one folder depends on. */
+export interface FolderMenuFacts {
+  canEdit: boolean;
+  canManagePermissions: boolean;
+  isAdmin: boolean;
+}
+
+// Same rule as the entry menu: icons only on New entry, New folder, Edit and Delete; entry types keep their glyphs.
+export function folderMenuItems(f: FolderMenuFacts): PopupMenuItem[] {
+  const items: PopupMenuItem[] = [{ id: "view_info", label: "View info" }];
+  if (f.canEdit) {
+    items.push(
+      SEPARATOR("sep_info"),
+      newEntrySubmenu(),
+      newFolderItem(),
+      { id: "new_article", label: "Add knowledge article" },
+      SEPARATOR("sep1"),
+      { id: "edit_folder", label: "Edit", icon: "pencil" },
+      { id: "rename", label: "Rename" },
+      { id: "move_to", label: "Move to..." },
+    );
+  }
+  if (f.canManagePermissions) items.push(SEPARATOR("sep_perms"), { id: "manage_permissions", label: "Manage permissions" });
   if (f.isAdmin) items.push(SEPARATOR("sep2"), DELETE);
   return items;
 }

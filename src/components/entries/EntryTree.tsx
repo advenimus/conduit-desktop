@@ -19,8 +19,8 @@ import ConfirmDialog from "../common/ConfirmDialog";
 import ConflictDot from "../sync/ConflictDot";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { isAsset, startChatAboutAsset } from "../../lib/startChatAboutAsset";
-import { newEntrySubmenu, newFolderItem, parseCreateAction, runCreateAction } from "./createMenu";
-import { entryMenuItems, multiSelectMenuItems } from "./entryMenu";
+import { parseCreateAction, runCreateAction } from "./createMenu";
+import { entryMenuItems, folderMenuItems, multiSelectMenuItems } from "./entryMenu";
 import { copyEntryPassword, copyEntrySecret, typeEntryLogin } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry, openFolderView } from "../../lib/openDashboard";
@@ -613,25 +613,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       const role = vaultType === "team" ? (getEffectiveRole(node.id) ?? "viewer") : "admin";
       const canEdit = role === "admin" || role === "editor";
 
-      items.push({ id: "view_info", label: "View info", icon: "infoCircle" });
-      if (canEdit) {
-        items.push({ id: "sep_info", label: "", type: "separator" });
-        items.push(newEntrySubmenu());
-        items.push(newFolderItem());
-        items.push({ id: "new_article", label: "Add knowledge article", icon: "notes" });
-        items.push({ id: "sep1", label: "", type: "separator" });
-        items.push({ id: "edit_folder", label: "Edit folder", icon: "pencil" });
-        items.push({ id: "rename", label: "Rename", icon: "textCursor" });
-        items.push({ id: "move_to", label: "Move to...", icon: "folderOpen" });
-      }
-      if (vaultType === "team" && canManagePerms()) {
-        items.push({ id: "sep_perms", label: "", type: "separator" });
-        items.push({ id: "manage_permissions", label: "Manage permissions", icon: "shield" });
-      }
-      if (role === "admin") {
-        items.push({ id: "sep2", label: "", type: "separator" });
-        items.push({ id: "delete", label: "Delete", variant: "danger", icon: "trash" });
-      }
+      items.push(...folderMenuItems({ canEdit, canManagePermissions: vaultType === "team" && canManagePerms(), isAdmin: role === "admin" }));
     } else {
       const entry = entries.find((en) => en.id === node.id);
       const parentFolderId = entry?.folder_id;

@@ -212,7 +212,7 @@ describe("EntryTree View info", () => {
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = await menuFor("Production", "view_info");
-    expect(items[0]).toMatchObject({ id: "view_info", label: "View info", icon: "infoCircle" });
+    expect(items[0]).toEqual({ id: "view_info", label: "View info" });
     expect(items[1].type).toBe("separator");
     expect(items[2].id).toBe("new_entry");
     await waitFor(() => expect(openers.openFolderView).toHaveBeenCalledWith("f1"));
