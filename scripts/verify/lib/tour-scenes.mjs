@@ -23,6 +23,8 @@ const DIALOG = '[role=dialog]';
 const PANEL_TOP = Object.freeze({ x: 992, y: 0, w: 288, h: 300 });
 
 const tree = (d, name) => d.page.locator(PANEL).getByText(name, { exact: true }).first();
+/** An activity filter in the open dialog: a checkbox row, picked by its label. */
+const filterIn = (d, name) => d.page.locator(`${DIALOG} label`).filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
 const inDialog = (d, name) => d.page.locator(`${DIALOG} button`).filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
 /** The top-left `w` x `h` of the open dialog, where a form's fields are. */
 async function dialogCorner(d, w, h) {
@@ -116,7 +118,7 @@ async function connections(ctx, record, mode) {
     await u.menuItem('SSH');
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(await dialogCorner(d, 640, 300), { pad: 10, minW: 600 });
-    await u.click(`${DIALOG} input[placeholder="Production Server"]`);
+    await u.click(`${DIALOG} input[placeholder="Production server"]`);
     await u.type(entry.name);
     await u.click(`${DIALOG} input[placeholder="192.168.1.1"]`);
     await u.type(entry.host, { delay: 70 });
@@ -311,7 +313,7 @@ async function teamVaults(ctx, record, state) {
     await u.focus(DIALOG, { pad: 20, minW: 900 });
     await u.click(inDialog(d, 'Add team member'));
     await u.choose(`${DIALOG} select >> nth=0`, SAM.name);
-    await u.choose(`${DIALOG} select >> nth=1`, 'editor');
+    await u.choose(`${DIALOG} select >> nth=1`, 'Editor');
     await u.click(inDialog(d, 'Add'), { after: 900 });
     await waitVisible(d.page.locator(DIALOG).getByText(SAM.email));
     await u.pause(2200);
@@ -337,7 +339,7 @@ async function permissions(ctx, record, state) {
     await u.click(d.page.locator(`${DIALOG} button`).filter({ hasText: /^\s*Finance/ }).first(), { after: 600 });
     await u.click(inDialog(d, 'Add override'));
     await u.choose(`${DIALOG} select >> nth=0`, SAM.name);
-    await u.choose(`${DIALOG} select >> nth=1`, 'viewer');
+    await u.choose(`${DIALOG} select >> nth=1`, 'Viewer');
     await u.click(inDialog(d, 'Add'), { after: 1200 });
     await waitVisible(d.page.locator(DIALOG).getByText('1 override'));
     await u.pause(2000);
@@ -363,9 +365,9 @@ async function auditTrail(ctx, record, state) {
     await u.click(inDialog(d, 'Activity'), { after: 1800 });
     await u.moveTo(d.page.locator(DIALOG).getByText('Showing', { exact: false }).first(), { ms: 800 });
     await u.pause(1200);
-    await u.click(inDialog(d, 'Updated entry'), { after: 1700 });
-    await u.click(inDialog(d, 'Granted permission'), { after: 1700 });
-    await u.click(inDialog(d, 'All events'), { after: 1800 });
+    await u.click(filterIn(d, 'Updated entry'), { after: 1700 });
+    await u.click(filterIn(d, 'Granted permission'), { after: 1700 });
+    await u.click(filterIn(d, 'All events'), { after: 1800 });
     await u.click(inDialog(d, 'Done'), { after: 500 });
   });
 }
