@@ -17,7 +17,6 @@
 /* A side pane's resize handle comes after its header in the page, so it cuts its own hole in the bar. */
 [data-titlebar="inset"] [data-cv-pane-resize] { -webkit-app-region: no-drag; app-region: no-drag; }
 
-[data-titlebar="inset"] [data-cv-accent-line] { display: none; }
 [data-titlebar="inset"] .cv-tabstrip[data-cv-window-lead] { padding-left: var(--cv-window-lead); }
 /* Tabs shrink to fill their row, so each bar keeps a gap at its end that always moves the window. */
 [data-titlebar="inset"] .cv-tabstrip[data-cv-titlebar] .cv-tabs { padding-right: 28px; }

@@ -879,7 +879,7 @@ owner of `scripts/verify` (R1-HARNESS, R2-FOUNDATION, R3-FOUNDATION, R4-HARNESS)
 wave's integrator and recorded in 8.6 of the spec.
 
 **Geometry rules** (`lib/geometry.mjs`, `lib/clone-selectors.mjs`): G1 content smaller than the window
-(native frame), G2 no clone part, G3 accent lines, G4 side bar position, G5 tab bar height and slots,
+(native frame), G2 no clone part, G3 no accent line, G4 side bar position, G5 tab bar height and slots,
 G6 the top rows, G7 side bar order (the accent line and the `[data-cv-sidebar-resize]` handle are
 not rows), G9 dialogs over a web session
 hold a freeze and detach the web view, G10 tabs inside their bar (and twelve tabs at least 78px wide in
