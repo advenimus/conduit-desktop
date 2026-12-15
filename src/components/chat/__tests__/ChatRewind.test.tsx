@@ -93,7 +93,7 @@ describe("rewinding a chat from one of your own messages", () => {
     const dialog = await rewindSecond();
     expect(invoke).toHaveBeenCalledWith("chat_rewind_plan", { chatId: "chat-1", messageId: "u2" });
     const d = within(dialog);
-    expect(d.getByText(/The conversation\. The agent forgets everything after this point/)).toBeInTheDocument();
+    expect(d.getByText(/The agent forgets everything after this message; what it did on servers and vaults stays done/)).toBeInTheDocument();
     expect(d.getByText("Open a session to hd-backup")).toBeInTheDocument();
     expect(d.getByText("Run a command on hd-backup: systemctl restart veeam-agent")).toBeInTheDocument();
     expect(d.getByText(/Sessions stay open: hd-backup\./)).toBeInTheDocument();

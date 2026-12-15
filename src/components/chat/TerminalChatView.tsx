@@ -8,6 +8,7 @@ import { useAgentTerminal } from "./useAgentTerminal";
 import type { ChatProvider } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
+const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
 const MODE_NAMES: Record<string, string> = { ask: "Ask", ask_for_changes: "Ask for changes", full_auto: "Full auto" };
 
 function lacks(name: string): string[] {
@@ -67,7 +68,8 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
         <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2">
           <IconSlot icon="infoCircle" className="shrink-0" />
           <span className="min-w-0 flex-1">
-            {mode ? `Works with "Allow external agents" off. Its actions follow the external agent approval mode: ${mode}.` : `${name} runs in its own terminal.`}{" "}
+            {`Runs ${PROGRAM_NAMES[provider]} in a terminal.`}
+            {mode && ` It asks as set under Settings, Chats and agents: ${mode}.`}{" "}
             <span className="whitespace-nowrap text-link hover:underline group-open:hidden">What is different?</span>
           </span>
         </summary>

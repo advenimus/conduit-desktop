@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Checkbox, Dialog } from "../ui";
 import type { ChatListEntry } from "../../lib/chatGroups";
+import { ChatNameInline } from "./ChatDialogs";
 
 const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
 
@@ -10,7 +11,7 @@ function sessionsText(count: number): string {
 
 interface PutAwayProps {
   title: string;
-  message: string;
+  message: ReactNode;
   sessions: number;
   confirmLabel: string;
   danger?: boolean;
@@ -58,7 +59,7 @@ export function ArchiveChatDialog(props: { entry: ChatListEntry; sessions: numbe
   return (
     <PutAwayDialog
       title="Archive this chat?"
-      message={`"${props.entry.title}" stops if it is running. Its agent has ${sessionsText(props.sessions)}.`}
+      message={<><ChatNameInline title={props.entry.title} /> stops if it is running. Its agent has {sessionsText(props.sessions)}.</>}
       sessions={props.sessions}
       confirmLabel="Archive"
       onConfirm={props.onArchive}
@@ -73,7 +74,7 @@ export function DeleteChatWithSessionsDialog(props: { entry: ChatListEntry; sess
   return (
     <PutAwayDialog
       title="Delete this chat?"
-      message={`"${props.entry.title}" stops and is removed from this computer. ${program} keeps its own copy of the conversation. Its agent has ${sessionsText(props.sessions)}.`}
+      message={<><ChatNameInline title={props.entry.title} /> stops and is removed from this computer. {program} keeps its own copy of the conversation. Its agent has {sessionsText(props.sessions)}.</>}
       sessions={props.sessions}
       confirmLabel="Delete"
       danger

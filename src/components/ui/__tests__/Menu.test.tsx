@@ -92,6 +92,17 @@ describe("Menu", () => {
     expect(document.activeElement).toBe(newVault);
   });
 
+  it("focuses the checked item on open, not the first one", () => {
+    render(
+      <Menu aria-label="Approval mode">
+        <button type="button" role="menuitemradio" aria-checked={false} tabIndex={-1}>Ask</button>
+        <button type="button" role="menuitemradio" aria-checked tabIndex={-1}>Ask for changes</button>
+        <button type="button" role="menuitemradio" aria-checked={false} tabIndex={-1}>Full auto</button>
+      </Menu>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Ask for changes" }));
+  });
+
   it("leaves keys typed into a field inside the menu alone (a custom model id input)", () => {
     render(
       <Menu aria-label="Models" autoFocus={false}>

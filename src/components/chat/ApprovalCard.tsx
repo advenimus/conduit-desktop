@@ -18,7 +18,7 @@ export default function ApprovalCard({ question, aside, className, ...rest }: {
       role="group"
       aria-label={always ? "Approval request, always asks" : "Approval request"}
       data-cv-chat-question={question.request_id}
-      className={cx("flex flex-col gap-3 rounded-lg border border-warning-border bg-overlay p-4 text-body", className)}
+      className={cx("flex flex-col gap-3 rounded-lg border border-warning-border-strong bg-overlay p-4 text-body", className)}
       {...rest}
     >
       <div className="flex items-start gap-2">

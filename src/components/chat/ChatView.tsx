@@ -8,7 +8,7 @@ import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
 import ChatComposer from "./ChatComposer";
-import ChatMessages, { type ChatRewindActions } from "./ChatMessages";
+import ChatMessages, { endsOnError, type ChatRewindActions } from "./ChatMessages";
 import type { MemoryOfferActions } from "./ChatMemoryNotes";
 import { startNewVault } from "../../lib/newVaultFlow";
 import { HOME_OFFER_NAME } from "../../lib/memory";
@@ -82,14 +82,14 @@ function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewC
   return (
     <div data-cv-chat-header="" className="flex min-h-tabstrip shrink-0 flex-wrap items-center gap-x-2 border-b border-divider px-4">
       <div className="flex min-h-tabstrip min-w-0 flex-1 items-center gap-2">
-        <h1 className="min-w-0 text-heading font-semibold text-ink">
+        <h1 className="flex min-w-0 text-heading font-semibold text-ink">
           {open ? (
             <button
               type="button"
               data-cv-chat-title=""
               title="Rename this chat"
               onClick={onRename}
-              className="-mx-1 block max-w-full truncate rounded-md px-1 text-left transition-[background-color] duration-100 hover:bg-hover"
+              className="-mx-1 min-w-0 truncate rounded-md px-1 text-left transition-[background-color] duration-100 hover:bg-hover"
             >
               {title}
             </button>
@@ -297,7 +297,7 @@ export default function ChatView() {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
+          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void continueChat() : undefined} />
         )}
       </div>
       {!empty && <ChatJumpButton scroller={scroller} questions={questions} chatKey={chatId ?? "new"} />}
@@ -310,7 +310,7 @@ export default function ChatView() {
           </Button>
         </div>
       )}
-      {canContinue && (
+      {canContinue && !endsOnError(shownTranscript.messages) && (
         <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-2">
           <Button size="sm" icon="playerPlay" onClick={() => void continueChat()}>
             Continue

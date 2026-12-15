@@ -195,7 +195,7 @@ async function terminalChatGated(ctx) {
   const sessionId = await ctx.ui.waitFor(() => terminalSession(device), { label: 'the terminal chat runs its program' });
   const strip = await device.page.evaluate((css) => document.querySelector(`${css} [data-cv-terminal-chat-strip]`)?.textContent ?? '', TERMINAL_CHAT);
   ctx.check(strip.includes('No rewind') && strip.includes('No session cards'), `the strip lists what a terminal chat lacks: ${JSON.stringify(strip)}`);
-  ctx.check(strip.includes('Works with "Allow external agents" off. Its actions follow the external agent approval mode: Ask for changes.'), 'the strip says it works with the switch off, under the external agent approval mode');
+  ctx.check(strip.includes('Runs Claude Code in a terminal. It asks as set under Settings, Chats and agents: Ask for changes.'), 'the strip says it asks under the external agent approval mode');
 
   const starts = (await ctx.providerSpawns(device)).filter((s) => s.terminal);
   // React's development double mount starts the pane's program twice and ends the first at once.

@@ -359,7 +359,10 @@ describe("saved chats in the Chat tab", () => {
     emit("chat-1", { type: "conversation", id: "thread-1", model: null });
     expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
     emit("chat-1", { type: "ended", message: "Codex stopped." });
-    expect(await screen.findByRole("button", { name: "Continue" })).toBeInTheDocument();
+    const button = await screen.findByRole("button", { name: "Continue" });
+    // On the error's own line, not in a bar over the message box.
+    expect(button.closest('[data-cv-chat-note="error"]')).toHaveTextContent("Codex stopped.");
+    expect(screen.getAllByRole("button", { name: "Continue" })).toHaveLength(1);
   });
 
   it("offers no Continue on a saved chat with no conversation to continue", async () => {
