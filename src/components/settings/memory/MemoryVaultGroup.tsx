@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, Callout } from "../../ui";
+import { Tag, Button, Callout } from "../../ui";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 import { LOAD_CAP as MEMORY_LOAD_CAP } from "../../../../electron/services/memory/memory-rank";
 import type { MemorySettings, OverviewVault } from "../../../lib/memorySettings";
@@ -32,8 +32,8 @@ export default function MemoryVaultGroup({ vault, api, moveTargets }: MemoryVaul
     <section data-cv-memory-vault={vault.id} className="grid gap-2 py-3">
       <div className="flex items-center gap-2">
         <h3 className={SECTION_LABEL}>{vault.name}</h3>
-        {vault.kind === "team" && <Badge tone="neutral">Team</Badge>}
-        {!vault.canWrite && <Badge tone="neutral">Read only</Badge>}
+        {vault.kind === "team" && <Tag tone="neutral">Team</Tag>}
+        {!vault.canWrite && <Tag tone="neutral">Read only</Tag>}
       </div>
       {vault.overCap && <Warning vault={vault} />}
       {vault.memories.length === 0 ? (
@@ -86,7 +86,7 @@ export function LockedMemoryGroup({ name, team, unlockable, onUnlock }: LockedGr
   return (
     <section data-cv-memory-vault-locked={name} className="flex items-center gap-2 py-3">
       <h3 className={SECTION_LABEL}>{name}</h3>
-      {team && <Badge tone="neutral">Team</Badge>}
+      {team && <Tag tone="neutral">Team</Tag>}
       <span className={`${HINT} flex-1`}>{unlockable ? "Locked. Unlock it to see its memories." : "Not available right now."}</span>
       {unlockable && (
         <Button size="sm" variant="secondary" icon="lock" onClick={onUnlock}>

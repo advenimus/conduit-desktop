@@ -1,4 +1,4 @@
-import { Badge } from "../ui";
+import { Tag } from "../ui";
 import { LockIcon, UsersIcon } from "../../lib/icons";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
@@ -20,7 +20,7 @@ export function VaultContextStrip() {
       {isTeam ? <UsersIcon size={16} className="text-info" /> : <LockIcon size={16} className="text-ink-muted" />}
       <span className="text-ink-muted">Saving to:</span>
       <span className="font-semibold text-ink">{vaultName}</span>
-      {isTeam && <Badge>Team</Badge>}
+      {isTeam && <Tag>Team</Tag>}
     </div>
   );
 }

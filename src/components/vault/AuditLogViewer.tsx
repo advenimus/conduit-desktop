@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTeamStore, type AuditLogEntry } from "../../stores/teamStore";
 import { CheckIcon, FileIcon, FolderIcon, LockIcon, MailIcon, ShieldCheckIcon, ShieldLockIcon, SparklesIcon, UsersIcon } from "../../lib/icons";
-import { Badge, Button, Dialog, DialogFooter, DialogHeader, EmptyState, Spinner, cx } from "../ui";
+import { Tag, Button, Dialog, DialogFooter, DialogHeader, EmptyState, Spinner, cx } from "../ui";
 
 interface AuditLogViewerProps {
   teamVaultId?: string;
@@ -237,9 +237,9 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
                 <CatIcon size={12} compact className="text-ink-muted" />
                 <span className="text-meta font-semibold text-ink-muted">{cat.group}</span>
                 {filterActions.length > 0 && activeCount > 0 && (
-                  <Badge className="ml-auto">
+                  <Tag className="ml-auto">
                     {activeCount}/{totalCount}
-                  </Badge>
+                  </Tag>
                 )}
               </div>
 
@@ -335,7 +335,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
                             &ldquo;{entry.target_name}&rdquo;
                           </span>
                         )}
-                        {entry.target_type && <Badge>{entry.target_type}</Badge>}
+                        {entry.target_type && <Tag>{entry.target_type}</Tag>}
                       </div>
                     </div>
 

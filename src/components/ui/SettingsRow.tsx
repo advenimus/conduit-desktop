@@ -33,7 +33,7 @@ export function SettingsRow({ title, titleAside, description, toggle, className,
           <div className="text-body font-semibold text-ink">{title}</div>
         </TitleGroup>
       )}
-      {description && <div className="text-meta leading-[18px] text-ink-muted">{description}</div>}
+      {description && <div className="text-meta text-ink-muted">{description}</div>}
       {children && <div className="mt-2 max-w-[420px]">{children}</div>}
     </div>
   );

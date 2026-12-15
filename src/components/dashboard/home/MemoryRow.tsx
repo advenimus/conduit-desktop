@@ -1,4 +1,4 @@
-import { Badge, Button, IconSlot } from "../../ui";
+import { Tag, Button, IconSlot } from "../../ui";
 import type { HomeMemory } from "../../../lib/memoryHome";
 import { formatRelativeTime } from "../relativeTime";
 
@@ -21,7 +21,7 @@ export default function MemoryRow({ memory, vaultName, onUndo }: MemoryRowProps)
             Memory · {memory.person ? `${memory.person}'s agent` : memory.agent}
             {vaultName ? ` · ${vaultName}` : ""} · {formatRelativeTime(memory.at)}
           </span>
-          {memory.waitingForReview && <Badge tone="warning">Waiting for review</Badge>}
+          {memory.waitingForReview && <Tag tone="warning">Waiting for review</Tag>}
         </span>
       </span>
       <Button size="sm" variant="ghost" icon="restore" onClick={onUndo}>

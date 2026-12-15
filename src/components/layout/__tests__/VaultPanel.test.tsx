@@ -493,7 +493,7 @@ describe("VaultPanel cards", () => {
   it("shows the trial card with today's texts and dismisses it", () => {
     setup({ signedIn: "authenticated", trialCard: true });
     const title = screen.getByText("Try Pro free for 30 days");
-    const card = title.closest(".rounded-md") as HTMLElement;
+    const card = title.closest(".rounded-lg") as HTMLElement;
     expect(card.className).toContain("bg-info-bg");
     expect(buttonsIn(card).map(describeButton)).toEqual([
       { text: "Start Free Trial →", title: undefined, aria: undefined, pressed: undefined },
@@ -526,7 +526,7 @@ describe("VaultPanel cards", () => {
   it("shows the admin onboarding card under the header and dismisses it", () => {
     setup({ signedIn: "authenticated", onboarding: true });
     const title = screen.getByText("Create your first team vault");
-    const card = title.closest(".rounded-md") as HTMLElement;
+    const card = title.closest(".rounded-lg") as HTMLElement;
     expect(within(card).getByText("Share credentials securely with your team.")).toBeTruthy();
     expect(buttonsIn(card).map((b) => b.textContent?.trim() || b.title)).toEqual(["Create Team Vault", "Dismiss"]);
     fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));

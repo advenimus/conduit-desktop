@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { PlugIcon } from "../../../lib/icons";
 import type { EntryMeta } from "../../../types/entry";
 import type { ReachabilityResult } from "../../../types/dashboard";
-import { Badge, Button, Spinner } from "../../ui";
+import { Tag, Button, Spinner } from "../../ui";
 import { DetailRow } from "../EntryDetailParts";
 import { formatRelativeTime } from "../relativeTime";
 import { reachabilityHint, reachabilityText } from "../reachability/reachabilityCopy";
@@ -22,9 +22,9 @@ function ResultLine({ result }: { result: ReachabilityResult }) {
   const text = reachabilityText(result);
   return (
     <span className="flex min-w-0 items-baseline gap-2">
-      <Badge tone={text.tone} className="shrink-0 self-center">
+      <Tag tone={text.tone} className="shrink-0 self-center">
         {text.badge}
-      </Badge>
+      </Tag>
       <span className="min-w-0">
         {text.detail} {"·"} checked {lowerFirst(formatRelativeTime(result.checkedAt))}
       </span>

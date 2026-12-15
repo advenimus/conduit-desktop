@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { EntryMeta } from "../../../types/entry";
-import { Badge, Card, ListRow, SectionHeader } from "../../ui";
+import { Tag, Card, ListRow, SectionHeader } from "../../ui";
 import { formatRelativeTime } from "../relativeTime";
 import { EntryIcon, EntryRowActions, openHomeEntry } from "./entryDisplay";
 import { useRecentConnectionsFeed, type VaultRecentConnection } from "./homeFeeds";
@@ -10,7 +10,7 @@ function RecentMeta({ item, vaultName }: { item: VaultRecentConnection; vaultNam
   return (
     <>
       {vaultName && <span className="max-w-28 truncate">{vaultName}</span>}
-      {item.lastOutcome === "failed" && <Badge tone="danger">Failed</Badge>}
+      {item.lastOutcome === "failed" && <Tag tone="danger">Failed</Tag>}
       {item.lastOutcome === "open" ? "Open" : formatRelativeTime(item.lastStartedAt)}
     </>
   );

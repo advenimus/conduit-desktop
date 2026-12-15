@@ -1,4 +1,4 @@
-import { Badge, Button, IconSlot, cx } from "../ui";
+import { Tag, Button, IconSlot, cx } from "../ui";
 import type { ChatMessage } from "../../lib/chatEvents";
 import { HOME_OFFER_NAME, memoriesLoadedLines, type TidiedChange } from "../../lib/memory";
 
@@ -45,7 +45,7 @@ function ReviewState({ review, note, onKeep }: { review: "waiting" | "kept" | nu
   if (review === "kept") return <span className="shrink-0 text-ink-muted">Kept</span>;
   return (
     <>
-      <Badge tone="warning">Waiting for review</Badge>
+      <Tag tone="warning">Waiting for review</Tag>
       {onKeep && (
         <Button size="sm" variant="ghost" icon="check" onClick={() => onKeep(note)}>
           Keep

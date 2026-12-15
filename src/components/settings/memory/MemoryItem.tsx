@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, TextInput } from "../../ui";
+import { Tag, Button, TextInput } from "../../ui";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { formatDate } from "../../../lib/format";
 import { HINT } from "../settings-styles";
@@ -62,7 +62,7 @@ export default function MemoryItem({ memory, canWrite, canMove, onEdit, onDelete
           Saved by {editorLabel(memory.author)}, {formatDate(memory.at)}
           {memory.about === "you" ? " · About you" : ""}
         </span>
-        {memory.waitingForReview && <Badge tone="warning">Waiting for review</Badge>}
+        {memory.waitingForReview && <Tag tone="warning">Waiting for review</Tag>}
         <span className="flex-1" />
         {canWrite && draft === null && (
           <span className="flex items-center gap-1">

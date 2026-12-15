@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { COLOR_SCHEMES, type SchemePreview } from "../../../lib/schemes";
 import { DEFAULT_ICON_PACK, ICON_PACKS, Icon, isIconPackId, preloadAllIconPacks, type IconPackId, type SemanticIconName } from "../../../lib/icons";
-import { Badge, Button, ChoiceCard, ChoiceGroup, SegmentedControl, Slider, type SegmentOption } from "../../ui";
+import { Tag, Button, ChoiceCard, ChoiceGroup, SegmentedControl, Slider, type SegmentOption } from "../../ui";
 import type { TabProps } from "../SettingsHelpers";
 import { CAPTION, SECTION_LABEL } from "../settings-styles";
 
@@ -143,7 +143,7 @@ function IconPackSection({ value, onChange }: { value: IconPackId; onChange: (pa
             label={
               <span className="inline-flex items-center gap-1.5">
                 {pack.label}
-                {pack.id === DEFAULT_ICON_PACK && <Badge tone="neutral">Default</Badge>}
+                {pack.id === DEFAULT_ICON_PACK && <Tag tone="neutral">Default</Tag>}
               </span>
             }
             description={pack.description}

@@ -29,7 +29,7 @@ export function ButtonsSection() {
           </Button>
         </Demo>
       ))}
-      <Demo label="Button sizes: sm 22px, md 26px, lg 32px, full width">
+      <Demo label="Button sizes: sm 24px (12px text), md 28px, lg 32px, full width">
         <Button size="sm" variant="primary" icon="check">
           Small
         </Button>
@@ -48,8 +48,8 @@ export function ButtonsSection() {
           </Button>
         </div>
       </Demo>
-      <Demo label="IconButton sm 20, md 22, lg 28: rest, hover, pressed, danger, inherited color, focus, disabled">
-        {(["sm", "md", "lg"] as const).map((size) => (
+      <Demo label="IconButton sm 24, md 28, both with a 16px glyph: rest, hover, pressed, danger, inherited color, focus, disabled">
+        {(["sm", "md"] as const).map((size) => (
           <div key={size} className="flex items-center gap-2">
             <IconButton size={size} icon="settings" label={`Settings ${size}`} />
             <IconButton size={size} icon="settings" label={`Hover ${size}`} data-gallery-hover="" />

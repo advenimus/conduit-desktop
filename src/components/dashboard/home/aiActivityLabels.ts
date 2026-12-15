@@ -1,15 +1,15 @@
 import type { AiActivityItem, AiActivityOutcome } from "../../../types/dashboard";
-import type { BadgeTone } from "../../ui";
+import type { TagTone } from "../../ui";
 
 export { toolLabel } from "../../../../electron/services/chats/tool-actions";
 
-export const OUTCOME_BADGES: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: BadgeTone }>> = {
+export const OUTCOME_BADGES: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: TagTone }>> = {
   error: { text: "Failed", tone: "danger" },
   rate_limited: { text: "Rate limited", tone: "warning" },
   access_denied: { text: "Denied", tone: "danger" },
 };
 
-export function outcomeBadge(outcome: AiActivityOutcome): { text: string; tone: BadgeTone } | null {
+export function outcomeBadge(outcome: AiActivityOutcome): { text: string; tone: TagTone } | null {
   return outcome === "success" ? null : OUTCOME_BADGES[outcome];
 }
 

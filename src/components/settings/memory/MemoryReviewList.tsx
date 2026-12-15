@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button } from "../../ui";
+import { Tag, Button } from "../../ui";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { formatDate } from "../../../lib/format";
 import { HINT, SECTION_LABEL } from "../settings-styles";
@@ -81,7 +81,7 @@ export default function MemoryReviewList({ vaults, api }: { vaults: readonly Ove
     <section data-cv-memory-review="" className="grid gap-2 py-3">
       <div className="flex items-center gap-2">
         <h3 className={SECTION_LABEL}>To review</h3>
-        <Badge tone="warning">{waiting.length}</Badge>
+        <Tag tone="warning">{waiting.length}</Tag>
       </div>
       <p className={HINT}>Agents saved or changed these team memories. Keep one to use it in every member's chats.</p>
       <ul>

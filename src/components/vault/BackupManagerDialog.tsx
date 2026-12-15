@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useVaultStore, type CloudBackupEntry } from "../../stores/vaultStore";
 import { useAuthStore } from "../../stores/authStore";
 import { CloudOffIcon, LockIcon } from "../../lib/icons";
-import { Badge, Button, Dialog, DialogFooter, DialogHeader, ListRow, Spinner, TextInput } from "../ui";
+import { Tag, Button, Dialog, DialogFooter, DialogHeader, ListRow, Spinner, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
 function formatBytes(bytes: number): string {
@@ -229,7 +229,7 @@ export default function BackupManagerDialog({ onClose }: Props) {
             <>
               <div className="flex items-center gap-2 mb-4">
                 <h3 className="text-body font-semibold text-ink">{selectedGroup.vaultName}</h3>
-                {selectedGroup.vaultName === currentVaultName && <Badge>(current)</Badge>}
+                {selectedGroup.vaultName === currentVaultName && <Tag>(current)</Tag>}
               </div>
 
               <div className="space-y-4 flex-1">

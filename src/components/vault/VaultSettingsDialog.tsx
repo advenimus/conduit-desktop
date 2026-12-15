@@ -7,7 +7,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import type { FolderData } from "../../types/entry";
 import AuditLogViewer from "./AuditLogViewer";
 import { ChevronDownIcon, ChevronRightIcon, CrownIcon, FolderIcon, UserIcon } from "../../lib/icons";
-import { Badge, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, Select, Spinner, type NavItem } from "../ui";
+import { Tag, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, Select, Spinner, type NavItem } from "../ui";
 import { errorText } from "../../lib/errorText";
 import { keyBlocker, useIdentityKeys, type IdentityKeyStatus } from "./identityKeys";
 
@@ -91,7 +91,7 @@ function SafetyNumberLine({ status, onTrust }: { status: IdentityKeyStatus | und
     <p className="flex flex-wrap items-center gap-1.5 text-meta text-ink-muted">
       <span>Safety number</span>
       <span className="select-all font-mono text-ink-muted" data-testid="safety-number">{status.fingerprint}</span>
-      {status.state === "changed" && <Badge tone="warning">Key changed</Badge>}
+      {status.state === "changed" && <Tag tone="warning">Key changed</Tag>}
       {status.state === "changed" && onTrust && status.fingerprint && (
         <Button size="sm" variant="link" onClick={onTrust}>
           Trust new key
@@ -648,9 +648,9 @@ function FolderPermissionsTab({
                     <FolderIcon size={16} className="shrink-0 text-ink-muted" />
                     <span className="flex-1 truncate text-body text-ink">{node.folder.name}</span>
                     {count > 0 && (
-                      <Badge className="shrink-0">
+                      <Tag className="shrink-0">
                         {count} {count === 1 ? "override" : "overrides"}
-                      </Badge>
+                      </Tag>
                     )}
                   </button>
 
@@ -678,7 +678,7 @@ function FolderPermissionsTab({
                                     {perm.user_display_name ?? perm.user_email ?? "Unknown"}
                                   </p>
                                 </div>
-                                <Badge>{perm.role}</Badge>
+                                <Tag>{perm.role}</Tag>
                                 {myVaultRole === "admin" &&
                                   (isRemoveLoading ? (
                                     <span className="flex size-5 items-center justify-center">

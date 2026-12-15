@@ -54,16 +54,16 @@ describe("the provider of a chat", () => {
     expect(useChatStore.getState().transcript.provider).toBe("claude");
   });
 
-  it("shows each provider's logo in the new chat's switch, and the chosen one's logo large above it", () => {
+  it("shows each provider's logo in the new chat's switch, and the chosen one's logo above it", () => {
     render(<ChatView />);
     const logo = (el: Element | null, name: string) => el?.querySelector(`svg[aria-label="${name}"]`) ?? null;
     expect(logo(screen.getByRole("radio", { name: "Claude" }), "Claude")).not.toBeNull();
     expect(logo(screen.getByRole("radio", { name: "Codex" }), "OpenAI Codex")).not.toBeNull();
     const hero = () => document.querySelector("[data-cv-chat-start-logo]")!;
     expect(hero()).toHaveAttribute("data-cv-chat-start-logo", "claude");
-    expect(logo(hero(), "Claude")?.getAttribute("width")).toBe("32");
+    expect(logo(hero(), "Claude")?.getAttribute("width")).toBe("20");
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
-    expect(logo(hero(), "OpenAI Codex")?.getAttribute("width")).toBe("32");
+    expect(logo(hero(), "OpenAI Codex")?.getAttribute("width")).toBe("20");
   });
 
   it("stays for the chat's life: no Continue in, and no other provider in a started chat's model menu", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { Badge, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
+import { Tag, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
 import { overlapsSessionArea } from "../ui/Popover";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
@@ -199,11 +199,11 @@ function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; 
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <span className="truncate text-body text-ink">{entry.label}</span>
             {entry.tag === MAX_EFFORT_TAG ? (
-              <Badge tone="warning" icon="alertTriangle" data-cv-chat-effort-tag="max">
+              <Tag tone="warning" icon="alertTriangle" data-cv-chat-effort-tag="max">
                 {entry.tag}
-              </Badge>
+              </Tag>
             ) : (
-              entry.tag && <Badge data-cv-chat-effort-tag="recommended">{entry.tag}</Badge>
+              entry.tag && <Tag data-cv-chat-effort-tag="recommended">{entry.tag}</Tag>
             )}
           </span>
           <Check on={entry.value === effort.value} />

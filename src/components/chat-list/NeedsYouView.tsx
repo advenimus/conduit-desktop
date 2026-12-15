@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
+import { Tag, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { askerLabel, quickAnswers } from "../../lib/needsYou";
@@ -71,7 +71,7 @@ function WaitingQuestion({ question }: { question: Question }) {
     >
       <div className="flex min-w-0 items-start gap-1.5">
         <p className="min-w-0 flex-1 break-words font-semibold text-ink">{titleOf(question)}</p>
-        {always && <Badge tone="warning">Always asks</Badge>}
+        {always && <Tag tone="warning">Always asks</Tag>}
       </div>
       <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
         {askerLabel(question)}

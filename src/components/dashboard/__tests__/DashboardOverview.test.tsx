@@ -164,7 +164,7 @@ describe("DashboardOverview (Home)", () => {
     await screen.findByText("AI activity");
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(cardTitles()).toEqual(["Recently connected", "Favorites", "Needs attention", "AI activity"]);
-    for (const title of cardTitles()) expect(card(title as string)).toHaveClass("rounded-md", "border-card-border", "bg-well");
+    for (const title of cardTitles()) expect(card(title as string)).toHaveClass("rounded-lg", "border-card-border", "bg-overlay");
     expect(card("AI activity")).toHaveClass("@2xl:col-span-2");
   });
 

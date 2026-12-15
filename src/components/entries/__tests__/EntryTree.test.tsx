@@ -78,14 +78,14 @@ afterEach(() => {
 });
 
 describe("EntryTree rows", () => {
-  it("draws 22px rows indented 12px per level from a 4px inset", async () => {
+  it("draws 28px rows indented 12px per level from a 4px inset", async () => {
     setup();
     render(<EntryTree />);
     await screen.findByText("db-01");
     for (const [name, depth] of [["Production", 0], ["Databases", 1], ["db-01", 2], ["web-01", 1], ["Runbook", 0]] as const) {
       const row = rowOf(name);
       expect(row.className).toMatch(/\bh-row\b/);
-      expect(row.className).toContain("gap-1.5");
+      expect(row.className).toContain("gap-2");
       expect(row.className).toContain("text-body");
       expect(row.style.paddingLeft).toBe(depth === 0 ? "calc(4px)" : `calc(${4 + depth * 12}px)`);
     }

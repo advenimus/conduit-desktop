@@ -3,6 +3,7 @@ import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 import { useMergedRef } from "./refs";
 import { enabledItems, rovingIndex } from "./roving";
+import { SECTION_LABEL_CLASS } from "./Text";
 
 interface MenuContextValue {
   close: () => void;
@@ -22,7 +23,7 @@ export interface MenuProps extends ComponentPropsWithRef<"div"> {
 }
 
 /**
- * DOM menu (spec 4.10), rendered inside a Popover (padding={false}). Up, Down, Home, End and typeahead
+ * DOM menu (spec 4.10): 28px items with a 6px radius and the neutral hover, rendered inside a Popover (padding={false}). Up, Down, Home, End and typeahead
  * move between items; Enter and Space are the buttons' own; Escape belongs to the Popover's layer.
  */
 export function Menu({ onClose, autoFocus = true, className, children, onKeyDown, ref, ...rest }: MenuProps) {
@@ -100,27 +101,28 @@ export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end
         if (!e.currentTarget.disabled) e.currentTarget.focus();
       }}
       className={cx(
-        "mx-1 flex h-6 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body disabled:opacity-40",
-        "",
-        danger ? "text-danger focus:bg-(--c-menu-danger-hover-bg)" : "text-ink-secondary focus:bg-(--c-menu-hover-bg)",
+        "group/item mx-1 flex h-7 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body disabled:opacity-40",
+        danger ? "text-danger focus:bg-(--c-menu-danger-hover-bg)" : "text-ink-secondary focus:bg-(--c-menu-hover-bg) focus:text-ink",
         className,
       )}
       {...rest}
     >
       {icon && <IconSlot icon={icon} className={cx("shrink-0", danger ? "text-danger" : "text-ink-muted")} />}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {end != null && end !== false && <span className="ml-4 flex shrink-0 items-center text-meta text-ink-muted">{end}</span>}
+      {end != null && end !== false && (
+        <span className="ml-4 flex shrink-0 items-center text-meta text-ink-muted group-focus/item:text-ink-secondary">{end}</span>
+      )}
     </button>
   );
 }
 
 export function MenuSeparator({ className }: { className?: string }) {
-  return <div role="separator" className={cx("my-[5px] h-px bg-divider", className)} />;
+  return <div role="separator" className={cx("my-1 h-px bg-divider", className)} />;
 }
 
 export function MenuHeader({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div role="presentation" className={cx("flex h-6 items-center px-3 text-meta font-semibold text-ink-muted", className)}>
+    <div role="presentation" className={cx("flex h-7 items-center px-3", SECTION_LABEL_CLASS, className)}>
       {children}
     </div>
   );

@@ -3,7 +3,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import type { CredentialMeta } from "../../types/credential";
 import { loginCredentials, resolveCredentialType, CREDENTIAL_TYPES } from "../../types/credential";
 import { CheckIcon, GlobeIcon, SearchIcon, TagIcon, UserIcon } from "../../lib/icons";
-import { Badge, Dialog, DialogHeader, EmptyState, TextInput, cx } from "../ui";
+import { Tag, Dialog, DialogHeader, EmptyState, TextInput, cx } from "../ui";
 
 interface CredentialPickerProps {
   selectedId: string | null;
@@ -117,7 +117,7 @@ function CredentialOption({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="text-body font-medium text-ink">{credential.name}</span>
-          {credential.credential_type && type !== "generic" && <Badge>{CREDENTIAL_TYPES[type].label}</Badge>}
+          {credential.credential_type && type !== "generic" && <Tag>{CREDENTIAL_TYPES[type].label}</Tag>}
         </div>
         <div className="mt-0.5 flex items-center gap-3 text-meta text-ink-muted">
           {credential.username && (
@@ -137,7 +137,7 @@ function CredentialOption({
           <div className="mt-1 flex items-center gap-1">
             <TagIcon size={12} compact className="text-ink-muted" />
             {credential.tags.map((tag) => (
-              <Badge key={tag}>{tag}</Badge>
+              <Tag key={tag}>{tag}</Tag>
             ))}
           </div>
         )}

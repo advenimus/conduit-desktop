@@ -1,7 +1,7 @@
 import { useEntryStore } from "../../../stores/entryStore";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
-import { Badge, IconButton, ListRow } from "../../ui";
+import { Tag, IconButton, ListRow } from "../../ui";
 import { formatRelativeTime } from "../relativeTime";
 import { reachabilityText } from "../reachability/reachabilityCopy";
 import { isCheckable } from "../reachability/reachabilityTarget";
@@ -39,9 +39,9 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
       meta={
         <>
           {badge && (
-            <Badge tone={badge.tone} title={badge.detail}>
+            <Tag tone={badge.tone} title={badge.detail}>
               {badge.badge}
-            </Badge>
+            </Tag>
           )}
           {/* A fixed-width time slot keeps the badges in one column. */}
           <span className="min-w-16 text-right">{last ? formatRelativeTime(last) : ""}</span>

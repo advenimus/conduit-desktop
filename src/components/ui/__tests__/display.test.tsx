@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { createRef } from "react";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import {
-  Badge,
+  Tag,
   Banner,
   Button,
   Callout,
@@ -62,38 +62,42 @@ describe("Spinner", () => {
   });
 });
 
-describe("Badge and CountBadge", () => {
+describe("Tag and CountBadge", () => {
   it("each tone uses its token pair", () => {
     render(
       <>
-        <Badge>Neutral</Badge>
-        <Badge tone="accent">Accent</Badge>
-        <Badge tone="warning">Warning</Badge>
-        <Badge tone="danger">Danger</Badge>
-        <Badge tone="success">Success</Badge>
+        <Tag>Neutral</Tag>
+        <Tag tone="info">Info</Tag>
+        <Tag tone="warning">Warning</Tag>
+        <Tag tone="danger">Danger</Tag>
+        <Tag tone="success">Success</Tag>
       </>,
     );
-    expect(screen.getByText("Neutral").className).toContain("bg-selected");
-    expect(screen.getByText("Accent").className).toContain("bg-badge");
+    expect(screen.getByText("Neutral").className).toContain("bg-hover");
+    expect(screen.getByText("Info").className).toContain("bg-info-bg");
     expect(screen.getByText("Warning").className).toContain("bg-warning-bg");
     expect(screen.getByText("Danger").className).toContain("text-danger");
     expect(screen.getByText("Success").className).toContain("text-success");
-    expect(screen.getByText("Neutral").className).toContain("text-meta");
+    for (const name of ["Neutral", "Info", "Warning", "Danger", "Success"]) {
+      const cls = screen.getByText(name).className.split(" ");
+      expect(cls).toEqual(expect.arrayContaining(["text-meta", "rounded", "min-h-5"]));
+      expect(cls.some((c) => /^(border|font-semibold|rounded-full)$/.test(c))).toBe(false);
+    }
   });
 
   it("a badge keeps its one-line height and grows when its text wraps, never spilling over what is above or below", () => {
-    render(<Badge>Changes not yet synced</Badge>);
+    render(<Tag>Changes not yet synced</Tag>);
     const className = screen.getByText("Changes not yet synced").className;
-    expect(className).toContain("min-h-4");
-    expect(className.split(" ")).not.toContain("h-4");
+    expect(className).toContain("min-h-5");
+    expect(className.split(" ")).not.toContain("h-5");
+    expect(className).not.toContain("whitespace-nowrap");
   });
 
-  it("the count badge has the spec 4.12 metrics", () => {
+  it("the count badge is at least 16px round with 12px text and no arbitrary values", () => {
     render(<CountBadge count={7} />);
-    const cls = screen.getByText("7").className;
-    for (const c of ["min-w-[18px]", "min-h-[18px]", "px-[5px]", "py-[3px]", "rounded-full", "text-meta", "font-normal", "leading-[11px]", "bg-badge"]) {
-      expect(cls).toContain(c);
-    }
+    const cls = screen.getByText("7").className.split(" ");
+    expect(cls).toEqual(expect.arrayContaining(["h-4", "min-w-4", "px-1", "rounded-full", "text-meta", "bg-badge"]));
+    expect(cls.some((c) => c.includes("["))).toBe(false);
   });
 
   it("caps a large count", () => {
@@ -151,7 +155,7 @@ describe("Callout", () => {
     );
     const dismiss = screen.getByRole("button", { name: "Dismiss" });
     expect(dismiss).toHaveAttribute("title", "Dismiss");
-    expect(dismiss.className).toContain("size-5");
+    expect(dismiss.className).toContain("size-6");
     expect(container.firstElementChild?.lastElementChild).toBe(dismiss);
 
     fireEvent.click(dismiss);
@@ -238,22 +242,22 @@ describe("Banner", () => {
     for (const el of screen.getAllByRole("status")) expect(el.className).toContain("bg-selected");
   });
 
-  it("stays 26px tall: the 5 + 16 + 5 text line fills it, so the divider is drawn inside instead of added", () => {
+  it("stays 28px tall: the 6 + 16 + 6 text line fills it, so the divider is drawn inside instead of added", () => {
     render(<Banner tone="info">Info</Banner>);
     const classes = screen.getByRole("status").className.split(" ");
     expect(classes).toContain("min-h-(--c-banner-h)");
     expect(classes).toContain("shadow-[inset_0_-1px_0_var(--c-divider)]");
     expect(classes).not.toContain("border-b");
-    expect(screen.getByText("Info").className.split(" ")).toEqual(expect.arrayContaining(["py-[5px]", "leading-4"]));
+    expect(screen.getByText("Info").className.split(" ")).toEqual(expect.arrayContaining(["py-1.5", "leading-4"]));
   });
 });
 
 describe("containers", () => {
-  it("Card is a well with a 6px radius", () => {
+  it("Card is raised: the overlay surface, a hairline, a 10px radius and 16px padding, never a well", () => {
     render(<Card>Inside</Card>);
-    const cls = screen.getByText("Inside").className;
-    expect(cls).toContain("rounded-md");
-    expect(cls).toContain("bg-well");
+    const cls = screen.getByText("Inside").className.split(" ");
+    expect(cls).toEqual(expect.arrayContaining(["rounded-lg", "border", "border-card-border", "bg-overlay", "p-4"]));
+    expect(cls).not.toContain("bg-well");
   });
 
   it("SectionHeader stays an h3 with the exact title", () => {

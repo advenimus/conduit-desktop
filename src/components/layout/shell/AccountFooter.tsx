@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, IconButton } from "../../ui";
+import { Tag, Button, IconButton } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
 import { useAuthStore } from "../../../stores/authStore";
 import { openKnowledgeView } from "../../../lib/openDashboard";
@@ -30,9 +30,9 @@ export default function AccountFooter() {
               {user.email}
             </button>
             {authMode === "cached" && (
-              <Badge tone="warning" className="shrink-0">
+              <Tag tone="warning" className="shrink-0">
                 offline
-              </Badge>
+              </Tag>
             )}
           </div>
           <IconButton icon="logout" tone="danger" label="Sign Out" onClick={() => setConfirmingSignOut(true)} />

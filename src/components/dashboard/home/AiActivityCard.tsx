@@ -3,7 +3,7 @@ import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
 import { useSessionStore } from "../../../stores/sessionStore";
-import { Badge, Card, ListRow, SectionHeader } from "../../ui";
+import { Tag, Card, ListRow, SectionHeader } from "../../ui";
 import { formatRelativeTime } from "../relativeTime";
 import { activityTarget, outcomeBadge, toolLabel } from "./aiActivityLabels";
 import { EntryIcon } from "./entryDisplay";
@@ -42,7 +42,7 @@ export default function AiActivityCard({ className, active = true }: { className
               meta={
                 <>
                   {vaultName && <span className="max-w-28 truncate">{vaultName}</span>}
-                  {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
+                  {badge && <Tag tone={badge.tone}>{badge.text}</Tag>}
                   {formatRelativeTime(item.at)}
                 </>
               }

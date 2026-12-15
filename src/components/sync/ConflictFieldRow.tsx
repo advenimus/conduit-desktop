@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Badge, IconButton, Textarea, TextInput } from "../ui";
+import { Tag, IconButton, Textarea, TextInput } from "../ui";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useEntryStore } from "../../stores/entryStore";
@@ -88,7 +88,7 @@ function VersionLine({ field, version, busy, names, onUse }: VersionLineProps) {
             <IconButton size="sm" icon="copy" label="Copy" onClick={() => void copySecret()} />
           )}
           {version.provisional && (
-            <Badge tone="accent" className="shrink-0">In use now</Badge>
+            <Tag tone="info" className="shrink-0">In use now</Tag>
           )}
         </div>
         <p className="mt-0.5 text-meta text-ink-muted">{versionCaption(version)}</p>

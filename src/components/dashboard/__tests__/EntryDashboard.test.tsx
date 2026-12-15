@@ -121,7 +121,7 @@ describe("EntryDashboard (restyle)", () => {
     expect(screen.getByRole("tab", { name: "Knowledge" })).toBeInTheDocument();
     expect(screen.getByText("10.0.0.5:22")).toBeInTheDocument();
     for (const title of ["Copy host", "Copy username", "Copy password", "Password history"]) {
-      expect(screen.getByTitle(title)).toHaveClass("size-5");
+      expect(screen.getByTitle(title)).toHaveClass("size-6");
     }
   });
 

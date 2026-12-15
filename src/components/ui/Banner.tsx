@@ -41,7 +41,7 @@ export function Banner({ tone = "info", icon, actions, status = true, align = "s
     <div
       role={status ? "status" : undefined}
       className={cx(
-        // The text line (5 + 16 + 5) already fills the 26px, so a border would make the row 27; draw the divider inside.
+        // The text line (6 + 16 + 6) already fills the 28px, so a border would make the row 29; draw the divider inside.
         "flex min-h-(--c-banner-h) items-center shadow-[inset_0_-1px_0_var(--c-divider)] pr-2.5 text-meta text-ink",
         centered && "justify-center",
         style.bg,
@@ -52,7 +52,7 @@ export function Banner({ tone = "info", icon, actions, status = true, align = "s
       <span className="flex shrink-0 items-center pl-2.5 pr-1.5">
         <IconSlot icon={icon ?? style.glyph} className={style.icon} />
       </span>
-      <span data-cv-banner-text="" className={cx("min-w-0 py-[5px] leading-4", !centered && "flex-1")}>
+      <span data-cv-banner-text="" className={cx("min-w-0 py-1.5 leading-4", !centered && "flex-1")}>
         {children}
       </span>
       {actions?.map((action) => (

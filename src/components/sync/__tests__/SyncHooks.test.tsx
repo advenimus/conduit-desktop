@@ -226,7 +226,7 @@ describe("busy texts, errors and radios (B8, B35, B46)", () => {
 });
 
 describe("leftovers", () => {
-  it("the hub's pending badge is a warning Badge with its title", () => {
+  it("the hub's pending badge is a warning Tag with its title", () => {
     useSyncStore.setState({ state: { pendingVaults: [{ lineageId: "L", sharedPath: "/v/Vault.conduit", fileName: "Vault.conduit" }] } as unknown as SyncStateResponse });
     render(<PendingBadge vaultPath="/v/Vault.conduit" />);
     const badge = screen.getByText("Changes not yet synced");
