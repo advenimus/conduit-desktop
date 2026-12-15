@@ -1,5 +1,5 @@
-import { SessionEmptyState } from "../SettingsHelpers";
+import { EmptyState } from "../../ui";
 
 export default function SessionVncTab() {
-  return <SessionEmptyState type="VNC" />;
+  return <EmptyState compact title="VNC has no settings of its own yet" className="px-0!" />;
 }

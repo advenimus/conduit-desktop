@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Tag, Button } from "../../ui";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { formatDate } from "../../../lib/format";
-import { HINT, SECTION_LABEL } from "../settings-styles";
+import { HINT } from "../settings-styles";
+import { SettingsSection } from "../SettingsSection";
 import { editorLabel } from "../../../../electron/services/memory/memory-overview-model";
 import type { MemorySettings, OverviewMemory, OverviewVault } from "../../../lib/memorySettings";
 import { shownMemoryText } from "./memoryText";
@@ -38,15 +39,15 @@ function ReviewRow({ vault, memory, api }: RowProps) {
         </span>
         <span className="flex-1" />
         <span className="flex items-center gap-1">
-          <Button size="sm" variant="primary" icon="check" onClick={() => void api.keep(vault.id, memory.id, memory.at)}>
+          <Button size="sm" variant="primary" onClick={() => void api.keep(vault.id, memory.id, memory.at)}>
             Keep
           </Button>
           {changed ? (
-            <Button size="sm" variant="ghost" icon="restore" onClick={() => void api.undoReview(vault.id, memory.id)}>
+            <Button size="sm" variant="ghost" onClick={() => void api.undoReview(vault.id, memory.id)}>
               Undo
             </Button>
           ) : (
-            <Button size="sm" variant="ghost-danger" icon="trash" onClick={() => setConfirming(true)}>
+            <Button size="sm" variant="ghost-danger" onClick={() => setConfirming(true)}>
               Delete
             </Button>
           )}
@@ -78,17 +79,17 @@ export default function MemoryReviewList({ vaults, api }: { vaults: readonly Ove
   const waiting = waitingForReview(vaults);
   if (waiting.length === 0) return null;
   return (
-    <section data-cv-memory-review="" className="grid gap-2 py-3">
-      <div className="flex items-center gap-2">
-        <h3 className={SECTION_LABEL}>To review</h3>
-        <Tag tone="warning">{waiting.length}</Tag>
-      </div>
-      <p className={HINT}>Agents saved or changed these team memories. Keep one to use it in every member's chats.</p>
+    <SettingsSection
+      data-cv-memory-review=""
+      title="To review"
+      description="Agents saved or changed these team memories; keep one to use it in every member's chats."
+      actions={<Tag tone="warning" className="tabular-nums">{waiting.length}</Tag>}
+    >
       <ul>
         {waiting.map(({ vault, memory }) => (
           <ReviewRow key={`${vault.id}:${memory.id}`} vault={vault} memory={memory} api={api} />
         ))}
       </ul>
-    </section>
+    </SettingsSection>
   );
 }

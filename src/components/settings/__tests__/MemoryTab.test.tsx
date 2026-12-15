@@ -255,7 +255,7 @@ describe("Settings, Memory: the home picker and the switch", () => {
     await act(async () => fireEvent.click(toggle));
     expect(lastCall("memory_use_set")).toEqual({ on: false });
     await waitFor(() => expect(screen.getByRole("switch", { name: "Use memory" }).getAttribute("aria-checked")).toBe("false"));
-    expect(document.querySelector("[data-cv-memory-tab]")!.textContent).toContain("The ones you have are kept.");
+    expect(document.querySelector("[data-cv-memory-tab]")!.textContent).toContain("the ones you have are kept.");
     expect(screen.getByText(/Memory is off on this computer/)).toBeTruthy();
     settings = SETTINGS;
     await act(async () => fireEvent.click(screen.getByRole("switch", { name: "Use memory" })));

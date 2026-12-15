@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { Button, SettingsRow } from "../../ui";
+import { RowActions } from "../SettingsSection";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
 import { SCREENSHOTS_NOTICE } from "../../chat/ChatScreenshots";
@@ -41,13 +42,20 @@ export default function ChatScreenshotsSetting() {
   };
 
   return (
-    <SettingsRow title="Screenshots in chats" description={SCREENSHOTS_NOTICE} className="border-0 py-0">
-      <div data-cv-chat-screenshots-setting="" className="flex items-center gap-3">
-        <span className="text-meta text-ink-muted">{savedLine(count)}</span>
-        <Button size="sm" icon="trash" disabled={count === 0} onClick={() => setConfirming(true)}>
-          Delete screenshots now
-        </Button>
-      </div>
+    <SettingsRow
+      title="Screenshots in chats"
+      titleAside={
+        <RowActions>
+          <span data-cv-chat-screenshots-setting="" className="flex items-center gap-3">
+            <span className="text-meta text-ink-muted tabular-nums">{savedLine(count)}</span>
+            <Button size="sm" disabled={count === 0} onClick={() => setConfirming(true)}>
+              Delete screenshots now
+            </Button>
+          </span>
+        </RowActions>
+      }
+      description={SCREENSHOTS_NOTICE}
+    >
       {confirming && (
         <ConfirmDialog
           title="Delete saved screenshots?"

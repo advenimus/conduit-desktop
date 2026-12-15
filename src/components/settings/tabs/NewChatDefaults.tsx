@@ -1,4 +1,6 @@
-import { SectionHeader, Select, SettingsRow } from "../../ui";
+import { Select, SettingsRow } from "../../ui";
+import { ROW_SELECT } from "../settings-styles";
+import { RowActions, SettingsSection } from "../SettingsSection";
 import type { ChatProvider } from "../../../lib/chatEvents";
 import {
   defaultEffort,
@@ -52,34 +54,36 @@ export default function NewChatDefaults({ settings, setSettings }: Pick<TabProps
   const defaults = readChatDefaults(settings.chat_defaults);
   const change = (next: ChatDefaults) => setSettings((s) => ({ ...s, chat_defaults: next }));
   return (
-    <section data-cv-new-chat-defaults="" className="space-y-3">
-      <SectionHeader title="New chats" description="What a new chat starts on. You can still change it in the chat before you send." />
-      <SettingsRow title="Provider" description="Leave it on the last chat's provider to keep using whichever you chatted with last." className="border-0 py-0">
-        <Select
-          aria-label="Provider for new chats"
-          value={defaults.provider ?? LAST_USED}
-          onChange={(e) => change(withDefaultProvider(defaults, e.target.value === LAST_USED ? null : (e.target.value as ChatProvider)))}
-        >
-          <option value={LAST_USED}>The last chat's provider</option>
-          {PROVIDERS.map((p) => (
-            <option key={p} value={p}>
-              {PROVIDER_NAMES[p]}
-            </option>
-          ))}
-        </Select>
-      </SettingsRow>
+    <SettingsSection data-cv-new-chat-defaults="" title="New chats" description="New scheduled chats start on these too.">
+      <SettingsRow
+        title="Provider"
+        toggle={
+          <Select
+            aria-label="Provider for new chats"
+            wrapperClassName={ROW_SELECT}
+            value={defaults.provider ?? LAST_USED}
+            onChange={(e) => change(withDefaultProvider(defaults, e.target.value === LAST_USED ? null : (e.target.value as ChatProvider)))}
+          >
+            <option value={LAST_USED}>The last chat's provider</option>
+            {PROVIDERS.map((p) => (
+              <option key={p} value={p}>
+                {PROVIDER_NAMES[p]}
+              </option>
+            ))}
+          </Select>
+        }
+      />
       {PROVIDERS.map((p) => (
         <SettingsRow
           key={p}
           title={`${PROVIDER_NAMES[p]} model and effort`}
-          description="Each model keeps its own effort. A new scheduled chat starts here too."
-          className="border-0 py-0"
-        >
-          <div className="flex">
-            <ProviderDefault provider={p} defaults={defaults} onChange={change} />
-          </div>
-        </SettingsRow>
+          titleAside={
+            <RowActions>
+              <ProviderDefault provider={p} defaults={defaults} onChange={change} />
+            </RowActions>
+          }
+        />
       ))}
-    </section>
+    </SettingsSection>
   );
 }

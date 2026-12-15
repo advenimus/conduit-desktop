@@ -16,7 +16,7 @@ describe("Settings, Team", () => {
   it("puts the Agents section, with agent trust and team memory saves side by side, right after the team and before the members and vaults", () => {
     render(<TeamSettingsTab />);
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Team", "Agents", "Members", "Your safety number", "Team Vaults"]);
+    expect(headings).toEqual(["Team", "Agents", "Members", "Your safety number", "Team vaults"]);
     expect(screen.getAllByRole("switch")).toEqual([
       screen.getByRole("switch", { name: "Agent trust" }),
       screen.getByRole("switch", { name: "Agents can save team memories" }),

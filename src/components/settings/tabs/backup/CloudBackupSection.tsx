@@ -2,15 +2,13 @@ import { useState } from "react";
 import { useVaultStore } from "../../../../stores/vaultStore";
 import type { CloudBackupNotice, CloudSyncState } from "../../../../stores/vaultStore";
 import { cloudBackupNoticeText } from "./cloud-backup-notice";
-import { CloudIcon, CloudOffIcon } from "../../../../lib/icons";
 import { toast } from "../../../common/Toast";
 import BackupHistoryPanel from "../../../vault/BackupHistoryPanel";
-import { Button } from "../../../ui";
+import { Button, SettingsRow, Switch } from "../../../ui";
 import { planNote } from "../../../../lib/planCopy";
 import PlanBadge from "../../PlanBadge";
 import SeePlansLink from "../../../upgrade/SeePlansLink";
-import { HINT } from "../../settings-styles";
-import { BackupToggleRow } from "./BackupToggleRow";
+
 import { errorText } from "../../../../lib/errorText";
 import { formatDateTime } from "../../../../lib/format";
 
@@ -38,7 +36,7 @@ interface CloudBackupSectionProps {
   onOpenManager: () => void;
 }
 
-/** Settings > Backup > Cloud Backup (signed in): the toggle, Back Up Now, delete and the history. */
+/** Settings > Backup > Cloud backup (signed in): the toggle, Upload now, delete and the history. */
 export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBackupSectionProps) {
   const { cloudSyncState, enableCloudSync, disableCloudSync, syncNow, deleteCloudVault } = useVaultStore();
   const [syncing, setSyncing] = useState(false);
@@ -85,56 +83,56 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
   // A refusal's notice replaces the error line; S17 rides next to a successful backup.
   const showStatus = !(notice !== null && cloudSyncState?.status === "error");
 
-  return (
-    <div data-cv-cloud-backup-section="" className="space-y-3 border-t border-divider pt-4">
-      <BackupToggleRow
-        icon={enabled ? <CloudIcon size={16} className="text-(--c-accent)" /> : <CloudOffIcon size={16} className="text-ink-muted" />}
-        title="Cloud Backup"
-        aside={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
-        checked={enabled}
-        disabled={syncing || !allowed}
-        onChange={() => void toggle()}
-      />
-
-      {notice !== null && <NoticeLine notice={notice} />}
-      {cloudSyncState?.enabled && (
+  const hint = allowed ? (
+    "Encrypted before upload, so only you can read it."
+  ) : (
+    <>
+      {planNote("Cloud backup")}
+      {notice?.kind !== "plan" && (
         <>
-          {showStatus && <p className="text-meta text-ink-muted">{statusText(cloudSyncState)}</p>}
-          <div className="flex items-center gap-2">
-            <Button size="sm" loading={syncing} loadingLabel="Backing up..." onClick={() => void backUpNow()}>
-              Back Up Now
-            </Button>
-            {confirmDelete ? (
-              <div className="flex items-center gap-1">
-                <Button variant="danger" size="sm" onClick={() => void deleteBackup()}>
-                  Confirm Delete
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <Button variant="ghost-danger" size="sm" onClick={() => setConfirmDelete(true)}>
-                Delete Cloud Backup
-              </Button>
-            )}
-          </div>
-
-          <BackupHistoryPanel onOpenManager={onOpenManager} />
+          {" "}
+          <SeePlansLink />
         </>
       )}
+    </>
+  );
 
-      <p className={HINT}>
-        {allowed
-          ? "Your vault is encrypted before upload. Only you can read it. To use a vault on several devices, keep it in a synced folder."
-          : `${planNote("Cloud backup")} It is encrypted before upload.`}
-        {!allowed && notice?.kind !== "plan" && (
-          <>
-            {" "}
-            <SeePlansLink />
-          </>
+  return (
+    <div data-cv-cloud-backup-section="">
+      <SettingsRow
+        title="Cloud backup"
+        titleAside={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
+        description={enabled && showStatus && cloudSyncState ? statusText(cloudSyncState) : hint}
+        toggle={<Switch data-cv-toggle="" checked={enabled} disabled={syncing || !allowed} onChange={() => void toggle()} />}
+      >
+        {(notice !== null || enabled) && (
+          <div className="space-y-3">
+            {notice !== null && <NoticeLine notice={notice} />}
+            {enabled && (
+              <div className="flex items-center gap-2">
+                <Button size="sm" loading={syncing} loadingLabel="Uploading..." onClick={() => void backUpNow()}>
+                  Upload now
+                </Button>
+                {confirmDelete ? (
+                  <>
+                    <Button variant="danger" size="sm" onClick={() => void deleteBackup()}>
+                      Delete
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="ghost-danger" size="sm" onClick={() => setConfirmDelete(true)}>
+                    Delete cloud backup
+                  </Button>
+                )}
+              </div>
+            )}
+            {enabled && <BackupHistoryPanel onOpenManager={onOpenManager} />}
+          </div>
         )}
-      </p>
+      </SettingsRow>
     </div>
   );
 }

@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { invoke, listenSync } from "../../../lib/electron";
-import { DeviceMobileIcon, QrcodeIcon } from "../../../lib/icons";
+import { QrcodeIcon } from "../../../lib/icons";
 import { asRemotes, REMOTES_CHANGED_EVENT, remoteDetail, remoteName, hostName, type Remote } from "../../../lib/remotes";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
 import { useAiStore } from "../../../stores/aiStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { planNote } from "../../../lib/planCopy";
-import { Button, Callout, Card, EmptyState, IconSlot, SectionHeader } from "../../ui";
+import { Button, Callout, EmptyState } from "../../ui";
 import PlanBadge from "../PlanBadge";
 import SeePlansLink from "../../upgrade/SeePlansLink";
-import { HINT, SECTION_LABEL } from "../settings-styles";
+import { HINT } from "../settings-styles";
+import { SettingsSection } from "../SettingsSection";
 import PairRemoteDialog from "./PairRemoteDialog";
+
+const PAIRED_PHONES_HINT = "A paired phone can read and answer this computer's chats.";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function RemoteRow({ remote, onRemove }: { remote: Remote; onRemove: (r: Remote) => void }) {
   return (
-    <div data-testid="remote-row" data-cv-remote-row={remote.id} className="flex items-center gap-3 border-b border-divider py-3 last:border-0">
-      <IconSlot icon={DeviceMobileIcon} size={20} className="shrink-0 text-ink-muted" />
+    <div data-testid="remote-row" data-cv-remote-row={remote.id} className="flex items-center gap-4 border-b border-divider py-3 last:border-0">
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-semibold text-ink">{remoteName(remote)}</p>
-        <p className={`mt-0.5 ${HINT}`}>{remoteDetail(remote, Date.now())}</p>
+        <p className={HINT}>{remoteDetail(remote, Date.now())}</p>
       </div>
       <Button variant="ghost-danger" size="sm" onClick={() => onRemove(remote)}>
         Remove
@@ -34,15 +36,13 @@ function RemoteList({ title, remotes, onRemove }: { title: string; remotes: read
   const id = useId();
   if (remotes.length === 0) return null;
   return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h3 id={id} className={SECTION_LABEL}>
+    <section aria-labelledby={id}>
+      <h3 id={id} className="pt-2 text-meta text-ink-muted">
         {title}
       </h3>
-      <Card className="py-0">
-        {remotes.map((r) => (
-          <RemoteRow key={r.id} remote={r} onRemove={onRemove} />
-        ))}
-      </Card>
+      {remotes.map((r) => (
+        <RemoteRow key={r.id} remote={r} onRemove={onRemove} />
+      ))}
     </section>
   );
 }
@@ -84,62 +84,59 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
 
   const here = remotes.filter((r) => r.thisHost);
   const elsewhere = remotes.filter((r) => !r.thisHost);
-  const pairButton = (label: string, variant: "primary" | "secondary") => (
-    <Button variant={variant} disabled={planBlocksPairing} onClick={() => setPairing(true)}>
+  const pairButton = (label: string) => (
+    <Button disabled={planBlocksPairing} onClick={() => setPairing(true)}>
       {label}
     </Button>
   );
 
   if (localMode) {
     return (
-      <div className="space-y-6">
-        <SectionHeader title="Paired phones" description="A paired phone can read and answer this computer's chats." />
+      <SettingsSection title="Paired phones" description={PAIRED_PHONES_HINT}>
         <EmptyState
           icon={QrcodeIcon}
           title="Pairing needs a Conduit account"
-          description="Sign in to pair a phone. Without an account, everything stays on this computer."
+          description="Without an account, everything stays on this computer."
           action={
             <Button
-              variant="primary"
-              className="mt-2"
               onClick={() => {
                 onClose?.();
                 useAuthStore.getState().exitToSignIn();
               }}
             >
-              Sign In
+              Sign in
             </Button>
           }
         />
-      </div>
+      </SettingsSection>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        title="Paired phones"
-        description="A paired phone can read and answer this computer's chats."
-        actions={planBlocksPairing ? <PlanBadge /> : undefined}
-      />
+    <SettingsSection
+      title="Paired phones"
+      description={PAIRED_PHONES_HINT}
+      actions={planBlocksPairing ? <PlanBadge /> : undefined}
+      className="space-y-3"
+    >
       {error && <Callout tone="danger">{error}</Callout>}
+      {planBlocksPairing && (
+        <p className={HINT}>
+          {planNote("Pairing a phone")} <SeePlansLink />
+        </p>
+      )}
       {here.length > 0 ? (
         <div className="space-y-3">
           <RemoteList title="On this computer" remotes={here} onRemove={setRemoving} />
-          {pairButton("Pair another phone", "secondary")}
+          {pairButton("Pair another phone")}
         </div>
       ) : (
         <EmptyState
           icon={QrcodeIcon}
           title="Pair your phone with this computer"
           description="Open Conduit on your phone, signed in to the same account, and scan the code this computer shows."
-          action={pairButton("Pair your phone", "primary")}
+          action={pairButton("Pair your phone")}
         />
-      )}
-      {planBlocksPairing && (
-        <p className={`text-center ${HINT}`}>
-          {planNote("Pairing a phone")} <SeePlansLink />
-        </p>
       )}
       <RemoteList title="On your other computers" remotes={elsewhere} onRemove={setRemoving} />
       {pairing && (
@@ -161,6 +158,6 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
           onCancel={() => setRemoving(null)}
         />
       )}
-    </div>
+    </SettingsSection>
   );
 }

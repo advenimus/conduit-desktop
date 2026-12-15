@@ -178,7 +178,7 @@ describe("Settings, Paired phones", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pair your phone" }));
     expect(await screen.findByText(message)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start again" })).toBeNull();
-    fireEvent.click(screen.getByText("Close", { selector: "button" }));
+    fireEvent.click(screen.getByText("Done", { selector: "button" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(invoke.mock.calls.filter(([cmd]) => cmd === "pairing_start")).toHaveLength(1);
   });

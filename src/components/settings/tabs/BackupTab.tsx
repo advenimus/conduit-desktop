@@ -27,12 +27,12 @@ export default function BackupTab({ vault }: { vault: SettingsVault | null }) {
 
   if (vault === null) return null;
   if (vault.kind === "team") {
-    return <p className={`py-4 ${HINT}`}>{vault.name} is a team vault. Your team keeps it on the server; backups here are for personal vaults.</p>;
+    return <p className={HINT}>{vault.name} is a team vault. Your team keeps it on the server; backups here are for personal vaults.</p>;
   }
-  if (personalId === null) return <p className={`py-4 ${HINT}`}>Unlock {vault.name} to change its backups.</p>;
+  if (personalId === null) return <p className={HINT}>Unlock {vault.name} to change its backups.</p>;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <LocalBackupSection key={personalId} vaultId={personalId} />
       {user && authMode === "authenticated" && (
         <CloudBackupSection key={`cloud-${personalId}`} vaultId={personalId} allowed={cloudSyncAllowed} onOpenManager={() => setShowBackupManager(true)} />

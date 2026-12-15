@@ -1,4 +1,5 @@
 import { SettingsRow, Select } from "../../ui";
+import { ROW_SELECT } from "../settings-styles";
 import type { MemoryHomeView } from "../../../lib/memorySettings";
 
 const DEFAULT_VALUE = "";
@@ -13,10 +14,11 @@ export default function MemoryHomePicker({ home, onChange }: { home: MemoryHomeV
     <SettingsRow
       data-cv-memory-home=""
       title="Memory home"
-      description="Memories about you, not about one vault, are kept in this personal vault. Team vaults can't be picked, so they are never shared with a team."
-    >
+      description="Memories about you, not one vault, go in this personal vault, never a team vault."
+      toggle={
       <Select
         aria-label="Memory home"
+        wrapperClassName={ROW_SELECT}
         value={value}
         disabled={noVault}
         onChange={(e) => onChange(e.target.value === DEFAULT_VALUE ? null : e.target.value)}
@@ -29,6 +31,7 @@ export default function MemoryHomePicker({ home, onChange }: { home: MemoryHomeV
         ))}
         {home.chosen && current && !listed && current.id && <option value={current.id}>{current.name} (locked)</option>}
       </Select>
-    </SettingsRow>
+      }
+    />
   );
 }

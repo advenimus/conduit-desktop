@@ -8,7 +8,9 @@ import { isMacPlatform, toastAutoUnlockOff, toastStartupCleared, toastStartupSet
 import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
 import ConfirmDialog from "../../common/ConfirmDialog";
-import { Button, IconSlot, Kbd, SectionHeader, Select, SettingsRow } from "../../ui";
+import { Button, Kbd, Select, SettingsRow } from "../../ui";
+import { SettingsSection } from "../SettingsSection";
+import { HINT, ROW_SELECT } from "../settings-styles";
 
 interface StartupVaultSettingProps {
   onOpenSecurity?: () => void;
@@ -98,64 +100,60 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
     <Kbd>Shift</Kbd>
   );
 
+  const notes = [
+    value === "automatic" && <p key="automatic" className={HINT}>Conduit reconnects to the team vault you used last. Otherwise no vault opens.</p>,
+    value === SEVERAL && (
+      <p key="several" className={HINT}>
+        Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane.
+      </p>
+    ),
+    (list ?? []).some((v) => v.kind === "team") && <p key="team" className={HINT}>Team vaults open without a password on this computer.</p>,
+    saved.length > 0 && (
+      <p key="saved" className={HINT}>
+        {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change it in{" "}
+        <Button variant="link" size="sm" onClick={onOpenSecurity}>
+          Security
+        </Button>
+      </p>
+    ),
+  ].filter(Boolean);
+
   return (
-    <div>
-      <SectionHeader title="Startup" />
+    <SettingsSection title="Startup">
       <SettingsRow
         title="Open at startup"
-        description={
-          <>
-            Which vaults open when Conduit starts. Hold {keys} while it starts to open none, once.
-          </>
+        description={<>Hold {keys} while Conduit starts to open no vault, once.</>}
+        toggle={
+          <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={busy} aria-label="Open at startup" wrapperClassName={ROW_SELECT}>
+            {teamMember && <option value="automatic">Last team vault used</option>}
+            {value === SEVERAL && (
+              <option value={SEVERAL} disabled>
+                {`${list?.length ?? 0} vaults`}
+              </option>
+            )}
+            <option value="hub">No vault</option>
+            {personalPaths.length > 0 && (
+              <optgroup label="Personal vaults">
+                {personalPaths.map((p) => (
+                  <option key={p} value={`p:${p}`}>
+                    {labels.get(p)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {teamMember && teamVaults.length > 0 && (
+              <optgroup label="Team vaults">
+                {teamVaults.map((t) => (
+                  <option key={t.id} value={`t:${t.id}`}>
+                    {t.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </Select>
         }
       >
-        <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={busy} aria-label="Open at startup">
-          {teamMember && <option value="automatic">Last team vault used</option>}
-          {value === SEVERAL && (
-            <option value={SEVERAL} disabled>
-              {`${list?.length ?? 0} vaults`}
-            </option>
-          )}
-          <option value="hub">No vault</option>
-          {personalPaths.length > 0 && (
-            <optgroup label="Personal vaults">
-              {personalPaths.map((p) => (
-                <option key={p} value={`p:${p}`}>
-                  {labels.get(p)}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {teamMember && teamVaults.length > 0 && (
-            <optgroup label="Team vaults">
-              {teamVaults.map((t) => (
-                <option key={t.id} value={`t:${t.id}`}>
-                  {t.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </Select>
-        {value === "automatic" && (
-          <p className="mt-1 text-meta text-ink-muted">
-            Conduit reconnects to the team vault you used last. Otherwise no vault opens.
-          </p>
-        )}
-        {value === SEVERAL && (
-          <p className="mt-1 text-meta text-ink-muted">
-            Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane: Open at startup or Stop opening at startup.
-          </p>
-        )}
-        {(list ?? []).some((v) => v.kind === "team") && <p className="mt-1 text-meta text-ink-muted">Team vaults open without a password on this computer.</p>}
-        {saved.length > 0 && (
-          <p className="mt-1 flex items-center gap-1 text-meta text-ink-muted">
-            <IconSlot icon="lockOpen" size={12} />
-            {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change in{" "}
-            <Button variant="link" size="sm" onClick={onOpenSecurity}>
-              Security
-            </Button>
-          </p>
-        )}
+        {notes.length > 0 ? <div className="space-y-1">{notes}</div> : undefined}
       </SettingsRow>
       {confirm && (
         <ConfirmDialog
@@ -171,6 +169,6 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
           }}
         />
       )}
-    </div>
+    </SettingsSection>
   );
 }

@@ -1,47 +1,6 @@
-import {
-  KeyboardIcon, PaletteIcon, RobotIcon, FloppyIcon, UsersIcon, UserIcon,
-  TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon, SparklesIcon,
-  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon, LockIcon,
-} from "../../lib/icons";
-import { NavList, type NavEntry } from "../ui";
+import { NavList } from "../ui";
+import { SETTINGS_NAV } from "./settingsPages";
 import type { SettingsTab } from "./SettingsHelpers";
-
-export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
-  { id: "general", icon: KeyboardIcon, label: "General" },
-  { id: "appearance", icon: PaletteIcon, label: "Appearance" },
-  { id: "ai/agent", icon: RobotIcon, label: "Chats and agents" },
-  { id: "ai/activity", icon: HistoryIcon, label: "Agent activity" },
-  { id: "memory", icon: SparklesIcon, label: "Memory" },
-  {
-    kind: "group",
-    id: "vaults-group",
-    icon: LockIcon,
-    label: "Vaults",
-    defaultExpanded: true,
-    children: [
-      { id: "vaults", icon: LockIcon, label: "All vaults" },
-      { id: "security", icon: FingerprintIcon, label: "Security" },
-      { id: "backup", icon: FloppyIcon, label: "Backup" },
-      { id: "sync", icon: CloudSyncIcon, label: "Sync" },
-    ],
-  },
-  {
-    kind: "group",
-    id: "sessions",
-    icon: TerminalIcon,
-    label: "Sessions",
-    children: [
-      { id: "sessions/terminal", icon: TerminalIcon, label: "Terminal" },
-      { id: "sessions/ssh", icon: KeyIcon, label: "SSH" },
-      { id: "sessions/rdp", icon: DesktopIcon, label: "RDP" },
-      { id: "sessions/vnc", icon: EyeIcon, label: "VNC" },
-      { id: "sessions/web", icon: GlobeIcon, label: "Web" },
-    ],
-  },
-  { id: "remotes", icon: DeviceMobileIcon, label: "Phone" },
-  { id: "team", icon: UsersIcon, label: "Team" },
-  { id: "account", icon: UserIcon, label: "Account" },
-];
 
 interface SettingsNavProps {
   activeTab: SettingsTab;

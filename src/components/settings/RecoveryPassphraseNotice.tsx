@@ -56,12 +56,11 @@ export default function RecoveryPassphraseNotice() {
       title="Make a new recovery passphrase"
       actions={
         <Button size="sm" variant="primary" loading={busy} onClick={() => void renew()}>
-          Make New Passphrase
+          Make new passphrase
         </Button>
       }
     >
-      Your recovery passphrase uses an older, shorter format. Make a new one and write it down. Your old
-      passphrase stops working once you do.
+      Your recovery passphrase uses an older, shorter format; the old one stops working once you write down a new one.
     </Callout>
   );
 }

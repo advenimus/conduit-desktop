@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
-import { SectionHeader, SettingsRow, Switch } from "../../ui";
+import { SettingsRow, Switch } from "../../ui";
+import { SettingsSection } from "../SettingsSection";
 
 /**
  * Settings > General > Desktop. Start at login acts at once (it is the system's own entry, the same one
@@ -36,13 +37,12 @@ export default function DesktopSettings() {
   };
 
   return (
-    <div>
-      <SectionHeader title="Desktop" />
+    <SettingsSection title="Desktop">
       <SettingsRow
         title="Start at login"
-        description="Open Conduit in the background when you sign in to this computer, so chats and trusted vaults are ready."
+        description="Opens Conduit in the background when you sign in, so chats and trusted vaults are ready."
         toggle={<Switch checked={startAtLogin ?? false} onChange={(on) => void changeStartAtLogin(on)} disabled={startAtLogin === null || switching} />}
       />
-    </div>
+    </SettingsSection>
   );
 }

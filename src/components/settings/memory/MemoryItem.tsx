@@ -66,15 +66,15 @@ export default function MemoryItem({ memory, canWrite, canMove, onEdit, onDelete
         <span className="flex-1" />
         {canWrite && draft === null && (
           <span className="flex items-center gap-1">
-            <Button size="sm" variant="ghost" icon="pencil" onClick={() => setDraft(memory.text)}>
+            <Button size="sm" variant="ghost" onClick={() => setDraft(memory.text)}>
               Edit
             </Button>
             {canMove && (
-              <Button size="sm" variant="ghost" icon="arrowRight" onClick={onMove}>
+              <Button size="sm" variant="ghost" onClick={onMove}>
                 Move
               </Button>
             )}
-            <Button size="sm" variant="ghost-danger" icon="trash" onClick={() => setConfirming(true)}>
+            <Button size="sm" variant="ghost-danger" onClick={() => setConfirming(true)}>
               Delete
             </Button>
           </span>

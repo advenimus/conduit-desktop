@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { invoke } from "../../lib/electron";
 import { DEFAULT_SCHEME } from "../../lib/schemes";
 import SettingsNav from "./SettingsNav";
+import { settingsPageTitle } from "./settingsPages";
 import GeneralTab from "./tabs/GeneralTab";
 import AppearanceTab from "./tabs/AppearanceTab";
 import SessionTerminalTab from "./tabs/SessionTerminalTab";
@@ -29,7 +30,7 @@ import { useSettingsStore } from "../../stores/settingsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { DEFAULT_ICON_PACK } from "../../lib/icons";
-import { Button, Callout, Dialog, DialogFooter, DialogHeader } from "../ui";
+import { Button, Callout, Dialog, DialogFooter, DialogHeader, PageHeader } from "../ui";
 import type { ThemeChangeDetail } from "../../lib/appearance/useAppearance";
 import { mergeChangedSettings } from "./settings-merge";
 import { errorText } from "../../lib/errorText";
@@ -42,6 +43,8 @@ const SETTINGS_WIDTH = 768;
 
 /** The body grows with the window, so a long tab shows more of itself on a tall screen. */
 const SETTINGS_BODY_HEIGHT = "h-[clamp(500px,70vh,720px)]";
+
+const NO_VAULT_OPEN = "No vault is open. Open a vault to change its settings.";
 
 interface SettingsDialogProps {
   onClose: () => void;
@@ -188,6 +191,8 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
     }
   }, []);
 
+  const vaultPage = VAULT_PAGES.has(activeTab);
+
   const renderTab = () => {
     switch (activeTab) {
       case "general":
@@ -235,11 +240,16 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
       <DialogHeader />
       <div data-cv-settings-body="" className={`flex min-h-0 border-y border-divider ${SETTINGS_BODY_HEIGHT}`}>
         <SettingsNav activeTab={activeTab} onTabChange={setActiveTab} />
-        <div className="min-w-0 flex-1 overflow-y-auto p-4 text-body text-ink-secondary">
-          {VAULT_PAGES.has(activeTab) && <SettingsVaultPicker vaults={vaults} value={vault?.id ?? null} onChange={pick} />}
+        <div className="min-w-0 flex-1 overflow-y-auto p-6 text-body text-ink-secondary">
+          <PageHeader
+            title={settingsPageTitle(activeTab)}
+            meta={vaultPage && vaults.length === 0 ? NO_VAULT_OPEN : undefined}
+            actions={vaultPage ? <SettingsVaultPicker vaults={vaults} value={vault?.id ?? null} onChange={pick} /> : undefined}
+            className="mb-6"
+          />
           {renderTab()}
           {error && (
-            <Callout tone="danger" className="mt-4">
+            <Callout tone="danger" className="mt-6">
               {error}
             </Callout>
           )}

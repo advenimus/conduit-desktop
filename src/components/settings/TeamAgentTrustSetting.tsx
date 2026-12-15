@@ -6,7 +6,7 @@ import { toast } from "../common/Toast";
 import { SettingsRow, Switch } from "../ui";
 
 const WHAT_IT_DOES =
-  "Lets members make this team's vaults trusted vaults: agents can then use them without anyone unlocking them, even with the window closed. Turning it off ends that trust on every computer.";
+  "Lets members trust this team's vaults, so agents use them without an unlock. Turning it off ends that trust on every computer.";
 
 /** The team admin's switch for agent trust on the team's vaults; members see it read only. */
 export default function TeamAgentTrustSetting() {

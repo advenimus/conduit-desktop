@@ -12,15 +12,14 @@ function renderTab(setSettings = vi.fn()) {
 describe("Settings, Sessions, Web", () => {
   it("heads the tab and uses switches for the on and off settings", () => {
     renderTab();
-    expect(screen.getByRole("heading", { name: "Web" })).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Enable autofill" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Autofill" })).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Ignore certificate errors" })).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("warns what ignoring certificate errors risks, in plain words", () => {
     renderTab();
-    expect(screen.getByText("Only for sites you trust, like a lab router. Anyone on your network could read what you type.")).toBeTruthy();
+    expect(screen.getByText("Only for sites you trust, like a lab router: anyone on your network could read what you type.")).toBeTruthy();
   });
 
   it("saves the switch the user turned", () => {

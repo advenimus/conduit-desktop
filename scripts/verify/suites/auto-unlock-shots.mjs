@@ -90,7 +90,7 @@ async function run(ctx, scheme) {
   await shot(ctx, d, scheme, '06-confirm-change-startup');
   await closeDialogByCancel(ctx, d);
   await switchSettingsTab(d, 'Security');
-  await ctx.ui.waitForText(d, 'Automatic Unlock');
+  await ctx.ui.waitForText(d, 'Unlock automatically at startup');
   await shot(ctx, d, scheme, '07-settings-security-on');
   await ctx.ui.clickSelector(d, 'button[role=switch][aria-label="Unlock automatically at startup"]');
   await ctx.ui.waitFor(async () => (await ctx.ui.bodyText(d)).includes('Open Work without the master password'), { timeoutMs: 10_000, label: 'switched off' });

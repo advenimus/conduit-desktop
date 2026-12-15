@@ -23,9 +23,8 @@ const WITH_OLD_GATEWAY_KEYS = {
 } as unknown as RdpGlobalDefaults;
 
 describe("SessionRdpTab", () => {
-  it("uses switches for High DPI, clipboard and NLA, under an RDP heading", () => {
+  it("uses switches for High DPI, clipboard and NLA, one row each", () => {
     render(<SessionRdpTab settings={{ session_defaults_rdp: WITH_OLD_GATEWAY_KEYS } as Settings} setSettings={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "RDP" })).toBeTruthy();
     for (const name of ["High DPI (Retina)", "Clipboard sharing", "NLA (Network Level Authentication)"]) {
       expect(screen.getByRole("switch", { name })).toBeTruthy();
     }

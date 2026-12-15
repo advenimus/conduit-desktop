@@ -2,8 +2,8 @@ import { useState } from "react";
 import { errorText } from "../../../lib/errorText";
 import { useEntryStore } from "../../../stores/entryStore";
 import { toast } from "../../common/Toast";
-import { Button, SectionHeader } from "../../ui";
-import { HINT } from "../settings-styles";
+import { Button, SettingsRow } from "../../ui";
+import { RowActions, SettingsSection } from "../SettingsSection";
 import { vaultInvoke } from "../../../lib/vaultInvoke";
 import type { SettingsVault } from "../vaults/settingsVault";
 
@@ -26,15 +26,18 @@ export default function EncryptNotesSetting({ vault }: { vault: SettingsVault })
   };
 
   return (
-    <div>
-      <SectionHeader title="Secrets in notes" />
-      <p className={HINT}>
-        Older notes may hold secrets written as !!secret!!, which are hidden on screen but stored unencrypted. This turns
-        every one in {vault.name} into an encrypted secret and keeps a link to it in the text.
-      </p>
-      <Button className="mt-2" onClick={() => void encryptAll()} loading={busy}>
-        Encrypt secrets in all notes
-      </Button>
-    </div>
+    <SettingsSection title="Notes">
+      <SettingsRow
+        title="Secrets in notes"
+        description={`Turns every !!secret!! left in older notes of ${vault.name} into an encrypted secret.`}
+        titleAside={
+          <RowActions>
+            <Button size="sm" onClick={() => void encryptAll()} loading={busy} loadingLabel="Encrypting...">
+              Encrypt secrets
+            </Button>
+          </RowActions>
+        }
+      />
+    </SettingsSection>
   );
 }
