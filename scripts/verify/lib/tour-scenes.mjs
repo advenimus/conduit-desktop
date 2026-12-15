@@ -323,8 +323,9 @@ async function cloudSync(ctx, record, mode) {
       const devices = dialog(a).getByRole('heading', { name: 'Devices', exact: true }).first().locator('xpath=ancestor::section[1]');
       await devices.scrollIntoViewIfNeeded();
       await u.focus(devices, { y: 'start', pad: 24 });
-      await u.pause(2600);
-      await u.press('Escape', { after: 600 });
+      await u.pause(4200);
+      // Closed with the pointer: a key would leave a focus ring on the Settings button.
+      await u.click(button(dialog(a), 'Close'), { after: 600 });
       await u.focus(...panelTop(a));
       await u.click(tree(a, 'Production'));
       await u.pause(900);
@@ -351,7 +352,7 @@ async function cloudSync(ctx, record, mode) {
       await u.pause(900);
       await u.click(review.getByRole('button', { name: /Use this/ }).last(), { after: 1000 });
       await u.pause(900);
-      await u.press('Escape', { after: 500 });
+      await u.click(button(review, 'Close'), { after: 500 });
       await u.offCamera(async () => {
         await ctx.flows.deleteEntry(b, ids.status);
         await waitForEntry(a, ids.status, (e) => e === null, { timeoutMs: 60_000, label: 'the delete from the other device' });
@@ -501,7 +502,7 @@ function auditTrail(ctx, record, mode) {
       await u.click(group('Entries'), { after: 1700 });
       await u.click(button(dialog(d), 'Event types'), { after: 900 });
       await u.click(d.page.getByRole('menuitemcheckbox', { name: 'Viewed entry', exact: true }).first(), { after: 1500 });
-      await u.press('Escape', { after: 600 });
+      await u.click(button(dialog(d), 'Event types'), { after: 600 });
       await u.click(group('Permissions'), { after: 1700 });
       await u.click(group('All'), { after: 1800 });
       await u.click(button(dialog(d), 'Done'), { after: 500 });
