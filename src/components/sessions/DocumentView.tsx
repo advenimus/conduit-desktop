@@ -7,7 +7,7 @@ import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons
 import { Button, IconButton, SECTION_LABEL_CLASS } from "../ui";
 import AddSecretPopover from "../markdown/AddSecretPopover";
 import ArticleHeader from "../knowledge/ArticleHeader";
-import { articleOf } from "../knowledge/kbUi";
+import { articleOf, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
 import { formatSecretRef } from "../../lib/kb";
 
@@ -134,7 +134,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
         <div className="flex-1 overflow-y-auto p-6 allow-select">
           {savedContent.trim() ? (
             <div className="max-w-3xl mx-auto">
-              <MarkdownRenderer content={savedContent} />
+              <MarkdownRenderer content={withoutRepeatedTitle(savedContent, [entry.name])} />
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-ink-muted">

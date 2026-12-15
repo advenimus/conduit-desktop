@@ -11,6 +11,7 @@ import EntryConflictInline from "../sync/EntryConflictInline";
 import NotesSecurityBanners from "../secrets/NotesSecurityBanners";
 import EntrySidePanel from "../knowledge/EntrySidePanel";
 import EntryMigrationBanner from "../knowledge/EntryMigrationBanner";
+import { withoutRepeatedTitle } from "../knowledge/kbUi";
 import type { EntryDetail, ResolvedCredential } from "../../types/entry";
 import { Button, cx, IconButton, PageHeader, Tag } from "../ui";
 import { DetailRow, TotpCountdown } from "./EntryDetailParts";
@@ -58,7 +59,8 @@ function formatRelativeDate(dateStr: string): string {
 const PREVIEW_CHARS = 500;
 
 /** The start of a document, cut at PREVIEW_CHARS and at the box height; the whole text is one click away in the header. */
-function DocumentPreview({ content }: { content: string }) {
+function DocumentPreview({ content: saved, name }: { content: string; name: string }) {
+  const content = withoutRepeatedTitle(saved, [name]);
   if (!content.trim()) return <p className="mb-4 text-body text-ink-muted">Empty document</p>;
   return (
     <div className="mb-4">
@@ -194,7 +196,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
       {/* Content area: details on the left, knowledge and notes on the right */}
       <div className="flex-1 min-h-0 flex">
         <div className="w-2/5 shrink-0 overflow-y-auto border-r border-divider px-6 py-4">
-          {entry.entry_type === "document" && <DocumentPreview content={(entry.config as { content?: string })?.content ?? ""} />}
+          {entry.entry_type === "document" && <DocumentPreview content={(entry.config as { content?: string })?.content ?? ""} name={entry.name} />}
 
           <div>
             {entry.entry_type !== "document" && entry.host && (
