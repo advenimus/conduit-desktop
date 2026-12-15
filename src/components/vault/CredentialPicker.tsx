@@ -119,7 +119,7 @@ function CredentialOption({
           <span className="text-body font-medium text-ink">{credential.name}</span>
           {credential.credential_type && type !== "generic" && <Badge>{CREDENTIAL_TYPES[type].label}</Badge>}
         </div>
-        <div className="mt-0.5 flex items-center gap-3 text-label text-ink-muted">
+        <div className="mt-0.5 flex items-center gap-3 text-meta text-ink-muted">
           {credential.username && (
             <span className="flex items-center gap-1">
               <UserIcon size={12} compact />
@@ -135,7 +135,7 @@ function CredentialOption({
         </div>
         {credential.tags.length > 0 && (
           <div className="mt-1 flex items-center gap-1">
-            <TagIcon size={12} compact className="text-ink-faint" />
+            <TagIcon size={12} compact className="text-ink-muted" />
             {credential.tags.map((tag) => (
               <Badge key={tag}>{tag}</Badge>
             ))}

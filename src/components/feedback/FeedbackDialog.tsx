@@ -179,7 +179,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
 
         {isBug && systemInfo && (
           <div>
-            <label className="mb-1 block text-label font-semibold text-ink-secondary">System Information</label>
+            <label className="mb-1 block text-meta font-semibold text-ink-secondary">System Information</label>
             <div className="rounded border border-input-border bg-code px-2 py-1.5 font-mono text-meta leading-relaxed text-ink-muted">
               <div>Conduit v{systemInfo.appVersion}</div>
               <div>Platform: {systemInfo.platform} ({systemInfo.arch})</div>

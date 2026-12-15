@@ -129,7 +129,7 @@ export default function CreateTeamVaultDialog({
       onClose={onClose}
       footer={footer}
     >
-      <p className="-mt-2 pl-9 text-label text-ink-muted">Shared, zero-knowledge encrypted</p>
+      <p className="-mt-2 pl-9 text-meta text-ink-muted">Shared, zero-knowledge encrypted</p>
 
       {step === "identity-check" && (
         <div className="flex items-center justify-center py-8">
@@ -166,7 +166,7 @@ export default function CreateTeamVaultDialog({
             label={
               <>
                 Description
-                <span className="ml-1 font-normal text-ink-faint">(optional)</span>
+                <span className="ml-1 font-normal text-ink-muted">(optional)</span>
               </>
             }
           >
@@ -178,8 +178,8 @@ export default function CreateTeamVaultDialog({
           </FormField>
 
           <div className="flex items-start gap-2 rounded-md border border-card-border bg-well p-2.5">
-            <LockIcon size={16} className="mt-px shrink-0 text-ink-faint" />
-            <p className="text-label text-ink-muted">
+            <LockIcon size={16} className="mt-px shrink-0 text-ink-muted" />
+            <p className="text-meta text-ink-muted">
               This vault will be encrypted with zero-knowledge keys. Only team
               members you add will have access.
             </p>

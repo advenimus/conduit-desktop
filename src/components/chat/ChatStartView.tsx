@@ -36,7 +36,7 @@ export default function ChatStartView({ provider, carried, status, checking, can
       description={
         <>
           {name} runs on your own install and can use only Conduit's tools.
-          {carried && <span data-cv-chat-carried="" className="mt-0.5 block text-meta text-ink-faint">Starting with {name}, like your last chat.</span>}
+          {carried && <span data-cv-chat-carried="" className="mt-0.5 block text-meta text-ink-muted">Starting with {name}, like your last chat.</span>}
         </>
       }
       className="h-full justify-center px-6"

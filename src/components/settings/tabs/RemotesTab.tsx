@@ -18,7 +18,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 function RemoteRow({ remote, onRemove }: { remote: Remote; onRemove: (r: Remote) => void }) {
   return (
     <div data-testid="remote-row" data-cv-remote-row={remote.id} className="flex items-center gap-3 border-b border-divider py-3 last:border-0">
-      <IconSlot icon={DeviceMobileIcon} size={20} className="shrink-0 text-ink-faint" />
+      <IconSlot icon={DeviceMobileIcon} size={20} className="shrink-0 text-ink-muted" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-semibold text-ink">{remoteName(remote)}</p>
         <p className={`mt-0.5 ${HINT}`}>{remoteDetail(remote, Date.now())}</p>

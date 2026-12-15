@@ -146,7 +146,7 @@ describe("EntryTree rows", () => {
     expect(star.getAttribute("width")).toBe("12");
     const lockedRow = rowOf("Locked Box");
     expect(lockedRow.className).toContain("opacity-60");
-    const lock = lockedRow.querySelector("svg.text-ink-faint") as SVGElement;
+    const lock = lockedRow.querySelector("svg.text-ink-muted") as SVGElement;
     expect(lock.getAttribute("width")).toBe("12");
   });
 

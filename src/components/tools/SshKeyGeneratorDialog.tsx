@@ -25,7 +25,7 @@ const keyTypes: { value: SshKeyType; label: ReactNode }[] = [
     value: "ed25519",
     label: (
       <>
-        Ed25519<span className="ml-1 text-badge opacity-60">recommended</span>
+        Ed25519<span className="ml-1 text-meta opacity-60">recommended</span>
       </>
     ),
   },
@@ -44,7 +44,7 @@ const ecdsaCurveOptions: { value: EcdsaCurve; label: string }[] = [
   { value: "P-521", label: "P-521" },
 ];
 
-const OPTIONAL = <span className="font-normal text-ink-faint">(optional)</span>;
+const OPTIONAL = <span className="font-normal text-ink-muted">(optional)</span>;
 
 export default function SshKeyGeneratorDialog({
   onClose,
@@ -223,7 +223,7 @@ export default function SshKeyGeneratorDialog({
       <div className={cx(result && "flex gap-4")}>
         <div className={cx("space-y-4", result && "w-1/2 shrink-0")}>
           <div>
-            <label className="mb-1 block text-label font-semibold text-ink-secondary">Key Type</label>
+            <label className="mb-1 block text-meta font-semibold text-ink-secondary">Key Type</label>
             <SegmentedControl
               options={keyTypes}
               value={settings.type}
@@ -234,7 +234,7 @@ export default function SshKeyGeneratorDialog({
 
           {settings.type === "rsa" && (
             <div>
-              <label className="mb-1 block text-label font-semibold text-ink-secondary">Key Size</label>
+              <label className="mb-1 block text-meta font-semibold text-ink-secondary">Key Size</label>
               <SegmentedControl
                 options={rsaBitsOptions}
                 value={`${settings.rsaBits}`}
@@ -246,7 +246,7 @@ export default function SshKeyGeneratorDialog({
 
           {settings.type === "ecdsa" && (
             <div>
-              <label className="mb-1 block text-label font-semibold text-ink-secondary">Curve</label>
+              <label className="mb-1 block text-meta font-semibold text-ink-secondary">Curve</label>
               <SegmentedControl
                 options={ecdsaCurveOptions}
                 value={settings.ecdsaCurve}

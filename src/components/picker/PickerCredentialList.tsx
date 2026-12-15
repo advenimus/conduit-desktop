@@ -134,7 +134,7 @@ function AccountLine({ credential }: { credential: PickerCredential }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {credential.username && <span className="truncate">{credential.username}</span>}
-      {credential.username && credential.domain && <span className="text-ink-faint">·</span>}
+      {credential.username && credential.domain && <span className="text-ink-muted">·</span>}
       {credential.domain && <span className="truncate">{credential.domain}</span>}
     </span>
   );

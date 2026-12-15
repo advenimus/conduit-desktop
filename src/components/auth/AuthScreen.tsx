@@ -26,7 +26,7 @@ export default function AuthScreen() {
       <div className="w-full max-w-md mx-4">
         {/* Branding */}
         <div className="text-center mb-8">
-          <img src={appIcon} alt="Conduit" className="w-16 h-16 rounded-2xl mx-auto mb-4" />
+          <img src={appIcon} alt="Conduit" className="w-16 h-16 rounded-lg mx-auto mb-4" />
           <h1 className="text-display font-semibold text-ink">Conduit</h1>
           <p className="text-body text-ink-muted mt-1">Chat with your AI agent. You stay in charge.</p>
         </div>
@@ -48,7 +48,7 @@ export default function AuthScreen() {
                 <Spinner size={24} className="text-link" />
               </div>
               <p className="text-body text-ink mb-1">Complete sign-in in your browser...</p>
-              <p className="text-label text-ink-muted mb-6">
+              <p className="text-meta text-ink-muted mb-6">
                 A browser window has been opened. Return here after signing in.
               </p>
               <Button variant="link" size="lg" onClick={handleSignIn}>
@@ -70,7 +70,7 @@ export default function AuthScreen() {
 
               <div className="relative pt-2">
                 <div className="absolute inset-x-0 top-1/2 h-px bg-divider" />
-                <span className="relative mx-auto block w-fit bg-sidebar px-2 text-meta text-ink-faint">
+                <span className="relative mx-auto block w-fit bg-sidebar px-2 text-meta text-ink-muted">
                   or
                 </span>
               </div>
@@ -84,8 +84,8 @@ export default function AuthScreen() {
 
         {/* Feature preview */}
         <div className="mt-6 text-center">
-          <p className="text-label text-ink-faint mb-2">Free accounts include</p>
-          <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-label text-ink-muted">
+          <p className="text-meta text-ink-muted mb-2">Free accounts include</p>
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-meta text-ink-muted">
             <span className="flex items-center gap-1.5 whitespace-nowrap">
               <ServerIcon size={16} className="text-link" />
               SSH · RDP · VNC · Web
@@ -103,7 +103,7 @@ export default function AuthScreen() {
 
         {/* Open-source footer */}
         <div className="text-center mt-8">
-          <p className="text-meta text-ink-faint/50">
+          <p className="text-meta text-ink-muted/50">
             Open source · Apache 2.0
           </p>
         </div>

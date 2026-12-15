@@ -308,7 +308,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         />
       )}
       {isTrialing && trialDaysRemaining >= 0 && (
-        <div className={cx("mx-2 mb-2 flex h-7 items-center gap-2 rounded-md border px-2 text-label font-semibold", trialTone.box)}>
+        <div className={cx("mx-2 mb-2 flex h-7 items-center gap-2 rounded-md border px-2 text-meta font-semibold", trialTone.box)}>
           <ClockIcon size={16} className={cx("shrink-0", trialTone.icon)} />
           <span className="truncate">
             Pro Trial: {trialDaysRemaining} {trialDaysRemaining === 1 ? 'day' : 'days'} left
@@ -319,7 +319,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
       <div data-cv-sidebar-footer className="shrink-0 border-t border-divider">
         <div className="flex h-8 items-center justify-between gap-1 px-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="text-meta text-ink-faint tabular-nums whitespace-nowrap">
+            <span className="text-meta text-ink-muted tabular-nums whitespace-nowrap">
               {showFavoritesOnly
                 ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
                 : `${totalItems} ${totalItems === 1 ? "item" : "items"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}

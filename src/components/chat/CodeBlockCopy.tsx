@@ -28,13 +28,13 @@ export default function CodeBlockCopy({ children, node: _node, className, ...res
   return (
     <div data-cv-code-block="" className="not-prose my-[1.25em] overflow-hidden rounded-md border border-card-border bg-code">
       <div data-cv-code-header="" className="flex items-center justify-between gap-2 border-b border-card-border py-0.5 pl-3 pr-1.5">
-        <span className="truncate text-label text-ink-muted">{languageOf(children) ?? "Code"}</span>
+        <span className="truncate text-meta text-ink-muted">{languageOf(children) ?? "Code"}</span>
         <IconButton
           icon="copy"
           label="Copy code"
           size="sm"
           tone="inherit"
-          className="shrink-0 text-ink-faint hover:text-ink"
+          className="shrink-0 text-ink-muted hover:text-ink"
           onClick={() => void copyToClipboard(code, "Code copied", "Could not copy the code")}
         />
       </div>

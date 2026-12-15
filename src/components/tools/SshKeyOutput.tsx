@@ -9,7 +9,7 @@ interface SshKeyOutputProps {
 }
 
 const CODE_BOX = "w-full rounded border border-input-border bg-code px-2 py-1.5 font-mono text-meta text-ink-secondary";
-const FIELD_LABEL = "text-label font-semibold text-ink-secondary";
+const FIELD_LABEL = "text-meta font-semibold text-ink-secondary";
 
 /** The generated key pair, right of the settings in the SSH Key Generator. */
 export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: SshKeyOutputProps) {
@@ -30,7 +30,7 @@ export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: Ss
           </Button>
         </div>
         <textarea readOnly value={result.publicKey} rows={3} className={`resize-none ${CODE_BOX}`} />
-        <p className="mt-1.5 text-meta text-ink-faint">
+        <p className="mt-1.5 text-meta text-ink-muted">
           Add this to the server's <code className="text-ink-muted">~/.ssh/authorized_keys</code>
         </p>
       </div>

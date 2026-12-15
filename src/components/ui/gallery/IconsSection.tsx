@@ -36,7 +36,7 @@ export function IconsSection() {
           <tbody>
             {ICON_PACKS.map((pack) => (
               <tr key={pack.id} data-gallery-pack={pack.id}>
-                <td className="whitespace-nowrap pr-3 text-label font-semibold text-ink">{pack.label}</td>
+                <td className="whitespace-nowrap pr-3 text-meta font-semibold text-ink">{pack.label}</td>
                 {[...PREVIEW, ...LAYOUT].map((name) => (
                   <td key={name}>
                     <IconCell name={name} pack={pack.id} />
@@ -52,7 +52,7 @@ export function IconsSection() {
           <span key={label} className={`flex items-center gap-1 ${color}`} title={label}>
             <Icon name="circleFilled" size={12} compact />
             <Icon name="circleFilled" size={16} />
-            <span className="text-label text-ink-secondary">{label}</span>
+            <span className="text-meta text-ink-secondary">{label}</span>
           </span>
         ))}
       </Demo>

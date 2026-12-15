@@ -34,7 +34,7 @@ function VaultMenuRow({ lead, className, children, onMouseEnter, ...rest }: Vaul
       }}
       className={cx(
         "mx-1 flex h-6 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body text-ink-secondary",
-        "focus:bg-(--c-menu-selection-bg) focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
+        "focus:bg-(--c-menu-hover-bg)",
         className,
       )}
       {...rest}
@@ -80,7 +80,7 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
   const otherVaults = [...new Set([...openPaths, ...recentVaults])]
     .filter((p) => p !== currentVaultPath)
     .slice(0, 5);
-  const openMark = <span className="ml-auto flex-shrink-0 text-badge text-ink-faint">Open</span>;
+  const openMark = <span className="ml-auto flex-shrink-0 text-meta text-ink-muted">Open</span>;
 
   // Opening or choosing a vault never locks or closes another one.
   const handlePersonalVault = async (vaultPath: string) => {
@@ -146,12 +146,12 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
             {currentVaultPath.split(/[/\\]/).pop()?.replace(".conduit", "") ?? "Vault"}
           </span>
           {isNetworkVault && isPersonalActive && (
-            <span title="Network vault"><NetworkIcon size={12} className="text-ink-faint flex-shrink-0" /></span>
+            <span title="Network vault"><NetworkIcon size={12} className="text-ink-muted flex-shrink-0" /></span>
           )}
           {openPaths.includes(currentVaultPath) && openMark}
           {autoUnlockOn && isPersonalActive && (
             <span title={INDICATOR_TEXT} className="inline-flex">
-              <LockOpenIcon size={12} className="text-ink-faint flex-shrink-0" />
+              <LockOpenIcon size={12} className="text-ink-muted flex-shrink-0" />
               <span className="sr-only">{INDICATOR_TEXT}</span>
             </span>
           )}
@@ -214,14 +214,14 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
                         {vault.name}
                       </span>
                       {openTeamIds.has(vault.id) && openMark}
-                      <span className="flex-shrink-0 text-badge text-ink-faint tabular-nums">
+                      <span className="flex-shrink-0 text-meta text-ink-muted tabular-nums">
                         {memberCountText(vault.member_count)}
                       </span>
                     </VaultMenuRow>
                   );
                 })
               ) : (
-                <div className="px-3 py-1.5 text-label text-ink-muted">
+                <div className="px-3 py-1.5 text-meta text-ink-muted">
                   No team vaults yet.{" "}
                   {myRole === "admin"
                     ? "Create a shared vault for your team."
@@ -236,7 +236,7 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
               )}
             </>
           ) : (
-            <div data-cv-team-vaults-plan="" className="px-3 py-1.5 text-label text-ink-muted">
+            <div data-cv-team-vaults-plan="" className="px-3 py-1.5 text-meta text-ink-muted">
               Shared team vaults are part of Team. <SeePlansLink />
             </div>
           )}

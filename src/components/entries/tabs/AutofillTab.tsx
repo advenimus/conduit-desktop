@@ -55,7 +55,7 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
           </Checkbox>
 
           <div className="border-t border-divider pt-4">
-            <h4 className="mb-3 text-label font-semibold text-ink-secondary">Selector Overrides</h4>
+            <h4 className="mb-3 text-meta font-semibold text-ink-secondary">Selector Overrides</h4>
             <p className="mb-3 text-meta text-ink-muted">
               CSS selectors like <code className={CODE}>#email</code>,{" "}
               <code className={CODE}>.login-form input[name='user']</code>.

@@ -116,7 +116,7 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
           <div>
             <label className={`${SECTION_LABEL} mb-1`}>Backup Folder</label>
             <div className="flex items-center gap-2">
-              <div className="flex h-control min-w-0 flex-1 items-center truncate rounded border border-input-border bg-input px-1.5 text-label text-ink-muted">
+              <div className="flex h-control min-w-0 flex-1 items-center truncate rounded border border-input-border bg-input px-1.5 text-meta text-ink-muted">
                 {localBackupState.backupPath ?? "Not set"}
               </div>
               <IconButton icon={FolderIcon} label="Change backup folder" onClick={() => void changeFolder()} />
@@ -135,12 +135,12 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
                   min={1}
                 />
               </span>
-              <span className="text-label text-ink-muted">days</span>
+              <span className="text-meta text-ink-muted">days</span>
             </div>
             <p className={`mt-0.5 ${HINT}`}>Backups older than this are automatically deleted</p>
           </div>
 
-          <p className="text-label text-ink-muted">{statusText(localBackupState)}</p>
+          <p className="text-meta text-ink-muted">{statusText(localBackupState)}</p>
 
           <div className="flex items-center gap-2">
             <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
@@ -156,7 +156,7 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
                   <div
                     key={backup.fullPath}
                     data-cv-backup-row=""
-                    className="flex items-center justify-between border-b border-divider px-3 py-2 text-label last:border-b-0 hover:bg-hover"
+                    className="flex items-center justify-between border-b border-divider px-3 py-2 text-meta last:border-b-0 hover:bg-hover"
                   >
                     <div className="min-w-0 flex-1">
                       <span data-cv-backup-name="" className="block truncate text-ink-secondary">{backup.name}</span>

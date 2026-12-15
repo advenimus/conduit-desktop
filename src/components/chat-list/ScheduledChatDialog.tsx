@@ -264,7 +264,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
         {planBlocksRuns && (
           <div data-cv-scheduled-dialog-plan="" className="flex items-center gap-2">
             <PlanBadge />
-            <p className="text-label text-ink-muted">{planNote("Running scheduled chats")} You can set one up now; it is kept.</p>
+            <p className="text-meta text-ink-muted">{planNote("Running scheduled chats")} You can set one up now; it is kept.</p>
             <SeePlansLink />
           </div>
         )}
@@ -286,7 +286,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
           </Select>
         </FormField>
         <div>
-          <span className="mb-1 block text-label font-semibold text-ink-secondary">Can reach</span>
+          <span className="mb-1 block text-meta font-semibold text-ink-secondary">Can reach</span>
           <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />
         </div>
         <Checkbox checked={draft.memoryOff} onChange={(memoryOff) => set({ memoryOff })} description="Each run loads no memories and saves none.">

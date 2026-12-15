@@ -77,7 +77,7 @@ function QuickUnlock({ vault }: { vault: SettingsVault }) {
       <div className="space-y-3">
         <Card className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <FingerprintIcon size={20} className={`shrink-0 ${enabled ? "text-(--c-accent)" : "text-ink-faint"}`} />
+            <FingerprintIcon size={20} className={`shrink-0 ${enabled ? "text-(--c-accent)" : "text-ink-muted"}`} />
             <div className="min-w-0">
               <p className="text-body font-semibold text-ink">Quick Unlock</p>
               <p className={`mt-0.5 ${HINT}`}>{enabled ? copy.enabledHint : copy.disabledHint}</p>
@@ -159,7 +159,7 @@ export default function SecurityTab({ vault }: { vault: SettingsVault | null }) 
 function NoticeCard({ children, icon = FingerprintIcon }: { children: ReactNode; icon?: IconSource }) {
   return (
     <Card className="flex items-start gap-3">
-      <IconSlot icon={icon} size={20} className="mt-0.5 shrink-0 text-ink-faint" />
+      <IconSlot icon={icon} size={20} className="mt-0.5 shrink-0 text-ink-muted" />
       {children}
     </Card>
   );

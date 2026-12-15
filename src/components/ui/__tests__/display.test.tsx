@@ -78,7 +78,7 @@ describe("Badge and CountBadge", () => {
     expect(screen.getByText("Warning").className).toContain("bg-warning-bg");
     expect(screen.getByText("Danger").className).toContain("text-danger");
     expect(screen.getByText("Success").className).toContain("text-success");
-    expect(screen.getByText("Neutral").className).toContain("text-badge");
+    expect(screen.getByText("Neutral").className).toContain("text-meta");
   });
 
   it("a badge keeps its one-line height and grows when its text wraps, never spilling over what is above or below", () => {
@@ -91,7 +91,7 @@ describe("Badge and CountBadge", () => {
   it("the count badge has the spec 4.12 metrics", () => {
     render(<CountBadge count={7} />);
     const cls = screen.getByText("7").className;
-    for (const c of ["min-w-[18px]", "min-h-[18px]", "px-[5px]", "py-[3px]", "rounded-full", "text-badge", "font-normal", "leading-[11px]", "bg-badge"]) {
+    for (const c of ["min-w-[18px]", "min-h-[18px]", "px-[5px]", "py-[3px]", "rounded-full", "text-meta", "font-normal", "leading-[11px]", "bg-badge"]) {
       expect(cls).toContain(c);
     }
   });

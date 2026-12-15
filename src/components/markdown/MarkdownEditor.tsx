@@ -91,7 +91,7 @@ export default function MarkdownEditor({ value, onChange, placeholder = "Write m
             {value.trim() ? (
               <MarkdownRenderer content={value} />
             ) : (
-              <p className="text-body italic text-ink-faint">Nothing to preview</p>
+              <p className="text-body italic text-ink-muted">Nothing to preview</p>
             )}
           </div>
         )}

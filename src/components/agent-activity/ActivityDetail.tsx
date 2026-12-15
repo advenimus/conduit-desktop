@@ -17,8 +17,8 @@ interface DetailProps {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-1">
-      <dt className="text-label text-ink-muted">{label}</dt>
-      <dd className="min-w-0 break-words text-label text-ink">{children}</dd>
+      <dt className="text-meta text-ink-muted">{label}</dt>
+      <dd className="min-w-0 break-words text-meta text-ink">{children}</dd>
     </div>
   );
 }
@@ -34,7 +34,7 @@ export function ActivityDetail({ record, onClose, onOpenChat, onOpenAsset, onSho
       <div className="flex items-start gap-2 border-b border-divider px-4 py-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-body font-semibold text-ink">{actionLabel(record.tool)}</h3>
-          <div className="text-label">
+          <div className="text-meta">
             <Outcome record={record} />
           </div>
         </div>

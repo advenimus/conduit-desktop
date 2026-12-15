@@ -13,7 +13,7 @@ export function ChatMemoryChoice({ off, onChange }: { off: boolean; onChange: (o
       aria-label="Don't use memory"
       title="The chat loads no memories and saves none."
       onClick={() => onChange(!off)}
-      className={`${PILL} ${off ? "border-accent bg-selected text-ink" : "border-card-border text-ink-faint hover:bg-hover"}`}
+      className={`${PILL} ${off ? "border-accent bg-selected text-ink" : "border-card-border text-ink-muted hover:bg-hover"}`}
     >
       <IconSlot icon="eyeOff" size={12} className="shrink-0" />
       <span className="whitespace-nowrap text-meta @max-[32rem]:sr-only">Don't use memory</span>

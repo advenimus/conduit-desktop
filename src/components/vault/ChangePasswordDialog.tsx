@@ -130,7 +130,7 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
       </FormField>
 
       {engineSync && (
-        <Checkbox checked={eraseDeleted} onChange={setEraseDeleted} className="text-label text-ink-muted">
+        <Checkbox checked={eraseDeleted} onChange={setEraseDeleted} className="text-meta text-ink-muted">
           Also permanently delete items in Recently deleted, on every device. Recommended if your old
           password may have leaked.
         </Checkbox>

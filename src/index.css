@@ -15,12 +15,7 @@
   --font-weight-semibold: 600;
   --font-weight-bold: 600;
 
-  --text-xs: var(--c-text-label);
-  --text-xs--line-height: var(--c-text-label-lh);
-  --text-sm: var(--c-text-body);
-  --text-sm--line-height: var(--c-text-body-lh);
-  --text-lg: var(--c-text-title);
-  --text-lg--line-height: var(--c-text-title-lh);
+  --text-*: initial;
   --text-display: var(--c-text-display);
   --text-display--line-height: var(--c-text-display-lh);
   --text-title: var(--c-text-title);
@@ -29,41 +24,33 @@
   --text-heading--line-height: var(--c-text-heading-lh);
   --text-body: var(--c-text-body);
   --text-body--line-height: var(--c-text-body-lh);
-  --text-label: var(--c-text-label);
-  --text-label--line-height: var(--c-text-label-lh);
   --text-meta: var(--c-text-meta);
   --text-meta--line-height: var(--c-text-meta-lh);
-  --text-badge: var(--c-text-badge);
-  --text-badge--line-height: var(--c-text-badge-lh);
 
+  --radius-*: initial;
   --radius: var(--c-radius-sm);
-  --radius-xs: var(--c-radius-xs);
-  --radius-sm: var(--c-radius-sm);
   --radius-md: var(--c-radius-md);
   --radius-lg: var(--c-radius-lg);
-  --radius-xl: var(--c-radius-xl);
   --radius-full: var(--c-radius-full);
-  --radius-control: var(--c-radius-sm);
-  --radius-container: var(--c-radius-md);
-  --radius-overlay: var(--c-radius-lg);
 
-  --shadow-sm: var(--c-shadow-sm);
-  --shadow-md: var(--c-shadow-md);
-  --shadow-lg: var(--c-shadow-overlay);
-  --shadow-xl: var(--c-shadow-modal);
+  --shadow-*: initial;
   --shadow-overlay: var(--c-shadow-overlay);
   --shadow-modal: var(--c-shadow-modal);
+
+  --default-transition-duration: var(--c-motion-fast);
+  --default-transition-timing-function: var(--c-ease-out);
+  --ease-out: var(--c-ease-out);
 
   --spacing-control: var(--c-control-h);
   --spacing-control-sm: var(--c-control-h-sm);
   --spacing-control-lg: var(--c-control-h-lg);
   --spacing-row: var(--c-row-h);
+  --spacing-row-lg: var(--c-row-h-lg);
   --spacing-row-2line: var(--c-row-h-2line);
   --spacing-toolbar: var(--c-toolbar-btn);
-  --spacing-banner: var(--c-banner-h);
   --spacing-part-title: var(--c-part-title-h);
-  --spacing-section: var(--c-section-h);
   --spacing-tabstrip: var(--c-tabstrip-h);
+  --container-content: var(--c-content-w);
 
   --color-conduit-50: var(--c-accent-50);
   --color-conduit-100: var(--c-accent-100);
@@ -83,7 +70,6 @@
   --color-ink: var(--c-ink);
   --color-ink-secondary: var(--c-ink-secondary);
   --color-ink-muted: var(--c-ink-muted);
-  --color-ink-faint: var(--c-ink-faint);
   --color-stroke: var(--c-stroke);
   --color-stroke-dim: var(--c-stroke-dim);
   --color-team: var(--c-team-bg);

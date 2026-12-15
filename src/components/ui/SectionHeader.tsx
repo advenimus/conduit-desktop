@@ -13,7 +13,7 @@ export function SectionHeader({ title, description, actions, className, ...rest 
   return (
     <div className={cx("mb-2", className)} {...rest}>
       <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 text-label font-semibold text-ink-secondary">{title}</h3>
+        <h3 className="min-w-0 flex-1 text-meta font-semibold text-ink-secondary">{title}</h3>
         {actions}
       </div>
       {description && <p className="mt-0.5 text-meta text-ink-muted">{description}</p>}

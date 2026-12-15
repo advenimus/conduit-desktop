@@ -83,7 +83,7 @@ export default function StartupStatus() {
   return (
     <div
       data-cv-startup-status=""
-      className="flex h-6 shrink-0 items-center gap-2 border-t border-divider bg-shell px-2 text-label"
+      className="flex h-6 shrink-0 items-center gap-2 border-t border-divider bg-shell px-2 text-meta"
     >
       {isBuilding && <HammerIcon size={16} className="shrink-0 animate-pulse text-info" />}
       {isDone && <CheckIcon size={16} className="shrink-0 text-success" />}
@@ -97,7 +97,7 @@ export default function StartupStatus() {
 
       {/* Detail (build output line) */}
       {isBuilding && current.detail && (
-        <span className="hidden truncate text-ink-faint sm:inline">
+        <span className="hidden truncate text-ink-muted sm:inline">
           : {current.detail}
         </span>
       )}

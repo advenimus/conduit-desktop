@@ -73,7 +73,7 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
               onClick={() => canGoPrev && goTo(currentStep - 1)}
               disabled={!canGoPrev || isAnimating}
             />
-            <span className="min-w-[3.5rem] text-center text-label tabular-nums text-ink-faint">
+            <span className="min-w-[3.5rem] text-center text-meta tabular-nums text-ink-muted">
               {currentStep + 1} / {releases.length}
             </span>
             <IconButton
@@ -102,7 +102,7 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
         <div className="flex h-[480px] items-center justify-center">
           <div className="flex flex-col items-center gap-4 px-8 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-well">
-              <WifiOffIcon size={24} className="text-ink-faint" />
+              <WifiOffIcon size={24} className="text-ink-muted" />
             </div>
             <div>
               <h3 className="text-title text-ink">Release notes unavailable</h3>

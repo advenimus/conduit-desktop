@@ -70,7 +70,7 @@ export default function MessageMenu({
         label={label}
         size="sm"
         tone="inherit"
-        className={`text-ink-faint hover:text-ink ${align === "end" ? "self-end" : "self-start"}`}
+        className={`text-ink-muted hover:text-ink ${align === "end" ? "self-end" : "self-start"}`}
         onClick={openAtButton}
       />
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} placement="bottom-start" padding={false}>

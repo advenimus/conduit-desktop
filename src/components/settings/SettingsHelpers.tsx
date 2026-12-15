@@ -131,8 +131,8 @@ export function UsageBar({ used, limit, label, resetsAt }: {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-label font-semibold text-ink-secondary">{label}</span>
-        <span className="text-label text-ink-muted">
+        <span className="text-meta font-semibold text-ink-secondary">{label}</span>
+        <span className="text-meta text-ink-muted">
           {isUnlimited
             ? `${formatTokens(used)} used (unlimited)`
             : `${formatTokens(used)} / ${formatTokens(limit)}`}

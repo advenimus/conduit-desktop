@@ -73,13 +73,13 @@ export function DialogHeader({ title, subtitle, description, icon, tone, hideClo
               {shownTitle}
             </h2>
             {shownSubtitle != null && (
-              <span data-cv-dialog-subtitle="" className="mt-0.5 flex min-w-0 items-center gap-2 text-label text-ink-faint">
+              <span data-cv-dialog-subtitle="" className="mt-0.5 flex min-w-0 items-center gap-2 text-meta text-ink-muted">
                 {shownSubtitle}
               </span>
             )}
           </div>
           {shownDescription != null && (
-            <p data-cv-dialog-description="" className="text-label text-ink-muted">
+            <p data-cv-dialog-description="" className="text-meta text-ink-muted">
               {shownDescription}
             </p>
           )}

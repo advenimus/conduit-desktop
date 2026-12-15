@@ -69,7 +69,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-body">
                   <span className="text-ink-secondary">{trialDaysRemaining} days remaining</span>
-                  <span className="text-ink-faint">{30 - trialDaysRemaining}/30 days</span>
+                  <span className="text-ink-muted">{30 - trialDaysRemaining}/30 days</span>
                 </div>
                 <div className="h-1 w-full rounded-full bg-selected">
                   <div

@@ -18,7 +18,7 @@ interface FieldProps {
   children: ReactNode;
 }
 
-export const FIELD_LABEL_TEXT = "block text-label font-semibold text-ink-secondary";
+export const FIELD_LABEL_TEXT = "block text-meta font-semibold text-ink-secondary";
 const FIELD_LABEL_CLASS = `mb-1 ${FIELD_LABEL_TEXT}`;
 
 /** A labeled entry field: FormField for a single control, a labeled group otherwise. */

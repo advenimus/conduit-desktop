@@ -80,7 +80,7 @@ export function ChoiceCard({ value, label, description, children, className, dis
     >
       {children}
       <span className="flex flex-col gap-0.5">
-        <span className="text-label font-semibold text-ink">{label}</span>
+        <span className="text-meta font-semibold text-ink">{label}</span>
         {description && <span className="text-meta text-ink-muted">{description}</span>}
       </span>
     </button>

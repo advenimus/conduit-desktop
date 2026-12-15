@@ -76,7 +76,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
   const footer = (
     <>
       {isFreeTier && (
-        <p className="mr-auto self-center text-meta text-ink-faint">
+        <p className="mr-auto self-center text-meta text-ink-muted">
           Free plan shows {limit} most recent changes. <SeePlansLink />
         </p>
       )}
@@ -95,7 +95,7 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
       onClose={onClose}
       footer={footer}
     >
-      <p className="-mt-2 max-w-[376px] truncate pl-9 text-label text-ink-muted">{entryName}</p>
+      <p className="-mt-2 max-w-[376px] truncate pl-9 text-meta text-ink-muted">{entryName}</p>
 
       {loading && (
         <div className="flex items-center justify-center py-12">
@@ -115,8 +115,8 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
             return (
               <div key={entry.id} className="rounded-md border border-card-border px-3 py-2.5 transition-colors hover:bg-hover">
                 <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-label text-ink-muted">
-                    <ClockIcon size={12} compact className="text-ink-faint" />
+                  <div className="flex items-center gap-1.5 text-meta text-ink-muted">
+                    <ClockIcon size={12} compact className="text-ink-muted" />
                     {formatDateTime(entry.changed_at)}
                   </div>
                   <div className="flex items-center gap-0.5">
@@ -133,22 +133,22 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
                 </div>
 
                 {entry.username && (
-                  <div className="mb-1 flex items-center gap-1.5 text-label">
-                    <UserIcon size={12} compact className="text-ink-faint" />
+                  <div className="mb-1 flex items-center gap-1.5 text-meta">
+                    <UserIcon size={12} compact className="text-ink-muted" />
                     <span className="text-ink-muted">Username</span>
                     <span className="text-ink">{entry.username}</span>
                   </div>
                 )}
 
                 {entry.has_password && (
-                  <div className="mb-1 flex items-center gap-1.5 text-label">
-                    <LockIcon size={12} compact className="text-ink-faint" />
+                  <div className="mb-1 flex items-center gap-1.5 text-meta">
+                    <LockIcon size={12} compact className="text-ink-muted" />
                     <span className="text-ink-muted">Password</span>
                     <span className="font-mono text-ink">{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>
                   </div>
                 )}
 
-                {entry.changed_by && <div className="mt-1 text-meta text-ink-faint">Changed by {entry.changed_by}</div>}
+                {entry.changed_by && <div className="mt-1 text-meta text-ink-muted">Changed by {entry.changed_by}</div>}
               </div>
             );
           })}

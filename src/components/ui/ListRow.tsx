@@ -81,7 +81,7 @@ export function RowMeta({ children, fades = false }: { children: ReactNode; fade
   return (
     <span
       className={cx(
-        "flex shrink-0 items-center gap-2 text-meta text-ink-faint",
+        "flex shrink-0 items-center gap-2 text-meta text-ink-muted",
         fades && "transition-opacity duration-100 group-hover/row:opacity-0 group-focus-within/row:opacity-0",
       )}
     >

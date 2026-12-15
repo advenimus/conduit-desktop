@@ -192,9 +192,9 @@ function UiScaleSlider({ value, onChange, onCommit }: {
 function SchemePreviewStrip({ preview, isDark }: { preview: SchemePreview; isDark: boolean }) {
   return (
     <span className="flex h-10 w-full items-end overflow-hidden rounded" style={{ background: preview.shell }}>
-      <span className="flex h-6 w-full items-center gap-1.5 rounded-t-sm px-2" style={{ background: preview.editor }}>
-        <span className="h-2 w-5 rounded-sm" style={{ background: preview.accent }} />
-        <span className="h-1.5 flex-1 rounded-sm opacity-30" style={{ background: isDark ? "#fff" : "#000" }} />
+      <span className="flex h-6 w-full items-center gap-1.5 rounded-t px-2" style={{ background: preview.editor }}>
+        <span className="h-2 w-5 rounded" style={{ background: preview.accent }} />
+        <span className="h-1.5 flex-1 rounded opacity-30" style={{ background: isDark ? "#fff" : "#000" }} />
       </span>
     </span>
   );

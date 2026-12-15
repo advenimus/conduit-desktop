@@ -95,8 +95,8 @@ function FootToggle({ icon, label, count, open, selected = false, onToggle, ref,
     >
       <IconSlot icon={icon} size={16} className="text-ink-muted" />
       <span className="flex-1 text-left">{label}</span>
-      {count > 0 && <span className="tabular-nums text-meta text-ink-faint">{count}</span>}
-      <IconSlot icon={open ? "chevronDown" : "chevronRight"} size={12} className="text-ink-faint" />
+      {count > 0 && <span className="tabular-nums text-meta text-ink-muted">{count}</span>}
+      <IconSlot icon={open ? "chevronDown" : "chevronRight"} size={12} className="text-ink-muted" />
     </button>
   );
 }
@@ -210,7 +210,7 @@ export default function ChatList() {
             {shownGroups.map((group) => (
               <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
             ))}
-            {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-label text-ink-muted">No chats match</p>}
+            {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-meta text-ink-muted">No chats match</p>}
             {!searching && entries.length === 0 && (
               <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
             )}

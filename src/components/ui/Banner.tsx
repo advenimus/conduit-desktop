@@ -42,7 +42,7 @@ export function Banner({ tone = "info", icon, actions, status = true, align = "s
       role={status ? "status" : undefined}
       className={cx(
         // The text line (5 + 16 + 5) already fills the 26px, so a border would make the row 27; draw the divider inside.
-        "flex min-h-(--c-banner-h) items-center shadow-[inset_0_-1px_0_var(--c-divider)] pr-2.5 text-label text-ink",
+        "flex min-h-(--c-banner-h) items-center shadow-[inset_0_-1px_0_var(--c-divider)] pr-2.5 text-meta text-ink",
         centered && "justify-center",
         style.bg,
         className,

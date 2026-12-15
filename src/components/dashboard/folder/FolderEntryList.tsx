@@ -73,7 +73,7 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
 /** The folder view's recursive entry list (docs/DASHBOARD.md 5). */
 export default function FolderEntryList({ items, lastConnected, reachability }: FolderEntryListProps) {
   if (items.length === 0) {
-    return <p className="py-6 text-center text-label text-ink-faint">No entries match your search</p>;
+    return <p className="py-6 text-center text-meta text-ink-muted">No entries match your search</p>;
   }
   return (
     <div className="space-y-px" data-cv-folder-list="">

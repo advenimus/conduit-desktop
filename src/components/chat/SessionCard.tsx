@@ -16,7 +16,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = { ssh: "SSH", rdp: "RDP", 
 const ENTRY_KINDS: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web"]);
 
 function railColor(connectionType: string): string {
-  return ENTRY_KINDS.has(connectionType) ? `var(--c-entry-${connectionType})` : "var(--c-ink-faint)";
+  return ENTRY_KINDS.has(connectionType) ? `var(--c-entry-${connectionType})` : "var(--c-ink-muted)";
 }
 
 function KindIcon({ connectionType }: { connectionType: string }) {
@@ -56,9 +56,9 @@ function Actions({ state, session }: { state: CardState; session: OpenSession })
     <>
       {state === "agent" && <Button size="sm" variant="primary" icon="keyboard" onClick={takeOver}>Take over</Button>}
       {state === "user" && <Button size="sm" icon="robot" onClick={() => void handBackSession(session.sessionId, session.name)}>Hand back</Button>}
-      {state === "user" && <span className="min-w-40 flex-1 text-meta text-ink-faint">The agent waits on this session until you hand it back.</span>}
+      {state === "user" && <span className="min-w-40 flex-1 text-meta text-ink-muted">The agent waits on this session until you hand it back.</span>}
       {state === "agent" && session.openedBy.kind === "chat" && (
-        <span data-cv-session-card-closes="" className="ml-auto min-w-0 text-right text-meta text-ink-faint">Closes 30 min after the agent is done</span>
+        <span data-cv-session-card-closes="" className="ml-auto min-w-0 text-right text-meta text-ink-muted">Closes 30 min after the agent is done</span>
       )}
     </>
   );
@@ -82,11 +82,11 @@ export default function SessionCard({ sessionId }: { sessionId: string }) {
     >
       <div className="w-1 shrink-0" style={{ background: state === "user" ? "var(--c-warning)" : state === "closed" ? "var(--c-ink-disabled)" : railColor(kind) }} />
       <div className="min-w-0 flex-1">
-        <div className="flex h-8 items-center gap-2 border-b border-divider px-2.5 text-label">
+        <div className="flex h-8 items-center gap-2 border-b border-divider px-2.5 text-meta">
           <KindIcon connectionType={kind} />
           <span className="truncate font-semibold text-ink">{shown?.name ?? "Session"}</span>
           {shown && ENTRY_KINDS.has(kind) && (
-            <span className="truncate text-meta text-ink-faint">
+            <span className="truncate text-meta text-ink-muted">
               {KIND_LABELS[kind]}{shown.vault ? ` in ${sessionVaultLabel(shown.vault, openVaults)}` : ""}
             </span>
           )}
@@ -116,7 +116,7 @@ export default function SessionCard({ sessionId }: { sessionId: string }) {
             </div>
           </>
         ) : (
-          <p className="px-2.5 py-2 text-meta text-ink-faint">This session is closed.</p>
+          <p className="px-2.5 py-2 text-meta text-ink-muted">This session is closed.</p>
         )}
       </div>
     </div>

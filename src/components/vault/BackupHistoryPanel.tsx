@@ -41,24 +41,24 @@ export default function BackupHistoryPanel({ onOpenManager }: Props) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <HistoryIcon size={16} className="shrink-0 text-ink-muted" />
-          <span className="text-label font-semibold text-ink-secondary">Backup History</span>
+          <span className="text-meta font-semibold text-ink-secondary">Backup History</span>
         </div>
         {limitLabel && (
-          <span className="text-badge text-ink-muted">{limitLabel}</span>
+          <span className="text-meta text-ink-muted">{limitLabel}</span>
         )}
       </div>
 
       {loadingBackups ? (
-        <Spinner size={12} text="Loading backups..." className="py-2 text-label text-ink-muted" />
+        <Spinner size={12} text="Loading backups..." className="py-2 text-meta text-ink-muted" />
       ) : cloudBackups.length === 0 ? (
-        <p className="text-label text-ink-muted py-1">
+        <p className="text-meta text-ink-muted py-1">
           No backup snapshots yet. Backups are created automatically each time your vault syncs.
         </p>
       ) : (
         <div className="flex items-center justify-between py-2 px-3 rounded-md bg-well">
           <div className="flex items-center gap-2">
             <DatabaseIcon size={16} className="text-ink-muted" />
-            <span className="text-label text-ink-secondary">
+            <span className="text-meta text-ink-secondary">
               {cloudBackups.length} backup{cloudBackups.length !== 1 ? "s" : ""} across{" "}
               {vaultCount} vault{vaultCount !== 1 ? "s" : ""}
             </span>

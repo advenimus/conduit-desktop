@@ -155,7 +155,7 @@ export default function VaultImportDialog({ onClose }: Props) {
         <div className="space-y-4">
           <ImportTargetField target={target} />
           <div>
-            <label className="block text-label font-semibold text-ink-secondary mb-1">Export File</label>
+            <label className="block text-meta font-semibold text-ink-secondary mb-1">Export File</label>
             <button
               type="button"
               onClick={handlePickFile}
@@ -236,15 +236,15 @@ export default function VaultImportDialog({ onClose }: Props) {
 
           {preview.folder_tree.length > 0 && (
             <div>
-              <label className="block text-label font-semibold text-ink-secondary mb-1">Folder Structure</label>
-              <div className="p-2 rounded-md bg-well text-label space-y-0.5 max-h-32 overflow-y-auto">
+              <label className="block text-meta font-semibold text-ink-secondary mb-1">Folder Structure</label>
+              <div className="p-2 rounded-md bg-well text-meta space-y-0.5 max-h-32 overflow-y-auto">
                 {renderFolderTree(preview.folder_tree)}
               </div>
             </div>
           )}
 
           {placementNote && (
-            <p className="text-meta text-ink-faint">
+            <p className="text-meta text-ink-muted">
               {placementNote}
             </p>
           )}

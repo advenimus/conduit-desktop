@@ -31,8 +31,8 @@ function ScreenshotsNotice() {
     setSeen(true);
   };
   return (
-    <div data-cv-chat-screenshots-notice="" className="flex items-start gap-2 rounded border border-card-border bg-well px-2 py-1.5 text-label text-ink-muted">
-      <IconSlot icon="shieldLock" size={12}className="mt-0.5 shrink-0 text-ink-faint" />
+    <div data-cv-chat-screenshots-notice="" className="flex items-start gap-2 rounded border border-card-border bg-well px-2 py-1.5 text-meta text-ink-muted">
+      <IconSlot icon="shieldLock" size={12}className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">{SCREENSHOTS_NOTICE}</span>
       <Button size="sm" variant="ghost" onClick={dismiss}>Got it</Button>
     </div>
@@ -42,7 +42,7 @@ function ScreenshotsNotice() {
 function Screenshot({ image, tool }: { image: ChatImage; tool: string }) {
   if (image.kind === "removed") {
     return (
-      <div data-cv-chat-screenshot="removed" className="flex items-center gap-1.5 rounded border border-dashed border-card-border px-2 py-1.5 text-label text-ink-faint">
+      <div data-cv-chat-screenshot="removed" className="flex items-center gap-1.5 rounded border border-dashed border-card-border px-2 py-1.5 text-meta text-ink-muted">
         <IconSlot icon="photo" size={12} />
         {REMOVED_TEXT[image.reason]}
       </div>

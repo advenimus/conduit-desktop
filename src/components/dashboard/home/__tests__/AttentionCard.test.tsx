@@ -104,7 +104,7 @@ describe("AttentionCard", () => {
       useVaultStore.setState({ localBackupState: { enabled: true, status: "error", error: "Disk full", lastBackedUpAt: null } } as never);
       useTierStore.setState({ maxConnections: 2, isTrialing: true, trialDaysRemaining: 1 } as never);
     });
-    const titles = (await screen.findAllByText(/./, { selector: "p.text-label" })).map((p) => p.textContent);
+    const titles = (await screen.findAllByText(/./, { selector: "p.text-meta.text-ink" })).map((p) => p.textContent);
     expect(titles).toEqual([
       "Work: Sync has a problem",
       "Work: Local backup failed",

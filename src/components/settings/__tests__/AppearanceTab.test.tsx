@@ -40,7 +40,7 @@ describe("Appearance tab, final form (spec 6.4)", () => {
     expect([...document.querySelectorAll("[data-cv-appearance]")].map((el) => el.getAttribute("data-cv-appearance"))).toEqual(order);
     const labels = order.map((name) => section(name).querySelector("label") as HTMLLabelElement);
     expect(labels.map((l) => l.textContent)).toEqual(["Icon pack", "Color scheme", "Brightness", "UI scale"]);
-    for (const label of labels) expect(label.className).toContain("text-label font-semibold text-ink-secondary");
+    for (const label of labels) expect(label.className).toContain("text-meta font-semibold text-ink-secondary");
   });
 
   it("draws the schemes as ChoiceCards, Modern first, and previews a pick live", () => {

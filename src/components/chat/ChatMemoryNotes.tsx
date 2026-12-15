@@ -6,7 +6,7 @@ import { HOME_OFFER_NAME, memoriesLoadedLines, type TidiedChange } from "../../l
 export function MemoriesLine({ message }: { message: Extract<ChatMessage, { role: "memories" }> }) {
   const [first, ...rest] = memoriesLoadedLines(message);
   return (
-    <div data-cv-chat-memories="" title="Conduit told the agent these memories with your first message." className="flex flex-col items-end gap-0.5 text-meta text-ink-faint">
+    <div data-cv-chat-memories="" title="Conduit told the agent these memories with your first message." className="flex flex-col items-end gap-0.5 text-meta text-ink-muted">
       <span className="flex items-center gap-1">
         <IconSlot icon="sparkles" size={12} />
         {first}
@@ -23,7 +23,7 @@ const TITLES = { saved: "Memory saved", edited: "Memory changed", forgotten: "Me
 type MemoryMessage = Extract<ChatMessage, { role: "memory" }>;
 
 function UndoSlot({ message, onUndo }: { message: MemoryMessage; onUndo?: (note: string) => void }) {
-  if (message.undone) return <span className="shrink-0 text-ink-faint">Undone</span>;
+  if (message.undone) return <span className="shrink-0 text-ink-muted">Undone</span>;
   if (!onUndo) return null;
   return (
     <Button size="sm" variant="ghost" icon="undo" onClick={() => onUndo(message.note)}>
@@ -42,7 +42,7 @@ function reviewOf(message: MemoryMessage): "waiting" | "kept" | null {
 
 function ReviewState({ review, note, onKeep }: { review: "waiting" | "kept" | null; note: string; onKeep?: (note: string) => void }) {
   if (review === null) return null;
-  if (review === "kept") return <span className="shrink-0 text-ink-faint">Kept</span>;
+  if (review === "kept") return <span className="shrink-0 text-ink-muted">Kept</span>;
   return (
     <>
       <Badge tone="warning">Waiting for review</Badge>
@@ -67,11 +67,11 @@ export function MemoryNote({ message, onUndo, onKeep }: MemoryNoteProps) {
   if (change.action === "tidied") return <TidiedNote message={message} change={change} onUndo={onUndo} />;
   const review = reviewOf(message);
   return (
-    <div data-cv-chat-memory={change.action} className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-label">
-      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-faint" />
+    <div data-cv-chat-memory={change.action} className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-meta">
+      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-muted" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-ink-secondary">
-          {TITLES[change.action]} <span className="text-ink-faint">in {change.vault.name}</span>
+          {TITLES[change.action]} <span className="text-ink-muted">in {change.vault.name}</span>
         </span>
         <span className={cx("wrap-anywhere text-ink", (undone || change.action === "forgotten") && "line-through text-ink-muted")}>{change.text}</span>
       </div>
@@ -85,13 +85,13 @@ export function MemoryNote({ message, onUndo, onKeep }: MemoryNoteProps) {
 function TidiedNote({ message, change, onUndo }: { message: MemoryMessage; change: TidiedChange; onUndo?: (note: string) => void }) {
   const struck = cx("wrap-anywhere line-through text-ink-muted");
   return (
-    <div data-cv-chat-memory="tidied" className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-label">
-      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-faint" />
+    <div data-cv-chat-memory="tidied" className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-meta">
+      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-muted" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="text-ink-secondary">Memories tidied</span>
         {change.merged.map((merge) => (
           <div key={merge.memory_id} data-cv-memory-merged="" className="flex flex-col gap-0.5">
-            <span className="text-ink-faint">Merged in {merge.vault.name}</span>
+            <span className="text-ink-muted">Merged in {merge.vault.name}</span>
             {merge.absorbed.map((gone) => (
               <span key={gone.memory_id} className={struck}>
                 {gone.text}
@@ -102,7 +102,7 @@ function TidiedNote({ message, change, onUndo }: { message: MemoryMessage; chang
         ))}
         {change.dropped.map((gone) => (
           <div key={gone.memory_id} data-cv-memory-dropped="" className="flex flex-col gap-0.5">
-            <span className="text-ink-faint">Dropped from {gone.vault.name}</span>
+            <span className="text-ink-muted">Dropped from {gone.vault.name}</span>
             <span className={struck}>{gone.text}</span>
           </div>
         ))}
@@ -126,18 +126,18 @@ export function MemoryOfferCard({ message, actions }: { message: OfferMessage; a
   const { status, offer } = message;
   if (status !== "open") {
     return (
-      <div data-cv-chat-memory-offer={status} className="flex items-center gap-2 self-stretch text-meta text-ink-faint">
+      <div data-cv-chat-memory-offer={status} className="flex items-center gap-2 self-stretch text-meta text-ink-muted">
         <IconSlot icon="sparkles" size={12} />
         {status === "created" ? `Memories about you are kept in the vault "${HOME_OFFER_NAME}".` : "No memories about you in this chat."}
       </div>
     );
   }
   return (
-    <div data-cv-chat-memory-offer="open" className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-label">
-      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-faint" />
+    <div data-cv-chat-memory-offer="open" className="flex items-start gap-2 self-stretch rounded border border-card-border bg-well px-3 py-2 text-meta">
+      <IconSlot icon="sparkles" size={12} className="mt-1 shrink-0 text-ink-muted" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-ink">Keep memories about you in a small personal vault?</span>
-        <span className="text-ink-faint">Your agent can then remember how you like to work. It stays in a vault only you can open.</span>
+        <span className="text-ink-muted">Your agent can then remember how you like to work. It stays in a vault only you can open.</span>
       </div>
       {actions && (
         <div className="flex shrink-0 items-center gap-1">

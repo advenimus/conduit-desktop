@@ -38,7 +38,7 @@ export default function BetaPill({ version, className }: BetaPillProps) {
       title="You're using a beta build. Click to send feedback."
       onClick={() => document.dispatchEvent(new CustomEvent(OPEN_FEEDBACK_EVENT))}
       className={cx(
-        "inline-flex h-4 shrink-0 items-center rounded bg-warning-bg px-1.5 text-badge font-semibold text-warning hover:opacity-80",
+        "inline-flex h-4 shrink-0 items-center rounded bg-warning-bg px-1.5 text-meta font-semibold text-warning hover:opacity-80",
         className,
       )}
     >

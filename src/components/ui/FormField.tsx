@@ -39,7 +39,7 @@ export function FormField({ label, required = false, children, description, erro
   return (
     <div className={className} {...rest}>
       <label className="block">
-        <span className="mb-1 block text-label font-semibold text-ink-secondary">
+        <span className="mb-1 block text-meta font-semibold text-ink-secondary">
           {label}
           {required && <RequiredMark />}
         </span>

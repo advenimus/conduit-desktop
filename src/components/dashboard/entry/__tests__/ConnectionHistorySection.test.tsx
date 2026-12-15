@@ -69,7 +69,7 @@ describe("ConnectionHistorySection", () => {
   it("says when there is no history", async () => {
     historyForEntry.mockResolvedValue([]);
     await setup();
-    expect(screen.getByText("No connections from this device yet.")).toHaveClass("text-label", "text-ink-faint");
+    expect(screen.getByText("No connections from this device yet.")).toHaveClass("text-meta", "text-ink-muted");
   });
 
   it("shows the empty line and logs when the load fails", async () => {

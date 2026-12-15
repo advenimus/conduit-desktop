@@ -15,9 +15,9 @@ export default function ChatContextChip({ context, onRemove }: { context: ChatCo
         <span
           data-cv-chat-context={context.kind}
           title={TITLES[context.kind]}
-          className="flex h-6 min-w-0 items-center gap-1.5 rounded border border-card-border bg-well pl-2 text-label text-ink-secondary"
+          className="flex h-6 min-w-0 items-center gap-1.5 rounded border border-card-border bg-well pl-2 text-meta text-ink-secondary"
         >
-          <IconSlot icon={context.kind === "asset" ? "server" : "notes"} size={12} className="shrink-0 text-ink-faint" />
+          <IconSlot icon={context.kind === "asset" ? "server" : "notes"} size={12} className="shrink-0 text-ink-muted" />
           <span className="truncate">{label}</span>
           <IconButton icon="close" size="sm" label={`Leave out ${label}`} onClick={onRemove} />
         </span>

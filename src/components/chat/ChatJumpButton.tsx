@@ -105,7 +105,7 @@ export default function ChatJumpButton({ scroller, questions, chatKey }: { scrol
       aria-label={waitingOutOfView ? "Jump to the question waiting for your OK" : "Jump to latest"}
       title={waitingOutOfView ? "A question is waiting for your OK" : "Jump to latest"}
       onClick={jump}
-      className="absolute bottom-3 right-6 flex h-8 w-8 items-center justify-center rounded-full border border-card-border bg-raised text-ink-secondary shadow-sm hover:text-ink"
+      className="absolute bottom-3 right-6 flex h-8 w-8 items-center justify-center rounded-full border border-card-border bg-raised text-ink-secondary shadow-overlay hover:text-ink"
     >
       <IconSlot icon="arrowUp" size={16} className="rotate-180" />
       {waitingOutOfView && <span data-cv-chat-jump-dot="" aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-warning ring-2 ring-editor" />}

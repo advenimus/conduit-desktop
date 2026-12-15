@@ -20,7 +20,7 @@ const TONE: Readonly<Record<BadgeTone, string>> = {
 
 export function Badge({ tone = "neutral", icon, className, children, ...rest }: BadgeProps) {
   return (
-    <span className={cx("inline-flex min-h-4 items-center gap-1 rounded px-1.5 text-badge font-semibold", TONE[tone], className)} {...rest}>
+    <span className={cx("inline-flex min-h-4 items-center gap-1 rounded px-1.5 text-meta font-semibold", TONE[tone], className)} {...rest}>
       {icon && <IconSlot icon={icon} size={12} compact className="shrink-0" />}
       {children}
     </span>
@@ -39,7 +39,7 @@ export function CountBadge({ count, max, className, ...rest }: CountBadgeProps) 
   return (
     <span
       className={cx(
-        "inline-block min-h-[18px] min-w-[18px] rounded-full bg-badge px-[5px] py-[3px] text-center text-badge font-normal leading-[11px] text-white",
+        "inline-block min-h-[18px] min-w-[18px] rounded-full bg-badge px-[5px] py-[3px] text-center text-meta font-normal leading-[11px] text-white",
         className,
       )}
       {...rest}

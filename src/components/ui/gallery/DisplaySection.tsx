@@ -47,7 +47,7 @@ function Badges() {
         <Spinner size={12} />
         <Spinner />
         <Spinner size={24} label="Loading" />
-        <Spinner text="Looking for copies..." className="text-label text-ink-muted" />
+        <Spinner text="Looking for copies..." className="text-meta text-ink-muted" />
       </Demo>
     </>
   );

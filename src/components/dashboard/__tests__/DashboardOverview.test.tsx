@@ -126,7 +126,7 @@ describe("DashboardOverview (Home)", () => {
   it("says so when every section is hidden", async () => {
     await setup({ hidden: [...HOME_SECTION_IDS] });
     await screen.findByText("All sections are hidden. Use Customize to show them.");
-    expect(screen.getByText("All sections are hidden. Use Customize to show them.")).toHaveClass("text-label", "text-ink-faint");
+    expect(screen.getByText("All sections are hidden. Use Customize to show them.")).toHaveClass("text-meta", "text-ink-muted");
     expect(cardTitles()).toEqual([]);
     expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument();
   });

@@ -4,7 +4,7 @@ export const MARKDOWN_PROSE_CLASSES = [
   "prose prose-sm dark:prose-invert max-w-none",
   // Headings
   "prose-headings:text-ink prose-h1:text-title prose-h1:font-bold prose-h1:mb-2 prose-h1:mt-0",
-  "prose-h2:text-base prose-h2:font-semibold prose-h2:mt-4 prose-h2:mb-1.5 prose-h2:text-ink-secondary",
+  "prose-h2:text-heading prose-h2:font-semibold prose-h2:mt-4 prose-h2:mb-1.5 prose-h2:text-ink-secondary",
   // Paragraphs & lists
   "prose-p:my-1.5 prose-p:text-ink-secondary prose-p:leading-relaxed",
   "prose-li:text-ink-secondary prose-ul:my-1.5 prose-ol:my-1.5",
@@ -15,7 +15,7 @@ export const MARKDOWN_PROSE_CLASSES = [
   "prose-td:border-b prose-td:border-divider prose-td:p-2 prose-td:text-ink-secondary",
   // Code
   "prose-pre:bg-code prose-pre:border prose-pre:border-divider prose-pre:rounded-md",
-  "prose-code:text-label",
+  "prose-code:text-meta",
   INLINE_CODE_CLASSES,
   // Strong / links
   "prose-strong:text-ink prose-strong:font-semibold",

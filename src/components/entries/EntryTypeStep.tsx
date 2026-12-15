@@ -100,7 +100,7 @@ export default function EntryTypeStep({ onSelect }: { onSelect: (option: TypeOpt
                 >
                   <TypeIcon size={16} className="shrink-0" />
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-label font-semibold">{option.label}</span>
+                    <span className="truncate text-meta font-semibold">{option.label}</span>
                     <span id={`${idBase}-${key}`} className="truncate text-meta text-ink-muted">{option.description}</span>
                   </span>
                 </button>

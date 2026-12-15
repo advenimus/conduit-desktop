@@ -108,12 +108,12 @@ export default function ApprovalDialog() {
       <div className="space-y-3">
         <QuestionBody question={current} />
         <div className="space-y-1">
-          <label htmlFor={noteId} className="text-label text-ink-faint">
+          <label htmlFor={noteId} className="text-meta text-ink-muted">
             Note for the agent (optional)
           </label>
           <TextInput id={noteId} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} disabled={busy} />
         </div>
-        {queue.length > 1 && <p className="text-label text-ink-faint">{queue.length - 1} more waiting</p>}
+        {queue.length > 1 && <p className="text-meta text-ink-muted">{queue.length - 1} more waiting</p>}
         {error && <Callout tone="danger">{error}</Callout>}
       </div>
     </Dialog>

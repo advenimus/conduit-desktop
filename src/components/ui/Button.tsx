@@ -29,7 +29,7 @@ const SIZE_BOX: Readonly<Record<ButtonSize, string>> = {
 
 const SIZE_TEXT: Readonly<Record<ButtonSize, string>> = {
   sm: "text-meta",
-  md: "text-label",
+  md: "text-meta",
   lg: "text-body",
 };
 

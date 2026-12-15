@@ -112,7 +112,7 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
       {loaded && (
         <>
           <p>Undo only changes what you select. Nothing else changes.</p>
-          {loaded.preview.rows.length > 0 && <p className="text-label font-semibold text-ink">Deleted items</p>}
+          {loaded.preview.rows.length > 0 && <p className="text-meta font-semibold text-ink">Deleted items</p>}
           <div className="max-h-48 overflow-y-auto">
             {loaded.preview.rows.map((r) => (
               <Checkbox
@@ -127,7 +127,7 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
               </Checkbox>
             ))}
           </div>
-          {loaded.preview.fields.length > 0 && <p className="text-label font-semibold text-ink">Changed fields (optional)</p>}
+          {loaded.preview.fields.length > 0 && <p className="text-meta font-semibold text-ink">Changed fields (optional)</p>}
           <div className="max-h-40 overflow-y-auto">
             {loaded.preview.fields.map((f) => (
               <Checkbox

@@ -141,7 +141,7 @@ export function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession
             <h2 className="flex h-row items-center gap-1.5 px-2 text-meta font-semibold text-ink-muted">
               {icon}
               <span className="flex-1">{label}</span>
-              <span data-cv-open-sessions-count="" className="tabular-nums font-normal text-ink-faint">{members.length}</span>
+              <span data-cv-open-sessions-count="" className="tabular-nums font-normal text-ink-muted">{members.length}</span>
             </h2>
             {members.map((session) => (
               <SessionRow key={session.sessionId} session={session} owner={<Owner session={session} />} />

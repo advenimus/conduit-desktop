@@ -24,7 +24,7 @@ export default function AccountFooter() {
             <button
               type="button"
               onClick={() => openSettings({ tab: "account" })}
-              className="min-w-0 truncate text-left text-label text-ink-muted hover:text-ink hover:underline"
+              className="min-w-0 truncate text-left text-meta text-ink-muted hover:text-ink hover:underline"
               title="Account Settings"
             >
               {user.email}

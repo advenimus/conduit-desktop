@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
 import PickerCredentialList from "../PickerCredentialList";
 import { META, inVault, stubScrollIntoView } from "./fixtures";
 import type { PickerCredential } from "../pickerCredential";
@@ -40,7 +40,7 @@ describe("PickerCredentialList", () => {
     const [admin, deploy, lab] = rows();
     expect(admin).toHaveAttribute("type", "button");
     expect(admin).not.toHaveTextContent("#extra");
-    expect(deploy.querySelector(".text-badge")).toHaveTextContent("SSH Key");
+    expect(within(deploy).getByText("SSH Key").tagName).toBe("SPAN");
     expect(lab).toHaveClass("h-row");
   });
 

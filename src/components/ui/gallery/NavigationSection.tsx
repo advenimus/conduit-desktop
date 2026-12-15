@@ -28,7 +28,7 @@ function SchemePreview({ id, mode }: { id: string; mode: ResolvedMode }) {
   if (!colors) return null;
   return (
     <div className="relative h-12 overflow-hidden rounded" style={{ background: colors.shell }}>
-      <div className="absolute bottom-1.5 left-1.5 top-1.5 w-3 rounded-sm" style={{ background: colors.sidebar }} />
+      <div className="absolute bottom-1.5 left-1.5 top-1.5 w-3 rounded" style={{ background: colors.sidebar }} />
       <div className="absolute bottom-1.5 left-6 right-1.5 top-1.5 rounded-lg" style={{ background: colors.editor }} />
       <div className="absolute bottom-3 left-8 h-1 w-3 rounded-full" style={{ background: colors.accent }} />
     </div>

@@ -36,7 +36,7 @@ export default function IdleLockSetting({ minutes, onChange }: IdleLockSettingPr
   return (
     <Card className="flex items-center justify-between gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <IconSlot icon="clock" size={20} className={cx("shrink-0", value > 0 ? "text-link" : "text-ink-faint")} />
+        <IconSlot icon="clock" size={20} className={cx("shrink-0", value > 0 ? "text-link" : "text-ink-muted")} />
         <div className="min-w-0">
           <p className="text-body font-semibold text-ink">Lock vaults when idle</p>
           <p className={`mt-0.5 ${HINT}`}>Locks every vault that is not trusted when this computer is idle or its screen locks. Their open connections close. Trusted vaults stay open.</p>

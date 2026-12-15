@@ -6,7 +6,7 @@ import SessionKindIcon from "../sessions/SessionKindIcon";
 import SessionStatusDot from "../sessions/SessionStatusDot";
 import { IconButton, IconSlot, cx } from "../ui";
 
-const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-label";
+const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-meta";
 const tabTone = (selected: boolean) => (selected ? "border-divider bg-editor text-ink" : "border-transparent text-ink-muted hover:text-ink");
 
 interface ChatSessionStripProps {
@@ -77,7 +77,7 @@ export default function ChatSessionStrip({ sessions, shown, onShow, withChat }: 
                 type="button"
                 aria-label={`Close ${session.title}`}
                 onClick={() => close(session)}
-                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-faint opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
+                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
               >
                 <IconSlot icon="close" size={12} />
               </button>

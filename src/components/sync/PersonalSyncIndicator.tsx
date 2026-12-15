@@ -12,7 +12,7 @@ const TONE_CLASS: Readonly<Record<StatusTone, string>> = {
   busy: "text-link",
   warn: "text-warning",
   error: "text-danger",
-  off: "text-ink-faint",
+  off: "text-ink-muted",
 };
 
 function iconFor(status: SyncStatus, killSwitch: boolean): IconComponent {
@@ -58,7 +58,7 @@ export default function PersonalSyncIndicator() {
           type="button"
           onClick={() => useSyncStore.getState().openView({ kind: "review", row: null })}
           data-cv-review-button
-          className="h-5 shrink-0 rounded px-1.5 text-badge font-semibold text-warning bg-warning-bg hover:underline"
+          className="h-5 shrink-0 rounded px-1.5 text-meta font-semibold text-warning bg-warning-bg hover:underline"
           title="Review changes from your other devices"
         >
           {review} to review

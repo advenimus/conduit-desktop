@@ -31,10 +31,10 @@ function StillOpen({ sessions }: { sessions: readonly OpenSession[] }) {
     endSession(session.sessionId).catch((err) => toast.error(`${session.name} did not close`, errorText(err)));
   return (
     <div className="flex flex-col gap-1 border-t border-divider px-3 py-2">
-      <span className="text-meta text-ink-faint">Opened in this part and still open:</span>
+      <span className="text-meta text-ink-muted">Opened in this part and still open:</span>
       {sessions.map((session) => (
-        <div key={session.sessionId} data-cv-hidden-session={session.sessionId} className="flex h-7 items-center gap-1.5 text-label">
-          <IconSlot icon="terminal" size={12} className="text-ink-faint" />
+        <div key={session.sessionId} data-cv-hidden-session={session.sessionId} className="flex h-7 items-center gap-1.5 text-meta">
+          <IconSlot icon="terminal" size={12} className="text-ink-muted" />
           <span className="min-w-0 flex-1 truncate text-ink">{session.name}</span>
           <Button size="sm" variant="ghost" icon="close" onClick={() => void close(session)}>Close</Button>
         </div>
@@ -61,9 +61,9 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
   const stillOpen = live.filter((s) => opened.includes(s.sessionId));
 
   return (
-    <div role="group" aria-label="Hidden part" data-cv-chat-part={part.how} className="rounded-lg border border-dashed border-card-border bg-well text-label">
+    <div role="group" aria-label="Hidden part" data-cv-chat-part={part.how} className="rounded-lg border border-dashed border-card-border bg-well text-meta">
       <div className="flex items-center gap-2 px-3 py-2 text-ink-muted">
-        <IconSlot icon="rewind" size={12} className="shrink-0 text-ink-faint" />
+        <IconSlot icon="rewind" size={12} className="shrink-0 text-ink-muted" />
         <span className="min-w-0 flex-1">{summary(part)}</span>
         <Button size="sm" variant="ghost" icon={shown ? "eyeOff" : "eye"} onClick={() => setShown(!shown)}>
           {shown ? "Hide it" : "Show hidden part"}
@@ -72,7 +72,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
       <StillOpen sessions={stillOpen} />
       {shown && (
         <div data-cv-chat-hidden="" className="flex flex-col gap-3 border-t border-divider px-3 py-3">
-          <div className="flex items-center gap-2 text-meta text-ink-faint">
+          <div className="flex items-center gap-2 text-meta text-ink-muted">
             <IconSlot icon="history" size={12} />
             <span className="flex-1">Hidden part, from before the {part.how === "rewound" ? "rewind" : "switch"}. Read only.</span>
             {onSwitchBack && (

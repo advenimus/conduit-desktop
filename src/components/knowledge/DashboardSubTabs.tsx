@@ -16,7 +16,7 @@ interface DashboardSubTabsProps {
   children: ReactNode;
 }
 
-const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-label";
+const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-meta";
 
 /**
  * Articles opened from a dashboard show as sub-tabs of it, like browser tabs, instead of filling the
@@ -78,7 +78,7 @@ export default function DashboardSubTabs({ host, homeLabel, visible, children }:
                 type="button"
                 aria-label={`Close ${a.name}`}
                 onClick={() => requestClose(a.id)}
-                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-faint opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
+                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
               >
                 <IconSlot icon="close" size={12} />
               </button>

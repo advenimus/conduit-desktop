@@ -1,13 +1,11 @@
 /* Global rules (spec 2.7, 2.8). Element rules sit in @layer base so Tailwind utilities can still refine them. */
 
-/* Muted, faint and link text fail AA on a selected row, so the row re-scopes them. Tailwind utilities read the
+/* Muted and link text fail AA on a selected row, so the row re-scopes them. Tailwind utilities read the
    --color-* theme variables, which resolve on :root, so both names must be redeclared here. Rows only: a
    selected tab sits on its own surface, and the Home tab icon keeps --c-accent-text (spec 3.4). */
 :where([role="option"][aria-selected="true"], [role="treeitem"][aria-selected="true"], [role="row"][aria-selected="true"], [role="gridcell"][aria-selected="true"], [data-selected]) {
   --c-ink-muted: var(--c-ink-secondary);
   --color-ink-muted: var(--c-ink-secondary);
-  --c-ink-faint: var(--c-ink-secondary);
-  --color-ink-faint: var(--c-ink-secondary);
   --c-accent-text: var(--c-ink);
   --color-link: var(--c-ink);
   --c-accent-text-hover: var(--c-ink);
@@ -118,7 +116,7 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.95);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -133,7 +131,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(8px) scale(0.95);
+    transform: translateY(8px) scale(0.98);
   }
 }
 
@@ -204,14 +202,14 @@
   }
 }
 
+/* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
 @layer utilities {
   .animate-toast-in {
-    animation: toast-in 0.2s ease-out;
+    animation: toast-in var(--c-motion-open) var(--c-ease-out);
   }
   .animate-toast-out {
-    animation: toast-out 0.2s ease-in forwards;
+    animation: toast-out var(--c-motion-close) var(--c-ease-out) forwards;
   }
-  /* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
   .animate-sidebar-in {
     animation: sidebar-in var(--c-motion-open) var(--c-ease-out);
   }

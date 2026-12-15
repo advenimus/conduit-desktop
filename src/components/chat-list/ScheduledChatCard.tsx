@@ -26,17 +26,17 @@ function ResultIcon({ result }: { result: RunResult }) {
   if (result === "running") return <Spinner size={12} className="text-ink-muted" />;
   if (result === "failed") return <IconSlot icon="circleX" size={12} className="text-danger" />;
   if (result === "needs_you") return <IconSlot icon="alertCircle" size={12} className="text-warning" />;
-  if (result === "paused") return <IconSlot icon="pauseCircle" size={12} className="text-ink-faint" />;
+  if (result === "paused") return <IconSlot icon="pauseCircle" size={12} className="text-ink-muted" />;
   return <IconSlot icon="circleCheck" size={12} className="text-success" />;
 }
 
 function LastRun({ run, now }: { run: ScheduledRun | undefined; now: number }) {
-  if (!run) return <span className="truncate text-meta text-ink-faint">No runs yet</span>;
+  if (!run) return <span className="truncate text-meta text-ink-muted">No runs yet</span>;
   return (
     <span data-cv-scheduled-last-run={run.result} className="flex min-w-0 items-center gap-1 text-meta">
       <ResultIcon result={run.result} />
       <span className={cx("shrink-0", RESULT_TONES[run.result])}>{runResultLabel(run.result)}</span>
-      <span className="truncate text-ink-faint">{runTimeLabel(run.startedAt, now)}</span>
+      <span className="truncate text-ink-muted">{runTimeLabel(run.startedAt, now)}</span>
     </span>
   );
 }
@@ -81,7 +81,7 @@ function RunHistory({ id, chat, runs, now, openChatId, openRun }: {
             title={`Open the run from ${runTimeLabel(run.startedAt, now).toLowerCase()}`}
           >
             <span className="tabular-nums">{runTimeLabel(run.startedAt, now)}</span>
-            {run.ranLate && <span className="ml-1.5 text-meta text-ink-faint" title="This run started late, once, for the run time it missed.">Ran late</span>}
+            {run.ranLate && <span className="ml-1.5 text-meta text-ink-muted" title="This run started late, once, for the run time it missed.">Ran late</span>}
           </ListRow>
         </div>
       ))}
@@ -129,14 +129,14 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
           title={`${chat.name}. ${timingLabel(chat.timing)}. ${state}`}
           className="flex w-full min-w-0 items-start gap-1 rounded py-1.5 pr-2 pl-1 text-left"
         >
-          <IconSlot icon={expanded ? "chevronDown" : "chevronRight"} size={12} className="mt-[3px] shrink-0 text-ink-faint" />
+          <IconSlot icon={expanded ? "chevronDown" : "chevronRight"} size={12} className="mt-[3px] shrink-0 text-ink-muted" />
           <span className="flex min-w-0 flex-1 flex-col gap-px">
             <span className="flex min-w-0 items-center gap-1.5 pr-14">
               <EngineLogo type={PROVIDER_ENGINES[chat.provider]} size={13} />
               <span data-cv-scheduled-name="" className={cx("truncate text-body", chat.paused ? "text-ink-muted" : "text-ink")}>{chat.name}</span>
             </span>
             <span className="truncate text-meta text-ink-muted">{timingLabel(chat.timing)}</span>
-            <span data-cv-scheduled-model="" className="truncate text-meta text-ink-faint">
+            <span data-cv-scheduled-model="" className="truncate text-meta text-ink-muted">
               {runsOn.model}
               {runsOn.effort && ` · ${runsOn.effort}`}
             </span>

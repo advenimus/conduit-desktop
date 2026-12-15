@@ -101,15 +101,15 @@ export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end
       }}
       className={cx(
         "mx-1 flex h-6 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body disabled:opacity-40",
-        "focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
-        danger ? "text-danger focus:bg-(--c-menu-danger-hover-bg)" : "text-ink-secondary focus:bg-(--c-menu-selection-bg)",
+        "",
+        danger ? "text-danger focus:bg-(--c-menu-danger-hover-bg)" : "text-ink-secondary focus:bg-(--c-menu-hover-bg)",
         className,
       )}
       {...rest}
     >
       {icon && <IconSlot icon={icon} className={cx("shrink-0", danger ? "text-danger" : "text-ink-muted")} />}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {end != null && end !== false && <span className="ml-4 flex shrink-0 items-center text-meta text-ink-faint">{end}</span>}
+      {end != null && end !== false && <span className="ml-4 flex shrink-0 items-center text-meta text-ink-muted">{end}</span>}
     </button>
   );
 }

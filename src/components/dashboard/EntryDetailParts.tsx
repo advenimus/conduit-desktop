@@ -20,7 +20,7 @@ export function DetailRow({
 }) {
   return (
     <div className={`py-3 flex items-center gap-3 ${last ? "" : "border-b border-divider"}`}>
-      {icon && <div className="flex-shrink-0 text-ink-faint mt-0.5">{icon}</div>}
+      {icon && <div className="flex-shrink-0 text-ink-muted mt-0.5">{icon}</div>}
       <div className="flex-1 min-w-0">
         <DetailLabel>{label}</DetailLabel>
         <div className="text-body text-ink mt-0.5 allow-select">{value}</div>

@@ -87,7 +87,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
   if (!entry) {
     return (
       <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-body text-ink-faint">Entry not found</p>
+        <p className="text-body text-ink-muted">Entry not found</p>
       </div>
     );
   }
@@ -151,7 +151,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
           </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-title font-semibold text-ink truncate">{entry.name}</h2>
-            <p className="text-label text-ink-muted">{typeLabel(entry.entry_type)}</p>
+            <p className="text-meta text-ink-muted">{typeLabel(entry.entry_type)}</p>
           </div>
           <div className="flex items-center gap-0.5">
             <IconButton
@@ -197,7 +197,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                     </div>
                   );
                 }
-                return <p className="text-body text-ink-faint italic">Empty document</p>;
+                return <p className="text-body text-ink-muted italic">Empty document</p>;
               })()}
             </div>
           )}
@@ -256,7 +256,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                     </span>
                     <TotpCountdown remaining={totpResult.remainingSeconds} period={totpResult.period} />
                     {totpIssuer && (
-                      <span className="text-label text-ink-faint">
+                      <span className="text-meta text-ink-muted">
                         {totpIssuer}{totpLabel ? ` (${totpLabel})` : ""}
                       </span>
                     )}
@@ -284,9 +284,9 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                   {entry.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="inline-flex items-center gap-1 h-5 px-2 bg-well border border-card-border rounded-full text-label text-ink-secondary"
+                      className="inline-flex items-center gap-1 h-5 px-2 bg-well border border-card-border rounded-full text-meta text-ink-secondary"
                     >
-                      <TagIcon size={12} compact className="text-ink-faint" />
+                      <TagIcon size={12} compact className="text-ink-muted" />
                       {tag}
                     </span>
                   ))}

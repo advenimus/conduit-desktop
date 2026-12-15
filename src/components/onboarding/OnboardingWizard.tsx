@@ -106,7 +106,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                     <img key={step.id} src={step.image} alt="" className="w-full h-full object-contain" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <Icon size={48} stroke={1.2} className="text-ink-faint" />
+                      <Icon size={48} stroke={1.2} className="text-ink-muted" />
                     </div>
                   )}
                 </div>
@@ -168,7 +168,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
               {/* ── Fixed footer — never moves ── */}
               <div className="flex-shrink-0 pt-5">
                 {/* Step counter */}
-                <div className="text-label text-ink-faint mb-3">
+                <div className="text-meta text-ink-muted mb-3">
                   {currentStep + 1} of {steps.length}
                 </div>
 
@@ -184,7 +184,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                       aria-current={i === currentStep ? "step" : undefined}
                       className={cx(
                         "h-1.5 rounded-full transition-all duration-300",
-                        i === currentStep ? "w-6 bg-accent" : i < currentStep ? "w-1.5 bg-accent/40" : "w-1.5 bg-ink-faint/30",
+                        i === currentStep ? "w-6 bg-accent" : i < currentStep ? "w-1.5 bg-accent/40" : "w-1.5 bg-ink-muted/30",
                       )}
                     />
                   ))}

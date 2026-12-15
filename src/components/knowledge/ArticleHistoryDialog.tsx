@@ -54,8 +54,8 @@ export default function ArticleHistoryDialog({ entry, onClose }: { entry: EntryM
                 className={`w-full rounded px-2 py-1.5 text-left ${selected?.at === r.at ? "bg-selected" : "hover:bg-hover"}`}
               >
                 <span className="block text-body text-ink">{who(r)}{i === 0 ? " · current" : ""}</span>
-                <span className="block text-meta text-ink-faint">{formatRelativeTime(r.at)}</span>
-                {r.reason && <span className="block truncate text-label text-ink-muted">{r.reason}</span>}
+                <span className="block text-meta text-ink-muted">{formatRelativeTime(r.at)}</span>
+                {r.reason && <span className="block truncate text-meta text-ink-muted">{r.reason}</span>}
               </button>
             </li>
           ))}
@@ -63,7 +63,7 @@ export default function ArticleHistoryDialog({ entry, onClose }: { entry: EntryM
         <div className="min-w-0 flex-1">
           {selected ? (
             <>
-              <p className="mb-2 text-label text-ink-faint">Changes from this version to the current text</p>
+              <p className="mb-2 text-meta text-ink-muted">Changes from this version to the current text</p>
               <DiffView before={selected.content} after={current} />
             </>
           ) : (

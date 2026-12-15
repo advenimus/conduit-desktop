@@ -190,11 +190,11 @@ export default function BackupManagerDialog({ onClose }: Props) {
       <div className="flex h-[400px] border-y border-divider">
         <div className="w-48 border-r border-divider overflow-y-auto p-2 flex-shrink-0">
           {loadingBackups ? (
-            <Spinner size={12} text="Loading..." className="p-2 text-label text-ink-muted" />
+            <Spinner size={12} text="Loading..." className="p-2 text-meta text-ink-muted" />
           ) : vaultGroups.length === 0 ? (
             <div className="flex flex-col items-center gap-2 p-4 text-center">
-              <CloudOffIcon size={20} className="text-ink-faint" />
-              <span className="text-label text-ink-muted">No backups found</span>
+              <CloudOffIcon size={20} className="text-ink-muted" />
+              <span className="text-meta text-ink-muted">No backups found</span>
             </div>
           ) : (
             <div className="space-y-0.5">
@@ -223,7 +223,7 @@ export default function BackupManagerDialog({ onClose }: Props) {
         <div className="flex-1 min-w-0 overflow-y-auto p-4 flex flex-col">
           {!selectedGroup ? (
             <div className="flex-1 flex items-center justify-center">
-              <span className="text-label text-ink-muted">Select a vault to view backups</span>
+              <span className="text-meta text-ink-muted">Select a vault to view backups</span>
             </div>
           ) : (
             <>
@@ -238,7 +238,7 @@ export default function BackupManagerDialog({ onClose }: Props) {
                     <h4 className="text-meta font-semibold text-ink-muted mb-2">{group.label}</h4>
                     <div className="space-y-1.5">
                       {group.backups.map((backup) => (
-                        <div key={backup.path} className="py-2 px-3 rounded-md bg-well text-label">
+                        <div key={backup.path} className="py-2 px-3 rounded-md bg-well text-meta">
                           {restorePath === backup.path ? (
                             <div className="space-y-2">
                               <div className="flex items-center justify-between">
@@ -300,7 +300,7 @@ export default function BackupManagerDialog({ onClose }: Props) {
 
               {retentionLabel && (
                 <div className="mt-4 pt-3 border-t border-divider">
-                  <span className="text-badge text-ink-muted">{retentionLabel}</span>
+                  <span className="text-meta text-ink-muted">{retentionLabel}</span>
                 </div>
               )}
             </>

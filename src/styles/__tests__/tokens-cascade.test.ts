@@ -169,9 +169,9 @@ function gatesFor(r: TokenResolver): Gate[] {
   const add = (label: string, fg: Rgba, bg: Rgba, min: number) => gates.push({ label, fg, bg, min });
   const surfaces = ["shell", "editor", "overlay"];
 
-  // 1. text on the three main surfaces
-  for (const text of ["ink", "ink-secondary", "ink-muted", "ink-faint", "accent-text", "danger", "warning", "success", "info"]) {
-    for (const s of surfaces) add(`${text} on ${s}`, c(text), c(s), 4.5);
+  // 1. the three text roles and the tone texts on the page, the side pane and raised surfaces (cards, menus, dialogs)
+  for (const text of ["ink", "ink-secondary", "ink-muted", "accent-text", "danger", "warning", "success", "info"]) {
+    for (const s of [...surfaces, "sidebar"]) add(`${text} on ${s}`, c(text), c(s), 4.5);
   }
   // 2. chrome text on its own surface
   add("tab-fg on tabstrip", c("tab-fg"), c("tabstrip"), 4.5);
@@ -181,7 +181,8 @@ function gatesFor(r: TokenResolver): Gate[] {
   add("danger on danger-bg", c("danger"), c("danger-bg"), 4.5);
   add("warning on warning-bg", c("warning"), c("warning-bg"), 4.5);
   add("success on success-bg", c("success"), c("success-bg"), 4.5);
-  add("info on info-bg", c("info"), c("info-bg"), 3);
+  // A Tag's 12px label sits on its tone's tint, so info needs full AA too.
+  add("info on info-bg", c("info"), c("info-bg"), 4.5);
   // Quiet text inside a callout or a question card sits on the tint, not on the surface.
   for (const tone of ["danger", "warning", "success", "info"]) add(`ink-secondary on ${tone}-bg`, c("ink-secondary"), c(`${tone}-bg`), 4.5);
   // 4. text inside a selected row
@@ -198,11 +199,12 @@ function gatesFor(r: TokenResolver): Gate[] {
   for (const s of ["shell", "editor", "overlay", "sidebar"]) {
     const well = composite(c("well"), c(s));
     add(`ink-muted on well over ${s}`, c("ink-muted"), well, 4.5);
-    add(`ink-faint on well over ${s}`, c("ink-faint"), well, 4.5);
   }
-  const menuActive = composite(c("menu-selection-bg"), c("overlay"));
-  add("ink-secondary on menu-selection-bg", c("ink-secondary"), menuActive, 4.5);
-  add("ink-muted (menu icons) on menu-selection-bg", c("ink-muted"), menuActive, 3);
+  // Neutral hover: menu items (labels secondary, shortcuts muted) and a neutral Tag's fill on every surface.
+  const menuActive = composite(c("menu-hover-bg"), c("overlay"));
+  add("ink-secondary on menu-hover-bg", c("ink-secondary"), menuActive, 4.5);
+  add("ink-muted (menu icons) on menu-hover-bg", c("ink-muted"), menuActive, 3);
+  for (const s of [...surfaces, "sidebar"]) add(`ink-secondary on hover over ${s}`, c("ink-secondary"), composite(c("hover"), c(s)), 4.5);
   add("danger on menu-danger-hover-bg", c("danger"), composite(c("menu-danger-hover-bg"), c("overlay")), 4.5);
   // 5. white on filled buttons and badges
   for (const bg of ["btn-primary-bg", "btn-primary-hover", "badge-bg", "btn-danger-bg", "btn-danger-hover"]) add(`white on ${bg}`, WHITE, c(bg), 4.5);
@@ -215,7 +217,6 @@ function gatesFor(r: TokenResolver): Gate[] {
   // The edge of a text field or a select is what shows where to click, so it needs 3:1 against the surface it sits on.
   for (const s of surfaces) {
     add(`input-border on ${s}`, c("input-border"), c(s), 3);
-    add(`dropdown-border on ${s}`, c("dropdown-border"), c(s), 3);
   }
   // Roving controls (Tabs, NavList, SegmentedControl, ListRow) put the focus ring on the selected item.
   for (const s of ["overlay", "sidebar"]) {
@@ -248,10 +249,12 @@ describe("contrast gates (spec 2.10)", () => {
     for (const { scheme, mode } of COMBOS) expect(resolverFor({ scheme, mode }).has("--c-ink-disabled")).toBe(true);
   });
 
-  it("new faint text is AA in every scheme (was 2.2 to 3.3:1)", () => {
+  it("the three text roles step down in every scheme: ink, then secondary, then muted", () => {
     for (const { scheme, mode } of COMBOS) {
       const r = resolverFor({ scheme, mode });
-      for (const s of ["--c-shell", "--c-editor", "--c-overlay"]) expect(contrast(r.color("--c-ink-faint"), r.color(s))).toBeGreaterThanOrEqual(4.5);
+      const on = (t: string) => contrast(r.color(t), r.color("--c-editor"));
+      expect(on("--c-ink"), `${scheme} ${mode}`).toBeGreaterThan(on("--c-ink-secondary"));
+      expect(on("--c-ink-secondary"), `${scheme} ${mode}`).toBeGreaterThan(on("--c-ink-muted"));
     }
   });
 });
@@ -269,8 +272,6 @@ describe("selected-row re-scope (spec 2.11)", () => {
     expect(decls).toEqual({
       "--c-ink-muted": "var(--c-ink-secondary)",
       "--color-ink-muted": "var(--c-ink-secondary)",
-      "--c-ink-faint": "var(--c-ink-secondary)",
-      "--color-ink-faint": "var(--c-ink-secondary)",
       "--c-accent-text": "var(--c-ink)",
       "--color-link": "var(--c-ink)",
       "--c-accent-text-hover": "var(--c-ink)",
@@ -278,10 +279,10 @@ describe("selected-row re-scope (spec 2.11)", () => {
     });
   });
 
-  it("Tailwind reads ink-muted, ink-faint and link through the --color-* variables", () => {
+  it("Tailwind reads ink-muted and link through the --color-* variables", () => {
     const css = root.toString();
     expect(css).toMatch(/\.text-ink-muted\s*\{\s*color:\s*var\(--color-ink-muted\)/);
-    expect(css).toMatch(/\.text-ink-faint\s*\{\s*color:\s*var\(--color-ink-faint\)/);
+    expect(css).not.toContain("ink-faint");
   });
 });
 
@@ -294,12 +295,16 @@ describe("@theme mapping (spec 2.10)", () => {
     }
   });
 
-  it("legacy sizes and radii follow the tokens", () => {
+  it("sizes, radii and shadows exist only as the v2 tokens: Tailwind's own scales are cleared", () => {
+    const index = readRepoFile("src", "index.css");
+    for (const reset of ["--text-*: initial;", "--radius-*: initial;", "--shadow-*: initial;"]) expect(index).toContain(reset);
     const css = root.toString();
-    expect(css).toContain("--text-sm: var(--c-text-body);");
     expect(css).toContain("--radius: var(--c-radius-sm);");
     expect(css).toMatch(/\.rounded\s*\{\s*border-radius:\s*var\(--radius\)/);
     expect(css).toContain("--font-weight-medium: 600;");
+    for (const gone of ["--text-xs:", "--text-sm:", "--text-label:", "--text-badge:", "--radius-sm:", "--radius-xl:", "--radius-control:", "--shadow-sm:", "--shadow-xl:"]) {
+      expect(css, gone).not.toContain(gone);
+    }
   });
 });
 
@@ -321,7 +326,7 @@ describe("scheme metadata and shell colors follow the resolved tokens", () => {
       accent: toHex(parseColorLiteral(preview.accent)),
     }).toEqual({ shell: hex("--c-shell"), editor: hex("--c-editor"), sidebar: hex("--c-sidebar"), accent: hex("--c-accent") });
     const boot = shellColors[scheme][mode];
-    expect({ shell: toHex(parseColorLiteral(boot.shell)), fg: toHex(parseColorLiteral(boot.fg)) }).toEqual({ shell: hex("--c-shell"), fg: hex("--c-ink-faint") });
+    expect({ shell: toHex(parseColorLiteral(boot.shell)), fg: toHex(parseColorLiteral(boot.fg)) }).toEqual({ shell: hex("--c-shell"), fg: hex("--c-ink-muted") });
   });
 
   it("shell-colors.json has exactly the 7 schemes", () => {

@@ -113,7 +113,7 @@ export default function AgentActivityView() {
         {data && <StoreNotices data={data} onStartOver={() => void startOver()} />}
         <ActivityFilters value={filters} onChange={setFilters} page={page} />
         {page && (page.total > 0 || filtered || page.hiddenLocked > 0) && (
-          <p className="text-label text-ink-muted" data-cv-activity-count="">
+          <p className="text-meta text-ink-muted" data-cv-activity-count="">
             {filtered ? `${count(page.total, "action matches", "actions match")}` : count(page.total, "action", "actions")}
             {page.hiddenLocked > 0 && `. ${count(page.hiddenLocked, "action", "actions")} in locked vaults hidden until you unlock them`}
             {data && data.skipped > 0 && `. ${count(data.skipped, "saved action", "saved actions")} could not be read`}
@@ -125,7 +125,7 @@ export default function AgentActivityView() {
         <div className="min-h-0 overflow-y-auto px-4 pb-6">
           {loading && !data ? (
             <div className="flex justify-center py-12">
-              <Spinner text="Loading agent activity" className="text-label text-ink-muted" />
+              <Spinner text="Loading agent activity" className="text-meta text-ink-muted" />
             </div>
           ) : error && !data ? (
             <EmptyState icon="history" title="Agent activity could not be loaded" description={error} action={<Button onClick={reload}>Try again</Button>} />

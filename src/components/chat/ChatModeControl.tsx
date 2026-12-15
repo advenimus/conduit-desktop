@@ -34,7 +34,7 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
           setOpen(true);
         }}
         className={cx(
-          "flex h-6 items-center gap-1.5 rounded-full border px-2 text-label disabled:opacity-60",
+          "flex h-6 items-center gap-1.5 rounded-full border px-2 text-meta disabled:opacity-60",
           fullAuto
             ? "border-warning-border bg-warning-bg font-medium text-warning"
             : cx("border-card-border text-ink-secondary hover:bg-hover hover:text-ink", shown && "bg-hover text-ink"),

@@ -73,8 +73,8 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
       </span>
     );
   }
-  if (transcript.ended) return <span data-cv-chat-status="ended" className="text-meta text-ink-faint">Ended</span>;
-  return open ? <span data-cv-chat-status="ready" className="text-meta text-ink-faint">Ready</span> : null;
+  if (transcript.ended) return <span data-cv-chat-status="ended" className="text-meta text-ink-muted">Ended</span>;
+  return open ? <span data-cv-chat-status="ready" className="text-meta text-ink-muted">Ready</span> : null;
 }
 
 interface HeaderProps {

@@ -76,7 +76,7 @@ export default function AutoUnlockSetting({ vault, notice }: AutoUnlockSettingPr
       <div className="space-y-3">
         <Card className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <IconSlot icon="lockOpen" size={20} className={cx("shrink-0", on ? "text-(--c-accent)" : "text-ink-faint")} />
+            <IconSlot icon="lockOpen" size={20} className={cx("shrink-0", on ? "text-(--c-accent)" : "text-ink-muted")} />
             <div className="min-w-0">
               <p className="text-body font-semibold text-ink">Unlock automatically at startup</p>
               <p className={`mt-0.5 ${HINT}`}>

@@ -161,14 +161,14 @@ describe("a vault section's header", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("draws every tag in one quiet style on the name's 20px line: 11px medium, no box, colour only on trust", () => {
+  it("draws every tag in one quiet style on the name's 20px line: meta medium, no box, colour only on trust", () => {
     draw(TEAM, { startup: true, trusted: true });
     const trusted = screen.getByRole("button", { name: /^Trusted/ });
     const team = screen.getByTitle(/^Team vault/);
     const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
     for (const el of [trusted, team, startup]) {
       for (const cls of ["h-5", "leading-5", "text-meta", "font-medium", "rounded"]) expect(el.className.split(" ")).toContain(cls);
-      expect(el.className).not.toMatch(/\bborder\b|\bbg-(?!hover)|font-semibold|text-badge/);
+      expect(el.className).not.toMatch(/\bborder\b|\bbg-(?!hover)|font-semibold/);
       expect(el.querySelector("svg")!.getAttribute("width")).toBe("12");
     }
     expect(trusted.className).toContain("text-link");
