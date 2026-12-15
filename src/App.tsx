@@ -255,7 +255,7 @@ function App() {
         toast.warning(`Your trial ends in ${days} days. Subscribe to keep access.`);
         localStorage.setItem(lastWarningKey, today);
       } else if (days <= 7) {
-        toast.info(`Your trial ends in ${days} days.`);
+        toast.info(`Your trial ends in ${days} days`);
         localStorage.setItem(lastWarningKey, today);
       }
     });
@@ -269,7 +269,7 @@ function App() {
         const profile = useAuthStore.getState().profile;
         const status = profile?.subscription_status;
         if (status === 'active') {
-          toast.success('Your trial has ended and your Pro subscription is now active.', {
+          toast.success('Your trial has ended and your Pro subscription is now active', {
             persistent: true,
             actions: [{ label: 'Relaunch', onClick: () => invoke('app_relaunch'), variant: 'primary' }],
           });

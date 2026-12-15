@@ -165,7 +165,7 @@ async function renameAndRebind(ctx) {
   await waitShared(ctx, renamed, (rows) => rows.some((r) => r.id === entry.id && r.host === '10.2.0.2'), 'A publishes into the renamed file');
   await ctx.shot(a, 'renamed');
 
-  const rebound = await waitForToast(b, 'Found the vault file under its new name.', { after: markB, timeoutMs: REBIND_MS });
+  const rebound = await waitForToast(b, 'Found the vault file under its new name', { after: markB, timeoutMs: REBIND_MS });
   ctx.step(`B rebound ${((Date.now() - t0) / 1000).toFixed(1)} s after the rename: "${rebound.title}" ${rebound.message ?? ''} [${rebound.actions.join(', ')}]`);
   ctx.checkEqual([rebound.message, rebound.actions], ['Renamed.conduit', ['Undo']], 'the rebind toast names the new file and offers [Undo]');
   ctx.checkEqual((await banners(b)).filter((x) => /Vault file not found/.test(x.text)), [], 'B shows no file-not-found banner');

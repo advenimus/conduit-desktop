@@ -147,7 +147,7 @@ export default function CreateTeamVaultDialog({
             <TextInput
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Production Credentials"
+              placeholder="e.g. Production credentials"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter" && name.trim()) handleCreate();

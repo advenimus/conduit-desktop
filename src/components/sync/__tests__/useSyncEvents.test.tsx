@@ -86,14 +86,14 @@ describe("useSyncEvents: a vault yielded to another device", () => {
   it("names the vault in front in its toast", () => {
     render(<SyncLayer />);
     handlers.get("vault:session-displaced")?.(displaced("B", "yielded"));
-    expect(toast.info).toHaveBeenCalledWith("B locked on this device.", "It stays open on iPhone.");
+    expect(toast.info).toHaveBeenCalledWith("B locked on this device", "It stays open on iPhone.");
     expect(useSyncStore.getState().displaced).toBeNull();
   });
 
   it("names a vault in the background too, and says the other vaults stay open", () => {
     render(<SyncLayer />);
     handlers.get("vault:session-displaced")?.(displaced("A", "takeover"));
-    expect(toast.info).toHaveBeenCalledWith("A locked on this device.", "It is open on iPhone. Your other vaults stay open.");
+    expect(toast.info).toHaveBeenCalledWith("A locked on this device", "It is open on iPhone. Your other vaults stay open.");
   });
 });
 

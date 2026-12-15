@@ -22,9 +22,9 @@ export const GLOBAL_RESOLUTION_OPTIONS: { value: RdpGlobalResolution; label: str
 ];
 
 export const COLOR_DEPTH_OPTIONS: { value: number; label: string }[] = [
-  { value: 32, label: "32-bit (True Color)" },
+  { value: 32, label: "32-bit (true color)" },
   { value: 24, label: "24-bit" },
-  { value: 16, label: "16-bit (High Color)" },
+  { value: 16, label: "16-bit (high color)" },
   { value: 15, label: "15-bit" },
 ];
 

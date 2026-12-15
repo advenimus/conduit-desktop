@@ -109,7 +109,7 @@ describe("CreateTeamVaultDialog", () => {
     replies = { identity_key_exists: { value: true } };
     await show(<CreateTeamVaultDialog onClose={vi.fn()} />);
     const name = screen.getByLabelText("Name");
-    expect(name).toHaveAttribute("placeholder", "e.g. Production Credentials");
+    expect(name).toHaveAttribute("placeholder", "e.g. Production credentials");
     expect(screen.getByPlaceholderText("Brief description of what this vault contains")).toBeInTheDocument();
     expect(screen.getByText("(optional)")).toBeInTheDocument();
     expect(footer()).toEqual(["Cancel", "Create vault"]);

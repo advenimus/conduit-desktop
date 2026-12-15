@@ -108,7 +108,7 @@ export class FeedbackService {
     }
 
     if (filePaths.length > remaining) {
-      errors.push(`Only ${remaining} more screenshot(s) allowed — extra files were skipped.`);
+      errors.push(`Only ${remaining} more ${remaining === 1 ? 'screenshot fits' : 'screenshots fit'}, so the rest were skipped.`);
     }
 
     return { files, errors: errors.length > 0 ? errors : undefined };

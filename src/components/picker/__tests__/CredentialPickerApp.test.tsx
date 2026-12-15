@@ -52,7 +52,7 @@ async function mount(handler: Invoke = unlockedVault) {
 }
 
 function header(): HTMLElement {
-  const title = screen.getByText("Credential Picker");
+  const title = screen.getByText("Credential picker");
   const row = title.parentElement;
   if (!row) throw new Error("no header row");
   return row;

@@ -408,7 +408,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
   const handleDoubleClick = useCallback((node: TreeNode) => {
     if (node.kind === "entry" && node.entryType !== "credential") {
       if (isEntryLocked(node.id)) {
-        toast.error("This entry is locked on your plan.", { actions: [seePlansToastAction] });
+        toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
         return;
       }
       // Double-click opens just this entry; clear multi-selection

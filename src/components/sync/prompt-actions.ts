@@ -37,7 +37,7 @@ export function locateVaultFile(): Promise<void> {
     if (!path) return;
     const ok = await syncApi.locateFile(path);
     if (ok) toast.success("Found the vault file. Syncing again.");
-    else toast.warning("That file is not this vault.", "Pick the file that holds this vault.");
+    else toast.warning("That file is not this vault", "Pick the file that holds this vault.");
     await useSyncStore.getState().refresh();
   });
 }

@@ -29,24 +29,24 @@ export function transientToast(notice: TransientNotice): NoticeToast {
       const provider = param(notice, "provider");
       const name = param(notice, "name");
       const who = provider ? `${providerName(provider)} made` : "your cloud drive made";
-      return { type: "info", title: `Merged changes from a copy ${who}.`, message: name ? `'${baseName(name)}'` : undefined, action: "other-copies" };
+      return { type: "info", title: `Merged changes from a copy ${who}`, message: name ? `'${baseName(name)}'` : undefined, action: "other-copies" };
     }
     case "rebound":
-      return { type: "info", title: "Found the vault file under its new name.", message: param(notice, "to") ?? undefined, action: "undo-rebind" };
+      return { type: "info", title: "Found the vault file under its new name", message: param(notice, "to") ?? undefined, action: "undo-rebind" };
     case "side-files-reminder":
-      return { type: "warning", title: "Syncing is paused until the older Conduit is closed." };
+      return { type: "warning", title: "Syncing is paused until the older Conduit is closed" };
     case "regression-backoff":
-      return { type: "warning", title: "Your cloud drive keeps restoring an older copy.", message: "Your changes are safe on this device." };
+      return { type: "warning", title: "Your cloud drive keeps restoring an older copy", message: "Your changes are safe on this device." };
     case "network-root":
-      return { type: "info", title: "Sync data is on a network drive, so Conduit uses a slower safe mode." };
+      return { type: "info", title: "Sync data is on a network drive, so Conduit uses a slower safe mode" };
     case "dev-collision":
-      return { type: "info", title: "Conduit fixed a copied device identity." };
+      return { type: "info", title: "Conduit fixed a copied device identity" };
     case "publish-failed":
       return { type: "warning", title: "Could not save to the shared file. Will retry." };
     case "content-repaired":
-      return { type: "info", title: "Updated the shared file for older Conduit apps." };
+      return { type: "info", title: "Updated the shared file for older Conduit apps" };
     case "pending-at-start":
-      return { type: "info", title: `${plural(Math.max(1, countParam(notice)), "change")} exist only on this device.` };
+      return { type: "info", title: `${plural(Math.max(1, countParam(notice)), "change")} exist only on this device` };
   }
 }
 
@@ -60,7 +60,7 @@ export function persistedToast(notice: LocalNotice): NoticeToast | null {
 async function undoRebind(): Promise<void> {
   try {
     const ok = await syncApi.undoRebind();
-    if (!ok) toast.info("Nothing to undo.");
+    if (!ok) toast.info("Nothing to undo");
   } catch (err) {
     toast.error("Could not undo", errorText(err, "Try again."));
   }
