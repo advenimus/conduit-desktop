@@ -80,6 +80,7 @@ import {
   CloudSyncRegular,
   BotRegular,
   SparkleRegular,
+  BookmarkRegular,
   WrenchRegular,
   StackRegular,
   FlashRegular,
@@ -241,6 +242,7 @@ export const mapping: IconMapping = {
   clock: wrap(ClockRegular),
   tag: wrap(TagRegular),
   notes: wrap(NoteRegular),
+  bookmark: wrap(BookmarkRegular),
 
   // ── Communication ──
   mail: wrap(MailRegular),

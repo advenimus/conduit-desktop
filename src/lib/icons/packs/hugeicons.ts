@@ -100,6 +100,7 @@ import Shield01Icon from "@hugeicons/core-free-icons/Shield01Icon";
 import SmartPhone01Icon from "@hugeicons/core-free-icons/SmartPhone01Icon";
 import SourceCodeIcon from "@hugeicons/core-free-icons/SourceCodeIcon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
 import SquareLock02Icon from "@hugeicons/core-free-icons/SquareLock02Icon";
 import SquareUnlock02Icon from "@hugeicons/core-free-icons/SquareUnlock02Icon";
 import StarIcon from "@hugeicons/core-free-icons/StarIcon";
@@ -228,6 +229,7 @@ export const mapping: IconMapping = {
   clock: wrapHugeicon(Clock01Icon, "Clock01Icon"),
   tag: wrapHugeicon(Tag01Icon, "Tag01Icon"),
   notes: wrapHugeicon(Note01Icon, "Note01Icon"),
+  bookmark: wrapHugeicon(Bookmark01Icon, "Bookmark01Icon"),
 
   // ── Communication ──
   mail: wrapHugeicon(Mail01Icon, "Mail01Icon"),

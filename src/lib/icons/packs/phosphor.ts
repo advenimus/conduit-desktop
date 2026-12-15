@@ -80,6 +80,7 @@ import {
   CloudArrowDown,
   Robot,
   Sparkle,
+  BookmarkSimple,
   Wrench,
   Stack,
   Lightning,
@@ -242,6 +243,7 @@ export const mapping: IconMapping = {
   clock: wrap(Clock),
   tag: wrap(Tag),
   notes: wrap(Notepad),
+  bookmark: wrap(BookmarkSimple),
 
   // ── Communication ──
   mail: wrap(Envelope),

@@ -107,6 +107,7 @@ import {
   IconShieldCheck,
   IconShieldLock,
   IconSparkles,
+  IconBookmark,
   IconStack2,
   IconStar,
   IconStarFilled,
@@ -248,6 +249,7 @@ export const mapping: IconMapping = {
   clock: wrap(IconClock),
   tag: wrap(IconTag),
   notes: wrap(IconNotes),
+  bookmark: wrap(IconBookmark),
 
   // ── Communication ──
   mail: wrap(IconMail),

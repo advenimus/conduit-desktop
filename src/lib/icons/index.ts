@@ -98,6 +98,7 @@ export const CalendarIcon = createThemedIcon("calendar");
 export const ClockIcon = createThemedIcon("clock");
 export const TagIcon = createThemedIcon("tag");
 export const NotesIcon = createThemedIcon("notes");
+export const BookmarkIcon = createThemedIcon("bookmark");
 
 // ── Communication ──
 export const MailIcon = createThemedIcon("mail");
