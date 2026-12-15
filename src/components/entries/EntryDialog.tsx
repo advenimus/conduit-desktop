@@ -573,7 +573,7 @@ export default function EntryDialog({
         onClose={onClose}
         title={title}
         layer={layer}
-        width={showForm ? 768 : 448}
+        width={showForm ? 768 : 560}
         closeOnEscape={false}
         layout="custom"
         onSubmit={showForm ? () => void handleSubmit() : undefined}

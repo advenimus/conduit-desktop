@@ -16,7 +16,7 @@ interface ColorPickerProps {
   anchorRef: RefObject<HTMLElement | null>;
 }
 
-const PICKER_SIZE = { width: 272, height: 144 };
+const PICKER_SIZE = { width: 280, height: 144 };
 
 export default function ColorPicker({ value, onSelect, onClose, anchorRef }: ColorPickerProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +44,7 @@ export default function ColorPicker({ value, onSelect, onClose, anchorRef }: Col
   const swatches = value && !PRESET_COLORS.includes(value) ? [...PRESET_COLORS, value] : PRESET_COLORS;
 
   return createPortal(
-    <div ref={ref} data-popover className={cx(PICKER_PANEL, "w-68 p-3")} style={{ top: pos.top, left: pos.left }}>
+    <div ref={ref} data-popover className={cx(PICKER_PANEL, "w-70 p-3")} style={{ top: pos.top, left: pos.left }}>
       <div className="mb-2 flex items-center justify-between">
         <span className={PICKER_TITLE}>Color</span>
         <IconButton size="sm" icon="close" label="Close" onClick={onClose} />

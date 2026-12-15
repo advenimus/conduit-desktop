@@ -70,10 +70,10 @@ describe("EntryDialog names", () => {
 });
 
 describe("EntryDialog type step", () => {
-  it("is a Dialog titled New entry at today's 448px width with the vault strip and the type chips", () => {
+  it("is a Dialog titled New entry at 560px with the vault strip and the type rows", () => {
     render(<EntryDialog onClose={vi.fn()} />);
     expect(heading().textContent).toBe("New entry");
-    expect(panel().style.maxWidth).toBe("448px");
+    expect(panel().style.maxWidth).toBe("560px");
     expect(panel().textContent).toContain("Saving to");
     expect(panel().textContent).toContain("Saving to Acme Infrastructure");
     expect(panel().textContent).not.toContain(".conduit");

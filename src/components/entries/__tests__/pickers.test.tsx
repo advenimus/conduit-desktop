@@ -56,11 +56,11 @@ describe("IconPicker (spec 3.16)", () => {
 });
 
 describe("ColorPicker (spec 3.16)", () => {
-  it("keeps its 272px card, Use default and one row of 8 plain swatches; the selected swatch has the accent ring", () => {
+  it("keeps its 280px card, Use default and one row of 8 plain swatches; the selected swatch has the accent ring", () => {
     const onSelect = vi.fn();
     render(<ColorPicker value="#22c55e" onSelect={onSelect} onClose={vi.fn()} anchorRef={anchor()} />);
     const panel = pickerPanel();
-    expect(panel.className).toContain("w-68");
+    expect(panel.className).toContain("w-70");
     expect(panel.className).toContain("bg-overlay");
     const swatches = panel.querySelectorAll("button[title^='#']");
     expect(swatches).toHaveLength(8);
