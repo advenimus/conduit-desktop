@@ -37,6 +37,8 @@
   --c-banner-h: 28px;
   --c-part-title-h: 32px;
   --c-content-w: 720px;
+  /* The body of a dialog with a side nav (Vault settings): one height for every page, so switching does not resize it. */
+  --c-dialog-tabbed-h: min(560px, 70vh);
 
   --c-shadow-overlay: 0 0 12px rgba(0, 0, 0, 0.14);
   --c-shadow-modal: 0 0 20px rgba(0, 0, 0, 0.15);
