@@ -3,14 +3,13 @@ import type { EntryMeta } from "../../../types/entry";
 import type { ReachabilityResult } from "../../../types/dashboard";
 import { Tag, Button, Spinner } from "../../ui";
 import { DetailRow } from "../EntryDetailParts";
-import { formatRelativeTime } from "../relativeTime";
+import { formatRelativeTimeInSentence } from "../relativeTime";
 import { reachabilityHint, reachabilityText } from "../reachability/reachabilityCopy";
 import { expectedPort } from "../reachability/reachabilityTarget";
 import { useReachability } from "../reachability/useReachability";
 
 const RELATIVE_TICK_MS = 30_000;
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 function ResultLine({ result }: { result: ReachabilityResult }) {
   const [, setTick] = useState(0);
@@ -25,7 +24,7 @@ function ResultLine({ result }: { result: ReachabilityResult }) {
         {text.badge}
       </Tag>
       <span className="min-w-0">
-        {text.detail} {"·"} checked {lowerFirst(formatRelativeTime(result.checkedAt))}
+        {text.detail} {"·"} checked {formatRelativeTimeInSentence(result.checkedAt)}
       </span>
     </span>
   );

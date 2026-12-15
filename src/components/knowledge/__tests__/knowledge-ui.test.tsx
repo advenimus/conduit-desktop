@@ -114,7 +114,7 @@ describe("EntrySidePanel", () => {
 describe("VaultKnowledgeView", () => {
   it("lists every active article with a review queue, and filters", () => {
     render(<VaultKnowledgeView />);
-    const queue = screen.getByText("Needs review (1)").closest("section")!;
+    const queue = screen.getByRole("heading", { name: "Needs review (1)" }).closest("section")!;
     expect(within(queue).getByText("Restart steps")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Where"), { target: { value: "vault" } });
     expect(screen.getAllByText("Patching")).toHaveLength(1);
@@ -131,31 +131,41 @@ describe("VaultKnowledgeView", () => {
     expect(screen.queryByText("Patching")).not.toBeInTheDocument();
   });
 
-  const layoutGrid = () => screen.getByLabelText("Search knowledge").closest(".grid") as HTMLElement;
+  const titles = () => [...document.querySelectorAll("[data-cv-kb-article]")].map((row) => row.querySelector(".truncate.text-body")?.textContent);
 
-  it("puts the review queue in a second column after the list, so tab order matches the layout", () => {
+  it("leads with Needs review and lists each article once", () => {
     render(<VaultKnowledgeView />);
-    const grid = layoutGrid();
-    expect(grid.className).toContain("@5xl:grid-cols-[minmax(0,1fr)_minmax(18rem,26rem)]");
-    const [main, queue] = [...grid.children] as HTMLElement[];
-    expect(within(main).getByLabelText("Search knowledge")).toBeInTheDocument();
-    expect(within(queue).getByText("Needs review (1)")).toBeInTheDocument();
-    expect(queue.className).not.toMatch(/(^|[\s:])(col-start|row-start|order)-/);
+    const queue = document.querySelector("[data-cv-knowledge-review]") as HTMLElement;
+    expect(within(queue).getByRole("heading", { name: "Needs review (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Everything else" })).toBeInTheDocument();
+    expect(queue.compareDocumentPosition(screen.getByRole("heading", { name: "Everything else" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const listed = titles();
+    expect(listed[0]).toBe("Restart steps");
+    expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("uses one full-width column when there is nothing to review", () => {
+  it("keeps the search and the four filters on one row", () => {
+    render(<VaultKnowledgeView />);
+    const row = screen.getByLabelText("Search knowledge").closest("span")!.parentElement as HTMLElement;
+    expect(row.className).not.toContain("flex-wrap");
+    for (const name of ["Kind", "Where", "Edited by", "State"]) {
+      expect(screen.getByLabelText(name).parentElement?.className).toContain("w-40");
+    }
+  });
+
+  it("shows one plain list when there is nothing to review or another state filter is on", () => {
     act(() => useEntryStore.setState({ hiddenEntries: [overview, network, playbook] as never[] }));
-    render(<VaultKnowledgeView />);
+    const { unmount } = render(<VaultKnowledgeView />);
     expect(screen.queryByText(/Needs review \(/)).not.toBeInTheDocument();
-    const grid = layoutGrid();
-    expect(grid.className).not.toMatch(/@5xl:grid-cols/);
-    expect(grid.children).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Everything else" })).not.toBeInTheDocument();
+    unmount();
   });
 
-  it("drops the second column while another state filter hides the queue", () => {
+  it("lists the review articles alone under the Needs review state", () => {
     render(<VaultKnowledgeView />);
     fireEvent.change(screen.getByLabelText("State"), { target: { value: "review" } });
-    expect(layoutGrid().className).not.toMatch(/@5xl:grid-cols/);
+    expect(document.querySelector("[data-cv-knowledge-review]")).toBeNull();
+    expect(titles()).toEqual(["Restart steps"]);
   });
 });
 
@@ -173,8 +183,15 @@ describe("ReviewChangesDialog", () => {
   it("offers Archive for an agent-created article nobody reviewed", () => {
     const history = steps.config.kb_history as unknown[];
     const agentMade = { ...steps, config: { ...steps.config, kb_history: [history[1]] } };
-    render(<ReviewChangesDialog entry={agentMade as never} kb={steps.config.kb as never} onClose={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Archive article" })).toBeInTheDocument();
+    const onClose = vi.fn();
+    render(<ReviewChangesDialog entry={agentMade as never} kb={steps.config.kb as never} onClose={onClose} />);
+    expect(screen.getByText("An agent wrote this and nobody has checked it yet")).toBeInTheDocument();
+    const footer = [...document.querySelectorAll("[data-cv-dialog-footer] button")] as HTMLElement[];
+    expect(footer.map((b) => b.textContent)).toEqual(["Cancel", "Archive", "Keep"]);
+    expect(footer.filter((b) => b.className.includes("bg-btn-")).map((b) => b.textContent)).toEqual(["Keep"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalledWith("kb_update", expect.anything());
   });
 });
 

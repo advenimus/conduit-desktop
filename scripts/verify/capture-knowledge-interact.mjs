@@ -125,16 +125,15 @@ async function flow(ctx, d) {
   }, { timeoutMs: 10_000, label: 'undo applied' }).catch(() => invoke(d, 'entry_get', { id: art.id }));
   check(after.config.content === '1. restart nginx', `Undo restored the reviewed text: ${after.config.content}`);
 
-  // 5b. The kind picker shows the new kind at once and saves it.
-  await d.page.evaluate(() => {
-    const sel = [...document.querySelectorAll('select[aria-label="Kind"]')].find((x) => x.getClientRects().length > 0);
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, 'troubleshooting');
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await sleep(300);
-  const kindShown = await d.page.evaluate(() => [...document.querySelectorAll('select[aria-label="Kind"]')].find((x) => x.getClientRects().length > 0)?.value);
+  // 5b. The More menu changes the kind; the meta line shows the new kind at once and it is saved.
+  await waitFor(() => clickVisible(d, '[data-cv-kb-header] button[aria-label="More"]'), { timeoutMs: 10_000, label: 'More menu' });
+  await waitFor(() => clickVisible(d, '[role=menu] [role=menuitemradio]', 'Troubleshooting'), { timeoutMs: 10_000, label: 'Troubleshooting kind' });
+  const kindShown = await waitFor(
+    () => d.page.evaluate(() => [...document.querySelectorAll('[data-cv-kb-meta]')].find((x) => x.getClientRects().length > 0 && x.textContent.includes('Troubleshooting'))?.textContent ?? null),
+    { timeoutMs: 10_000, label: 'kind in the meta line' },
+  ).catch(() => null);
   const kindStored = (await invoke(d, 'entry_get', { id: art.id })).config.kb.kind;
-  check(kindShown === 'troubleshooting' && kindStored === 'troubleshooting', `the kind picker kept the new kind (shown ${kindShown}, saved ${kindStored})`);
+  check(kindShown !== null && kindStored === 'troubleshooting', `the More menu set the kind (shown ${kindShown}, saved ${kindStored})`);
 
   // 6. Edit the article in the document view with a !!secret!!; it saves as a chip.
   await clickText(d, 'Edit', { exact: true, selector: 'button' });

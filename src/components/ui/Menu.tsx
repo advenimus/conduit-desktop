@@ -84,7 +84,7 @@ export interface MenuItemProps extends Omit<ComponentPropsWithRef<"button">, "on
   keepOpen?: boolean;
   /** Content after the label, right-aligned (a shortcut). */
   end?: ReactNode;
-  /** Makes the item a menuitemcheckbox with a neutral check glyph on its right; pair it with keepOpen. */
+  /** Makes the item a menuitemcheckbox (or, with role="menuitemradio", one of a set) with a neutral check glyph on its right. */
   checked?: boolean;
 }
 

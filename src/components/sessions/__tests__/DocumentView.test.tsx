@@ -1,26 +1,72 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-vi.mock("../../markdown/MarkdownRenderer", () => ({ default: ({ content }: { content: string }) => <pre data-testid="md">{content}</pre> }));
+vi.mock("../../markdown/MarkdownRenderer", () => ({
+  default: ({ content, lineBreaks }: { content: string; lineBreaks?: boolean }) => (
+    <pre data-testid="md" data-line-breaks={lineBreaks ? "on" : "off"}>
+      {content}
+    </pre>
+  ),
+}));
 
 const { useEntryStore } = await import("../../../stores/entryStore");
 const { default: DocumentView } = await import("../DocumentView");
 
-function show(content: string) {
-  useEntryStore.setState({
-    entries: [{ id: "d1", name: "Runbook", entry_type: "document", folder_id: null, config: { content } }],
-    hiddenEntries: [],
-  } as never);
+const KB = { v: 1, scope: "asset", summary: "", pinned: false, status: "active", author: { kind: "agent", name: "Claude Code" } };
+
+function show(content: string, kb?: Record<string, unknown>) {
+  const entry = { id: "d1", name: "Runbook", entry_type: "document", folder_id: null, parent_entry_id: null, updated_at: new Date().toISOString(), config: kb ? { content, kb } : { content } };
+  useEntryStore.setState({ entries: kb ? [] : [entry], hiddenEntries: kb ? [entry] : [], folders: [] } as never);
   render(<DocumentView entryId="d1" isActive />);
-  return screen.getByTestId("md").textContent;
+  return screen.getByTestId("md");
 }
 
 describe("DocumentView", () => {
   it("drops a first heading that only repeats the title in the header", () => {
-    expect(show("# Runbook\n\nRestart nginx first.")).toBe("Restart nginx first.");
+    expect(show("# Runbook\n\nRestart nginx first.").textContent).toBe("Restart nginx first.");
   });
 
   it("keeps a first heading that says something else", () => {
-    expect(show("# Before you start\nRestart nginx first.")).toBe("# Before you start\nRestart nginx first.");
+    expect(show("# Before you start\nRestart nginx first.").textContent).toBe("# Before you start\nRestart nginx first.");
+  });
+
+  it("renders a facts article's single newlines as line breaks, and a procedure's as Markdown does", () => {
+    expect(show("Local admin: admin\nSSH key: deploy@web-01", { ...KB, kind: "facts" })).toHaveAttribute("data-line-breaks", "on");
+  });
+
+  it("keeps Markdown's joined lines for other kinds and plain documents", () => {
+    expect(show("Step one\nStep two", { ...KB, kind: "procedure" })).toHaveAttribute("data-line-breaks", "off");
+  });
+
+  it("shows the kind as text in the meta line and makes Edit secondary while the review banner's Review is the primary", () => {
+    show("Local admin: admin", { ...KB, kind: "facts", last_editor: { kind: "agent", name: "Claude Code", at: new Date().toISOString() } });
+    expect(screen.queryByRole("combobox", { name: "Kind" })).toBeNull();
+    expect(document.querySelector("[data-cv-kb-meta]")?.textContent).toContain("Knowledge · Facts · Claude Code");
+    expect(screen.getByText(/Claude Code edited this just now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" }).className).not.toContain("bg-btn-primary");
+    expect(screen.getByRole("button", { name: "Review" }).className).toContain("bg-btn-primary");
+  });
+
+  it("changes the kind from the More menu", () => {
+    show("Local admin: admin", { ...KB, kind: "facts", reviewed_at: new Date().toISOString() });
+    expect(screen.getByRole("button", { name: "Edit" }).className).toContain("bg-btn-primary");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("menuitemradio", { name: "Facts" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemradio", { name: "Contact" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("pads the editor, frames the preview and keeps the formatting bar on one row", () => {
+    show("Local admin: admin", { ...KB, kind: "facts", reviewed_at: new Date().toISOString() });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const textarea = screen.getByRole("textbox", { name: "Article text" });
+    expect(textarea.className).toContain("bg-well");
+    expect(textarea.className).toContain("rounded-md");
+    const body = textarea.parentElement!.parentElement!;
+    expect(body.className).toContain("p-4");
+    expect(document.querySelector("[data-cv-doc-preview]")?.className).toContain("border");
+    const bar = screen.getByRole("button", { name: "Bold" }).parentElement!;
+    expect(bar.className).toContain("flex-nowrap");
+    expect(screen.getByRole("button", { name: "Table" }).className).toContain("hidden @xl:inline-flex");
+    expect(screen.getByRole("button", { name: "More formatting" })).toBeInTheDocument();
   });
 });
