@@ -68,6 +68,9 @@ describe("the Agent activity view", () => {
     const days = screen.getAllByRole("region");
     expect(days).toHaveLength(2);
     expect(within(days[1]).getByText("Denied")).toBeTruthy();
+    // Allowed stays quiet; only the outcome worth a look carries a colour.
+    expect(within(today).getByText("Allowed").className).not.toMatch(/success|warning|danger/);
+    expect(within(days[1]).getByText("Denied").className).toContain("text-warning");
   });
 
   it("sets a host in mono and a knowledge article's title in the body face", async () => {

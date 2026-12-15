@@ -21,7 +21,7 @@ export function Outcome({ record }: { record: Pick<ActivityRecord, "outcome" | "
   const outcome = OUTCOMES[record.outcome];
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span aria-hidden className={cx("size-2 shrink-0 rounded-full bg-current", outcome.tone)} />
+      <span aria-hidden className={cx("size-2 shrink-0 rounded-full", outcome.dot)} />
       <span className={cx("truncate", outcome.tone)}>{outcome.label}</span>
       {record.was_asked && <span className="truncate text-ink-muted">asked</span>}
     </span>
