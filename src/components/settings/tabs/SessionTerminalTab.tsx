@@ -18,7 +18,7 @@ export default function SessionTerminalTab({ settings, setSettings }: TabProps) 
 
   return (
     <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for every terminal session. SSH sessions use them too.</p>
+      <p className={`mb-1 ${HINT}`}>Defaults for every terminal session, SSH included.</p>
       <SettingsRow
         title="Default shell"
         description="For new local terminals."

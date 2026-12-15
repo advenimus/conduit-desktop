@@ -73,7 +73,7 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
   return (
     <SettingsRow
       title={<label htmlFor={inputId}>Font family</label>}
-      description="Any installed font, such as a Nerd Font. Empty uses the built-in fonts, which also fill in what a font lacks."
+      description="Any installed font, such as a Nerd Font; the built-in fonts fill in anything it lacks."
     >
       <div className="space-y-2">
         <TextInput

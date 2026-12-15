@@ -62,7 +62,7 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
   return (
     <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for RDP connections. Entries can override them.</p>
+      <p className={`mb-1 ${HINT}`}>Defaults for RDP connections, which an entry can override.</p>
 
       {selectRow(
         "Resolution",
@@ -75,7 +75,7 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
       <SettingsRow
         title={<label htmlFor="rdp-display-scale">Display scale</label>}
-        description="Higher makes things look larger. Open sessions reconnect when it changes."
+        description="Higher makes things look larger; open sessions reconnect when it changes."
         titleAside={
           <RowActions>
             <span className={CAPTION}>{scalePercent}%</span>

@@ -22,7 +22,7 @@ export default function SessionSshTab({ settings, setSettings }: TabProps) {
 
   return (
     <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for SSH connections. Entries and credentials can override them.</p>
+      <p className={`mb-1 ${HINT}`}>Defaults for SSH connections, which an entry or credential can override.</p>
       <SettingsRow
         title={<span id="ssh-auth-method-label">Sign in with</span>}
         description="For a credential that has both an SSH key and a password."

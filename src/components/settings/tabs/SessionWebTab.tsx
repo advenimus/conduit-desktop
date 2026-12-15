@@ -21,7 +21,7 @@ export default function SessionWebTab({ settings, setSettings }: TabProps) {
 
   return (
     <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for web sessions. Entries can override them.</p>
+      <p className={`mb-1 ${HINT}`}>Defaults for web sessions, which an entry can override.</p>
       <SettingsRow
         title="Autofill"
         description="Shows a button in web sessions that fills login forms from the entry."
