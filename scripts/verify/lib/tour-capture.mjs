@@ -71,14 +71,14 @@ function place(start, size, span, align, pad, limit) {
 }
 
 /**
- * The region (CSS px) the clip shows around an element's `box`: REGION's size at `zoom` (1 or 1.5), lined up
- * with the box's centre, or with its start or end edge plus `pad` (`x` and `y` each 'center', 'start' or
- * 'end'), and kept inside a `width` x `height` window.
+ * The region (CSS px) a clip shows around an element's `box`: `size` (the slot it plays in, REGION by
+ * default) at `zoom` (1 or 1.5), lined up with the box's centre, or with its start or end edge plus `pad`
+ * (`x` and `y` each 'center', 'start' or 'end'), and kept inside a `width` x `height` window.
  */
-export function regionAround(box, { zoom = 1, x = 'center', y = 'center', pad = 16, width = TOUR_WIDTH, height = TOUR_HEIGHT } = {}) {
+export function regionAround(box, { size = REGION, zoom = 1, x = 'center', y = 'center', pad = 16, width = TOUR_WIDTH, height = TOUR_HEIGHT } = {}) {
   if (!ZOOMS.includes(zoom)) throw new Error(`tour: zoom ${zoom} is not one of ${ZOOMS.join(', ')}`);
-  const w = REGION.w / zoom;
-  const h = REGION.h / zoom;
+  const w = size.w / zoom;
+  const h = size.h / zoom;
   return { x: place(box.x, box.w, w, x, pad, width), y: place(box.y, box.h, h, y, pad, height), w, h };
 }
 
@@ -232,7 +232,8 @@ export async function startTourRecording(d, dir) {
     },
     /** Runs `fn` with the time it takes cut from the clip (waiting on sync or the server). */
     async offCamera(fn) {
-      const from = now();
+      // Before the first focus the clip has shown nothing, so a cut there starts with the recording.
+      const from = camera.length === 0 ? 0 : now();
       try {
         return await fn();
       } finally {

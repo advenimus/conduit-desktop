@@ -92,13 +92,15 @@ async function vault(ctx, record, mode) {
 async function trustedVaults(ctx, record, mode) {
   const { d } = await acmeDevice(ctx, 'tt', mode);
   const head = vaultSection(d, 'Acme Infrastructure');
+  const ask = button(head, 'Agents ask first');
   await record(d, async (u) => {
+    // The trust control shows on hover; the clip opens with it already in view.
+    await u.offCamera(async () => {
+      await u.moveTo(head, { dy: 0.04 });
+      await waitVisible(ask);
+    });
     await u.focus(...panelTop(d));
-    await u.pause(700);
-    await u.moveTo(head, { dy: 0.04 });
-    const ask = button(head, 'Agents ask first');
-    await waitVisible(ask);
-    await u.pause(500);
+    await u.pause(1200);
     await u.click(ask, { after: 700 });
     await waitVisible(dialog(d));
     await u.focus(dialog(d), { y: 'start' });
@@ -315,8 +317,14 @@ async function cloudSync(ctx, record, mode) {
   await sleep(1500);
   try {
     await record(a, async (u) => {
+      // Opens on the vault's devices in Settings, Sync, so the first frame is already about sync.
+      await u.offCamera(() => openSettingsAt(a, u, 'Sync'));
+      const devices = dialog(a).getByRole('heading', { name: 'Devices', exact: true }).first().locator('xpath=ancestor::section[1]');
+      await devices.scrollIntoViewIfNeeded();
+      await u.focus(devices, { y: 'start', pad: 24 });
+      await u.pause(2600);
+      await u.press('Escape', { after: 600 });
       await u.focus(...panelTop(a));
-      await u.pause(500);
       await u.click(tree(a, 'Production'));
       await u.pause(900);
       await u.offCamera(async () => {
