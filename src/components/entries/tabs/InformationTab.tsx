@@ -26,7 +26,7 @@ export default function InformationTab({ tags, setTags, notes, setNotes, entryId
         <MarkdownEditor
           value={notes}
           onChange={setNotes}
-          placeholder="Optional notes. Markdown works."
+          placeholder="Optional notes"
           minRows={8}
           ownerId={entryId}
         />

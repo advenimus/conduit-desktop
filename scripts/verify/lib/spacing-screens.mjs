@@ -127,7 +127,7 @@ async function hubAndUnlock(ctx, d, rec, env) {
   await sleep(1_200);
   await rec.shot('vault-hub-recent-vaults', 'Vault Hub with four recent vaults, CloudWise with the fingerprint (no Startup badge yet)');
   await clickSelector(d, `button[title="${env.paths[STARTUP_VAULT]}"]`);
-  await waitForText(d, 'Unlock Vault');
+  await waitForText(d, 'Unlock vault');
   await rec.shot('unlock-dialog', 'Unlock Vault dialog');
   await typeInto(d, PASSWORD_INPUT, VAULT_PASSWORD);
   await setCheckbox(d, CHECKBOX_TEXT, true, { scope: `${DIALOG} form` });
@@ -135,7 +135,7 @@ async function hubAndUnlock(ctx, d, rec, env) {
   await clickSelector(d, `${DIALOG} form button[type=submit]`);
   await waitForText(d, `Unlock ${STARTUP_VAULT} automatically?`, { timeoutMs: 60_000 });
   await rec.shot('auto-unlock-warning', 'Automatic unlock warning after the unlock');
-  await clickText(d, 'Turn On', { exact: true, selector: `${DIALOG} button` });
+  await clickText(d, 'Turn on', { exact: true, selector: `${DIALOG} button` });
   await ctx.flows.waitForUnlockOutcome(d);
   await ctx.flows.waitForScreen(d, 'main');
 }
@@ -154,10 +154,10 @@ async function sidebar(ctx, d, rec, env) {
   await rec.shot('zoom-sidebar-header-docked', 'Zoom 2x: docked side bar header with the open-lock indicator', { crop: header });
   await rec.shot('zoom-sidebar-footer', 'Zoom 2x: side bar footer, signed in', { crop: footer });
   await clickSelector(d, '[data-cv-vault-switcher]');
-  await waitForText(d, 'Open Vault File');
+  await waitForText(d, 'Open vault file');
   await rec.shot('vault-switcher-menu', 'Vault switcher menu open (recent vaults, automatic unlock indicator)');
   await pressKey(d, 'Escape');
-  if ((await ctx.ui.bodyText(d)).includes('Open Vault File')) await clickSelector(d, '[data-cv-vault-switcher]');
+  if ((await ctx.ui.bodyText(d)).includes('Open vault file')) await clickSelector(d, '[data-cv-vault-switcher]');
   await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'web');
   await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('db-01'), { timeoutMs: 10_000, label: 'search filters the tree' });
   await rec.shot('sidebar-search', 'Side bar search "web" active');
@@ -201,7 +201,7 @@ async function menus(ctx, d, rec) {
   await openMenu(d, () => rightClick(d, '[data-sidebar-panel]', 'web-01', { x: TREE_MENU_X }));
   await rec.shot('menu-tree-entry', 'Right-click menu on a tree entry (web-01)');
   await rec.shot('zoom-menu-tree-entry', 'Zoom: tree entry menu', { crop: popup });
-  await hoverMenuItem(d, 'Open With');
+  await hoverMenuItem(d, 'Open with');
   await rec.shot('menu-open-with-submenu', 'Tree entry menu, Open With submenu');
   await hoverMenuItem(d, 'Auto-type');
   await rec.shot('menu-autotype-submenu', 'Tree entry menu, Auto-type submenu');
@@ -213,7 +213,7 @@ async function menus(ctx, d, rec) {
 
 async function dialogs(ctx, d, rec, env) {
   await dispatchDocumentEvent(d, 'conduit:new-entry');
-  await waitForText(d, 'New Entry');
+  await waitForText(d, 'New entry');
   await rec.shot('dialog-new-entry', 'New Entry dialog (type picker)');
   await clickInTopDialog(d, 'SSH');
   await waitForText(d, 'New SSH Entry');
@@ -229,7 +229,7 @@ async function dialogs(ctx, d, rec, env) {
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:new-folder');
-  await waitForText(d, 'Folder Name');
+  await waitForText(d, 'Folder name');
   await rec.shot('dialog-new-folder', 'New Folder dialog');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
@@ -295,7 +295,7 @@ async function autoUnlockSettings(ctx, d, rec) {
   await waitForText(d, 'Enter your master password to turn this on.');
   await rec.shot('settings-security-auto-unlock-warning', 'Settings > Security, automatic unlock warning with password field');
   await typeInto(d, `[data-cv-auto-unlock-warning] ${PASSWORD_INPUT}`, VAULT_PASSWORD);
-  await clickText(d, 'Turn On', { exact: true, selector: '[data-cv-auto-unlock-warning] button' });
+  await clickText(d, 'Turn on', { exact: true, selector: '[data-cv-auto-unlock-warning] button' });
   await waitFor(async () => !(await exists(d, '[data-cv-auto-unlock-warning]')), { timeoutMs: 15_000, label: 'warning closed' });
   await cancelSettings(d);
 }

@@ -285,6 +285,6 @@ describe("one search over every open vault", () => {
   it("says when no open vault has a match", async () => {
     await setup();
     search("zzz");
-    expect(screen.getByText("No match in open vaults.")).toBeTruthy();
+    expect(screen.getByText("No matches in open vaults")).toBeTruthy();
   });
 });

@@ -11,7 +11,7 @@ export const SETTINGS_TABS = ['general', 'appearance', 'vaults', 'security', 'se
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
 const IDLE_LOCK_SELECT = 'select[aria-label="Lock vaults when idle"]';
 const SYNC_TOOL_BUTTONS = ['Review changes', 'Recently deleted', 'Other copies'];
-const CHANGE_PW_TITLE = 'Change Password';
+const CHANGE_PW_TITLE = 'Change password';
 export const ERASE_DELETED_TEXT = 'Also permanently delete items in Recently deleted';
 
 /** B1: the Settings panel carries data-cv-settings. */
@@ -190,7 +190,7 @@ export async function syncTabNoticeAction(device, text, label) {
  */
 export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false, vaultName = null } = {}) {
   await vaultRowMenu(device, 'change-password', { vaultName });
-  await waitFor(async () => (await bodyText(device)).includes('Update the master password for this vault'), { timeoutMs: 15_000, label: `${device.name}: Change Password dialog` });
+  await waitFor(async () => (await bodyText(device)).includes('Set a new master password for this vault'), { timeoutMs: 15_000, label: `${device.name}: Change Password dialog` });
   await typeInto(device, 'input[placeholder="Enter current password"]', currentPassword);
   await typeInto(device, 'input[placeholder="Enter new password"]', newPassword);
   await typeInto(device, 'input[placeholder="Confirm new password"]', newPassword);
@@ -198,7 +198,7 @@ export async function changeMasterPassword(device, currentPassword, newPassword,
   await clickSelector(device, '[data-dialog-content] form button[type=submit]');
   return waitFor(async () => {
     const text = await bodyText(device);
-    if (!text.includes('Update the master password for this vault')) return { ok: true };
+    if (!text.includes('Set a new master password for this vault')) return { ok: true };
     const scope = { scope: '[data-dialog-content]' };
     if (await existsIn(device, SELECTORS.dialogError, scope)) {
       const error = (await textIn(device, SELECTORS.dialogError, scope)) ?? '';

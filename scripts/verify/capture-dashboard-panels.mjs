@@ -183,7 +183,7 @@ async function screens(ctx, d, rec) {
 
   await openMenu(d, () => rightClick(d, '[data-sidebar-panel]', 'Production', { x: TREE_MENU_X }));
   await rec.shot('folder-menu-view-info', 'Side bar folder menu (Production) with View Info first');
-  await clickMenuItem(d, 'View Info');
+  await clickMenuItem(d, 'View info');
   await closeMenus(d).catch(() => {});
   await waitFor(() => withTimeout(d.page.evaluate(() => !!document.querySelector('[data-cv-folder-list]')), 5_000, 'folder list'), { timeoutMs: 15_000, label: 'folder view open' });
   await sleep(800);

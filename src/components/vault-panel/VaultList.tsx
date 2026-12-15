@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import EntryTree, { type TreeVault } from "../entries/EntryTree";
-import { AlertCircleIcon, LockIcon } from "../../lib/icons";
+import { LockIcon } from "../../lib/icons";
 import PendingVaultsWarning, { PendingBadge } from "../sync/PendingVaultsWarning";
 import { retryStartupTeamVault } from "../../lib/startup-vault";
-import { Button } from "../ui";
+import { Button, Callout, EmptyState, SECTION_LABEL_CLASS, cx } from "../ui";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
@@ -73,13 +73,18 @@ function AutoConnectError() {
   const error = useVaultStore((s) => s.autoConnectError);
   if (!error) return null;
   return (
-    <div data-cv-auto-connect-error="" className="flex w-full items-start gap-2 rounded-md border border-danger-border bg-danger-bg px-2 py-1.5 text-left">
-      <AlertCircleIcon size={16} className="mt-px shrink-0 text-danger" />
-      <p className="min-w-0 flex-1 text-meta text-danger">{error}</p>
-      <Button size="sm" icon="refresh" onClick={() => void retryStartupTeamVault()}>
-        Retry
-      </Button>
-    </div>
+    <Callout
+      data-cv-auto-connect-error=""
+      tone="danger"
+      size="sm"
+      actions={
+        <Button size="sm" onClick={() => void retryStartupTeamVault()}>
+          Retry
+        </Button>
+      }
+    >
+      {error}
+    </Callout>
   );
 }
 
@@ -89,16 +94,15 @@ function AutoConnectError() {
  */
 function NothingOpen() {
   return (
-    <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col items-center gap-2 border-b border-divider px-4 py-4 text-center">
+    <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col gap-2 border-b border-divider px-2 pb-3 pt-1">
       <PendingVaultsWarning />
-      <div className="text-body font-semibold text-ink-secondary">No vault is open.</div>
-      <div className="text-meta text-ink-muted">Select a vault to get started</div>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant="primary" icon="plus" onClick={newVault}>
-          New Vault
+      <EmptyState compact title="Open or create a vault to get started" className="px-0" />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" onClick={newVault}>
+          New vault
         </Button>
-        <Button size="sm" variant="secondary" icon="folderOpen" onClick={openVaultFile}>
-          Open Vault File
+        <Button size="sm" onClick={openVaultFile}>
+          Open vault file
         </Button>
       </div>
       <AutoConnectError />
@@ -135,7 +139,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
     const note = skippedNote(found.skipped);
     return (
       <div data-cv-vault-search-results="" className="py-1">
-        <div className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">
+        <div className={cx("flex h-row items-center px-2", SECTION_LABEL_CLASS)}>
           {found.searched === 1 ? "Results from 1 open vault" : `Results from ${found.searched} open vaults`}
         </div>
         {found.results.map(({ vault }) => (
@@ -143,10 +147,10 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             <EntryTree vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
           </div>
         ))}
-        {found.results.length === 0 && <div className="px-2 py-2 text-body text-ink-muted">No match in open vaults.</div>}
+        {found.results.length === 0 && <EmptyState compact title="No matches in open vaults" />}
         {note && (
-          <div data-cv-vault-skipped="" className="flex items-start gap-1.5 px-2 py-2 text-meta text-ink-muted">
-            <LockIcon size={12} className="mt-0.5 shrink-0" />
+          <div data-cv-vault-skipped="" className="flex items-start gap-2 px-2 py-2 text-meta text-ink-muted">
+            <LockIcon size={16} className="shrink-0" />
             <span>{note}</span>
           </div>
         )}
@@ -166,7 +170,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
         return (
         <div
           key={vault.key}
-          className="border-b border-control last:border-b-0"
+          className="border-b border-divider last:border-b-0"
           // Working in a vault, with the pointer or the keyboard, brings it to front, so the screens that show one vault follow.
           onPointerDownCapture={(e) => bringToFrontFrom(e.target, vault)}
           onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}

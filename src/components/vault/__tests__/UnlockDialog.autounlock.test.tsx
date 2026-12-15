@@ -106,14 +106,14 @@ describe("the automatic unlock checkbox (docs/AUTO_UNLOCK.md 2.1)", () => {
     expect(channels()).not.toContain("auto_unlock_enable");
   });
 
-  it("Turn On in the warning seals with the recent-unlock proof", async () => {
+  it("Turn on in the warning seals with the recent-unlock proof", async () => {
     replies.auto_unlock_enable = () => makeStatus({ savedPaths: [VAULT], onVaultIds: [LINEAGE] });
     const onSuccess = vi.fn();
     render(<UnlockDialog onSuccess={onSuccess} onCancel={vi.fn()} />);
     await nextTask();
     fireEvent.click(checkbox() as HTMLElement);
     await submitPassword();
-    fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await nextTask();
     expect(calls.find((c) => c.channel === "auto_unlock_enable")?.args).toEqual({ vaultId: LINEAGE, proof: { kind: "recent-unlock" } });
     expect(onSuccess).toHaveBeenCalledTimes(1);
@@ -166,13 +166,13 @@ describe("fallbacks of an automatic attempt (spec 2.1, 4.4)", () => {
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
-  it("unreadable: names the store and offers Turn Off Automatic Unlock", async () => {
+  it("unreadable: names the store and offers Turn off automatic unlock", async () => {
     useStartupVaultStore.setState({ fallback: { kind: "unreadable", name: "Work" } });
     replies.auto_unlock_disable = () => makeStatus();
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
     await nextTask();
     expect(screen.getByText(/couldn't read the saved unlock from the system keychain/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Turn Off Automatic Unlock" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off automatic unlock" }));
     await nextTask();
     expect(channels()).toContain("auto_unlock_disable");
   });

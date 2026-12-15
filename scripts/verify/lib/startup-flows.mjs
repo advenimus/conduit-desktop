@@ -31,7 +31,7 @@ export async function submitWithAutoUnlock(device, password, { name, entries = 1
   await setCheckbox(device, CHECKBOX_TEXT, true, { scope: '[data-dialog-content] form' });
   await clickSelector(device, SUBMIT);
   await waitForText(device, `Unlock ${name} automatically?`, { timeoutMs: 60_000 });
-  await clickText(device, 'Turn On', { exact: true, selector: '[data-dialog-content] button' });
+  await clickText(device, 'Turn on', { exact: true, selector: '[data-dialog-content] button' });
   const res = await waitForUnlockOutcome(device);
   if (res.outcome !== 'unlocked') throw new Error(`${device.name}: turning on automatic unlock did not unlock (${res.outcome})`);
   await waitFor(() => autoUnlockFiles(device).length === entries, { timeoutMs: 15_000, label: `${device.name}: ${entries} sealed entries` });
@@ -41,8 +41,8 @@ export async function submitWithAutoUnlock(device, password, { name, entries = 1
 export async function openVaultWithAutoUnlock(device, file, password, { entries = 1 } = {}) {
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, file);
-  await clickText(device, 'Open Vault File', { exact: true, selector: 'button' });
-  await waitForText(device, 'Unlock Vault');
+  await clickText(device, 'Open vault file', { exact: true, selector: 'button' });
+  await waitForText(device, 'Unlock vault');
   await submitWithAutoUnlock(device, password, { name: vaultName(file), entries });
 }
 

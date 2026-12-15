@@ -13,7 +13,7 @@ import {
 import type { IconComponent, SemanticIconName } from "../../lib/icons";
 import type { EntryType } from "../../types/entry";
 import type { CredentialType } from "../../types/credential";
-import { COLOR_TRANSITION, cx } from "../ui/cx";
+import { ListRow, SECTION_LABEL_CLASS, cx } from "../ui";
 
 export interface TypeOption {
   type: EntryType;
@@ -55,7 +55,7 @@ export const ENTRY_TYPE_CATEGORIES: readonly TypeCategory[] = [
     label: "Credentials",
     items: [
       { type: "credential", label: "Password", description: "Username and password", icon: KeyIcon, iconName: "key", color: "text-entry-credential", credentialType: "generic" },
-      { type: "credential", label: "SSH Key", description: "Key pair and fingerprint", icon: ShieldLockIcon, iconName: "shieldLock", color: "text-entry-sshkey", credentialType: "ssh_key" },
+      { type: "credential", label: "SSH key", description: "Key pair and fingerprint", icon: ShieldLockIcon, iconName: "shieldLock", color: "text-entry-sshkey", credentialType: "ssh_key" },
     ],
   },
 ];
@@ -72,38 +72,34 @@ const TYPE_NAMES: Readonly<Record<EntryType, string>> = {
 
 /** What the type picker calls an entry, used by the dialog's title and side bar so one thing has one name. */
 export function entryTypeName(entryType: EntryType, credentialType?: string | null): string {
-  if (entryType === "credential" && credentialType === "ssh_key") return "SSH Key";
+  if (entryType === "credential" && credentialType === "ssh_key") return "SSH key";
   if (entryType === "credential" && credentialType === "rd_gateway") return "RD Gateway";
   return TYPE_NAMES[entryType];
 }
 
-/** Step 1 of a new entry: the type chips, grouped, on neutral tiles in their entry colors. */
+/** Step 1 of a new entry: the types as plain rows in two columns, grouped; the entry hue is on the glyph only. */
 export default function EntryTypeStep({ onSelect }: { onSelect: (option: TypeOption) => void }) {
   const idBase = useId();
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
       {ENTRY_TYPE_CATEGORIES.map((category) => (
         <div key={category.label}>
-          <p className="mb-2 px-0.5 text-meta font-semibold text-ink-muted">{category.label}</p>
-          <div className="grid grid-cols-2 gap-2">
+          <p className={cx("mb-1 px-3", SECTION_LABEL_CLASS)}>{category.label}</p>
+          <div className="grid grid-cols-2 gap-x-2">
             {category.items.map((option) => {
               const TypeIcon = option.icon;
               const key = `${option.type}-${option.credentialType ?? ""}`;
               return (
-                <button
+                <ListRow
                   key={key}
-                  type="button"
                   aria-label={option.label}
                   aria-describedby={`${idBase}-${key}`}
+                  leading={<TypeIcon size={16} className={cx("shrink-0", option.color)} />}
+                  description={<span id={`${idBase}-${key}`}>{option.description}</span>}
                   onClick={() => onSelect(option)}
-                  className={cx("flex min-h-control-lg min-w-0 items-center gap-2.5 rounded-md border border-card-border bg-well px-3 py-1.5 text-left hover:bg-hover", COLOR_TRANSITION, option.color)}
                 >
-                  <TypeIcon size={16} className="shrink-0" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-meta font-semibold">{option.label}</span>
-                    <span id={`${idBase}-${key}`} className="truncate text-meta text-ink-muted">{option.description}</span>
-                  </span>
-                </button>
+                  <span className="text-ink">{option.label}</span>
+                </ListRow>
               );
             })}
           </div>

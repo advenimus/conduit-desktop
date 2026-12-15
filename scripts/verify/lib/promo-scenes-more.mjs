@@ -50,7 +50,7 @@ async function s6(ctx, rec) {
   await clickSelector(d, 'button[role=switch][aria-label="Unlock automatically at startup"]');
   await waitForText(d, 'automatically?');
   if (await exists(d, 'input[placeholder="Enter master password"]')) await typeInto(d, 'input[placeholder="Enter master password"]', VAULT_PASSWORD);
-  await clickText(d, 'Turn On', { exact: true, selector: '[data-dialog-content] button' });
+  await clickText(d, 'Turn on', { exact: true, selector: '[data-dialog-content] button' });
   await waitFor(() => d.page.evaluate(() => document.querySelector('button[role=switch][aria-label="Unlock automatically at startup"]')?.getAttribute('aria-checked') === 'true'), { timeoutMs: 20_000, label: 'automatic unlock on' });
   await sleep(600);
   await rec.shot(d, { scene: 's6', name: 'security-auto-unlock', description: 'Settings > Security with Unlock automatically at startup on', targets: [{ label: 'Unlock automatically switch', selector: 'button[role=switch][aria-label="Unlock automatically at startup"]' }] });

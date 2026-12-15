@@ -10,7 +10,7 @@ export default async (h) => {
   await sleep(600);
   await clickInTopDialog(d, 'Credentials');
   await sleep(300);
-  await clickInTopDialog(d, 'Enter Secret Key').catch(() => {});
+  await clickInTopDialog(d, 'Enter setup key').catch(() => {});
   await sleep(500);
   await shot(h, 'new-login-totp');
   await clickInTopDialog(d, 'Cancel');

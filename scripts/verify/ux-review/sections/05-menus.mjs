@@ -14,7 +14,7 @@ export default async (h) => {
   };
   await menu('menu-folder', '[data-sidebar-panel]', 'Production');
   await menu('menu-entry-ssh', '[data-sidebar-panel]', 'web-01');
-  await menu('menu-entry-ssh-openwith', '[data-sidebar-panel]', 'web-01', null, 'Open With');
+  await menu('menu-entry-ssh-openwith', '[data-sidebar-panel]', 'web-01', null, 'Open with');
   await menu('menu-credential', '[data-sidebar-panel]', 'Domain Admin');
   try { await menu('menu-vault-header', '[data-sidebar-panel]', 'Northwind Infrastructure', null); } catch (e) { out.vaultHeaderErr = String(e.message).slice(0,200); }
   return out;

@@ -36,7 +36,7 @@ export default function RecoveryPassphraseDialog({
   return (
     <Dialog
       open
-      title="Save Your Recovery Passphrase"
+      title="Save your recovery passphrase"
       icon="key"
       tone="warn"
       width={440}
@@ -45,34 +45,24 @@ export default function RecoveryPassphraseDialog({
       footer={
         <>
           <Button icon={copied ? "check" : "copy"} onClick={() => void handleCopy()}>
-            {copied ? "Copied" : "Copy to Clipboard"}
+            {copied ? "Copied" : "Copy"}
           </Button>
           <Button variant="primary" onClick={onConfirm} disabled={!confirmed}>
-            I've Saved It
+            I've saved it
           </Button>
         </>
       }
     >
-      <div className="p-4 rounded-md bg-well border border-card-border">
-        <div className="flex flex-wrap justify-center gap-2">
-          {groups.map((group, i) => (
-            <span
-              key={i}
-              className="px-3 py-1.5 rounded-md bg-overlay border border-card-border text-heading font-mono text-ink"
-            >
-              {group}
-            </span>
-          ))}
-        </div>
+      <p>You need it to open team vaults on a new device, and it cannot be recovered if lost.</p>
+
+      <div className="flex select-all flex-wrap justify-center gap-x-3 gap-y-2 rounded-md bg-code p-4 font-mono text-heading text-ink">
+        {groups.map((group, i) => (
+          <span key={i}>{group}</span>
+        ))}
       </div>
 
-      <p>
-        Write this down and store it safely. You'll need it to access team
-        vaults from new devices. This passphrase cannot be recovered if lost.
-      </p>
-
       <Checkbox checked={confirmed} onChange={setConfirmed}>
-        I have saved my recovery passphrase in a secure location
+        I saved my recovery passphrase somewhere safe
       </Checkbox>
     </Dialog>
   );

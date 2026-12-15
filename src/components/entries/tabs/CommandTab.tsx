@@ -49,7 +49,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
         />
       </Field>
 
-      <Field label="Working Directory">
+      <Field label="Working directory">
         <TextInput
           value={config.workingDir ?? ""}
           onChange={(e) => update({ workingDir: e.target.value })}
@@ -68,7 +68,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
         </Select>
       </Field>
 
-      <Field label="Run As" group>
+      <Field label="Run as" group>
         <RadioGroup
           name="runAsMode"
           value={config.runAsMode}
@@ -88,7 +88,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
 
       <div className="space-y-2">
         <Checkbox checked={config.guiApp ?? false} onChange={(guiApp) => update({ guiApp })}>
-          GUI Application
+          GUI app
         </Checkbox>
         {config.guiApp && (
           <Callout tone="warning" size="sm">
@@ -105,7 +105,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
         )}
       </div>
 
-      <Field label="Timeout (seconds)" description="0 = no timeout. The process will run until it exits or is manually stopped.">
+      <Field label="Timeout (seconds)" description="0 means no timeout: it runs until it exits or you stop it.">
         <TextInput
           type="number"
           value={config.timeout ?? 0}

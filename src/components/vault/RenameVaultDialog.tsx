@@ -65,9 +65,7 @@ export default function RenameVaultDialog({ vault, onClose }: RenameVaultDialogP
   return (
     <Dialog
       open
-      title="Rename Vault"
-      description="Change the display name of this vault"
-      icon="pencil"
+      title="Rename vault"
       width={400}
       hideClose
       closeOnEscape={false}
@@ -83,8 +81,8 @@ export default function RenameVaultDialog({ vault, onClose }: RenameVaultDialogP
       }
     >
       <FormField
-        label="Vault Name"
-        description={isTeamVault ? undefined : <>File will be renamed to &ldquo;{newName.trim() || "..."}.conduit&rdquo;</>}
+        label="Vault name"
+        description={isTeamVault ? undefined : <>The file becomes <span className="font-mono">{newName.trim() || "..."}.conduit</span></>}
       >
         <TextInput
           value={newName}

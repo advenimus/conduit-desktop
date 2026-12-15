@@ -29,11 +29,12 @@ describe("a vault section's trust", () => {
     expect(onTrust).not.toHaveBeenCalled();
   });
 
-  it("draws Trusted as the vault's one coloured mark: the shield and word in the text-safe accent, no box", () => {
+  it("draws Trusted as the vault's one coloured mark: an info Tag with the shield and word, no border", () => {
     draw(HOME, true);
     const badge = screen.getByRole("button", { name: /^Trusted/ });
-    expect(badge.className).toContain("text-link");
-    expect(badge.className).not.toMatch(/\bborder\b|\bbg-(?!hover)/);
+    const tag = badge.firstElementChild as HTMLElement;
+    expect(tag.className).toContain("text-info");
+    expect(tag.className).not.toMatch(/\bborder\b/);
     expect(badge.className).not.toMatch(/\b(text|border)-accent\b/);
   });
 

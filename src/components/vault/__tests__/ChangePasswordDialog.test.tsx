@@ -35,7 +35,7 @@ function fill(current: string, next: string) {
 
 async function submit() {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
   });
 }
 

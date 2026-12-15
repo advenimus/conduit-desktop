@@ -55,7 +55,7 @@ describe("the start unlock prompt", () => {
     expect(row("Home")!.textContent).toContain("Touch ID");
     expect(row("Work")!.textContent).toContain("Touch ID");
     expect(row("Old servers")!.textContent).toContain("Password");
-    expect(dialog()!.textContent).toContain("If you skip, chats that need a skipped vault wait.");
+    expect(dialog()!.textContent).toContain("If you skip, chats that need a skipped vault wait until you unlock it");
     expect(dialog()!.textContent).not.toContain("—");
   });
 

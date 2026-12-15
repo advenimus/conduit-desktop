@@ -85,7 +85,7 @@ async function history(ctx, device, ids) {
   const { ui } = ctx;
   await openInfo(device, ids.web);
   await ui.clickSelector(device, 'button[title="Password history"]');
-  await ui.waitForText(device, 'Password History', { timeoutMs: 15_000 });
+  await ui.waitForText(device, 'Password history', { timeoutMs: 15_000 });
   ctx.check(!(await ui.exists(device, `${DIALOG} button[title="Show password"]`)), 'password history has no Show password');
   await ctx.shot(device, 'write-only-history');
   await ui.clickSelector(device, `${DIALOG} button[title="Copy password"]`);
@@ -94,7 +94,7 @@ async function history(ctx, device, ids) {
   await ui.clickText(device, 'Restore', { exact: true, selector: `${DIALOG} button` });
   await ctx.waitFor(async () => (await storedEntry(device, ids.web))?.password === S.webOld, { timeoutMs: 10_000, label: 'Restore makes the old password current' });
   ctx.check((await storedHistory(device, ids.web)).some((h) => h.password === S.webPw), 'the replaced password is kept in history');
-  await ui.clickText(device, 'Close', { exact: true, selector: `${DIALOG} button` });
+  await ui.clickText(device, 'Done', { exact: true, selector: `${DIALOG} button` });
   ctx.step('password history: Copy and Restore work through the main process; the old password is current and the replaced one is in history');
 }
 

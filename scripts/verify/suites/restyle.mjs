@@ -91,7 +91,7 @@ async function screensBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '41-vault-hub-recent-vaults');
   await inv(rs, d, mode, 'vault-hub-with-recent', dirs);
   await clickText(d, ACME, { selector: 'button' });
-  await waitForText(d, 'Unlock Vault');
+  await waitForText(d, 'Unlock vault');
   await rs.shot(d, mode, '42-unlock-vault-dialog');
   await inv(rs, d, mode, 'unlock-dialog', dirs);
   await clickInTopDialog(d, 'Cancel');
@@ -127,7 +127,7 @@ async function sidebarBody(ctx, d, mode, rs) {
   await inv(rs, d, mode, 'main-sidebar-local-mode', dirs);
   await rs.check(d, mode, 'sidebar-docked', { webSession: true });
   await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
-  await waitForText(d, 'Open Vault File');
+  await waitForText(d, 'Open vault file');
   await rs.shot(d, mode, '21-vault-switcher-menu');
   await inv(rs, d, mode, 'vault-switcher-menu-open', dirs);
   await rs.check(d, mode, 'vault-switcher-menu', { webSession: true });
@@ -146,7 +146,7 @@ async function sidebarBody(ctx, d, mode, rs) {
 }
 
 async function closeVaultMenu(ctx, d) {
-  const open = async () => (await ctx.ui.bodyText(d)).includes('Open Vault File');
+  const open = async () => (await ctx.ui.bodyText(d)).includes('Open vault file');
   await ctx.ui.pressKey(d, 'Escape');
   if (await open()) await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
   await waitFor(async () => !(await open()), { timeoutMs: 10_000, label: `${d.name}: vault menu closed` });
@@ -233,7 +233,7 @@ async function menusBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '14-context-menu-tree-entry');
   rs.menu(mode, 'ctx-tree-entry-ssh', items);
   rs.menu(mode, 'ctx-submenus', items.filter((i) => i.kind === 'submenu'));
-  await hoverMenuItem(d, 'Open With');
+  await hoverMenuItem(d, 'Open with');
   await rs.shot(d, mode, '16-context-menu-open-with-submenu');
   await hoverMenuItem(d, 'Auto-type');
   await rs.shot(d, mode, '17-context-menu-autotype-submenu');
@@ -278,7 +278,7 @@ async function settingsBody(ctx, d, mode, rs) {
 async function dialogsBody(ctx, d, mode, rs) {
   const { ids } = await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
   await dispatchDocumentEvent(d, 'conduit:new-entry');
-  await waitForText(d, 'New Entry');
+  await waitForText(d, 'New entry');
   await rs.shot(d, mode, '22-new-entry-dialog');
   await inv(rs, d, mode, 'new-entry-dialog');
   await rs.check(d, mode, 'new-entry-dialog', { webSession: true });
@@ -300,7 +300,7 @@ async function dialogsBody(ctx, d, mode, rs) {
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:new-folder');
-  await waitForText(d, 'Folder Name');
+  await waitForText(d, 'Folder name');
   await rs.shot(d, mode, '30-new-folder-dialog');
   await inv(rs, d, mode, 'new-folder-dialog');
   await clickInTopDialog(d, 'Cancel');

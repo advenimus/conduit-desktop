@@ -18,7 +18,7 @@ interface AppearancePickersProps {
 const ICON_LABELS = ["Default icon", "Custom icon"] as const;
 const COLOR_LABELS = ["Default color", "Custom color"] as const;
 
-/** The Appearance row of the entry and folder forms: a preview tile, then the icon and color pickers. */
+/** The Appearance row of the entry and folder forms: a preview glyph, then the icon and color pickers. */
 export default function AppearancePickers({
   Icon,
   colorResult,
@@ -35,9 +35,9 @@ export default function AppearancePickers({
 
   return (
     <div className="flex items-center gap-3">
-      <div className="flex size-9 items-center justify-center rounded-md border border-card-border bg-well">
+      <span className="flex size-7 shrink-0 items-center justify-center">
         <Icon size={20} className={colorResult.className} style={colorResult.style} />
-      </div>
+      </span>
 
       <Button ref={iconBtnRef} icon="icons" onClick={() => toggle("icon")}>
         {customIcon ? ICON_LABELS[1] : ICON_LABELS[0]}

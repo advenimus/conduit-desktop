@@ -161,26 +161,25 @@ describe("a vault section's header", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("draws every tag in one quiet style on the name's 20px line: meta medium, no box, colour only on trust", () => {
+  it("draws every tag as a Tag on the name's 20px line: meta regular, tint fill, no border, colour only on trust", () => {
     draw(TEAM, { startup: true, trusted: true });
-    const trusted = screen.getByRole("button", { name: /^Trusted/ });
+    const trusted = screen.getByRole("button", { name: /^Trusted/ }).firstElementChild as HTMLElement;
     const team = screen.getByTitle(/^Team vault/);
     const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
     for (const el of [trusted, team, startup]) {
-      for (const cls of ["h-5", "leading-5", "text-meta", "font-medium", "rounded"]) expect(el.className.split(" ")).toContain(cls);
-      expect(el.className).not.toMatch(/\bborder\b|\bbg-(?!hover)|font-semibold/);
+      for (const cls of ["min-h-5", "text-meta", "rounded"]) expect(el.className.split(" ")).toContain(cls);
+      expect(el.className).not.toMatch(/\bborder\b|font-semibold|font-medium/);
       expect(el.querySelector("svg")!.getAttribute("width")).toBe("12");
     }
-    expect(trusted.className).toContain("text-link");
-    for (const el of [team, startup]) expect(el.className).toContain("text-ink-muted");
+    expect(trusted.className).toContain("text-info");
+    for (const el of [team, startup]) expect(el.className).toContain("text-ink-secondary");
   });
 
-  it("draws Agents ask first as a small shield at the same height, with its words for screen readers and the tooltip", () => {
+  it("draws Agents ask first as a small shield button, with its words for screen readers and the tooltip", () => {
     draw(HOME, { startup: true, onTrust: () => {} });
     const ask = screen.getByRole("button", { name: "Agents ask first" });
-    expect(ask.className.split(" ")).toContain("h-5");
+    expect(ask.className.split(" ")).toContain("size-6");
     expect(ask.className).toContain("text-ink-muted");
-    expect(ask.querySelector(".sr-only")!.textContent).toBe("Agents ask first");
     expect(ask.getAttribute("title")).toMatch(/Agents must ask you to unlock/);
   });
 });

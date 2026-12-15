@@ -87,14 +87,14 @@ export default function SecurityTab({
             onChange={(v) => onWebConfigChange({ ...webConfig, ignoreCertErrors: v })}
           />
           <p className="text-meta text-ink-muted">
-            Trust self-signed or expired SSL certificates. Use for internal services on trusted networks.
+            Trusts self-signed or expired certificates. Use it only for internal services.
           </p>
         </div>
 
         {/* Browser Engine — Windows only */}
         {isWindows && (
           <Field
-            label="Browser Engine"
+            label="Browser engine"
             description="Edge engine enables Windows integrated authentication for Microsoft 365 and domain SSO."
           >
             <DefaultableSelect<string>

@@ -210,7 +210,7 @@ async function rollbackSyncs(ctx) {
 // ---------- B2: restore as a new vault ----------
 
 async function unlockFromDialog(ctx, d) {
-  await ctx.ui.waitForText(d, 'Unlock Vault');
+  await ctx.ui.waitForText(d, 'Unlock vault');
   await ctx.ui.typeInto(d, 'input[placeholder="Enter master password"]', PW);
   await ctx.ui.clickSelector(d, '[data-dialog-content] form button[type=submit]');
   const res = await ctx.flows.waitForUnlockOutcome(d);

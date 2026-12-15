@@ -24,19 +24,19 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
         <DefaultableCheckbox
           value={config.enabled}
           defaultValue={globalDefaults.autofillEnabled}
-          label="Enable Autofill"
+          label="Enable autofill"
           onChange={(v) => update({ enabled: v })}
         />
         <p className="text-meta text-ink-muted">
-          Show an autofill button in web sessions to fill login forms with entry credentials.
+          Shows a button in web sessions that fills the login form with this entry's login.
         </p>
       </div>
 
       {effectiveEnabled && (
         <>
           <Field
-            label="Login URL Pattern"
-            description="Optional regex pattern. Autofill button only activates when the page URL matches. Leave empty to allow on any page."
+            label="Login URL pattern"
+            description="Autofill works only on pages whose URL matches this regular expression. Leave empty for any page."
           >
             <TextInput
               value={config.loginUrlPattern ?? ""}
@@ -48,34 +48,32 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
           <Checkbox
             checked={config.multiStepLogin ?? false}
             onChange={(checked) => update({ multiStepLogin: checked })}
-            description="Enable for sites that split login across multiple pages (Microsoft, Google, Okta). Username is filled and submitted first, then password is filled on the next page."
+            description="For sites that ask for the username and password on separate pages, such as Microsoft, Google and Okta."
           >
-            Multi-step Login
+            Multi-step login
           </Checkbox>
 
           <div className="border-t border-divider pt-4">
-            <h4 className="mb-3 text-meta font-semibold text-ink-secondary">Selector Overrides</h4>
+            <h4 className="text-meta font-semibold text-ink-secondary">Form fields</h4>
             <p className="mb-3 text-meta text-ink-muted">
-              CSS selectors like <InlineCode>#email</InlineCode>,{" "}
-              <InlineCode>.login-form input[name='user']</InlineCode>.
-              Leave empty for automatic detection.
+              Leave empty to find them automatically, or enter a CSS selector such as <InlineCode>#email</InlineCode>.
             </p>
             <div className="space-y-3">
-              <Field label="Username Field">
+              <Field label="Username field">
                 <TextInput
                   value={config.usernameSelector ?? ""}
                   onChange={(e) => update({ usernameSelector: e.target.value || undefined })}
                   placeholder="Auto-detect"
                 />
               </Field>
-              <Field label="Password Field">
+              <Field label="Password field">
                 <TextInput
                   value={config.passwordSelector ?? ""}
                   onChange={(e) => update({ passwordSelector: e.target.value || undefined })}
                   placeholder="Auto-detect"
                 />
               </Field>
-              <Field label="Submit / Next Button">
+              <Field label="Submit or next button">
                 <TextInput
                   value={config.submitSelector ?? ""}
                   onChange={(e) => update({ submitSelector: e.target.value || undefined })}

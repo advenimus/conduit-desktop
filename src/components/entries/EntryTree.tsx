@@ -26,8 +26,8 @@ import SeePlansLink from "../upgrade/SeePlansLink";
 import { openPlans, SEE_PLANS, seePlansToastAction } from "../../lib/plans";
 import CredentialPicker from "../vault/CredentialPicker";
 import type { EntryType, EntryMeta, FolderData } from "../../types/entry";
-import { LockIcon, StarFilledIcon, UsersIcon } from "../../lib/icons";
-import { TREE_INDENT_PX, TreeRow, cx } from "../ui";
+import { LockIcon, StarFilledIcon } from "../../lib/icons";
+import { EmptyState, SECTION_LABEL_CLASS, TREE_INDENT_PX, Tag, TreeRow, cx } from "../ui";
 import { treeKeyAction, visibleRows, type NavRow } from "./treeNav";
 import MoveToDialog from "./MoveToDialog";
 import { vaultInvoke } from "../../lib/vaultInvoke";
@@ -616,20 +616,20 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       const role = vaultType === "team" ? (getEffectiveRole(node.id) ?? "viewer") : "admin";
       const canEdit = role === "admin" || role === "editor";
 
-      items.push({ id: "view_info", label: "View Info", icon: "infoCircle" });
+      items.push({ id: "view_info", label: "View info", icon: "infoCircle" });
       if (canEdit) {
         items.push({ id: "sep_info", label: "", type: "separator" });
         items.push(newEntrySubmenu());
         items.push(newFolderItem());
-        items.push({ id: "new_article", label: "Add Knowledge Article", icon: "notes" });
+        items.push({ id: "new_article", label: "Add knowledge article", icon: "notes" });
         items.push({ id: "sep1", label: "", type: "separator" });
-        items.push({ id: "edit_folder", label: "Edit Folder", icon: "pencil" });
+        items.push({ id: "edit_folder", label: "Edit folder", icon: "pencil" });
         items.push({ id: "rename", label: "Rename", icon: "textCursor" });
         items.push({ id: "move_to", label: "Move to...", icon: "folderOpen" });
       }
       if (vaultType === "team" && canManagePerms()) {
         items.push({ id: "sep_perms", label: "", type: "separator" });
-        items.push({ id: "manage_permissions", label: "Manage Permissions", icon: "shield" });
+        items.push({ id: "manage_permissions", label: "Manage permissions", icon: "shield" });
       }
       if (role === "admin") {
         items.push({ id: "sep2", label: "", type: "separator" });
@@ -662,37 +662,37 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         }
       } else {
         if (isConnection) {
-          items.push({ id: "open", label: "Open Session", icon: "playerPlay" });
+          items.push({ id: "open", label: "Open session", icon: "playerPlay" });
           const openWithChildren: PopupMenuItem[] = [
-            { id: "open_external", label: "Open External", icon: "externalLink" },
+            { id: "open_external", label: "Open external", icon: "externalLink" },
           ];
           if (node.entryType !== "web") {
             openWithChildren.push({
-              id: "open_with_credential", label: "Open with Credential\u2026", icon: "key",
+              id: "open_with_credential", label: "Open with credential\u2026", icon: "key",
             });
           }
-          items.push({ id: "open_with", label: "Open With", icon: "ellipsis", children: openWithChildren });
-          if (vault && isAsset(node.entryType)) items.push({ id: "start_chat", label: "Start a Chat About This Entry", icon: "messageChatbot" });
+          items.push({ id: "open_with", label: "Open with", icon: "ellipsis", children: openWithChildren });
+          if (vault && isAsset(node.entryType)) items.push({ id: "start_chat", label: "Start a chat about this entry", icon: "messageChatbot" });
         }
-        items.push({ id: "view_info", label: "View Info", icon: "infoCircle" });
+        items.push({ id: "view_info", label: "View info", icon: "infoCircle" });
         items.push({ id: "sep0", label: "", type: "separator" });
         if (canEdit) {
           items.push({ id: "edit", label: "Edit", icon: "pencil" });
         }
         if (isConnection && entry?.host) {
-          items.push({ id: "copy_host", label: "Copy Host", icon: "server" });
+          items.push({ id: "copy_host", label: "Copy host", icon: "server" });
         }
         if (entry?.username || entry?.credential_id) {
-          items.push({ id: "copy_username", label: "Copy Username", icon: "user" });
+          items.push({ id: "copy_username", label: "Copy username", icon: "user" });
         }
-        items.push({ id: "copy_password", label: "Copy Password", icon: "key" });
+        items.push({ id: "copy_password", label: "Copy password", icon: "key" });
         if (hasTotp) {
           items.push({ id: "copy_otp", label: "Copy OTP", icon: "clock" });
         }
         const autoTypeChildren: PopupMenuItem[] = [
-          { id: "autotype_username", label: "Type Username", icon: "user" },
-          { id: "autotype_password", label: "Type Password", icon: "key" },
-          { id: "autotype_username_tab_password", label: "Type Both (Tab Between)", icon: "keyboard" },
+          { id: "autotype_username", label: "Type username", icon: "user" },
+          { id: "autotype_password", label: "Type password", icon: "key" },
+          { id: "autotype_username_tab_password", label: "Type both (Tab between)", icon: "keyboard" },
         ];
         items.push({ id: "autotype", label: "Auto-type", icon: "keyboard", children: autoTypeChildren });
         items.push({ id: "sep1", label: "", type: "separator" });
@@ -701,9 +701,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
           items.push({ id: "rename", label: "Rename", icon: "textCursor" });
           items.push({ id: "move_to", label: "Move to...", icon: "folderOpen" });
           items.push({ id: "duplicate", label: "Duplicate", icon: "copy" });
-          items.push({ id: "new_article", label: "Add Knowledge Article", icon: "notes" });
+          items.push({ id: "new_article", label: "Add knowledge article", icon: "notes" });
           items.push({ id: "sep_new", label: "", type: "separator" });
-          items.push(newHereSubmenu(parentFolderId ? "New in This Folder" : "New at Top Level"));
+          items.push(newHereSubmenu(parentFolderId ? "New in this folder" : "New at top level"));
         }
         if (role === "admin") {
           items.push({ id: "sep2", label: "", type: "separator" });
@@ -1024,7 +1024,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       <div key={group.path} role="group" aria-label={group.path === "/" ? "Root" : group.path} className="mt-2 first:mt-0">
         <div
           aria-hidden="true"
-          className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted"
+          className={cx("flex h-row items-center px-2", SECTION_LABEL_CLASS)}
           title={group.path === "/" ? "Root" : group.path}
         >
           <span className="truncate">{group.path === "/" ? "Root" : group.path}</span>
@@ -1148,27 +1148,27 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 truncate" title={node.name}>{node.name}</span>
               {vaultType === "personal" && isFront && <ConflictDot tbl={isFolder ? 2 : 1} rowId={node.id} />}
               {isLocked && (
-                <LockIcon size={12} className="text-ink-muted flex-shrink-0" />
+                <LockIcon size={16} className="shrink-0 text-ink-muted" />
               )}
               {isFolder && vaultType === "team" && isFront && (() => {
                 const effectiveRole = getEffectiveRole(node.id);
                 if (effectiveRole === "viewer") {
-                  return <span title="View-only" className="flex shrink-0"><LockIcon size={12} className="text-warning" /></span>;
+                  return <span title="View-only" className="flex shrink-0"><LockIcon size={16} className="text-warning" /></span>;
                 }
                 return null;
               })()}
               {!isFolder && !isLocked && favoriteIds.has(node.id) && (
-                <StarFilledIcon size={12} className="shrink-0 text-ink-muted" />
+                <StarFilledIcon size={16} className="shrink-0 text-ink-muted" />
               )}
               <KnowledgeBadge info={knowledgeCounts.get(node.id)} />
               {tagRows && vault && (
-                <span data-cv-hit-vault="" title={`In ${vault.name}`} className="max-w-40 shrink-0 truncate rounded bg-hover px-1.5 text-meta text-ink-muted">
-                  {vault.name}
-                </span>
+                <Tag data-cv-hit-vault="" title={`In ${vault.name}`} className="max-w-40">
+                  <span className="truncate">{vault.name}</span>
+                </Tag>
               )}
             </span>
           )}
@@ -1185,26 +1185,12 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
   if (tree.length === 0) {
     if (tagRows) return null;
-    if (vaultType === "team" && !searchQuery && !showFavoritesOnly) {
-      return (
-        <div className="mt-8 text-center px-4">
-          <UsersIcon size={32} className="text-ink-muted mx-auto mb-2" />
-          <p className="text-body text-ink-muted">No entries in this vault yet</p>
-          <p className="text-meta text-ink-muted mt-1">
-            Right-click here or use + above to add your first connection or credential.
-          </p>
-        </div>
-      );
-    }
-    return (
-      <div className="mt-4 text-center text-body text-ink-muted">
-        {searchQuery
-          ? "No matching entries"
-          : showFavoritesOnly
-            ? "No favorites yet. Right-click an entry to add one."
-            : "No entries yet. Right-click here or use + above to add one."}
-      </div>
-    );
+    const empty = searchQuery
+      ? "No matching entries"
+      : showFavoritesOnly
+        ? "No favorites yet"
+        : "No entries yet. Right-click or use + to add one";
+    return <EmptyState compact title={empty} className="px-3" />;
   }
 
   return (
@@ -1280,7 +1266,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         }
         return (
           <ConfirmDialog
-            title={`Delete ${deleteConfirm.node.kind === "folder" ? "Folder" : "Entry"}`}
+            title={`Delete ${deleteConfirm.node.kind === "folder" ? "folder" : "entry"}`}
             message={message}
             confirmLabel="Delete"
             variant="danger"
@@ -1292,9 +1278,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
       {multiDeleteConfirm && (
         <ConfirmDialog
-          title="Delete Selected Items"
+          title="Delete selected items"
           message={`Are you sure you want to delete ${multiDeleteConfirm.count} selected items? ${canRestoreDeleted ? RESTORE_HINT : "This cannot be undone."}`}
-          confirmLabel={`Delete ${multiDeleteConfirm.count} Items`}
+          confirmLabel={`Delete ${multiDeleteConfirm.count} items`}
           variant="danger"
           onConfirm={confirmMultiDelete}
           onCancel={() => setMultiDeleteConfirm(null)}

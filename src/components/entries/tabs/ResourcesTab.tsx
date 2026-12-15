@@ -61,21 +61,21 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
       <DefaultableCheckbox
         value={config.clipboard}
         defaultValue={globalDefaults.clipboard}
-        label="Clipboard Sharing"
+        label="Clipboard sharing"
         onChange={(v) => update({ clipboard: v })}
       />
 
       {/* Shared Folders: per-entry only, no "Default" option */}
-      <div className="mt-3 border-t border-divider pt-3">
+      <div className="border-t border-divider pt-4">
         <div className="mb-2 flex items-center justify-between">
-          <label className={FIELD_LABEL_TEXT}>Shared Folders</label>
+          <label className={FIELD_LABEL_TEXT}>Shared folders</label>
           <Button variant="link" size="sm" icon="plus" onClick={addSharedFolder}>
-            Add Folder
+            Add folder
           </Button>
         </div>
 
         {sharedFolders.length === 0 ? (
-          <p className="text-meta text-ink-muted">No shared folders. Add a local folder to make it accessible in the remote session.</p>
+          <p className="text-meta text-ink-muted">Add a local folder to open it in the remote session</p>
         ) : (
           <div className="space-y-2">
             {sharedFolders.map((folder, i) => (
@@ -97,7 +97,7 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
                   icon={folder.readOnly ? "lock" : "lockOpen"}
                   label={folder.readOnly ? "Read-only (click to allow writes)" : "Read/Write (click to make read-only)"}
                   onClick={() => updateSharedFolder(i, { readOnly: !folder.readOnly })}
-                  className={folder.readOnly ? "text-warning" : "text-success"}
+                  className="text-ink-muted"
                 />
                 <IconButton size="sm" tone="danger" icon="trash" label="Remove shared folder" onClick={() => removeSharedFolder(i)} />
               </div>

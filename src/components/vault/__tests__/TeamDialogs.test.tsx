@@ -94,28 +94,28 @@ afterEach(() => {
 });
 
 describe("CreateTeamVaultDialog", () => {
-  it("asks for an identity key first: Cancel then Generate Identity Key; no close button, no Escape, no scrim", async () => {
+  it("asks for an identity key first: Cancel then Generate identity key; no close button, no Escape, no scrim", async () => {
     replies = { identity_key_exists: { value: false } };
     const onClose = vi.fn();
     await show(<CreateTeamVaultDialog onClose={onClose} />);
-    expect(title()).toBe("Create Team Vault");
-    expect(screen.getByText("Shared, zero-knowledge encrypted")).toBeInTheDocument();
-    expect(screen.getByText("Identity Key Required")).toBeInTheDocument();
-    expect(footer()).toEqual(["Cancel", "Generate Identity Key"]);
+    expect(title()).toBe("Create team vault");
+    expect(screen.getByText("Only team members you add can open it")).toBeInTheDocument();
+    expect(screen.getByText(/creates a key for this device/)).toBeInTheDocument();
+    expect(footer()).toEqual(["Cancel", "Generate identity key"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: false });
   });
 
-  it("shows the Name and Description fields with Cancel then Create Vault, disabled until a name is typed", async () => {
+  it("shows the Name and Description fields with Cancel then Create vault, disabled until a name is typed", async () => {
     replies = { identity_key_exists: { value: true } };
     await show(<CreateTeamVaultDialog onClose={vi.fn()} />);
     const name = screen.getByLabelText("Name");
     expect(name).toHaveAttribute("placeholder", "e.g. Production Credentials");
     expect(screen.getByPlaceholderText("Brief description of what this vault contains")).toBeInTheDocument();
     expect(screen.getByText("(optional)")).toBeInTheDocument();
-    expect(footer()).toEqual(["Cancel", "Create Vault"]);
-    expect(screen.getByRole("button", { name: "Create Vault" })).toBeDisabled();
+    expect(footer()).toEqual(["Cancel", "Create vault"]);
+    expect(screen.getByRole("button", { name: "Create vault" })).toBeDisabled();
     fireEvent.change(name, { target: { value: "Prod" } });
-    expect(screen.getByRole("button", { name: "Create Vault" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Create vault" })).toBeEnabled();
   });
 });
 
@@ -124,30 +124,29 @@ describe("TeamVaultUnlock", () => {
     replies = { team_vault_open: { hang: true } };
     const onCancel = vi.fn();
     await show(<TeamVaultUnlock teamVaultId="tv1" vaultName="Acme Team Vault" onSuccess={vi.fn()} onCancel={onCancel} />);
-    expect(title()).toBe("Team Vault");
+    expect(title()).toBe("Open team vault");
     expect(screen.getByText("Acme Team Vault")).toBeInTheDocument();
     expect(screen.getByText("Connecting to team vault...")).toBeInTheDocument();
-    expect(screen.getByText("Decrypting vault key with your identity")).toBeInTheDocument();
     expect(footer()).toEqual(["Cancel"]);
     expectCloseBehavior(onCancel, { escape: false, scrim: false, button: false });
   });
 
-  it("shows the error with Cancel then Try Again", async () => {
+  it("shows the error with Cancel then Try again", async () => {
     replies = { team_vault_open: { reject: "Network unreachable" } };
     await show(<TeamVaultUnlock teamVaultId="tv1" vaultName="Acme Team Vault" onSuccess={vi.fn()} onCancel={vi.fn()} />);
     expect(dialog().querySelector("[data-cv-error]")?.textContent).toBe("Network unreachable");
-    expect(footer()).toEqual(["Cancel", "Try Again"]);
+    expect(footer()).toEqual(["Cancel", "Try again"]);
   });
 });
 
 describe("DeviceSetupDialog", () => {
-  it("first time: Skip for now then Generate Identity Key; no close button, no Escape, no scrim", async () => {
+  it("first time: Skip for now then Generate identity key; no close button, no Escape, no scrim", async () => {
     replies = { identity_key_has_backup: { value: false } };
     const onSkip = vi.fn();
     await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={onSkip} />);
-    expect(title()).toBe("Set Up Team Access");
-    expect(screen.getByText("Configure this device for team vaults")).toBeInTheDocument();
-    expect(footer()).toEqual(["Skip for now", "Generate Identity Key"]);
+    expect(title()).toBe("Set up team access");
+    expect(screen.getByText("Set up this device to open team vaults")).toBeInTheDocument();
+    expect(footer()).toEqual(["Skip for now", "Generate identity key"]);
     expectCloseBehavior(onSkip, { escape: false, scrim: false, button: false });
   });
 
@@ -157,11 +156,11 @@ describe("DeviceSetupDialog", () => {
     const options = within(dialog())
       .getAllByRole("button")
       .map((b) => b.textContent);
-    expect(options.indexOf("Enter Recovery PassphraseUse the recovery passphrase you saved")).toBeLessThan(
-      options.indexOf("Authorize From Existing DeviceApprove access from a device you already use"),
+    expect(options.indexOf("Enter recovery passphraseUse the recovery passphrase you saved")).toBeLessThan(
+      options.indexOf("Approve from another deviceApprove access from a device you already use"),
     );
     expect(footer()).toEqual(["Skip for now"]);
-    fireEvent.click(screen.getByRole("button", { name: /Enter Recovery Passphrase/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Enter recovery passphrase/ }));
     expect(screen.getByPlaceholderText("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")).toBeInTheDocument();
     expect(footer()).toEqual(["Back", "Recover"]);
     expect(screen.getByRole("button", { name: "Recover" })).toBeDisabled();
@@ -184,7 +183,7 @@ describe("DeviceSetupDialog", () => {
     replies = { identity_key_has_backup: { value: true }, device_auth_request: { value: { requestId: "r1", code: "AB12 CD34 EF56" } }, device_auth_check: { value: { status: "pending" } } };
     await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Authorize From Existing Device/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Approve from another device/ }));
     });
     expect(screen.getByText("Waiting for approval...")).toBeInTheDocument();
     expect(screen.getByTestId("device-auth-code")).toHaveTextContent("AB12 CD34 EF56");
@@ -198,8 +197,7 @@ describe("DeviceAuthApprovalDialog", () => {
   it("names the device, offers Deny then Approve; no close button, no Escape, no scrim", async () => {
     const onClose = vi.fn();
     await show(<DeviceAuthApprovalDialog requestId="r1" deviceName="Chris MacBook Pro" onClose={onClose} />);
-    expect(title()).toBe("Device Authorization Request");
-    expect(screen.getByText("Device:")).toBeInTheDocument();
+    expect(title()).toBe("Approve a new device");
     expect(screen.getByText("Chris MacBook Pro")).toBeInTheDocument();
     expect(footer()).toEqual(["Deny", "Approve"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: false });
@@ -213,7 +211,7 @@ describe("DeviceAuthApprovalDialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     });
     expect(invoke).toHaveBeenCalledWith("device_auth_approve", { requestId: "r1", code: "ab12 cd34 ef56" });
-    expect(screen.getByText("Device authorized successfully")).toBeInTheDocument();
+    expect(screen.getByText("Device approved")).toBeInTheDocument();
   });
 });
 
@@ -228,7 +226,7 @@ describe("VaultSettingsDialog", () => {
   it("keeps its title, vault name, nav order and Done; close button only, no Escape, no scrim", async () => {
     const onClose = vi.fn();
     await show(<VaultSettingsDialog onClose={onClose} />);
-    expect(title()).toBe("Vault Settings");
+    expect(title()).toBe("Vault settings");
     expect(screen.getByText("Acme Team Vault").closest("[data-cv-dialog-subtitle]")).not.toBeNull();
     const nav = within(dialog()).getByRole("navigation");
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Members", "Permissions", "Activity"]);
@@ -236,8 +234,8 @@ describe("VaultSettingsDialog", () => {
     expect(screen.getByText("Olivia Owner")).toBeInTheDocument();
     expect(screen.getByText("Ed Editor")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove member" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add Team Member" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Rotate Key" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add team member" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rotate key" })).toBeInTheDocument();
     expect(footer()).toEqual(["Done"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });
@@ -266,9 +264,9 @@ describe("VaultSettingsDialog", () => {
     });
     expect(invoke).toHaveBeenCalledWith("team_identity_trust_key", { teamId: "t1", userId: "u2", fingerprint: "FFFF GGGG HHHH JJJJ KKKK" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add Team Member" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add team member" }));
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
-    fireEvent.change(screen.getByDisplayValue("Select team member..."), { target: { value: "u3" } });
+    fireEvent.change(screen.getByDisplayValue("Choose a team member"), { target: { value: "u3" } });
     expect(within(screen.getByTestId("add-member-key")).getByText("MMMM NNNN PPPP QQQQ RRRR")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -299,24 +297,24 @@ describe("VaultSettingsDialog", () => {
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Members", "Permissions"]);
     fireEvent.click(within(nav).getByRole("button", { name: "Permissions" }));
     expect(within(nav).getByRole("button", { name: "Permissions" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByText("No folders in this vault yet.")).toBeInTheDocument();
+    expect(screen.getByText("No folders yet")).toBeInTheDocument();
   });
 });
 
 describe("AuditLogViewer (standalone)", () => {
-  it("keeps its title, team name, filters and Close; close button only, no Escape, no scrim", async () => {
+  it("keeps its title, team name, filters and Done; close button only, no Escape, no scrim", async () => {
     replies = { team_audit_log: { value: [] } };
     useTeamStore.setState({ team: TEAM });
     const onClose = vi.fn();
     await show(<AuditLogViewer teamVaultId="tv1" onClose={onClose} />);
-    expect(title()).toBe("Audit Log");
+    expect(title()).toBe("Audit log");
     expect(screen.getByText("Acme")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "All Events" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "All events" })).toBeChecked();
     expect(screen.getByText("Entries")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Created entry" })).toBeInTheDocument();
-    expect(screen.getByText("No activity found.")).toBeInTheDocument();
-    expect(screen.getByText("Audit logs are retained for 2 years.")).toBeInTheDocument();
-    expect(footer()).toEqual(["Close"]);
+    expect(screen.getByRole("checkbox", { name: "Created entry" })).toBeInTheDocument();
+    expect(screen.getByText("No activity")).toBeInTheDocument();
+    expect(screen.getByText("Audit logs are kept for 2 years.")).toBeInTheDocument();
+    expect(footer()).toEqual(["Done"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });
 });
@@ -327,13 +325,13 @@ describe("CredentialPicker", () => {
     const onClose = vi.fn();
     const onSelect = vi.fn();
     await show(<CredentialPicker selectedId="c1" onSelect={onSelect} onClose={onClose} />);
-    expect(title()).toBe("Select Credential");
+    expect(title()).toBe("Choose a credential");
     expect(dialog().parentElement).toHaveAttribute("data-cv-layer", "sync");
-    expect(screen.getByPlaceholderText("Search credentials...")).toHaveFocus();
+    expect(screen.getByPlaceholderText("Search credentials")).toHaveFocus();
     const rows = within(dialog())
       .getAllByRole("button")
       .filter((b) => b.getAttribute("aria-label") !== "Close");
-    expect(rows.map((b) => b.textContent)).toEqual(["None (use inline credentials)", "Domain AdminadministratorACMEprod", "Deploy KeySSH Keydeploy"]);
+    expect(rows.map((b) => b.textContent)).toEqual(["None, use the entry's own login", "Domain AdminadministratorACMEprod", "Deploy KeySSH Keydeploy"]);
     expect(rows[1]).toHaveAttribute("data-selected");
     expectCloseBehavior(onClose, { escape: true, scrim: true, button: true });
     fireEvent.click(rows[2]);
@@ -342,14 +340,14 @@ describe("CredentialPicker", () => {
 });
 
 describe("PasswordHistoryDialog", () => {
-  it("lists changes with their actions and keeps the plans link before Close; close button only, no Escape, no scrim", async () => {
+  it("lists changes with their actions and keeps the plans link before Done; close button only, no Escape, no scrim", async () => {
     replies = {
       password_history_list: { value: [{ id: "h1", entry_id: "e1", username: "admin", has_password: true, changed_at: "2026-01-01T10:00:00Z", changed_by: "owner@acme.test" }] },
       vault_get_type: { value: "personal" },
     };
     const onClose = vi.fn();
     await show(<PasswordHistoryDialog entryId="e1" entryName="Domain Admin" onClose={onClose} />);
-    expect(title()).toBe("Password History");
+    expect(title()).toBe("Password history");
     expect(screen.getByText("Domain Admin")).toBeInTheDocument();
     expect(screen.getByText("Changed by owner@acme.test")).toBeInTheDocument();
     for (const name of ["Copy password", "Restore this password", "Delete history entry"]) {
@@ -357,7 +355,7 @@ describe("PasswordHistoryDialog", () => {
     }
     expect(screen.queryByRole("button", { name: "Show password" })).toBeNull();
     expect(screen.getByText(/Free plan shows 3 most recent changes\./)).toBeInTheDocument();
-    expect(footer()).toEqual(["See plans", "Close"]);
+    expect(footer()).toEqual(["See plans", "Done"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });
 });

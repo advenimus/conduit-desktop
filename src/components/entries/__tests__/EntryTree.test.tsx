@@ -137,17 +137,17 @@ describe("EntryTree rows", () => {
     expect(other.className).toContain("text-ink-secondary");
   });
 
-  it("draws the favorite star and the lock at 12px in the muted text colour", async () => {
+  it("draws the favorite star and the lock at 16px in the muted text colour", async () => {
     setup({ locked: ["e4"] });
     render(<EntryTree />);
     await screen.findByText("db-01");
     expect(rowOf("web-01").querySelector("svg.text-favorite")).toBeNull();
     const star = rowOf("web-01").querySelector("svg.text-ink-muted") as SVGElement;
-    expect(star.getAttribute("width")).toBe("12");
+    expect(star.getAttribute("width")).toBe("16");
     const lockedRow = rowOf("Locked Box");
     expect(lockedRow.className).toContain("opacity-60");
     const lock = lockedRow.querySelector("svg.text-ink-muted") as SVGElement;
-    expect(lock.getAttribute("width")).toBe("12");
+    expect(lock.getAttribute("width")).toBe("16");
   });
 
   it("renames in a 20px input that commits on Enter", async () => {
@@ -207,20 +207,20 @@ async function menuFor(name: string, choose: string | null = null): Promise<Menu
   return calls[calls.length - 1][2] as MenuItem[];
 }
 
-describe("EntryTree View Info", () => {
-  it("puts View Info first in a folder menu, then a separator, and opens the folder view", async () => {
+describe("EntryTree View info", () => {
+  it("puts View info first in a folder menu, then a separator, and opens the folder view", async () => {
     setup();
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = await menuFor("Production", "view_info");
-    expect(items[0]).toMatchObject({ id: "view_info", label: "View Info", icon: "infoCircle" });
+    expect(items[0]).toMatchObject({ id: "view_info", label: "View info", icon: "infoCircle" });
     expect(items[1].type).toBe("separator");
     expect(items[2].id).toBe("new_entry");
     await waitFor(() => expect(openers.openFolderView).toHaveBeenCalledWith("f1"));
     expect(openers.openDashboardForEntry).not.toHaveBeenCalled();
   });
 
-  it("gives a team viewer View Info alone, and no doubled separator before Manage Permissions", async () => {
+  it("gives a team viewer View info alone, and no doubled separator before Manage permissions", async () => {
     setup({ vaultType: "team", role: "viewer" });
     const { unmount } = render(<EntryTree />);
     await screen.findByText("db-01");
@@ -234,12 +234,12 @@ describe("EntryTree View Info", () => {
     expect((await menuFor("Production")).map((i) => i.id)).toEqual(["view_info", "sep_perms", "manage_permissions"]);
   });
 
-  it("uses the info icon for an entry's View Info and opens its info tab", async () => {
+  it("uses the info icon for an entry's View info and opens its info tab", async () => {
     setup();
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = await menuFor("web-01", "view_info");
-    expect(items.find((i) => i.id === "view_info")).toMatchObject({ label: "View Info", icon: "infoCircle" });
+    expect(items.find((i) => i.id === "view_info")).toMatchObject({ label: "View info", icon: "infoCircle" });
     await waitFor(() => expect(openers.openDashboardForEntry).toHaveBeenCalledWith("e1"));
     expect(openers.openFolderView).not.toHaveBeenCalled();
   });
@@ -298,14 +298,14 @@ function recordCreateEvents() {
 }
 
 describe("EntryTree create items", () => {
-  it("gives a folder a typed New Entry submenu, then New Folder and Add Knowledge Article", async () => {
+  it("gives a folder a typed New entry submenu, then New folder and Add knowledge article", async () => {
     setup();
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = (await menuFor("Production")) as MenuTree[];
     expect(items.slice(2, 5).map((i) => i.id)).toEqual(["new_entry", "new_folder", "new_article"]);
     const children = items[2].children!.filter((c) => !c.type).map((c) => c.label);
-    expect(children).toEqual(["SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH Key"]);
+    expect(children).toEqual(["SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH key"]);
   });
 
   it("creates a typed entry or a subfolder inside the right-clicked folder", async () => {
@@ -325,14 +325,14 @@ describe("EntryTree create items", () => {
     ]);
   });
 
-  it("offers New in This Folder on an entry and creates beside it", async () => {
+  it("offers New in this folder on an entry and creates beside it", async () => {
     setup();
     const { events, stop } = recordCreateEvents();
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = (await menuFor("web-01", "new_entry:ssh")) as MenuTree[];
     const here = items.find((i) => i.id === "new_here")!;
-    expect(here.label).toBe("New in This Folder");
+    expect(here.label).toBe("New in this folder");
     expect(here.children!.map((c) => c.id)).toContain("new_folder");
     await menuFor("web-01", "new_folder");
     await waitFor(() => expect(events).toHaveLength(2));
@@ -349,7 +349,7 @@ describe("EntryTree create items", () => {
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = (await menuFor("Runbook", "new_entry:web")) as MenuTree[];
-    expect(items.find((i) => i.id === "new_here")?.label).toBe("New at Top Level");
+    expect(items.find((i) => i.id === "new_here")?.label).toBe("New at top level");
     await waitFor(() => expect(events).toHaveLength(1));
     stop();
     expect(events[0]).toEqual({ type: "conduit:new-entry", detail: { folderId: null, type: "web" } });
@@ -411,13 +411,13 @@ describe("EntryTree create items", () => {
     setup();
     useEntryStore.setState({ entries: [], folders: [] } as never);
     const { unmount } = render(<EntryTree />);
-    expect(await screen.findByText("No entries yet. Right-click here or use + above to add one.")).toBeTruthy();
+    expect(await screen.findByText("No entries yet. Right-click or use + to add one")).toBeTruthy();
     unmount();
 
     setup({ vaultType: "team", role: "editor" });
     useEntryStore.setState({ entries: [], folders: [] } as never);
     render(<EntryTree />);
-    expect(await screen.findByText("Right-click here or use + above to add your first connection or credential.")).toBeTruthy();
+    expect(await screen.findByText("No entries yet. Right-click or use + to add one")).toBeTruthy();
   });
 });
 

@@ -37,20 +37,20 @@ export default function LockVaultWarning() {
           <Button variant="secondary" onClick={() => answer(false)}>
             Cancel
           </Button>
-          <Button variant="primary" icon="lock" onClick={() => answer(true)}>
+          <Button variant="primary" onClick={() => answer(true)}>
             Lock and pause {plural(chats.length, "chat", "chats")}
           </Button>
         </>
       }
     >
-      <div data-cv-lock-warning="" className="flex flex-col gap-2.5 text-ink-muted">
+      <div data-cv-lock-warning="" className="flex flex-col gap-3">
         <p>{using(chats.length, vaultName === null)}</p>
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-2">
           {chats.map((c) => (
-            <li key={c.chatId} className="rounded-md border border-card-border bg-well px-3 py-2">
-              <div className="truncate font-semibold text-ink">{c.title}</div>
+            <li key={c.chatId}>
+              <div className="truncate text-ink">{c.title}</div>
               {c.sessions.length > 0 && (
-                <div className="text-meta text-ink-secondary">
+                <div className="text-meta text-ink-muted">
                   {plural(c.sessions.length, "session", "sessions")} open: {c.sessions.join(", ")}
                 </div>
               )}

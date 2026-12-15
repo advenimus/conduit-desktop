@@ -48,7 +48,7 @@ interface MoveToDialogProps {
 export default function MoveToDialog({ title, folders, excluded, currentId, onPick, onClose }: MoveToDialogProps) {
   const targets = moveTargets(folders, excluded);
   return (
-    <Dialog open title={title} icon="folderOpen" width={384} style={{ maxHeight: "60vh" }} closeOnScrim onClose={onClose} layout="custom">
+    <Dialog open title={title} width={384} style={{ maxHeight: "60vh" }} closeOnScrim onClose={onClose} layout="custom">
       <DialogHeader />
       <DialogBody className="p-1">
         {targets.map((target) => {

@@ -98,7 +98,7 @@ async function relaunchAutomatic(ctx, d, opts) {
 }
 
 async function unlockDialogShown(ctx, d) {
-  await ctx.ui.waitForText(d, 'Unlock Vault', { timeoutMs: 60_000 });
+  await ctx.ui.waitForText(d, 'Unlock vault', { timeoutMs: 60_000 });
   await ctx.sleep(SETTLE_MS);
   ctx.check(!(await ctx.ui.invoke(d, 'vault_is_unlocked')), `${d.name}: still locked: the prompt asks for the password`);
 }
@@ -196,7 +196,7 @@ async function escapeHatch(ctx) {
   ctx.checkEqual(autoUnlockFiles(r.d).length, 1, 'the saved unlock is kept');
   ctx.checkEqual(count(logSince(r.d, r.logFrom), AUTO_SOURCE), 0, 'no automatic attempt');
   await ctx.shot(r.d, 'skipped');
-  ctx.check(!(await ctx.ui.bodyText(r.d)).includes('Unlock Vault'), `${path.basename(vault)} is not prompted either`);
+  ctx.check(!(await ctx.ui.bodyText(r.d)).includes('Unlock vault'), `${path.basename(vault)} is not prompted either`);
 }
 
 // ---------- S4 ----------
@@ -416,7 +416,7 @@ async function severalVaultsAtStart(ctx) {
   const r = await relaunch(ctx, d);
   const d2 = r.d;
   await ctx.waitFor(() => count(logSince(d2, r.logFrom), AUTO_SOURCE) >= 2, { timeoutMs: 90_000, label: 'two automatic unlocks' });
-  await ctx.ui.waitForText(d2, 'Unlock Vault', { timeoutMs: 60_000 });
+  await ctx.ui.waitForText(d2, 'Unlock vault', { timeoutMs: 60_000 });
   await ctx.ui.waitForText(d2, 'Notes.conduit', { timeoutMs: 10_000 });
   ctx.checkEqual(count(logSince(d2, r.logFrom), AUTO_SOURCE), 2, 'each vault with a saved unlock opened by itself, once');
   ctx.checkEqual(await openPersonalCount(ctx, d2), 2, 'Work and Home are open while Notes asks');

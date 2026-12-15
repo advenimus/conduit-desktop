@@ -11,7 +11,7 @@ export default async (h) => {
   await closeMenus(d);
   await sleep(300);
   await openMenu(d, async () => rightClick(d, '[data-sidebar-panel]', 'web-01', { x: await panelX(d) }));
-  await pick(d, 'Start a Chat About This Entry');
+  await pick(d, 'Start a chat about this entry');
   await sleep(2500);
   await shot(h, 'chat-about-asset');
   out.text = await d.page.evaluate(() => document.body.innerText.slice(0, 1500));
