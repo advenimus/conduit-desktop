@@ -163,6 +163,15 @@ interface Gate {
   min: number;
 }
 
+/** Hue in degrees (0 to 360) of an sRGB colour. */
+function hue({ r, g, b }: Rgba): number {
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
 function gatesFor(r: TokenResolver): Gate[] {
   const c = (t: string) => r.color(`--c-${t}`);
   const gates: Gate[] = [];
@@ -225,7 +234,7 @@ function gatesFor(r: TokenResolver): Gate[] {
   }
   add("focus on selected over well (SegmentedControl)", c("focus"), composite(c("selected"), composite(c("well"), c("overlay"))), 3);
   for (const state of ["state-connected", "state-connecting", "state-error"]) {
-    for (const s of ["shell", "tabstrip", "tab-active-bg"]) add(`${state} on ${s}`, c(state), c(s), 3);
+    for (const s of ["shell", "tabstrip", "tab-active-bg", "sidebar", "editor", "overlay"]) add(`${state} on ${s}`, c(state), c(s), 3);
   }
   for (const entry of ["ssh", "rdp", "vnc", "web", "credential", "sshkey", "document", "command", "folder"]) {
     for (const s of ["sidebar", "editor", "tabstrip"]) add(`entry-${entry} on ${s}`, c(`entry-${entry}`), c(s), 3);
@@ -243,6 +252,19 @@ describe("contrast gates (spec 2.10)", () => {
       .filter((g) => g.ratio < g.min)
       .map((g) => `${g.label}: ${g.ratio.toFixed(2)} < ${g.min}`);
     expect(failures).toEqual([]);
+  });
+
+  // The 8px connection dot is the product's signature: success must read as green, not olive.
+  it.each(COMBOS)("$scheme $mode: success reads as green", ({ scheme, mode }) => {
+    expect(hue(resolverFor({ scheme, mode }).color("--c-success"))).toBeGreaterThanOrEqual(100);
+    expect(hue(resolverFor({ scheme, mode }).color("--c-success"))).toBeLessThanOrEqual(170);
+  });
+
+  // Callout and banner edges are quiet: the tone lives in the icon and the 10% fill. Only the approval card's edge is strong.
+  it.each(COMBOS)("$scheme $mode: tone borders are hairlines at 20%, the strong warning edge at 45%", ({ scheme, mode }) => {
+    const r = resolverFor({ scheme, mode });
+    for (const tone of ["danger", "warning", "success", "info"]) expect(r.color(`--c-${tone}-border`).a, `${tone}-border`).toBeCloseTo(0.2, 2);
+    expect(r.color("--c-warning-border-strong").a).toBeCloseTo(0.45, 2);
   });
 
   it("7. ink-disabled is exempt but still declared", () => {

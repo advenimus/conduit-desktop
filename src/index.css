@@ -109,6 +109,7 @@
   --color-warning: var(--c-warning);
   --color-warning-bg: var(--c-warning-bg);
   --color-warning-border: var(--c-warning-border);
+  --color-warning-border-strong: var(--c-warning-border-strong);
   --color-success: var(--c-success);
   --color-success-bg: var(--c-success-bg);
   --color-success-border: var(--c-success-border);
