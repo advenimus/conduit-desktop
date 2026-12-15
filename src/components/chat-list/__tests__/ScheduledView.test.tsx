@@ -95,8 +95,10 @@ describe("scheduled chats in the chat list", () => {
   it("lists each scheduled chat with when it runs, its next run, on or off, and its last run", async () => {
     const view = await shownScheduled();
     const card = cardOf(view, "Backup check");
-    const lines = [...card.querySelectorAll("button[aria-expanded] > span:nth-child(2) > span")].map((l) => l.textContent);
-    expect(lines).toEqual(["Backup check", "Every day at 9:00 AM", "Default", "Next run today at 9:00 AM", "DoneToday at 8:00 AM"]);
+    const name = card.querySelector("[data-cv-scheduled-name]")!.textContent;
+    const summary = [...card.querySelectorAll("[data-cv-scheduled-summary] > span")].map((l) => l.textContent);
+    expect([name, ...summary]).toEqual(["Backup check", "Every day at 9:00 AM · Default", "Next run today at 9:00 AM"]);
+    expect(card.querySelector("[data-cv-scheduled-last-run]")!.textContent).toBe("DoneToday at 8:00 AM");
     expect(within(card).getByRole("switch", { name: "Run Backup check on schedule" })).toHaveAttribute("aria-checked", "true");
     expect(scheduledRow().textContent).toBe("Scheduled1");
   });
@@ -116,7 +118,7 @@ describe("scheduled chats in the chat list", () => {
     const view = await shownScheduled();
     expect(scheduledRow().textContent).toBe("Scheduled");
     expect(within(view).getByText("No scheduled chats yet")).toBeInTheDocument();
-    expect(within(view).getByText("Run a chat on a timer, like a nightly check. Each run shows up here and in your chat list.")).toBeInTheDocument();
+    expect(within(view).getByText("Run a chat on a timer, like a nightly check")).toBeInTheDocument();
     expect(within(view).getAllByRole("button", { name: "New scheduled chat" })).toHaveLength(1);
   });
 
@@ -413,7 +415,7 @@ describe("the Scheduled view over the chat list", () => {
     const view = await shownScheduled();
     const card = cardOf(view, "Backup check");
     await waitFor(() => expect(runIds(card)).toEqual([RUN, "run-failed", "run-late"]));
-    expect(within(card).getByRole("button", { name: /Backup check/ })).toHaveAttribute("aria-expanded", "true");
+    expect(within(card).getByRole("button", { name: /^Runs/ })).toHaveAttribute("aria-expanded", "true");
     const results = [...card.querySelectorAll("[data-cv-scheduled-run]")].map((el) => [el.getAttribute("data-cv-scheduled-run-result"), el.textContent]);
     expect(results).toEqual([
       ["done", "Today at 8:00 AMDone"],
@@ -433,12 +435,12 @@ describe("the Scheduled view over the chat list", () => {
     const card = cardOf(view, "Backup check");
     await waitFor(() => expect(card.querySelector("[data-cv-scheduled-last-run]")?.getAttribute("data-cv-scheduled-last-run")).toBe("failed"));
     expect(cardOf(view, "Patch report").textContent).toContain("No runs yet");
-    const toggle = within(card).getByRole("button", { name: /Backup check/ });
+    const toggle = within(card).getByRole("button", { name: /^Runs/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(card.querySelector("[data-cv-scheduled-history]")).toBeNull();
     fireEvent.click(toggle);
     expect(runIds(card)).toEqual(["run-newest", RUN]);
-    expect(toggle.getAttribute("aria-controls")).toBe(card.querySelector("[data-cv-scheduled-history]")!.id);
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toContainElement(card.querySelector<HTMLElement>("[data-cv-scheduled-history]"));
     fireEvent.click(toggle);
     expect(card.querySelector("[data-cv-scheduled-history]")).toBeNull();
   });

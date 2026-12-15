@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button, Callout, Checkbox, Dialog, FormField, Select, TextInput, Textarea } from "../ui";
+import { Button, Callout, Checkbox, Dialog, FIELD_LABEL_CLASS, FormField, Select, TextInput, Textarea, cx } from "../ui";
 import ChatReachPicker from "../chat/ChatReachPicker";
 import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
 import { WEEKDAYS } from "../../lib/scheduleLabels";
@@ -241,7 +241,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
     <Dialog
       open
       title={chat ? "Change scheduled chat" : "New scheduled chat"}
-      description="It runs by itself on a timer. Each run shows up as a chat, and stops to ask when it needs you."
+      description="Each run is a chat in your list, and stops to ask when it needs you."
       onClose={onClose}
       width={520}
       data-cv-scheduled-dialog=""
@@ -286,7 +286,7 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
           </Select>
         </FormField>
         <div>
-          <span className="mb-1 block text-meta font-semibold text-ink-secondary">Can reach</span>
+          <span className={cx("mb-1", FIELD_LABEL_CLASS)}>Can reach</span>
           <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />
         </div>
         <Checkbox checked={draft.memoryOff} onChange={(memoryOff) => set({ memoryOff })} description="Each run loads no memories and saves none.">

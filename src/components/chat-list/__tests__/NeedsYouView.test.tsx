@@ -152,7 +152,7 @@ describe("the Needs you view", () => {
     expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q-run", choice: "once" });
     answered("q-run");
     expect(waiting()).toEqual([]);
-    expect(screen.getByText("Nothing is waiting for you.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing is waiting for you")).toBeInTheDocument();
   });
 
   it("answers a normal question with Deny, with no note", async () => {

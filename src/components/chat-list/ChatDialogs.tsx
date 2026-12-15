@@ -42,7 +42,7 @@ export function DeleteChatDialog({ entry, onDelete, onCancel }: { entry: ChatLis
   return (
     <ConfirmDialog
       title="Delete this chat?"
-      message={`"${entry.title}" is removed from this computer and stops if it is running. This cannot be undone. ${program} keeps its own copy of the conversation in its own history, which Conduit leaves alone.`}
+      message={`"${entry.title}" stops and is removed from this computer. ${program} keeps its own copy of the conversation.`}
       confirmLabel="Delete"
       variant="danger"
       closeOnEscape

@@ -43,7 +43,7 @@ function Answers({ question }: { question: Question }) {
   }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
         {chat && (
           <Button variant="ghost" size="sm" onClick={() => showChat(chat.id)} disabled={busy}>
             Open
@@ -67,18 +67,20 @@ function WaitingQuestion({ question }: { question: Question }) {
     <li
       data-cv-needs-you-item={question.request_id}
       aria-label={`${askerLabel(question)}: ${titleOf(question)}`}
-      className="flex flex-col gap-1.5 rounded-lg border border-warning-border bg-warning-bg px-2.5 py-2 text-meta"
+      className="flex flex-col gap-2 rounded-lg border border-card-border bg-overlay p-3"
     >
-      <div className="flex min-w-0 items-start gap-1.5">
-        <p className="min-w-0 flex-1 break-words font-semibold text-ink">{titleOf(question)}</p>
-        {always && <Tag tone="warning">Always asks</Tag>}
+      <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 items-start gap-2">
+          <p className="min-w-0 flex-1 break-words text-body font-semibold text-ink">{titleOf(question)}</p>
+          {always && <Tag tone="warning">Always asks</Tag>}
+        </div>
+        <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
+          {askerLabel(question)}
+        </p>
+        <p className="truncate text-meta text-ink-muted">
+          Vault <span className="text-ink-secondary">{question.vault.name}</span>
+        </p>
       </div>
-      <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
-        {askerLabel(question)}
-      </p>
-      <p className="text-meta text-ink-muted">
-        Vault <span className="text-ink-secondary">{question.vault.name}</span>
-      </p>
       <Answers question={question} />
     </li>
   );
@@ -106,11 +108,11 @@ export function ListViewTabs({ view, onChange, count }: { view: ListView; onChan
 /** Every question waiting on the user, across chats and external agents, oldest first. */
 export default function NeedsYouView({ questions }: { questions: readonly Question[] }) {
   return (
-    <div data-cv-needs-you="" className="min-h-0 flex-1 overflow-y-auto px-1">
+    <div data-cv-needs-you="" className="min-h-0 flex-1 overflow-y-auto px-2 pt-3">
       {questions.length === 0 ? (
-        <EmptyState icon="check" title="Nothing is waiting for you." description="Questions from agents show up here." className="justify-center px-6" />
+        <EmptyState compact title="Nothing is waiting for you" />
       ) : (
-        <ul aria-label="Waiting questions" className="flex flex-col gap-1.5 pb-2">
+        <ul aria-label="Waiting questions" className="flex flex-col gap-2 pb-2">
           {questions.map((q) => (
             <WaitingQuestion key={q.request_id} question={q} />
           ))}

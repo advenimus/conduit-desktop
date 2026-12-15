@@ -1,10 +1,9 @@
 import { useRef, useState } from "react";
-import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner } from "../ui";
+import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner, StatusText } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { whenLabel, type ChatListEntry } from "../../lib/chatGroups";
 import { Highlighted } from "./Highlighted";
-
 
 interface Point {
   x: number;
@@ -28,12 +27,11 @@ function Leading({ entry }: { entry: ChatListEntry }) {
   );
 }
 
+/** The row's one state on the right: a live spinner, Needs you, Paused, or else when it last changed. */
 function Activity({ entry, now }: { entry: ChatListEntry; now: number }) {
-  if (entry.activity === "running") return <Spinner size={12} label="Running" className="text-ink-muted" />;
-  if (entry.activity === "needs_you") {
-    return <span className="inline-flex items-center gap-1 font-semibold text-warning"><IconSlot icon="hand" size={12} />Needs you</span>;
-  }
-  if (entry.activity === "paused") return <span className="inline-flex items-center gap-1"><IconSlot icon="pauseCircle" size={12} />Paused</span>;
+  if (entry.activity === "running") return <Spinner label="Running" className="text-ink-muted" />;
+  if (entry.activity === "needs_you") return <StatusText tone="warning" icon="hand">Needs you</StatusText>;
+  if (entry.activity === "paused") return <StatusText icon="pauseCircle">Paused</StatusText>;
   return <span className="tabular-nums">{whenLabel(entry.updatedAt, now)}</span>;
 }
 
@@ -136,7 +134,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
           </span>
         )}
         {entry.ranLate && (
-          <span data-cv-chat-ran-late="" title="This run started late, once, for the run time it missed." className="mr-1 text-meta text-ink-muted">
+          <span data-cv-chat-ran-late="" title="Started late, for a run time it missed" className="mr-1 text-meta text-ink-muted">
             Ran late
           </span>
         )}
