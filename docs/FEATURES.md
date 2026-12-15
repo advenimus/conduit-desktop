@@ -878,7 +878,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
   - Neutral gray selection; the accent marks primary buttons, focus rings, links, badges, progress, the 2px accent line and connection state
   - Visible keyboard focus ring on every control; thin 8px scrollbars
   - Text meets WCAG AA contrast in every color scheme, in dark and light
-- Settings > Appearance, top to bottom: Icon pack, Color scheme, then the Brightness and Zoom rows
+- Settings > Appearance, top to bottom: Icon pack, Color scheme, then the Mode and Zoom rows
 - **Icon pack**: six selectable packs, each card previewing eight of its icons
   - **Lucide** (default, bundled so it draws on the first frame), Phosphor, **Hugeicons** (new), Material Symbols, Fluent, and Tabler (Classic, the icons Conduit used before)
   - The other five packs load on demand; picking one previews it live in the main window, the toast overlay and the credential picker; Save keeps it, Cancel reverts it
@@ -888,7 +888,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Color Scheme**: 7 universal schemes, each with a dark and a light variant
   - **Modern** (default): neutral grays with Conduit's sky blue accent
   - Ocean, Ember, Forest, Amethyst, Rose, Midnight
-- **Brightness**: Dark, Light, or System (default; follows the OS)
+- **Mode**: Dark, Light, or System (default; follows the OS)
 - Zoom slider (75%-150%)
 - The native window background follows the scheme, so resizing never flashes a different color
 - **Platform themes retired**: the macOS, Windows and Ubuntu themes and their six native color schemes are gone

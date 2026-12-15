@@ -34,12 +34,12 @@ afterEach(() => {
 });
 
 describe("Appearance tab, final form (spec 6.4)", () => {
-  it("keeps four <label>s in today's order: two section labels over the choosers, then the Brightness and Zoom rows", () => {
+  it("keeps four <label>s in today's order: two section labels over the choosers, then the Mode and Zoom rows", () => {
     render(<Harness />);
     const order = ["icon-pack", "scheme", "mode", "scale"];
     expect([...document.querySelectorAll("[data-cv-appearance]")].map((el) => el.getAttribute("data-cv-appearance"))).toEqual(order);
     const labels = order.map((name) => section(name).querySelector("label") as HTMLLabelElement);
-    expect(labels.map((l) => l.textContent)).toEqual(["Icon pack", "Color scheme", "Brightness", "Zoom"]);
+    expect(labels.map((l) => l.textContent)).toEqual(["Icon pack", "Color scheme", "Mode", "Zoom"]);
     for (const label of labels.slice(0, 2)) expect(label.className).toContain("text-meta font-semibold text-ink-muted");
   });
 

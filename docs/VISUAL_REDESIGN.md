@@ -1308,12 +1308,14 @@ Settings > Appearance, first section (in the slot of the retired Platform Theme 
 
 | Pack | Description |
 |---|---|
-| Lucide | `Clean line icons · ISC` |
-| Phosphor | `Soft, rounded icons · MIT` |
-| Hugeicons | `Rounded line icons · MIT` |
-| Material Symbols | `Google Material icons · Apache 2.0` |
-| Fluent | `Windows 11 icons · MIT` |
-| Tabler (Classic) | `The classic Conduit icons · MIT` |
+| Lucide | `Clean line icons` |
+| Phosphor | `Soft, rounded icons` |
+| Hugeicons | `Rounded line icons` |
+| Material Symbols | `Google Material icons` |
+| Fluent | `Windows 11 icons` |
+| Tabler (Classic) | `The classic Conduit icons` |
+
+The licences are not shown on the cards; they ship in `licenses/third-party-icons.txt`.
 
 - The tab calls `preloadAllIconPacks()` on mount, so the previews render from their own packs (an `<Icon pack>` falls back to the active pack until its pack loads).
 - A click selects the card, sets `icon_pack` in the dialog state and dispatches `conduit:theme-change` with `{iconPack}`, which previews the pack live in every window. Save persists it; Cancel reverts it (`SettingsDialog`'s snapshot already includes `iconPack` [V `SettingsDialog.tsx:40`]).
