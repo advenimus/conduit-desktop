@@ -549,12 +549,17 @@ describe('geometry rules', () => {
   it("reports pending on today's markup, passes G4 and fails a clone part", () => {
     document.body.innerHTML = TODAY;
     const statuses = Object.fromEntries(Object.entries(run()).map(([k, v]) => [k, v.status]));
-    expect(statuses).toEqual({ G2: 'pass', G3: 'pending', G4: 'pass', G5: 'pending', G6: 'pending', G7: 'pending', G10: 'pending' });
+    expect(statuses).toEqual({ G2: 'pass', G3: 'pass', G4: 'pass', G5: 'pending', G6: 'pending', G7: 'pending', G10: 'pending' });
     const clone = CLONE_SELECTORS.find((css) => /^\[data-cv-[a-z-]+\]$/.test(css))!;
     const clonePart = document.createElement('div');
     clonePart.setAttribute(clone.slice(1, -1), '');
     document.body.appendChild(clonePart);
     expect(run().G2).toEqual({ rule: 'G2', status: 'fail', detail: `found ${clone}` });
+  });
+
+  it('fails G3 while any accent line is drawn', () => {
+    document.body.innerHTML = '<div data-cv-accent-line data-r="0,0,1280,2"></div>';
+    expect(run().G3).toEqual({ rule: 'G3', status: 'fail', detail: '1 [data-cv-accent-line] drawn' });
   });
 
   it('checks the docked width against the stored width and the floating side bar at 0, 0', () => {
@@ -593,9 +598,9 @@ describe('geometry rules', () => {
     expect(run().G7.status).toBe('fail');
   });
 
-  it('does not count the floating side bar\'s accent line and resize handle as rows above the header', () => {
+  it('does not count the floating side bar\'s resize handle as a row above the header', () => {
     const floating = (handle: string) => `<div data-sidebar-panel style="position: fixed" data-r="0,0,250,768">
-      <div data-cv-accent-line data-r="0,0,250,2"></div><div data-cv-sidebar-header data-r="0,2,250,33"></div>
+      <div data-cv-sidebar-header data-r="0,2,250,33"></div>
       <div data-cv-sidebar-search data-r="0,35,250,40"></div><div data-cv-sidebar-footer data-r="0,700,250,68"></div>
       <div ${handle} data-r="244,0,12,768"><div data-r="244,0,4,768"></div></div></div>`;
     document.body.innerHTML = floating('data-cv-sidebar-resize');

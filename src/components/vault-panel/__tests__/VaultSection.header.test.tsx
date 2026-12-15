@@ -21,11 +21,15 @@ function draw(vault: PanelVault, props: Props = {}) {
 }
 
 describe("a vault section's header", () => {
-  it("puts the trust mark, Team and Startup on the name's line, in that order, and the sync text on the line under it", () => {
+  it("marks a team vault with a glyph before its name, puts the trust mark and Startup after it, and the sync text on the line under it", () => {
     const { q, tags, notes, controls } = draw(TEAM, { startup: true, trusted: true, sync: { text: "Sync paused", attention: true } });
     const row = tags()!;
     expect(row.parentElement).toBe(q("[data-cv-vault-toggle]")!.parentElement);
-    expect(row.textContent).toBe("TrustedTeamStartup");
+    expect(row.textContent).toBe("TrustedStartup");
+    const glyph = q("[data-cv-vault-team]")!;
+    expect(glyph.getAttribute("title")).toBe("Team vault");
+    expect(glyph.className).toContain("text-ink-muted");
+    expect(glyph.nextElementSibling?.nextElementSibling).toBe(q("[data-cv-vault-title]"));
     expect(row.textContent).not.toContain("Sync paused");
     expect(notes()!.textContent).toBe("Sync paused");
     expect(controls().textContent).toBe("");
@@ -50,10 +54,14 @@ describe("a vault section's header", () => {
     expect(tags()!.className).not.toContain("flex-wrap");
   });
 
-  it("narrows the members button out of a tight header; the vault menu still has it", () => {
-    const { q } = draw(TEAM, { onSettings: () => {} });
-    expect(q("[data-cv-vault-head]")!.className).toContain("@container/vault-head");
-    expect(q("[data-cv-vault-settings]")!.className).toMatch(/@max-\[[\d.]+rem\]\/vault-head:hidden/);
+  it("gives the name its room at rest: members and Agents ask first show only on hover or focus, the vault menu still has members", () => {
+    const { q } = draw(TEAM, { onSettings: () => {}, onTrust: () => {}, teamTrustAllowed: true });
+    expect(q("[data-cv-vault-title]")!.className).toContain("min-w-24");
+    // On a wrapper: the buttons' own inline-flex would win over a hidden class on them.
+    for (const el of [q("[data-cv-vault-settings]")!, screen.getByRole("button", { name: "Agents ask first" })]) {
+      expect(el.className.split(" ")).not.toContain("hidden");
+      expect(el.parentElement!.className.split(" ")).toEqual(["hidden", "group-hover:flex", "group-focus-within:flex"]);
+    }
   });
 
   describe("tag words, measured against the name", () => {
@@ -75,7 +83,7 @@ describe("a vault section's header", () => {
         scroll.mockRestore();
       };
     }
-    const words = () => ["Trusted", "Team", "Startup"].map((w) => screen.getByText(w));
+    const words = () => ["Trusted", "Startup"].map((w) => screen.getByText(w));
 
     it("keeps the words beside a short name that fits", () => {
       const restore = layout({ room: 70, name: 60, tagsFull: 180 });
@@ -164,15 +172,14 @@ describe("a vault section's header", () => {
   it("draws every tag as a Tag on the name's 20px line: meta regular, tint fill, no border, colour only on trust", () => {
     draw(TEAM, { startup: true, trusted: true });
     const trusted = screen.getByRole("button", { name: /^Trusted/ }).firstElementChild as HTMLElement;
-    const team = screen.getByTitle(/^Team vault/);
     const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
-    for (const el of [trusted, team, startup]) {
+    for (const el of [trusted, startup]) {
       for (const cls of ["min-h-5", "text-meta", "rounded"]) expect(el.className.split(" ")).toContain(cls);
       expect(el.className).not.toMatch(/\bborder\b|font-semibold|font-medium/);
       expect(el.querySelector("svg")!.getAttribute("width")).toBe("12");
     }
     expect(trusted.className).toContain("text-info");
-    for (const el of [team, startup]) expect(el.className).toContain("text-ink-secondary");
+    expect(startup.className).toContain("text-ink-secondary");
   });
 
   it("draws Agents ask first as a small shield button, with its words for screen readers and the tooltip", () => {

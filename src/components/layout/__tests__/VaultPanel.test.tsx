@@ -427,7 +427,7 @@ describe("VaultPanel footer", () => {
     expect([...footer().children]).toHaveLength(1);
     const row = footer().firstElementChild as HTMLElement;
     expect(row.className).toContain("h-8");
-    expect(row.firstElementChild?.firstElementChild?.textContent).toBe("3 items");
+    expect(row.firstElementChild?.firstElementChild?.textContent).toBe("2 entries");
     expect(buttonsIn(row).map(describeButton)).toEqual([
       { aria: "Sync for Acme Infrastructure: Up to date", title: expect.stringContaining("Up to date"), text: undefined, pressed: undefined },
     ]);
@@ -462,12 +462,12 @@ describe("VaultPanel footer", () => {
 });
 
 describe("VaultPanel team vault", () => {
-  it("marks the team vault with its Team tag alone, no accent edge or tint, and puts its members and access in its own section", () => {
+  it("marks the team vault with its team glyph alone, no accent edge or tint, and puts its members and access in its own section", () => {
     setup({ team: "editor", signedIn: "authenticated" });
     expect(section().className).not.toMatch(/border-l|team-border/);
     expect((section().querySelector("[data-cv-vault-head]") as HTMLElement).className).not.toContain("bg-team");
     expect(section().querySelector("[data-cv-vault-title]")!.textContent).toBe("Acme Team Vault");
-    expect(within(section()).getByText("Team")).toBeTruthy();
+    expect(within(section()).getByTitle("Team vault")).toBeTruthy();
     expect(sectionToggle().title).toBe("Acme Team Vault");
 
     const settings = within(section()).getByRole("button", { name: "Members and access: Acme Team Vault" });
@@ -489,48 +489,50 @@ describe("VaultPanel team vault", () => {
   });
 });
 
-describe("VaultPanel cards", () => {
-  it("shows the trial card with today's texts and dismisses it", () => {
+describe("VaultPanel notes", () => {
+  const notes = () => document.querySelector("[data-cv-sidebar-notes]") as HTMLElement;
+
+  it("offers the trial as one quiet line above the footer and dismisses it", () => {
     setup({ signedIn: "authenticated", trialCard: true });
-    const title = screen.getByText("Try Pro free for 30 days");
-    const card = title.closest(".rounded-lg") as HTMLElement;
-    expect(card.className).toContain("bg-info-bg");
-    expect(buttonsIn(card).map(describeButton)).toEqual([
+    const line = screen.getByText("Pro is free for 30 days");
+    expect(notes().contains(line)).toBe(true);
+    expect(notes().nextElementSibling).toBe(footer());
+    expect(notes().querySelector("[class*='-bg']")).toBeNull();
+    expect(buttonsIn(notes()).map(describeButton)).toEqual([
       { text: "Start free trial", title: undefined, aria: undefined, pressed: undefined },
       { title: "Dismiss", aria: "Dismiss", text: undefined, pressed: undefined },
     ]);
+    expect(buttonsIn(notes())[0].className).not.toContain("bg-btn-primary");
     const tree = screen.getByText("db-01");
-    expect(tree.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(card.compareDocumentPosition(footer()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tree.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText("Try Pro free for 30 days")).toBeNull();
+    fireEvent.click(within(notes()).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Pro is free for 30 days")).toBeNull();
     expect(localStorage.getItem("conduit:trial-promo-dismissed")).toBe("true");
   });
 
-  it("shows the trial strip above the footer with the day count and the tone", () => {
+  it("shows the trial day count above the footer with the tone on the icon only", () => {
     setup({ signedIn: "authenticated", trial: { days: 5, urgency: "none" } });
-    const strip = screen.getByText("Pro trial: 5 days left").parentElement as HTMLElement;
-    expect(strip.className).toContain("h-7");
-    expect(strip.className).toContain("bg-info-bg");
-    expect(strip.nextElementSibling).toBe(footer());
+    const line = screen.getByText("Pro trial: 5 days left");
+    expect(notes().contains(line)).toBe(true);
+    expect(notes().nextElementSibling).toBe(footer());
+    expect(notes().innerHTML).not.toContain("bg-info-bg");
   });
 
-  it("colors an urgent trial strip as danger and says 1 day", () => {
+  it("colors an urgent trial icon as danger and says 1 day", () => {
     setup({ signedIn: "authenticated", trial: { days: 1, urgency: "urgent" } });
-    const strip = screen.getByText("Pro trial: 1 day left").parentElement as HTMLElement;
-    expect(strip.className).toContain("text-danger");
-    expect(strip.className).toContain("bg-danger-bg");
+    screen.getByText("Pro trial: 1 day left");
+    expect(notes().querySelector(".text-danger")).not.toBeNull();
+    expect(notes().innerHTML).not.toContain("bg-danger-bg");
   });
 
-  it("shows the admin onboarding card under the header and dismisses it", () => {
+  it("offers the first team vault as a quiet line and dismisses it", () => {
     setup({ signedIn: "authenticated", onboarding: true });
-    const title = screen.getByText("Create your first team vault");
-    const card = title.closest(".rounded-lg") as HTMLElement;
-    expect(within(card).getByText("Share credentials with your team.")).toBeTruthy();
-    expect(buttonsIn(card).map((b) => b.textContent?.trim() || b.title)).toEqual(["Create team vault", "Dismiss"]);
-    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText("Create your first team vault")).toBeNull();
+    const create = within(notes()).getByRole("button", { name: "Create team vault" });
+    expect(create.title).toBe("Share credentials with your team");
+    expect(buttonsIn(notes()).map((b) => b.textContent?.trim() || b.title)).toEqual(["Create team vault", "Dismiss"]);
+    fireEvent.click(within(notes()).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Create team vault")).toBeNull();
     expect(localStorage.getItem("conduit:team-onboarding-dismissed")).toBe("true");
   });
 });

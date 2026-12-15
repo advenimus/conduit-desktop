@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { VaultPlacement } from "./AppShell";
-import { ClockIcon } from "../../lib/icons";
-import { Button, Callout, IconButton, SearchInput, cx } from "../ui";
+import { Button, IconButton, InlineNote, SearchInput, cx, type StatusTone } from "../ui";
 import VaultList from "../vault-panel/VaultList";
 import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
@@ -26,17 +25,13 @@ import { blankAreaMenu, headerCreateMenu, parseCreateAction, runCreateAction } f
 
 const CREATE_DISABLED_REASON = "View-only access";
 
-const TRIAL_TONES = {
-  urgent: { box: "bg-danger-bg border-danger-border text-danger", icon: "text-danger" },
-  moderate: { box: "bg-warning-bg border-warning-border text-warning", icon: "text-warning" },
-  none: { box: "bg-info-bg border-info-border text-ink", icon: "text-info" },
-} as const;
+const TRIAL_TONES = { urgent: "danger", moderate: "warning", none: "neutral" } as const satisfies Record<string, StatusTone>;
 
-/** Totals over every open vault's lists: the shown vault's top-level lists plus every other vault's. */
-function countAcrossVaults(s: VaultEntriesShape): { totalItems: number; favoriteCount: number } {
+/** Entry totals over every open vault: the shown vault's lists plus every other vault's. Folders are not counted. */
+function countAcrossVaults(s: VaultEntriesShape): { entryCount: number; favoriteCount: number } {
   const all = [s, ...Object.values(s.byVault)];
   return {
-    totalItems: all.reduce((n, l) => n + l.entries.length + l.folders.length, 0),
+    entryCount: all.reduce((n, l) => n + l.entries.length, 0),
     favoriteCount: all.reduce((n, l) => n + l.entries.filter((e) => e.is_favorite).length, 0),
   };
 }
@@ -152,11 +147,12 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
 
   const isCreateDisabled = vaultType === "team" && !canCreateEntries();
 
-  const { totalItems, favoriteCount } = counts;
+  const { entryCount, favoriteCount } = counts;
 
   // With several vaults open the buttons act on the one in front, so their tips name it.
   const createTarget = openVaultCount > 1 && frontVaultName ? ` in ${frontVaultName}` : "";
 
+  const showTrialStatus = isTrialing && trialDaysRemaining >= 0;
   const trialTone = TRIAL_TONES[trialUrgency === "urgent" || trialUrgency === "moderate" ? trialUrgency : "none"];
 
   const vaultMenu = (
@@ -213,32 +209,6 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         </div>
       </div>
 
-      {/* Admin onboarding card */}
-      {showTeamOnboarding && (
-        <Callout
-          tone="info"
-          size="sm"
-          icon="users"
-          title="Create your first team vault"
-          className="mx-2 mt-2"
-          onDismiss={dismissOnboarding}
-          actions={
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
-                dismissOnboarding();
-              }}
-            >
-              Create team vault
-            </Button>
-          }
-        >
-          Share credentials with your team.
-        </Callout>
-      )}
-
       {/* Team invitation banner */}
       <TeamInvitationBanner />
 
@@ -291,28 +261,48 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
       </div>
 
-      {/* Trial promotion / status */}
-      {showTrialPromo && (
-        <Callout
-          tone="info"
-          size="sm"
-          icon={null}
-          title="Try Pro free for 30 days"
-          className="mx-2 mb-2"
-          onDismiss={dismissTrialPromo}
-          actions={
-            <Button size="sm" variant="primary" onClick={() => invoke("auth_open_pricing")}>
-              Start free trial
-            </Button>
-          }
-        />
-      )}
-      {isTrialing && trialDaysRemaining >= 0 && (
-        <div className={cx("mx-2 mb-2 flex h-7 items-center gap-2 rounded-md border px-2 text-meta font-semibold", trialTone.box)}>
-          <ClockIcon size={16} className={cx("shrink-0", trialTone.icon)} />
-          <span className="truncate">
-            Pro trial: {trialDaysRemaining} {trialDaysRemaining === 1 ? 'day' : 'days'} left
-          </span>
+      {/* Offers and the trial status: quiet lines at the foot of the tree, never a card. */}
+      {(showTeamOnboarding || showTrialPromo || showTrialStatus) && (
+        <div data-cv-sidebar-notes="" className="shrink-0 px-3 pb-2">
+          {showTeamOnboarding && (
+            <InlineNote size="sm" icon="users" action={<IconButton size="sm" icon="close" label="Dismiss" onClick={dismissOnboarding} />}>
+              {/* The pane is too narrow for a sentence beside the button, so the button says it and its tip says why. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Share credentials with your team"
+                className="-ml-2"
+                onClick={() => {
+                  document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
+                  dismissOnboarding();
+                }}
+              >
+                Create team vault
+              </Button>
+            </InlineNote>
+          )}
+          {showTrialPromo && (
+            <InlineNote
+              size="sm"
+              action={
+                <>
+                  <Button size="sm" variant="ghost" onClick={() => invoke("auth_open_pricing")}>
+                    Start free trial
+                  </Button>
+                  <IconButton size="sm" icon="close" label="Dismiss" onClick={dismissTrialPromo} />
+                </>
+              }
+            >
+              Pro is free for 30 days
+            </InlineNote>
+          )}
+          {showTrialStatus && (
+            <InlineNote size="sm" icon="clock" tone={trialTone}>
+              <span className="block truncate">
+                Pro trial: {trialDaysRemaining} {trialDaysRemaining === 1 ? "day" : "days"} left
+              </span>
+            </InlineNote>
+          )}
         </div>
       )}
       {/* Footer: what describes the vaults. Home, Settings and the account sit under the chats. */}
@@ -322,7 +312,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
             <span className="text-meta text-ink-muted tabular-nums whitespace-nowrap">
               {showFavoritesOnly
                 ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
-                : `${totalItems} ${totalItems === 1 ? "item" : "items"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
+                : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
             </span>
             <PersonalSyncIndicator />
             <CloudSyncIndicator />

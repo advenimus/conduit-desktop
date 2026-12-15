@@ -11,6 +11,9 @@ import { useChatListUiStore } from "../../stores/chatListUiStore";
 import { useChatListStore } from "../../stores/chatListStore";
 import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
 import { useNeedsYouStore } from "../../stores/needsYouStore";
+import { useAuthStore } from "../../stores/authStore";
+import { canAccessFeature } from "../../lib/tier";
+import { SCHEDULED_CHATS_FEATURE } from "../../../electron/services/scheduled/scheduled-plan-gate";
 
 /** Unmounts the view if its closing animation never reports an end. */
 const EXIT_FALLBACK_MS = 250;
@@ -48,6 +51,7 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(items.length === 1 ? [items[0].id] : []));
   const panel = useRef<HTMLElement>(null);
   const now = Date.now();
+  const runsOnPlan = useAuthStore((s) => canAccessFeature(s.profile, SCHEDULED_CHATS_FEATURE));
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -101,7 +105,7 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
       className={cx("absolute inset-0 z-(--c-z-sticky) flex flex-col bg-sidebar outline-none", open ? "animate-rise-in" : "pointer-events-none animate-rise-out")}
     >
       <div className="flex h-7 shrink-0 items-center gap-1 px-2">
-        <IconButton icon="chevronDown" label="Back to chats (Esc)" onClick={onClose} data-cv-scheduled-back="" />
+        <IconButton icon="chevronLeft" label="Back to chats (Esc)" onClick={onClose} data-cv-scheduled-back="" />
         <h2 id={`${id}-title`} className="min-w-0 flex-1 truncate text-body font-semibold text-ink">
           Scheduled
         </h2>
@@ -118,7 +122,7 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
         <EmptyState
           icon="calendar"
           title="No scheduled chats yet"
-          description="Run a chat on a timer, like a nightly check"
+          description={runsOnPlan ? "Run a chat on a timer, like a nightly check" : "Scheduled chats run on Pro and Team"}
           action={
             <Button variant="neutral-strong" icon="plus" onClick={newScheduled}>
               New scheduled chat

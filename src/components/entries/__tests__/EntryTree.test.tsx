@@ -137,12 +137,11 @@ describe("EntryTree rows", () => {
     expect(other.className).toContain("text-ink-secondary");
   });
 
-  it("draws the favorite star and the lock at 16px in the muted text colour", async () => {
+  it("draws the favorite star in the favourite yellow and the lock in the muted text colour, both at 16px", async () => {
     setup({ locked: ["e4"] });
     render(<EntryTree />);
     await screen.findByText("db-01");
-    expect(rowOf("web-01").querySelector("svg.text-favorite")).toBeNull();
-    const star = rowOf("web-01").querySelector("svg.text-ink-muted") as SVGElement;
+    const star = rowOf("web-01").querySelector("svg.text-favorite") as SVGElement;
     expect(star.getAttribute("width")).toBe("16");
     const lockedRow = rowOf("Locked Box");
     expect(lockedRow.className).toContain("opacity-60");

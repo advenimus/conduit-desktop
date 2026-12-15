@@ -129,7 +129,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
         title={entry.title}
       >
         {entry.scheduled && (
-          <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex align-[-2px] text-ink-muted">
+          <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex h-5 items-center align-top text-ink-muted">
             <IconSlot icon="clock" size={12} />
           </span>
         )}

@@ -227,7 +227,7 @@ describe("the Vaults panel with several vaults", () => {
     expect(screen.getByRole("button", { name: "New entry" }).title).toBe("New entry in Home lab (Ctrl+E)");
     expect(screen.getByRole("button", { name: "New folder" }).title).toBe("New folder in Home lab (Ctrl+Shift+N)");
     const footer = document.querySelector("[data-cv-sidebar-footer]") as HTMLElement;
-    expect(footer.textContent).toMatch(/\d+ items in \d+ vaults/);
+    expect(footer.textContent).toMatch(/\d+ entries in \d+ vaults/);
   });
 
   it("collapses a section and keeps it collapsed", async () => {

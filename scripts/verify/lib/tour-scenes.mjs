@@ -286,6 +286,7 @@ async function teamDevice(ctx, mode) {
 
 const SHARED = 'Acme Shared';
 const membersButton = `button[aria-label="Members and access: ${SHARED}"]`;
+const sharedHead = `[data-cv-vault-section][data-cv-vault-name="${SHARED}"] [data-cv-vault-head]`;
 
 async function teamVaults(ctx, record, state) {
   const { d } = state;
@@ -301,9 +302,10 @@ async function teamVaults(ctx, record, state) {
     await u.click(`${DIALOG} input[placeholder^="Brief description"]`);
     await u.type('Logins the whole IT team uses', { delay: 55 });
     await u.click(inDialog(d, 'Create vault'), { after: 1200 });
-    await waitVisible(d.page.locator(membersButton));
+    await waitVisible(d.page.locator(sharedHead));
     await u.focus(PANEL_TOP, { minW: 640 });
     await u.pause(1200);
+    await u.moveTo(sharedHead);
     await u.click(membersButton, { after: 900 });
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(DIALOG, { pad: 20, minW: 900 });
@@ -327,6 +329,7 @@ async function permissions(ctx, record, state) {
   await record(d, async (u) => {
     await u.pause(500);
     await u.focus(PANEL_TOP, { minW: 640, ms: 700 });
+    await u.moveTo(sharedHead);
     await u.click(membersButton, { after: 800 });
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(DIALOG, { pad: 20, minW: 900 });
@@ -353,6 +356,7 @@ async function auditTrail(ctx, record, state) {
   await record(d, async (u) => {
     await u.pause(500);
     await u.focus(PANEL_TOP, { minW: 640, ms: 700 });
+    await u.moveTo(sharedHead);
     await u.click(membersButton, { after: 800 });
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(DIALOG, { pad: 20, minW: 900 });

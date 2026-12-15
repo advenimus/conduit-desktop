@@ -330,12 +330,9 @@ export default function TerminalView({
   }, [terminal, sessionId]);
 
   return (
-    <div data-session-keyboard className="h-full w-full bg-editor overflow-hidden">
-      <div
-        ref={terminalRef}
-        className="h-full w-full"
-        style={{ padding: "4px" }}
-      />
+    // The inset sits on the wrapper: FitAddon sizes the grid from the host's box, so the host itself has no padding.
+    <div data-session-keyboard data-cv-terminal-inset="" className="h-full w-full overflow-hidden bg-editor px-3 py-2">
+      <div ref={terminalRef} className="h-full w-full" />
     </div>
   );
 }

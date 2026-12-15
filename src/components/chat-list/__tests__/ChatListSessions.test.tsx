@@ -104,6 +104,24 @@ describe("open sessions in the Chats list", () => {
     expect(top.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("filters the sessions at the top by the search, and drops a group with no hit", async () => {
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_list") return { status: "saved", damaged: 0, chats: [item(PATCH, "Patch the web servers"), item(BACKUPS, "Check the backups")] };
+      if (channel === "chat_search") return { chatIds: [], snippets: {} };
+      return undefined;
+    });
+    await shown();
+    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "NAS" } });
+    await waitFor(() => expect(document.querySelectorAll("[data-cv-chat-row]").length).toBe(0));
+    const top = document.querySelector<HTMLElement>("[data-cv-open-sessions]")!;
+    expect([...top.querySelectorAll<HTMLElement>("[data-cv-open-sessions-group]")].map((g) => [g.getAttribute("aria-label"), rowsIn(g)])).toEqual([["Opened by you", ["s-nas"]]]);
+    expect(screen.queryByText(/match/)).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "nothing like it" } });
+    expect(await screen.findByText("No chats or sessions match")).toBeInTheDocument();
+    expect(document.querySelector("[data-cv-open-sessions]")).toBeNull();
+  });
+
   it("shows only the groups that have sessions", async () => {
     useOpenSessionsStore.setState({ sessions: [WEB01, OUTSIDE] });
     await shown();

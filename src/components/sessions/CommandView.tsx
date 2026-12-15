@@ -257,8 +257,7 @@ export default function CommandView({
       <div className="flex-1 relative">
         <div
           ref={terminalRef}
-          className="absolute inset-0"
-          style={{ padding: "4px" }}
+          className="absolute inset-x-3 inset-y-2"
         />
       </div>
     </div>

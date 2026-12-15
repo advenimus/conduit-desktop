@@ -46,35 +46,10 @@ export function ruleG2(h) {
   return h.result('G2', clones.length === 0 ? 'pass' : 'fail', clones.length === 0 ? '' : `found ${clones.join(', ')}`);
 }
 
-/** G3: the main accent line (2px, full width, first row, --c-accent) and the floating side bar's own line. */
+/** G3: no accent line across the top of the window or the floating side bar; the tab strip's hairline is the edge. */
 export function ruleG3(h) {
-  const { panel, docked, mainLayout } = h.screen;
-  const parts = [];
-  if (mainLayout) {
-    const line = h.all('[data-cv-accent-line]').find((el) => !el.closest('[data-sidebar-panel]'));
-    if (!line) parts.push(h.part('main line', 'pending', 'no [data-cv-accent-line] outside the side bar'));
-    else {
-      const r = h.rect(line);
-      const probe = document.createElement('div');
-      probe.style.background = 'var(--c-accent)';
-      document.body.appendChild(probe);
-      const accent = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      const color = getComputedStyle(line).backgroundColor;
-      const ok = h.near(r.height, 2, 0.5) && h.near(r.width, document.documentElement.clientWidth) && h.near(r.top, 0) && color === accent;
-      parts.push(h.part('main line', ok ? 'pass' : 'fail', ok ? '' : `top ${h.px(r.top)} ${h.px(r.width)} x ${h.px(r.height)}, ${color} vs --c-accent ${accent}`));
-    }
-  }
-  if (panel && !docked) {
-    const line = h.all('[data-cv-accent-line]', panel)[0];
-    if (!line) parts.push(h.part('floating line', 'pending', 'no [data-cv-accent-line] in the floating side bar'));
-    else {
-      const r = h.rect(line);
-      const ok = h.near(r.height, 2, 0.5) && h.near(r.top, h.rect(panel).top);
-      parts.push(h.part('floating line', ok ? 'pass' : 'fail', ok ? '' : `top ${h.px(r.top)}, height ${h.px(r.height)}`));
-    }
-  }
-  return h.combine('G3', parts);
+  const lines = h.all('[data-cv-accent-line]');
+  return h.result('G3', lines.length === 0 ? 'pass' : 'fail', lines.length === 0 ? '' : `${lines.length} [data-cv-accent-line] drawn`);
 }
 
 /** G4: the docked side bar at x 0 with its stored width; the floating one fixed at 0, 0. */
@@ -144,8 +119,8 @@ export function ruleG7(h) {
   const tops = [head, search, footer].filter(Boolean).map((el) => h.rect(el).top);
   const ordered = tops.every((t, i) => i === 0 || t >= tops[i - 1]);
   const atBottom = h.near(h.rect(footer).bottom, h.rect(panel).bottom);
-  // The accent line and the resize handle run beside the rows; the floating handle starts at the panel's top.
-  const notARow = (el) => el.hasAttribute('data-cv-accent-line') || el.closest('[data-cv-sidebar-resize]') !== null;
+  // The resize handle runs beside the rows; the floating handle starts at the panel's top.
+  const notARow = (el) => el.closest('[data-cv-sidebar-resize]') !== null;
   // A tree row scrolled out of view keeps its box above the header; only the part its scrolling ancestors show counts.
   const shownTop = (el) => {
     let top = h.rect(el).top;

@@ -16,6 +16,8 @@ import { useChatListUiStore } from "../../stores/chatListUiStore";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { sessionsByChat, type SessionsByChat } from "../../lib/chatSessions";
 import { ChatSessionRows, OpenSessionsGroup } from "./ChatSessionRows";
+import { sessionsMatching } from "./sessionSearch";
+import { useSessionStore } from "../../stores/sessionStore";
 import type { OpenSession } from "../../stores/openSessionsStore";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
 import { waitingChatIds } from "../../lib/needsYou";
@@ -185,6 +187,8 @@ export default function ChatList() {
   const openSessions = useOpenSessionsStore((s) => s.sessions);
   const listed = view === "all" ? new Set(shownGroups.flatMap((g) => g.chats.filter((c) => c.kind === "native").map((c) => c.id))) : new Set<string>();
   const sessions = sessionsByChat(openSessions, listed);
+  const tabs = useSessionStore((s) => s.sessions);
+  const otherSessions = searching ? sessionsMatching(sessions.others, query, (id) => tabs.find((t) => t.id === id)?.title) : sessions.others;
 
   return (
     <div data-cv-chat-list="" className="flex min-h-0 flex-1 flex-col">
@@ -207,11 +211,11 @@ export default function ChatList() {
           </div>
           {view === "needs_you" && <NeedsYouView questions={questions} />}
           <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
-            <OpenSessionsGroup sessions={sessions.others} />
+            <OpenSessionsGroup sessions={otherSessions} />
             {shownGroups.map((group) => (
               <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
             ))}
-            {searching && entries.length === 0 && <EmptyState compact title="No chats match" className="pt-3" />}
+            {searching && entries.length === 0 && otherSessions.length === 0 && <EmptyState compact title="No chats or sessions match" className="pt-3" />}
             {!searching && entries.length === 0 && <EmptyState compact title="No chats yet" className="pt-3" />}
           </div>
         </div>

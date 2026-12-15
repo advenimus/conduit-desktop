@@ -78,7 +78,8 @@ async function adminSwitches(ctx, device, on) {
 async function memberTrusts(ctx, m, vault) {
   const { ui } = ctx;
   await ui.waitFor(async () => (await trustMark(m, vault.id)) === 'untrusted', { label: 'Not trusted on the team vault' });
-  await ui.clickText(m, 'Agents ask first', { exact: true, selector: `${section(vault.id)} button` });
+  await m.page.hover(`${section(vault.id)} [data-cv-vault-head]`);
+  await ui.clickSelector(m, `${section(vault.id)} [data-cv-vault-trust="untrusted"] button`);
   const warning = await ui.waitFor(() => m.page.evaluate((sel) => document.querySelector(sel)?.innerText ?? null, TRUST_DIALOG), { label: 'the trust dialog' });
   for (const line of [`Let agents use ${vault.name}?`, "Your team admin allows agent trust for this team's vaults", 'Anyone using this computer while Conduit runs can see its passwords', 'a team admin turns agent trust off']) {
     ctx.check(warning.includes(line), `the warning says: ${line}`);

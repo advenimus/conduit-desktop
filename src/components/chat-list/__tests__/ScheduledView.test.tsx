@@ -14,6 +14,7 @@ import { useChatListStore } from "../../../stores/chatListStore";
 import { useChatStore } from "../../../stores/chatStore";
 import { useScheduledChatsStore } from "../../../stores/scheduledChatsStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useAuthStore } from "../../../stores/authStore";
 
 const NOW = new Date(2026, 11, 3, 8, 0).getTime();
 const BACKUPS = "f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11";
@@ -73,6 +74,7 @@ beforeEach(() => {
   useChatListStore.setState(initialList, true);
   useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
   useScheduledChatsStore.setState({ items: [] });
+  useAuthStore.setState({ profile: null });
   useVaultStore.setState({ isUnlocked: true, openVaults: [{ id: "v-home", name: "Home", kind: "personal", unlocked: true }] } as never);
 });
 
@@ -115,10 +117,21 @@ describe("scheduled chats in the chat list", () => {
 
   it("names the row only Scheduled, and shows the empty view with its own New button", async () => {
     list = [];
+    useAuthStore.setState({ profile: { tier: { name: "Pro", features: { scheduled_chats_enabled: true } } } } as never);
     const view = await shownScheduled();
     expect(scheduledRow().textContent).toBe("Scheduled");
     expect(within(view).getByText("No scheduled chats yet")).toBeInTheDocument();
     expect(within(view).getByText("Run a chat on a timer, like a nightly check")).toBeInTheDocument();
+    expect(within(view).getAllByRole("button", { name: "New scheduled chat" })).toHaveLength(1);
+  });
+
+  it("says on the Free plan, before anything is made, that scheduled chats run on Pro and Team", async () => {
+    list = [];
+    useAuthStore.setState({ profile: { tier: { name: "Free", features: {} } } } as never);
+    const view = await shownScheduled();
+    expect(within(view).getByText("Scheduled chats run on Pro and Team")).toBeInTheDocument();
+    expect(within(view).queryByText("Run a chat on a timer, like a nightly check")).toBeNull();
+    expect(within(view).queryByRole("button", { name: /plans/i })).toBeNull();
     expect(within(view).getAllByRole("button", { name: "New scheduled chat" })).toHaveLength(1);
   });
 

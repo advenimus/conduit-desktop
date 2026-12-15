@@ -95,15 +95,12 @@ describe("App first run", () => {
 });
 
 describe("App main layout and banners", () => {
-  it("starts with the 2px accent line on bg-accent", async () => {
+  it("draws no accent line across the top: the tab strip's hairline is the window's edge", async () => {
     stubElectron("local", { replies: OPEN_VAULT });
     renderApp();
     await mainLayoutShown();
-    const line = document.querySelector("[data-cv-accent-line]") as HTMLElement;
-    expect(line).not.toBeNull();
-    expect(line.className).toContain("h-[2px]");
-    expect(line.className).toContain("bg-accent");
-    expect(line.parentElement?.firstElementChild).toBe(line);
+    expect(document.querySelector("[data-cv-accent-line]")).toBeNull();
+    expect(document.querySelector("[data-cv-app-shell]")?.firstElementChild?.hasAttribute("data-cv-top-banners")).toBe(true);
   });
 
   it("has no agent panel: no toggle, no divider and no panel beside the sessions", async () => {
