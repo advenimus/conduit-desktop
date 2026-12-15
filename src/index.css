@@ -50,6 +50,7 @@
   --spacing-toolbar: var(--c-toolbar-btn);
   --spacing-part-title: var(--c-part-title-h);
   --spacing-tabstrip: var(--c-tabstrip-h);
+  --spacing-dialog-tabbed: var(--c-dialog-tabbed-h);
   --container-content: var(--c-content-w);
 
   --color-conduit-50: var(--c-accent-50);

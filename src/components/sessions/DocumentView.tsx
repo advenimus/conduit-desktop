@@ -1,15 +1,15 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useEntryStore } from "../../stores/entryStore";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
-import { toolbarActions, type ToolbarAction } from "../markdown/markdownToolbar";
+import type { ToolbarAction } from "../markdown/markdownToolbar";
+import FormattingBar from "../markdown/FormattingBar";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons";
-import { Button, IconButton, SECTION_LABEL_CLASS } from "../ui";
-import AddSecretPopover from "../markdown/AddSecretPopover";
+import { Button, SECTION_LABEL_CLASS } from "../ui";
 import ArticleHeader from "../knowledge/ArticleHeader";
-import { articleOf, withoutRepeatedTitle } from "../knowledge/kbUi";
+import { articleOf, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
-import { formatSecretRef } from "../../lib/kb";
+import { formatSecretRef, hasUnseenAgentEdit } from "../../lib/kb";
 
 interface DocumentViewProps {
   entryId: string;
@@ -31,6 +31,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const isDirty = isEditing && draftContent !== savedContent;
+  const keepsLineBreaks = article !== null && keepsSingleLineBreaks(article.kb.kind);
   useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
   // Sync draft when saved content changes externally (e.g. after save)
@@ -57,7 +58,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
     setIsEditing(false);
   };
 
-  const insertSecretRef = useCallback(
+  const insertRefAtCursor = useCallback(
     ({ id, label }: { id: string; label: string }) => {
       const ta = textareaRef.current;
       const at = ta?.selectionStart ?? draftContent.length;
@@ -123,7 +124,8 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
           <FileTextIcon size={16} className="text-entry-document" />
           <span className="text-body font-semibold text-ink truncate flex-1">{entry.name}</span>
           <span className="text-meta text-ink-muted">{wordCount} words</span>
-          <Button size="sm" variant="primary" icon={PencilIcon} onClick={handleEdit}>
+          {/* The review banner's Review is the one primary while it shows. */}
+          <Button size="sm" variant={article && hasUnseenAgentEdit(article.kb) ? "secondary" : "primary"} icon={PencilIcon} onClick={handleEdit}>
             Edit
           </Button>
         </div>
@@ -134,7 +136,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
         <div className="flex-1 overflow-y-auto p-6 allow-select">
           {savedContent.trim() ? (
             <div className="max-w-3xl mx-auto">
-              <MarkdownRenderer content={withoutRepeatedTitle(savedContent, [entry.name])} />
+              <MarkdownRenderer content={withoutRepeatedTitle(savedContent, [entry.name])} lineBreaks={keepsLineBreaks} />
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-ink-muted">
@@ -171,47 +173,30 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
           </Button>
         </div>
 
-        {/* Split pane */}
-        <div className="flex-1 flex min-h-0">
-          {/* Editor pane */}
-          <div className="flex-1 flex flex-col border-r border-divider min-w-0">
-            {/* Toolbar */}
-            <div className="flex items-center gap-1 px-2 py-1 border-b border-divider bg-editor flex-wrap">
-              {toolbarActions.map((action, i) =>
-                "separator" in action ? (
-                  <div key={i} className="w-px h-4 bg-divider mx-1.5" />
-                ) : (
-                  <IconButton
-                    key={i}
-                    size="sm"
-                    icon={action.icon}
-                    label={action.title}
-                    onClick={() => handleToolbar(action)}
-                  />
-                )
-              )}
-              <AddSecretPopover ownerId={entry.id} onInsert={insertSecretRef} />
-            </div>
-
-            {/* Textarea */}
+        {/* The editor takes three fifths; both sit inside the padded body, so the focus ring stays on screen. */}
+        <div className="flex min-h-0 flex-1 gap-4 p-4">
+          <div className="flex min-w-0 flex-[3] flex-col gap-2">
+            <FormattingBar onAction={handleToolbar} ownerId={entry.id} onInsertRef={insertRefAtCursor} />
             <textarea
               ref={textareaRef}
               value={draftContent}
               onChange={(e) => setDraftContent(e.target.value)}
               placeholder="Write markdown..."
+              aria-label="Article text"
               autoFocus
-              className="flex-1 w-full px-4 py-3 bg-transparent text-body text-ink resize-none font-mono"
+              className="min-h-0 w-full flex-1 resize-none rounded-md bg-well px-3 py-2 font-mono text-body text-ink"
             />
           </div>
 
-          {/* Preview pane */}
-          <div className="flex-1 overflow-y-auto p-4 min-w-0 allow-select">
-            <div className={`mb-2 ${SECTION_LABEL_CLASS}`}>Preview</div>
-            {draftContent.trim() ? (
-              <MarkdownRenderer content={draftContent} />
-            ) : (
-              <p className="text-body text-ink-muted">Nothing to preview</p>
-            )}
+          <div className="flex min-w-0 flex-[2] flex-col overflow-hidden rounded-md border border-divider" data-cv-doc-preview="">
+            <div className={`shrink-0 px-3 pt-2 pb-1 ${SECTION_LABEL_CLASS}`}>Preview</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 allow-select">
+              {draftContent.trim() ? (
+                <MarkdownRenderer content={draftContent} lineBreaks={keepsLineBreaks} />
+              ) : (
+                <p className="text-body text-ink-muted">Nothing to preview</p>
+              )}
+            </div>
           </div>
         </div>
       </div>

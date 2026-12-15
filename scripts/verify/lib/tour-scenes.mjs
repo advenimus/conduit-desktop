@@ -484,16 +484,19 @@ function auditTrail(ctx, record, mode) {
     await sleep(500);
     await invoke(s, 'entry_update', { id: entry.id, username: 'fw-admin' });
     await sleep(1500);
-    const filter = (name) => dialog(d).getByRole('checkbox', { name, exact: true }).first();
+    const group = (name) => dialog(d).getByRole('radio', { name, exact: true }).first();
     await record(d, async (u) => {
       await u.focus(...panelTop(d));
       await u.pause(500);
       await openMembers(d, u);
       await u.click(dialog(d).getByRole('tab', { name: 'Activity' }), { after: 1800 });
       await u.pause(1200);
-      await u.click(filter('Updated entry'), { after: 1700 });
-      await u.click(filter('Granted permission'), { after: 1700 });
-      await u.click(filter('All events'), { after: 1800 });
+      await u.click(group('Entries'), { after: 1700 });
+      await u.click(button(dialog(d), 'Event types'), { after: 900 });
+      await u.click(d.page.getByRole('menuitemcheckbox', { name: 'Viewed entry', exact: true }).first(), { after: 1500 });
+      await u.press('Escape', { after: 600 });
+      await u.click(group('Permissions'), { after: 1700 });
+      await u.click(group('All'), { after: 1800 });
       await u.click(button(dialog(d), 'Done'), { after: 500 });
     });
   });

@@ -2,6 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkSecret from "./remarkSecret";
 import remarkSecretRef from "./remarkSecretRef";
+import remarkLineBreaks from "./remarkLineBreaks";
 import SecretSpan from "./SecretSpan";
 import SecretChip from "./SecretChip";
 import HiddenSecret from "./HiddenSecret";
@@ -45,14 +46,19 @@ const components = {
 interface MarkdownRendererProps {
   content: string;
   className?: string;
+  /** Each single newline is a line break, not a space (a facts or contact article, docs/KNOWLEDGE_BASE.md 1.1). */
+  lineBreaks?: boolean;
 }
 
-export default function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
+const PLUGINS = [remarkGfm, remarkSecretRef, remarkSecret];
+const PLUGINS_WITH_BREAKS = [remarkGfm, remarkLineBreaks, remarkSecretRef, remarkSecret];
+
+export default function MarkdownRenderer({ content, className, lineBreaks = false }: MarkdownRendererProps) {
   if (!content.trim()) return null;
 
   return (
     <div className={className ? `${MARKDOWN_PROSE_CLASSES} ${className}` : MARKDOWN_PROSE_CLASSES}>
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkSecretRef, remarkSecret]} components={components}>
+      <ReactMarkdown remarkPlugins={lineBreaks ? PLUGINS_WITH_BREAKS : PLUGINS} components={components}>
         {content}
       </ReactMarkdown>
     </div>

@@ -61,6 +61,7 @@ Rule of thumb for every screen: quiet chrome, one accent, no box unless it holds
 | `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close |
 | `--c-banner-h` | 28px | `min-h-(--c-banner-h)` | Banners |
 | `--c-content-w` | 720px | `max-w-content` | The chat transcript and composer column; Home and text pages run 720 to 960 |
+| `--c-dialog-tabbed-h` | min(560px, 70vh) | `h-dialog-tabbed` | The body of a dialog with a side nav (Vault settings, Audit log): every page keeps one height |
 
 Icons are 16px in chrome and rows, 12px only inside tags and for chevrons, 20px for empty states. Dialog headers have 16px padding and a 15/20 title.
 

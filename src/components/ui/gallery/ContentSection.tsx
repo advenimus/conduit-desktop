@@ -8,6 +8,7 @@ import {
   IconButton,
   InlineCode,
   InlineNote,
+  ListRow,
   PageHeader,
   SectionHeader,
   StatusDot,
@@ -92,6 +93,9 @@ function TranscriptEvents() {
           keepMounted
         >
           Kept in the page while closed.
+        </Disclosure>
+        <Disclosure label="Also applies" meta={2} flush defaultOpen>
+          <ListRow description="A list of rows opens flush, without the well">Production network</ListRow>
         </Disclosure>
       </Column>
     </Demo>

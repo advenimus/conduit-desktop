@@ -11,7 +11,7 @@ interface MenuContextValue {
 
 const MenuContext = createContext<MenuContextValue | null>(null);
 
-const ITEM_SELECTOR = "[role=menuitem], [role=menuitemradio]";
+const ITEM_SELECTOR = "[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]";
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const TYPEAHEAD_RESET_MS = 500;
 
@@ -82,17 +82,21 @@ export interface MenuItemProps extends Omit<ComponentPropsWithRef<"button">, "on
   danger?: boolean;
   /** Keep the menu open after this item runs (toggles). */
   keepOpen?: boolean;
-  /** Content after the label, right-aligned (a check mark, a shortcut). */
+  /** Content after the label, right-aligned (a shortcut). */
   end?: ReactNode;
+  /** Makes the item a menuitemcheckbox (or, with role="menuitemradio", one of a set) with a neutral check glyph on its right. */
+  checked?: boolean;
 }
 
 /** A <button role="menuitem">: the harness clicks menu items with selector `button` (B43). */
-export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end, className, children, onMouseEnter, ...rest }: MenuItemProps) {
+export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end, checked, className, children, onMouseEnter, ...rest }: MenuItemProps) {
   const menu = useContext(MenuContext);
+  const checkable = checked !== undefined;
   return (
     <button
       type="button"
-      role="menuitem"
+      role={checkable ? "menuitemcheckbox" : "menuitem"}
+      aria-checked={checkable ? checked : undefined}
       tabIndex={-1}
       onClick={() => {
         onSelect();
@@ -114,6 +118,7 @@ export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end
       {end != null && end !== false && (
         <span className="ml-4 flex shrink-0 items-center text-meta text-ink-muted group-focus/item:text-ink-secondary">{end}</span>
       )}
+      {checkable && <span className="flex w-4 shrink-0 justify-center text-ink">{checked && <IconSlot icon="check" />}</span>}
     </button>
   );
 }

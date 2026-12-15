@@ -18,11 +18,13 @@ export interface DisclosureProps extends Omit<ComponentPropsWithRef<"div">, "tit
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** The opened content sits on the page instead of in a well: a list of rows that bring their own hover. */
+  flush?: boolean;
   children: ReactNode;
 }
 
 /** A one-line row that opens: no box at rest, and the opened content sits in a well under it. */
-export function Disclosure({ label, icon, meta, summary, keepMounted = false, open, defaultOpen = false, onOpenChange, className, children, ...rest }: DisclosureProps) {
+export function Disclosure({ label, icon, meta, summary, keepMounted = false, open, defaultOpen = false, onOpenChange, flush = false, className, children, ...rest }: DisclosureProps) {
   const [ownOpen, setOwnOpen] = useState(defaultOpen);
   const shown = open ?? ownOpen;
   const panelId = useId();
@@ -48,7 +50,7 @@ export function Disclosure({ label, icon, meta, summary, keepMounted = false, op
       </button>
       {summary != null && <div className={cx("flex flex-col text-meta text-ink-muted", icon ? "pl-12" : "pl-6")}>{summary}</div>}
       {(shown || keepMounted) && (
-        <div id={panelId} hidden={!shown} className="mt-1 rounded-md bg-well p-3 text-body text-ink-secondary">
+        <div id={panelId} hidden={!shown} className={cx("mt-1 text-body", flush ? "text-ink" : "rounded-md bg-well p-3 text-ink-secondary")}>
           {children}
         </div>
       )}

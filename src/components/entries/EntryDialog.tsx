@@ -11,7 +11,7 @@ import { RD_GATEWAY_CREDENTIAL_TYPE, type RdGatewayConfig } from "../../lib/rdpG
 import { Button, Dialog, DialogFooter, DialogHeader, cx, type DialogLayer } from "../ui";
 import CredentialPicker from "../vault/CredentialPicker";
 import EntryDialogSidebar from "./EntryDialogSidebar";
-import EntryTypeStep, { entryTypeName, type TypeOption } from "./EntryTypeStep";
+import EntryTypeStep, { entryTitleNoun, type TypeOption } from "./EntryTypeStep";
 import { VaultContextStrip, ViewOnlyNotice } from "./VaultContextStrip";
 import type { EntryTabId } from "./entryDialogTabs";
 import { getDefaultTabId } from "./entryDialogTabs";
@@ -228,6 +228,7 @@ export default function EntryDialog({
     setCredentialType(option.credentialType ?? null);
     setPort(option.type in DEFAULT_PORTS ? String(DEFAULT_PORTS[option.type]) : "");
     setActiveTab(getDefaultTabId());
+    setSubmitAttempted(false);
     setStep("form");
   };
 
@@ -304,7 +305,8 @@ export default function EntryDialog({
   };
 
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [nameMissing, setNameMissing] = useState(false);
+  // Field errors wait for a save attempt (or for the person to leave the field) instead of greeting a new entry.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const loginFields = () =>
     isGateway
@@ -337,8 +339,8 @@ export default function EntryDialog({
 
   const handleSubmit = async () => {
     if (!entryType) return;
+    setSubmitAttempted(true);
     if (!name.trim()) {
-      setNameMissing(true);
       setActiveTab("general");
       return;
     }
@@ -406,8 +408,7 @@ export default function EntryDialog({
     );
   }
 
-  const typeLabel = entryType ? entryTypeName(entryType, credentialType) : "";
-  const title = step === "type" ? "New entry" : `${isEditing ? "Edit" : "New"} ${typeLabel} entry`;
+  const title = step === "type" || !entryType ? "New entry" : `${isEditing ? "Edit" : "New"} ${entryTitleNoun(entryType, credentialType)}`;
   const showForm = step === "form" && entryType != null;
 
   const renderActiveTab = () => {
@@ -420,8 +421,8 @@ export default function EntryDialog({
             entryType={entryType}
             credentialType={credentialType}
             name={name}
-            setName={(v) => { setName(v); setNameMissing(false); }}
-            nameError={nameMissing ? "Enter a name" : undefined}
+            setName={setName}
+            showErrors={submitAttempted}
             host={host}
             setHost={setHost}
             port={port}
@@ -462,6 +463,7 @@ export default function EntryDialog({
             sshAuthMethod={sshAuthMethod}
             onSshAuthMethodChange={setSshAuthMethod}
             usernameRequired={entryType === 'ssh' && !credentialId}
+            showErrors={submitAttempted}
             totpSecret={totpSecret}
             setTotpSecret={setTotpSecret}
             totpEntryId={editingEntryId}
@@ -520,7 +522,7 @@ export default function EntryDialog({
             config={gatewayConfig}
             onChange={(next) => { setGatewayConfig(next); setValidationError(null); }}
             usageCount={gatewayUsage}
-            showErrors={validationError !== null}
+            showErrors={submitAttempted}
           />
         );
       case "gateway_login":
@@ -536,7 +538,7 @@ export default function EntryDialog({
             setDomain={setDomain}
             credentialId={credentialId}
             setCredentialId={(id) => { setCredentialId(id); setValidationError(null); }}
-            showErrors={validationError !== null}
+            showErrors={submitAttempted}
           />
         );
       case "autofill":
