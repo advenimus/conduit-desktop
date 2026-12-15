@@ -32,7 +32,6 @@ export default function ToolRow({ block, question }: { block: ToolBlock; questio
     <details data-cv-chat-tool={block.status} className="group text-body">
       <summary className="flex min-h-7 cursor-pointer list-none items-start gap-2 rounded-md px-1 py-1 text-ink-secondary transition-[background-color] duration-100 hover:bg-hover">
         <IconSlot icon="chevronRight" size={12} className="mt-1 shrink-0 text-ink-muted transition-transform duration-100 group-open:rotate-90" />
-        <IconSlot icon="tool" className="mt-0.5 shrink-0 text-ink-muted" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-h-5 min-w-0 items-baseline gap-2">
             <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono text-meta leading-5 text-ink group-open:whitespace-pre-wrap", failure !== "" && "max-w-[40%] shrink-0")}>

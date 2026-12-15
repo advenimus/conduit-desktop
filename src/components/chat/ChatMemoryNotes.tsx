@@ -4,18 +4,14 @@ import { HOME_OFFER_NAME, memoriesLoadedLines, type TidiedChange } from "../../l
 
 const MEMORY_ICON = "bookmark";
 
-/** The line above the chat's first message: how many memories it got, and which vaults' were left out. */
+/** The line above the chat's first message: how many memories it got, and which vaults' were left out, as one sentence run. */
 export function MemoriesLine({ message }: { message: Extract<ChatMessage, { role: "memories" }> }) {
-  const [first, ...rest] = memoriesLoadedLines(message);
+  const lines = memoriesLoadedLines(message);
+  const text = lines.map((line, i) => (i < lines.length - 1 && !line.endsWith(".") ? `${line}.` : line)).join(" ");
   return (
-    <div data-cv-chat-memories="" title="Conduit told the agent these memories with your first message." className="flex flex-col items-end self-end text-meta text-ink-muted">
-      <InlineNote icon={MEMORY_ICON} size="sm">
-        {first}
-      </InlineNote>
-      {rest.map((line) => (
-        <span key={line}>{line}</span>
-      ))}
-    </div>
+    <InlineNote data-cv-chat-memories="" title="Conduit told the agent these memories with your first message." icon={MEMORY_ICON} size="sm">
+      {text}
+    </InlineNote>
   );
 }
 

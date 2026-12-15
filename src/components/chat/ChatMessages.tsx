@@ -1,5 +1,5 @@
 import { Fragment, useRef, type ReactNode } from "react";
-import { InlineNote } from "../ui";
+import { Button, InlineNote } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
@@ -65,11 +65,32 @@ function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks:
   );
 }
 
-function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) {
+/** The chat ended on an error, so Continue belongs on that error's line rather than over the message box. */
+export function endsOnError(messages: readonly ChatMessage[]): boolean {
+  const last = messages[messages.length - 1];
+  return last?.role === "note" && last.tone === "error";
+}
+
+function ContinueButton({ onContinue }: { onContinue: () => void }) {
+  return (
+    <span data-cv-chat-continue="" className="flex">
+      <Button size="sm" icon="playerPlay" onClick={onContinue}>
+        Continue
+      </Button>
+    </span>
+  );
+}
+
+function Note({ message, onContinue }: { message: Extract<ChatMessage, { role: "note" }>; onContinue?: () => void }) {
   const error = message.tone === "error";
   return (
     <div data-cv-chat-note={message.tone} className="flex flex-col">
-      <InlineNote icon={error ? "alertCircle" : "infoCircle"} tone={error ? "danger" : "neutral"} emphasis={error ? "strong" : "muted"}>
+      <InlineNote
+        icon={error ? "alertCircle" : "infoCircle"}
+        tone={error ? "danger" : "neutral"}
+        emphasis={error ? "strong" : "muted"}
+        action={onContinue && <ContinueButton onContinue={onContinue} />}
+      >
         <WithCode text={message.text} />
       </InlineNote>
       {message.detail && (
@@ -141,10 +162,12 @@ interface ListProps {
   memoryOffer?: MemoryOfferActions;
   /** Waiting questions that open on their tool call rows; none in a hidden part. */
   waiting?: RowQuestions;
+  /** Continue an ended chat, shown on its closing error line. */
+  onContinue?: () => void;
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS }: ListProps) {
+function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
@@ -154,7 +177,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
           const rewind = actions && messageId ? { busy: actions.busy, ended: actions.ended === true, onRewind: () => actions.onRewind(messageId, message.text) } : undefined;
           return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} menu />;
         }
-        if (message.role === "note") return <Note key={message.id} message={message} />;
+        if (message.role === "note") return <Note key={message.id} message={message} onContinue={message === last && endsOnError(messages) ? onContinue : undefined} />;
         if (message.role === "receipt") return <ChatReceipt key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
         if (message.role === "memory") return <MemoryNote key={message.id} message={message} onUndo={onUndoMemory} onKeep={onKeepMemory} />;
@@ -188,6 +211,7 @@ export default function ChatMessages({
   onKeepMemory,
   memoryOffer,
   waiting,
+  onContinue,
 }: {
   /** Names the chat shown; a different one starts at the bottom again. */
   chatKey?: string;
@@ -199,6 +223,8 @@ export default function ChatMessages({
   onKeepMemory?: (note: string) => void;
   memoryOffer?: MemoryOfferActions;
   waiting?: RowQuestions;
+  /** Continue an ended chat whose last line is an error. */
+  onContinue?: () => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
@@ -207,7 +233,7 @@ export default function ChatMessages({
 
   return (
     <div data-cv-chat-transcript="" className="mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select">
-      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} />
+      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}
       {canRewind && <RewindTip />}

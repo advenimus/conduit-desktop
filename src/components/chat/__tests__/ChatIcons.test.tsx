@@ -29,7 +29,7 @@ describe("chat icons", () => {
     expect(shapes(container.querySelector("[data-cv-chat-memory]"))).toContain("lucide-bookmark");
   });
 
-  it("marks a tool call with the wrench and its outcome with a circled check or cross", () => {
+  it("marks a tool call by its outcome only, a circled check or cross, with no wrench", () => {
     const container = show([
       { type: "user_message", text: "hi" },
       { type: "tool_call", id: "t1", name: "mcp__conduit__terminal_execute", input: { command: "uptime", session_id: "s1" } },
@@ -39,7 +39,7 @@ describe("chat icons", () => {
       { type: "turn_ended", outcome: "done" },
     ]);
     const done = shapes(container.querySelector('[data-cv-chat-tool="done"] summary'));
-    expect(done).toContain("lucide-wrench");
+    expect(done).not.toContain("lucide-wrench");
     expect(done).toContain("lucide-circle-check");
     expect(container.querySelector('[data-cv-chat-tool="done"] summary svg.lucide-circle-check')?.classList.contains("text-success")).toBe(true);
     expect(shapes(container.querySelector('[data-cv-chat-tool="error"] summary'))).toContain("lucide-circle-x");
