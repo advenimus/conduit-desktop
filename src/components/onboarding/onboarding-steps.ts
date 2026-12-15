@@ -1,12 +1,21 @@
 import chatStartImage from "../../assets/onboarding/chat-start.webp";
+import chatStartLightImage from "../../assets/onboarding/chat-start-light.webp";
 import chatApprovalImage from "../../assets/onboarding/chat-approval.webp";
+import chatApprovalLightImage from "../../assets/onboarding/chat-approval-light.webp";
 import vaultVideo from "../../assets/onboarding/vault.webm";
+import vaultLightVideo from "../../assets/onboarding/vault-light.webm";
 import connectionsVideo from "../../assets/onboarding/connections.webm";
+import connectionsLightVideo from "../../assets/onboarding/connections-light.webm";
 import organizeVideo from "../../assets/onboarding/organize.webm";
+import organizeLightVideo from "../../assets/onboarding/organize-light.webm";
 import cloudSyncVideo from "../../assets/onboarding/cloud-sync.webm";
+import cloudSyncLightVideo from "../../assets/onboarding/cloud-sync-light.webm";
 import teamVaultsVideo from "../../assets/onboarding/team-vaults.webm";
+import teamVaultsLightVideo from "../../assets/onboarding/team-vaults-light.webm";
 import permissionsVideo from "../../assets/onboarding/permissions.webm";
+import permissionsLightVideo from "../../assets/onboarding/permissions-light.webm";
 import auditTrailVideo from "../../assets/onboarding/audit-trail.webm";
+import auditTrailLightVideo from "../../assets/onboarding/audit-trail-light.webm";
 import type { ResolvedMode } from "../../lib/appearance/useAppearance";
 
 export type TierLevel = "free" | "pro" | "teams";
@@ -24,17 +33,15 @@ export interface OnboardingStep {
 export interface StepMedia {
   kind: "video" | "image";
   dark: string;
-  /** Until capture-tour.mjs records a light clip, the dark one shows in both modes. */
-  light?: string;
+  light: string;
 }
 
-const video = (dark: string, light?: string): StepMedia => ({ kind: "video", dark, light });
-const image = (dark: string, light?: string): StepMedia => ({ kind: "image", dark, light });
+const video = (dark: string, light: string): StepMedia => ({ kind: "video", dark, light });
+const image = (dark: string, light: string): StepMedia => ({ kind: "image", dark, light });
 
-/** The capture that matches the window's mode, so a light window shows a light app once one is recorded. */
+/** The capture that matches the window's mode, so a light window never shows a dark app. */
 export function mediaFor(step: OnboardingStep, mode: ResolvedMode): { kind: StepMedia["kind"]; src: string } | null {
-  if (!step.media) return null;
-  return { kind: step.media.kind, src: (mode === "light" ? step.media.light : undefined) ?? step.media.dark };
+  return step.media ? { kind: step.media.kind, src: step.media[mode] } : null;
 }
 
 const TIER_ORDER: Record<TierLevel, number> = { free: 0, pro: 1, teams: 2 };
@@ -52,7 +59,7 @@ const allSteps: OnboardingStep[] = [
       "SSH, RDP, VNC, web and terminal sessions open beside the chat",
       "Encrypted vaults keep your passwords and keys. Works on macOS, Windows and Linux",
     ],
-    media: image(chatStartImage),
+    media: image(chatStartImage, chatStartLightImage),
     minTier: "free",
   },
   {
@@ -66,7 +73,7 @@ const allSteps: OnboardingStep[] = [
       "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
       "Every chat is saved, encrypted, on this computer",
     ],
-    media: image(chatApprovalImage),
+    media: image(chatApprovalImage, chatApprovalLightImage),
     minTier: "free",
   },
   {
@@ -80,7 +87,7 @@ const allSteps: OnboardingStep[] = [
       "Open several vaults at once, for example work and personal, each with its own lock",
       "Auto-lock after inactivity to protect unattended sessions",
     ],
-    media: video(vaultVideo),
+    media: video(vaultVideo, vaultLightVideo),
     minTier: "free",
   },
   {
@@ -107,7 +114,7 @@ const allSteps: OnboardingStep[] = [
       "Web sessions for browser-based admin panels and dashboards",
       "Credentials auto-fill on connect, so there is no copy-pasting of passwords",
     ],
-    media: video(connectionsVideo),
+    media: video(connectionsVideo, connectionsLightVideo),
     minTier: "free",
   },
   {
@@ -122,7 +129,7 @@ const allSteps: OnboardingStep[] = [
       "Drag and drop to rearrange your sidebar",
       "Quick Connect for one-off sessions without saving",
     ],
-    media: video(organizeVideo),
+    media: video(organizeVideo, organizeLightVideo),
     minTier: "free",
   },
   {
@@ -163,7 +170,7 @@ const allSteps: OnboardingStep[] = [
       "Deleted items can be restored from Recently deleted",
       "Your vault stays in your own folder. Conduit's servers never see what is in it",
     ],
-    media: video(cloudSyncVideo),
+    media: video(cloudSyncVideo, cloudSyncLightVideo),
     minTier: "pro",
   },
 
@@ -179,7 +186,7 @@ const allSteps: OnboardingStep[] = [
       "Per-member encryption means revoking access is instant and complete",
       "Team and personal vaults can be open together, each with its own section in the Vaults panel",
     ],
-    media: video(teamVaultsVideo),
+    media: video(teamVaultsVideo, teamVaultsLightVideo),
     minTier: "teams",
   },
   {
@@ -193,7 +200,7 @@ const allSteps: OnboardingStep[] = [
       "Permissions can only restrict. They never go beyond a member's vault role",
       "Admins manage membership, roles, and vault-wide settings",
     ],
-    media: video(permissionsVideo),
+    media: video(permissionsVideo, permissionsLightVideo),
     minTier: "teams",
   },
   {
@@ -207,7 +214,7 @@ const allSteps: OnboardingStep[] = [
       "2-year retention policy for compliance and security reviews",
       "Exportable logs for external audit tooling",
     ],
-    media: video(auditTrailVideo),
+    media: video(auditTrailVideo, auditTrailLightVideo),
     minTier: "teams",
   },
 ];

@@ -95,11 +95,26 @@ describe("OnboardingWizard", () => {
     expect(screen.getByText(`2 of ${freeSteps.length}`)).toHaveClass("text-meta", "text-ink-muted");
   });
 
-  it("picks the capture of the window's mode, and the dark one while no light one is recorded", () => {
-    const step = { ...freeSteps[0], media: { kind: "image" as const, dark: "d.webp", light: "l.webp" } };
-    expect(mediaFor(step, "light")).toEqual({ kind: "image", src: "l.webp" });
-    expect(mediaFor(step, "dark")).toEqual({ kind: "image", src: "d.webp" });
-    expect(mediaFor({ ...step, media: { kind: "image", dark: "d.webp" } }, "light")!.src).toBe("d.webp");
+  it("shows each capture in the window's mode and swaps it when the mode changes", () => {
+    document.documentElement.classList.remove("dark");
+    document.documentElement.classList.add("light");
+    render(<OnboardingWizard onComplete={() => {}} />);
+    expect(document.querySelector("img")!.getAttribute("src")).toContain("chat-start-light");
+    act(() => {
+      document.documentElement.classList.replace("light", "dark");
+      document.dispatchEvent(new CustomEvent("conduit:resolved-theme-change", { detail: "dark" }));
+    });
+    expect(document.querySelector("img")!.getAttribute("src")).toMatch(/chat-start(?!-light)/);
+    document.documentElement.classList.remove("dark");
+  });
+
+  it("has a dark and a light capture for every step that shows one", () => {
+    const shown = getStepsForTier("teams").filter((s) => s.media);
+    expect(shown).toHaveLength(9);
+    for (const step of shown) {
+      expect(mediaFor(step, "light")!.src).toMatch(/-light\./);
+      expect(mediaFor(step, "dark")!.src).not.toMatch(/-light\./);
+    }
   });
 
   it("saves onboarding_completed and finishes on Skip", async () => {
