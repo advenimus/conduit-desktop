@@ -4,6 +4,8 @@ import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
 import { useChatStore } from "../../stores/chatStore";
 
+const NOTICE = "mt-3";
+
 function plural(n: number, word: string): string {
   return n === 1 ? `1 saved ${word} is` : `${n} saved ${word}s are`;
 }
@@ -30,7 +32,7 @@ export default function SavedChatsNotice() {
 
   if (saving.status === "not_saved") {
     return (
-      <Callout data-cv-chat-saving="not_saved" tone="warning" className="mx-6 mt-3">
+      <Callout data-cv-chat-saving="not_saved" tone="warning" className={NOTICE}>
         Chats can't be saved on this computer because its secure storage is not available. Chats are kept until
         Conduit quits.
       </Callout>
@@ -42,7 +44,7 @@ export default function SavedChatsNotice() {
         <Callout
           data-cv-chat-saving="unreadable"
           tone="warning"
-          className="mx-6 mt-3"
+          className={NOTICE}
           actions={
             <Button size="sm" onClick={() => setConfirming(true)}>
               Delete saved chats and start over
@@ -66,7 +68,7 @@ export default function SavedChatsNotice() {
     );
   }
   return damaged ? (
-    <Callout data-cv-chat-saving="damaged" tone="warning" className="mx-6 mt-3">
+    <Callout data-cv-chat-saving="damaged" tone="warning" className={NOTICE}>
       {damaged}
     </Callout>
   ) : null;

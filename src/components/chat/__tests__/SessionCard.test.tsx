@@ -72,7 +72,8 @@ describe("SessionCard", () => {
     render(<SessionCard sessionId="s-dc" />);
     expect(card()?.dataset.cvSessionCard).toBe("user");
     expect(card()?.textContent).toContain("You have control");
-    expect(card()?.textContent).toContain("The agent waits on this session until you hand it back.");
+    expect(card()?.textContent).not.toContain("The agent waits on this session");
+    expect(screen.getByRole("button", { name: "Hand back" })).toHaveAttribute("title", "The agent waits on this session until you hand it back.");
     expect(screen.queryByRole("button", { name: "Take over" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Hand back" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("session_hand_back", { sessionId: "s-dc" }));
@@ -96,12 +97,12 @@ describe("SessionCard", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("a chat's own session: its agent drives it, and the card says when it closes", () => {
+  it("a chat's own session: its agent drives it, and its state says when it closes", () => {
     useOpenSessionsStore.setState({ sessions: [{ ...DC, openedBy: { kind: "chat", chatId: "chat-1", name: "Patch servers" } }] });
     render(<SessionCard sessionId="s-dc" />);
     expect(card()?.dataset.cvSessionCard).toBe("agent");
     expect(card()?.textContent).toContain("Agent is using it");
-    expect(card()?.textContent).toContain("Closes 30 min after the agent is done");
+    expect(card()?.querySelector('[title="Closes 30 min after the agent is done"]')?.textContent).toBe("Agent is using it");
     expect(screen.getByRole("button", { name: "Take over" })).toBeTruthy();
   });
 

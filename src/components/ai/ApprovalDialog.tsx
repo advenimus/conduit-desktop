@@ -1,8 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { invoke, listenSync } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
-import { Button, Callout, Dialog, TextInput } from "../ui";
-
+import { Button, Callout, Dialog, FieldLabel, TextInput } from "../ui";
 import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
 import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
 
@@ -107,10 +106,8 @@ export default function ApprovalDialog() {
     >
       <div className="space-y-3">
         <QuestionBody question={current} />
-        <div className="space-y-1">
-          <label htmlFor={noteId} className="text-meta text-ink-muted">
-            Note for the agent (optional)
-          </label>
+        <div>
+          <FieldLabel htmlFor={noteId}>Note for the agent (optional)</FieldLabel>
           <TextInput id={noteId} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} disabled={busy} />
         </div>
         {queue.length > 1 && <p className="text-meta text-ink-muted">{queue.length - 1} more waiting</p>}

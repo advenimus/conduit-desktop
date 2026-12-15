@@ -16,15 +16,28 @@ function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"tabl
 
 const components = { img: MarkdownImage, pre: CodeBlockCopy, table: ScrollingTable };
 
+// Prose at the body size (13/20), on the app's own ink, with headings kept to the heading step.
 const PROSE_CLASSES = [
-  "prose prose-sm dark:prose-invert max-w-none prose-p:my-1 prose-headings:text-ink",
+  "prose prose-sm dark:prose-invert max-w-none text-body",
+  "prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-table:my-3",
+  "prose-headings:mt-4 prose-headings:mb-2 prose-headings:font-semibold prose-headings:text-ink",
+  "prose-h1:text-heading prose-h2:text-heading prose-h3:text-body prose-h4:text-body",
+  "prose-a:text-link prose-a:no-underline hover:prose-a:underline prose-li:marker:text-ink-muted",
+  "prose-blockquote:border-divider prose-blockquote:font-normal prose-blockquote:not-italic prose-hr:border-divider",
+  "prose-table:text-body prose-th:text-ink prose-td:text-ink-secondary prose-code:text-meta",
   INLINE_CODE_CLASSES,
 ].join(" ");
 
-export default function TextBlock({ content, className = "" }: { content: string; className?: string }) {
+const TONES = {
+  normal: "text-ink prose-strong:text-ink",
+  quiet: "text-ink-muted prose-strong:text-ink-secondary",
+} as const;
+
+/** Markdown from the agent; `quiet` draws it muted, for thinking. */
+export default function TextBlock({ content, quiet = false, className = "" }: { content: string; quiet?: boolean; className?: string }) {
   if (!content.trim()) return null;
   return (
-    <div className={`${PROSE_CLASSES} min-w-0 wrap-anywhere ${className}`}>
+    <div className={`${PROSE_CLASSES} ${TONES[quiet ? "quiet" : "normal"]} min-w-0 wrap-anywhere ${className}`}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{content}</ReactMarkdown>
     </div>
   );

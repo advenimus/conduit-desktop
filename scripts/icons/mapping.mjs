@@ -101,6 +101,7 @@ export const ICON_MAPPING = Object.freeze([
   row("clock", "schedule-outline-rounded"),
   row("tag", "sell-outline-rounded"),
   row("notes", "sticky-note-2-outline-rounded"),
+  row("bookmark", "bookmark-outline-rounded"),
 
   // Communication
   row("mail", "mail-outline-rounded"),

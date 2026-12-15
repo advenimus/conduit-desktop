@@ -1,5 +1,10 @@
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
 import { ActionText } from "./ActionText";
+import { InlineCode, cx } from "../ui";
+
+const WELL = "rounded-md bg-well px-3 py-2";
+const LABEL = "text-meta text-ink-muted";
+const WHY = "text-meta text-ink-muted";
 
 export type Choice = "once" | "asset_in_chat" | "deny";
 
@@ -84,19 +89,16 @@ function secretLabel(secret: SecretInQuestion): string {
 function RevealBody({ question, detail }: { question: Question; detail: RevealDetail }) {
   return (
     <>
-      <p className="text-ink">
-        <span className="font-semibold">{question.agent_name ?? "An AI agent"}</span> wants to see the plain value of{" "}
-        <span className="font-semibold">{nameWithOwner(detail.target_name, detail.owner_name)}</span> in the vault{" "}
-        <span className="font-semibold">{question.vault.name}</span>.
+      <p className="text-ink-secondary">
+        <span className="text-ink">{question.agent_name ?? "An AI agent"}</span> wants to see the plain value of{" "}
+        <span className="text-ink">{nameWithOwner(detail.target_name, detail.owner_name)}</span> in the vault{" "}
+        <span className="text-ink">{question.vault.name}</span>.
       </p>
-      <div className="rounded-md border border-card-border bg-well px-3 py-2">
-        <p className="text-meta text-ink-secondary">Reason it gave</p>
+      <div className={WELL}>
+        <p className={LABEL}>Reason it gave</p>
         <p className="text-body text-ink allow-select">{detail.purpose}</p>
       </div>
-      <p className="text-body text-ink-secondary">
-        Agents can type this secret into its own asset without seeing it. Allow only if the value itself must be shown. The agent waits
-        until you answer.
-      </p>
+      <p className={WHY}>Agents can type this secret into its own asset without seeing it. Allow only if the value itself must be shown.</p>
     </>
   );
 }
@@ -106,13 +108,13 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
   const where = destination.kind === "new_connection" ? "a new connection to a server it named" : "a session";
   return (
     <>
-      <p className="text-ink">
-        <span className="font-semibold">{question.agent_name ?? "An AI agent"}</span> wants to type secrets from the
-        vault <span className="font-semibold">{question.vault.name}</span> into {where} they do not belong to.
+      <p className="text-ink-secondary">
+        <span className="text-ink">{question.agent_name ?? "An AI agent"}</span> wants to type secrets from the
+        vault <span className="text-ink">{question.vault.name}</span> into {where} they do not belong to.
       </p>
-      <div className="space-y-2 rounded-md border border-card-border bg-well px-3 py-2">
+      <div className={cx(WELL, "flex flex-col gap-2")}>
         <div>
-          <p className="text-meta text-ink-secondary">Secrets</p>
+          <p className={LABEL}>Secrets</p>
           <ul className="text-body text-ink">
             {detail.secrets.map((secret) => (
               <li key={`${secret.target_id}-${secret.part}`}>{secretLabel(secret)}</li>
@@ -120,16 +122,16 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
           </ul>
         </div>
         <div>
-          <p className="text-meta text-ink-secondary">Typed into</p>
+          <p className={LABEL}>Typed into</p>
           <p className="text-body text-ink allow-select">{destination.name}</p>
           {destination.address && destination.address !== destination.name && (
-            <p className="text-meta break-all text-ink-secondary allow-select">{destination.address}</p>
+            <p className="break-all text-meta text-ink-secondary allow-select">{destination.address}</p>
           )}
         </div>
       </div>
-      <p className="text-body text-ink-secondary">
+      <p className={WHY}>
         Secrets are typed without asking only into the asset they belong to. Whoever controls this destination,
-        including the agent, could read what is typed there. The agent waits until you answer.
+        including the agent, could read what is typed there.
       </p>
     </>
   );
@@ -138,14 +140,14 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
 function ScheduleCallBody({ question, schedule }: { question: Question; schedule: ScheduleInQuestion }) {
   return (
     <>
-      <p className="text-ink">
-        <span className="font-semibold">{question.agent_name ?? "An external agent"}</span> wants to{" "}
+      <p className="text-ink-secondary">
+        <span className="text-ink">{question.agent_name ?? "An external agent"}</span> wants to{" "}
         {scheduleQuestionTitle(schedule).replace(/^./, (c) => c.toLowerCase()).replace(/\?$/, ".")}
       </p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md border border-card-border bg-well px-3 py-2 text-meta">
+      <dl className={cx(WELL, "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-meta")}>
         <ScheduleRows schedule={schedule} />
       </dl>
-      <p className="text-body text-ink-secondary">This action always asks, in every approval mode. The agent waits until you answer.</p>
+      <p className={WHY}>This action always asks, in every approval mode.</p>
     </>
   );
 }
@@ -154,27 +156,26 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
   if (detail.schedule) return <ScheduleCallBody question={question} schedule={detail.schedule} />;
   return (
     <>
-      <p className="text-ink">
-        <span className="font-semibold">{question.agent_name ?? "An external agent"}</span> wants to use{" "}
-        <code className="font-mono">{detail.tool}</code>
+      <p className="text-ink-secondary">
+        <span className="text-ink">{question.agent_name ?? "An external agent"}</span> wants to use{" "}
+        <InlineCode>{detail.tool}</InlineCode>
         {detail.target && (
           <>
-            {" "}on <span className="font-semibold">{detail.target}</span>
+            {" "}on <span className="text-ink">{detail.target}</span>
           </>
         )}{" "}
-        in the vault <span className="font-semibold">{question.vault.name}</span>.
+        in the vault <span className="text-ink">{question.vault.name}</span>.
       </p>
       {detail.summary && (
-        <div className="rounded-md border border-card-border bg-well px-3 py-2">
-          <p className="text-meta text-ink-secondary">What it would do</p>
-          <ActionText summary={detail.summary} cut={detail.summary_cut} className="text-body text-ink" />
+        <div className={WELL}>
+          <p className={LABEL}>What it would do</p>
+          <ActionText summary={detail.summary} cut={detail.summary_cut} className="text-meta text-ink" />
         </div>
       )}
-      <p className="text-body text-ink-secondary">
+      <p className={WHY}>
         {question.kind === "always_ask"
           ? "This action always asks, in every approval mode."
-          : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}{" "}
-        The agent waits until you answer.
+          : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}
       </p>
     </>
   );

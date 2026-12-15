@@ -40,10 +40,10 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
   it("is a Dialog on the sync layer with today's title, width and footer", async () => {
     render(<McpSetupDialog onClose={() => {}} />);
     const el = panel();
-    expect(el.querySelector("h2")).toHaveTextContent("Register MCP Tools");
+    expect(el.querySelector("h2")).toHaveTextContent("Register MCP tools");
     expect(el).toHaveStyle({ maxWidth: "448px" });
     expect(el.parentElement).toHaveAttribute("data-cv-layer", "sync");
-    expect(el.querySelector("[data-cv-dialog-footer]")).toHaveTextContent("Got it");
+    expect(el.querySelector("[data-cv-dialog-footer]")).toHaveTextContent("Done");
     await screen.findAllByRole("button", { name: "Copy command" });
   });
 
@@ -54,7 +54,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     expect(document.querySelector(".animate-spin.border-2")).toBeNull();
   });
 
-  it("closes on Escape, on a scrim click, with its close button and with Got it", () => {
+  it("closes on Escape, on a scrim click, with its close button and with Done", () => {
     const onClose = vi.fn();
     render(<McpSetupDialog onClose={onClose} />);
     fireEvent.keyDown(document.body, { key: "Escape" });
@@ -68,7 +68,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(3);
 
-    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(4);
   });
 

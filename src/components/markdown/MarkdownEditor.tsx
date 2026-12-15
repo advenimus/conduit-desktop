@@ -61,7 +61,7 @@ export default function MarkdownEditor({ value, onChange, placeholder = "Write m
   );
 
   return (
-    <div className="overflow-hidden rounded border border-input-border bg-input">
+    <div className="overflow-hidden rounded-md border border-input-border bg-input">
       <Tabs idBase={idBase} items={TABS} value={tab} onChange={setTab} className="border-b border-divider" />
 
       <TabPanel idBase={idBase} value={tab}>
@@ -87,11 +87,11 @@ export default function MarkdownEditor({ value, onChange, placeholder = "Write m
             />
           </>
         ) : (
-          <div className="min-h-[8rem] overflow-y-auto px-3 py-2">
+          <div className="min-h-32 overflow-y-auto px-3 py-2">
             {value.trim() ? (
               <MarkdownRenderer content={value} />
             ) : (
-              <p className="text-body italic text-ink-muted">Nothing to preview</p>
+              <p className="text-body text-ink-muted">Nothing to preview</p>
             )}
           </div>
         )}

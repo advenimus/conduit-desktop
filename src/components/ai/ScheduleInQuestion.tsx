@@ -6,6 +6,7 @@ import { timingLabel } from "../../lib/scheduleLabels";
 import { MODE_LABELS } from "../../lib/approvalModes";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import ProviderName from "./ProviderName";
+import { Tag } from "../ui";
 import { effortLabel, type ChatEffort } from "../../lib/chatContext";
 
 type ScheduleField = "name" | "instructions" | "provider" | "model" | "effort" | "approval_mode" | "vaults" | "timing" | "paused";
@@ -26,20 +27,18 @@ export interface ScheduleInQuestion {
   changes: ScheduleField[];
 }
 
-
-
 export { scheduleQuestionTitle } from "../../../electron/services/chats/question-words";
 
 function Row({ label, changed, children }: { label: string; changed: boolean; children: ReactNode }) {
   return (
     <>
-      <dt className="text-ink-secondary">{label}</dt>
-      <dd className="min-w-0 wrap-anywhere text-ink allow-select">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere text-ink-secondary allow-select">
         {children}
         {changed && (
-          <span title="Changed by this call" className="ml-1.5 rounded border border-warning-border px-1 text-meta font-semibold text-warning">
+          <Tag tone="warning" title="Changed by this call" className="ml-2">
             Changed
-          </span>
+          </Tag>
         )}
       </dd>
     </>
@@ -62,7 +61,7 @@ export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
       <Row label="Vaults" changed={changed("vaults")}>{vaults}</Row>
       <Row label="Mode" changed={changed("approval_mode")}>
         {schedule.approval_mode === "full_auto" ? (
-          <span className="font-semibold text-warning">Full auto: its runs act without asking</span>
+          <span className="text-warning">Full auto: its runs act without asking</span>
         ) : (
           MODE_LABELS[schedule.approval_mode]
         )}

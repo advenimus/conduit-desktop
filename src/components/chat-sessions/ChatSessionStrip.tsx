@@ -24,9 +24,9 @@ function close(session: Session): void {
 async function openMenu(e: React.MouseEvent, session: Session): Promise<void> {
   e.preventDefault();
   const choice = await showContextMenu(e.clientX, e.clientY, [
-    { id: "pop_out", label: "Pop Out to Its Own Tab", icon: "externalLink" },
+    { id: "pop_out", label: "Pop out to its own tab", icon: "externalLink" },
     { id: "sep", label: "", type: "separator" },
-    { id: "close", label: "Close Session", variant: "danger", icon: "close" },
+    { id: "close", label: "Close session", variant: "danger", icon: "close" },
   ]);
   if (choice === "pop_out") popOutSession(session.id);
   if (choice === "close") close(session);

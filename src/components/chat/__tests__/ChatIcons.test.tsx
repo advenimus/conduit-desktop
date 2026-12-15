@@ -16,9 +16,17 @@ const shapes = (el: Element | null) =>
   [...(el?.querySelectorAll("svg") ?? [])].map((svg) => [...svg.classList].find((c) => c.startsWith("lucide-")));
 
 describe("chat icons", () => {
-  it("marks thinking with the brain", () => {
+  it("draws thinking as a plain line, with no icon", () => {
     const container = show([{ type: "user_message", text: "hi" }, { type: "thinking" }, { type: "text_delta", text: "Hello." }, { type: "turn_ended", outcome: "done" }]);
-    expect(shapes(container.querySelector("[data-cv-chat-thinking]"))).toContain("lucide-brain");
+    expect(shapes(container.querySelector("[data-cv-chat-thinking]"))).toEqual([]);
+  });
+
+  it("marks a saved memory with the bookmark", () => {
+    const container = show([
+      { type: "user_message", text: "hi" },
+      { type: "memory_changed", id: "note-1", change: { action: "saved", vault: { id: "v", name: "Personal", kind: "personal" }, memory_id: "m1", text: "I like short answers", at: "2026-12-12T10:00:00.000Z" } },
+    ] as ChatEvent[]);
+    expect(shapes(container.querySelector("[data-cv-chat-memory]"))).toContain("lucide-bookmark");
   });
 
   it("marks a tool call with the wrench and its outcome with a circled check or cross", () => {

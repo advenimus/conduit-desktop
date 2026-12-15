@@ -1,5 +1,4 @@
-import { Button, EmptyState, SegmentedControl, type SegmentOption } from "../ui";
-import { PROVIDER_LOGO_ICONS } from "../ai/providerLogoIcons";
+import { Button, ListRow, SegmentedControl, type SegmentOption } from "../ui";
 import ProviderName from "../ai/ProviderName";
 import ProviderNotice, { providerBlock } from "./ProviderNotice";
 import type { ChatProvider } from "../../lib/chatEvents";
@@ -12,6 +11,8 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
   { value: "claude", label: <ProviderName provider="claude" /> },
   { value: "codex", label: <ProviderName provider="codex" /> },
 ];
+
+const MAX_EXAMPLES = 3;
 
 /** What the empty chat shows: who answers, a warning if the program is not ready, and things to ask. */
 export default function ChatStartView({ provider, carried, status, checking, canStartTerminal, onCheckAgain, onChooseProvider, onExample, onStartTerminal }: {
@@ -29,35 +30,37 @@ export default function ChatStartView({ provider, carried, status, checking, can
   const name = PROVIDER_NAMES[provider];
   const blocked = providerBlock(provider, status) !== null;
   return (
-    <EmptyState
-      icon={PROVIDER_LOGO_ICONS[provider]}
-      data-cv-chat-start-logo={provider}
-      title={<span className="text-title font-semibold text-ink">Chat with {name}</span>}
-      description={
-        <>
-          {name} runs on your own install and can use only Conduit's tools.
-          {carried && <span data-cv-chat-carried="" className="mt-0.5 block text-meta text-ink-muted">Starting with {name}, like your last chat.</span>}
-        </>
-      }
-      className="h-full justify-center px-6"
-      action={
-        <>
-          <SegmentedControl data-cv-chat-provider-choice="" aria-label="Provider" className="mt-2" options={PROVIDER_OPTIONS} value={provider} onChange={onChooseProvider} />
-          <ProviderNotice provider={provider} status={status} checking={checking} onCheckAgain={onCheckAgain} onStartTerminal={canStartTerminal ? onStartTerminal : undefined} />
-          <div data-cv-chat-examples="" className="mt-3 flex max-w-xl flex-wrap justify-center gap-2">
-            {NEW_CHAT_EXAMPLES.map((example) => (
-              <Button key={example} size="sm" variant="secondary" onClick={() => onExample(example)}>
-                {example}
-              </Button>
-            ))}
+    <div data-cv-chat-start={provider} className="flex h-full flex-col justify-center px-6 py-6">
+      <div className="mx-auto flex w-full max-w-content flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h2 className="text-title font-semibold text-ink">Chat with {name}</h2>
+            <SegmentedControl data-cv-chat-provider-choice="" aria-label="Provider" options={PROVIDER_OPTIONS} value={provider} onChange={onChooseProvider} />
           </div>
-          {canStartTerminal && !blocked && (
-            <Button variant="link" size="sm" data-cv-chat-start-terminal="" onClick={onStartTerminal}>
-              Start in a terminal instead
-            </Button>
-          )}
-        </>
-      }
-    />
+          <p className="text-body text-ink-muted">
+            {name} runs on your own install and can use only Conduit's tools.
+            {carried && (
+              <>
+                {" "}
+                <span data-cv-chat-carried="">Starting with {name}, like your last chat.</span>
+              </>
+            )}
+          </p>
+        </div>
+        <ProviderNotice provider={provider} status={status} checking={checking} onCheckAgain={onCheckAgain} onStartTerminal={canStartTerminal ? onStartTerminal : undefined} />
+        <div data-cv-chat-examples="" className="-mx-2 flex flex-col">
+          {NEW_CHAT_EXAMPLES.slice(0, MAX_EXAMPLES).map((example) => (
+            <ListRow key={example} size="lg" onClick={() => onExample(example)}>
+              {example}
+            </ListRow>
+          ))}
+        </div>
+        {canStartTerminal && !blocked && (
+          <Button variant="link" size="sm" data-cv-chat-start-terminal="" className="self-start" onClick={onStartTerminal}>
+            Start in a terminal instead
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

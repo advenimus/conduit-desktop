@@ -98,6 +98,7 @@ export const SEMANTIC_ICON_NAMES = [
   "clock",
   "tag",
   "notes",
+  "bookmark",
 
   // ── Communication ──
   "mail",

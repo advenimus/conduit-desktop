@@ -27,7 +27,6 @@ export default function ProviderNotice({ provider, status, checking, onCheckAgai
       tone="warning"
       size="sm"
       title={block.title}
-      className="mt-1 max-w-md text-left"
       actions={
         <>
           {block.signedOut && onStartTerminal && (

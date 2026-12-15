@@ -3,6 +3,7 @@ import { IconSlot, Popover, cx } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import type { ChatProvider } from "../../lib/chatEvents";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
+import { composerControl } from "./composerControl";
 
 /**
  * The model button: the provider's logo, its name, the model and any effort that is not the default; it
@@ -49,21 +50,17 @@ export default function ModelButton({ provider, parts, label, title, className, 
           if (!open) setOpened((n) => n + 1);
           setOpen(!open);
         }}
-        className={cx(
-          "flex h-6 min-w-0 shrink items-center gap-1.5 rounded-full border border-card-border px-2 text-meta text-ink-secondary hover:bg-hover hover:text-ink",
-          open && "bg-hover text-ink",
-          className,
-        )}
+        className={composerControl({ on: open, className: cx("shrink", className) })}
         {...data}
       >
-        <EngineLogo type={PROVIDER_ENGINES[provider]} size={12} className="shrink-0" />
+        <EngineLogo type={PROVIDER_ENGINES[provider]} size={16} className="shrink-0" />
         <span data-cv-chat-provider="" className="shrink-0 @max-[26rem]:sr-only">
           {parts.provider}
         </span>
         <span aria-hidden className="shrink-0 text-ink-muted @max-[26rem]:hidden">
           ·
         </span>
-        <span className="min-w-0 truncate font-medium text-ink">{parts.model}</span>
+        <span className="min-w-0 truncate text-ink">{parts.model}</span>
         {parts.effort && (
           <>
             <span aria-hidden className="shrink-0 text-ink-muted">

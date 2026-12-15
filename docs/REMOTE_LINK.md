@@ -805,9 +805,9 @@ either app ships it. A dash means that side has no such control.
 
 | Concept | Desktop (shape) | Phone (`ChatIcon`) | Notes |
 |---|---|---|---|
-| Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip, the chat list rows, the new chat's provider switch, and large above it in the empty chat |
-| Thinking | `brain` (Brain) | `thinking`: `brain` | |
-| Memory note, memories line | `sparkles` | `memory`: `sparkles` | The phone has no memory screens yet |
+| Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip, the chat list rows and the new chat's provider switch; no large logo in the empty chat |
+| Thinking | - | - | A plain muted line, no icon, no pulse |
+| Memory note, memories line | `bookmark` (Bookmark) | `memory`: `bookmark` | The phone has no memory screens yet |
 | Tool call | `tool` (Wrench) | `tool`: `wrench.adjustable` | Leads the row; the outcome trails it |
 | Tool running | `loader`, spinning | `ProgressView` | The system spinner |
 | Tool done | `circleCheck`, success colour | `toolDone`: `checkmark.circle.fill`, green | |
@@ -828,19 +828,19 @@ either app ships it. A dash means that side has no such control.
 | Terminal session | `terminal` (SquareTerminal) | `terminal`: `apple.terminal` | |
 | Remote desktop session | `desktop` (Monitor) | `remoteDesktop`: `display` | RDP and VNC |
 | Web session | `globe` | `web`: `globe` | |
-| Agent is using a session | `robot` | `agent`: `cpu` | Not matched: SF Symbols has no robot |
+| Agent is using a session | - | - | The words, after the green state dot on the desktop |
 | You have control | `keyboard` | - | The phone cannot take over |
 | Question | `hand`, warning colour | `question`: `hand.raised.fill`, orange | |
 | Question: always asks | `hand`, danger colour | `question`, red | The shield with a lock is the vault mark, so it is not used here |
 | Question: show a secret | `eye` | `reveal`: `eye.fill` | Wins over the two rows above |
 | Allow once, always-ask action | - | `faceid` or `touchid` | The phone's biometry (`DeviceBiometry.symbol`) |
-| Approval mode | `shieldCheck` | `approvalMode`: `checkmark.shield` | The phone's mode list adds `hand.raised` (Ask), `eye` (Ask for changes), `bolt.shield` (Full auto) |
+| Approval mode | - | `approvalMode`: `checkmark.shield` | The desktop's message box names the mode, as a tag when it is not Ask for changes. The phone's mode list adds `hand.raised` (Ask), `eye` (Ask for changes), `bolt.shield` (Full auto) |
 | Can reach | `shieldLock` | `vault`: `lock.shield` | The app's vault mark on both |
 | Memory off | `eyeOff` | - | |
 | Picker opens | `chevronDown` | `picker`: `chevron.down` | |
 | Send | `arrowUp` | `send`: `arrow.up.circle.fill` | |
 | Stop | `playerStopFilled` | `stop`: `stop.circle.fill` | |
-| Running | spinner | `ProgressView` | Header and chat list |
+| Running | spinner | `ProgressView` | Over the message box and in the chat list; the desktop's header says Running in words |
 | Needs you | `hand` | `needsYou`, `needsYouMark`: `hand.raised`, `hand.raised.fill` | |
 | Paused | `pauseCircle` | `paused`: `pause.circle.fill` | A paused chat, run or scheduled chat |
 | Paused by a locked vault | `lock` | `vaultLocked`: `lock.fill` | |
@@ -853,5 +853,5 @@ either app ships it. A dash means that side has no such control.
 | Scheduled chats | `calendar` | `scheduled`: `calendar` | |
 | Scheduled run | `clock` | `scheduledRun`: `clock` | The mark on a run's row |
 | Run now, continue | `playerPlay` | `runNow`: `play.fill` | |
-| Empty chat | `messageChatbot` | - | The desktop's start view |
+| Empty chat | - | - | The start view has no icon: its heading names the provider |
 | Host offline | `wifiOff` | `hostOffline`: `wifi.slash` | Shown on the phone only so far |

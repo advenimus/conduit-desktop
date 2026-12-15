@@ -1,5 +1,6 @@
 import { useEntryStore } from "../../stores/entryStore";
 import { CopyIcon, KeyboardIcon, LockIcon } from "../../lib/icons";
+import { Tag } from "../ui";
 import { copySecretRef, typeSecretRef, type SecretRef } from "../../lib/entryLogin";
 
 interface SecretChipProps extends SecretRef {
@@ -7,7 +8,7 @@ interface SecretChipProps extends SecretRef {
 }
 
 const ICON_BUTTON =
-  "inline-flex items-center p-0 border-0 bg-transparent text-ink-muted hover:text-ink cursor-pointer";
+  "inline-flex items-center rounded p-0 text-ink-muted transition-[color] duration-100 hover:text-ink";
 
 /**
  * An encrypted secret in notes or an article: shows its name, and copies or types the value. The
@@ -22,14 +23,13 @@ export default function SecretChip({ kind, id, field, pending, label }: SecretCh
   const ref: SecretRef = { kind, id, field, pending };
 
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full border px-1.5 align-baseline text-meta ${
-        missing ? "border-danger text-danger" : "border-card-border bg-well text-ink"
-      }`}
+    <Tag
+      tone={missing ? "danger" : "neutral"}
+      icon={LockIcon}
+      className="align-baseline"
       data-cv-secret-chip={id}
       title={missing ? "This secret is not in the vault any more" : undefined}
     >
-      <LockIcon size={12} className="text-ink-muted" />
       <span>
         {name}
         {suffix}
@@ -44,6 +44,6 @@ export default function SecretChip({ kind, id, field, pending, label }: SecretCh
           </button>
         </>
       )}
-    </span>
+    </Tag>
   );
 }

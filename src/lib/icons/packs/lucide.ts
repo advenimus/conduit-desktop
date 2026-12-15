@@ -97,6 +97,7 @@ import {
   SkipForward,
   Smartphone,
   Sparkles,
+  Bookmark,
   Brain,
   CirclePause,
   Undo2,
@@ -228,6 +229,7 @@ export const mapping: IconMapping = {
   clock: wrapLucide(Clock),
   tag: wrapLucide(Tag),
   notes: wrapLucide(NotepadText),
+  bookmark: wrapLucide(Bookmark),
 
   // ── Communication ──
   mail: wrapLucide(Mail),
