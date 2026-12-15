@@ -75,7 +75,7 @@ async function graceEnds(ctx) {
   const copy = vaultIn(ctx, 'o2', 'Mine.conduit');
   await stubDialogs(b, { save: copy });
   await clickInDialog(b, NOT_OWNER_TITLE, 'Make my own copy');
-  await waitForToast(b, 'Your copy is ready.', { timeoutMs: 30_000 });
+  await waitForToast(b, 'Your copy is ready', { timeoutMs: 30_000 });
   ctx.check(fs.existsSync(copy), 'the copy was saved next to the original');
   await ctx.waitFor(async () => (await dialogDetails(b)).length === 0, { timeoutMs: 10_000, label: 'S4 closed' });
   await cancelUnlockDialog(b).catch(() => {});

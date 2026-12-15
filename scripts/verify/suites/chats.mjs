@@ -711,7 +711,9 @@ function chatList(device) {
   })), LIST);
 }
 
-async function rowOf(device, title) {
+/** The list row of the chat whose first message is `prompt`; its title drops the message's closing punctuation. */
+async function rowOf(device, prompt) {
+  const title = prompt.replace(/[\s.,;:!?…]+$/, '') || prompt;
   return (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.title === title) ?? null;
 }
 

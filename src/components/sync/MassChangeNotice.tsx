@@ -81,7 +81,7 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
       const rowKeys: SyncRowKey[] = loaded.preview.rows.filter((r) => rows.has(rowKeyString(r.row))).map((r) => r.row);
       const fieldKeys: SyncRegKey[] = loaded.preview.fields.filter((f) => fields.has(regKeyString(f.key))).map((f) => f.key);
       const res = await syncApi.undoApply(loaded.snapshot.id, rowKeys, fieldKeys);
-      toast.success(`Undid ${plural(res.applied, "change")}.`);
+      toast.success(`Undid ${plural(res.applied, "change")}`);
       await keepChanges();
     } catch (err) {
       toast.error("Could not undo", errorText(err, "Try again."));

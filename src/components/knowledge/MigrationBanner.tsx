@@ -39,7 +39,7 @@ export default function MigrationBanner({ entry, ownArticles }: { entry: EntryMe
     await useChatStore.getState().newChat();
     ensurePinnedTabs();
     focusSession(CHAT_SESSION_ID);
-    toast.info("Prompt copied. Paste it into the new chat.");
+    toast.info("Prompt copied", "Paste it into the new chat.");
   };
 
   return (

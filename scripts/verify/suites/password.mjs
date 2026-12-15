@@ -18,7 +18,7 @@ const PW1 = 'verify-password-old-1';
 const PW2 = 'verify-password-new-2';
 const INVALID = 'Invalid master password';
 const CHANGED_TOAST = /^Master password of .+ changed$/;
-const RESUMED_TOAST = 'Password updated. Syncing again.';
+const RESUMED_TOAST = 'Password updated';
 const SUPERSEDED_TEXT = 'That is an older password. Enter the newest one.';
 const CONVERGE_MS = 30_000;
 // A local edit publishes 2 s after the last edit (LOCAL_EDIT_IDLE_MS); 6 s covers that and one cycle.

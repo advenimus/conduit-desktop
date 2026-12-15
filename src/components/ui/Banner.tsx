@@ -26,7 +26,7 @@ export interface BannerProps extends ComponentPropsWithRef<"div"> {
 
 const TONE: Readonly<Record<BannerTone, { bg: string; icon: string; glyph: IconSource }>> = {
   info: { bg: "bg-selected", icon: "text-info", glyph: "infoCircle" },
-  warn: { bg: "bg-warning-bg", icon: "text-warning", glyph: "alertTriangle" },
+  warn: { bg: "bg-warning-fill", icon: "text-warning", glyph: "alertTriangle" },
   lock: { bg: "bg-selected", icon: "text-ink-muted", glyph: "lock" },
 };
 

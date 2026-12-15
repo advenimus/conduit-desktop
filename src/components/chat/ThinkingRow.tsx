@@ -2,10 +2,11 @@ import { IconSlot } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import type { AgentBlock } from "../../lib/chatEvents";
 
-/** The agent's thinking where it happened: a plain muted line, which opens to the text when the provider shared it. */
+/** The agent's thinking where it happened: a folded row that opens to the text the provider shared; with no text, a plain muted line only while it is going on. */
 export default function ThinkingRow({ block, live }: { block: Extract<AgentBlock, { kind: "thinking" }>; live: boolean }) {
   const state = live ? "live" : "done";
   if (!block.text) {
+    if (!live) return null;
     return (
       <p data-cv-chat-thinking={state} className="flex min-h-7 items-center pl-6 text-body text-ink-muted">
         Thinking

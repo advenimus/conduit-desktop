@@ -194,6 +194,10 @@ function gatesFor(r: TokenResolver): Gate[] {
   add("info on info-bg", c("info"), c("info-bg"), 4.5);
   // Quiet text inside a callout or a question card sits on the tint, not on the surface.
   for (const tone of ["danger", "warning", "success", "info"]) add(`ink-secondary on ${tone}-bg`, c("ink-secondary"), c(`${tone}-bg`), 4.5);
+  for (const tone of ["danger", "warning", "success", "info"]) {
+    add(`ink-secondary on ${tone}-fill`, c("ink-secondary"), c(`${tone}-fill`), 4.5);
+    add(`${tone} on ${tone}-fill`, c(tone), c(`${tone}-fill`), 4.5);
+  }
   // 4. text inside a selected row
   const selectedRow = composite(c("selected"), c("sidebar"));
   add("ink on selected", c("ink"), selectedRow, 4.5);
@@ -260,10 +264,16 @@ describe("contrast gates (spec 2.10)", () => {
     expect(hue(resolverFor({ scheme, mode }).color("--c-success"))).toBeLessThanOrEqual(170);
   });
 
-  // Callout and banner edges are quiet: the tone lives in the icon and the 10% fill. Only the approval card's edge is strong.
-  it.each(COMBOS)("$scheme $mode: tone borders are hairlines at 20%, the strong warning edge at 45%", ({ scheme, mode }) => {
+  // A notice's tone lives in its 16px icon: the edge is the neutral hairline and the fill a 6% wash. Only the approval card's edge is strong.
+  it.each(COMBOS)("$scheme $mode: tone borders are the card hairline, notice fills a 6% wash, the strong warning edge at 45%", ({ scheme, mode }) => {
     const r = resolverFor({ scheme, mode });
-    for (const tone of ["danger", "warning", "success", "info"]) expect(r.color(`--c-${tone}-border`).a, `${tone}-border`).toBeCloseTo(0.2, 2);
+    const overlay = r.color("--c-overlay");
+    for (const tone of ["danger", "warning", "success", "info"]) {
+      expect(toHex(r.color(`--c-${tone}-border`)), `${tone}-border`).toBe(toHex(r.color("--c-card-border")));
+      const fill = r.color(`--c-${tone}-fill`);
+      const tint = r.color(`--c-${tone}`);
+      for (const ch of ["r", "g", "b"] as const) expect(fill[ch], `${tone}-fill ${ch}`).toBeCloseTo(overlay[ch] * 0.94 + tint[ch] * 0.06, 2);
+    }
     expect(r.color("--c-warning-border-strong").a).toBeCloseTo(0.45, 2);
   });
 

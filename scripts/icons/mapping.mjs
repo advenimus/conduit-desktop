@@ -43,6 +43,7 @@ export const ICON_MAPPING = Object.freeze([
   row("infoCircle", "info-outline-rounded"),
   row("circleCheck", "check-circle-outline-rounded"),
   row("circleX", "cancel-outline-rounded"),
+  row("circleStop", "stop-circle-outline-rounded"),
   row("ban", "block-outline-rounded"),
   row("hand", "back-hand-outline-rounded"),
   row("loader", "progress-activity-outline-rounded"),

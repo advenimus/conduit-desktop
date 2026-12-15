@@ -52,7 +52,7 @@ export default function PendingVaultsWarning() {
   }, "Could not export");
 
   return (
-    <div className="flex items-start gap-2 border-b border-warning-border bg-warning-bg px-5 py-3">
+    <div className="flex items-start gap-2 border-b border-warning-border bg-warning-fill px-5 py-3">
       <IconSlot icon="alertTriangle" className="mt-px shrink-0 text-warning" />
       <div className="flex-1 space-y-0.5 text-body text-ink-secondary">
         {state.pendingVaults.map((p) => (

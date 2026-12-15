@@ -99,6 +99,15 @@ describe("the menu at the end of a reply", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("**Patched.** Run:\n\n```sh\nsudo reboot\n```\n"));
   });
 
+  it("sits inside the column: a gutter at the reply's right edge holds it, so it covers no text", () => {
+    show(TURN);
+    const button = screen.getByRole("button", { name: "Reply actions" });
+    const menu = button.closest("[data-cv-message-menu]")!;
+    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "top-0", "right-0"]));
+    expect(button.className).not.toMatch(/(^|\s)-right-/);
+    expect(menu.className.split(" ")).toContain("pr-7");
+  });
+
   it("opens on right-click on the reply", () => {
     show(TURN, actions());
     fireEvent.contextMenu(document.querySelector("[data-cv-chat-agent]")!);

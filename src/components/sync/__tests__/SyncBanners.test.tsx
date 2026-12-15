@@ -102,7 +102,7 @@ describe("SyncBanner markup (spec 3.8)", () => {
     expect(review.className).toContain("bg-btn-primary");
     expect(later.className).not.toContain("bg-btn-primary");
     expect(later.className).toContain("--c-btn-secondary-bg");
-    expect(bannerOf(/2 changes from your other devices need review/).className).toContain("bg-warning-bg");
+    expect(bannerOf(/2 changes from your other devices need review/).className).toContain("bg-warning-fill");
   });
 
   it("keeps Use here instead as the primary action of the soft lock banner", () => {

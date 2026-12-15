@@ -39,7 +39,7 @@ describe("WhatsNewDialog", () => {
     expect(screen.getByText("Refreshed tabs")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Close" }).map((b) => b.textContent)).toEqual([""]);
     expect(screen.getByRole("button", { name: "Done" })).toHaveClass("bg-btn-primary");
-    expect(panel.querySelector(".bg-info-bg, [class*='h-[480px]']")).toBeNull();
+    expect(panel.querySelector(".bg-info-fill, [class*='h-[480px]']")).toBeNull();
   });
 
   it("shows the release's capture in the window's mode", () => {

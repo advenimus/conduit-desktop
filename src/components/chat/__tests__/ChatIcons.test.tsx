@@ -2,6 +2,7 @@
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ChatMessages from "../ChatMessages";
+import ToolRow from "../ToolRow";
 import { newTranscript, applyChatEvents, type ChatEvent } from "../../../lib/chatEvents";
 
 beforeEach(() => {
@@ -17,7 +18,8 @@ const shapes = (el: Element | null) =>
 
 describe("chat icons", () => {
   it("draws thinking as a plain line, with no icon", () => {
-    const container = show([{ type: "user_message", text: "hi" }, { type: "thinking" }, { type: "text_delta", text: "Hello." }, { type: "turn_ended", outcome: "done" }]);
+    const container = show([{ type: "user_message", text: "hi" }, { type: "thinking" }]);
+    expect(container.querySelector("[data-cv-chat-thinking]")).not.toBeNull();
     expect(shapes(container.querySelector("[data-cv-chat-thinking]"))).toEqual([]);
   });
 
@@ -43,5 +45,14 @@ describe("chat icons", () => {
     expect(done).toContain("lucide-circle-check");
     expect(container.querySelector('[data-cv-chat-tool="done"] summary svg.lucide-circle-check')?.classList.contains("text-success")).toBe(true);
     expect(shapes(container.querySelector('[data-cv-chat-tool="error"] summary'))).toContain("lucide-circle-x");
+  });
+
+  it("marks a call that did not finish with a muted circled stop, never an empty square that reads as a checkbox", () => {
+    const { container } = render(<ToolRow block={{ kind: "tool", id: "t3", name: "mcp__conduit__web_click", input: {}, status: "cut_off" }} />);
+    const summary = container.querySelector('[data-cv-chat-tool="cut_off"] summary');
+    expect(shapes(summary)).toContain("lucide-circle-stop");
+    expect(shapes(summary)).not.toContain("lucide-square");
+    expect(summary?.querySelector("svg.lucide-circle-stop")?.closest(".text-ink-muted")).not.toBeNull();
+    expect(summary?.textContent).toContain("Did not finish");
   });
 });

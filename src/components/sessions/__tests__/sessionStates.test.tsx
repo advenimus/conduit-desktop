@@ -64,7 +64,7 @@ describe("ConnectionError (restyle)", () => {
     invoke.mockImplementation(async (cmd: string) => (cmd === "local_network_status" ? "denied" : null));
     const { container } = await setup({ error: "connect EHOSTUNREACH 192.168.1.10:22" });
     const title = screen.getByText("macOS is blocking local network access");
-    expect(title.closest(".bg-warning-bg")).not.toBeNull();
+    expect(title.closest(".bg-warning-fill")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     expect(invoke).toHaveBeenCalledWith("open_local_network_settings");
     expect(container.querySelector(".bg-yellow-500\\/10, .text-yellow-300")).toBeNull();

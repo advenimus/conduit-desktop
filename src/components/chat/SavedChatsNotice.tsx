@@ -21,7 +21,7 @@ export default function SavedChatsNotice() {
     setConfirming(false);
     try {
       await startOverSaved();
-      toast.success("Saved chats deleted. New chats are saved again");
+      toast.success("Saved chats deleted", "New chats are saved again.");
     } catch (err) {
       console.error("[chat] could not start over", err);
       toast.error("Could not delete the saved chats");

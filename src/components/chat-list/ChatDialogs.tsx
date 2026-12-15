@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Button, Dialog, FormField, TextInput } from "../ui";
 import type { ChatListEntry } from "../../lib/chatGroups";
+import { bareTitle } from "../../lib/chatName";
 
 const NAME_MAX = 80;
 const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
-const TRAILING_PUNCTUATION = /[\s.,;:!?…]+$/;
 
 /** A chat's name inside a sentence: set in semibold instead of quotes, without the closing stop its first message often ends in. */
 export function ChatNameInline({ title }: { title: string }) {
-  return <span className="font-semibold text-ink">{title.replace(TRAILING_PUNCTUATION, "") || title}</span>;
+  return <span className="font-semibold text-ink">{bareTitle(title)}</span>;
 }
 
 export function RenameChatDialog({ entry, onRename, onCancel }: { entry: Pick<ChatListEntry, "title">; onRename: (name: string) => void; onCancel: () => void }) {

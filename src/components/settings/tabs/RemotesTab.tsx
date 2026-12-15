@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { invoke, listenSync } from "../../../lib/electron";
-import { QrcodeIcon } from "../../../lib/icons";
 import { asRemotes, REMOTES_CHANGED_EVENT, remoteDetail, remoteName, hostName, type Remote } from "../../../lib/remotes";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
 import { useAiStore } from "../../../stores/aiStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { planNote } from "../../../lib/planCopy";
-import { Button, Callout, EmptyState } from "../../ui";
+import { Button, Callout, SettingsRow } from "../../ui";
 import PlanBadge from "../PlanBadge";
 import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
@@ -93,11 +92,10 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
   if (localMode) {
     return (
       <SettingsSection title="Paired phones" description={PAIRED_PHONES_HINT}>
-        <EmptyState
-          icon={QrcodeIcon}
+        <SettingsRow
           title="Pairing needs a Conduit account"
           description="Without an account, everything stays on this computer."
-          action={
+          control={
             <Button
               onClick={() => {
                 onClose?.();
@@ -131,12 +129,7 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
           {pairButton("Pair another phone")}
         </div>
       ) : (
-        <EmptyState
-          icon={QrcodeIcon}
-          title="Pair your phone with this computer"
-          description="Open Conduit on your phone, signed in to the same account, and scan the code this computer shows."
-          action={pairButton("Pair your phone")}
-        />
+        <SettingsRow title="On this computer" description="None yet" control={pairButton("Pair your phone")} />
       )}
       <RemoteList title="On your other computers" remotes={elsewhere} onRemove={setRemoving} />
       {pairing && (

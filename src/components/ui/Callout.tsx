@@ -22,10 +22,10 @@ export interface CalloutProps extends Omit<ComponentPropsWithRef<"div">, "title"
 
 const TONE: Readonly<Record<CalloutTone, { box: string; icon: string; glyph: IconSource }>> = {
   neutral: { box: "bg-overlay border-card-border", icon: "text-ink-muted", glyph: "infoCircle" },
-  info: { box: "bg-info-bg border-info-border", icon: "text-info", glyph: "infoCircle" },
-  warning: { box: "bg-warning-bg border-warning-border", icon: "text-warning", glyph: "alertTriangle" },
-  danger: { box: "bg-danger-bg border-danger-border", icon: "text-danger", glyph: "alertCircle" },
-  success: { box: "bg-success-bg border-success-border", icon: "text-success", glyph: "circleCheck" },
+  info: { box: "bg-info-fill border-info-border", icon: "text-info", glyph: "infoCircle" },
+  warning: { box: "bg-warning-fill border-warning-border", icon: "text-warning", glyph: "alertTriangle" },
+  danger: { box: "bg-danger-fill border-danger-border", icon: "text-danger", glyph: "alertCircle" },
+  success: { box: "bg-success-fill border-success-border", icon: "text-success", glyph: "circleCheck" },
 };
 
 /** A tinted notice for something that needs action, not for tips (spec 4.13); `plain` is its one-line, unboxed form. A danger callout's text is <p data-cv-error>, which the harness reads (B8). */

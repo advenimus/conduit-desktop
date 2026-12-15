@@ -16,6 +16,7 @@ import { changeMarks, NO_MARKS, parseMarks, type ChatMarks, type ChatMarksChange
 import { chatScreenshots, mapImages, pictureCount, withoutPictures } from './chat-screenshots.js';
 import { keptImage } from './chat-images.js';
 import { endedInError, workingAtEnd } from './chat-pause.js';
+import { bareTitle } from './chat-name.js';
 import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
 import { createLocalKey, FILE_MODE, openLine, openLocalKey, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
 
@@ -131,7 +132,7 @@ function titleOf(events: Iterable<ChatEvent>): string | null {
   for (const event of events) {
     if (event.type !== 'user_message') continue;
     const text = event.text.trim().split('\n')[0];
-    return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX)}…` : text;
+    return text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX)}…` : bareTitle(text);
   }
   return null;
 }

@@ -115,7 +115,7 @@ export async function runFiresOnTime(ctx) {
 
   await passRunTime(device, when.due);
   const [run] = await waitForRuns(ctx, device, 1, 'one run in the chat list');
-  ctx.checkEqual([run.scheduleId, run.title], [made.id, 'Check the backups on nas-01.'], 'the run is a normal chat of the scheduled chat, named by its instructions');
+  ctx.checkEqual([run.scheduleId, run.title], [made.id, 'Check the backups on nas-01'], 'the run is a normal chat of the scheduled chat, named by its instructions');
   const events = await ctx.ui.waitFor(async () => {
     const e = await savedEvents(ctx, device, run.chatId);
     return e.some((x) => x.type === 'turn_ended') ? e : null;
