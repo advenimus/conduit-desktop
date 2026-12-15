@@ -80,7 +80,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
         </section>
       ))}
 
-      {own.length === 0 && !overview && <EmptyState compact className="-mx-2" title="Agents add what they learn here as they work" />}
+      {own.length === 0 && !overview && <EmptyState compact flush title="Agents add what they learn here as they work" />}
 
       {inherited.length > 0 && (
         <Disclosure className="mt-3" label="Also applies" meta={inherited.length} open={showInherited} onOpenChange={setShowInherited}>

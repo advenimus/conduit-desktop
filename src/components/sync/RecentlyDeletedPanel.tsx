@@ -125,7 +125,7 @@ export default function RecentlyDeletedPanel() {
         ) : loadFailed ? (
           <LoadFailed what="the deleted items" onRetry={() => void load()} />
         ) : items.length === 0 ? (
-          <EmptyState compact title="Nothing was deleted recently" className="px-0" />
+          <EmptyState compact flush title="Nothing was deleted recently" />
         ) : (
           <div data-cv-deleted-list="" className="max-h-80 overflow-y-auto">
             {items.map((i) => <ItemRow key={rowKeyString(i.row)} item={i} checked={selected.has(rowKeyString(i.row))} onToggle={() => toggle(rowKeyString(i.row))} />)}

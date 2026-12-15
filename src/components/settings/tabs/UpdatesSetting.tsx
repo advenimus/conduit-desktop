@@ -6,7 +6,7 @@ import { toast } from "../../common/Toast";
 import BetaPill from "../../common/BetaPill";
 import { HINT } from "../settings-styles";
 import { Button, SettingsRow, Switch } from "../../ui";
-import { RowActions, SettingsSection } from "../SettingsSection";
+import { SettingsSection } from "../SettingsSection";
 
 function showCheckResult(result: UpdateCheckResult | null, version: string): void {
   const { title, message } = updateCheckToast(result, version);
@@ -63,12 +63,10 @@ export default function UpdatesSetting() {
     <SettingsSection title="Updates">
       <SettingsRow
         title="Version"
-        titleAside={
-          <RowActions>
-            <Button size="sm" onClick={() => void checkNow()} loading={checking} loadingLabel="Checking...">
-              Check for updates
-            </Button>
-          </RowActions>
+        control={
+          <Button size="sm" onClick={() => void checkNow()} loading={checking} loadingLabel="Checking...">
+            Check for updates
+          </Button>
         }
         description={
           <span className="flex items-center gap-2">

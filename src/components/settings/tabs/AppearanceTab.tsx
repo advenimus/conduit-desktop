@@ -1,8 +1,7 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import { COLOR_SCHEMES, type SchemePreview } from "../../../lib/schemes";
-import { CheckIcon, DEFAULT_ICON_PACK, ICON_PACKS, Icon, isIconPackId, preloadAllIconPacks, type IconPackId, type SemanticIconName } from "../../../lib/icons";
+import { DEFAULT_ICON_PACK, ICON_PACKS, Icon, isIconPackId, preloadAllIconPacks, type IconPackId, type SemanticIconName } from "../../../lib/icons";
 import { Tag, Button, ChoiceCard, ChoiceGroup, SegmentedControl, SettingsRow, Slider, type SegmentOption } from "../../ui";
-import { RowActions } from "../SettingsSection";
 import type { TabProps } from "../SettingsHelpers";
 import { CAPTION, SECTION_LABEL } from "../settings-styles";
 
@@ -75,8 +74,7 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
             <ChoiceCard
               key={scheme.id}
               value={scheme.id}
-              label={<ChoiceLabel checked={settings.color_scheme === scheme.id}>{scheme.label}</ChoiceLabel>}
-              className={CHOICE_CARD}
+              label={scheme.label}
             >
               <SchemePreviewStrip preview={isDark ? scheme.preview.dark : scheme.preview.light} isDark={isDark} />
             </ChoiceCard>
@@ -88,25 +86,24 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
         <SettingsRow
           data-cv-appearance="mode"
           title={<label id="appearance-mode-label">Brightness</label>}
-          titleAside={
-            <RowActions>
-              <SegmentedControl
-                aria-labelledby="appearance-mode-label"
-                options={BRIGHTNESS_OPTIONS}
-                value={isBrightness(settings.theme) ? settings.theme : "system"}
-                onChange={(theme) => {
-                  setSettings((prev) => ({ ...prev, theme }));
-                  dispatchThemeChange({ theme });
-                }}
-              />
-            </RowActions>
+          control={
+            <SegmentedControl
+              aria-labelledby="appearance-mode-label"
+              options={BRIGHTNESS_OPTIONS}
+              value={isBrightness(settings.theme) ? settings.theme : "system"}
+              onChange={(theme) => {
+                setSettings((prev) => ({ ...prev, theme }));
+                dispatchThemeChange({ theme });
+              }}
+            />
           }
         />
         <SettingsRow
           data-cv-appearance="scale"
-          title={<label htmlFor="appearance-ui-scale">Zoom</label>}
-          titleAside={
-            <RowActions>
+          title="Zoom"
+          htmlFor="appearance-ui-scale"
+          control={
+            <>
               {scale !== 1 && (
                 <Button
                   variant="link"
@@ -120,8 +117,9 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
                 </Button>
               )}
               <span className={CAPTION}>{Math.round(scale * 100)}%</span>
-            </RowActions>
+            </>
           }
+          wide
         >
           <UiScaleSlider
             value={scale}
@@ -131,18 +129,6 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
         </SettingsRow>
       </div>
     </div>
-  );
-}
-
-/** Selection is neutral: a stronger hairline and a check, never the accent (DESIGN_V2 1, Colour). */
-const CHOICE_CARD = "aria-checked:border-ink-muted! aria-checked:bg-transparent!";
-
-function ChoiceLabel({ checked, children }: { checked: boolean; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2">
-      <span className="min-w-0 flex-1">{children}</span>
-      {checked && <CheckIcon size={16} className="shrink-0 text-ink" />}
-    </span>
   );
 }
 
@@ -164,15 +150,12 @@ function IconPackSection({ value, onChange }: { value: IconPackId; onChange: (pa
             key={pack.id}
             value={pack.id}
             label={
-              <ChoiceLabel checked={value === pack.id}>
-                <span className="inline-flex items-center gap-2">
-                  {pack.label}
-                  {pack.id === DEFAULT_ICON_PACK && <Tag tone="neutral">Default</Tag>}
-                </span>
-              </ChoiceLabel>
+              <span className="inline-flex items-center gap-2">
+                {pack.label}
+                {pack.id === DEFAULT_ICON_PACK && <Tag tone="neutral">Default</Tag>}
+              </span>
             }
             description={pack.description}
-            className={CHOICE_CARD}
           >
             <span className="flex h-8 items-center gap-2 rounded-md bg-well px-2 text-ink-secondary">
               {PACK_PREVIEW.map((name) => (

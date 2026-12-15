@@ -5,8 +5,7 @@ import type { RdpGlobalDefaults, RdpGlobalResolution } from "../../../types/entr
 import { GLOBAL_RESOLUTION_OPTIONS, COLOR_DEPTH_OPTIONS, QUALITY_OPTIONS, SOUND_OPTIONS } from "../../../lib/sessionOptions";
 import { HARDCODED_RDP_DEFAULTS } from "../../../types/entry";
 import { Select, SettingsRow, Slider, Switch } from "../../ui";
-import { CAPTION, HINT, ROW_SELECT } from "../settings-styles";
-import { RowActions } from "../SettingsSection";
+import { CAPTION, HINT } from "../settings-styles";
 
 interface SessionRdpTabProps extends TabProps {
   onApplyDisplayScale?: (updatedSettings: Settings) => void;
@@ -58,7 +57,7 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
     scaleBeforeDrag.current = currentScale;
   };
 
-  const selectRow = (title: string, control: ReactElement<{ id?: string }>) => <SettingsRow title={title} toggle={control} />;
+  const selectRow = (title: string, id: string, control: ReactElement) => <SettingsRow title={title} htmlFor={id} control={control} />;
 
   return (
     <div>
@@ -66,7 +65,8 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
       {selectRow(
         "Resolution",
-        <Select wrapperClassName={ROW_SELECT} value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
+        "rdp-resolution",
+        <Select id="rdp-resolution" width="md" value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
           {GLOBAL_RESOLUTION_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
@@ -74,13 +74,11 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
       )}
 
       <SettingsRow
-        title={<label htmlFor="rdp-display-scale">Display scale</label>}
+        title="Display scale"
         description="Higher makes things look larger; open sessions reconnect when it changes."
-        titleAside={
-          <RowActions>
-            <span className={CAPTION}>{scalePercent}%</span>
-          </RowActions>
-        }
+        htmlFor="rdp-display-scale"
+        control={<span className={CAPTION}>{scalePercent}%</span>}
+        wide
       >
         <Slider
           id="rdp-display-scale"
@@ -97,7 +95,8 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
       {selectRow(
         "Color depth",
-        <Select wrapperClassName={ROW_SELECT} value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
+        "rdp-color-depth",
+        <Select id="rdp-color-depth" width="md" value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
           {COLOR_DEPTH_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
@@ -106,7 +105,8 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
       {selectRow(
         "Quality",
-        <Select wrapperClassName={ROW_SELECT} value={defaults.quality} onChange={(e) => update({ quality: e.target.value as "best" | "good" | "low" })}>
+        "rdp-quality",
+        <Select id="rdp-quality" width="md" value={defaults.quality} onChange={(e) => update({ quality: e.target.value as "best" | "good" | "low" })}>
           {QUALITY_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
@@ -115,7 +115,8 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
 
       {selectRow(
         "Sound",
-        <Select wrapperClassName={ROW_SELECT} value={defaults.sound} onChange={(e) => update({ sound: e.target.value as "local" | "remote" | "none" })}>
+        "rdp-sound",
+        <Select id="rdp-sound" width="md" value={defaults.sound} onChange={(e) => update({ sound: e.target.value as "local" | "remote" | "none" })}>
           {SOUND_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}

@@ -1,6 +1,5 @@
 import { Select, SettingsRow } from "../../ui";
-import { ROW_SELECT } from "../settings-styles";
-import { RowActions, SettingsSection } from "../SettingsSection";
+import { SettingsSection } from "../SettingsSection";
 import type { ChatProvider } from "../../../lib/chatEvents";
 import {
   defaultEffort,
@@ -57,10 +56,10 @@ export default function NewChatDefaults({ settings, setSettings }: Pick<TabProps
     <SettingsSection data-cv-new-chat-defaults="" title="New chats" description="New scheduled chats start on these too.">
       <SettingsRow
         title="Provider"
-        toggle={
+        control={
           <Select
             aria-label="Provider for new chats"
-            wrapperClassName={ROW_SELECT}
+            width="md"
             value={defaults.provider ?? LAST_USED}
             onChange={(e) => change(withDefaultProvider(defaults, e.target.value === LAST_USED ? null : (e.target.value as ChatProvider)))}
           >
@@ -77,10 +76,8 @@ export default function NewChatDefaults({ settings, setSettings }: Pick<TabProps
         <SettingsRow
           key={p}
           title={`${PROVIDER_NAMES[p]} model and effort`}
-          titleAside={
-            <RowActions>
-              <ProviderDefault provider={p} defaults={defaults} onChange={change} />
-            </RowActions>
+          control={
+            <ProviderDefault provider={p} defaults={defaults} onChange={change} />
           }
         />
       ))}

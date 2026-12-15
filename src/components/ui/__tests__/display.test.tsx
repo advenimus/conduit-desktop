@@ -11,6 +11,7 @@ import {
   EmptyState,
   Kbd,
   SectionHeader,
+  Select,
   SettingsRow,
   Spinner,
   Switch,
@@ -266,10 +267,28 @@ describe("containers", () => {
   });
 
   it("EmptyState shows its title, description and action", () => {
-    render(<EmptyState icon="folder" title="No entries" description="Add one to get started" action={<Button>New Entry</Button>} />);
+    render(<EmptyState icon="folder" title="No entries" description="Add one to get started" action={<Button>New entry</Button>} />);
     expect(screen.getByText("No entries")).toBeInTheDocument();
     expect(screen.getByText("Add one to get started")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New Entry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New entry" })).toBeInTheDocument();
+  });
+
+  it("EmptyState compact flush drops the side inset, without an important override", () => {
+    const view = render(<EmptyState compact title="No chats yet" data-testid="empty" />);
+    expect(screen.getByTestId("empty").className.split(" ")).toContain("px-2");
+    view.rerender(<EmptyState compact flush title="No chats yet" data-testid="empty" />);
+    const cls = screen.getByTestId("empty").className.split(" ");
+    expect(cls).not.toContain("px-2");
+    expect(cls.some((c) => c.endsWith("!"))).toBe(false);
+  });
+
+  it("EmptyState passes titleProps to the title in both looks", () => {
+    const view = render(<EmptyState title="Nothing to review" titleProps={{ "data-testid": "title", "data-cv-empty-title": "" }} />);
+    expect(screen.getByTestId("title")).toHaveTextContent("Nothing to review");
+    expect(screen.getByTestId("title")).toHaveAttribute("data-cv-empty-title");
+    view.rerender(<EmptyState compact title="No chats yet" titleProps={{ "data-testid": "title" }} />);
+    expect(screen.getByTestId("title").tagName).toBe("P");
+    expect(screen.getByTestId("title")).toHaveTextContent("No chats yet");
   });
 
   it("SettingsRow with a toggle keeps the label and the switch as a direct child of the toggle row (B22, B39)", () => {
@@ -288,11 +307,11 @@ describe("containers", () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
-  it("SettingsRow titleAside sits right after the title, outside its label, and keeps the switch a direct child (B39)", () => {
+  it("SettingsRow badge sits right after the title, outside its label, and keeps the switch a direct child (B39)", () => {
     render(
       <SettingsRow
         title="Cloud Backup"
-        titleAside={<span data-testid="badge">Pro and Team</span>}
+        badge={<span data-testid="badge">Pro and Team</span>}
         toggle={<Switch checked={false} onChange={() => {}} data-cv-toggle="cloud" />}
       />,
     );
@@ -305,9 +324,53 @@ describe("containers", () => {
     expect(row.querySelector(":scope > button")).toHaveAttribute("data-cv-toggle", "cloud");
   });
 
-  it("SettingsRow titleAside also follows a plain title", () => {
-    render(<SettingsRow title="Idle lock" titleAside={<span data-testid="aside">Pro</span>} />);
+  it("SettingsRow badge also follows a plain title", () => {
+    render(<SettingsRow title="Idle lock" badge={<span data-testid="aside">Pro</span>} />);
     expect(screen.getByText("Idle lock").nextElementSibling).toBe(screen.getByTestId("aside"));
+  });
+
+  it("SettingsRow control sits on the right of the title line; htmlFor makes the title its label", () => {
+    render(
+      <SettingsRow
+        title="Default shell"
+        description="For new local terminals."
+        htmlFor="shell"
+        control={
+          <Select id="shell" width="md" value="zsh" onChange={() => {}}>
+            <option value="zsh">Zsh</option>
+          </Select>
+        }
+      />,
+    );
+    const select = screen.getByRole("combobox", { name: "Default shell" });
+    const line = screen.getByText("Default shell").closest(".justify-between") as HTMLElement;
+    expect(line).not.toHaveAttribute("data-cv-toggle-row");
+    expect(line.lastElementChild?.contains(select)).toBe(true);
+    expect(line.lastElementChild?.contains(screen.getByText("Default shell"))).toBe(false);
+    expect(line.contains(screen.getByText("For new local terminals."))).toBe(true);
+  });
+
+  it("SettingsRow control with buttons keeps a plain title, so a title click presses nothing", () => {
+    const onClick = vi.fn();
+    render(<SettingsRow title="Updates" control={<Button size="sm" onClick={onClick}>Check now</Button>} />);
+    expect(screen.getByText("Updates").tagName).toBe("DIV");
+    fireEvent.click(screen.getByText("Updates"));
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("SettingsRow children sit in the control column, or across the row when wide", () => {
+    const view = render(
+      <SettingsRow title="Font size" control={<span>14px</span>}>
+        <span>slider</span>
+      </SettingsRow>,
+    );
+    expect(screen.getByText("slider").parentElement!.className).toContain("max-w-105");
+    view.rerender(
+      <SettingsRow title="Font size" control={<span>14px</span>} wide>
+        <span>slider</span>
+      </SettingsRow>,
+    );
+    expect(screen.getByText("slider").parentElement!.className).not.toContain("max-w");
   });
 
   it("SettingsRow without a toggle shows the title, the description and the control", () => {

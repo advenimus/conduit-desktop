@@ -113,7 +113,7 @@ export default function VaultKnowledgeView() {
             articles.length === 0 ? (
               <EmptyState icon="notes" title="No knowledge yet" description="Agents add articles as they work on your assets" />
             ) : (
-              <EmptyState compact className="-mx-2" title="No articles match" />
+              <EmptyState compact flush title="No articles match" />
             )
           ) : (
             <div className="-mx-2">

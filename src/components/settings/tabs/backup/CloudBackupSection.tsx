@@ -101,7 +101,7 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
     <div data-cv-cloud-backup-section="">
       <SettingsRow
         title="Cloud backup"
-        titleAside={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
+        badge={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
         description={enabled && showStatus && cloudSyncState ? statusText(cloudSyncState) : hint}
         toggle={<Switch data-cv-toggle="" checked={enabled} disabled={syncing || !allowed} onChange={() => void toggle()} />}
       >

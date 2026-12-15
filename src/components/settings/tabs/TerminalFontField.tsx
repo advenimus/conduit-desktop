@@ -72,7 +72,8 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
   const error = fieldError(value, safe, found);
   return (
     <SettingsRow
-      title={<label htmlFor={inputId}>Font family</label>}
+      title="Font family"
+      htmlFor={inputId}
       description="Any installed font, such as a Nerd Font; the built-in fonts fill in anything it lacks."
     >
       <div className="space-y-2">

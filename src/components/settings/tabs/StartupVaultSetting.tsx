@@ -10,7 +10,7 @@ import { toast } from "../../common/Toast";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { Button, Kbd, Select, SettingsRow } from "../../ui";
 import { SettingsSection } from "../SettingsSection";
-import { HINT, ROW_SELECT } from "../settings-styles";
+import { HINT } from "../settings-styles";
 
 interface StartupVaultSettingProps {
   onOpenSecurity?: () => void;
@@ -123,8 +123,8 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
       <SettingsRow
         title="Open at startup"
         description={<>Hold {keys} while Conduit starts to open no vault, once.</>}
-        toggle={
-          <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={busy} aria-label="Open at startup" wrapperClassName={ROW_SELECT}>
+        control={
+          <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={busy} aria-label="Open at startup" width="md">
             {teamMember && <option value="automatic">Last team vault used</option>}
             {value === SEVERAL && (
               <option value={SEVERAL} disabled>
