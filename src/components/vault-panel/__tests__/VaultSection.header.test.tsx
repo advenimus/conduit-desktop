@@ -57,8 +57,10 @@ describe("a vault section's header", () => {
   it("gives the name its room at rest: members and Agents ask first show only on hover or focus, the vault menu still has members", () => {
     const { q } = draw(TEAM, { onSettings: () => {}, onTrust: () => {}, teamTrustAllowed: true });
     expect(q("[data-cv-vault-title]")!.className).toContain("min-w-24");
+    // On a wrapper: the buttons' own inline-flex would win over a hidden class on them.
     for (const el of [q("[data-cv-vault-settings]")!, screen.getByRole("button", { name: "Agents ask first" })]) {
-      expect(el.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "group-hover:inline-flex", "group-focus-within:inline-flex"]));
+      expect(el.className.split(" ")).not.toContain("hidden");
+      expect(el.parentElement!.className.split(" ")).toEqual(["hidden", "group-hover:flex", "group-focus-within:flex"]);
     }
   });
 

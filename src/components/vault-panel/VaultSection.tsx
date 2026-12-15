@@ -49,7 +49,7 @@ const NOTES_INDENT = "pl-8";
 const TAG_BUTTON = "inline-flex shrink-0 rounded transition-opacity hover:opacity-80";
 
 /** Actions the vault menu also has: shown while the pointer or focus is on the head, so the name keeps their room at rest. */
-const HEAD_HOVER_ONLY = "hidden group-hover:inline-flex group-focus-within:inline-flex";
+const HEAD_HOVER_ONLY = "hidden group-hover:flex group-focus-within:flex";
 
 const TEAM_TITLE = "Team vault";
 const STARTUP_TITLE = "Startup: opens when Conduit starts. Change it from this vault's menu.";
@@ -86,8 +86,8 @@ function TrustMark({ kind, compactWord, onTrust, onRemoveTrust }: TrustMarkProps
   }
   if (kind === "untrusted") {
     return (
-      <span data-cv-vault-trust="untrusted" className="contents">
-        <IconButton size="sm" icon="shield" title={NOT_TRUSTED_TITLE} label="Agents ask first" onClick={onTrust} className={HEAD_HOVER_ONLY} />
+      <span data-cv-vault-trust="untrusted" className={HEAD_HOVER_ONLY}>
+        <IconButton size="sm" icon="shield" title={NOT_TRUSTED_TITLE} label="Agents ask first" onClick={onTrust} />
       </span>
     );
   }
@@ -199,15 +199,16 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         </div>
         <div data-cv-vault-controls="" className="flex min-h-5 shrink-0 items-center gap-1">
           {open && onSettings && (
-            <IconButton
-              data-cv-vault-settings=""
-              icon="settings"
-              size="sm"
-              className={HEAD_HOVER_ONLY}
-              label={`Members and access: ${vault.name}`}
-              title={sync ? `Members and access. ${sync.text}` : "Members and access"}
-              onClick={onSettings}
-            />
+            <span data-cv-vault-settings-slot="" className={HEAD_HOVER_ONLY}>
+              <IconButton
+                data-cv-vault-settings=""
+                icon="settings"
+                size="sm"
+                label={`Members and access: ${vault.name}`}
+                title={sync ? `Members and access. ${sync.text}` : "Members and access"}
+                onClick={onSettings}
+              />
+            </span>
           )}
           {onMenu && (
             <IconButton

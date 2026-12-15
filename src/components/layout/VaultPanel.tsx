@@ -284,7 +284,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
                 </>
               }
             >
-              <span className="block truncate">Share credentials with your team</span>
+              Share credentials with your team
             </InlineNote>
           )}
           {showTrialPromo && (
@@ -299,7 +299,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
                 </>
               }
             >
-              <span className="block truncate">Pro is free for 30 days</span>
+              Pro is free for 30 days
             </InlineNote>
           )}
           {showTrialStatus && (
