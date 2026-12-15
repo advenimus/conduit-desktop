@@ -135,7 +135,7 @@ beforeAll(() => {
   sv.initStartupVault({ switchSet: false });
   sv.registerStartupVaultHandlers();
   sv.attachStartupWindow(win as never);
-  win.emit('show');
+  sv.noteMainWindowShown(win as never);
 });
 
 beforeEach(() => {
@@ -178,7 +178,7 @@ describe('several vaults set to open at start', () => {
     // After a close, only the vault that opened by itself and was not locked since opens again.
     lock('other', [HOME]);
     lock('window-close', [WORK]);
-    win.emit('show');
+    sv.noteMainWindowShown(win as never);
     expect(win.sent).toEqual([sv.STARTUP_AGAIN_EVENT]);
     expect(await call('vault_startup_plan')).toEqual({ kind: 'personal', path: WORK, name: 'Work', auto: true, vaultId: 'L1' });
     expect(await call('vault_auto_unlock', { vaultId: 'L1' })).toEqual({ ok: true });

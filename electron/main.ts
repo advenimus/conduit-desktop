@@ -38,7 +38,7 @@ import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { installPermissionPolicy } from './services/permission-policy.js';
 import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
-import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteSecondInstance } from './ipc/startup-vault.js';
+import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteMainWindowShown, noteSecondInstance } from './ipc/startup-vault.js';
 import { sweepUnprotectedSecrets } from './ipc/key-store.js';
 import { installZoomKeys, stepAppZoom } from './ipc/zoom-keys.js';
 import { SKIP_SWITCH } from './services/vault/startup-modifiers.js';
@@ -257,9 +257,12 @@ function currentMainWindow(): BrowserWindow | null {
 /** Brings the main window forward, or opens a new one and makes it the main window everywhere. */
 function showMainWindow(): BrowserWindow {
   const state = AppState.getInstance();
+  const shown = state.mainWindow.get();
   const win = surfaceMainWindow(state.mainWindow, openMainWindow);
   // macOS does not always report 'show' for a window shown while the app is in the background.
   state.webManager.showParkedViews(win);
+  // A new window counts its show from ready-to-show.
+  if (win === shown) noteMainWindowShown(win);
   return win;
 }
 
@@ -536,6 +539,7 @@ function createWindow(): BrowserWindow {
     }
     if (saved?.isMaximized) mainWindow.maximize();
     mainWindow.show();
+    noteMainWindowShown(mainWindow);
     reapplyNeedsYouBadge();
   });
 
