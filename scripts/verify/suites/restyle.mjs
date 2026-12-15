@@ -306,7 +306,7 @@ async function dialogsBody(ctx, d, mode, rs) {
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:quick-connect');
-  await waitForText(d, 'Stored Credential');
+  await waitForText(d, 'Saved login');
   await rs.shot(d, mode, '31-quick-connect-dialog');
   await inv(rs, d, mode, 'quick-connect-dialog');
   await clickInTopDialog(d, 'Cancel');
@@ -327,7 +327,7 @@ async function dialogsBody(ctx, d, mode, rs) {
 async function deleteConfirm(d, entryId, whileOpen) {
   await selectEntry(d, entryId);
   await dispatchDocumentEvent(d, 'conduit:delete-selected');
-  await waitForText(d, 'Are you sure you want to delete');
+  await waitForText(d, 'Delete db-01?');
   await whileOpen();
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);

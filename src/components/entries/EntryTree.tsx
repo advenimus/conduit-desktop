@@ -13,17 +13,19 @@ import { useAuthStore } from "../../stores/authStore";
 import { invoke } from "../../lib/electron";
 import { getEntryIcon, getEntryColor } from "./entryIcons";
 import { gatewayDeleteMessage, gatewayUsageCount } from "./gatewayForm";
+import { GONE_MANY, GONE_ONE, RESTORE_MANY, RESTORE_ONE, folderDeleteMessage } from "./deleteCopy";
 import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import ConfirmDialog from "../common/ConfirmDialog";
 import ConflictDot from "../sync/ConflictDot";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { isAsset, startChatAboutAsset } from "../../lib/startChatAboutAsset";
-import { newEntrySubmenu, newFolderItem, newHereSubmenu, parseCreateAction, runCreateAction } from "./createMenu";
+import { newEntrySubmenu, newFolderItem, parseCreateAction, runCreateAction } from "./createMenu";
+import { entryMenuItems, multiSelectMenuItems } from "./entryMenu";
 import { copyEntryPassword, copyEntrySecret, typeEntryLogin } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry, openFolderView } from "../../lib/openDashboard";
 import SeePlansLink from "../upgrade/SeePlansLink";
-import { openPlans, SEE_PLANS, seePlansToastAction } from "../../lib/plans";
+import { openPlans, seePlansToastAction } from "../../lib/plans";
 import CredentialPicker from "../vault/CredentialPicker";
 import type { EntryType, EntryMeta, FolderData } from "../../types/entry";
 import { LockIcon, StarFilledIcon } from "../../lib/icons";
@@ -74,7 +76,6 @@ interface EntryTreeProps {
 
 type MenuPoint = Pick<React.MouseEvent, "clientX" | "clientY" | "preventDefault" | "stopPropagation">;
 
-const RESTORE_HINT = "You can bring them back from Recently deleted in Settings, Sync.";
 
 const MOVE_ACROSS_VAULTS_MESSAGE = "Entries move only within their own vault.";
 
@@ -582,11 +583,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     // Multi-select context menu: if right-clicking an item in the selection with multiple items
     if (isSelectedHere(node.id) && selectedEntryIds.size > 1) {
       const count = selectedEntryIds.size;
-      const items: PopupMenuItem[] = [
-        { id: "header", label: `${count} items selected`, type: "separator" },
-        { id: "delete_multi", label: `Delete ${count} Items`, variant: "danger", icon: "trash" },
-      ];
-      const selected = await showContextMenu(e.clientX, e.clientY, items);
+      const selected = await showContextMenu(e.clientX, e.clientY, multiSelectMenuItems(count));
       if (selected === "delete_multi") {
         const deleteItems: Array<{ id: string; kind: "folder" | "entry" }> = [];
         for (const id of selectedEntryIds) {
@@ -653,63 +650,19 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         } catch { /* ignore — just won't show OTP option */ }
       }
 
-      if (locked) {
-        // Locked entries: only upgrade prompt + delete (to free up slots)
-        items.push({ id: "see_plans", label: SEE_PLANS, icon: "lock" });
-        items.push({ id: "sep1", label: "", type: "separator" });
-        if (role === "admin") {
-          items.push({ id: "delete", label: "Delete", variant: "danger", icon: "trash" });
-        }
-      } else {
-        if (isConnection) {
-          items.push({ id: "open", label: "Open session", icon: "playerPlay" });
-          const openWithChildren: PopupMenuItem[] = [
-            { id: "open_external", label: "Open external", icon: "externalLink" },
-          ];
-          if (node.entryType !== "web") {
-            openWithChildren.push({
-              id: "open_with_credential", label: "Open with credential\u2026", icon: "key",
-            });
-          }
-          items.push({ id: "open_with", label: "Open with", icon: "ellipsis", children: openWithChildren });
-          if (vault && isAsset(node.entryType)) items.push({ id: "start_chat", label: "Start a chat about this entry", icon: "messageChatbot" });
-        }
-        items.push({ id: "view_info", label: "View info", icon: "infoCircle" });
-        items.push({ id: "sep0", label: "", type: "separator" });
-        if (canEdit) {
-          items.push({ id: "edit", label: "Edit", icon: "pencil" });
-        }
-        if (isConnection && entry?.host) {
-          items.push({ id: "copy_host", label: "Copy host", icon: "server" });
-        }
-        if (entry?.username || entry?.credential_id) {
-          items.push({ id: "copy_username", label: "Copy username", icon: "user" });
-        }
-        items.push({ id: "copy_password", label: "Copy password", icon: "key" });
-        if (hasTotp) {
-          items.push({ id: "copy_otp", label: "Copy OTP", icon: "clock" });
-        }
-        const autoTypeChildren: PopupMenuItem[] = [
-          { id: "autotype_username", label: "Type username", icon: "user" },
-          { id: "autotype_password", label: "Type password", icon: "key" },
-          { id: "autotype_username_tab_password", label: "Type both (Tab between)", icon: "keyboard" },
-        ];
-        items.push({ id: "autotype", label: "Auto-type", icon: "keyboard", children: autoTypeChildren });
-        items.push({ id: "sep1", label: "", type: "separator" });
-        items.push({ id: "favorite", label: entry?.is_favorite ? "Unfavorite" : "Favorite", icon: entry?.is_favorite ? "starFilled" : "star" });
-        if (canEdit) {
-          items.push({ id: "rename", label: "Rename", icon: "textCursor" });
-          items.push({ id: "move_to", label: "Move to...", icon: "folderOpen" });
-          items.push({ id: "duplicate", label: "Duplicate", icon: "copy" });
-          items.push({ id: "new_article", label: "Add knowledge article", icon: "notes" });
-          items.push({ id: "sep_new", label: "", type: "separator" });
-          items.push(newHereSubmenu(parentFolderId ? "New in this folder" : "New at top level"));
-        }
-        if (role === "admin") {
-          items.push({ id: "sep2", label: "", type: "separator" });
-          items.push({ id: "delete", label: "Delete", variant: "danger", icon: "trash" });
-        }
-      }
+      items.push(...entryMenuItems({
+        locked,
+        isConnection,
+        isWeb: node.entryType === "web",
+        canStartChat: Boolean(vault) && isAsset(node.entryType),
+        canEdit,
+        isAdmin: role === "admin",
+        hasHost: Boolean(entry?.host),
+        hasUsername: Boolean(entry?.username || entry?.credential_id),
+        hasTotp,
+        isFavorite: Boolean(entry?.is_favorite),
+        inFolder: Boolean(parentFolderId),
+      }));
     }
 
     const selected = await showContextMenu(e.clientX, e.clientY, items);
@@ -1235,8 +1188,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       )}
 
       {deleteConfirm && (() => {
+        const { node } = deleteConfirm;
         let message: string;
-        if (deleteConfirm.node.kind === "folder") {
+        if (node.kind === "folder") {
           // Count all descendants (entries + subfolders) recursively
           const descendantFolderIds = new Set<string>();
           const collectDescendants = (parentId: string) => {
@@ -1247,22 +1201,19 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
               }
             }
           };
-          collectDescendants(deleteConfirm.node.id);
+          collectDescendants(node.id);
           const childEntryCount = entries.filter(
-            (e) => e.folder_id === deleteConfirm.node.id || (e.folder_id && descendantFolderIds.has(e.folder_id))
+            (e) => e.folder_id === node.id || (e.folder_id && descendantFolderIds.has(e.folder_id))
           ).length;
-          const totalItems = descendantFolderIds.size + childEntryCount;
-          message = totalItems > 0
-            ? `This folder contains ${totalItems} item${totalItems !== 1 ? "s" : ""}. Are you sure you want to delete "${deleteConfirm.node.name}" and all its contents?${canRestoreDeleted ? ` ${RESTORE_HINT}` : ""}`
-            : `Are you sure you want to delete the folder "${deleteConfirm.node.name}"?`;
-        } else if (deleteConfirm.node.credentialType === RD_GATEWAY_CREDENTIAL_TYPE) {
-          message = gatewayDeleteMessage(deleteConfirm.node.name, gatewayUsageCount(entries, deleteConfirm.node.id));
+          message = folderDeleteMessage(descendantFolderIds.size + childEntryCount, canRestoreDeleted);
+        } else if (node.credentialType === RD_GATEWAY_CREDENTIAL_TYPE) {
+          message = gatewayDeleteMessage(gatewayUsageCount(entries, node.id), canRestoreDeleted);
         } else {
-          message = `Are you sure you want to delete "${deleteConfirm.node.name}"?`;
+          message = canRestoreDeleted ? RESTORE_ONE : GONE_ONE;
         }
         return (
           <ConfirmDialog
-            title={`Delete ${deleteConfirm.node.kind === "folder" ? "folder" : "entry"}`}
+            title={`Delete ${node.name}?`}
             message={message}
             confirmLabel="Delete"
             variant="danger"
@@ -1274,8 +1225,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
       {multiDeleteConfirm && (
         <ConfirmDialog
-          title="Delete selected items"
-          message={`Are you sure you want to delete ${multiDeleteConfirm.count} selected items? ${canRestoreDeleted ? RESTORE_HINT : "This cannot be undone."}`}
+          title={`Delete ${multiDeleteConfirm.count} items?`}
+          message={canRestoreDeleted ? RESTORE_MANY : GONE_MANY}
           confirmLabel={`Delete ${multiDeleteConfirm.count} items`}
           variant="danger"
           onConfirm={confirmMultiDelete}

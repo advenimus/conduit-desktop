@@ -153,6 +153,25 @@ export default function SshKeyGeneratorDialog({
     passConfirm.length > 0 &&
     settings.passphrase !== passConfirm;
 
+  const generateButton = (
+    <Button
+      variant={result ? "secondary" : "primary"}
+      onClick={generate}
+      disabled={passphraseMismatch}
+      loading={generating}
+      loadingLabel="Generating..."
+    >
+      {result ? "Regenerate" : "Generate key pair"}
+    </Button>
+  );
+
+  const formFooter = (
+    <>
+      <Button onClick={onClose}>Cancel</Button>
+      {generateButton}
+    </>
+  );
+
   const resultFooter = (
     <div className="w-full space-y-3">
       {showSaveForm && (
@@ -179,6 +198,7 @@ export default function SshKeyGeneratorDialog({
 
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
+          {generateButton}
           <Button onClick={handleCopyInstallCommand} title="Copy a shell command that adds this public key to a server's authorized_keys">
             Copy install command
           </Button>
@@ -209,7 +229,7 @@ export default function SshKeyGeneratorDialog({
       title="SSH key generator"
       onClose={onClose}
       width={result ? 768 : 512}
-      footer={result ? resultFooter : <Button onClick={onClose}>Cancel</Button>}
+      footer={result ? resultFooter : formFooter}
     >
       {/* Side by side once a key exists */}
       <div className={cx(result && "flex gap-4")}>
@@ -282,17 +302,6 @@ export default function SshKeyGeneratorDialog({
               placeholder="user@hostname"
             />
           </FormField>
-
-          <Button
-            variant="primary"
-            fullWidth
-            onClick={generate}
-            disabled={passphraseMismatch}
-            loading={generating}
-            loadingLabel="Generating..."
-          >
-            {result ? "Regenerate key pair" : "Generate key pair"}
-          </Button>
 
           {error && <Callout tone="danger">{error}</Callout>}
         </div>

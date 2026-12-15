@@ -78,6 +78,8 @@ describe("SshKeyGeneratorDialog", () => {
     expect(screen.getByRole("radio", { name: "4096 bits" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Leave empty for no passphrase")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("user@hostname")).toBeInTheDocument();
+    const formFooter = topPanel().querySelector("[data-cv-dialog-footer]") as HTMLElement;
+    expect([...formFooter.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Cancel", "Generate key pair"]);
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Generate key pair" }));
@@ -86,9 +88,8 @@ describe("SshKeyGeneratorDialog", () => {
     expect(screen.getByText("SHA256:abc")).toBeInTheDocument();
     expect(screen.getByTitle("Copy public key")).toBeInTheDocument();
     expect(screen.getByTitle("Show")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Regenerate key pair" })).toBeInTheDocument();
     const footer = [...topPanel().querySelectorAll("[data-cv-dialog-footer] button")].map((b) => b.textContent);
-    expect(footer).toEqual(["Copy install command", "Use private key", "Copy public key and close"]);
+    expect(footer).toEqual(["Regenerate", "Copy install command", "Use private key", "Copy public key and close"]);
   });
 
   it("flags mismatched passphrases", () => {

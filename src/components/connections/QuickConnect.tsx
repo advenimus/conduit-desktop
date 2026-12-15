@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import { invoke } from "../../lib/electron";
-import { KeyIcon } from "../../lib/icons";
 import { useSessionStore, SessionType } from "../../stores/sessionStore";
 import PasswordGenerateButton from "../tools/PasswordGenerateButton";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -150,13 +149,6 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
     }
   };
 
-  const credentialLabel = (
-    <span className="flex items-center gap-1.5">
-      <KeyIcon size={16} />
-      Stored Credential
-    </span>
-  );
-
   return (
     <Dialog
       open
@@ -196,7 +188,7 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
           </div>
 
           {isUnlocked && credentials.length > 0 && (
-            <FormField label={credentialLabel}>
+            <FormField label="Saved login">
               <Select
                 value={selectedCredentialId}
                 onChange={(e) => {

@@ -22,7 +22,6 @@ export interface TypeOption {
   icon: IconComponent;
   /** The same glyph by name, for the popup menus. */
   iconName: SemanticIconName;
-  color: string;
   /** If set, triggers a special action instead of opening the normal entry form */
   credentialType?: CredentialType;
 }
@@ -36,26 +35,26 @@ export const ENTRY_TYPE_CATEGORIES: readonly TypeCategory[] = [
   {
     label: "Connections",
     items: [
-      { type: "ssh", label: "SSH", description: "Terminal session on a server", icon: TerminalIcon, iconName: "terminal", color: "text-entry-ssh" },
-      { type: "rdp", label: "RDP", description: "Remote desktop", icon: DesktopIcon, iconName: "desktop", color: "text-entry-rdp" },
-      { type: "vnc", label: "VNC", description: "Screen sharing", icon: ServerAltIcon, iconName: "serverAlt", color: "text-entry-vnc" },
-      { type: "web", label: "Web", description: "Web page in a tab", icon: GlobeIcon, iconName: "globe", color: "text-entry-web" },
-      { type: "credential", label: "RD Gateway", description: "Gateway for remote desktops", icon: NetworkIcon, iconName: "network", color: "text-entry-rdp", credentialType: "rd_gateway" },
+      { type: "ssh", label: "SSH", description: "Terminal session on a server", icon: TerminalIcon, iconName: "terminal" },
+      { type: "rdp", label: "RDP", description: "Remote desktop", icon: DesktopIcon, iconName: "desktop" },
+      { type: "vnc", label: "VNC", description: "Screen sharing", icon: ServerAltIcon, iconName: "serverAlt" },
+      { type: "web", label: "Web", description: "Web page in a tab", icon: GlobeIcon, iconName: "globe" },
+      { type: "credential", label: "RD Gateway", description: "Gateway for remote desktops", icon: NetworkIcon, iconName: "network", credentialType: "rd_gateway" },
     ],
   },
   {
     label: "Documents",
-    items: [{ type: "document", label: "Document", description: "Notes in Markdown", icon: FileTextIcon, iconName: "fileText", color: "text-entry-document" }],
+    items: [{ type: "document", label: "Document", description: "Notes in Markdown", icon: FileTextIcon, iconName: "fileText" }],
   },
   {
     label: "Automation",
-    items: [{ type: "command", label: "Command", description: "Run a command on this computer", icon: PlayerPlayIcon, iconName: "playerPlay", color: "text-entry-command" }],
+    items: [{ type: "command", label: "Command", description: "Run a command on this computer", icon: PlayerPlayIcon, iconName: "playerPlay" }],
   },
   {
     label: "Credentials",
     items: [
-      { type: "credential", label: "Password", description: "Username and password", icon: KeyIcon, iconName: "key", color: "text-entry-credential", credentialType: "generic" },
-      { type: "credential", label: "SSH key", description: "Key pair and fingerprint", icon: ShieldLockIcon, iconName: "shieldLock", color: "text-entry-sshkey", credentialType: "ssh_key" },
+      { type: "credential", label: "Password", description: "Username and password", icon: KeyIcon, iconName: "key", credentialType: "generic" },
+      { type: "credential", label: "SSH key", description: "Key pair and fingerprint", icon: ShieldLockIcon, iconName: "shieldLock", credentialType: "ssh_key" },
     ],
   },
 ];
@@ -77,7 +76,7 @@ export function entryTypeName(entryType: EntryType, credentialType?: string | nu
   return TYPE_NAMES[entryType];
 }
 
-/** Step 1 of a new entry: the types as plain rows in two columns, grouped; the entry hue is on the glyph only. */
+/** Step 1 of a new entry: the types as plain rows in two columns, grouped; glyphs stay muted, since entry hues live in the tree and tabs. */
 export default function EntryTypeStep({ onSelect }: { onSelect: (option: TypeOption) => void }) {
   const idBase = useId();
   return (
@@ -94,7 +93,7 @@ export default function EntryTypeStep({ onSelect }: { onSelect: (option: TypeOpt
                   key={key}
                   aria-label={option.label}
                   aria-describedby={`${idBase}-${key}`}
-                  leading={<TypeIcon size={16} className={cx("shrink-0", option.color)} />}
+                  leading={<TypeIcon size={16} className="shrink-0 text-ink-muted" />}
                   description={<span id={`${idBase}-${key}`}>{option.description}</span>}
                   onClick={() => onSelect(option)}
                 >

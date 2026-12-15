@@ -12,8 +12,11 @@ interface EntryDialogSidebarProps {
 }
 
 export default function EntryDialogSidebar({ entryType, activeTab, onTabChange, credentialType }: EntryDialogSidebarProps) {
-  const items: NavEntry[] = getTabCategories(entryType, credentialType).flatMap((category) => [
-    { kind: "label" as const, id: `label-${category.label}`, label: category.label },
+  const categories = getTabCategories(entryType, credentialType);
+  // A lone group label names nothing; labels appear only when there are groups to tell apart.
+  const showLabels = categories.length > 1;
+  const items: NavEntry[] = categories.flatMap((category) => [
+    ...(showLabels ? [{ kind: "label" as const, id: `label-${category.label}`, label: category.label }] : []),
     ...category.tabs.map(({ id, label: tabLabel, icon }) => ({ id, label: tabLabel, icon })),
   ]);
 

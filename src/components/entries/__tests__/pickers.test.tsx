@@ -115,12 +115,12 @@ describe("entry field helpers", () => {
     expect(onChange).toHaveBeenCalledWith(undefined);
   });
 
-  it("DefaultableCheckbox keeps its text beside a named Default / On / Off select", () => {
+  it("DefaultableCheckbox is a settings row whose title names its Default / On / Off select", () => {
     const onChange = vi.fn();
-    render(<DefaultableCheckbox value={undefined} defaultValue={false} label="High DPI (Retina)" onChange={onChange} />);
+    render(<DefaultableCheckbox value={undefined} defaultValue={false} label="High DPI (Retina)" description="One line." onChange={onChange} />);
     const select = screen.getByRole("combobox", { name: "High DPI (Retina)" }) as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Default (Off)", "On", "Off"]);
-    expect(document.querySelector("label")).toBeNull();
+    expect(screen.getByText("One line.")).toBeTruthy();
     fireEvent.change(select, { target: { value: "on" } });
     expect(onChange).toHaveBeenCalledWith(true);
   });
