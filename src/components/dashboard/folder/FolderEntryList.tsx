@@ -6,7 +6,7 @@ import { formatRelativeTime } from "../relativeTime";
 import { reachabilityText } from "../reachability/reachabilityCopy";
 import { isCheckable } from "../reachability/reachabilityTarget";
 import type { UseReachability } from "../reachability/useReachability";
-import { rowDescription, type FolderListItem } from "./folderList";
+import { rowDescriptionParts, type FolderListItem } from "./folderList";
 
 interface FolderEntryListProps {
   items: readonly FolderListItem[];
@@ -19,6 +19,17 @@ function openItem({ entry }: FolderListItem) {
   else void useEntryStore.getState().openEntry(entry.id);
 }
 
+/** The host in monospace, as every machine name is, then the subfolder path. */
+function RowDescription({ host, where }: { host: string | null; where: string | null }) {
+  return (
+    <>
+      {host && <span className="font-mono">{host}</span>}
+      {host && where && " · "}
+      {where}
+    </>
+  );
+}
+
 function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderListItem } & Omit<FolderEntryListProps, "items">) {
   const { entry } = item;
   const Icon = getEntryIcon(entry.entry_type, false, entry.icon);
@@ -26,14 +37,14 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
   const result = reachability.results[entry.id];
   const last = lastConnected.get(entry.id);
   const badge = result ? reachabilityText(result) : null;
-  const description = rowDescription(item);
+  const parts = rowDescriptionParts(item);
 
   return (
     <ListRow
       data-cv-folder-row={entry.id}
       onClick={() => openItem(item)}
       leading={<Icon size={16} stroke={1.5} className={color.className} style={color.style} />}
-      description={description ?? undefined}
+      description={parts.host || parts.where ? <RowDescription {...parts} /> : undefined}
       wideInset
       meta={
         <>
