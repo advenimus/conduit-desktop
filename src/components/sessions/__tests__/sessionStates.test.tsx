@@ -151,7 +151,7 @@ describe("RdpView states (restyle)", () => {
   it("the external FreeRDP state keeps Disconnect", () => {
     const onClose = vi.fn();
     render(<RdpView {...base} rdpMode="xfreerdp" onClose={onClose} />);
-    expect(screen.getByText("RDP Session Active")).toBeInTheDocument();
+    expect(screen.getByText("RDP session open in its own window")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(onClose).toHaveBeenCalled();
   });
@@ -166,7 +166,7 @@ describe("RdpView states (restyle)", () => {
 });
 
 describe("WebCertWarning", () => {
-  it("keeps every text and Proceed Anyway on primitives", () => {
+  it("keeps every text and Proceed anyway on primitives", () => {
     const onProceed = vi.fn();
     const { container } = render(
       <WebCertWarning certError={{ url: "https://x", error: "ERR_CERT", issuer: "Me", subject: "x" }} onProceed={onProceed} />,
@@ -174,7 +174,7 @@ describe("WebCertWarning", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Your connection is not private");
     expect(container.textContent).toContain("Error: ERR_CERT");
     expect(container.textContent).toContain('enable "Ignore certificate errors" in the entry settings.');
-    fireEvent.click(screen.getByRole("button", { name: "Proceed Anyway" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed anyway" }));
     expect(onProceed).toHaveBeenCalled();
     expect(container.querySelector(".bg-panel, .bg-yellow-600, .text-yellow-500")).toBeNull();
   });

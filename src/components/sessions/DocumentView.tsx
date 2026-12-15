@@ -138,7 +138,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center h-full text-ink-muted">
-              <FileTextIcon size={48} stroke={1} className="mb-3 opacity-30" />
+              <FileTextIcon size={20} className="mb-2" />
               <p className="text-body">This document is empty</p>
               <Button variant="link" className="mt-3" onClick={handleEdit}>
                 Start writing
@@ -218,8 +218,8 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
 
       {showCloseConfirm && (
         <ConfirmDialog
-          title="Unsaved Changes"
-          message="You have unsaved changes. Are you sure you want to discard them?"
+          title="Discard your changes?"
+          message="Your changes to this document are not saved."
           confirmLabel="Discard"
           variant="danger"
           onConfirm={handleConfirmDiscard}

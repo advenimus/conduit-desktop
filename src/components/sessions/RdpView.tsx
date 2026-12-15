@@ -824,9 +824,8 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
   if (rdpMode === "xfreerdp") {
     return (
       <SessionStatePanel className="h-full w-full">
-        <div className="mb-2 text-title">RDP Session Active</div>
-        <div className="mb-1 text-body text-ink-muted">Connected via FreeRDP (external window)</div>
-        <div className="text-meta text-ink-muted">Server requires NLA. Using xfreerdp subprocess.</div>
+        <div className="mb-2 text-heading font-semibold text-ink">RDP session open in its own window</div>
+        <div className="text-body text-ink-muted">This server needs Network Level Authentication, so it opened in a FreeRDP window.</div>
         {onClose && (
           <Button className="mt-4" onClick={onClose}>
             Disconnect
