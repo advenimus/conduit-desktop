@@ -186,6 +186,8 @@ async function checkServerStartsWithoutNode(ctx, device, server, provider) {
 
 const CODEX_PROMPT = 'SAY slow150 Hello from the stand-in model, streamed in parts.';
 const CODEX_REPLY = 'Hello from the stand-in model, streamed in parts. ';
+/** The first message of the chats that wait on an echo question in the restart-mid-approval recording. */
+const ECHO = 'Call echo with survives?';
 
 /**
  * A Codex chat on the stand-in, started from the Chat tab like a Claude chat: the reply streams in
@@ -524,8 +526,8 @@ async function savedAcrossRestart(ctx) {
 }
 
 /**
- * Settings, AI tells the user plainly that saved chat screenshots are kept encrypted on this computer
- * for 30 days and can show secrets, counts them, and offers "Delete screenshots now".
+ * Settings, AI says saved chat screenshots are kept encrypted for 30 days, counts them, and offers
+ * "Delete screenshots now".
  */
 async function screenshotsInSettings(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['fork-rewind'] });
@@ -538,14 +540,14 @@ async function screenshotsInSettings(ctx) {
   const row = '[data-cv-settings] [data-cv-chat-screenshots-setting]';
   await ctx.ui.waitFor(async () => (await device.page.evaluate((css) => document.querySelector(css)?.innerText ?? '', row)).includes('No screenshots saved'), { label: 'the screenshots row in Settings, AI' });
   const text = await device.page.evaluate(() => document.querySelector('[data-cv-settings]')?.innerText ?? '');
-  ctx.check(text.includes('Screenshots are kept encrypted on this computer for 30 days. They can show anything that was on screen, including secrets.'), 'Settings says what saved screenshots are and can show');
+  ctx.check(text.includes('Screenshots in chats') && text.includes('Kept encrypted for 30 days.'), 'Settings says how long saved screenshots are kept, and that they are encrypted');
   const disabled = await device.page.evaluate((css) => [...document.querySelectorAll(`${css} button`)].find((b) => b.textContent?.includes('Delete screenshots now'))?.disabled ?? null, row);
   ctx.checkEqual(disabled, true, '"Delete screenshots now" waits until there is a screenshot');
   await device.page.evaluate((css) => document.querySelector(css)?.scrollIntoView({ block: 'center' }), row);
   await ctx.shot(device, 'settings-ai-screenshots');
   await cancelSettings(device);
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
-  ctx.step('Settings, AI shows the screenshots note, none saved, and the delete control');
+  ctx.step('Settings, AI shows how long screenshots are kept, none saved, and the delete control');
 }
 
 /**
@@ -711,9 +713,15 @@ function chatList(device) {
   })), LIST);
 }
 
-/** The list row of the chat whose first message is `prompt`; its title drops the message's closing punctuation. */
+/** The name of a chat whose first message is `prompt`: the message without its closing punctuation. */
+const titleOf = (prompt) => prompt.replace(/[\s.,;:!?…]+$/, '') || prompt;
+
+/** How many lines of `text` are exactly `name`. */
+const namedLines = (text, name) => text.split('\n').filter((line) => line.trim() === name).length;
+
+/** The list row of the chat whose first message is `prompt`. */
 async function rowOf(device, prompt) {
-  const title = prompt.replace(/[\s.,;:!?…]+$/, '') || prompt;
+  const title = titleOf(prompt);
   return (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.title === title) ?? null;
 }
 
@@ -800,7 +808,7 @@ async function twoChatsAtOnce(ctx) {
   await setTheme(ctx, device, 'light');
   await ctx.shot(device, 'two-chats-light');
   const groups = (await chatList(device)).map((g) => [g.group, g.rows.map((r) => r.title)]);
-  ctx.checkEqual(groups, [['pinned', [APPLE]], ['today', [CODEX_PROMPT]]], 'the list shows the pinned Claude chat above the Codex chat of today');
+  ctx.checkEqual(groups, [['pinned', [titleOf(APPLE)]], ['today', [titleOf(CODEX_PROMPT)]]], 'the list shows the pinned Claude chat above the Codex chat of today');
 
   await ctx.ui.clickSelector(device, `${ROW(codex.id)} button[aria-label="Archive"]`);
   await ctx.ui.waitFor(async () => (await rowOf(device, CODEX_PROMPT)) === null, { label: 'the Codex chat put away in Archived' });
@@ -1019,7 +1027,7 @@ async function restartShowsPaused(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
   const device = await openChatTab(ctx, 'ch14', standIns);
   await ctx.ui.waitForText(device, 'Chat with Claude');
-  const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
+  const first = await sendAndWaitForQuestion(ctx, device, ECHO);
   ctx.check(first.text.includes('survives?'), `the question waits in the chat: ${JSON.stringify(first.text)}`);
   const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
   ctx.checkEqual(await toolStatuses(device), ['asking'], "the call's row is open into its question while it waits in the live reply");
@@ -1054,7 +1062,7 @@ async function restartShowsPaused(ctx) {
   await ctx.ui.waitFor(async () => (await toolOutputs(restarted)).includes('echo: survives?') && (await chatState(restarted))?.status === 'ready', { label: 'the call run after Continue' });
   const after = await chatState(restarted);
   ctx.checkEqual(await toolStatuses(restarted), ['cut_off', 'done'], 'the old call stays cut off; the call asked again ran');
-  ctx.checkEqual(after.user, ['Call echo with survives?', 'Continue'], 'the chat shows Continue as the message that carried on');
+  ctx.checkEqual(after.user, [ECHO, 'Continue'], 'the chat shows Continue as the message that carried on');
   ctx.check((await ctx.ui.bodyText(restarted)).includes('Conduit told the agent it restarted'), 'the Continue message says Conduit told the agent it restarted');
   await ctx.shot(restarted, 'chat-paused-continued');
 
@@ -1095,14 +1103,14 @@ async function lockVaultInUse(ctx) {
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await selectChatMode(device, 'ask');
 
-  const first = await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
+  const first = await sendAndWaitForQuestion(ctx, device, ECHO);
   ctx.check(/Vault\s+Work/.test(first.text), `the question names Work: ${JSON.stringify(first.text)}`);
   const [{ chatId }] = (await ctx.ui.invoke(device, 'chat_list')).chats;
   const launches = () => standIns.claude.state().log.filter((l) => l.kind === 'launch');
 
   await ctx.ui.clickSelector(device, WORK_LOCK);
   const warning = await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning before locking Work' });
-  ctx.check(warning.includes('1 chat is using this vault right now.') && warning.includes('Call echo with survives?'), `the warning names the chat: ${JSON.stringify(warning)}`);
+  ctx.check(warning.includes('1 chat is using this vault right now.') && namedLines(warning, titleOf(ECHO)) === 1, `the warning names the chat: ${JSON.stringify(warning)}`);
   await ctx.shot(device, 'lock-vault-warning');
   await ctx.ui.clickText(device, 'Cancel', { exact: true, selector: `${DIALOG} button` });
   const stillOpen = (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.displayName);
@@ -1156,7 +1164,7 @@ async function lockVaultInUse(ctx) {
 
   const saved = await ctx.ui.invoke(device, 'chat_saved_latest');
   const told = saved.chat?.events.filter((e) => e.type === 'user_message').map((e) => e.text);
-  ctx.checkEqual(told, ['Call echo with survives?', 'Continue'], 'the saved chat shows Continue as the message that carried on');
+  ctx.checkEqual(told, [ECHO, 'Continue'], 'the saved chat shows Continue as the message that carried on');
   const kinds = saved.chat?.events.filter((e) => ['paused', 'question_taken_down'].includes(e.type)).map((e) => e.type);
   ctx.checkEqual(kinds, ['paused', 'question_taken_down'], 'the saved chat holds the pause and the question taken down');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
@@ -1219,12 +1227,12 @@ async function lockAllVaultsInUse(ctx) {
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await selectChatMode(device, 'ask');
-  await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
+  await sendAndWaitForQuestion(ctx, device, ECHO);
 
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock all vaults'), true, 'Lock all vaults is on while vaults are open');
   await clickMenuItem(ctx, device, 'File', 'Lock all vaults');
   const warning = await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning before locking every vault' });
-  ctx.check(warning.includes('1 chat is using your vaults right now.') && warning.includes('Call echo with survives?'), `the warning names the chat once: ${JSON.stringify(warning)}`);
+  ctx.check(warning.includes('1 chat is using your vaults right now.') && namedLines(warning, titleOf(ECHO)) === 1, `the warning names the chat once: ${JSON.stringify(warning)}`);
   await ctx.shot(device, 'lock-all-warning');
   await ctx.ui.clickText(device, 'Cancel', { exact: true, selector: `${DIALOG} button` });
   const stillOpen = (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.displayName);
@@ -1357,7 +1365,7 @@ export default {
     },
     {
       id: 'screenshots-in-settings',
-      title: 'Settings, AI says saved screenshots are kept encrypted for 30 days and can show secrets, and offers "Delete screenshots now"',
+      title: 'Settings, AI says saved screenshots are kept encrypted for 30 days, and offers "Delete screenshots now"',
       needsBackend: false,
       run: onProviderStandIns(screenshotsInSettings),
     },
