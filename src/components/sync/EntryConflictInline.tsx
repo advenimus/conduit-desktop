@@ -30,7 +30,7 @@ export default function EntryConflictInline({ entryId, mode }: EntryConflictInli
   if (mode === "editor") {
     const names = fields.map((f) => f.label).join(", ");
     return (
-      <div className="flex items-center gap-2 border-b border-warning-border bg-warning-bg px-4 py-2 text-meta text-warning">
+      <div className="flex items-center gap-2 border-b border-warning-border bg-warning-fill px-4 py-2 text-meta text-warning">
         <IconSlot icon="alertTriangle" className="shrink-0" />
         <span className="flex-1">
           {names ? `Other devices saved different values for: ${names}.` : "Other devices changed this item."} Fields you change here replace the other versions.
@@ -41,7 +41,7 @@ export default function EntryConflictInline({ entryId, mode }: EntryConflictInli
   }
 
   return (
-    <div className="space-y-2 border-b border-stroke bg-warning-bg px-6 py-4">
+    <div className="space-y-2 border-b border-stroke bg-warning-fill px-6 py-4">
       <div className="flex items-center gap-2">
         <IconSlot icon="alertTriangle" className="text-warning" />
         <span className="flex-1 text-body text-ink">Your devices saved different versions</span>

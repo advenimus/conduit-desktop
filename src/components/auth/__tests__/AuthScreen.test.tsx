@@ -84,6 +84,6 @@ describe("AuthScreen", () => {
     render(<AuthScreen />);
     const message = screen.getByText("Sign-in failed");
     expect(message).toHaveAttribute("data-cv-error");
-    expect(message.closest(".bg-danger-bg")).not.toBeNull();
+    expect(message.closest(".bg-danger-fill")).not.toBeNull();
   });
 });

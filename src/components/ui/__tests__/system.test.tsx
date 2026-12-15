@@ -48,7 +48,7 @@ describe("DialogHeader (design system v2)", () => {
     );
     const header = screen.getByRole("heading", { level: 2, name: "Rename vault" }).parentElement!;
     expect(header.querySelector("svg:not(button svg)")).toBeNull();
-    expect(document.querySelector('[data-dialog-content] [class*="bg-info-bg"]')).toBeNull();
+    expect(document.querySelector('[data-dialog-content] [class*="bg-info-fill"]')).toBeNull();
     expect(classes(screen.getByRole("heading", { level: 2 }))).toEqual(expect.arrayContaining(["text-heading", "font-semibold"]));
   });
 

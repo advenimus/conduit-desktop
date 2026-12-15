@@ -25,7 +25,7 @@ export function TeamInvitationBanner() {
       {pendingInvitations.map((invitation) => (
         <div
           key={invitation.id}
-          className="flex items-center gap-2 px-2 py-1.5 bg-warning-bg border-b border-warning-border"
+          className="flex items-center gap-2 px-2 py-1.5 bg-warning-fill border-b border-warning-border"
         >
           <UsersIcon size={16} className="text-warning shrink-0" />
           <div className="flex-1 min-w-0">

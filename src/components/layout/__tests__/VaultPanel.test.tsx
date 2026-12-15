@@ -516,14 +516,14 @@ describe("VaultPanel notes", () => {
     const line = screen.getByText("Pro trial: 5 days left");
     expect(notes().contains(line)).toBe(true);
     expect(notes().nextElementSibling).toBe(footer());
-    expect(notes().innerHTML).not.toContain("bg-info-bg");
+    expect(notes().innerHTML).not.toContain("bg-info-fill");
   });
 
   it("colors an urgent trial icon as danger and says 1 day", () => {
     setup({ signedIn: "authenticated", trial: { days: 1, urgency: "urgent" } });
     screen.getByText("Pro trial: 1 day left");
     expect(notes().querySelector(".text-danger")).not.toBeNull();
-    expect(notes().innerHTML).not.toContain("bg-danger-bg");
+    expect(notes().innerHTML).not.toContain("bg-danger-fill");
   });
 
   it("offers the first team vault as a quiet line and dismisses it", () => {
