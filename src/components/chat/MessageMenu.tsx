@@ -33,7 +33,7 @@ export default function MessageMenu({
 }: {
   label: string;
   items: readonly MessageMenuItem[];
-  /** "end": the "..." sits left of a right-aligned message; "start": in a gutter at the right of a full-width one, inside the column. */
+  /** "end": the "..." sits left of a right-aligned message; "start": at the right of a full-width one, in the gutter the transcript gives every row. */
   align: "start" | "end";
   className?: string;
   children: ReactNode;
@@ -62,7 +62,7 @@ export default function MessageMenu({
   };
 
   return (
-    <div data-cv-message-menu="" onContextMenu={openAtPointer} className={cx("group/message relative", align === "start" && "pr-7", className)}>
+    <div data-cv-message-menu="" onContextMenu={openAtPointer} className={cx("group/message relative", className)}>
       {children}
       <IconButton
         ref={button}
