@@ -50,7 +50,7 @@ describe("Settings > Vaults > All vaults", () => {
     const { setSettings } = await renderTab({ vault_idle_lock_minutes: 5 });
     expect(screen.getByText("Auto-lock")).toBeInTheDocument();
     const select = screen.getByRole("combobox", { name: "Lock vaults when idle" });
-    expect(screen.getByText(/Trusted vaults stay open/)).toBeInTheDocument();
+    expect(screen.getByText(/Every vault but the trusted ones locks/)).toBeInTheDocument();
     fireEvent.change(select, { target: { value: "0" } });
     expect(setSettings).toHaveBeenCalledTimes(1);
   });
@@ -58,7 +58,7 @@ describe("Settings > Vaults > All vaults", () => {
   it("says no vault is trusted when the list is empty", async () => {
     await renderTab();
     expect(screen.getByText("Trusted vaults")).toBeInTheDocument();
-    expect(screen.getByText("No vault is trusted on this computer.")).toBeInTheDocument();
+    expect(screen.getByText("No vault is trusted on this computer")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stop trusting" })).toBeNull();
   });
 
@@ -69,7 +69,7 @@ describe("Settings > Vaults > All vaults", () => {
     await renderTab();
     const list = document.querySelector<HTMLElement>("[data-cv-trusted-vaults]")!;
     expect(invoke).toHaveBeenCalledWith("vault_trust_list", undefined);
-    const rows = within(list).getAllByRole("button", { name: "Stop trusting" }).map((b) => b.parentElement!.textContent);
+    const rows = [...list.querySelectorAll("[data-cv-trusted-vault]")].map((row) => row.textContent);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatch(/^Work lab/);
     expect(rows[0]).toMatch(/Last used by an agent/);
@@ -81,7 +81,7 @@ describe("Settings > Vaults > All vaults", () => {
   it("Stop trusting asks main to remove that vault's trust and says so", async () => {
     listed = [WORK, HOME];
     await renderTab();
-    const homeRow = screen.getByText(/^Home/).closest("div")!.parentElement as HTMLElement;
+    const homeRow = document.querySelector<HTMLElement>('[data-cv-trusted-vault="L-home"]')!;
     await act(async () => {
       fireEvent.click(within(homeRow).getByRole("button", { name: "Stop trusting" }));
     });

@@ -40,7 +40,7 @@ describe("Settings > General > Updates", () => {
     expect(screen.getByText("0.18.1")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Beta" })).toBeNull();
     expect(betaSwitch()).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Try new features early. Beta builds use your normal account and data.")).toBeInTheDocument();
+    expect(screen.getByText("Try new features early, with your normal account and data.")).toBeInTheDocument();
     expect(screen.queryByText(/next regular release/)).toBeNull();
   });
 

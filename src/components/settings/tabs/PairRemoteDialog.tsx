@@ -85,7 +85,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
         return (
           <>
             <p className="text-body text-ink">Check that both screens show this code</p>
-            <p className="font-mono text-[40px] leading-[48px] font-semibold tracking-[0.2em] text-ink" data-cv-pairing-code="">
+            <p className="font-mono text-display font-semibold tabular-nums text-ink" data-cv-pairing-code="">
               {view.code}
             </p>
             <p className={HINT}>
@@ -127,7 +127,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
     }
     if (view.phase === "paired") return <Button variant="primary" onClick={onClose}>Done</Button>;
     if (view.phase === "failed") {
-      if (FINAL_REASONS.has(view.reason)) return <Button variant="primary" onClick={onClose}>Close</Button>;
+      if (FINAL_REASONS.has(view.reason)) return <Button variant="primary" onClick={onClose}>Done</Button>;
       return (
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>

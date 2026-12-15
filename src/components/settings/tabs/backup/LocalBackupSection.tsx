@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import { listen } from "../../../../lib/electron";
 import { useVaultStore } from "../../../../stores/vaultStore";
 import type { LocalBackupState } from "../../../../stores/vaultStore";
-import { FloppyIcon, FolderIcon, TrashIcon } from "../../../../lib/icons";
+import { TrashIcon } from "../../../../lib/icons";
 import { toast } from "../../../common/Toast";
-import { Button, IconButton, TextInput } from "../../../ui";
+import { Button, IconButton, SettingsRow, Switch, TextInput } from "../../../ui";
 import { formatFileSize } from "../../SettingsHelpers";
-import { HINT, SECTION_LABEL } from "../../settings-styles";
-import { BackupToggleRow } from "./BackupToggleRow";
+import { RowActions } from "../../SettingsSection";
 import { errorText } from "../../../../lib/errorText";
 import { formatDateTime } from "../../../../lib/format";
 
@@ -18,7 +17,7 @@ function statusText(state: LocalBackupState): string {
   return "No backups yet";
 }
 
-/** Settings > Vaults > Backup > Local Backup of one vault: the toggle, folder, retention, Backup Now and the file list. */
+/** Settings > Vaults > Backup > Local backup of one vault: the toggle, folder, retention, Backup Now and the file list. */
 export function LocalBackupSection({ vaultId }: { vaultId: string }) {
   const {
     localBackupState, localBackups,
@@ -102,98 +101,91 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
   const enabled = localBackupState?.enabled === true;
 
   return (
-    <div className="space-y-3">
-      <BackupToggleRow
-        icon={<FloppyIcon size={16} className={enabled ? "text-(--c-accent)" : "text-ink-muted"} />}
-        title="Local Backup"
-        checked={enabled}
-        disabled={busy}
-        onChange={() => void toggle()}
+    <div>
+      <SettingsRow
+        title="Local backup"
+        description="Encrypted with your master password and saved to a folder you pick, with no account needed."
+        toggle={<Switch data-cv-toggle="" checked={enabled} disabled={busy} onChange={() => void toggle()} />}
       />
 
       {localBackupState?.enabled && (
         <>
-          <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Backup Folder</label>
-            <div className="flex items-center gap-2">
-              <div className="flex h-control min-w-0 flex-1 items-center truncate rounded border border-input-border bg-input px-1.5 text-meta text-ink-muted">
-                {localBackupState.backupPath ?? "Not set"}
-              </div>
-              <IconButton icon={FolderIcon} label="Change backup folder" onClick={() => void changeFolder()} />
-            </div>
-          </div>
+          <SettingsRow
+            title="Folder"
+            description={<span className="block truncate font-mono">{localBackupState.backupPath ?? "Not set"}</span>}
+            titleAside={
+              <RowActions>
+                <Button size="sm" onClick={() => void changeFolder()}>
+                  Change...
+                </Button>
+              </RowActions>
+            }
+          />
 
-          <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Retention Period</label>
-            <div className="flex items-center gap-2">
-              <span className="block w-20">
-                <TextInput
-                  type="number"
-                  value={retentionDays}
-                  onChange={(e) => setRetentionDays(Math.max(1, parseInt(e.target.value) || 30))}
-                  onBlur={() => updateLocalBackupSettings({ retentionDays }, vaultId)}
-                  min={1}
-                />
-              </span>
-              <span className="text-meta text-ink-muted">days</span>
-            </div>
-            <p className={`mt-0.5 ${HINT}`}>Backups older than this are automatically deleted</p>
-          </div>
+          <SettingsRow
+            title={<label htmlFor="local-backup-retention">Keep backups for</label>}
+            description="Older backups are deleted automatically."
+            titleAside={
+              <RowActions>
+                <span className="block w-20">
+                  <TextInput
+                    id="local-backup-retention"
+                    type="number"
+                    value={retentionDays}
+                    onChange={(e) => setRetentionDays(Math.max(1, parseInt(e.target.value) || 30))}
+                    onBlur={() => updateLocalBackupSettings({ retentionDays }, vaultId)}
+                    min={1}
+                  />
+                </span>
+                <span className="text-body text-ink-secondary">days</span>
+              </RowActions>
+            }
+          />
 
-          <p className="text-meta text-ink-muted">{statusText(localBackupState)}</p>
-
-          <div className="flex items-center gap-2">
-            <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
-              Backup Now
-            </Button>
-          </div>
-
-          {localBackups.length > 0 && (
-            <div>
-              <label className={`${SECTION_LABEL} mb-1`}>Backup Files ({localBackups.length})</label>
-              <div data-cv-backup-files="" className="max-h-32 overflow-y-auto rounded border border-card-border">
+          <SettingsRow
+            title="Backups"
+            description={statusText(localBackupState)}
+            titleAside={
+              <RowActions>
+                <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
+                  Back up now
+                </Button>
+              </RowActions>
+            }
+          >
+            {localBackups.length > 0 && (
+              <ul data-cv-backup-files="" aria-label={`Backup files (${localBackups.length})`} className="max-h-48 overflow-y-auto rounded-md border border-card-border">
                 {localBackups.map((backup) => (
-                  <div
+                  <li
                     key={backup.fullPath}
                     data-cv-backup-row=""
-                    className="flex items-center justify-between border-b border-divider px-3 py-2 text-meta last:border-b-0 hover:bg-hover"
+                    className="flex items-center gap-2 border-b border-divider px-3 py-2 last:border-b-0"
                   >
                     <div className="min-w-0 flex-1">
-                      <span data-cv-backup-name="" className="block truncate text-ink-secondary">{backup.name}</span>
-                      <span data-cv-backup-meta="" className="text-meta text-ink-muted">
+                      <span data-cv-backup-name="" className="block truncate font-mono text-meta text-ink-secondary">{backup.name}</span>
+                      <span data-cv-backup-meta="" className="text-meta text-ink-muted tabular-nums">
                         {formatDateTime(backup.created_at)} - {formatFileSize(backup.size)}
                       </span>
                     </div>
                     {confirmDelete === backup.fullPath ? (
-                      <div className="ml-2 flex items-center gap-1">
+                      <div className="flex items-center gap-1">
                         <Button variant="danger" size="sm" onClick={() => void deleteBackup(backup.fullPath)}>
                           Delete
                         </Button>
                         <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
-                          No
+                          Cancel
                         </Button>
                       </div>
                     ) : (
-                      <IconButton
-                        size="sm"
-                        icon={TrashIcon}
-                        tone="danger"
-                        label="Delete backup"
-                        className="ml-2"
-                        onClick={() => setConfirmDelete(backup.fullPath)}
-                      />
+                      <IconButton size="sm" icon={TrashIcon} tone="danger" label="Delete backup" onClick={() => setConfirmDelete(backup.fullPath)} />
                     )}
-                  </div>
+                  </li>
                 ))}
-              </div>
-            </div>
-          )}
+              </ul>
+            )}
+          </SettingsRow>
         </>
       )}
-
-      <p className={HINT}>
-        Backups are encrypted with your master password using AES-256-GCM before writing to disk. No account required.
-      </p>
     </div>
   );
 }

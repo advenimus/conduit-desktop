@@ -1,4 +1,3 @@
-import { EmptyState } from "../ui";
 import type { RdpGlobalDefaults, WebGlobalDefaults, TerminalGlobalDefaults, SshGlobalDefaults } from "../../types/entry";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "../../types/entry";
 import type { ChatDefaults } from "../../lib/chatContext";
@@ -154,15 +153,5 @@ export function UsageBar({ used, limit, label, resetsAt }: {
         )}
       </div>
     </div>
-  );
-}
-
-export function SessionEmptyState({ type }: { type: string }) {
-  return (
-    <EmptyState
-      className="py-12"
-      title={`No ${type} settings yet`}
-      description={`Session-specific settings for ${type} connections will appear here.`}
-    />
   );
 }

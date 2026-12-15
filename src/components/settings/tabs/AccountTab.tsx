@@ -1,14 +1,25 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { invoke } from "../../../lib/electron";
 import { useAuthStore } from "../../../stores/authStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { UserIcon } from "../../../lib/icons";
-import { Tag, Button, Callout, EmptyState, SectionHeader } from "../../ui";
+import { Tag, Button, Callout, EmptyState, SettingsRow } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
-import { HINT, SECTION_LABEL } from "../settings-styles";
+import { RowActions } from "../SettingsSection";
 
 interface AccountTabProps {
   onClose: () => void;
+}
+
+const TRIAL_DAYS = 30;
+
+/** A read-only value on the right of a row's title. */
+function Value({ children }: { children: ReactNode }) {
+  return (
+    <RowActions>
+      <span className="flex items-center gap-2 text-body text-ink-secondary">{children}</span>
+    </RowActions>
+  );
 }
 
 export default function AccountTab({ onClose }: AccountTabProps) {
@@ -16,109 +27,102 @@ export default function AccountTab({ onClose }: AccountTabProps) {
   const { isTrialing, trialDaysRemaining } = useTierStore();
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
 
+  if (authMode === "local") {
+    return (
+      <EmptyState
+        icon={UserIcon}
+        title="Not signed in"
+        description="Sign in for multi-device sync, cloud backup and more."
+        action={
+          <Button
+            onClick={() => {
+              onClose();
+              useAuthStore.getState().exitToSignIn();
+            }}
+          >
+            Sign in
+          </Button>
+        }
+      />
+    );
+  }
+
+  const trialUsed = Math.max(0, TRIAL_DAYS - trialDaysRemaining);
   return (
-    <div className="space-y-4">
-      <SectionHeader title="Account" />
-      {authMode === 'local' ? (
-        <EmptyState
-          icon={UserIcon}
-          title="Not signed in"
-          description="Sign in to unlock multi-device sync, cloud backup, and more."
-          action={
-            <Button
-              variant="primary"
-              className="mt-2"
-              onClick={() => {
-                onClose();
-                useAuthStore.getState().exitToSignIn();
-              }}
-            >
-              Sign In
-            </Button>
+    <div className="space-y-6">
+      <div>
+        <SettingsRow
+          title="Email"
+          titleAside={
+            <Value>
+              {user?.email ?? "Not signed in"}
+              {authMode === "cached" && <Tag tone="warning">Offline</Tag>}
+            </Value>
           }
         />
-      ) : (
-        <>
-          <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Email</label>
-            <div className="flex items-center gap-2">
-              <p className="text-body text-ink-secondary">{user?.email ?? 'Not signed in'}</p>
-              {authMode === 'cached' && <Tag tone="warning">offline</Tag>}
-            </div>
-          </div>
-          {profile?.display_name && (
-            <div>
-              <label className={`${SECTION_LABEL} mb-1`}>Display name</label>
-              <p className="text-body text-ink-secondary">{profile.display_name}</p>
-            </div>
-          )}
-          <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Plan</label>
-            <div className="flex items-center gap-2">
-              <span className="text-body text-ink-secondary">
-                {profile?.tier?.display_name ?? 'Free'}
-                {isTrialing && ' (Trial)'}
-              </span>
-              {profile?.is_team_member && <Tag tone="neutral">Team Member</Tag>}
-            </div>
-          </div>
-
-          {isTrialing && trialDaysRemaining >= 0 && (
-            <div>
-              <label className={`${SECTION_LABEL} mb-1`}>Trial status</label>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-body">
-                  <span className="text-ink-secondary">{trialDaysRemaining} days remaining</span>
-                  <span className="text-ink-muted">{30 - trialDaysRemaining}/30 days</span>
-                </div>
-                <div className="h-1 w-full rounded-full bg-selected">
-                  <div
-                    className="h-1 rounded-full bg-(--c-progress)"
-                    style={{ width: `${Math.max(0, ((30 - trialDaysRemaining) / 30) * 100)}%` }}
-                  />
-                </div>
-                {profile?.trial_ends_at && (
-                  <p className={HINT}>
-                    Trial ends {new Date(profile.trial_ends_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-                  </p>
-                )}
-                <Button variant="primary" size="sm" onClick={() => invoke("auth_open_pricing")}>
-                  Subscribe Now
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {!isTrialing && profile?.has_used_trial && profile?.subscription_status !== 'active' && (
-            <Callout
-              tone="warning"
-              actions={
-                <Button variant="primary" size="sm" onClick={() => invoke("auth_open_pricing")}>
+        {profile?.display_name && <SettingsRow title="Display name" titleAside={<Value>{profile.display_name}</Value>} />}
+        <SettingsRow
+          title="Plan"
+          titleAside={
+            <Value>
+              {profile?.tier?.display_name ?? "Free"}
+              {isTrialing && " (trial)"}
+              {profile?.is_team_member && <Tag tone="neutral">Team member</Tag>}
+            </Value>
+          }
+        />
+        {isTrialing && trialDaysRemaining >= 0 && (
+          <SettingsRow
+            title="Trial"
+            titleAside={
+              <RowActions>
+                <span className="text-body text-ink-secondary tabular-nums">{trialDaysRemaining} days left</span>
+                <Button size="sm" onClick={() => invoke("auth_open_pricing")}>
                   Subscribe
                 </Button>
-              }
-            >
-              Your trial has ended. Subscribe to continue using Pro features.
-            </Callout>
-          )}
+              </RowActions>
+            }
+            description={
+              profile?.trial_ends_at
+                ? `Ends ${new Date(profile.trial_ends_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`
+                : undefined
+            }
+          >
+            <div className="h-1 w-full rounded-full bg-selected" role="progressbar" aria-label="Trial used" aria-valuemin={0} aria-valuemax={TRIAL_DAYS} aria-valuenow={trialUsed}>
+              <div className="h-1 rounded-full bg-(--c-progress)" style={{ width: `${(trialUsed / TRIAL_DAYS) * 100}%` }} />
+            </div>
+          </SettingsRow>
+        )}
+      </div>
 
-          <div className="border-t border-divider pt-4">
-            <Button variant="ghost-danger" className="-ml-3" onClick={() => setShowSignOutConfirm(true)}>
-              Sign Out
+      {!isTrialing && profile?.has_used_trial && profile?.subscription_status !== "active" && (
+        <Callout
+          tone="warning"
+          actions={
+            <Button size="sm" onClick={() => invoke("auth_open_pricing")}>
+              Subscribe
             </Button>
-            {showSignOutConfirm && (
-              <SignOutConfirm
-                layer="stacked"
-                onCancel={() => setShowSignOutConfirm(false)}
-                onConfirm={async () => {
-                  await signOut();
-                  onClose();
-                }}
-              />
-            )}
-          </div>
-        </>
+          }
+        >
+          Your trial has ended. Subscribe to keep using Pro features.
+        </Callout>
       )}
+
+      <div>
+        <Button variant="ghost-danger" onClick={() => setShowSignOutConfirm(true)}>
+          Sign out
+        </Button>
+        {showSignOutConfirm && (
+          <SignOutConfirm
+            layer="stacked"
+            onCancel={() => setShowSignOutConfirm(false)}
+            onConfirm={async () => {
+              await signOut();
+              onClose();
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

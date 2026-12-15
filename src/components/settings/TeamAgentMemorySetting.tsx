@@ -6,7 +6,7 @@ import { toast } from "../common/Toast";
 import { SettingsRow, Switch } from "../ui";
 
 const WHAT_IT_DOES =
-  "Lets the agents of vault editors and admins save memories in this team's vaults. Off, team memories still load in chats, but only people add or change them; an agent's save goes to its user's memory home.";
+  "Lets editors' and admins' agents save memories in this team's vaults; when off, an agent's save goes to its user's memory home.";
 
 /** The team admin's switch for agents saving team memories; members see it read only. */
 export default function TeamAgentMemorySetting() {

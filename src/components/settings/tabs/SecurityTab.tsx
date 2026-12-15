@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { trustRecordOf, useTrustStore } from "../../../stores/trustStore";
-import { FingerprintIcon } from "../../../lib/icons";
-import { Button, Callout, Card, IconSlot, SectionHeader, Switch, type IconSource } from "../../ui";
+import { Button, Callout, SettingsRow, Switch } from "../../ui";
 import AutoUnlockSetting from "./AutoUnlockSetting";
-import { HINT } from "../settings-styles";
 import EncryptNotesSetting from "./EncryptNotesSetting";
 import { errorText } from "../../../lib/errorText";
 import { quickUnlockCopy } from "../../../lib/biometric-copy";
 import { toast } from "../../common/Toast";
+import { RowActions, SettingsSection } from "../SettingsSection";
 import type { SettingsVault } from "../vaults/settingsVault";
-
 /** Quick Unlock of one personal vault: read and changed by its file and id, never by the vault in front. */
 function useVaultBiometric(vault: SettingsVault) {
   const [available, setAvailable] = useState(false);
@@ -58,44 +56,28 @@ function QuickUnlock({ vault }: { vault: SettingsVault }) {
     }
   };
 
-  const body = (() => {
-    if (vault.kind === "team") {
-      return <NoticeCard><p className="text-body text-ink-muted">Quick Unlock is for personal vaults. Team vaults open without a master password on this computer.</p></NoticeCard>;
-    }
+  const reason = (() => {
+    if (vault.kind === "team") return "Quick Unlock is for personal vaults; team vaults open without a master password on this computer.";
     if (!available) {
       return (
-        <NoticeCard>
-          <div>
-            <p className="text-body text-ink-muted">{copy.unavailable}</p>
-            <p className={`mt-1 ${HINT}`}>{copy.unavailableHint}</p>
-          </div>
-        </NoticeCard>
+        <>
+          <span>{copy.unavailable}</span> <span>{copy.unavailableHint}</span>
+        </>
       );
     }
-    if (!vault.unlocked) return <NoticeCard><p className="text-body text-ink-muted">Unlock {vault.name} to change Quick Unlock.</p></NoticeCard>;
-    return (
-      <div className="space-y-3">
-        <Card className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <FingerprintIcon size={20} className={`shrink-0 ${enabled ? "text-(--c-accent)" : "text-ink-muted"}`} />
-            <div className="min-w-0">
-              <p className="text-body font-semibold text-ink">Quick Unlock</p>
-              <p className={`mt-0.5 ${HINT}`}>{enabled ? copy.enabledHint : copy.disabledHint}</p>
-            </div>
-          </div>
-          <Switch checked={enabled} onChange={() => void toggle()} disabled={toggling} label="Quick Unlock" />
-        </Card>
-        {error && <Callout tone="danger">{error}</Callout>}
-        <p className={HINT}>{copy.storageNote}</p>
-      </div>
-    );
+    if (!vault.unlocked) return `Unlock ${vault.name} to change Quick Unlock.`;
+    return null;
   })();
 
+  if (reason !== null) return <SettingsRow title="Quick Unlock" description={reason} />;
   return (
-    <div>
-      <SectionHeader title="Quick Unlock" />
-      {body}
-    </div>
+    <SettingsRow
+      title="Quick Unlock"
+      description={enabled ? copy.enabledHint : copy.disabledHint}
+      toggle={<Switch checked={enabled} onChange={() => void toggle()} disabled={toggling} label="Quick Unlock" />}
+    >
+      {error && <Callout tone="danger">{error}</Callout>}
+    </SettingsRow>
   );
 }
 
@@ -116,30 +98,29 @@ function AgentTrust({ vault }: { vault: SettingsVault }) {
   };
 
   return (
-    <div>
-      <SectionHeader title="Agents" />
-      <Card className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-body font-semibold text-ink">{record ? "Trusted" : "Agents ask first"}</p>
-          <p className={`mt-0.5 ${HINT}`}>
-            {record
-              ? `Agents can use ${vault.name} while it is open, without asking you to unlock it. Trust ends after 30 days with no agent use.`
-              : vault.kind === "team" && !teamAllowed
-                ? "A team admin has not allowed agents to be trusted with this vault."
-                : `Agents ask you to unlock ${vault.name} before they use it.`}
-          </p>
-        </div>
-        {record ? (
-          <Button size="sm" onClick={() => void stop()}>
-            Stop trusting
-          </Button>
-        ) : (
-          <Button size="sm" disabled={!canTrust} onClick={() => useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name, kind: vault.kind })}>
-            Trust...
-          </Button>
-        )}
-      </Card>
-    </div>
+    <SettingsRow
+      title={record ? "Trusted" : "Agents ask first"}
+      description={
+        record
+          ? `Agents can use ${vault.name} while it is open without asking, until 30 days pass with no agent use.`
+          : vault.kind === "team" && !teamAllowed
+            ? "A team admin has not allowed agents to be trusted with this vault."
+            : `Agents ask you to unlock ${vault.name} before they use it.`
+      }
+      titleAside={
+        <RowActions>
+          {record ? (
+            <Button size="sm" onClick={() => void stop()}>
+              Stop trusting
+            </Button>
+          ) : (
+            <Button size="sm" disabled={!canTrust} onClick={() => useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name, kind: vault.kind })}>
+              Trust...
+            </Button>
+          )}
+        </RowActions>
+      }
+    />
   );
 }
 
@@ -148,19 +129,14 @@ export default function SecurityTab({ vault }: { vault: SettingsVault | null }) 
   if (vault === null) return null;
   return (
     <div className="space-y-6">
-      <QuickUnlock vault={vault} />
-      <AutoUnlockSetting vault={vault} notice={(children) => <NoticeCard icon="lockOpen">{children}</NoticeCard>} />
-      <AgentTrust vault={vault} />
+      <SettingsSection title="Unlocking">
+        <QuickUnlock vault={vault} />
+        <AutoUnlockSetting vault={vault} />
+      </SettingsSection>
+      <SettingsSection title="Agents">
+        <AgentTrust vault={vault} />
+      </SettingsSection>
       {vault.unlocked && <EncryptNotesSetting vault={vault} />}
     </div>
-  );
-}
-
-function NoticeCard({ children, icon = FingerprintIcon }: { children: ReactNode; icon?: IconSource }) {
-  return (
-    <Card className="flex items-start gap-3">
-      <IconSlot icon={icon} size={20} className="mt-0.5 shrink-0 text-ink-muted" />
-      {children}
-    </Card>
   );
 }

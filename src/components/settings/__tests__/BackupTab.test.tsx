@@ -113,7 +113,7 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
     renderTab();
     const state = vault.state as ReturnType<typeof vaultState>;
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Backup Now" }));
+      fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     });
     expect(state.localBackupNow).toHaveBeenCalledWith("L-north");
     fireEvent.click(screen.getAllByRole("button", { name: "Delete backup" })[0]);
@@ -121,7 +121,7 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
       fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     });
     expect(state.deleteLocalBackup).toHaveBeenCalledWith("/b/1", "L-north");
-    const toggle = cv.pickOne(cv.pickClosest([...scope().querySelectorAll("label")].find((l) => l.textContent === "Local Backup")!, scope(), S.toggleRow), S.toggle) as HTMLElement;
+    const toggle = cv.pickOne(cv.pickClosest([...scope().querySelectorAll("label")].find((l) => l.textContent === "Local backup")!, scope(), S.toggleRow), S.toggle) as HTMLElement;
     await act(async () => {
       fireEvent.click(toggle);
     });
@@ -135,10 +135,10 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
     renderTab();
     const state = vault.state as ReturnType<typeof vaultState>;
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Back Up Now" }));
+      fireEvent.click(screen.getByRole("button", { name: "Upload now" }));
     });
     expect(state.syncNow).toHaveBeenCalledWith("L-north");
-    const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Cloud Backup")!;
+    const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Cloud backup")!;
     await act(async () => {
       fireEvent.click(cv.pickOne(cv.pickClosest(label, scope(), S.toggleRow), S.toggle) as HTMLElement);
     });
@@ -148,7 +148,7 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
   it("a team vault gets the team message and no backup controls", () => {
     renderTab({ id: "tv-1", kind: "team", name: "Clinic", path: null, unlocked: true });
     expect(screen.getByText(/Clinic is a team vault\. Your team keeps it on the server; backups here are for personal vaults\./)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Backup Now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back up now" })).toBeNull();
     const state = vault.state as ReturnType<typeof vaultState>;
     expect(state.fetchLocalBackupState).not.toHaveBeenCalled();
   });
@@ -167,9 +167,9 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
 });
 
 describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
-  it("keeps the Local Backup <label> with its Switch a direct child of the toggle row, and the harness clicks it", async () => {
+  it("keeps the Local backup <label> with its Switch a direct child of the toggle row, and the harness clicks it", async () => {
     renderTab();
-    const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Local Backup")!;
+    const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Local backup")!;
     const row = cv.pickClosest(label, scope(), S.toggleRow)!;
     expect(row).toHaveAttribute("data-cv-toggle-row");
     const toggle = cv.pickOne(row, S.toggle)!;
@@ -179,7 +179,7 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     expect(label).toHaveAttribute("for", toggle.id);
 
     await act(async () => {
-      expect(clickToggleInPage({ root: ROOT, label: "Local Backup" }, { ...cv, S })).toBe("clicked");
+      expect(clickToggleInPage({ root: ROOT, label: "Local backup" }, { ...cv, S })).toBe("clicked");
     });
     const state = vault.state as ReturnType<typeof vaultState>;
     expect(state.selectLocalBackupFolder).toHaveBeenCalled();
@@ -195,8 +195,8 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     expect(rows).toHaveLength(2);
     expect(cv.pickOne(rows[0], S.backupName)?.textContent).toBe("vault-2026-09-28.conduit.bak");
     expect(cv.pickOne(rows[0], S.backupMeta)?.textContent).toMatch(/ - 2 KB$/);
-    expect(screen.getByText("Backup Files (2)").tagName).toBe("LABEL");
-    expect(screen.getByRole("button", { name: "Backup Now" })).toBeEnabled();
+    expect(list).toHaveAttribute("aria-label", "Backup files (2)");
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled();
   });
 
   it("asks before deleting a backup file", async () => {
@@ -209,18 +209,18 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     expect((vault.state as ReturnType<typeof vaultState>).deleteLocalBackup).toHaveBeenCalledWith("/b/1", "L-north");
   });
 
-  it("badges a Free user's Cloud Backup section and disables its toggle", () => {
+  it("badges a Free user's Cloud backup section and disables its toggle", () => {
     auth.state = { user: { id: "u" }, authMode: "authenticated" };
     renderTab();
-    const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Cloud Backup")!;
+    const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Cloud backup")!;
     const section = cv.pickClosest(label, scope(), S.cloudBackupSection)!;
     expect(section).toHaveAttribute("data-cv-cloud-backup-section");
     expect(cv.pickOne(scope(), S.cloudBackupBadge)?.textContent).toBe("Pro and Team");
-    expect(section.textContent).toContain("Cloud backup is part of Pro and Team. It is encrypted before upload.");
+    expect(section.textContent).toContain("Cloud backup is part of Pro and Team.");
     expect(within(section as HTMLElement).getAllByRole("button", { name: "See plans" })).toHaveLength(1);
     const toggle = cv.pickOne(cv.pickClosest(label, scope(), S.toggleRow), S.toggle) as HTMLButtonElement;
     expect(toggle.disabled).toBe(true);
-    expect(clickToggleInPage({ root: ROOT, label: "Cloud Backup" }, { ...cv, S })).toBe("disabled");
+    expect(clickToggleInPage({ root: ROOT, label: "Cloud backup" }, { ...cv, S })).toBe("disabled");
   });
 
   it("shows no badge on a plan with cloud backup", () => {
@@ -230,7 +230,7 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     renderTab();
     expect(cv.pickOne(scope(), S.cloudBackupBadge)).toBeNull();
     expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Back Up Now" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Cloud Backup" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload now" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete cloud backup" })).toBeInTheDocument();
   });
 });

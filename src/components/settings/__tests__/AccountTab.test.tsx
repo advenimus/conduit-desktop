@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import AccountTab from "../tabs/AccountTab";
 import { useAuthStore } from "../../../stores/authStore";
 
@@ -28,14 +28,14 @@ describe("Settings, Account", () => {
   it("asks what signing out does, and signs out and closes Settings only after Sign out", async () => {
     const onClose = vi.fn();
     render(<AccountTab onClose={onClose} />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(screen.getByText(/Open vaults lock and agents lose access/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
     expect(signOut).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
     });
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);

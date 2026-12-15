@@ -10,7 +10,7 @@ describe("Agent activity in Settings", () => {
   it("closes Settings and opens the Agent activity view", () => {
     const onClose = vi.fn();
     render(<AgentActivityTab onClose={onClose} />);
-    fireEvent.click(screen.getByRole("button", { name: /Open Agent activity/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Open agent activity/ }));
     expect(onClose).toHaveBeenCalled();
     expect(open.openAgentActivityView).toHaveBeenCalled();
   });

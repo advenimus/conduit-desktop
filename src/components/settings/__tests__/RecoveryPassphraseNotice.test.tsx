@@ -24,7 +24,7 @@ describe("the new recovery passphrase offer", () => {
     expect(await screen.findByText("Make a new recovery passphrase")).toBeTruthy();
     expect(invoke).not.toHaveBeenCalledWith("identity_key_renew_recovery", undefined);
 
-    fireEvent.click(screen.getByRole("button", { name: "Make New Passphrase" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make new passphrase" }));
 
     expect(await screen.findByText("ABCD")).toBeTruthy();
     expect(screen.getByText("2345")).toBeTruthy();

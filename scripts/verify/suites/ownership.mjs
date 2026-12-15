@@ -273,7 +273,7 @@ async function cloudBackupFree(ctx) {
   ctx.check(res.error !== null, `the server refuses a Free upload (${res.error?.statusCode} ${res.error?.message})`);
 
   await cloudBackupSection(a);
-  await ctx.ui.clickText(a, 'Back Up Now', { exact: true, selector: `${SELECTORS.settingsRoot.hook} button` });
+  await ctx.ui.clickText(a, 'Upload now', { exact: true, selector: `${SELECTORS.settingsRoot.hook} button` });
   const section = await ctx.waitFor(async () => {
     const s = await cloudBackupSection(a);
     return s?.text.includes('Cloud backup needs Pro or Team. Your earlier backups are still here.') ? s : null;

@@ -1,11 +1,12 @@
-import { useRef } from "react";
+import { useRef, type ReactElement } from "react";
 import type { TabProps } from "../SettingsHelpers";
 import type { Settings } from "../SettingsHelpers";
 import type { RdpGlobalDefaults, RdpGlobalResolution } from "../../../types/entry";
 import { GLOBAL_RESOLUTION_OPTIONS, COLOR_DEPTH_OPTIONS, QUALITY_OPTIONS, SOUND_OPTIONS } from "../../../lib/sessionOptions";
 import { HARDCODED_RDP_DEFAULTS } from "../../../types/entry";
-import { FormField, SectionHeader, Select, SettingsRow, Slider, Switch } from "../../ui";
-import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
+import { Select, SettingsRow, Slider, Switch } from "../../ui";
+import { CAPTION, HINT, ROW_SELECT } from "../settings-styles";
+import { RowActions } from "../SettingsSection";
 
 interface SessionRdpTabProps extends TabProps {
   onApplyDisplayScale?: (updatedSettings: Settings) => void;
@@ -57,23 +58,30 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
     scaleBeforeDrag.current = currentScale;
   };
 
-  return (
-    <div className="space-y-4">
-      <SectionHeader title="RDP" description="Defaults for all RDP connections. Individual entries can override these." />
+  const selectRow = (title: string, control: ReactElement<{ id?: string }>) => <SettingsRow title={title} toggle={control} />;
 
-      <FormField label="Resolution">
-        <Select value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
+  return (
+    <div>
+      <p className={`mb-1 ${HINT}`}>Defaults for RDP connections. Entries can override them.</p>
+
+      {selectRow(
+        "Resolution",
+        <Select wrapperClassName={ROW_SELECT} value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
           {GLOBAL_RESOLUTION_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <label htmlFor="rdp-display-scale" className={SECTION_LABEL}>Display scale</label>
-          <span className={CAPTION}>{scalePercent}%</span>
-        </div>
+      <SettingsRow
+        title={<label htmlFor="rdp-display-scale">Display scale</label>}
+        description="Higher makes things look larger. Open sessions reconnect when it changes."
+        titleAside={
+          <RowActions>
+            <span className={CAPTION}>{scalePercent}%</span>
+          </RowActions>
+        }
+      >
         <Slider
           id="rdp-display-scale"
           min={0}
@@ -83,51 +91,49 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
           onChange={handleScaleChange}
           onPointerDown={() => { scaleBeforeDrag.current = defaults.displayScale ?? 1.0; }}
           onPointerUp={handleScaleCommit}
-          marks={["50% (smaller)", "100%", "200% (larger)"]}
+          marks={["50%", "100%", "200%"]}
         />
-        <p className={`mt-2 ${HINT}`}>
-          Adjusts the effective resolution. Higher values make objects appear larger. Active sessions will reconnect on change.
-        </p>
-      </div>
+      </SettingsRow>
 
-      <FormField label="Color depth">
-        <Select value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
+      {selectRow(
+        "Color depth",
+        <Select wrapperClassName={ROW_SELECT} value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
           {COLOR_DEPTH_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <FormField label="Quality">
-        <Select value={defaults.quality} onChange={(e) => update({ quality: e.target.value as "best" | "good" | "low" })}>
+      {selectRow(
+        "Quality",
+        <Select wrapperClassName={ROW_SELECT} value={defaults.quality} onChange={(e) => update({ quality: e.target.value as "best" | "good" | "low" })}>
           {QUALITY_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <FormField label="Sound">
-        <Select value={defaults.sound} onChange={(e) => update({ sound: e.target.value as "local" | "remote" | "none" })}>
+      {selectRow(
+        "Sound",
+        <Select wrapperClassName={ROW_SELECT} value={defaults.sound} onChange={(e) => update({ sound: e.target.value as "local" | "remote" | "none" })}>
           {SOUND_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <div>
-        <SettingsRow
-          title="High DPI (Retina)"
-          toggle={<Switch checked={defaults.enableHighDpi} onChange={(enableHighDpi) => update({ enableHighDpi })} />}
-        />
-        <SettingsRow
-          title="Clipboard sharing"
-          toggle={<Switch checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })} />}
-        />
-        <SettingsRow
-          title="NLA (Network Level Authentication)"
-          toggle={<Switch checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })} />}
-        />
-      </div>
+      <SettingsRow
+        title="High DPI (Retina)"
+        toggle={<Switch checked={defaults.enableHighDpi} onChange={(enableHighDpi) => update({ enableHighDpi })} />}
+      />
+      <SettingsRow
+        title="Clipboard sharing"
+        toggle={<Switch checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })} />}
+      />
+      <SettingsRow
+        title="NLA (Network Level Authentication)"
+        toggle={<Switch checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })} />}
+      />
     </div>
   );
 }

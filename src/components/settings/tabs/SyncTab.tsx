@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useAuthStore } from "../../../stores/authStore";
@@ -7,20 +7,12 @@ import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
 import SyncDevicesList from "../../sync/SyncDevicesList";
 import SyncNoticeList from "../../sync/SyncNoticeList";
-import { Button, Card, SectionHeader } from "../../ui";
+import { Button, SettingsRow } from "../../ui";
 import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
+import { RowActions, SettingsSection } from "../SettingsSection";
 import type { SettingsVault } from "../vaults/settingsVault";
 import { deviceCapText, deviceLimitText, ownerLineText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div>
-      <SectionHeader title={title} />
-      {children}
-    </div>
-  );
-}
 
 function StatusBlock() {
   const state = useSyncStore((s) => s.state);
@@ -29,7 +21,7 @@ function StatusBlock() {
   if (state === null || status === null) {
     const shared = state?.vault?.shared === true;
     return (
-      <p className="text-body text-ink-muted">
+      <p className={HINT}>
         {shared ? "Sync is off for this vault until the next unlock." : "Unlock a vault stored in a synced folder to see its sync status."}
       </p>
     );
@@ -47,25 +39,28 @@ function StatusBlock() {
   const open = useSyncStore.getState().openView;
   const detail = statusDetail(status);
   return (
-    <div className="space-y-3">
-      <Card data-cv-sync-status="" className="flex items-center justify-between gap-4">
-        <div>
-          <p data-cv-sync-status-label="" className="text-body font-semibold text-ink">{statusLabel(status, state.killSwitch)}</p>
-          {detail && <p data-cv-sync-status-detail="" className={`mt-0.5 ${HINT}`}>{detail}</p>}
-        </div>
-        <Button variant="primary" size="sm" loading={syncing} loadingLabel="Syncing..." onClick={() => void syncNow()}>
-          Sync now
-        </Button>
-      </Card>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => open({ kind: "review", row: null })}>
+    <>
+      <SettingsRow
+        data-cv-sync-status=""
+        title={<span data-cv-sync-status-label="">{statusLabel(status, state.killSwitch)}</span>}
+        description={detail ? <span data-cv-sync-status-detail="">{detail}</span> : undefined}
+        titleAside={
+          <RowActions>
+            <Button size="sm" loading={syncing} loadingLabel="Syncing..." onClick={() => void syncNow()}>
+              Sync now
+            </Button>
+          </RowActions>
+        }
+      />
+      <div className="flex flex-wrap gap-2 py-3">
+        <Button size="sm" variant="ghost" onClick={() => open({ kind: "review", row: null })}>
           Review changes{status.conflictCount > 0 ? ` (${status.conflictCount})` : ""}
         </Button>
-        <Button size="sm" onClick={() => open({ kind: "recently-deleted" })}>Recently deleted</Button>
-        <Button size="sm" onClick={() => open({ kind: "other-copies" })}>Other copies</Button>
+        <Button size="sm" variant="ghost" onClick={() => open({ kind: "recently-deleted" })}>Recently deleted</Button>
+        <Button size="sm" variant="ghost" onClick={() => open({ kind: "other-copies" })}>Other copies</Button>
       </div>
       <SyncNoticeList />
-    </div>
+    </>
   );
 }
 
@@ -78,16 +73,16 @@ function OwnerBlock() {
   const owner = ownership?.kind === "owner" ? ownership : null;
   const tooSoon = owner !== null && owner.releaseAfterMs !== null && owner.releaseAfterMs > Date.now();
   return (
-    <div data-cv-sync-owner={ownership?.kind ?? ""} className="mb-3 space-y-2">
-      <p data-cv-sync-owner-line="" className="text-body text-ink">{line}</p>
-      {owner !== null && signedIn && (
-        <div className="flex items-center gap-2">
+    <div data-cv-sync-owner={ownership?.kind ?? ""} className="border-b border-divider py-3">
+      <div className="flex items-center gap-4">
+        <p data-cv-sync-owner-line="" className="min-w-0 flex-1 text-body text-ink">{line}</p>
+        {owner !== null && signedIn && (
           <Button size="sm" disabled={tooSoon} onClick={() => useSyncStore.getState().setReleaseDialogOpen(true)}>
             Release this vault...
           </Button>
-          {tooSoon && owner.releaseAfterMs !== null && <span className={HINT}>{releaseAfterText(owner.releaseAfterMs)}</span>}
-        </div>
-      )}
+        )}
+      </div>
+      {owner !== null && signedIn && tooSoon && owner.releaseAfterMs !== null && <p className={HINT}>{releaseAfterText(owner.releaseAfterMs)}</p>}
     </div>
   );
 }
@@ -114,11 +109,8 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
 
   return (
     <div className="space-y-6">
-      <Section title="Multi-device sync">
-        <p className="text-body text-ink-muted">
-          Conduit merges changes from every device that opens a vault file in a synced folder.
-        </p>
-        <p data-cv-sync-plan="" className={`mt-2 ${HINT}`}>
+      <SettingsSection title="Multi-device sync" description="Conduit merges changes from every device that opens a vault file in a synced folder.">
+        <p data-cv-sync-plan="" className={HINT}>
           Your plan: a vault can be open {deviceLimitText(stateLimit ?? tierLimit)}
           {stateLimit?.source === "dev-override" ? " (dev override)" : ""}. Team vaults sync through your team.
           {capText && ` ${capText}`}
@@ -130,17 +122,17 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
           )}
         </p>
         {killSwitch && <p data-cv-sync-paused="" className="mt-2 text-meta text-warning">Conduit paused syncing for now. Your changes are saved on this device.</p>}
-      </Section>
+      </SettingsSection>
       {vaultType === "personal" && (
-        <Section title={`Vault: ${vault?.name ?? ""}`}>
+        <SettingsSection title="Status">
           <OwnerBlock />
           <StatusBlock />
-        </Section>
+        </SettingsSection>
       )}
       {vaultType === "personal" && engineRunning && (
-        <Section title="Devices">
+        <SettingsSection title="Devices">
           <SyncDevicesList />
-        </Section>
+        </SettingsSection>
       )}
     </div>
   );

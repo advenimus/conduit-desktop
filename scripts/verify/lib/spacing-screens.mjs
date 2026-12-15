@@ -286,11 +286,11 @@ async function autoUnlockSettings(ctx, d, rec) {
   await rec.shot('confirm-change-startup', '"Turn off automatic unlock?" confirm over Settings > General');
   await cancelTopDialog(d);
   await switchSettingsTab(d, 'Security');
-  await waitForText(d, 'Automatic Unlock');
+  await waitForText(d, 'Unlock automatically at startup');
   const toggle = 'button[role=switch][aria-label="Unlock automatically at startup"]';
   await clickSelector(d, toggle);
   await waitForText(d, `Open ${STARTUP_VAULT} without the master password`);
-  await rec.shot('settings-security-auto-unlock-off', 'Settings > Security, Automatic Unlock switched off');
+  await rec.shot('settings-security-auto-unlock-off', 'Settings > Security, automatic unlock switched off');
   await clickSelector(d, toggle);
   await waitForText(d, 'Enter your master password to turn this on.');
   await rec.shot('settings-security-auto-unlock-warning', 'Settings > Security, automatic unlock warning with password field');

@@ -3,14 +3,14 @@ import { invoke } from "../../lib/electron";
 import { ENGINE_TYPES, type EngineType } from "../../lib/ai-harnesses";
 import { headline, isReady, signInLine, versionLine, type ProviderStatus } from "../../lib/provider-status";
 import EngineLogo from "../ai/EngineLogo";
-import { Button, cx } from "../ui";
-import { HINT, SECTION_LABEL } from "./settings-styles";
+import { Button, StatusText, type StatusTextProps } from "../ui";
+import { SettingsSection } from "./SettingsSection";
 
 type Statuses = Record<EngineType, ProviderStatus>;
 
-function dotTone(status: ProviderStatus): string {
-  if (!status.chatStart.allowed) return "bg-danger";
-  return isReady(status) ? "bg-success" : "bg-warning";
+function stateLook(status: ProviderStatus): Pick<StatusTextProps, "tone" | "dot" | "icon"> {
+  if (!status.chatStart.allowed) return { tone: "danger", icon: "alertCircle" };
+  return isReady(status) ? { tone: "success", dot: "connected" } : { tone: "warning", icon: "alertTriangle" };
 }
 
 function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderStatus }) {
@@ -18,33 +18,34 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
   const state = headline(status);
   const hasDetails = status.judgement !== "missing" && (status.path !== null || status.version !== null);
   return (
-    <div role="group" aria-label={status.name} data-cv-provider={status.program} className="flex items-start gap-3 py-2">
+    <div role="group" aria-label={status.name} data-cv-provider={status.program} className="flex items-start gap-3 border-b border-divider py-3 last:border-0">
       <EngineLogo type={engine} size={16} className="mt-0.5 shrink-0 text-ink" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className={cx("size-2 shrink-0 rounded-full", dotTone(status))} aria-hidden="true" />
-          <span className="text-meta font-semibold text-ink">{status.name}</span>
-          <span data-cv-provider-state={state.tone} className={cx("text-meta", state.tone === "ok" ? "text-success" : state.tone === "warn" ? "text-warning" : "text-danger")}>{state.text}</span>
+          <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{status.name}</span>
+          <StatusText data-cv-provider-state={state.tone} {...stateLook(status)}>
+            {state.text}
+          </StatusText>
         </div>
         {signIn && <p className="text-meta text-ink-muted">{signIn}</p>}
         {status.help && <p className="mt-1 text-meta text-ink-secondary">{status.help}</p>}
         {hasDetails && (
-          <details className="group mt-1 text-meta text-ink-muted">
-            <summary className="inline-block cursor-pointer list-none rounded text-ink-muted hover:text-ink-secondary">
-              <span className="underline decoration-dotted underline-offset-2 group-open:no-underline">Details</span>
-            </summary>
-            <p>{versionLine(status)}</p>
-            {status.path && <p className="truncate font-mono text-ink-muted" title={status.path}>{status.path}</p>}
-            {status.ownKeyHelp && <p className="mt-1 text-ink-muted">{status.ownKeyHelp}</p>}
+          <details className="mt-1 text-meta text-ink-muted">
+            <summary className="w-fit cursor-pointer list-none rounded hover:text-ink-secondary">Details</summary>
+            <div className="mt-1 rounded-md bg-well p-2">
+              <p>{versionLine(status)}</p>
+              {status.path && <p className="truncate font-mono" title={status.path}>{status.path}</p>}
+              {status.ownKeyHelp && <p className="mt-1">{status.ownKeyHelp}</p>}
+            </div>
           </details>
         )}
         {!hasDetails && status.ownKeyHelp && <p className="mt-1 text-meta text-ink-muted">{status.ownKeyHelp}</p>}
+        {status.judgement === "missing" && (
+          <Button size="sm" className="mt-2" onClick={() => void invoke("engine_open_install_docs", { engineType: engine })}>
+            Install steps
+          </Button>
+        )}
       </div>
-      {status.judgement === "missing" && (
-        <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void invoke("engine_open_install_docs", { engineType: engine })}>
-          Install steps
-        </Button>
-      )}
     </div>
   );
 }
@@ -73,18 +74,17 @@ export default function ProviderStatusList() {
   }, [check]);
 
   return (
-    <div className="space-y-1 border-t border-divider pt-4">
-      <div className="flex items-center justify-between gap-4">
-        <label className={SECTION_LABEL}>Providers on this computer</label>
-        <Button size="sm" variant="ghost" icon="refresh" onClick={() => void check(true)} loading={checking} loadingLabel="Checking…">
+    <SettingsSection
+      title="Providers on this computer"
+      description="Chats run on your own Claude Code or Codex sign-in, which Conduit never sees."
+      actions={
+        <Button size="sm" variant="ghost" onClick={() => void check(true)} loading={checking} loadingLabel="Checking...">
           Check sign-in
         </Button>
-      </div>
-      <p className={HINT}>
-        Chats run on your own Claude Code or Codex, signed in with your own account. Conduit never sees your sign-in.
-      </p>
+      }
+    >
       {failed && <p className="text-meta text-danger">Conduit could not check the providers.</p>}
       {statuses && ENGINE_TYPES.map((engine) => statuses[engine] && <ProviderRow key={engine} engine={engine} status={statuses[engine]} />)}
-    </div>
+    </SettingsSection>
   );
 }

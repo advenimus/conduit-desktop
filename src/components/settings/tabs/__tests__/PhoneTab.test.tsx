@@ -28,7 +28,7 @@ describe("Settings, Phone", () => {
     expect(screen.getByLabelText("QR code to download Conduit on the App Store")).toBeTruthy();
   });
 
-  it("in local mode says pairing needs an account, with no red error and no Pair button, and Sign In leaves for the sign-in screen", async () => {
+  it("in local mode says pairing needs an account, with no red error and no Pair button, and Sign in leaves for the sign-in screen", async () => {
     auth.state = { authMode: "local", user: null as never, exitToSignIn: vi.fn() };
     const onClose = vi.fn();
     render(<PhoneTab onClose={onClose} />);
@@ -36,7 +36,7 @@ describe("Settings, Phone", () => {
     expect(screen.queryByRole("button", { name: /Pair your phone|Pair another phone/ })).toBeNull();
     expect(invoke).not.toHaveBeenCalledWith("remotes_list");
     expect(document.querySelector("[role='alert'], [data-tone='danger']")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(onClose).toHaveBeenCalled();
     expect(auth.state.exitToSignIn).toHaveBeenCalled();
     expect(screen.getByLabelText("QR code to download Conduit on the App Store")).toBeTruthy();

@@ -15,15 +15,15 @@ describe("AiTab", () => {
 
   it("groups the tab under New chats, Chats, External agents and Terminal chats headings, with the providers first", () => {
     render(<AiTab settings={{ cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
-    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["New chats", "Chats", "Notifications", "External agents", "Terminal chats"]);
+    expect([...document.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Providers on this computer", "New chats", "Chats", "Notifications", "External agents", "Terminal chats"]);
     const order = ["Providers on this computer", "New chats", "Chats", "Delete old chats", "Notifications", "External agents", "Allow external agents", "Terminal chats", "Agent terminal font size"].map((t) => screen.getByText(t));
     order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   });
 
-  it("names the approval mode for what it governs, lists the three modes, and says it applies to terminal chats only while external agents are off", () => {
+  it("names the approval mode for what it governs, names always-ask actions, and says it applies to terminal chats only while external agents are off", () => {
     const { rerender } = render(<AiTab settings={{ cli_font_size: 14, allow_external_agents: false } as never} setSettings={() => {}} onClose={() => {}} />);
     expect(screen.getByText("Approval mode for terminal chats and external agents")).toBeTruthy();
-    expect(screen.getByText("Ask for changes: looking is free, changes need your OK.")).toBeTruthy();
+    expect(screen.getByText("Always-ask actions, like revealing a secret, ask in every mode.")).toBeTruthy();
     expect(screen.getByText("External agents are turned off, so this mode applies to terminal chats only.")).toBeTruthy();
     rerender(<AiTab settings={{ cli_font_size: 14, allow_external_agents: true } as never} setSettings={() => {}} onClose={() => {}} />);
     expect(screen.queryByText(/External agents are turned off/)).toBeNull();
@@ -32,7 +32,7 @@ describe("AiTab", () => {
   it("shows no MCP tool call counter or limit", () => {
     useAiStore.setState({ tierCapabilities: { mcp_enabled: true, mcp_daily_quota: -1 } as never });
     render(<AiTab settings={{ cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
-    expect(screen.getByText("MCP Server Setup")).toBeTruthy();
+    expect(screen.getByText("MCP setup")).toBeTruthy();
     expect(screen.queryByText(/tool calls/i)).toBeNull();
     expect(screen.queryByText(/quota/i)).toBeNull();
   });
@@ -44,18 +44,7 @@ describe("AiTab", () => {
 
     const toggle = screen.getByRole("switch", { name: "Allow external agents" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(
-      screen.getByText(
-        "While on, any program running as you on this computer can use Conduit's tools, under the approval mode below.",
-        { exact: false },
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Terminal chats do not need this on.",
-        { exact: false },
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Any program running as you on this computer can use Conduit's tools.")).toBeTruthy();
 
     fireEvent.click(toggle);
     expect(setSettings).toHaveBeenCalledWith({ ...settings, allow_external_agents: true });
@@ -69,7 +58,6 @@ describe("AiTab", () => {
     const select = screen.getByRole("combobox", { name: "External agent approval mode" }) as HTMLSelectElement;
     expect(select.value).toBe("ask_for_changes");
     expect([...select.options].map((o) => o.text)).toEqual(["Ask", "Ask for changes", "Full auto"]);
-    expect(screen.getByText(/One mode for every external agent and every terminal chat\./)).toBeTruthy();
 
     fireEvent.change(select, { target: { value: "full_auto" } });
     expect(setSettings).toHaveBeenCalledWith({ ...settings, external_agent_mode: "full_auto" });

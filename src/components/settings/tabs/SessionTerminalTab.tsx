@@ -1,8 +1,9 @@
 import type { TabProps } from "../SettingsHelpers";
 import type { TerminalGlobalDefaults } from "../../../types/entry";
 import { HARDCODED_TERMINAL_DEFAULTS } from "../../../types/entry";
-import { FormField, SectionHeader, Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
-import { SECTION_LABEL } from "../settings-styles";
+import { Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
+import { CAPTION, HINT, ROW_SELECT } from "../settings-styles";
+import { RowActions } from "../SettingsSection";
 import TerminalFontField from "./TerminalFontField";
 
 export default function SessionTerminalTab({ settings, setSettings }: TabProps) {
@@ -16,56 +17,71 @@ export default function SessionTerminalTab({ settings, setSettings }: TabProps) 
   };
 
   return (
-    <div className="space-y-4">
-      <SectionHeader title="Terminal" description="Defaults for every terminal session. SSH sessions inherit these." />
-      <FormField label="Default shell" description="Shell used when opening new local terminal sessions.">
-        <Select value={settings.default_shell} onChange={(e) => setSettings({ ...settings, default_shell: e.target.value })}>
-          <option value="default">System Default</option>
-          <option value="bash">Bash</option>
-          <option value="zsh">Zsh</option>
-          <option value="powershell">PowerShell</option>
-        </Select>
-      </FormField>
+    <div>
+      <p className={`mb-1 ${HINT}`}>Defaults for every terminal session. SSH sessions use them too.</p>
+      <SettingsRow
+        title="Default shell"
+        description="For new local terminals."
+        toggle={
+          <Select wrapperClassName={ROW_SELECT} value={settings.default_shell} onChange={(e) => setSettings({ ...settings, default_shell: e.target.value })}>
+            <option value="default">System default</option>
+            <option value="bash">Bash</option>
+            <option value="zsh">Zsh</option>
+            <option value="powershell">PowerShell</option>
+          </Select>
+        }
+      />
 
-      <div className="space-y-4 border-t border-divider pt-4">
-        <TerminalFontField value={defaults.fontFamily} onChange={(fontFamily) => updateTerminal({ fontFamily })} />
+      <TerminalFontField value={defaults.fontFamily} onChange={(fontFamily) => updateTerminal({ fontFamily })} />
 
-        <div>
-          <label htmlFor="terminal-font-size" className={`${SECTION_LABEL} mb-1`}>
-            Font size <span className="font-normal text-ink-muted">({defaults.fontSize}px)</span>
-          </label>
-          <Slider
-            id="terminal-font-size"
-            min={8}
-            max={32}
-            step={1}
-            value={defaults.fontSize}
-            onChange={(e) => updateTerminal({ fontSize: parseInt(e.target.value) })}
-            marks={["8px", "", "32px"]}
-          />
-        </div>
-
-        <FormField label="Scrollback buffer" description="Number of lines to keep in the scroll history (100 – 100,000).">
-          <TextInput
-            type="number"
-            min={100}
-            max={100000}
-            step={100}
-            value={defaults.scrollback}
-            onChange={(e) => {
-              const val = parseInt(e.target.value);
-              if (!isNaN(val)) {
-                updateTerminal({ scrollback: Math.max(100, Math.min(100000, val)) });
-              }
-            }}
-          />
-        </FormField>
-
-        <SettingsRow
-          title="Cursor blink"
-          toggle={<Switch checked={defaults.cursorBlink} onChange={(cursorBlink) => updateTerminal({ cursorBlink })} />}
+      <SettingsRow
+        title={<label htmlFor="terminal-font-size">Font size</label>}
+        titleAside={
+          <RowActions>
+            <span className={CAPTION}>{defaults.fontSize}px</span>
+          </RowActions>
+        }
+      >
+        <Slider
+          id="terminal-font-size"
+          min={8}
+          max={32}
+          step={1}
+          value={defaults.fontSize}
+          onChange={(e) => updateTerminal({ fontSize: parseInt(e.target.value) })}
+          marks={["8px", "", "32px"]}
         />
-      </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title={<label htmlFor="terminal-scrollback">Scrollback</label>}
+        description="Lines kept in the history, from 100 to 100,000."
+        titleAside={
+          <RowActions>
+            <span className="block w-28">
+            <TextInput
+              id="terminal-scrollback"
+              type="number"
+              min={100}
+              max={100000}
+              step={100}
+              value={defaults.scrollback}
+              onChange={(e) => {
+                const val = parseInt(e.target.value);
+                if (!isNaN(val)) {
+                  updateTerminal({ scrollback: Math.max(100, Math.min(100000, val)) });
+                }
+              }}
+            />
+            </span>
+          </RowActions>
+        }
+      />
+
+      <SettingsRow
+        title="Cursor blink"
+        toggle={<Switch checked={defaults.cursorBlink} onChange={(cursorBlink) => updateTerminal({ cursorBlink })} />}
+      />
     </div>
   );
 }

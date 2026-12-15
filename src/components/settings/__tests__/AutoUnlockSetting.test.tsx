@@ -17,7 +17,7 @@ function status(over: Partial<StartupStatus> = {}): StartupStatus {
 const WORK_VAULT: SettingsVault = { id: "L", kind: "personal", name: "Work", path: WORK, unlocked: true };
 
 function renderTab(vault: SettingsVault = WORK_VAULT) {
-  return render(<AutoUnlockSetting vault={vault} notice={(children) => <div data-cv-notice="">{children}</div>} />);
+  return render(<AutoUnlockSetting vault={vault} />);
 }
 
 beforeEach(() => {
@@ -46,7 +46,8 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
   it("is off for the picked vault, with the hint naming it", async () => {
     renderTab();
     await nextTask();
-    expect([...document.querySelectorAll("h2, h3")].map((h) => h.textContent)).toEqual(["Automatic Unlock"]);
+    expect([...document.querySelectorAll("h2, h3")]).toEqual([]);
+    expect(screen.getByText("Unlock automatically at startup")).toBeInTheDocument();
     expect(autoSwitch()).toHaveAttribute("aria-checked", "false");
     expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
   });
@@ -101,6 +102,6 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     await nextTask();
     expect(screen.getByText(/Automatic unlock is for personal vaults/)).toBeInTheDocument();
     expect(screen.getByText(/Home unlocks automatically on this computer/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Turn Off" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeInTheDocument();
   });
 });
