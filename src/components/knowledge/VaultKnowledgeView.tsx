@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { hasUnseenAgentEdit, isStale, readKb, type KbKind } from "../../lib/kb";
+import { isStale, needsReview, readKb, type KbKind } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
 import { Button, EmptyState, PageHeader, SearchInput, SectionHeader, Select } from "../ui";
 import ArticleRow from "./ArticleRow";
@@ -32,12 +32,12 @@ export default function VaultKnowledgeView() {
     [hiddenEntries],
   );
   const now = new Date().toISOString();
-  const needsReview = articles.filter((a) => a.kb.status !== "archived" && a.kb.kind !== "changelog" && (hasUnseenAgentEdit(a.kb) || a.kb.status === "needs_review"));
+  const reviewQueue = articles.filter((a) => needsReview(a.kb));
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const listed = articles
     .filter((a) => (state === "archived" ? a.kb.status === "archived" : a.kb.status !== "archived"))
-    .filter((a) => state !== "review" || needsReview.includes(a))
+    .filter((a) => state !== "review" || reviewQueue.includes(a))
     .filter((a) => state !== "stale" || isStale(a.kb, a.entry.updated_at, now))
     .filter((a) => kind === "all" || a.kb.kind === kind)
     .filter((a) => scope === "all" || a.kb.scope === scope)
@@ -49,7 +49,7 @@ export default function VaultKnowledgeView() {
     })
     .sort((a, b) => (a.entry.updated_at < b.entry.updated_at ? 1 : -1));
   // Active leads with what needs attention; each article is listed once.
-  const reviewFirst = state === "all" ? listed.filter((a) => needsReview.includes(a)) : [];
+  const reviewFirst = state === "all" ? listed.filter((a) => reviewQueue.includes(a)) : [];
   const others = listed.filter((a) => !reviewFirst.includes(a));
 
   const contextOf = (a: ArticleItem) =>
