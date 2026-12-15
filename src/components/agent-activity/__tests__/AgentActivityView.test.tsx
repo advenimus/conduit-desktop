@@ -17,7 +17,6 @@ vi.mock("../../../lib/showChat", () => ({ showChat: nav.showChat }));
 vi.mock("../../../lib/openDashboard", () => ({ openDashboardForEntry: nav.openDashboardForEntry }));
 
 import AgentActivityView from "../AgentActivityView";
-import { useEntryStore } from "../../../stores/entryStore";
 
 const NOW = Date.now();
 
