@@ -22,15 +22,19 @@ export interface RowRest {
 const fits = (offset: number, span: TabSpan, { viewport, inset }: RowScroll) =>
   offset <= span.start - inset && offset + viewport >= span.end + inset;
 
+/** How much of the tab before the first whole one shows at a scrolled row's start: more than the 16px fade, so the fade lands on a tab. */
+export const START_PEEK_PX = 24;
+
 /**
- * Where an overflowing tab row rests: the active tab whole and the row's start edge between two tabs,
- * never through one, moving as little as it can. Near the end that can need empty room after the last
- * tab. A tab wider than the row shows from its start.
+ * Where an overflowing tab row rests: the active tab whole, and the row either at its start or showing
+ * the last START_PEEK_PX of the tab before the first whole one, moving as little as it can. Near the end
+ * that can need empty room after the last tab. A tab wider than the row shows from its start.
  */
 export function revealOffset(spans: readonly TabSpan[], active: number, row: RowScroll): RowRest {
   const span = spans[active];
   if (!span) return { offset: row.current, extra: 0 };
-  const between = [...new Set([0, ...spans.map((s) => Math.max(0, s.start - row.inset))])];
+  const peeks = spans.slice(0, -1).map((s) => Math.max(0, s.end - START_PEEK_PX));
+  const between = [...new Set([0, ...peeks])];
   const resting = between.filter((o) => fits(o, span, row));
   if (resting.length > 0) {
     const offset = resting.reduce((best, o) => (Math.abs(o - row.current) < Math.abs(best - row.current) ? o : best));

@@ -153,15 +153,15 @@ describe("PaneTabBar strip", () => {
     row.style.paddingLeft = "4px";
   }
 
-  it("rests the row with the active tab whole and the first visible tab whole", () => {
+  it("rests the row with the active tab whole and the tail of the tab before the first whole one showing", () => {
     const { bar } = setup();
     const row = bar.querySelector(".cv-tabs") as HTMLElement;
     laidOut(row);
     const end = row.querySelector("[data-cv-tabs-end]") as HTMLElement;
     act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-rdp"));
-    // DC-01 spans 400..528. The row could end at 232, inside Runbook; it starts at web-01 instead, with room after DC-01.
-    expect(row.scrollLeft).toBe(264);
-    expect(end.style.width).toBe("32px");
+    // DC-01 spans 400..528. The row could end at 232; it rests 24px before Runbook's end instead, with room after DC-01.
+    expect(row.scrollLeft).toBe(240);
+    expect(end.style.width).toBe("8px");
     act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-term"));
     expect(row.scrollLeft).toBe(0);
     expect(end.style.width).toBe("0px");
@@ -181,7 +181,7 @@ describe("PaneTabBar strip", () => {
       laidOut(row);
       row.scrollLeft = 49;
       act(() => watched.get(row)?.([], {} as ResizeObserver));
-      expect(row.scrollLeft).toBe(132);
+      expect(row.scrollLeft).toBe(108);
     } finally {
       vi.unstubAllGlobals();
     }
