@@ -1,12 +1,17 @@
 import { useRef, useState } from "react";
-import { IconSlot, Popover, cx } from "../ui";
+import { IconSlot, InlineNote, Popover, Tag, cx } from "../ui";
+import { AlertTriangleIcon, type IconProps } from "../../lib/icons";
+import { composerControl } from "./composerControl";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import { FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
 import ChatModeMenu from "./ChatModeMenu";
 
 const ENDED = "This chat has ended, so its approval mode no longer changes.";
 
-/** The chat's approval mode, a pill in the message box that opens a menu. Full auto shows in the warning colour, so it is not missed. */
+/** The mode most chats run in shows as plain words; the others as a Tag, so they are not missed. */
+const PLAIN_MODE: ApprovalMode = "ask_for_changes";
+
+/** The chat's approval mode, a quiet button in the message box that opens a menu. Full auto shows in the warning colour. */
 export default function ChatModeControl({ mode, disabled, onChoose }: {
   mode: ApprovalMode | null;
   disabled: boolean;
@@ -33,16 +38,10 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
           e.preventDefault();
           setOpen(true);
         }}
-        className={cx(
-          "flex h-6 items-center gap-1.5 rounded-full border px-2 text-meta disabled:opacity-60",
-          fullAuto
-            ? "border-warning-border bg-warning-bg font-medium text-warning"
-            : cx("border-card-border text-ink-secondary hover:bg-hover hover:text-ink", shown && "bg-hover text-ink"),
-        )}
+        className={composerControl({ on: shown, tone: fullAuto ? "text-warning" : undefined })}
       >
-        <IconSlot icon="shieldCheck" size={12} className="shrink-0" />
-        <span>{MODE_LABELS[mode]}</span>
-        <IconSlot icon="chevronDown" size={12} className="shrink-0 opacity-70" />
+        {mode === PLAIN_MODE ? <span>{MODE_LABELS[mode]}</span> : <Tag tone={fullAuto ? "warning" : "neutral"}>{MODE_LABELS[mode]}</Tag>}
+        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-muted" />
       </button>
       <Popover anchorRef={anchor} open={shown} onClose={() => setOpen(false)} padding={false}>
         <ChatModeMenu
@@ -57,11 +56,15 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
   );
 }
 
-/** The line under the header while a new chat is set to Full auto. */
+function WarningIcon(props: IconProps) {
+  return <AlertTriangleIcon {...props} className={cx(props.className, "text-warning")} />;
+}
+
+/** The line over the message box while a new chat is set to Full auto. */
 export function FullAutoNote() {
   return (
-    <div data-cv-chat-full-auto-note="" className="flex shrink-0 items-center gap-1.5 border-b border-warning-border bg-warning-bg px-4 py-1 text-meta text-warning">
+    <InlineNote data-cv-chat-full-auto-note="" icon={WarningIcon} className="mb-1">
       {FULL_AUTO_NOTE}
-    </div>
+    </InlineNote>
   );
 }

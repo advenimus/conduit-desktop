@@ -33,7 +33,7 @@ export default function ChatModeMenu({ mode, onPick }: { mode: ApprovalMode; onP
               {MODE_HINTS[m]}
             </span>
           </span>
-          <span className="flex w-4 shrink-0 justify-center text-accent">{m === mode && <IconSlot icon="check" size={12} />}</span>
+          <span className="flex w-4 shrink-0 justify-center text-ink">{m === mode && <IconSlot icon="check" />}</span>
         </button>
       ))}
     </Menu>

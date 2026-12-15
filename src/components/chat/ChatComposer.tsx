@@ -24,9 +24,11 @@ interface Props {
   refill?: { text: string; key: number } | null;
   /** The chat's controls in the box's bottom row, before Send; `focusBox` puts the focus back in the box. */
   controls?: (focusBox: () => void) => ReactNode;
+  /** A quiet line over the box: the one live mark while a reply is being written, or a note. */
+  status?: ReactNode;
 }
 
-export default function ChatComposer({ draftKey, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, onStop, refill, controls }: Props) {
+export default function ChatComposer({ draftKey, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, onStop, refill, controls, status }: Props) {
   const [text, setText] = useState("");
   const [shownKey, setShownKey] = useState(draftKey);
   const [drafts] = useState(() => new Map<string, string>());
@@ -66,16 +68,17 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
 
   return (
     <div data-cv-chat-composer="" className="shrink-0 px-6 pb-4">
-      <div className="mx-auto max-w-[712px]">
+      <div className="mx-auto max-w-content">
+        {status}
         {failure && (
           <div className="mb-2">
-            <p role="alert" className="text-meta text-danger">
+            <p role="alert" className="text-body text-danger">
               <WithCode text={failure.text} />
             </p>
             {failure.detail && <ErrorDetails detail={failure.detail} />}
           </div>
         )}
-        <div className="rounded-lg border border-input-border bg-input focus-within:border-accent">
+        <div className="rounded-lg border border-card-border bg-overlay transition-[border-color] duration-100 focus-within:border-accent">
           <textarea
             ref={input}
             aria-label="Message"
@@ -96,14 +99,22 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
                 if (!e.repeat) onStop();
               }
             }}
-            className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 text-body text-(--c-input-fg) outline-none placeholder:text-(--c-input-placeholder) disabled:opacity-60"
+            className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-body text-ink outline-none placeholder:text-ink-muted disabled:opacity-60"
           />
-          <div data-cv-chat-controls="" className="@container flex items-end gap-1.5 px-2 pb-1.5">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{controls?.(focusBox)}</div>
+          <div data-cv-chat-controls="" className="@container flex items-end gap-2 px-2 pb-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">{controls?.(focusBox)}</div>
             {onStop ? (
-              <IconButton icon="playerStopFilled" label="Stop" onClick={onStop} />
+              <IconButton icon="playerStopFilled" label="Stop" className="bg-hover" onClick={onStop} />
             ) : (
-              <IconButton icon="arrowUp" label="Send" onClick={() => void send()} disabled={!canSend} disabledReason={blockedReason ?? undefined} />
+              <IconButton
+                icon="arrowUp"
+                label="Send"
+                tone="inherit"
+                className="bg-btn-primary text-white enabled:hover:bg-btn-primary-hover! enabled:active:bg-btn-primary-hover!"
+                onClick={() => void send()}
+                disabled={!canSend}
+                disabledReason={blockedReason ?? undefined}
+              />
             )}
           </div>
         </div>

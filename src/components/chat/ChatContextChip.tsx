@@ -10,14 +10,14 @@ const TITLES = {
 export default function ChatContextChip({ context, onRemove }: { context: ChatContext; onRemove: () => void }) {
   const label = contextLabel(context);
   return (
-    <div className="shrink-0 px-6 pb-1.5">
-      <div className="mx-auto flex max-w-[712px]">
+    <div className="shrink-0 px-6 pb-2">
+      <div className="mx-auto flex max-w-content">
         <span
           data-cv-chat-context={context.kind}
           title={TITLES[context.kind]}
-          className="flex h-6 min-w-0 items-center gap-1.5 rounded border border-card-border bg-well pl-2 text-meta text-ink-secondary"
+          className="flex h-6 min-w-0 items-center gap-1.5 rounded-md bg-hover pl-2 text-meta text-ink-secondary"
         >
-          <IconSlot icon={context.kind === "asset" ? "server" : "notes"} size={12} className="shrink-0 text-ink-muted" />
+          <IconSlot icon={context.kind === "asset" ? "server" : "notes"} className="shrink-0 text-ink-muted" />
           <span className="truncate">{label}</span>
           <IconButton icon="close" size="sm" label={`Leave out ${label}`} onClick={onRemove} />
         </span>

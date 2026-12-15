@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Question } from "../ai/ApprovalQuestionBody";
-import { Button, EmptyState, IconButton, IconSlot, Spinner } from "../ui";
+import { Button, EmptyState, IconButton, InlineNote, Spinner, StatusText } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
@@ -17,7 +17,6 @@ import { toast } from "../common/Toast";
 import { invoke } from "../../lib/electron";
 import SavedChatsNotice from "./SavedChatsNotice";
 import ChatModelPicker from "./ChatModelPicker";
-import { PROVIDER_LOGO_ICONS } from "../ai/providerLogoIcons";
 import ChatContextChip from "./ChatContextChip";
 import ChatJumpButton from "./ChatJumpButton";
 import { questionRow } from "../../../electron/services/chats/question-rows";
@@ -48,33 +47,18 @@ import { PROVIDER_NAMES } from "./ModelMenu";
 import ChatHeaderMenu from "./ChatHeaderMenu";
 import type { ChatListEntry } from "../../lib/chatGroups";
 
+/** The one live mark while a reply is being written. */
+function WorkingSpinner({ className }: { className?: string }) {
+  return <Spinner size={16} className={className} />;
+}
+
 function Status({ transcript, open, busy, needsYou, paused }: { transcript: ChatTranscript; open: boolean; busy: boolean; needsYou: boolean; paused: boolean }) {
-  if (paused) {
-    return (
-      <span data-cv-chat-status="paused" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
-        <IconSlot icon="pauseCircle" size={12} />
-        Paused
-      </span>
-    );
-  }
-  if (needsYou) {
-    return (
-      <span data-cv-chat-status="needs-you" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-bg px-2 text-meta text-warning">
-        <IconSlot icon="hand" size={12} />
-        Needs you
-      </span>
-    );
-  }
-  if (busy) {
-    return (
-      <span data-cv-chat-status="running" className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-selected px-2 text-meta text-ink-secondary">
-        <Spinner size={12} />
-        Running
-      </span>
-    );
-  }
-  if (transcript.ended) return <span data-cv-chat-status="ended" className="text-meta text-ink-muted">Ended</span>;
-  return open ? <span data-cv-chat-status="ready" className="text-meta text-ink-muted">Ready</span> : null;
+  if (paused) return <StatusText data-cv-chat-status="paused" icon="pauseCircle">Paused</StatusText>;
+  if (needsYou) return <StatusText data-cv-chat-status="needs-you" tone="warning" icon="hand">Needs you</StatusText>;
+  if (busy) return <StatusText data-cv-chat-status="running">Running</StatusText>;
+  if (transcript.ended) return <StatusText data-cv-chat-status="ended">Ended</StatusText>;
+  // Ready is the quiet default, so it says nothing on screen.
+  return open ? <span data-cv-chat-status="ready" className="sr-only">Ready</span> : null;
 }
 
 interface HeaderProps {
@@ -96,31 +80,29 @@ function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewC
   const useMemory = useMemorySwitchStore((s) => s.on);
   const chosen = open && transcript.memoryOff;
   return (
-    <div data-cv-chat-header="" className="shrink-0 border-b border-divider">
-      <div className="flex min-h-11 items-center gap-2 px-4 py-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <h1 className="min-w-0 text-body font-semibold text-ink">
-            {open ? (
-              <button
-                type="button"
-                data-cv-chat-title=""
-                title="Rename this chat"
-                onClick={onRename}
-                className="block max-w-full truncate rounded text-left hover:text-accent"
-              >
-                {title}
-              </button>
-            ) : (
-              <span className="block truncate">{title}</span>
-            )}
-          </h1>
-          <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
-          {(chosen || !useMemory) && <MemoryOffTag chosen={chosen} />}
-        </div>
-        <div className="flex shrink-0 items-center">
-          <IconButton icon="compose" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
-          <ChatHeaderMenu entry={entry} onRename={onRename} />
-        </div>
+    <div data-cv-chat-header="" className="flex min-h-tabstrip shrink-0 flex-wrap items-center gap-x-2 border-b border-divider px-4">
+      <div className="flex min-h-tabstrip min-w-0 flex-1 items-center gap-2">
+        <h1 className="min-w-0 text-heading font-semibold text-ink">
+          {open ? (
+            <button
+              type="button"
+              data-cv-chat-title=""
+              title="Rename this chat"
+              onClick={onRename}
+              className="-mx-1 block max-w-full truncate rounded-md px-1 text-left transition-[background-color] duration-100 hover:bg-hover"
+            >
+              {title}
+            </button>
+          ) : (
+            <span className="block truncate">{title}</span>
+          )}
+        </h1>
+        <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
+        {(chosen || !useMemory) && <MemoryOffTag chosen={chosen} />}
+      </div>
+      <div className="ml-auto flex h-tabstrip shrink-0 items-center gap-0.5">
+        <IconButton icon="compose" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
+        <ChatHeaderMenu entry={entry} onRename={onRename} />
       </div>
     </div>
   );
@@ -291,8 +273,11 @@ export default function ChatView() {
         onNewChat={() => void newChat()}
         onRename={() => setRenamingChat(true)}
       />
-      {chatId === null && transcript.approvalMode === "full_auto" && <FullAutoNote />}
-      <SavedChatsNotice />
+      <div className="shrink-0 px-6">
+        <div className="mx-auto max-w-content">
+          <SavedChatsNotice />
+        </div>
+      </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
         {empty && pending === null ? (
@@ -309,7 +294,7 @@ export default function ChatView() {
               onStartTerminal={startInTerminal}
             />
           ) : (
-            <EmptyState icon={PROVIDER_LOGO_ICONS[transcript.provider]} title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
+            <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
           <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} />
@@ -319,14 +304,14 @@ export default function ChatView() {
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
       {sendError !== null && chatId === null && !versionRefused && (
-        <div data-cv-chat-offer-terminal="" className="flex shrink-0 justify-center px-6 pb-1">
+        <div data-cv-chat-offer-terminal="" className="flex shrink-0 justify-center px-6 pb-2">
           <Button size="sm" icon="terminal" onClick={startInTerminal}>
             Start a terminal chat instead
           </Button>
         </div>
       )}
       {canContinue && (
-        <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-1">
+        <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-2">
           <Button size="sm" icon="playerPlay" onClick={() => void continueChat()}>
             Continue
           </Button>
@@ -353,6 +338,15 @@ export default function ChatView() {
         onSend={(text) => (paused ? carryOn(text) : send(text))}
         onStop={chatId !== null && transcript.running && !transcript.ended ? () => void stop() : undefined}
         refill={refill}
+        status={
+          busy && !paused && questions.length === 0 ? (
+            <InlineNote data-cv-chat-working="" icon={WorkingSpinner} className="mb-1">
+              {name} is working
+            </InlineNote>
+          ) : chatId === null && transcript.approvalMode === "full_auto" ? (
+            <FullAutoNote />
+          ) : null
+        }
         controls={(focusBox) => (
           <>
             <ChatModelPicker

@@ -21,17 +21,17 @@ export default function ChatPausedBanner({ paused, busy, onContinue, vaultOpen =
   const lock = paused.lock;
   const { title, lines } = pausedWords(paused, vaultOpen);
   return (
-    <section data-cv-chat-paused="" aria-label="Paused chat" className="mx-auto mb-2.5 flex w-[calc(100%-48px)] max-w-[712px] shrink-0 flex-col gap-2 rounded-lg border border-card-border bg-well px-3.5 py-3">
-      <h3 className="flex items-center gap-2 text-body font-semibold text-ink">
-        <IconSlot icon={lock ? "lock" : "pauseCircle"} size={16} className="text-ink-muted" />
+    <section data-cv-chat-paused="" aria-label="Paused chat" className="mx-auto mb-3 box-content flex max-w-content shrink-0 flex-col gap-2 px-6">
+      <h3 className="flex h-7 items-center gap-2 text-body font-semibold text-ink">
+        <IconSlot icon={lock ? "lock" : "pauseCircle"} className="shrink-0 text-ink-muted" />
         {title}
       </h3>
-      <ul className="flex list-disc flex-col gap-0.5 pl-[18px] text-meta text-ink-secondary">
+      <ul className="flex flex-col gap-1 pl-6 text-body text-ink-secondary">
         {lines.map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 pl-6">
         {lock && !vaultOpen ? (
           <>
             <Button size="sm" variant="primary" icon="lockOpen" onClick={onUnlock}>
