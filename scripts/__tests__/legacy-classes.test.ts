@@ -60,6 +60,19 @@ describe('the 4.16 patterns inside className strings', () => {
     ['focus:ring-2', 'focus-ring'],
     ['focus:outline-none', 'focus-ring'],
     ['text-accent', 'revived-class'],
+    ['text-label', 'v2-text-size'],
+    ['text-badge', 'v2-text-size'],
+    ['text-xs', 'v2-text-size'],
+    ['text-ink-faint', 'v2-ink-faint'],
+    ['hover:text-ink-faint', 'v2-ink-faint'],
+    ['rounded-sm', 'v2-radius'],
+    ['rounded-t-sm', 'v2-radius'],
+    ['rounded-2xl', 'v2-radius'],
+    ['rounded-[3px]', 'v2-radius'],
+    ['rounded-overlay', 'v2-radius'],
+    ['shadow-sm', 'v2-shadow'],
+    ['shadow-lg', 'v2-shadow'],
+    ['focus:bg-(--c-menu-selection-bg)', 'v2-menu-selection'],
   ];
 
   it.each(cases)('%s is reported as %s', (token, rule) => {
@@ -74,7 +87,7 @@ describe('the 4.16 patterns inside className strings', () => {
   });
 
   it('leaves the new token classes alone', () => {
-    const clean = 'bg-editor bg-sidebar bg-overlay hover:bg-hover bg-selected text-ink text-link hover:text-link-hover text-danger bg-warning-bg text-meta text-badge text-title text-heading text-body bg-code rounded-lg shadow-modal font-semibold text-ink-muted border-accent';
+    const clean = 'bg-editor bg-sidebar bg-overlay hover:bg-hover bg-selected text-ink text-link hover:text-link-hover text-danger bg-warning-bg text-meta text-title text-heading text-body text-display bg-code rounded rounded-md rounded-lg rounded-full rounded-r-md shadow-modal shadow-overlay font-semibold text-ink-muted border-accent focus:bg-(--c-menu-hover-bg) h-row h-row-lg h-control';
     expect(rulesIn(`const A = () => <div className="${clean}" />;`)).toEqual([]);
   });
 });
@@ -136,7 +149,7 @@ describe('where class strings are read', () => {
           <div className="bg-well rounded p-2" />
           <pre className="bg-well p-2" />
           <code className="bg-raised px-1" />
-          <div className="bg-well font-mono text-xs" />
+          <div className="bg-well font-mono text-meta" />
           <div className="prose prose-pre:bg-well prose-code:bg-raised" />
         </>
       );
