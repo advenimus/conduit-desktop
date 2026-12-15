@@ -1,5 +1,5 @@
 import { Fragment, useRef, type ReactNode } from "react";
-import { Spinner, IconSlot, cx } from "../ui";
+import { InlineNote } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
@@ -16,8 +16,6 @@ import ToolRow from "./ToolRow";
 import ChatReceipt from "./ChatReceipt";
 import type { Question } from "../ai/ApprovalQuestionBody";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
-
-const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 
 const REWIND_WAIT = "Wait for the reply to finish";
 const REWIND_ENDED = "This chat no longer runs here, so it can't go back.";
@@ -68,15 +66,17 @@ function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks:
 }
 
 function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) {
+  const error = message.tone === "error";
   return (
-    <div data-cv-chat-note={message.tone} className="flex flex-col items-center self-center text-center">
-      <p className={cx("flex items-start justify-center gap-1.5 text-meta", message.tone === "error" ? "text-danger" : "text-ink-muted")}>
-        <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={12} className="mt-0.5 shrink-0" />
-        <span>
-          <WithCode text={message.text} />
-        </span>
-      </p>
-      {message.detail && <ErrorDetails detail={message.detail} />}
+    <div data-cv-chat-note={message.tone} className="flex flex-col">
+      <InlineNote icon={error ? "alertCircle" : "infoCircle"} className={error ? "text-danger!" : undefined}>
+        <WithCode text={message.text} />
+      </InlineNote>
+      {message.detail && (
+        <div className="pl-5">
+          <ErrorDetails detail={message.detail} />
+        </div>
+      )}
     </div>
   );
 }
@@ -95,13 +95,12 @@ interface UserRewind {
 /** `menu` is absent for a message still on its way to the chat. */
 function UserMessage({ text, context, rewind, menu = false }: { text: string; context?: string; rewind?: UserRewind; menu?: boolean }) {
   const said = (
-    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg bg-selected px-3 py-2 text-body text-ink">
+    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg bg-hover px-3 py-2 text-body text-ink">
       {text}
     </p>
   );
   const contextLine = context ? (
-    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="flex items-center gap-1 text-meta text-ink-muted">
-      <IconSlot icon="infoCircle" size={12} />
+    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="text-meta text-ink-muted">
       {context}
     </span>
   ) : null;
@@ -203,21 +202,13 @@ export default function ChatMessages({
 }) {
   const end = useRef<HTMLDivElement>(null);
   useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
-  const last = transcript.messages[transcript.messages.length - 1];
-  const waitingForText = pending !== null || (transcript.running && last?.role !== "agent");
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
 
   return (
-    <div data-cv-chat-transcript="" className="mx-auto flex w-full min-w-0 max-w-[760px] flex-col gap-4 px-6 py-5 wrap-anywhere allow-select">
+    <div data-cv-chat-transcript="" className="mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select">
       <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} />
       {pending !== null && <UserMessage text={pending} />}
-      {waitingForText && (
-        <p data-cv-chat-working="" className="flex items-center gap-2 text-meta text-ink-muted">
-          <Spinner size={12} />
-          {PROVIDER_NAMES[transcript.provider]} is working
-        </p>
-      )}
       {footer}
       {canRewind && <RewindTip />}
       <div ref={end} />

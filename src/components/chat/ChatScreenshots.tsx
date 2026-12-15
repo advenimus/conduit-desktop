@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, IconSlot } from "../ui";
+import { Button, InlineNote } from "../ui";
 import { toolDisplayName } from "../../lib/toolName";
 import type { AgentBlock, ChatImage } from "../../lib/chatEvents";
 
@@ -31,25 +31,30 @@ function ScreenshotsNotice() {
     setSeen(true);
   };
   return (
-    <div data-cv-chat-screenshots-notice="" className="flex items-start gap-2 rounded border border-card-border bg-well px-2 py-1.5 text-meta text-ink-muted">
-      <IconSlot icon="shieldLock" size={12}className="mt-0.5 shrink-0 text-ink-muted" />
-      <span className="min-w-0 flex-1">{SCREENSHOTS_NOTICE}</span>
-      <Button size="sm" variant="ghost" onClick={dismiss}>Got it</Button>
-    </div>
+    <InlineNote
+      data-cv-chat-screenshots-notice=""
+      icon="shieldLock"
+      action={
+        <Button size="sm" variant="ghost" onClick={dismiss}>
+          Got it
+        </Button>
+      }
+    >
+      {SCREENSHOTS_NOTICE}
+    </InlineNote>
   );
 }
 
 function Screenshot({ image, tool }: { image: ChatImage; tool: string }) {
   if (image.kind === "removed") {
     return (
-      <div data-cv-chat-screenshot="removed" className="flex items-center gap-1.5 rounded border border-dashed border-card-border px-2 py-1.5 text-meta text-ink-muted">
-        <IconSlot icon="photo" size={12} />
+      <InlineNote data-cv-chat-screenshot="removed" icon="photo">
         {REMOVED_TEXT[image.reason]}
-      </div>
+      </InlineNote>
     );
   }
   return (
-    <div data-cv-chat-screenshot="image" className="overflow-hidden rounded border border-card-border bg-well">
+    <div data-cv-chat-screenshot="image" className="w-fit overflow-hidden rounded-md border border-card-border">
       <img src={`data:${image.mediaType};base64,${image.data}`} alt={`Screenshot from ${tool}`} className="block max-h-80 w-auto max-w-full" />
     </div>
   );
@@ -60,7 +65,7 @@ export default function ChatScreenshots({ block, withNotice }: { block: Extract<
   if (!block.images || block.images.length === 0) return null;
   const tool = toolDisplayName(block.name);
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2 pl-6">
       {block.images.map((image, i) => <Screenshot key={i} image={image} tool={tool} />)}
       {withNotice && <ScreenshotsNotice />}
     </div>

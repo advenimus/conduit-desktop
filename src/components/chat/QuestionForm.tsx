@@ -19,25 +19,29 @@ export function titleOf(question: Question): string {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-ink-secondary">{label}</dt>
-      <dd className="min-w-0 wrap-anywhere text-ink allow-select">{children}</dd>
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere text-ink-secondary allow-select">{children}</dd>
     </>
   );
 }
 
+const WHERE = "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-meta";
+
+/** What the call would do, where, and why this chat asks. */
 function ToolCallRows({ question, detail }: { question: Question; detail: ToolCallDetail }) {
+  const why = questionWhy(question.kind === "always_ask" ? "always_ask" : "normal", question.mode);
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-meta">
-      {detail.schedule && <ScheduleRows schedule={detail.schedule} />}
+    <>
       {detail.summary && !detail.schedule && (
-        <Row label="Action">
-          <ActionText summary={detail.summary} cut={detail.summary_cut} className="rounded bg-well px-2 py-1" />
-        </Row>
+        <ActionText summary={detail.summary} cut={detail.summary_cut} className="rounded-md bg-well px-3 py-2 text-meta text-ink" />
       )}
-      {detail.target && !detail.schedule && <Row label="Asset">{detail.target}</Row>}
-      <Row label="Vault">{question.vault.name}</Row>
-      <Row label="Why">{questionWhy(question.kind === "always_ask" ? "always_ask" : "normal", question.mode)}</Row>
-    </dl>
+      <dl className={WHERE}>
+        {detail.schedule && <ScheduleRows schedule={detail.schedule} />}
+        {detail.target && !detail.schedule && <Row label="Asset">{detail.target}</Row>}
+        <Row label="Vault">{question.vault.name}</Row>
+      </dl>
+      <p className="text-meta text-ink-muted">{why}</p>
+    </>
   );
 }
 
@@ -62,7 +66,7 @@ function Answers({ question, busy, onReply, onDeny }: { question: Question; busy
   return (
     <div className="flex flex-wrap items-center gap-2">
       {always ? [deny, allow, asset] : [allow, asset, deny]}
-      {always && <span className="text-meta text-ink-secondary">{ALWAYS_ASKS}</span>}
+      {always && <span className="text-meta text-ink-muted">{ALWAYS_ASKS}</span>}
     </div>
   );
 }
@@ -95,7 +99,7 @@ export default function QuestionForm({ question }: { question: Question }) {
       {question.detail.type === "tool_call" ? (
         <ToolCallRows question={question} detail={question.detail} />
       ) : (
-        <div className="space-y-2 text-meta">
+        <div className="flex flex-col gap-2">
           <QuestionBody question={question} />
         </div>
       )}
