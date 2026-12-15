@@ -29,7 +29,7 @@ function Leading({ entry }: { entry: ChatListEntry }) {
 
 /** The row's one state on the right: a live spinner, Needs you, Paused, or else when it last changed. */
 function Activity({ entry, now }: { entry: ChatListEntry; now: number }) {
-  if (entry.activity === "running") return <Spinner label="Running" className="text-ink-muted" />;
+  if (entry.activity === "running" && !entry.quiet) return <Spinner label="Running" className="text-ink-muted" />;
   if (entry.activity === "needs_you") return <StatusText tone="warning" icon="hand">Needs you</StatusText>;
   if (entry.activity === "paused") return <StatusText icon="pauseCircle">Paused</StatusText>;
   return <span className="tabular-nums">{whenLabel(entry.updatedAt, now)}</span>;

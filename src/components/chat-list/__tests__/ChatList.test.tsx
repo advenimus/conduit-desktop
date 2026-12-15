@@ -93,7 +93,7 @@ describe("the chat list", () => {
     useTerminalChatStore.getState().start("codex");
     const { chats, attach, setWorking } = useTerminalChatStore.getState();
     attach(chats[0].id, "pty-1");
-    setWorking([{ sessionId: "pty-1", working: true }]);
+    setWorking([{ sessionId: "pty-1", working: true, live: true }]);
     await shown();
     expect(groups()[0]).toEqual(["working", ["Codex in a terminal", "Move the printer share"]]);
     expect(row("Codex in a terminal").querySelector("[data-cv-chat-kind='terminal']")).not.toBeNull();
@@ -195,12 +195,27 @@ describe("the chat list", () => {
     expect(row("Claude Code in a terminal").dataset.cvChatActivity).toBe("idle");
     expect(within(row("Claude Code in a terminal")).queryByLabelText("Running")).toBeNull();
     act(() => {
-      useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: true }]);
+      useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: true, live: true }]);
       useTerminalChatStore.getState().attach(id, "pty-1");
     });
     expect(row("Claude Code in a terminal").dataset.cvChatActivity).toBe("running");
-    act(() => useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: false }]));
+    act(() => useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: false, live: false }]));
     expect(row("Claude Code in a terminal").dataset.cvChatActivity).toBe("idle");
+  });
+
+  it("keeps a working terminal chat that prints nothing in Working now, with its time instead of a spinner", async () => {
+    useTerminalChatStore.getState().start("claude");
+    const id = useTerminalChatStore.getState().chats[0].id;
+    await shown();
+    act(() => {
+      useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: true, live: true }]);
+      useTerminalChatStore.getState().attach(id, "pty-1");
+    });
+    expect(within(row("Claude Code in a terminal")).getByLabelText("Running")).toBeInTheDocument();
+    act(() => useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: true, live: false }]));
+    expect(groups()[0]).toEqual(["working", ["Claude Code in a terminal"]]);
+    expect(within(row("Claude Code in a terminal")).queryByLabelText("Running")).toBeNull();
+    expect(row("Claude Code in a terminal").textContent).toMatch(/\d:\d\d/);
   });
 
   it("ends a terminal chat from its row; a terminal chat cannot be pinned or archived", async () => {

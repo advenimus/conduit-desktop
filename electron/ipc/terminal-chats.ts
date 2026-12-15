@@ -1,6 +1,7 @@
 /**
  * Tells the window which terminal chats work now, so its chat list shows a running chat only while
- * the program in its terminal has input or output (TerminalChats), not for as long as it is open.
+ * the program in its terminal has input or output (TerminalChats), not for as long as it is open, and
+ * turns its spinner only while the program prints.
  */
 
 import { ipcMain } from 'electron';
@@ -13,10 +14,12 @@ export interface TerminalChatWork {
   /** The terminal chat's agent terminal. */
   readonly sessionId: string;
   readonly working: boolean;
+  /** The program prints right now; false while a working chat sits quiet at its prompt. */
+  readonly live: boolean;
 }
 
 export function terminalChatWork(chats: readonly TerminalChatInfo[]): TerminalChatWork[] {
-  return chats.map((c) => ({ sessionId: c.id, working: c.active }));
+  return chats.map((c) => ({ sessionId: c.id, working: c.active, live: c.live }));
 }
 
 export function registerTerminalChatHandlers(): void {

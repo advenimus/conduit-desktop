@@ -21,6 +21,8 @@ export interface ChatListEntry {
   ranLate?: boolean;
   /** While searching: the words around the match, when the title does not hold it. */
   snippet?: string;
+  /** A running terminal chat whose program prints nothing right now: it stays in Working now without a spinner. */
+  quiet?: boolean;
 }
 
 export type ChatGroupId = "working" | "pinned" | "today" | "yesterday" | "earlier" | "archived";
