@@ -71,12 +71,12 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await expandFolders(d);
   await selectEntry(d, ids.web);
 
-  await waitForText(d, 'Try Pro free for 30 days', { timeoutMs: 20_000 });
+  await waitForText(d, 'Pro is free for 30 days', { timeoutMs: 20_000 });
   await rs.shot(d, mode, '48-sidebar-trial-card');
   await rs.inventory(d, mode, screen('sidebar-trial-card'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'trial-card');
   await clickSelector(d, `${SIDEBAR} button[title="Dismiss"]`);
-  await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('Try Pro free for 30 days'), { timeoutMs: 10_000, label: 'trial card dismissed' });
+  await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('Pro is free for 30 days'), { timeoutMs: 10_000, label: 'trial card dismissed' });
   await rs.shot(d, mode, '44-sidebar-signed-in');
   await rs.inventory(d, mode, screen('sidebar-signed-in'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'signed-in');
