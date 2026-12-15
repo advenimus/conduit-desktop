@@ -7,6 +7,7 @@ import cloudSyncVideo from "../../assets/onboarding/cloud-sync.webm";
 import teamVaultsVideo from "../../assets/onboarding/team-vaults.webm";
 import permissionsVideo from "../../assets/onboarding/permissions.webm";
 import auditTrailVideo from "../../assets/onboarding/audit-trail.webm";
+import type { ResolvedMode } from "../../lib/appearance/useAppearance";
 
 export type TierLevel = "free" | "pro" | "teams";
 
@@ -16,9 +17,24 @@ export interface OnboardingStep {
   description: string;
   details: string[];
   minTier: TierLevel;
-  video?: string;
-  /** A real capture of the app, used when the step has no video. */
-  image?: string;
+  /** A real capture of the app (scripts/verify/capture-tour.mjs and capture-whatsnew-chat.mjs), one per mode. */
+  media?: StepMedia;
+}
+
+export interface StepMedia {
+  kind: "video" | "image";
+  dark: string;
+  /** Until capture-tour.mjs records a light clip, the dark one shows in both modes. */
+  light?: string;
+}
+
+const video = (dark: string, light?: string): StepMedia => ({ kind: "video", dark, light });
+const image = (dark: string, light?: string): StepMedia => ({ kind: "image", dark, light });
+
+/** The capture that matches the window's mode, so a light window shows a light app once one is recorded. */
+export function mediaFor(step: OnboardingStep, mode: ResolvedMode): { kind: StepMedia["kind"]; src: string } | null {
+  if (!step.media) return null;
+  return { kind: step.media.kind, src: (mode === "light" ? step.media.light : undefined) ?? step.media.dark };
 }
 
 const TIER_ORDER: Record<TierLevel, number> = { free: 0, pro: 1, teams: 2 };
@@ -36,7 +52,7 @@ const allSteps: OnboardingStep[] = [
       "SSH, RDP, VNC, web and terminal sessions open beside the chat",
       "Encrypted vaults keep your passwords and keys. Works on macOS, Windows and Linux",
     ],
-    image: chatStartImage,
+    media: image(chatStartImage),
     minTier: "free",
   },
   {
@@ -50,7 +66,7 @@ const allSteps: OnboardingStep[] = [
       "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
       "Every chat is saved, encrypted, on this computer",
     ],
-    image: chatApprovalImage,
+    media: image(chatApprovalImage),
     minTier: "free",
   },
   {
@@ -64,7 +80,7 @@ const allSteps: OnboardingStep[] = [
       "Open several vaults at once, for example work and personal, each with its own lock",
       "Auto-lock after inactivity to protect unattended sessions",
     ],
-    video: vaultVideo,
+    media: video(vaultVideo),
     minTier: "free",
   },
   {
@@ -91,7 +107,7 @@ const allSteps: OnboardingStep[] = [
       "Web sessions for browser-based admin panels and dashboards",
       "Credentials auto-fill on connect, so there is no copy-pasting of passwords",
     ],
-    video: connectionsVideo,
+    media: video(connectionsVideo),
     minTier: "free",
   },
   {
@@ -106,7 +122,7 @@ const allSteps: OnboardingStep[] = [
       "Drag and drop to rearrange your sidebar",
       "Quick Connect for one-off sessions without saving",
     ],
-    video: organizeVideo,
+    media: video(organizeVideo),
     minTier: "free",
   },
   {
@@ -147,7 +163,7 @@ const allSteps: OnboardingStep[] = [
       "Deleted items can be restored from Recently deleted",
       "Your vault stays in your own folder. Conduit's servers never see what is in it",
     ],
-    video: cloudSyncVideo,
+    media: video(cloudSyncVideo),
     minTier: "pro",
   },
 
@@ -163,7 +179,7 @@ const allSteps: OnboardingStep[] = [
       "Per-member encryption means revoking access is instant and complete",
       "Team and personal vaults can be open together, each with its own section in the Vaults panel",
     ],
-    video: teamVaultsVideo,
+    media: video(teamVaultsVideo),
     minTier: "teams",
   },
   {
@@ -177,7 +193,7 @@ const allSteps: OnboardingStep[] = [
       "Permissions can only restrict. They never go beyond a member's vault role",
       "Admins manage membership, roles, and vault-wide settings",
     ],
-    video: permissionsVideo,
+    media: video(permissionsVideo),
     minTier: "teams",
   },
   {
@@ -191,7 +207,7 @@ const allSteps: OnboardingStep[] = [
       "2-year retention policy for compliance and security reviews",
       "Exportable logs for external audit tooling",
     ],
-    video: auditTrailVideo,
+    media: video(auditTrailVideo),
     minTier: "teams",
   },
 ];

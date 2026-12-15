@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
 import OnboardingWizard from "../OnboardingWizard";
-import { getStepsForTier } from "../onboarding-steps";
+import { getStepsForTier, mediaFor } from "../onboarding-steps";
 import { useAuthStore } from "../../../stores/authStore";
 
 const invoke = vi.fn();
@@ -86,30 +86,20 @@ describe("OnboardingWizard", () => {
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
-  it("keeps the footer order: Skip, the step dots, Back, then the forward action", () => {
+  it("keeps one pager: the muted step count, then Skip, Back and the forward action, with no dots", () => {
     render(<OnboardingWizard onComplete={() => {}} />);
     fireEvent.click(button("Next"));
     advance();
     const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    expect(names).toEqual([
-      ...freeSteps.map((_, i) => `Go to step ${i + 1}`),
-      "Skip",
-      "Back",
-      "Next",
-    ]);
+    expect(names).toEqual(["Skip", "Back", "Next"]);
+    expect(screen.getByText(`2 of ${freeSteps.length}`)).toHaveClass("text-meta", "text-ink-muted");
   });
 
-  it("names the step dots and marks the current one", () => {
-    render(<OnboardingWizard onComplete={() => {}} />);
-    const current = button("Go to step 1");
-    expect(current).toHaveAttribute("aria-current", "step");
-    expect(current.querySelector("span")!.className).toContain("bg-ink");
-    expect(current.className).not.toMatch(/bg-accent|transition-all/);
-    fireEvent.click(button("Go to step 3"));
-    advance();
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(freeSteps[2].title);
-    expect(button("Go to step 3")).toHaveAttribute("aria-current", "step");
-    expect(button("Go to step 1")).not.toHaveAttribute("aria-current");
+  it("picks the capture of the window's mode, and the dark one while no light one is recorded", () => {
+    const step = { ...freeSteps[0], media: { kind: "image" as const, dark: "d.webp", light: "l.webp" } };
+    expect(mediaFor(step, "light")).toEqual({ kind: "image", src: "l.webp" });
+    expect(mediaFor(step, "dark")).toEqual({ kind: "image", src: "d.webp" });
+    expect(mediaFor({ ...step, media: { kind: "image", dark: "d.webp" } }, "light")!.src).toBe("d.webp");
   });
 
   it("saves onboarding_completed and finishes on Skip", async () => {

@@ -1,6 +1,7 @@
 // The scenes of the first-run tour videos, one per step with a video in
-// src/components/onboarding/onboarding-steps.ts. Each takes (ctx, record) where record(d, fn) records
-// device d while fn(human) drives it, and returns when the clip's recording is done.
+// src/components/onboarding/onboarding-steps.ts. Each takes (ctx, record, mode) where record(d, fn) records
+// device d while fn(human) drives it, and returns when the clip's recording is done. `mode` is the app's
+// light or dark mode; the tour shows the clip of the window's own mode.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +17,6 @@ import { conflictCount, waitForEntry } from './sync-flows.mjs';
 import { openVaultHere, waitShared } from './scenario-helpers.mjs';
 import { invoke, sleep, stubFileDialogs, waitFor } from './ui.mjs';
 
-const MODE = 'dark';
 const PANEL = '[data-sidebar-panel]';
 const DIALOG = '[role=dialog]';
 // The top of the Vaults panel, where the vault rows and their first entries are.
@@ -42,8 +42,8 @@ async function notNowQuickUnlock(d, u) {
 const standInEnv = (ctx) => ctx.providerStandIns({ claude: ['chat-modes'] }).env;
 
 /** A quiet local-mode device with the filled "Acme Infrastructure" vault open. Returns {d, ids, folders}. */
-async function acmeDevice(ctx, name) {
-  const d = await launchTourDevice(ctx, name, MODE, { env: standInEnv(ctx) });
+async function acmeDevice(ctx, name, mode) {
+  const d = await launchTourDevice(ctx, name, mode, { env: standInEnv(ctx) });
   await enterLocalMode(d);
   await createVault(d, vaultPath(d, ACME), VAULT_PASSWORD);
   await waitForScreen(d, 'main');
@@ -52,8 +52,8 @@ async function acmeDevice(ctx, name) {
   return { d, ...filled };
 }
 
-async function vault(ctx, record) {
-  const { d } = await acmeDevice(ctx, 'tv');
+async function vault(ctx, record, mode) {
+  const { d } = await acmeDevice(ctx, 'tv', mode);
   await stubFileDialogs(d, vaultPath(d, 'Personal'));
   await record(d, async (u) => {
     await u.pause(700);
@@ -106,8 +106,8 @@ async function withMockSsh(ctx, d, id, entry, fn) {
   }
 }
 
-async function connections(ctx, record) {
-  const { d } = await acmeDevice(ctx, 'tc');
+async function connections(ctx, record, mode) {
+  const { d } = await acmeDevice(ctx, 'tc', mode);
   const entry = { name: 'web-03', host: '10.0.10.13' };
   await record(d, async (u) => {
     await u.pause(600);
@@ -145,8 +145,8 @@ async function connections(ctx, record) {
   await ctx.quitDevice(d);
 }
 
-async function organize(ctx, record) {
-  const { d } = await acmeDevice(ctx, 'to');
+async function organize(ctx, record, mode) {
+  const { d } = await acmeDevice(ctx, 'to', mode);
   await record(d, async (u) => {
     await u.pause(600);
     await u.focus(PANEL_TOP, { minW: 640, ms: 800 });
@@ -202,11 +202,11 @@ async function namedUser(ctx, role, who) {
   return { ...user, email: who.email };
 }
 
-async function cloudSync(ctx, record) {
+async function cloudSync(ctx, record, mode) {
   await ensureLocalAppwrite(ctx.step);
   const user = await namedUser(ctx, 'pro', ALEX);
-  const a = await launchTourDevice(ctx, 'tsa', MODE, { env: { ...standInEnv(ctx), CV_HOSTNAME: 'Studio MacBook Pro' } });
-  const b = await launchTourDevice(ctx, 'tsb', MODE, { env: { CV_HOSTNAME: 'Office iMac' } });
+  const a = await launchTourDevice(ctx, 'tsa', mode, { env: { ...standInEnv(ctx), CV_HOSTNAME: 'Studio MacBook Pro' } });
+  const b = await launchTourDevice(ctx, 'tsb', mode, { env: { CV_HOSTNAME: 'Office iMac' } });
   await Promise.all([ctx.flows.signIn(a, user), ctx.flows.signIn(b, user)]);
   fs.mkdirSync(path.join(ctx.cloudDir, 'tour'), { recursive: true });
   const file = path.join(ctx.cloudDir, 'tour', 'Acme Infrastructure.conduit');
@@ -265,16 +265,16 @@ async function cloudSync(ctx, record) {
 }
 
 /** A Team admin's device with a personal vault and Sam Lee in the team, keys ready. Returns {d, team, sam}. */
-async function teamDevice(ctx) {
+async function teamDevice(ctx, mode) {
   await ensureLocalAppwrite(ctx.step);
   const alex = await namedUser(ctx, 'team', ALEX_TEAM);
   const sam = await namedUser(ctx, 'team', SAM);
   const team = await ctx.createTeam(alex, { name: 'Acme IT' });
   await addTeamMember(team, sam, 'member');
-  const s = await launchTourDevice(ctx, 'tts', MODE);
+  const s = await launchTourDevice(ctx, 'tts', mode);
   await ctx.flows.signIn(s, sam);
   await ensureIdentityKey(s);
-  const d = await launchTourDevice(ctx, 'tta', MODE, { env: standInEnv(ctx) });
+  const d = await launchTourDevice(ctx, 'tta', mode, { env: standInEnv(ctx) });
   await ctx.flows.signIn(d, alex);
   await ensureIdentityKey(d);
   await createVault(d, vaultPath(d, ACME), VAULT_PASSWORD);
@@ -371,17 +371,17 @@ const SOLO = { vault, connections, organize, 'cloud-sync': cloudSync };
 const TEAM = ['team-vaults', 'permissions', 'audit-trail'];
 
 /**
- * Runs the scenes of `wanted` (a Set of clip names). recordFor(name) returns record(d, fn) for that clip.
- * The team clips build on each other (the vault, then its permissions, then its activity), so asking for
- * a later one also runs the earlier ones.
+ * Runs the scenes of `wanted` (a Set of clip names) in `mode` (dark or light). recordFor(name) returns
+ * record(d, fn) for that clip. The team clips build on each other (the vault, then its permissions, then
+ * its activity), so asking for a later one also runs the earlier ones.
  */
-export async function runTourScenes(ctx, recordFor, wanted) {
+export async function runTourScenes(ctx, recordFor, wanted, mode = 'dark') {
   for (const name of Object.keys(SOLO)) {
-    if (wanted.has(name)) await SOLO[name](ctx, recordFor(name));
+    if (wanted.has(name)) await SOLO[name](ctx, recordFor(name), mode);
   }
   const last = Math.max(...TEAM.map((n, i) => (wanted.has(n) ? i : -1)));
   if (last < 0) return;
-  const state = await teamDevice(ctx);
+  const state = await teamDevice(ctx, mode);
   try {
     await teamVaults(ctx, recordFor('team-vaults'), state);
     if (last >= 1) await permissions(ctx, recordFor('permissions'), state);

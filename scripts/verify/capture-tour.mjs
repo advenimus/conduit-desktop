@@ -3,9 +3,12 @@
 // recorded from a quiet device of the real app driven at a person's pace, in local mode with the fictional
 // "Acme Infrastructure" vault or, for sync and team clips, test users on the local Appwrite. Real frames of
 // the real app; only the pointer is drawn (see lib/tour-capture.mjs). Never touches real vaults or accounts.
-// Usage: node scripts/verify/capture-tour.mjs [--clip vault,organize,...] [--out <dir>] [--keep <dir>]
+// The tour shows the clip of the window's mode, so every clip is recorded in both: <clip>.webm (dark) and
+// <clip>-light.webm (light).
+// Usage: node scripts/verify/capture-tour.mjs [--clip vault,organize,...] [--mode dark,light] [--out <dir>] [--keep <dir>]
+//   --mode  which modes to record (default: both)
 //   --out   where the .webm files go (default: src/assets/onboarding)
-//   --keep  also keep each clip's raw frames and manifest in <dir>/<clip>/ (default: deleted)
+//   --keep  also keep each clip's raw frames and manifest in <dir>/<mode>/<clip>/ (default: deleted)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,11 +24,18 @@ function parseArgs(argv) {
   const clips = (arg('--clip') ?? TOUR_CLIPS.join(',')).split(',');
   const unknown = clips.filter((c) => !TOUR_CLIPS.includes(c));
   if (unknown.length > 0) throw new Error(`unknown clip ${unknown.join(', ')}; use ${TOUR_CLIPS.join(', ')}`);
-  return { clips: new Set(clips), out: path.resolve(arg('--out') ?? path.join(REPO, 'src', 'assets', 'onboarding')), keep: arg('--keep') };
+  const modes = (arg('--mode') ?? MODES.join(',')).split(',');
+  const badMode = modes.filter((m) => !MODES.includes(m));
+  if (badMode.length > 0) throw new Error(`unknown mode ${badMode.join(', ')}; use ${MODES.join(', ')}`);
+  return { clips: new Set(clips), modes, out: path.resolve(arg('--out') ?? path.join(REPO, 'src', 'assets', 'onboarding')), keep: arg('--keep') };
 }
 
+const MODES = ['dark', 'light'];
+/** The file a clip of `mode` is saved as; onboarding-steps.ts imports both. */
+export const clipFile = (name, mode) => (mode === 'dark' ? `${name}.webm` : `${name}-${mode}.webm`);
+
 async function main() {
-  const { clips, out, keep } = parseArgs(process.argv.slice(2));
+  const { clips, modes, out, keep } = parseArgs(process.argv.slice(2));
   const run = createRunContext();
   installSignalHandlers(run);
   run.onCleanup('delete test users', deleteTestUsers);
@@ -33,8 +43,8 @@ async function main() {
   log.file = (name) => run.logPath(name);
   const work = keep ? path.resolve(keep) : run.logPath('tour-recordings');
   const done = [];
-  const recordFor = (name) => async (d, fn) => {
-    const dir = path.join(work, name);
+  const recordFor = (mode) => (name) => async (d, fn) => {
+    const dir = path.join(work, mode, name);
     const rec = await startTourRecording(d, dir);
     try {
       await fn(rec.human);
@@ -42,9 +52,10 @@ async function main() {
       await rec.stop();
     }
     if (!clips.has(name)) return;
-    const result = await renderTourClip(dir, path.join(out, `${name}.webm`));
-    done.push({ name, ...result });
-    log(`${name}.webm: ${result.seconds.toFixed(1)} s, ${Math.round(result.bytes / 1024)} KB`);
+    const file = clipFile(name, mode);
+    const result = await renderTourClip(dir, path.join(out, file));
+    done.push({ file, ...result });
+    log(`${file}: ${result.seconds.toFixed(1)} s, ${Math.round(result.bytes / 1024)} KB`);
     if (!keep) fs.rmSync(dir, { recursive: true, force: true });
   };
   let failure = null;
@@ -53,7 +64,12 @@ async function main() {
     const vite = await startVite(run, await freePort());
     const { ctx, close } = scenarioContext({ run, env: { mainJs, devServerUrl: vite.url }, step: log });
     try {
-      await runTourScenes(ctx, recordFor, clips);
+      for (const mode of modes) {
+        log(`recording in ${mode} mode`);
+        await runTourScenes(ctx, recordFor(mode), clips, mode);
+        // The sync and team clips name their users by fixed addresses; the next mode makes them again.
+        await deleteTestUsers();
+      }
     } finally {
       await close();
     }
@@ -64,8 +80,9 @@ async function main() {
     if (!keep) fs.rmSync(work, { recursive: true, force: true });
   }
   if (failure) console.error(`[tour] failed: ${failure.stack}`);
-  log(`${done.length} of ${clips.size} clip(s) in ${out}`);
-  return failure || done.length < clips.size ? 1 : 0;
+  const wanted = clips.size * modes.length;
+  log(`${done.length} of ${wanted} clip(s) in ${out}, ${Math.round(done.reduce((n, c) => n + c.bytes, 0) / 1024)} KB in all`);
+  return failure || done.length < wanted ? 1 : 0;
 }
 
 main().then(
