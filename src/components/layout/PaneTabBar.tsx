@@ -11,7 +11,7 @@ import {
   NotesIcon,
   HistoryIcon,
   MessageIcon,
-  RobotIcon,
+  PlugIcon,
 } from "../../lib/icons";
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
@@ -28,7 +28,6 @@ import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboard
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { openerLabel } from "../../lib/openSessionLabels";
 import { IconButton, cx } from "../ui";
-import BetaPill from "../common/BetaPill";
 import type { EntryMeta } from "../../types/entry";
 import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
@@ -362,14 +361,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       data-cv-window-lead={leadsWindow ? "" : undefined}
       className="cv-tabstrip"
     >
-      {leadsWindow && (
-        <>
-          <ShowChatsButton />
-          <div className="cv-tabstrip-slot">
-            <BetaPill className="mx-1" />
-          </div>
-        </>
-      )}
+      {leadsWindow && <ShowChatsButton />}
 
       <div
         ref={tabsRef}
@@ -481,8 +473,8 @@ function AgentMark({ sessionId }: { sessionId: string }) {
   const openedBy = useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId)?.openedBy);
   if (!openedBy || openedBy.kind === "manual") return null;
   return (
-    <span data-cv-agent-mark="" className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
-      <RobotIcon size={12} />
+    <span data-cv-agent-mark={openedBy.kind} className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
+      {openedBy.kind === "external_agent" ? <PlugIcon size={12} /> : <MessageIcon size={12} />}
     </span>
   );
 }
@@ -517,15 +509,15 @@ function TabIcon({ session }: { session: Session }) {
   }
 
   if (view?.kind === "home") {
-    return <span className="flex"><HomeIcon size={16} className="text-link" /></span>;
+    return <span className="flex"><HomeIcon size={16} /></span>;
   }
 
   if (view?.kind === "knowledge") {
-    return <span className="flex"><NotesIcon size={16} className="text-link" /></span>;
+    return <span className="flex"><NotesIcon size={16} /></span>;
   }
 
   if (view?.kind === "agent-activity") {
-    return <span className="flex"><HistoryIcon size={16} className="text-link" /></span>;
+    return <span className="flex"><HistoryIcon size={16} /></span>;
   }
 
   return <span className="flex">{typeIcons[session.type]}</span>;

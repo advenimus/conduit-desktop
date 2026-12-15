@@ -1,4 +1,4 @@
-/* Pane tab bars (spec 3.4): rounded pill tabs, the same look as the iPad app's tab strip */
+/* Pane tab bars (spec 3.4): rounded tabs; the active one is a neutral raised surface with a hairline, like selection everywhere */
 @layer components {
   .cv-tabstrip { position: relative; display: flex; align-items: stretch; height: var(--c-tabstrip-h);
                  min-width: 0; overflow: hidden; background: var(--c-tabstrip);
@@ -19,10 +19,8 @@
                  pointer-events: none; }
   .cv-tab:not([data-active]):hover { color: var(--c-tab-fg-hover); }
   .cv-tab:not([data-active]):hover > .cv-tab-fill { background: var(--c-tab-hover-bg); }
-  .cv-tab[data-active] { color: var(--c-accent-text); }
-  .cv-tab[data-active] > .cv-tab-fill {
-    background: color-mix(in srgb, var(--c-accent) 16%, transparent);
-    border-color: color-mix(in srgb, var(--c-accent) 35%, transparent); }
+  .cv-tab[data-active] { color: var(--c-tab-fg-active); }
+  .cv-tab[data-active] > .cv-tab-fill { background: var(--c-overlay); border-color: var(--c-card-border); }
   .cv-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Close buttons stay visible on every tab (D-3); IconButton tone="inherit" leaves the color to these rules. */
   .cv-tab .cv-tab-close { color: var(--c-tab-fg); }
