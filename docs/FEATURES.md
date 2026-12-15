@@ -897,7 +897,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Settings dialog
 - Every page opens with its title; the Security, Backup and Sync pages put their vault picker beside it. Settings are rows (a label, at most one hint line, the control on the right), grouped under section labels, with no cards inside the dialog
-- The nav uses sentence case and neutral glyphs (a notes glyph for Memory, a speech bubble for Chats and agents)
+- The nav uses sentence case and neutral glyphs (a bookmark for Memory, a speech bubble for Chats and agents)
 - A selected icon pack or color scheme card shows a check and a stronger neutral edge, not the accent
 
 ### Sessions
