@@ -50,7 +50,7 @@ describe("Settings > Vaults > All vaults", () => {
     const { setSettings } = await renderTab({ vault_idle_lock_minutes: 5 });
     expect(screen.getByText("Auto-lock")).toBeInTheDocument();
     const select = screen.getByRole("combobox", { name: "Lock vaults when idle" });
-    expect(screen.getByText(/Trusted vaults stay open/)).toBeInTheDocument();
+    expect(screen.getByText(/when this computer is idle or its screen locks/)).toBeInTheDocument();
     fireEvent.change(select, { target: { value: "0" } });
     expect(setSettings).toHaveBeenCalledTimes(1);
   });

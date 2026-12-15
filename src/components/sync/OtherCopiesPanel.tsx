@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { IconSlot, Spinner } from "../ui";
+import { EmptyState, IconSlot, Spinner } from "../ui";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -105,7 +105,7 @@ export default function OtherCopiesPanel() {
       ) : loadFailed ? (
         <LoadFailed what="the copies" onRetry={() => void load(true)} />
       ) : copies.length === 0 ? (
-        <p>No other copies in this vault's folder.</p>
+        <EmptyState compact title="No other copies in this vault's folder" className="px-0" />
       ) : (
         <div>{copies.map((c) => <CopyRow key={c.path} copy={c} onDone={() => void load(false)} />)}</div>
       )}

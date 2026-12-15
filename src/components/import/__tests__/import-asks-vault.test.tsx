@@ -57,7 +57,7 @@ describe("importing from Remote Desktop Manager", () => {
 
     fireEvent.change(target()!, { target: { value: "tv-clinic" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: /Choose file/ })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Import 1 Entry/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Import 1 entry/ })));
 
     expect(sent("import_parse_rdm")).toEqual([{ filePath: "/tmp/export.rdm", vaultId: "tv-clinic" }]);
     expect(sent("import_execute_rdm")).toEqual([expect.objectContaining({ filePath: "/tmp/export.rdm", vaultId: "tv-clinic" })]);
@@ -96,7 +96,7 @@ describe("importing a Conduit export", () => {
 
     fireEvent.change(target()!, { target: { value: "lin-A" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Import 1 Entries/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Import 1 entries/ })));
 
     expect(sent("import_execute_export")).toEqual([{ filePath: "/tmp/vault.conduit-export", passphrase: "pass", vaultId: "lin-A" }]);
   });
@@ -108,7 +108,7 @@ describe("importing a Conduit export", () => {
 
     expect(target()).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Import 1 Entries/ })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Import 1 entries/ })));
 
     expect(sent("import_execute_export")).toEqual([{ filePath: "/tmp/vault.conduit-export", passphrase: "pass", vaultId: "tv-clinic" }]);
   });

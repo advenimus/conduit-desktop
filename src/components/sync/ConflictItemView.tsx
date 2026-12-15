@@ -33,7 +33,7 @@ async function runResolve(request: ResolveRequest, success: string): Promise<voi
 
 function ItemBox({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div data-cv-review-field="" className="space-y-2 rounded-md border border-card-border bg-well p-3">
+    <div data-cv-review-field="" className="space-y-2 rounded-lg border border-card-border p-3">
       <p data-cv-review-field-label="" className="text-body font-semibold text-ink">{title}</p>
       {children}
     </div>

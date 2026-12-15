@@ -65,7 +65,7 @@ describe("ImportDialog", () => {
     const panel = topPanel();
     expect(panel.querySelector("h2")).toHaveTextContent("Import from Remote Desktop Manager");
     expect(panel).toHaveStyle({ maxWidth: "672px" });
-    expect(panel).toHaveTextContent("Export File");
+    expect(panel).toHaveTextContent("Export file");
     expect(footerButtons()).toEqual(["Cancel"]);
   });
 
@@ -74,12 +74,12 @@ describe("ImportDialog", () => {
     expect(topPanel()).toHaveTextContent("1 ready");
     expect(topPanel()).toHaveTextContent("1 credential could not be decrypted");
     expect(screen.getByTitle("Password decryption failed")).toBeInTheDocument();
-    expect(footerButtons()).toEqual(["Back", "Import 2 Entries"]);
-    fireEvent.click(screen.getByRole("button", { name: "Import 2 Entries" }));
+    expect(footerButtons()).toEqual(["Back", "Import 2 entries"]);
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 entries" }));
     expect(topPanel()).toHaveTextContent("Importing entries...");
     await act(async () => finishImport(RESULT));
-    expect(topPanel()).toHaveTextContent("Imported");
-    expect(footerButtons()).toEqual(["Save Log", "Close"]);
+    expect(topPanel()).toHaveTextContent("imported");
+    expect(footerButtons()).toEqual(["Save log", "Done"]);
   });
 
   it("shows a parse error as a danger callout", async () => {
@@ -102,7 +102,7 @@ describe("ImportDialog", () => {
 
   it("cannot be closed while importing: no close button, Escape and the scrim do nothing", async () => {
     const onClose = await toPreview();
-    fireEvent.click(screen.getByRole("button", { name: "Import 2 Entries" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 entries" }));
     expect(closeButton()).toBeNull();
     pressEscape();
     clickScrim();
