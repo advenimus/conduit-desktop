@@ -38,7 +38,7 @@ function TrustedVaults() {
   return (
     <SettingsSection title="Trusted vaults" description="Agents use these without asking you to unlock them. Trust a vault from its Security page.">
       {trusted.length === 0 ? (
-        <EmptyState compact title="No vault is trusted on this computer" className="py-3" />
+        <EmptyState compact title="No vault is trusted on this computer" className="px-0! py-3!" />
       ) : (
         <div data-cv-trusted-vaults="">
           {trusted.map((record) => {

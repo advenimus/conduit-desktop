@@ -100,6 +100,24 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
     <Kbd>Shift</Kbd>
   );
 
+  const notes = [
+    value === "automatic" && <p key="automatic" className={HINT}>Conduit reconnects to the team vault you used last. Otherwise no vault opens.</p>,
+    value === SEVERAL && (
+      <p key="several" className={HINT}>
+        Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane.
+      </p>
+    ),
+    (list ?? []).some((v) => v.kind === "team") && <p key="team" className={HINT}>Team vaults open without a password on this computer.</p>,
+    saved.length > 0 && (
+      <p key="saved" className={HINT}>
+        {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change it in{" "}
+        <Button variant="link" size="sm" onClick={onOpenSecurity}>
+          Security
+        </Button>
+      </p>
+    ),
+  ].filter(Boolean);
+
   return (
     <SettingsSection title="Startup">
       <SettingsRow
@@ -135,21 +153,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
           </Select>
         }
       >
-        {value === "automatic" && <p className={HINT}>Conduit reconnects to the team vault you used last. Otherwise no vault opens.</p>}
-        {value === SEVERAL && (
-          <p className={HINT}>
-            Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane.
-          </p>
-        )}
-        {(list ?? []).some((v) => v.kind === "team") && <p className={HINT}>Team vaults open without a password on this computer.</p>}
-        {saved.length > 0 && (
-          <p className={HINT}>
-            {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change it in{" "}
-            <Button variant="link" size="sm" onClick={onOpenSecurity}>
-              Security
-            </Button>
-          </p>
-        )}
+        {notes.length > 0 ? <div className="space-y-1">{notes}</div> : undefined}
       </SettingsRow>
       {confirm && (
         <ConfirmDialog

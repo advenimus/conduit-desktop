@@ -53,11 +53,11 @@ function StatusBlock() {
         }
       />
       <div className="flex flex-wrap gap-2 py-3">
-        <Button size="sm" variant="ghost" onClick={() => open({ kind: "review", row: null })}>
+        <Button size="sm" onClick={() => open({ kind: "review", row: null })}>
           Review changes{status.conflictCount > 0 ? ` (${status.conflictCount})` : ""}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => open({ kind: "recently-deleted" })}>Recently deleted</Button>
-        <Button size="sm" variant="ghost" onClick={() => open({ kind: "other-copies" })}>Other copies</Button>
+        <Button size="sm" onClick={() => open({ kind: "recently-deleted" })}>Recently deleted</Button>
+        <Button size="sm" onClick={() => open({ kind: "other-copies" })}>Other copies</Button>
       </div>
       <SyncNoticeList />
     </>

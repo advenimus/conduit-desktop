@@ -14,7 +14,7 @@ export default function SettingsVaultPicker({ vaults, value, onChange }: Props) 
     <Select
       data-cv-settings-vault=""
       aria-label="Vault"
-      wrapperClassName="w-56"
+      wrapperClassName="w-56!"
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value)}
     >

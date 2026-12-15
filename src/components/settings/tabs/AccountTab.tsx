@@ -109,7 +109,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
       )}
 
       <div>
-        <Button variant="ghost-danger" onClick={() => setShowSignOutConfirm(true)}>
+        <Button onClick={() => setShowSignOutConfirm(true)}>
           Sign out
         </Button>
         {showSignOutConfirm && (

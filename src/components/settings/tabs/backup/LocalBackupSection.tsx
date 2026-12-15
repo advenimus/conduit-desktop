@@ -104,7 +104,7 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
     <div>
       <SettingsRow
         title="Local backup"
-        description="Encrypted with your master password and saved to a folder you pick, with no account needed."
+        description="Encrypted with your master password and saved to a folder you pick."
         toggle={<Switch data-cv-toggle="" checked={enabled} disabled={busy} onChange={() => void toggle()} />}
       />
 

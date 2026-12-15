@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
 import { ENGINE_TYPES, type EngineType } from "../../lib/ai-harnesses";
-import { headline, isReady, signInLine, versionLine, type ProviderStatus } from "../../lib/provider-status";
+import { headline, signInLine, versionLine, type ProviderStatus } from "../../lib/provider-status";
 import EngineLogo from "../ai/EngineLogo";
 import { Button, StatusText, type StatusTextProps } from "../ui";
 import { SettingsSection } from "./SettingsSection";
 
 type Statuses = Record<EngineType, ProviderStatus>;
 
-function stateLook(status: ProviderStatus): Pick<StatusTextProps, "tone" | "dot" | "icon"> {
-  if (!status.chatStart.allowed) return { tone: "danger", icon: "alertCircle" };
-  return isReady(status) ? { tone: "success", dot: "connected" } : { tone: "warning", icon: "alertTriangle" };
+function stateLook(tone: string): Pick<StatusTextProps, "tone" | "dot" | "icon"> {
+  if (tone === "ok") return { tone: "success", dot: "connected" };
+  if (tone === "warn") return { tone: "warning", icon: "alertTriangle" };
+  return { tone: "danger", icon: "alertCircle" };
 }
 
 function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderStatus }) {
@@ -23,7 +24,7 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{status.name}</span>
-          <StatusText data-cv-provider-state={state.tone} {...stateLook(status)}>
+          <StatusText data-cv-provider-state={state.tone} {...stateLook(state.tone)}>
             {state.text}
           </StatusText>
         </div>

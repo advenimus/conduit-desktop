@@ -72,12 +72,12 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           }
         />
         <SettingsRow
-          title="Approval mode for terminal chats and external agents"
+          title="Approval mode"
           description="Always-ask actions, like revealing a secret, ask in every mode."
           toggle={
             <Select
               aria-label="External agent approval mode"
-              wrapperClassName="w-40 shrink-0"
+              wrapperClassName="w-40! shrink-0"
               value={settings.external_agent_mode ?? "ask_for_changes"}
               onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
             >

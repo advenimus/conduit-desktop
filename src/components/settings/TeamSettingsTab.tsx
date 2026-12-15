@@ -98,7 +98,7 @@ export default function TeamSettingsTab() {
             <Tag tone="neutral" className="capitalize">{member.role}</Tag>
           </div>
         ))}
-        {members.length === 0 && <EmptyState compact title="No members loaded" className="py-3" />}
+        {members.length === 0 && <EmptyState compact title="No members loaded" className="px-0! py-3!" />}
       </SettingsSection>
 
       <SettingsSection title="Your safety number">
@@ -146,7 +146,7 @@ export default function TeamSettingsTab() {
         ) : (
           <EmptyState
             compact
-            className="py-3"
+            className="px-0! py-3!"
             title={myRole !== 'admin' && adminNames ? `No team vaults yet. Ask ${adminNames} to create the first one.` : 'No team vaults yet'}
           />
         )}
