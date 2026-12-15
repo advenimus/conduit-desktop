@@ -1,4 +1,5 @@
-import { Select, SettingsRow } from "../../ui";
+import { useRef, useState } from "react";
+import { Button, Popover, Select, SettingsRow } from "../../ui";
 import { SettingsSection } from "../SettingsSection";
 import type { ChatProvider } from "../../../lib/chatEvents";
 import {
@@ -12,25 +13,38 @@ import {
   withDefaultProvider,
   type ChatDefaults,
 } from "../../../lib/chatContext";
-import ModelButton from "../../chat/ModelButton";
 import ModelMenu, { PROVIDER_NAMES } from "../../chat/ModelMenu";
 import { PROVIDERS, modelLabel, startingRows } from "../../chat/chatModelMenu";
 import type { TabProps } from "../SettingsHelpers";
 
 const LAST_USED = "";
 
+/** The provider's model and effort as a 208px settings control that opens the chat's own model menu. */
 function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvider; defaults: ChatDefaults; onChange: (next: ChatDefaults) => void }) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const model = defaults.models[provider];
   const effort = defaultEffortFor(defaults, provider, model);
-  const parts = { provider: PROVIDER_NAMES[provider], model: modelLabel(provider, model), effort: effort === null ? null : effortLabel(effort) };
+  const modelName = modelLabel(provider, model);
+  const effortName = effort === null ? null : effortLabel(effort);
   const levels = effortsFor(provider, model, []);
+  const close = () => setOpen(false);
   return (
-    <ModelButton
-      provider={provider}
-      parts={parts}
-      label={`New ${parts.provider} chats: ${parts.model}${parts.effort ? `, effort ${parts.effort}` : ""}`}
-      data-cv-chat-default={provider}
-      menu={(close) => (
+    <>
+      <Button
+        ref={anchor}
+        variant="secondary"
+        iconEnd="chevronDown"
+        aria-label={`New ${PROVIDER_NAMES[provider]} chats: ${modelName}${effortName ? `, effort ${effortName}` : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-cv-chat-default={provider}
+        onClick={() => setOpen(!open)}
+        className="w-52 shrink-0 justify-between!"
+      >
+        <span className="min-w-0 truncate">{effortName ? `${modelName}, ${effortName}` : modelName}</span>
+      </Button>
+      <Popover anchorRef={anchor} open={open} onClose={close} padding={false} placement="bottom-end">
         <ModelMenu
           groups={[{ provider, rows: startingRows(provider), checked: model }]}
           effort={levels.length === 0 ? null : { levels, value: effort ?? defaultEffort(provider) }}
@@ -43,8 +57,8 @@ function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvi
             onChange(withDefaultEffort(defaults, provider, model, level === defaultEffort(provider) ? null : level));
           }}
         />
-      )}
-    />
+      </Popover>
+    </>
   );
 }
 
