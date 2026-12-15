@@ -11,7 +11,7 @@ export default function AgentActivitySetting({ onClose }: { onClose: () => void 
     <SettingsSection title="Agent activity" data-cv-agent-activity-link="">
       <SettingsRow
         title="Activity log"
-        description={`What agents and paired phones did with Conduit's tools, kept encrypted on this computer for 90 days${SHORTCUT ? ` (${shortcutText(SHORTCUT)})` : ""}.`}
+        description={`What agents and paired phones did, kept encrypted on this computer for 90 days${SHORTCUT ? ` (${shortcutText(SHORTCUT)})` : ""}.`}
         control={
           <Button
             size="sm"

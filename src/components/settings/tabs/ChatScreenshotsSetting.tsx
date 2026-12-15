@@ -3,7 +3,6 @@ import { invoke } from "../../../lib/electron";
 import { Button, SettingsRow } from "../../ui";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
-import { SCREENSHOTS_NOTICE } from "../../chat/ChatScreenshots";
 import { useChatStore } from "../../../stores/chatStore";
 import { withoutScreenshots } from "../../../lib/chatEvents";
 
@@ -51,7 +50,7 @@ export default function ChatScreenshotsSetting() {
           </Button>
         </span>
       }
-      description={SCREENSHOTS_NOTICE}
+      description="Kept encrypted on this computer for 30 days, and can show secrets."
     >
       {confirming && (
         <ConfirmDialog

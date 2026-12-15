@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ChatScreenshotsSetting from "../ChatScreenshotsSetting";
-import { SCREENSHOTS_NOTICE } from "../../../chat/ChatScreenshots";
 import { useChatStore } from "../../../../stores/chatStore";
 import { applyChatEvents, newTranscript } from "../../../../lib/chatEvents";
 
@@ -31,7 +30,7 @@ beforeEach(() => {
 describe("saved chat screenshots in Settings", () => {
   it("says plainly what saved screenshots are and can show, and how many there are", async () => {
     render(<ChatScreenshotsSetting />);
-    expect(screen.getByText(SCREENSHOTS_NOTICE)).toBeTruthy();
+    expect(screen.getByText("Kept encrypted on this computer for 30 days, and can show secrets.")).toBeTruthy();
     expect(await screen.findByText("3 screenshots saved")).toBeTruthy();
   });
 

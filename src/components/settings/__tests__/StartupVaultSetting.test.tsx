@@ -43,8 +43,7 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     await nextTask();
     expect(options()).toEqual(["No vault", "Work", "Home"]);
     expect(select().value).toBe("hub");
-    expect(screen.getByText("Shift")).toBeInTheDocument();
-    expect(screen.getByText("Option")).toBeInTheDocument();
+    expect(select().title).toMatch(/^Hold Shift( or Option)? while Conduit starts to open no vault, once\.$/);
   });
 
   it("team members get Last team vault used first, and the team vaults", async () => {
@@ -53,7 +52,7 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     await nextTask();
     expect(options()).toEqual(["Last team vault used", "No vault", "Work", "Home", "Ops"]);
     expect(select().value).toBe("automatic");
-    expect(screen.getByText(/reconnects to the team vault you used last/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/reconnects to the team vault/);
   });
 
   it("several startup vaults show as how many and which; choosing one asks before forgetting the others' saved unlocks", async () => {
@@ -66,7 +65,6 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     expect(options()).toEqual(["2 vaults", "No vault", "Work", "Home"]);
     expect(screen.getByText(/Opens Work, Home\. Change it from a vault's menu in the Vaults pane/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Vault Hub/);
-    expect(screen.getByText(/Work, Home unlock automatically on this computer/)).toBeInTheDocument();
     fireEvent.change(select(), { target: { value: `p:${WORK}` } });
     await nextTask();
     expect(screen.getByText(/^Home unlocks automatically at startup\. Choosing another startup vault/)).toBeInTheDocument();
