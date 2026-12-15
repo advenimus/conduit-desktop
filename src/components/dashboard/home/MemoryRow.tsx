@@ -13,7 +13,7 @@ interface MemoryRowProps {
 export default function MemoryRow({ memory, vaultName, onUndo }: MemoryRowProps) {
   return (
     <div data-cv-memory-row={memory.id} className="flex items-start gap-2 rounded-md px-2 py-1.5 transition-colors duration-100 hover:bg-hover">
-      <IconSlot icon="pin" className="mt-0.5 shrink-0 text-ink-muted" />
+      <IconSlot icon="bookmark" className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-body text-ink">{memory.text}</span>
         <span className="flex flex-wrap items-center gap-x-2 text-meta text-ink-muted">
