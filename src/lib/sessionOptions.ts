@@ -6,7 +6,7 @@
 import type { RdpResolution, RdpGlobalResolution } from "../types/entry";
 
 export const RESOLUTION_OPTIONS: { value: RdpResolution; label: string }[] = [
-  { value: "match_window", label: "Match Window" },
+  { value: "match_window", label: "Match window" },
   { value: "1920x1080", label: "1920 x 1080" },
   { value: "1280x720", label: "1280 x 720" },
   { value: "1440x900", label: "1440 x 900" },
@@ -15,7 +15,7 @@ export const RESOLUTION_OPTIONS: { value: RdpResolution; label: string }[] = [
 
 /** Resolution options for global defaults (excludes "Custom" — that's per-entry only) */
 export const GLOBAL_RESOLUTION_OPTIONS: { value: RdpGlobalResolution; label: string }[] = [
-  { value: "match_window", label: "Match Window" },
+  { value: "match_window", label: "Match window" },
   { value: "1920x1080", label: "1920 x 1080" },
   { value: "1280x720", label: "1280 x 720" },
   { value: "1440x900", label: "1440 x 900" },

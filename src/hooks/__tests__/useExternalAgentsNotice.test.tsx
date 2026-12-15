@@ -36,7 +36,7 @@ describe("useExternalAgentsNotice", () => {
         "To let them, turn on Allow external agents in Settings, under AI.",
     );
     expect(opts.persistent).toBe(true);
-    expect(opts.actions.map((a) => a.label)).toEqual(["Open Settings"]);
+    expect(opts.actions.map((a) => a.label)).toEqual(["Open settings"]);
     opts.actions[0].onClick();
     expect(openSettings).toHaveBeenCalledTimes(1);
 

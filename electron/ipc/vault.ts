@@ -75,14 +75,14 @@ export function registerVaultHandlers(): void {
     if (args.mode === 'save') {
       // "Make my own copy" opens next to the original so the copy syncs like it did.
       const result = await dialog.showSaveDialog(win!, {
-        title: 'Create New Vault',
+        title: 'Create a new vault',
         defaultPath: defaultSavePath(args),
         filters: [{ name: 'Conduit Vault', extensions: ['conduit'] }],
       });
       return result.canceled ? null : result.filePath;
     } else {
       const result = await dialog.showOpenDialog(win!, {
-        title: 'Open Vault',
+        title: 'Open vault',
         filters: [{ name: 'Conduit Vault', extensions: ['conduit'] }],
         properties: ['openFile'],
       });
@@ -103,7 +103,7 @@ export function registerVaultHandlers(): void {
   ipcMain.handle('totp_pick_qr_image', async () => {
     const win = AppState.getInstance().getMainWindow() ?? null;
     const result = await dialog.showOpenDialog(win!, {
-      title: 'Select QR Code Image',
+      title: 'Select a QR code image',
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }],
       properties: ['openFile'],
     });

@@ -8,7 +8,7 @@ export const HOME_TITLE = "Home";
 export const KNOWLEDGE_SESSION_ID = "knowledge::vault";
 export const KNOWLEDGE_TITLE = "Knowledge";
 
-/** The Agent activity view (Tools > Agent Activity). */
+/** The Agent activity view (Tools > Agent activity). */
 export const AGENT_ACTIVITY_SESSION_ID = "agent-activity::log";
 export const AGENT_ACTIVITY_TITLE = "Agent activity";
 

@@ -20,7 +20,7 @@ async function closeMySessions(): Promise<void> {
   }
 }
 
-/** The questions and lists the menu opens: Sign Out, Close My Sessions and Keyboard Shortcuts. */
+/** The questions and lists the menu opens: Sign out, Close my sessions and Keyboard shortcuts. */
 export default function MenuDialogs() {
   const open = useMenuDialogStore((s) => s.open);
   const close = useMenuDialogStore((s) => s.close);

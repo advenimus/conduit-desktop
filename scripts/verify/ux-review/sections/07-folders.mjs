@@ -7,7 +7,7 @@ import { clickSelector, waitForText, sleep } from '../../lib/ui.mjs';
 export default async (h) => {
   const { d } = h;
   const out = {};
-  await clickSelector(d, '[data-sidebar-panel] button[title^="New Folder"]');
+  await clickSelector(d, '[data-sidebar-panel] button[title^="New folder"]');
   await waitForText(d, 'Folder name');
   await shot(h, 'folder-new-dialog');
   out.dialogText = await d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText);

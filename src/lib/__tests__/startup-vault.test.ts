@@ -134,7 +134,7 @@ describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
     expect(calls).not.toContain("vault_auto_unlock");
   });
 
-  it("automatic unlock: the vault opens with a toast that offers Turn Off", async () => {
+  it("automatic unlock: the vault opens with a toast that offers Turn off", async () => {
     replies.vault_startup_plan = () => ({ kind: "personal", path: WORK, name: "Work", auto: true });
     replies.vault_auto_unlock = () => {
       replies.vault_is_unlocked = () => true;

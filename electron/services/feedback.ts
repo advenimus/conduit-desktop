@@ -74,7 +74,7 @@ export class FeedbackService {
     }
 
     const { filePaths, canceled } = await dialog.showOpenDialog({
-      title: 'Attach Screenshots',
+      title: 'Attach screenshots',
       properties: ['openFile', 'multiSelections'],
       filters: [
         { name: 'Images', extensions: IMAGE_EXTENSIONS },

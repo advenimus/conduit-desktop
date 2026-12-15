@@ -69,8 +69,8 @@ function toastMissing(fileName: string, name: string): void {
     message: "It may have been moved or renamed. Conduit started with no vault open.",
     duration: 10_000,
     actions: [
-      { label: "Open Vault File...", onClick: () => document.dispatchEvent(new CustomEvent("conduit:open-vault")) },
-      { label: "Stop Opening at Startup", onClick: () => void stopOpeningAtStartup(name) },
+      { label: "Open vault file...", onClick: () => document.dispatchEvent(new CustomEvent("conduit:open-vault")) },
+      { label: "Stop opening at startup", onClick: () => void stopOpeningAtStartup(name) },
     ],
   });
 }
@@ -81,7 +81,7 @@ export function toastStartupOpenCancelled(name: string, kind: StartupFallback["k
   toast.info(`${name} didn't open`, {
     // A stale saved password was already forgotten, so the next start asks instead of trying again.
     message: kind === "stale" ? "Automatic unlock is off. Conduit will ask for the master password at the next start." : "It will try again at the next start.",
-    actions: [{ label: "Stop Opening at Startup", onClick: () => void stopOpeningAtStartup(name) }],
+    actions: [{ label: "Stop opening at startup", onClick: () => void stopOpeningAtStartup(name) }],
   });
 }
 
@@ -114,7 +114,7 @@ async function tryAutomatically(path: string, name: string, vaultId?: string): P
     unlockSucceeded((partial) => useVaultStore.setState(partial));
     await finishUnlocked();
     void startup.refresh();
-    toast.info(`${name} unlocked automatically`, { actions: [{ label: "Turn Off", onClick: () => void turnOffAutoUnlock(name, path) }] });
+    toast.info(`${name} unlocked automatically`, { actions: [{ label: "Turn off", onClick: () => void turnOffAutoUnlock(name, path) }] });
     return { kind: "opened" };
   } catch (error) {
     return cancelled ? { kind: "cancelled" } : { kind: "error", error };

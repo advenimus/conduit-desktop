@@ -58,7 +58,7 @@ export default function PickerCredentialDetail({ credential, vaultId, onBack }: 
   if (credential.has_password) rows.push({ label: "Password", field: "password", secret: "password" });
   if (credential.has_totp && totp) rows.push({ label: "TOTP Code", field: "totp", secret: "totp", totp: true });
   if (credential.domain) rows.push({ label: "Domain", field: "domain", value: credential.domain });
-  if (credential.has_private_key) rows.push({ label: "Private Key", field: "private_key", secret: "private_key" });
+  if (credential.has_private_key) rows.push({ label: "Private key", field: "private_key", secret: "private_key" });
 
   return (
     <div className="flex h-full flex-col">

@@ -130,8 +130,8 @@ describe("PaneTabBar strip", () => {
     const slots = bar.querySelectorAll(".cv-tabstrip-slot");
     const last = slots[slots.length - 1];
     const plus = last.querySelector("[data-cv-new-tab]") as HTMLElement;
-    expect(plus.getAttribute("title")).toBe("New Local Shell");
-    expect([...last.children].map((el) => el.getAttribute("title"))).toEqual(["New Local Shell", "Show vaults"]);
+    expect(plus.getAttribute("title")).toBe("New local shell");
+    expect([...last.children].map((el) => el.getAttribute("title"))).toEqual(["New local shell", "Show vaults"]);
     expect(bar.lastElementChild).toBe(last);
   });
 
@@ -319,14 +319,14 @@ describe("PaneTabBar menus", () => {
     ]);
   });
 
-  it("offers Move Back to Chat only on a chat's session popped out to a tab, and moves it back", async () => {
+  it("offers Move back to chat only on a chat's session popped out to a tab, and moves it back", async () => {
     const { tab } = setup();
     useOpenSessionsStore.setState({
       sessions: [{ sessionId: "s-term", name: "Terminal", connectionType: "local_shell", vault: null, entryId: null, openedBy: { kind: "chat", chatId: "chat-1", name: "Patch" }, takenOver: false }],
     });
     expect((await openTabMenu(tab("s-web"))).map((i) => i.id)).not.toContain("back_to_chat");
     const items = await openTabMenu(tab("s-term"), "back_to_chat");
-    expect(items.find((i) => i.id === "back_to_chat")).toMatchObject({ label: "Move Back to Chat", icon: "message" });
+    expect(items.find((i) => i.id === "back_to_chat")).toMatchObject({ label: "Move back to chat", icon: "message" });
     await waitFor(() => expect(useSessionStore.getState().sessions.find((s) => s.id === "s-term")?.chatId).toBe("chat-1"));
     expect(useChatSessionTabsStore.getState().shownByChat["chat-1"]).toBe("s-term");
     useOpenSessionsStore.setState({ sessions: [] });

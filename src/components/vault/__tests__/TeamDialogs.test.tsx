@@ -331,7 +331,7 @@ describe("CredentialPicker", () => {
     const rows = within(dialog())
       .getAllByRole("button")
       .filter((b) => b.getAttribute("aria-label") !== "Close");
-    expect(rows.map((b) => b.textContent)).toEqual(["None, use the entry's own login", "Domain AdminadministratorACMEprod", "Deploy KeySSH Keydeploy"]);
+    expect(rows.map((b) => b.textContent)).toEqual(["None, use the entry's own login", "Domain AdminadministratorACMEprod", "Deploy KeySSH keydeploy"]);
     expect(rows[1]).toHaveAttribute("data-selected");
     expectCloseBehavior(onClose, { escape: true, scrim: true, button: true });
     fireEvent.click(rows[2]);

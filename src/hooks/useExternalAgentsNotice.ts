@@ -23,7 +23,7 @@ export function useExternalAgentsNotice(ready: boolean, openSettings: () => void
             "Programs outside Conduit, like Claude Code or Codex in your own terminal, can no longer use Conduit's tools. " +
             "To let them, turn on Allow external agents in Settings, under AI.",
           persistent: true,
-          actions: [{ label: "Open Settings", variant: "primary", onClick: () => open.current() }],
+          actions: [{ label: "Open settings", variant: "primary", onClick: () => open.current() }],
         });
         const fresh = await invoke<Record<string, unknown>>("settings_get");
         await invoke("settings_save", { settings: { ...fresh, external_agents_notice_seen: true } });

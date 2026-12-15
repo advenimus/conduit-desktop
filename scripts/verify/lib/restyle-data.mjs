@@ -170,7 +170,7 @@ export async function openEntry(device, id) {
   }, id), { timeoutMs: 20_000, label: `${device.name}: tab of entry ${id}` });
 }
 
-/** Moves session `sessionId` into a new pane to the right of its pane ("Split Right"). */
+/** Moves session `sessionId` into a new pane to the right of its pane ("Split right"). */
 export function splitRight(device, sessionId) {
   return withStores(device, (sid, s) => {
     const layout = s.layout.getState();

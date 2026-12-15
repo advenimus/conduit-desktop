@@ -217,14 +217,14 @@ async function signoutPart(ctx) {
   const user = await ctx.createUser('pro');
   const d = await launch(ctx, 'uxo', user);
   await setSize(d, 'normal');
-  await d.page.locator('button[aria-label="Sign Out"]').first().click();
+  await d.page.locator('button[aria-label="Sign out"]').first().click();
   await sleep(700);
   await rec.shot(d, 'normal', 'signout-confirm-panel');
   log('confirm text:', await text(d, 600));
   await d.page.keyboard.press('Escape');
   await sleep(500);
   await openSettings(d, 'account');
-  await d.page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Sign Out$/.test(b.textContent.trim()))?.click());
+  await d.page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Sign out$/.test(b.textContent.trim()))?.click());
   await sleep(500);
   await rec.shot(d, 'normal', 'signout-confirm-settings');
   await d.page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Confirm$/.test(b.textContent.trim()))?.click());

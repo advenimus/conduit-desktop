@@ -44,7 +44,7 @@ describe("PickerCredentialDetail", () => {
   it("lists the fields in order with saved secrets masked and no way to show them", () => {
     render(<PickerCredentialDetail credential={dto({ has_private_key: true })} vaultId="lin-A" onBack={vi.fn()} />);
     const labels = [...document.querySelectorAll(".text-meta")].map((el) => el.textContent);
-    expect(labels).toEqual(["Username", "Password", "Domain", "Private Key"]);
+    expect(labels).toEqual(["Username", "Password", "Domain", "Private key"]);
     expect(screen.getAllByText("••••••••••••")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
   });

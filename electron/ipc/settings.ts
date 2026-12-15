@@ -436,7 +436,7 @@ export function registerSettingsHandlers(): void {
     const win = AppState.getInstance().getMainWindow();
     const result = await dialog.showOpenDialog(win!, {
       properties: ['openDirectory'],
-      title: args?.title ?? 'Select Folder',
+      title: args?.title ?? 'Select folder',
     });
     if (result.canceled || result.filePaths.length === 0) return null;
     return result.filePaths[0];

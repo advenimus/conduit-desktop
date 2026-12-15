@@ -184,7 +184,7 @@ function tabState(d) {
 }
 
 /** Keys the menu now registers (the page no longer does), pressed as the menu item they belong to. */
-const MENU_ITEMS = { 'Meta+Shift+KeyH': ['View', 'Home'], 'Meta+KeyW': ['File', 'Close Tab'] };
+const MENU_ITEMS = { 'Meta+Shift+KeyH': ['View', 'Home'], 'Meta+KeyW': ['File', 'Close tab'] };
 
 async function pressShortcut(d, key) {
   const [menu, item] = MENU_ITEMS[key];

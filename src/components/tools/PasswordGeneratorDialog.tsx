@@ -48,7 +48,7 @@ export default function PasswordGeneratorDialog({
   const [password, setPassword] = useState("");
   const [strength, setStrength] = useState<StrengthResult>({
     score: 0,
-    label: "Very Weak",
+    label: "Very weak",
     color: "red-500",
     percent: 10,
   });

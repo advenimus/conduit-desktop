@@ -57,7 +57,7 @@ export async function enterLocalMode(device) {
 }
 
 /**
- * Opens the website's sign-in page the way the Sign In button does, with the browser held back, and
+ * Opens the website's sign-in page the way the Sign in button does, with the browser held back, and
  * returns the state the app put on its address (the website echoes it on the handoff link).
  */
 async function openSignInPage(device) {
@@ -197,7 +197,7 @@ export async function openVault(device, filePath, password, { expect } = {}) {
 }
 
 /**
- * Locks every vault the way Lock All Vaults does once the user has said go (the store action, awaited,
+ * Locks every vault the way Lock all vaults does once the user has said go (the store action, awaited,
  * so the window has finished updating), which leaves the window in the app with locked rows and the
  * Vaults pane's no-vault block, where the flows that open a vault again start. The warning before it and the menu item
  * have their own scenario in the chats suite.

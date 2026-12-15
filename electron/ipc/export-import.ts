@@ -20,7 +20,7 @@ export function registerExportImportHandlers(): void {
   ipcMain.handle('export_pick_file', async () => {
     const win = AppState.getInstance().getMainWindow() ?? null;
     const result = await dialog.showSaveDialog(win!, {
-      title: 'Export Vault',
+      title: 'Export vault',
       defaultPath: `vault-export-${new Date().toISOString().slice(0, 10)}.conduit-export`,
       filters: [
         { name: 'Conduit Export', extensions: ['conduit-export'] },
@@ -60,7 +60,7 @@ export function registerExportImportHandlers(): void {
   ipcMain.handle('import_pick_export_file', async () => {
     const win = AppState.getInstance().getMainWindow() ?? null;
     const result = await dialog.showOpenDialog(win!, {
-      title: 'Import from Conduit Export',
+      title: 'Import from a Conduit export',
       filters: [
         { name: 'Conduit Export', extensions: ['conduit-export'] },
         { name: 'All Files', extensions: ['*'] },

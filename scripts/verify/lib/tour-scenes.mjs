@@ -112,7 +112,7 @@ async function connections(ctx, record) {
   await record(d, async (u) => {
     await u.pause(600);
     await u.focus(PANEL_TOP, { minW: 700, ms: 800 });
-    await u.click('button[title^="New Entry"]');
+    await u.click('button[title^="New entry"]');
     await u.menuItem('SSH');
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(await dialogCorner(d, 640, 300), { pad: 10, minW: 600 });
@@ -150,7 +150,7 @@ async function organize(ctx, record) {
   await record(d, async (u) => {
     await u.pause(600);
     await u.focus(PANEL_TOP, { minW: 640, ms: 800 });
-    await u.click('button[title^="New Folder"]');
+    await u.click('button[title^="New folder"]');
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(DIALOG, { pad: 30, minW: 620 });
     await u.click(d.page.locator(`${DIALOG} input`).first());

@@ -186,7 +186,7 @@ describe('several vaults set to open at start', () => {
 });
 
 describe('choosing the startup vaults one by one', () => {
-  it('Open at Startup adds a vault; Stop Opening at Startup removes only that one and forgets only its saved unlock', async () => {
+  it('Open at Startup adds a vault; Stop opening at startup removes only that one and forgets only its saved unlock', async () => {
     world.settings = { startup_vault: work };
     await call('startup_vault_add', { kind: 'personal', path: HOME });
     await call('startup_vault_add', { kind: 'team', teamVaultId: 't1' });

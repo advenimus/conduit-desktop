@@ -1,5 +1,5 @@
 // The agent activity log: what the app recorded (through the same IPC the Agent activity view uses),
-// what the view shows (opened from Tools > Agent Activity), and what its files on disk hold.
+// what the view shows (opened from Tools > Agent activity), and what its files on disk hold.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,9 +21,9 @@ function clickMenu(device, menu, label) {
   }, [menu, label], { label: `click ${menu} > ${label}` });
 }
 
-/** Tools > Agent Activity: the text of each row as shown, newest first. Closes the view again. */
+/** Tools > Agent activity: the text of each row as shown, newest first. Closes the view again. */
 export async function agentActivityRows(device) {
-  await clickMenu(device, 'Tools', 'Agent Activity');
+  await clickMenu(device, 'Tools', 'Agent activity');
   const rows = await withTimeout(
     device.page.waitForFunction(() => {
       const view = document.querySelector('[data-cv-agent-activity][data-cv-activity-ready]');
@@ -33,7 +33,7 @@ export async function agentActivityRows(device) {
     10_000,
     `${device.name}: read Agent activity rows`,
   );
-  await clickMenu(device, 'File', 'Close Tab');
+  await clickMenu(device, 'File', 'Close tab');
   return rows;
 }
 

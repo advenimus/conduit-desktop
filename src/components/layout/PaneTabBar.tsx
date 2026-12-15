@@ -64,8 +64,8 @@ function newTabMenuItems(): PopupMenuItem[] {
   return [
     { id: "quick_connect", label: "Quick Connect", icon: "link" },
     { id: "sep0", label: "", type: "separator" },
-    { id: "shell_header", label: "Local Shell", type: "header" },
-    { id: "home", label: "Home Directory", icon: "home" },
+    { id: "shell_header", label: "Local shell", type: "header" },
+    { id: "home", label: "Home directory", icon: "home" },
     { id: "sep2", label: "", type: "separator" },
     { id: "browse", label: "Browse...", icon: "folder" },
   ];
@@ -79,7 +79,7 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
     items.push({ id: "reconnect", label: isReconnecting ? "Reconnecting..." : "Reconnect", icon: "refresh" });
   }
   if (entryId && session?.type !== "dashboard") {
-    items.push({ id: "view_info", label: "View Info", icon: "infoCircle" });
+    items.push({ id: "view_info", label: "View info", icon: "infoCircle" });
   }
   if (session?.type === "rdp" && session?.status === "connected") {
     items.push({ id: "send_cad", label: "Send Ctrl+Alt+Delete", icon: "keyboard" });
@@ -88,18 +88,18 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
     items.push({ id: "sep1", label: "", type: "separator" });
   }
   if (entry?.username || entry?.credential_id) {
-    items.push({ id: "copy_username", label: "Copy Username", icon: "user" });
+    items.push({ id: "copy_username", label: "Copy username", icon: "user" });
   }
   if (entryId) {
-    items.push({ id: "copy_password", label: "Copy Password", icon: "key" });
+    items.push({ id: "copy_password", label: "Copy password", icon: "key" });
   }
   items.push({ id: "sep2", label: "", type: "separator" });
-  if (backToChat) items.push({ id: "back_to_chat", label: "Move Back to Chat", icon: "message" });
+  if (backToChat) items.push({ id: "back_to_chat", label: "Move back to chat", icon: "message" });
   items.push(
-    { id: "split_right", label: "Split Right", icon: "splitHorizontal" },
-    { id: "split_down", label: "Split Down", icon: "splitVertical" },
+    { id: "split_right", label: "Split right", icon: "splitHorizontal" },
+    { id: "split_down", label: "Split down", icon: "splitVertical" },
     { id: "sep3", label: "", type: "separator" },
-    { id: "close", label: "Close Session", variant: "danger", icon: "close" },
+    { id: "close", label: "Close session", variant: "danger", icon: "close" },
   );
   return items;
 }
@@ -439,7 +439,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       <div className="cv-tabstrip-slot">
         <IconButton
           icon="plus"
-          label="New Local Shell"
+          label="New local shell"
           data-cv-new-tab=""
           className="mx-1"
           onClick={(e) => handleNewShell(e)}

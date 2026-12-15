@@ -44,7 +44,7 @@ describe('a menu command reaching the main window', () => {
     expect(fresh.send).toHaveBeenCalledWith('menu-action', 'about');
   });
 
-  it('does nothing for Close Tab while no window is shown: there is no tab in front to close', () => {
+  it('does nothing for Close tab while no window is shown: there is no tab in front to close', () => {
     const hidden = window({ visible: false });
     const show = vi.fn(() => hidden.win);
     deliverMenuAction('close-tab', hidden.win, show);

@@ -338,7 +338,7 @@ export function registerWebHandlers(): void {
       if (!win) return;
 
       const result = await dialog.showSaveDialog(win, {
-        title: 'Save File',
+        title: 'Save file',
         defaultPath: pending.filename,
       });
 
