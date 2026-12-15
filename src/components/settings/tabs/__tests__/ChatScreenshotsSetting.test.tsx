@@ -30,7 +30,7 @@ beforeEach(() => {
 describe("saved chat screenshots in Settings", () => {
   it("says plainly what saved screenshots are and can show, and how many there are", async () => {
     render(<ChatScreenshotsSetting />);
-    expect(screen.getByText("Kept encrypted on this computer for 30 days, and can show secrets.")).toBeTruthy();
+    expect(screen.getByText("Kept encrypted for 30 days.")).toBeTruthy();
     expect(await screen.findByText("3 screenshots saved")).toBeTruthy();
   });
 

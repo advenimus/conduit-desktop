@@ -50,7 +50,7 @@ export default function ChatScreenshotsSetting() {
           </Button>
         </span>
       }
-      description="Kept encrypted on this computer for 30 days, and can show secrets."
+      description="Kept encrypted for 30 days."
     >
       {confirming && (
         <ConfirmDialog
