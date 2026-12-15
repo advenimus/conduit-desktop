@@ -10,6 +10,7 @@ type Statuses = Record<EngineType, ProviderStatus>;
 
 function stateLook(tone: string): Pick<StatusTextProps, "tone" | "dot" | "icon"> {
   if (tone === "ok") return { tone: "success", dot: "connected" };
+  if (tone === "unknown") return { tone: "neutral" };
   if (tone === "warn") return { tone: "warning", icon: "alertTriangle" };
   return { tone: "danger", icon: "alertCircle" };
 }

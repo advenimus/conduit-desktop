@@ -224,7 +224,8 @@ describe("Settings, Memory: the home picker and the switch", () => {
   it("offers the personal vaults and an automatic choice, and picking one sends it", async () => {
     await renderPage();
     const picker = screen.getByLabelText("Memory home") as HTMLSelectElement;
-    expect([...picker.options].map((o) => o.textContent)).toEqual(["Automatic (Work)", "Work", "Home"]);
+    expect([...picker.options].map((o) => o.textContent)).toEqual(["Automatic", "Work", "Home"]);
+    expect(screen.getByText("Memories about you go in a personal vault. Now: Work")).toBeTruthy();
     expect(picker.value).toBe("");
     await act(async () => fireEvent.change(picker, { target: { value: "L-home" } }));
     expect(lastCall("memory_home_set")).toEqual({ vaultId: "L-home" });

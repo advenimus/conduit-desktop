@@ -51,9 +51,7 @@
   --c-indent-guide: #585858;
   --c-info: #38bdf8;
   --c-danger-bg: #3a1d1d;
-  --c-danger-border: #be1100;
   --c-warning-bg: #352a05;
-  --c-warning-border: #b89500;
 }
 
 :root[data-scheme="modern"].light,
@@ -105,9 +103,7 @@
   --c-indent-guide: #a9a9a9;
   --c-info: #0369a1;
   --c-danger-bg: #fdeded;
-  --c-danger-border: #ad0707;
   --c-warning-bg: #fdf6e3;
-  --c-warning-border: #b69500;
 }
 
 /* Ocean: sky blue accent, slate surfaces */

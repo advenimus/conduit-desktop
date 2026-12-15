@@ -22,7 +22,7 @@ export function setPushUpdateState(fn: (state: UpdateState | null) => void): voi
  * serialized state to the overlay window. Renders nothing to DOM.
  *
  * With autoDownload enabled, updates download silently in the background.
- * Shows progress during download, then "Restart Now" when ready.
+ * Shows progress during download, then "Restart now" when ready.
  */
 export default function UpdateNotificationBridge() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);

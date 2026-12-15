@@ -4,7 +4,7 @@ import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import { toolbarActions, type ToolbarAction } from "../markdown/markdownToolbar";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons";
-import { Button, IconButton } from "../ui";
+import { Button, IconButton, SECTION_LABEL_CLASS } from "../ui";
 import AddSecretPopover from "../markdown/AddSecretPopover";
 import ArticleHeader from "../knowledge/ArticleHeader";
 import { articleOf } from "../knowledge/kbUi";
@@ -159,7 +159,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
           <FileTextIcon size={16} className="text-entry-document" />
           <span className="text-body font-semibold text-ink truncate">{entry.name}</span>
           {isDirty && (
-            <span className="text-meta text-warning font-semibold">Unsaved changes</span>
+            <span className="text-meta text-warning">Unsaved changes</span>
           )}
           <div className="flex-1" />
           <span className="text-meta text-ink-muted">{wordCount} words</span>
@@ -206,7 +206,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
 
           {/* Preview pane */}
           <div className="flex-1 overflow-y-auto p-4 min-w-0 allow-select">
-            <div className="text-meta font-semibold text-ink-muted mb-2">Preview</div>
+            <div className={`mb-2 ${SECTION_LABEL_CLASS}`}>Preview</div>
             {draftContent.trim() ? (
               <MarkdownRenderer content={draftContent} />
             ) : (

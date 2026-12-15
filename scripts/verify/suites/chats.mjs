@@ -45,10 +45,10 @@ async function providerCheckOnStandIns(ctx) {
   ctx.check((await ctx.providerSpawns(device)).every((s) => ['--version', 'auth status --json'].includes(s.args.join(' '))), 'before Settings, AI opens, the app only asked each program for its version, and Claude how it is signed in, which the empty chat does to warn before anything is typed');
 
   await openSettings(device, 'ai/agent');
-  await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Sign-in not checked yet'), { label: 'the install check in Settings, AI' });
+  await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Not checked'), { label: 'the install check in Settings, AI' });
   const installed = { claude: await rowText(device, 'claude'), codex: await rowText(device, 'codex') };
-  ctx.check(installed.claude.startsWith('ClaudeReady') && installed.claude.includes('Version 2.1.335, tested'), `Claude shows its tested version: ${JSON.stringify(installed.claude)}`);
-  ctx.check(installed.codex.startsWith('CodexReady') && installed.codex.includes('Version 0.173.0, tested'), `Codex shows its tested version: ${JSON.stringify(installed.codex)}`);
+  ctx.check(installed.claude.startsWith('ClaudeNot checked') && installed.claude.includes('Version 2.1.335, tested'), `Claude shows its tested version: ${JSON.stringify(installed.claude)}`);
+  ctx.check(installed.codex.startsWith('CodexNot checked') && installed.codex.includes('Version 0.173.0, tested'), `Codex shows its tested version: ${JSON.stringify(installed.codex)}`);
   const onOpening = new Set((await ctx.providerSpawns(device)).map(startLine));
   ctx.check(['claude --version', 'codex --version'].every((l) => onOpening.has(l)) && [...onOpening].every((l) => ['claude --version', 'codex --version', 'claude auth status --json'].includes(l)), `opening Settings, AI only asked each program its version: ${[...onOpening].join(' | ')}`);
 

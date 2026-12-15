@@ -7,16 +7,16 @@ import { CAPTION, SECTION_LABEL } from "../settings-styles";
 
 const PACK_PREVIEW: ReadonlyArray<SemanticIconName> = ["folder", "terminal", "desktop", "globe", "key", "search", "settings", "cloud"];
 
-type Brightness = "dark" | "light" | "system";
+type ThemeMode = "dark" | "light" | "system";
 
-const BRIGHTNESS_OPTIONS: ReadonlyArray<SegmentOption<Brightness>> = [
+const MODE_OPTIONS: ReadonlyArray<SegmentOption<ThemeMode>> = [
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
   { value: "system", label: "System" },
 ];
 
-function isBrightness(value: string): value is Brightness {
-  return BRIGHTNESS_OPTIONS.some((o) => o.value === value);
+function isThemeMode(value: string): value is ThemeMode {
+  return MODE_OPTIONS.some((o) => o.value === value);
 }
 
 function dispatchThemeChange(detail: Record<string, string>) {
@@ -85,12 +85,12 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
       <div>
         <SettingsRow
           data-cv-appearance="mode"
-          title={<label id="appearance-mode-label">Brightness</label>}
+          title={<label id="appearance-mode-label">Mode</label>}
           control={
             <SegmentedControl
               aria-labelledby="appearance-mode-label"
-              options={BRIGHTNESS_OPTIONS}
-              value={isBrightness(settings.theme) ? settings.theme : "system"}
+              options={MODE_OPTIONS}
+              value={isThemeMode(settings.theme) ? settings.theme : "system"}
               onChange={(theme) => {
                 setSettings((prev) => ({ ...prev, theme }));
                 dispatchThemeChange({ theme });

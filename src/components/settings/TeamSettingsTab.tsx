@@ -72,16 +72,14 @@ export default function TeamSettingsTab() {
     <div className="space-y-6">
       <RecoveryPassphraseNotice />
 
-      <SettingsSection title="Team">
-        <SettingsRow
-          title={team.name}
-          description={
-            <span className="tabular-nums">
-              {members.length} of {team.max_seats} seats{myRole ? `, you are ${myRole === 'admin' ? 'an admin' : `a ${myRole}`}` : ''}
-            </span>
-          }
-        />
-      </SettingsSection>
+      <SettingsRow
+        title={team.name}
+        description={
+          <span className="tabular-nums">
+            {members.length} of {team.max_seats} seats{myRole ? `, you are ${myRole === 'admin' ? 'an admin' : `a ${myRole}`}` : ''}
+          </span>
+        }
+      />
 
       <SettingsSection title="Agents">
         <TeamAgentTrustSetting />

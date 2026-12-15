@@ -7,7 +7,7 @@ import { toast } from "../common/Toast";
 import type { ConflictItem, ResolveRequest } from "../../types/sync";
 import ConflictFieldRow from "./ConflictFieldRow";
 import SmallButton from "./SmallButton";
-import { Radio, TextInput } from "../ui";
+import { FIELD_LABEL_CLASS, Radio, TextInput } from "../ui";
 import { InlineError } from "./PasswordFields";
 import {
   appearanceRequest,
@@ -60,7 +60,7 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
       <p className="text-meta text-ink-muted">Keep newest is selected. Change any choice, then Apply.</p>
       {item.fields.map((f) => (
         <div key={f.key.reg} className="space-y-1">
-          <p className="text-meta font-semibold text-ink-secondary">{f.label}</p>
+          <p className={FIELD_LABEL_CLASS}>{f.label}</p>
           {f.versions.filter(canUseVersion).map((v) => (
             <Radio
               key={v.id}

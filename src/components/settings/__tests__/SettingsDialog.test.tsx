@@ -28,6 +28,8 @@ vi.mock("../tabs/AppearanceTab", () => ({
 }));
 vi.mock("../tabs/PhoneTab", () => ({ default: () => <p>phone page</p> }));
 vi.mock("../tabs/AccountTab", () => ({ default: () => <p>account body</p> }));
+vi.mock("../tabs/AiTab", () => ({ default: () => <p>chats and agents page</p> }));
+vi.mock("../tabs/SessionTerminalTab", () => ({ default: () => <p>terminal page</p> }));
 vi.mock("../tabs/SessionRdpTab", () => ({
   default: ({ settings, onApplyDisplayScale }: TabProps) => (
     <button onClick={() => onApplyDisplayScale?.({ ...settings, session_defaults_rdp: { ...settings.session_defaults_rdp, displayScale: 1.5 } })}>
@@ -130,6 +132,20 @@ describe("SettingsDialog footer on a page with nothing to save", () => {
       await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
       expect(screen.getByText("phone page")).toBeTruthy();
       expect(footerButtons()).toEqual(["Done"]);
+      unmount();
+    }
+  });
+
+  it("opens the page that now holds a moved or hidden page for its old link id", async () => {
+    for (const [tab, page, title] of [
+      ["ai/activity", "chats and agents page", "Chats and agents"],
+      ["ai", "chats and agents page", "Chats and agents"],
+      ["sessions/vnc", "terminal page", "Terminal"],
+    ] as const) {
+      const { unmount } = render(<SettingsDialog onClose={vi.fn()} initialTab={tab} />);
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+      expect(screen.getByText(page)).toBeTruthy();
+      expect(screen.getByRole("heading", { name: title })).toBeTruthy();
       unmount();
     }
   });

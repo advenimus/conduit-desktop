@@ -6,7 +6,7 @@ import { bodyText, clickSelector, clickText, dispatchDocumentEvent, typeInto, wa
 import { selectOption, setCheckbox, vaultRowMenu } from './ui-forms.mjs';
 import { SELECTORS, clickIn, evaluateIn, existsIn, textIn } from './selectors.mjs';
 
-/** Settings dialog tab ids (src/components/settings/SettingsNav.tsx). */
+/** Settings link ids (src/components/settings/SettingsHelpers.tsx); moved ones open the page that holds them now. */
 export const SETTINGS_TABS = ['general', 'appearance', 'vaults', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'memory', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
 const IDLE_LOCK_SELECT = 'select[aria-label="Lock vaults when idle"]';

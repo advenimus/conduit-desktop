@@ -1,16 +1,15 @@
 import {
   SettingsIcon, PaletteIcon, MessageIcon, FloppyIcon, UsersIcon, UserIcon, ListIcon, PlugIcon,
-  TerminalIcon, DesktopIcon, EyeIcon, GlobeIcon, BookmarkIcon,
-  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, HistoryIcon, LockIcon,
+  TerminalIcon, DesktopIcon, GlobeIcon, BookmarkIcon,
+  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, LockIcon,
 } from "../../lib/icons";
 import type { NavEntry } from "../ui";
-import type { SettingsTab } from "./SettingsHelpers";
+import { currentTab, type SettingsTab } from "./SettingsHelpers";
 
 export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
   { id: "general", icon: SettingsIcon, label: "General" },
   { id: "appearance", icon: PaletteIcon, label: "Appearance" },
   { id: "ai/agent", icon: MessageIcon, label: "Chats and agents" },
-  { id: "ai/activity", icon: HistoryIcon, label: "Agent activity" },
   { id: "memory", icon: BookmarkIcon, label: "Memory" },
   {
     kind: "group",
@@ -30,11 +29,11 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
     id: "sessions",
     icon: PlugIcon,
     label: "Sessions",
+    defaultExpanded: true,
     children: [
       { id: "sessions/terminal", icon: TerminalIcon, label: "Terminal" },
       { id: "sessions/ssh", icon: KeyIcon, label: "SSH" },
       { id: "sessions/rdp", icon: DesktopIcon, label: "RDP" },
-      { id: "sessions/vnc", icon: EyeIcon, label: "VNC" },
       { id: "sessions/web", icon: GlobeIcon, label: "Web" },
     ],
   },
@@ -45,7 +44,7 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
 
 /** The page title Settings shows for a tab: its row's label in the nav. */
 export function settingsPageTitle(tab: SettingsTab): string {
-  const id = tab === "ai" ? "ai/agent" : tab;
+  const id = currentTab(tab);
   for (const entry of SETTINGS_NAV) {
     if (entry.kind === "group") {
       const child = entry.children.find((c) => c.id === id);

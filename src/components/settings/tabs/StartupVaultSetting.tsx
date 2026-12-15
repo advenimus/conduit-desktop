@@ -4,13 +4,12 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useTeamStore } from "../../../stores/teamStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { choiceFor } from "../../../lib/startup-vault";
-import { isMacPlatform, toastAutoUnlockOff, toastStartupCleared, toastStartupSet, vaultName } from "../../../lib/startup-vault-copy";
+import { skipKeys, toastAutoUnlockOff, toastStartupCleared, toastStartupSet, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
 import ConfirmDialog from "../../common/ConfirmDialog";
-import { Button, Kbd, Select, SettingsRow } from "../../ui";
+import { Button, Select, SettingsRow } from "../../ui";
 import { SettingsSection } from "../SettingsSection";
-import { HINT } from "../settings-styles";
 
 interface StartupVaultSettingProps {
   onOpenSecurity?: () => void;
@@ -92,39 +91,35 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
     void apply(next);
   };
 
-  const keys = isMacPlatform(status?.platform) ? (
-    <>
-      <Kbd>Shift</Kbd> or <Kbd>Option</Kbd>
-    </>
-  ) : (
-    <Kbd>Shift</Kbd>
-  );
-
-  const notes = [
-    value === "automatic" && <p key="automatic" className={HINT}>Conduit reconnects to the team vault you used last. Otherwise no vault opens.</p>,
-    value === SEVERAL && (
-      <p key="several" className={HINT}>
-        Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane.
-      </p>
-    ),
-    (list ?? []).some((v) => v.kind === "team") && <p key="team" className={HINT}>Team vaults open without a password on this computer.</p>,
-    saved.length > 0 && (
-      <p key="saved" className={HINT}>
-        {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change it in{" "}
+  /** One hint line: what a choice the select cannot show does. "Last team vault used" says its own rule. */
+  const hint =
+    value === SEVERAL ? (
+      `Opens ${(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane.`
+    ) : saved.length > 0 ? (
+      <>
+        Unlocks automatically on this computer. Change it in{" "}
         <Button variant="link" size="sm" onClick={onOpenSecurity}>
           Security
         </Button>
-      </p>
-    ),
-  ].filter(Boolean);
+      </>
+    ) : (list ?? []).some((v) => v.kind === "team") ? (
+      "Team vaults open without a password on this computer."
+    ) : undefined;
 
   return (
     <SettingsSection title="Startup">
       <SettingsRow
         title="Open at startup"
-        description={<>Hold {keys} while Conduit starts to open no vault, once.</>}
+        description={hint}
         control={
-          <Select value={value} onChange={(e) => onChange(e.target.value)} disabled={busy} aria-label="Open at startup" width="md">
+          <Select
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={busy}
+            aria-label="Open at startup"
+            title={`Hold ${skipKeys(status?.platform)} while Conduit starts to open no vault, once.`}
+            width="md"
+          >
             {teamMember && <option value="automatic">Last team vault used</option>}
             {value === SEVERAL && (
               <option value={SEVERAL} disabled>
@@ -152,9 +147,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
             )}
           </Select>
         }
-      >
-        {notes.length > 0 ? <div className="space-y-1">{notes}</div> : undefined}
-      </SettingsRow>
+      />
       {confirm && (
         <ConfirmDialog
           title="Turn off automatic unlock?"

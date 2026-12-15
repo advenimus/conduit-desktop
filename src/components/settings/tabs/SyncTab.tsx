@@ -12,7 +12,7 @@ import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
 import { SettingsSection } from "../SettingsSection";
 import type { SettingsVault } from "../vaults/settingsVault";
-import { deviceCapText, deviceLimitText, ownerLineText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
+import { ownerLineText, planLimitText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
 
 function StatusBlock() {
   const state = useSyncStore((s) => s.state);
@@ -98,7 +98,6 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
   const killSwitch = useSyncStore((s) => s.state?.killSwitch ?? false);
   const stateCap = useSyncStore((s) => s.state?.deviceCap ?? null);
   const tierCap = useTierStore((s) => s.accountMaxActiveDevices);
-  const capText = deviceCapText(stateCap ?? tierCap);
   const openLimit = stateLimit?.limit ?? tierLimit;
 
   useEffect(() => {
@@ -109,9 +108,7 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
     <div className="space-y-6">
       <SettingsSection title="Multi-device sync" description="Conduit merges changes from every device that opens a vault file in a synced folder.">
         <p data-cv-sync-plan="" className={HINT}>
-          Your plan: a vault can be open {deviceLimitText(stateLimit ?? tierLimit)}
-          {stateLimit?.source === "dev-override" ? " (dev override)" : ""}. Team vaults sync through your team.
-          {capText && ` ${capText}`}
+          {planLimitText(openLimit, stateCap ?? tierCap, stateLimit?.source === "dev-override")}
           {openLimit === 1 && (
             <>
               {" "}
@@ -119,6 +116,7 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
             </>
           )}
         </p>
+        {vaultType === "team" && <p className={HINT}>Team vaults sync through your team.</p>}
         {killSwitch && <p data-cv-sync-paused="" className="mt-2 text-meta text-warning">Conduit paused syncing for now. Your changes are saved on this device.</p>}
       </SettingsSection>
       {vaultType === "personal" && (

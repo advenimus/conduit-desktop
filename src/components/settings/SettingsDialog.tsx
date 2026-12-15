@@ -8,10 +8,8 @@ import AppearanceTab from "./tabs/AppearanceTab";
 import SessionTerminalTab from "./tabs/SessionTerminalTab";
 import SessionSshTab from "./tabs/SessionSshTab";
 import SessionRdpTab from "./tabs/SessionRdpTab";
-import SessionVncTab from "./tabs/SessionVncTab";
 import SessionWebTab from "./tabs/SessionWebTab";
 import AiTab from "./tabs/AiTab";
-import AgentActivityTab from "./tabs/AgentActivityTab";
 import MemoryTab from "./tabs/MemoryTab";
 import BackupTab from "./tabs/BackupTab";
 import PhoneTab from "./tabs/PhoneTab";
@@ -68,7 +66,7 @@ async function saveChangedSettings(edited: Settings, original: Settings | null):
 }
 
 /** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
-const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["sessions/vnc", "ai/activity", "memory", "security", "backup", "sync", "remotes", "team", "account"]);
+const FORMLESS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(["memory", "security", "backup", "sync", "remotes", "team", "account"]);
 
 // Only the RDP defaults: an icon pack, scheme or theme being previewed stays unsaved, so Cancel still reverts it.
 async function saveRdpDefaults(rdp: Settings["session_defaults_rdp"]): Promise<void> {
@@ -209,15 +207,10 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
         return <SessionSshTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "sessions/rdp":
         return <SessionRdpTab settings={settings} setSettings={setSettings} onClose={onClose} onApplyDisplayScale={handleApplyDisplayScale} />;
-      case "sessions/vnc":
-        return <SessionVncTab />;
       case "sessions/web":
         return <SessionWebTab settings={settings} setSettings={setSettings} onClose={onClose} />;
-      case "ai":
       case "ai/agent":
         return <AiTab settings={settings} setSettings={setSettings} onClose={onClose} />;
-      case "ai/activity":
-        return <AgentActivityTab onClose={onClose} />;
       case "memory":
         return <MemoryTab />;
       case "backup":

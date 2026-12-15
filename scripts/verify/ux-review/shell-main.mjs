@@ -101,7 +101,7 @@ async function shellPart(ctx) {
   });
 }
 
-const TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
+const TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/web', 'ai/agent', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
 
 async function settingsPart(ctx) {
   const rec = recorder('settings', mode);
@@ -115,7 +115,7 @@ async function settingsPart(ctx) {
   for (const size of sizes) {
     await setSize(d, size);
     for (const tab of TABS) {
-      if (size !== 'normal' && !['general', 'ai/agent', 'remotes', 'team', 'account', 'ai/activity'].includes(tab)) continue;
+      if (size !== 'normal' && !['general', 'ai/agent', 'remotes', 'team', 'account'].includes(tab)) continue;
       await section(`settings ${tab} ${size}`, async () => {
         await openSettings(d, tab);
         await sleep(700);

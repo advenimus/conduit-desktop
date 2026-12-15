@@ -304,12 +304,12 @@ describe("index exports", () => {
 
   it("describes the six packs in picker order with the spec 5.8 descriptions", () => {
     expect(ICON_PACKS.map((pack) => [pack.id, pack.label, pack.description])).toEqual([
-      ["lucide", "Lucide", "Clean line icons · ISC"],
-      ["phosphor", "Phosphor", "Soft, rounded icons · MIT"],
-      ["hugeicons", "Hugeicons", "Rounded line icons · MIT"],
-      ["material", "Material Symbols", "Google Material icons · Apache 2.0"],
-      ["fluent", "Fluent", "Windows 11 icons · MIT"],
-      ["tabler", "Tabler (Classic)", "The classic Conduit icons · MIT"],
+      ["lucide", "Lucide", "Clean line icons"],
+      ["phosphor", "Phosphor", "Soft, rounded icons"],
+      ["hugeicons", "Hugeicons", "Rounded line icons"],
+      ["material", "Material Symbols", "Google Material icons"],
+      ["fluent", "Fluent", "Windows 11 icons"],
+      ["tabler", "Tabler (Classic)", "The classic Conduit icons"],
     ]);
   });
 

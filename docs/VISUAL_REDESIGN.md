@@ -347,10 +347,11 @@ Status colors do not change per scheme. They pass 4.5:1 on shell, editor and ove
 |---|---|---|---|
 | `--c-danger` | `#F48771` | `#AD0707` | `errorForeground` |
 | `--c-warning` | `#E5BA7D` | `#895503` | dark `list.warningForeground`; light `problemsWarningIcon.foreground` |
-| `--c-success` | `#73C991` | `#4B6A0A` | dark `gitDecoration.addedResourceForeground`; light [ADAPT] darker than `#587C0C` so tone text passes on its tint |
+| `--c-success` | `#73C991` | `#157A3A` | dark `gitDecoration.addedResourceForeground`; light a true green (hue 100 to 170, gated) dark enough that tone text passes on its tint |
 | `--c-info` | Modern `#38BDF8`; base `var(--c-accent-text)` | Modern `#0369A1`; base `var(--c-accent-text)` | `notificationsInfoIcon.foreground` role |
-| `--c-danger-bg` / `-border` | Modern `#3A1D1D` / `#BE1100`; base `color-mix(in srgb, var(--c-danger) 10%, var(--c-overlay))` / `color-mix(in srgb, var(--c-danger) 45%, transparent)` | Modern `#FDEDED` / `#AD0707`; base same formulas | `inputValidation.error*` |
-| `--c-warning-bg` / `-border` | Modern `#352A05` / `#B89500`; base formulas | Modern `#FDF6E3` / `#B69500` | `inputValidation.warning*` |
+| `--c-danger-bg` / `-border` | Modern bg `#3A1D1D`; base `color-mix(in srgb, var(--c-danger) 10%, var(--c-overlay))`; border `color-mix(in srgb, var(--c-danger) 20%, transparent)` in every scheme | Modern bg `#FDEDED`; same formulas | `inputValidation.error*` |
+| `--c-warning-bg` / `-border` | Modern bg `#352A05`; base formulas, border at 20% in every scheme | Modern bg `#FDF6E3`; same formulas | `inputValidation.warning*` |
+| `--c-warning-border-strong` | `color-mix(in srgb, var(--c-warning) 45%, transparent)` | same | the approval card's edge, the one strong tone border |
 | `--c-info-bg` / `-border` | base formulas in every scheme, Modern included (D-25) | base formulas | `inputValidation.info*` role |
 | `--c-success-bg` / `-border` | base formulas | base formulas | none |
 | `--c-state-connected` | `var(--c-success)` | same | tab dots, sync OK |
@@ -1308,12 +1309,14 @@ Settings > Appearance, first section (in the slot of the retired Platform Theme 
 
 | Pack | Description |
 |---|---|
-| Lucide | `Clean line icons · ISC` |
-| Phosphor | `Soft, rounded icons · MIT` |
-| Hugeicons | `Rounded line icons · MIT` |
-| Material Symbols | `Google Material icons · Apache 2.0` |
-| Fluent | `Windows 11 icons · MIT` |
-| Tabler (Classic) | `The classic Conduit icons · MIT` |
+| Lucide | `Clean line icons` |
+| Phosphor | `Soft, rounded icons` |
+| Hugeicons | `Rounded line icons` |
+| Material Symbols | `Google Material icons` |
+| Fluent | `Windows 11 icons` |
+| Tabler (Classic) | `The classic Conduit icons` |
+
+The licences are not shown on the cards; they ship in `licenses/third-party-icons.txt`.
 
 - The tab calls `preloadAllIconPacks()` on mount, so the previews render from their own packs (an `<Icon pack>` falls back to the active pack until its pack loads).
 - A click selects the card, sets `icon_pack` in the dialog state and dispatches `conduit:theme-change` with `{iconPack}`, which previews the pack live in every window. Save persists it; Cancel reverts it (`SettingsDialog`'s snapshot already includes `iconPack` [V `SettingsDialog.tsx:40`]).

@@ -211,7 +211,7 @@ export const settings = {
     const standIns = ctx.providerStandIns({ claude: ['ask-allow-deny'], codex: ['account-read-chatgpt'] });
     const d = await launchReviewDevice(ctx, rec, 'ai', standIns);
     await openSettings(d, 'ai/agent');
-    await ctx.ui.waitFor(async () => (await d.page.evaluate(() => document.querySelector('[data-cv-settings] [data-cv-provider="codex"]')?.innerText ?? '')).includes('Sign-in not checked yet'), { label: 'the install check' });
+    await ctx.ui.waitFor(async () => (await d.page.evaluate(() => document.querySelector('[data-cv-settings] [data-cv-provider="codex"]')?.innerText ?? '')).includes('Not checked'), { label: 'the install check' });
     await rec.shot(d, 'settings-ai-top', 'Settings, AI: top of the tab with the provider rows');
     await ctx.ui.clickText(d, 'Check sign-in', { exact: true });
     await ctx.ui.waitFor(async () => (await d.page.evaluate(() => document.querySelector('[data-cv-settings] [data-cv-provider="codex"]')?.innerText ?? '')).includes('Signed in'), { label: 'the sign-in check' });
