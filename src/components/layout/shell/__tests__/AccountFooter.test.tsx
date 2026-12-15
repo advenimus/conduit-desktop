@@ -98,4 +98,12 @@ describe("AccountFooter", () => {
     expect(buttonsIn(account).map((b) => b.textContent?.trim())).toEqual(["Sign in to start a free Pro trial"]);
     expect(within(footer()).queryByRole("button", { name: "Sign out" })).toBeNull();
   });
+
+  it("local mode: the sign-in words truncate inside the link, which keeps them whole as its tooltip", () => {
+    setup("local");
+    const link = within(footer()).getByRole("button", { name: "Sign in to start a free Pro trial" });
+    expect(link).toHaveAttribute("title", "Sign in to start a free Pro trial");
+    expect(link).toHaveClass("min-w-0", "max-w-full");
+    expect(link.querySelector("[data-cv-sign-in-label]")).toHaveClass("min-w-0", "truncate");
+  });
 });

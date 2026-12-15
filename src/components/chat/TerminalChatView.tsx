@@ -5,6 +5,7 @@ import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import TerminalView from "../sessions/TerminalView";
 import { useAgentTerminal } from "./useAgentTerminal";
+import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import type { ChatProvider } from "../../lib/chatEvents";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
@@ -49,6 +50,9 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
   const name = PROVIDER_NAMES[provider];
   const { sessionId, error, loading, retry } = useAgentTerminal(paneId, PROVIDER_ENGINES[provider]);
   const mode = useExternalAgentMode();
+  useEffect(() => {
+    if (sessionId) useTerminalChatStore.getState().attach(paneId, sessionId);
+  }, [paneId, sessionId]);
 
   return (
     <div data-cv-chat="" data-cv-terminal-chat={paneId} hidden={hidden} className="flex h-full w-full min-w-0 flex-col bg-editor">

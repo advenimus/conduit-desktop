@@ -55,7 +55,7 @@ beforeEach(() => {
   useChatStore.setState(initialChat, true);
   useChatListStore.setState(initialList, true);
   useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
-  useTerminalChatStore.setState({ chats: [], openId: null });
+  useTerminalChatStore.setState({ chats: [], openId: null, workingSessions: new Set() });
   useVaultStore.setState({ isUnlocked: true });
   useSessionStore.getState().clearAll();
   useLayoutStore.getState().resetLayout();
@@ -88,9 +88,12 @@ describe("the chat list", () => {
     expect(groups().slice(-1)[0]).toEqual(["archived", ["Old firewall audit"]]);
   });
 
-  it("puts running chats and terminal chats in Working now at the top, the terminal chat marked by a terminal icon", async () => {
+  it("puts running chats and working terminal chats in Working now at the top, the terminal chat marked by a terminal icon", async () => {
     saved[1] = { ...saved[1], live: true, running: true };
     useTerminalChatStore.getState().start("codex");
+    const { chats, attach, setWorking } = useTerminalChatStore.getState();
+    attach(chats[0].id, "pty-1");
+    setWorking([{ sessionId: "pty-1", working: true }]);
     await shown();
     expect(groups()[0]).toEqual(["working", ["Codex in a terminal", "Move the printer share"]]);
     expect(row("Codex in a terminal").querySelector("[data-cv-chat-kind='terminal']")).not.toBeNull();
@@ -184,6 +187,22 @@ describe("the chat list", () => {
     expect(toast.success).toHaveBeenCalledWith("Chat deleted");
   });
 
+  it("shows a terminal chat whose program waits at its prompt as idle, not working, and running again once it works", async () => {
+    useTerminalChatStore.getState().start("claude");
+    const id = useTerminalChatStore.getState().chats[0].id;
+    await shown();
+    expect(groups().find(([g]) => g === "working")).toBeUndefined();
+    expect(row("Claude Code in a terminal").dataset.cvChatActivity).toBe("idle");
+    expect(within(row("Claude Code in a terminal")).queryByLabelText("Running")).toBeNull();
+    act(() => {
+      useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: true }]);
+      useTerminalChatStore.getState().attach(id, "pty-1");
+    });
+    expect(row("Claude Code in a terminal").dataset.cvChatActivity).toBe("running");
+    act(() => useTerminalChatStore.getState().setWorking([{ sessionId: "pty-1", working: false }]));
+    expect(row("Claude Code in a terminal").dataset.cvChatActivity).toBe("idle");
+  });
+
   it("ends a terminal chat from its row; a terminal chat cannot be pinned or archived", async () => {
     useTerminalChatStore.getState().start("claude");
     await shown();
@@ -200,7 +219,7 @@ describe("the chat list", () => {
     await waitFor(() => expect(groups()).toEqual([["yesterday", ["Move the printer share"]]]));
     expect(invoke).toHaveBeenCalledWith("chat_search", { query: "printer" });
     fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "terminal" } });
-    await waitFor(() => expect(groups()).toEqual([["working", ["Claude Code in a terminal"]]]));
+    await waitFor(() => expect(groups()).toEqual([["today", ["Claude Code in a terminal"]]]));
     fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "nothing like it" } });
     expect(await screen.findByText("No chats or sessions match")).toBeInTheDocument();
   });

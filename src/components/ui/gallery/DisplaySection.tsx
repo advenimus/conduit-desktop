@@ -26,7 +26,7 @@ const CALLOUT_TONES: ReadonlyArray<CalloutTone> = ["neutral", "info", "warning",
 function Tags() {
   return (
     <>
-      <Demo label="Tag tones (20px, 12px text, subtle fill), CountBadge, Kbd">
+      <Demo label="Tag tones (20px, 12px text, subtle fill), CountBadge (neutral, warning), Kbd">
         {TAG_TONES.map((tone) => (
           <Tag key={tone} tone={tone}>
             {tone}
@@ -38,6 +38,7 @@ function Tags() {
         <CountBadge count={3} />
         <CountBadge count={42} />
         <CountBadge count={250} max={99} />
+        <CountBadge tone="warning" count={2} />
         <Kbd>Ctrl+P</Kbd>
         <Kbd>⌘,</Kbd>
         <Button variant="primary" className="gap-2">

@@ -28,7 +28,7 @@ export { Dialog, DialogBody, DialogFooter, DialogHeader, type DialogLayer, type 
 export { Popover, type PopoverPlacement, type PopoverProps } from "./Popover";
 export { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuItemProps, type MenuProps } from "./Menu";
 
-export { Tag, CountBadge, type TagProps, type TagTone, type CountBadgeProps } from "./Tag";
+export { Tag, CountBadge, type TagProps, type TagTone, type CountBadgeProps, type CountBadgeTone } from "./Tag";
 export { StatusDot, StatusText, type StatusDotProps, type StatusDotState, type StatusTextProps, type StatusTone } from "./StatusDot";
 export { Kbd } from "./Kbd";
 export { Spinner, type SpinnerProps } from "./Spinner";

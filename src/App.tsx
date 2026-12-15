@@ -29,6 +29,7 @@ import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
 import { useOpenSessionsStore, watchOpenSessions } from "./stores/openSessionsStore";
+import { watchTerminalChats } from "./stores/terminalChatStore";
 import { watchChatOwnedSessions } from "./stores/chatSessionTabsStore";
 import { openVaultFile } from "./components/vault/open-vault-file";
 import { useShellStore } from "./stores/shellStore";
@@ -711,6 +712,7 @@ function App() {
     // Listen for system-initiated vault lock (window hidden to tray/dock, screen lock, idle)
     const unwatchOpenVaults = watchOpenVaults();
     const unwatchOpenSessions = watchOpenSessions();
+    const unwatchTerminalChats = watchTerminalChats();
     // A chat's session the window has no view of yet (an agent's web page) becomes a sub-tab of its chat
     const unwatchChatOwnedSessions = watchChatOwnedSessions();
     void useOpenSessionsStore.getState().refresh();
@@ -830,6 +832,7 @@ function App() {
       unlistenSystemLock();
       unwatchOpenVaults();
       unwatchOpenSessions();
+      unwatchTerminalChats();
       unwatchChatOwnedSessions();
       unwatchTrust();
       unlistenStartupAgain();

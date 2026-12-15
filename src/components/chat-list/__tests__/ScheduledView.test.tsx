@@ -115,13 +115,13 @@ describe("scheduled chats in the chat list", () => {
     expect([modelLine("Backup check"), modelLine("Codex check")]).toEqual(["Opus · High", "Default"]);
   });
 
-  it("names the row only Scheduled, and shows the empty view with its own New button", async () => {
+  it("names the row only Scheduled, and shows the compact empty line under its New button", async () => {
     list = [];
     useAuthStore.setState({ profile: { tier: { name: "Pro", features: { scheduled_chats_enabled: true } } } } as never);
     const view = await shownScheduled();
     expect(scheduledRow().textContent).toBe("Scheduled");
-    expect(within(view).getByText("No scheduled chats yet")).toBeInTheDocument();
-    expect(within(view).getByText("Run a chat on a timer, like a nightly check")).toBeInTheDocument();
+    expect(within(view).getByText("No scheduled chats yet").closest("[data-cv-scheduled-empty]")).toHaveClass("min-h-7");
+    expect(view.querySelector("[data-cv-scheduled-empty] svg")).toBeNull();
     expect(within(view).getAllByRole("button", { name: "New scheduled chat" })).toHaveLength(1);
   });
 
@@ -130,7 +130,7 @@ describe("scheduled chats in the chat list", () => {
     useAuthStore.setState({ profile: { tier: { name: "Free", features: {} } } } as never);
     const view = await shownScheduled();
     expect(within(view).getByText("Scheduled chats run on Pro and Team")).toBeInTheDocument();
-    expect(within(view).queryByText("Run a chat on a timer, like a nightly check")).toBeNull();
+    expect(within(view).queryByText("No scheduled chats yet")).toBeNull();
     expect(within(view).queryByRole("button", { name: /plans/i })).toBeNull();
     expect(within(view).getAllByRole("button", { name: "New scheduled chat" })).toHaveLength(1);
   });

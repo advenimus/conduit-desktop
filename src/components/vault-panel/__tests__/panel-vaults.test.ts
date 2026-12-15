@@ -19,7 +19,7 @@ describe("vaultFileName", () => {
 });
 
 describe("panelVaults", () => {
-  it("gives every open vault its own section, in the order opened, named as main names it", () => {
+  it("gives every open vault its own section, personal before team, each by name, named as main names it", () => {
     const sections = panelVaults({
       openVaults: [
         personal("lin-A", "/v/Home lab.conduit", { displayName: "Home lab" }),
@@ -31,13 +31,25 @@ describe("panelVaults", () => {
       teamVaults: [],
     });
     expect(sections.map((s) => [s.key, s.name, s.kind, s.state, s.front])).toEqual([
-      ["lin-A", "Home lab", "personal", "open", false],
       ["lin-B", "Clients", "personal", "open", true],
+      ["lin-A", "Home lab", "personal", "open", false],
       ["tv-1", "Northwind IT", "team", "open", false],
     ]);
   });
 
-  it("lists recent files and team vaults that are not open after the open ones, as locked", () => {
+  it("keeps a vault in its place when it is locked and unlocked again, whatever order it was reopened in", () => {
+    const teamVaults = [{ id: "tv-1", name: "Northwind Shared Ops" }];
+    const recentVaults = ["/v/Northwind Infrastructure.conduit"];
+    const order = (openVaults: OpenVaultView[]) =>
+      panelVaults({ openVaults, activeVaultId: null, recentVaults, teamVaults }).map((s) => [s.name, s.state]);
+    const mine = personal("lin-A", "/v/Northwind Infrastructure.conduit");
+    const shared = team("tv-1", "Northwind Shared Ops");
+    expect(order([mine, shared])).toEqual([["Northwind Infrastructure", "open"], ["Northwind Shared Ops", "open"]]);
+    expect(order([shared])).toEqual([["Northwind Infrastructure", "locked"], ["Northwind Shared Ops", "open"]]);
+    expect(order([shared, mine])).toEqual([["Northwind Infrastructure", "open"], ["Northwind Shared Ops", "open"]]);
+  });
+
+  it("lists recent files and team vaults that are not open as locked, in their places", () => {
     const sections = panelVaults({
       openVaults: [personal("lin-A", "/v/Home lab.conduit"), team("tv-1", "Northwind IT")],
       activeVaultId: "lin-A",
@@ -46,9 +58,9 @@ describe("panelVaults", () => {
     });
     expect(sections.map((s) => [s.name, s.state, s.vaultId, s.path, s.teamVaultId])).toEqual([
       ["Home lab", "open", "lin-A", "/v/Home lab.conduit", null],
-      ["Northwind IT", "open", "tv-1", null, "tv-1"],
       ["Old servers", "locked", null, "/v/Old servers.conduit", null],
       ["Birchwood Clinic", "locked", null, null, "tv-2"],
+      ["Northwind IT", "open", "tv-1", null, "tv-1"],
     ]);
   });
 

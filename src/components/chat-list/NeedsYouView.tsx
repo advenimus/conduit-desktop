@@ -97,7 +97,7 @@ export function ListViewTabs({ view, onChange, count }: { view: ListView; onChan
       label: (
         <span data-cv-needs-you-count={count} className="flex items-center gap-1.5">
           Needs you
-          {count > 0 && <CountBadge count={count} max={99} />}
+          {count > 0 && <CountBadge tone="warning" count={count} max={99} />}
         </span>
       ),
     },

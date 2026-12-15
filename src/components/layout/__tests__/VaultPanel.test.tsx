@@ -421,6 +421,14 @@ describe("VaultPanel body", () => {
 });
 
 describe("VaultPanel footer", () => {
+  it("counts nothing while no vault is open", () => {
+    setup();
+    expect(footer().querySelector("[data-cv-vaults-count]")?.textContent).toBe("2 entries");
+    act(() => useVaultStore.setState({ openVaults: [], isUnlocked: false } as never));
+    expect(footer().querySelector("[data-cv-vaults-count]")).toBeNull();
+    expect(footer().textContent).not.toMatch(/entries|entry/);
+  });
+
   it("keeps only what describes the vaults: the count and the sync buttons, on one row", () => {
     setup({ signedIn: "authenticated" });
     expect(footer().className).toContain("border-divider");
