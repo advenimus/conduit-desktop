@@ -90,7 +90,7 @@ describe("App first run", () => {
   it("shows the tour in local mode when it was never completed", async () => {
     stubElectron("local", { replies: { ...OPEN_VAULT, settings_get: {} } });
     renderApp();
-    expect(await screen.findByRole("heading", { level: 2, name: "Welcome to Conduit" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "What Conduit does" })).toBeInTheDocument();
   });
 });
 

@@ -32,7 +32,8 @@ function advance() {
 describe("OnboardingWizard tour content", () => {
   it("opens on the chat-first app with a real capture, and never calls it a connection manager", () => {
     render(<OnboardingWizard onComplete={() => {}} />);
-    expect(freeSteps[0].title).toBe("Welcome to Conduit");
+    expect(freeSteps[0].title).toBe("What Conduit does");
+    expect(JSON.stringify(freeSteps.map((s) => s.title))).not.toMatch(/Welcome/);
     expect(freeSteps[1].id).toBe("chats");
     expect(document.querySelector("img[src*='chat-start']")).not.toBeNull();
     expect(JSON.stringify(freeSteps)).not.toMatch(/connection manager|AI Assistant/i);
@@ -47,6 +48,12 @@ describe("OnboardingWizard tour content", () => {
 });
 
 describe("OnboardingWizard", () => {
+  it("is a plain typographic layout: no card, no icon tile, no fixed pixel height", () => {
+    const { container } = render(<OnboardingWizard onComplete={() => {}} />);
+    expect(container.querySelector(".bg-sidebar, .bg-selected, [class*='h-[']")).toBeNull();
+    expect(container.querySelector("ul")!.className).toContain("list-disc");
+  });
+
   it("titles each step in text-display", () => {
     render(<OnboardingWizard onComplete={() => {}} />);
     const title = screen.getByRole("heading", { level: 2 });
@@ -54,7 +61,7 @@ describe("OnboardingWizard", () => {
     expect(title.className).toContain("text-display");
   });
 
-  it("draws Next, Back and Get Started as large primitive buttons", () => {
+  it("draws Next, Back and Get started as large primitive buttons", () => {
     render(<OnboardingWizard onComplete={() => {}} />);
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
     const next = button("Next");
@@ -73,7 +80,7 @@ describe("OnboardingWizard", () => {
       fireEvent.click(button("Next"));
       advance();
     }
-    const start = button("Get Started");
+    const start = button("Get started");
     expect(start.className).toContain("h-control-lg");
     expect(start.className).toContain("bg-btn-primary");
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
@@ -96,7 +103,8 @@ describe("OnboardingWizard", () => {
     render(<OnboardingWizard onComplete={() => {}} />);
     const current = button("Go to step 1");
     expect(current).toHaveAttribute("aria-current", "step");
-    expect(current.className).toContain("bg-accent");
+    expect(current.querySelector("span")!.className).toContain("bg-ink");
+    expect(current.className).not.toMatch(/bg-accent|transition-all/);
     fireEvent.click(button("Go to step 3"));
     advance();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(freeSteps[2].title);
@@ -124,7 +132,7 @@ describe("OnboardingWizard", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("labels each step with its tier in title case", () => {
+  it("labels each step with its tier in sentence case", () => {
     render(<OnboardingWizard onComplete={() => {}} />);
     const label = screen.getByText("Included");
     expect(label.className).toContain("text-meta");

@@ -23,7 +23,7 @@ async function firstRun(ctx, rec) {
   await handOverSignIn(d, user);
   await sleep(6000);
   console.log('[ux] after sign-in:', (await bodyText(d)).slice(0, 300).replace(/\n/g, ' | '));
-  await waitForText(d, 'Welcome to Conduit', { timeoutMs: 30_000 });
+  await waitForText(d, 'What Conduit does', { timeoutMs: 30_000 });
   await sleep(1500);
   for (const size of ['small', 'wide', 'normal']) {
     await setSize(d, size);
@@ -40,7 +40,7 @@ async function firstRun(ctx, rec) {
     if (i === 2 || i === total || i % 3 === 0) await rec.shot(d, 'normal', `onboarding-${i}`);
   }
   await clickText(d, 'Skip', { exact: true });
-  await waitFor(async () => !(await bodyText(d)).includes('Welcome to Conduit') && !(await bodyText(d)).match(/\d+ of \d+/), { timeoutMs: 15_000, label: 'onboarding closed' });
+  await waitFor(async () => !(await bodyText(d)).includes('What Conduit does') && !(await bodyText(d)).match(/\d+ of \d+/), { timeoutMs: 15_000, label: 'onboarding closed' });
   await sleep(1200);
   for (const size of Object.keys(SIZES)) {
     await setSize(d, size);
