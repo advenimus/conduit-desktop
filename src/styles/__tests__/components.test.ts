@@ -40,13 +40,13 @@ describe("pane tab bars (spec 3.4)", () => {
     expect(declsOf(".cv-tab > .cv-tab-label")).toMatchObject({ flex: "0 1 auto", "min-width": "0", "max-width": "140px" });
   });
 
-  it("the active tab is an accent-tinted pill, like the iPad app's tab strip", () => {
+  it("the active tab is a neutral raised surface with a hairline and ink text, no accent (design system v2: selection is neutral)", () => {
     expect(tabs).not.toContain("aria-selected");
     expect(declsOf(".cv-tab-fill")).toMatchObject({ "border-radius": "var(--c-radius-md)" });
-    expect(declsOf(".cv-tab[data-active]")).toMatchObject({ color: "var(--c-accent-text)" });
+    expect(declsOf(".cv-tab[data-active]")).toMatchObject({ color: "var(--c-tab-fg-active)" });
     expect(declsOf(".cv-tab[data-active] > .cv-tab-fill")).toMatchObject({
-      background: "color-mix(in srgb, var(--c-accent) 16%, transparent)",
-      "border-color": "color-mix(in srgb, var(--c-accent) 35%, transparent)",
+      background: "var(--c-overlay)",
+      "border-color": "var(--c-card-border)",
     });
   });
 

@@ -42,8 +42,8 @@ describe("SessionDriverBar", () => {
   it("says the agent is driving and the user only watches, and Take over asks the main process", async () => {
     render(<SessionDriverBar sessionId="s-dc" />);
     expect(bar()?.dataset.cvSessionDriver).toBe("agent");
-    expect(bar()?.textContent).toContain("Claude Code (self-declared) is driving hd-dc01.");
-    expect(bar()?.textContent).toContain("You can watch. Your keys and clicks do nothing until you take over.");
+    expect(bar()?.textContent).toContain("Claude Code (self-declared) is driving hd-dc01");
+    expect(bar()?.textContent).toContain("you can watch");
 
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("session_take_over", { sessionId: "s-dc" }));
@@ -53,8 +53,8 @@ describe("SessionDriverBar", () => {
     useOpenSessionsStore.setState({ sessions: [{ ...AGENTS, takenOver: true }] });
     render(<SessionDriverBar sessionId="s-dc" />);
     expect(bar()?.dataset.cvSessionDriver).toBe("user");
-    expect(bar()?.textContent).toContain("You have control of hd-dc01.");
-    expect(bar()?.textContent).toContain("The agent waits on this session until you hand it back.");
+    expect(bar()?.textContent).toContain("You have control of hd-dc01");
+    expect(bar()?.textContent).toContain("the agent waits until you hand it back");
 
     fireEvent.click(screen.getByRole("button", { name: "Hand back" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("session_hand_back", { sessionId: "s-dc" }));

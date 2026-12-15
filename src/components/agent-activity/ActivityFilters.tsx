@@ -96,7 +96,7 @@ export function ActivityFilters({ value, onChange, page }: FiltersProps) {
           </Select>
         </span>
         {value.chat && (
-          <span className="flex h-control items-center gap-1 rounded bg-selected pl-2 text-meta text-ink">
+          <span className="flex h-control items-center gap-1 rounded-md bg-selected pl-2 text-meta text-ink">
             <span className="max-w-56 truncate">Chat: {value.chat.label}</span>
             <IconButton icon="close" size="sm" label="Show every chat" onClick={() => set("chat", null)} />
           </span>

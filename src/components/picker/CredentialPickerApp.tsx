@@ -124,7 +124,7 @@ export default function CredentialPickerApp() {
       {/* Draggable header */}
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-divider px-3" style={DRAG_REGION}>
         <div className="flex items-center gap-2 text-body font-semibold">
-          <KeyIcon size={16} className="text-link" />
+          <KeyIcon size={16} className="text-ink-muted" />
           Credential Picker
         </div>
         <IconButton icon="close" label="Close" onClick={handleClose} style={NO_DRAG_REGION} />
@@ -134,7 +134,7 @@ export default function CredentialPickerApp() {
       <div className="flex-1 overflow-hidden">
         {view === "loading" && (
           <div className="flex h-full items-center justify-center">
-            <Spinner size={24} className="text-link" />
+            <Spinner size={24} className="text-ink-muted" />
           </div>
         )}
         {view === "unlock" && (

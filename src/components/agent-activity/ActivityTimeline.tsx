@@ -1,5 +1,6 @@
 import type { ActivityRecord } from "../../types/agentActivity";
-import { cx } from "../ui";
+import { SectionHeader, cx } from "../ui";
+import { COLOR_TRANSITION } from "../ui/cx";
 import { OUTCOMES, actionLabel, agentLabel, chatLabel, dayLabel, groupByDay, timeLabel } from "./activityLabels";
 
 interface TimelineProps {
@@ -18,7 +19,7 @@ export function Outcome({ record }: { record: Pick<ActivityRecord, "outcome" | "
   const outcome = OUTCOMES[record.outcome];
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full bg-current", outcome.tone)} />
+      <span aria-hidden className={cx("size-2 shrink-0 rounded-full bg-current", outcome.tone)} />
       <span className={cx("truncate", outcome.tone)}>{outcome.label}</span>
       {record.was_asked && <span className="truncate text-ink-muted">asked</span>}
     </span>
@@ -40,16 +41,17 @@ function Row({ record, selected, onSelect }: { record: ActivityRecord; selected:
         onClick={onSelect}
         className={cx(
           ROW_GRID,
-          "w-full rounded px-2 py-1 text-left text-meta transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-(--c-focus)",
+          "h-row-lg w-full rounded-md px-2 text-left text-meta focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-(--c-focus)",
+          COLOR_TRANSITION,
           selected ? "bg-selected" : "hover:bg-hover",
         )}
       >
         <span className="whitespace-nowrap text-ink-muted tabular-nums">{timeLabel(record.at)}</span>
         <Outcome record={record} />
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate text-ink">
+          <span className="truncate text-body text-ink">
             {actionLabel(record.tool)}
-            {record.asset?.name && <span className="text-ink-secondary"> on {record.asset.name}</span>}
+            {record.asset?.name && <span className="text-ink-secondary"> on <span className="font-mono text-meta">{record.asset.name}</span></span>}
           </span>
           {record.summary && <span className="min-w-0 shrink-[2] truncate font-mono text-meta text-ink-muted">{record.summary}</span>}
         </span>
@@ -67,7 +69,7 @@ export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps)
   const now = Date.now();
   return (
     <div data-cv-activity-timeline="" className="@container">
-      <div className={cx(ROW_GRID, "sticky top-0 z-10 border-b border-divider bg-editor px-2 py-1.5 text-meta text-ink-muted")}>
+      <div className={cx(ROW_GRID, "sticky top-0 z-(--c-z-sticky) h-8 border-b border-divider bg-editor px-2 text-meta text-ink-muted")}>
         <span>Time</span>
         <span>Outcome</span>
         <span>Action</span>
@@ -75,11 +77,12 @@ export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps)
         <span>Agent</span>
       </div>
       {groupByDay(items).map((group) => (
-        <section key={group.day} aria-label={dayLabel(group.day, now)} className="pt-3">
-          <h3 className="flex items-baseline gap-2 px-2 pb-1 text-meta font-semibold text-ink">
-            {dayLabel(group.day, now)}
-            <span className="font-normal text-ink-muted tabular-nums">{group.items.length}</span>
-          </h3>
+        <section key={group.day} aria-label={dayLabel(group.day, now)} className="pt-4">
+          <SectionHeader
+            title={dayLabel(group.day, now)}
+            actions={<span className="text-meta text-ink-muted tabular-nums">{group.items.length}</span>}
+            className="mb-1! px-2"
+          />
           <ul>
             {group.items.map((record) => (
               <Row key={record.id} record={record} selected={record.id === selectedId} onSelect={() => onSelect(record)} />

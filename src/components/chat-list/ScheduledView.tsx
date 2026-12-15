@@ -18,7 +18,7 @@ const EXIT_FALLBACK_MS = 250;
 /** Shown while a due run waits on the plan: scheduled chats run on Pro and Team. */
 function PlanLine() {
   return (
-    <div data-cv-scheduled-plan="" className="flex items-center gap-2 px-3 pb-2">
+    <div data-cv-scheduled-plan="" className="flex items-center gap-2 px-3 pt-2">
       <p className="min-w-0 flex-1 text-meta text-warning">Scheduled chats run on Pro and Team. They are kept and run again on those plans.</p>
       <SeePlansLink />
     </div>
@@ -99,17 +99,17 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
       onAnimationEnd={(e) => {
         if (!open && e.target === e.currentTarget) onExited();
       }}
-      className={cx("absolute inset-0 z-10 flex flex-col bg-sidebar outline-none", open ? "animate-rise-in" : "pointer-events-none animate-rise-out")}
+      className={cx("absolute inset-0 z-(--c-z-sticky) flex flex-col bg-sidebar outline-none", open ? "animate-rise-in" : "pointer-events-none animate-rise-out")}
     >
-      <div className="flex shrink-0 items-center gap-1 px-2 pb-1.5">
+      <div className="flex h-7 shrink-0 items-center gap-1 px-2">
         <IconButton icon="chevronDown" label="Back to chats (Esc)" onClick={onClose} data-cv-scheduled-back="" />
         <h2 id={`${id}-title`} className="min-w-0 flex-1 truncate text-body font-semibold text-ink">
           Scheduled
         </h2>
       </div>
       {items.length > 0 && (
-        <div className="shrink-0 px-3 pb-2">
-          <Button variant="primary" icon="plus" className="w-full justify-center" onClick={newScheduled}>
+        <div className="shrink-0 px-3 pt-2">
+          <Button variant="secondary" icon="plus" fullWidth className="text-ink!" onClick={newScheduled}>
             New scheduled chat
           </Button>
         </div>
@@ -119,16 +119,16 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
         <EmptyState
           icon="calendar"
           title="No scheduled chats yet"
-          description="Run a chat on a timer, like a nightly check. Each run shows up here and in your chat list."
+          description="Run a chat on a timer, like a nightly check"
           action={
-            <Button variant="primary" icon="plus" className="mt-2" onClick={newScheduled}>
+            <Button variant="secondary" icon="plus" className="text-ink!" onClick={newScheduled}>
               New scheduled chat
             </Button>
           }
           className="flex-1 justify-center px-6 pb-16"
         />
       ) : (
-        <div data-cv-scheduled-list="" className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+        <div data-cv-scheduled-list="" className="min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-2">
           {items.map((chat) => (
             <ScheduledChatCard
               key={chat.id}

@@ -44,7 +44,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink-muted">{message}</p>
+      <p className="text-ink-secondary">{message}</p>
     </Dialog>
   );
 }

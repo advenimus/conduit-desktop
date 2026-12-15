@@ -496,7 +496,7 @@ describe("VaultPanel cards", () => {
     const card = title.closest(".rounded-lg") as HTMLElement;
     expect(card.className).toContain("bg-info-bg");
     expect(buttonsIn(card).map(describeButton)).toEqual([
-      { text: "Start Free Trial →", title: undefined, aria: undefined, pressed: undefined },
+      { text: "Start free trial", title: undefined, aria: undefined, pressed: undefined },
       { title: "Dismiss", aria: "Dismiss", text: undefined, pressed: undefined },
     ]);
     const tree = screen.getByText("db-01");
@@ -527,8 +527,8 @@ describe("VaultPanel cards", () => {
     setup({ signedIn: "authenticated", onboarding: true });
     const title = screen.getByText("Create your first team vault");
     const card = title.closest(".rounded-lg") as HTMLElement;
-    expect(within(card).getByText("Share credentials securely with your team.")).toBeTruthy();
-    expect(buttonsIn(card).map((b) => b.textContent?.trim() || b.title)).toEqual(["Create Team Vault", "Dismiss"]);
+    expect(within(card).getByText("Share credentials with your team.")).toBeTruthy();
+    expect(buttonsIn(card).map((b) => b.textContent?.trim() || b.title)).toEqual(["Create team vault", "Dismiss"]);
     fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("Create your first team vault")).toBeNull();
     expect(localStorage.getItem("conduit:team-onboarding-dismissed")).toBe("true");

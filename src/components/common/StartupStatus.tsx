@@ -83,9 +83,9 @@ export default function StartupStatus() {
   return (
     <div
       data-cv-startup-status=""
-      className="flex h-6 shrink-0 items-center gap-2 border-t border-divider bg-shell px-2 text-meta"
+      className="flex h-7 shrink-0 items-center gap-2 border-t border-divider bg-shell px-2 text-meta"
     >
-      {isBuilding && <HammerIcon size={16} className="shrink-0 animate-pulse text-info" />}
+      {isBuilding && <HammerIcon size={16} className="shrink-0 text-ink-muted" />}
       {isDone && <CheckIcon size={16} className="shrink-0 text-success" />}
       {isError && <AlertTriangleIcon size={16} className="shrink-0 text-danger" />}
 

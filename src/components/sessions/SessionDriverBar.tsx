@@ -1,4 +1,4 @@
-import { Button, IconSlot, cx } from "../ui";
+import { Button, IconSlot } from "../ui";
 import { drivingOf, handBackSession, takeOverSession, useOpenSession } from "../../lib/sessionDriving";
 import ManualSessionBar from "./ManualSessionBar";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -21,21 +21,18 @@ export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
   return (
     <div
       data-cv-session-driver={user ? "user" : "agent"}
-      className={cx(
-        "flex min-h-8 shrink-0 items-center gap-2 border-b px-3 py-1 text-meta",
-        user ? "border-warning-border bg-warning-bg text-ink" : "border-divider bg-well text-ink-secondary",
-      )}
+      className="flex h-8 shrink-0 items-center gap-2 border-b border-divider bg-editor px-3 text-meta"
     >
-      <IconSlot icon={user ? "keyboard" : "robot"} size={16} className={user ? "text-warning" : "text-ink-muted"} />
+      <IconSlot icon={user ? "keyboard" : "eye"} className="shrink-0 text-ink-muted" />
       {user ? (
         <span className="min-w-0 flex-1 truncate">
-          <b className="font-semibold">You have control of {session.name}.</b>{" "}
-          The agent waits on this session until you hand it back.
+          <span className="text-ink">You have control of {session.name}</span>
+          <span className="text-ink-muted"> · the agent waits until you hand it back</span>
         </span>
       ) : (
         <span className="min-w-0 flex-1 truncate">
-          <b className="font-semibold text-ink">{driving.agent} is driving {session.name}.</b>{" "}
-          <span className="text-ink-muted">You can watch. Your keys and clicks do nothing until you take over.</span>
+          <span className="text-ink">{driving.agent} is driving {session.name}</span>
+          <span className="text-ink-muted"> · you can watch</span>
         </span>
       )}
       {poppedOutOf && (
@@ -44,7 +41,7 @@ export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
         </Button>
       )}
       {user ? (
-        <Button size="sm" icon="robot" onClick={() => void handBackSession(sessionId, session.name)}>Hand back</Button>
+        <Button size="sm" onClick={() => void handBackSession(sessionId, session.name)}>Hand back</Button>
       ) : (
         <Button size="sm" variant="primary" icon="keyboard" onClick={() => void takeOverSession(sessionId, session.name)}>Take over</Button>
       )}

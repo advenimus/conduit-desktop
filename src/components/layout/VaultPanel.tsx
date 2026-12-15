@@ -182,7 +182,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         data-cv-titlebar={inPane ? "" : undefined}
         className={cx("mb-2 flex shrink-0 items-center gap-0.5 px-1", inPane ? "h-tabstrip" : "h-8")}
       >
-        <span className="min-w-0 flex-1 truncate px-1.5 text-body font-semibold text-ink">{inPane && "Vaults"}</span>
+        <span className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-ink">{inPane && "Vaults"}</span>
         <div className="flex shrink-0 items-center gap-1">
           <IconButton
             icon={showFavoritesOnly ? "starFilled" : "star"}
@@ -231,11 +231,11 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
                 dismissOnboarding();
               }}
             >
-              Create Team Vault
+              Create team vault
             </Button>
           }
         >
-          Share credentials securely with your team.
+          Share credentials with your team.
         </Callout>
       )}
 
@@ -296,13 +296,13 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         <Callout
           tone="info"
           size="sm"
-          icon="sparkles"
+          icon={null}
           title="Try Pro free for 30 days"
           className="mx-2 mb-2"
           onDismiss={dismissTrialPromo}
           actions={
             <Button size="sm" variant="primary" onClick={() => invoke("auth_open_pricing")}>
-              Start Free Trial →
+              Start free trial
             </Button>
           }
         />

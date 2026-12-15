@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
-import { Button, EmptyState, IconSlot, SearchInput, cx } from "../ui";
+import { Button, EmptyState, IconSlot, SearchInput, SectionHeader, cx } from "../ui";
+import { COLOR_TRANSITION } from "../ui/cx";
 import { useAuthStore } from "../../stores/authStore";
 import { listenForChatListChanges, useChatListStore } from "../../stores/chatListStore";
 import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
@@ -60,8 +61,8 @@ function Group({ group, openId, now, actions, query, sessions }: {
   sessions: SessionsByChat<OpenSession>["byChat"];
 }) {
   return (
-    <section data-cv-chat-group={group.id} aria-label={group.label} className="pb-1.5">
-      <h2 className="flex h-row items-center px-2 text-meta font-semibold text-ink-muted">{group.label}</h2>
+    <section data-cv-chat-group={group.id} aria-label={group.label}>
+      <SectionHeader title={group.label} className="mb-0! px-2 pt-3" />
       {group.chats.map((entry) => (
         <Fragment key={entry.id}>
           <ChatRow entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />
@@ -89,7 +90,7 @@ function FootToggle({ icon, label, count, open, selected = false, onToggle, ref,
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className={cx("flex h-row w-full items-center gap-1.5 rounded px-2 text-body", selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover", open && "text-ink")}
+      className={cx("flex h-row w-full items-center gap-2 rounded-md px-2 text-body", COLOR_TRANSITION, selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover", open && "text-ink")}
       {...(selected ? { "data-selected": "" } : {})}
       {...rest}
     >
@@ -189,11 +190,12 @@ export default function ChatList() {
     <div data-cv-chat-list="" className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <div inert={scheduledView.open} aria-hidden={scheduledView.open ? true : undefined} className="flex min-h-0 flex-1 flex-col">
-          <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
+          <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-2 px-3">
             <Button
-              variant="primary"
+              variant="secondary"
               icon="compose"
-              className="w-full justify-center"
+              fullWidth
+              className="text-ink!"
               onClick={() => {
                 void useChatStore.getState().newChat();
                 showChatTab();
@@ -210,10 +212,8 @@ export default function ChatList() {
             {shownGroups.map((group) => (
               <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
             ))}
-            {searching && entries.length === 0 && <p className="px-2 py-4 text-center text-meta text-ink-muted">No chats match</p>}
-            {!searching && entries.length === 0 && (
-              <EmptyState icon="message" title="No chats yet" description="Chats with an agent show up here." className="justify-center px-6" />
-            )}
+            {searching && entries.length === 0 && <EmptyState compact title="No chats match" className="pt-3" />}
+            {!searching && entries.length === 0 && <EmptyState compact title="No chats yet" className="pt-3" />}
           </div>
         </div>
         {scheduledView.shown && (
@@ -226,7 +226,7 @@ export default function ChatList() {
           />
         )}
       </div>
-      <div className="shrink-0 border-t border-divider p-1">
+      <div className="shrink-0 px-1 py-1">
         <FootToggle
           ref={scheduledView.row}
           icon="calendar"

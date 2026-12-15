@@ -33,20 +33,16 @@ afterEach(() => {
 });
 
 describe("AccountFooter", () => {
-  it("is a divided block holding Knowledge and Settings (Home is a pinned tab), then the account row with the email and Sign Out", () => {
+  it("is one 32px band under a hairline, level with the vault footer: the email, then Knowledge and Settings (Home is a pinned tab), then Sign Out", () => {
     setup("authenticated");
     expect(footer().className).toContain("border-t");
     expect(footer().className).toContain("border-divider");
-    const [tools, account] = [...footer().children] as HTMLElement[];
-    expect(tools.className).toContain("h-8");
-    expect(buttonsIn(tools).map(describeButton)).toEqual([
+    expect(footer().className).toContain("h-8");
+    expect(footer().querySelectorAll(".border-t")).toHaveLength(0);
+    expect(buttonsIn(footer()).map(describeButton)).toEqual([
+      { text: "ops@example.com", title: "Account settings", aria: undefined },
       { title: "Knowledge", aria: "Knowledge", text: undefined },
       { title: "Settings (Ctrl+,)", aria: "Settings", text: undefined },
-    ]);
-    expect(account.className).toContain("h-8");
-    expect(account.className).toContain("border-t");
-    expect(buttonsIn(account).map(describeButton)).toEqual([
-      { text: "ops@example.com", title: "Account Settings", aria: undefined },
       { title: "Sign Out", aria: "Sign Out", text: undefined },
     ]);
   });
@@ -91,14 +87,14 @@ describe("AccountFooter", () => {
   it("cached mode: the offline badge follows the email", () => {
     setup("cached");
     const email = within(footer()).getByRole("button", { name: "ops@example.com" });
-    const badge = within(footer()).getByText("offline");
+    const badge = within(footer()).getByText("Offline");
     expect(email.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(badge.className).toContain("text-warning");
   });
 
-  it("local mode: the sign-in link replaces the account row", () => {
+  it("local mode: the sign-in link takes the email's place", () => {
     setup("local");
-    const [, account] = [...footer().children] as HTMLElement[];
+    const account = footer().querySelector<HTMLElement>("[data-cv-account-line]")!;
     expect(buttonsIn(account).map((b) => b.textContent?.trim())).toEqual(["Sign in to start a free Pro trial"]);
     expect(within(footer()).queryByRole("button", { name: "Sign Out" })).toBeNull();
   });

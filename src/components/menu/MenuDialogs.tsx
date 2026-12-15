@@ -41,7 +41,7 @@ export default function MenuDialogs() {
     return (
       <ConfirmDialog
         title={`Close ${plural(mine)}?`}
-        message="This closes the sessions you opened yourself. Sessions that chats and external agents opened stay open."
+        message="Sessions that chats and external agents opened stay open."
         confirmLabel="Close sessions"
         cancelLabel="Keep them open"
         variant="danger"

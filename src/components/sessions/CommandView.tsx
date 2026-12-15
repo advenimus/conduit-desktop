@@ -11,10 +11,8 @@ import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh
 import type { TerminalDisplay } from "../../lib/terminalDisplay";
 import { createXtermDisplay } from "../../lib/xtermDisplay";
 import "@xterm/xterm/css/xterm.css";
-import {
-  CheckIcon, CircleFilledIcon, ClockIcon, CloseIcon, PlayerPlayIcon, PlayerStopIcon, RefreshIcon
-} from "../../lib/icons";
-import { Button } from "../ui";
+import { PlayerStopIcon, RefreshIcon } from "../../lib/icons";
+import { Button, Spinner, StatusText } from "../ui";
 
 // Global registry to preserve Terminal instances across component unmount/remount.
 interface CommandEntry {
@@ -241,11 +239,8 @@ export default function CommandView({
   return (
     <div className="flex-1 flex flex-col bg-editor h-full">
       {/* Toolbar */}
-      <div className="flex items-center gap-3 px-3 py-1.5 border-b border-divider bg-editor">
-        <div className="flex items-center gap-2 text-meta font-semibold">
-          <PlayerPlayIcon size={16} className="text-entry-command" />
-          <CommandStatusLabel status={status} exitCode={exitCode} />
-        </div>
+      <div className="flex h-8 shrink-0 items-center gap-3 border-b border-divider bg-editor px-3">
+        <CommandStatusLabel status={status} exitCode={exitCode} />
         <div className="flex-1" />
         {status === "running" ? (
           <Button size="sm" variant="danger" icon={PlayerStopIcon} onClick={handleStop}>
@@ -270,40 +265,20 @@ export default function CommandView({
   );
 }
 
+/** The command's one state; only a running command moves. */
 function CommandStatusLabel({ status, exitCode }: { status: CommandStatus; exitCode: number | null }) {
   switch (status) {
     case "running":
-      return (
-        <span className="flex items-center gap-1.5 text-success">
-          <CircleFilledIcon size={12} className="animate-pulse motion-reduce:animate-none" />
-          Running
-        </span>
-      );
+      return <Spinner text="Running" className="text-meta text-ink-secondary" />;
     case "exited":
       return exitCode === 0 ? (
-        <span className="flex items-center gap-1 text-success">
-          <CheckIcon size={16} />
-          Exited (0)
-        </span>
+        <StatusText tone="success" icon="circleCheck">Exited (0)</StatusText>
       ) : (
-        <span className="flex items-center gap-1 text-danger">
-          <CloseIcon size={16} />
-          Exited ({exitCode})
-        </span>
+        <StatusText tone="danger" icon="circleX">Exited ({exitCode})</StatusText>
       );
     case "timeout":
-      return (
-        <span className="flex items-center gap-1 text-warning">
-          <ClockIcon size={16} />
-          Timed Out
-        </span>
-      );
+      return <StatusText tone="warning" icon="clock">Timed out</StatusText>;
     case "error":
-      return (
-        <span className="flex items-center gap-1 text-danger">
-          <CloseIcon size={16} />
-          Error
-        </span>
-      );
+      return <StatusText tone="danger" icon="circleX">Error</StatusText>;
   }
 }

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { IconButton, IconSlot, ListRow, cx } from "../ui";
-import { RobotIcon, StackIcon } from "../../lib/icons";
+import { IconButton, IconSlot, ListRow, SectionHeader, cx } from "../ui";
+import { COLOR_TRANSITION } from "../ui/cx";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chatStore";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
@@ -88,7 +88,7 @@ export function ChatSessionRows({ chatId, sessions }: { chatId: string; sessions
         aria-expanded={!collapsed}
         data-cv-chat-sessions-toggle={chatId}
         onClick={() => toggle(chatId)}
-        className="flex h-row w-full items-center gap-1 rounded pl-7 pr-2 text-left text-meta text-ink-muted hover:bg-hover hover:text-ink-secondary"
+        className={cx("flex h-row w-full items-center gap-1 rounded-md pl-7 pr-2 text-left text-meta text-ink-muted hover:bg-hover hover:text-ink-secondary", COLOR_TRANSITION)}
       >
         <IconSlot icon={collapsed ? "chevronRight" : "chevronDown"} size={12} />
         <span>{count}</span>
@@ -106,7 +106,7 @@ function Owner({ session }: { session: OpenSession }) {
   if (opener.kind === "manual") return null;
   return (
     <span className="flex min-w-0 max-w-28 items-center gap-1 truncate">
-      {opener.kind === "external_agent" ? <RobotIcon size={12} className="shrink-0" /> : <IconSlot icon="message" size={12} className="shrink-0" />}
+      <IconSlot icon={opener.kind === "external_agent" ? "plug" : "message"} className="shrink-0" />
       <span className="truncate">{openerLabel(opener)}</span>
     </span>
   );
@@ -114,10 +114,10 @@ function Owner({ session }: { session: OpenSession }) {
 
 type GroupKind = "you" | "outside" | "chats";
 
-const GROUPS: ReadonlyArray<{ kind: GroupKind; label: string; icon: React.ReactNode }> = [
-  { kind: "you", label: "Opened by you", icon: <StackIcon size={12} /> },
-  { kind: "outside", label: "External agents", icon: <RobotIcon size={12} /> },
-  { kind: "chats", label: "Other chats", icon: <IconSlot icon="message" size={12} /> },
+const GROUPS: ReadonlyArray<{ kind: GroupKind; label: string }> = [
+  { kind: "you", label: "Opened by you" },
+  { kind: "outside", label: "External agents" },
+  { kind: "chats", label: "Other chats" },
 ];
 
 function groupOf(session: OpenSession): GroupKind {
@@ -132,17 +132,17 @@ function groupOf(session: OpenSession): GroupKind {
 export function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession[] }) {
   if (sessions.length === 0) return null;
   return (
-    <div data-cv-open-sessions="" className="mb-1.5 border-b border-divider pb-1.5">
-      {GROUPS.map(({ kind, label, icon }) => {
+    <div data-cv-open-sessions="">
+      {GROUPS.map(({ kind, label }) => {
         const members = sessions.filter((s) => groupOf(s) === kind);
         if (members.length === 0) return null;
         return (
           <section key={kind} aria-label={label} data-cv-open-sessions-group={kind}>
-            <h2 className="flex h-row items-center gap-1.5 px-2 text-meta font-semibold text-ink-muted">
-              {icon}
-              <span className="flex-1">{label}</span>
-              <span data-cv-open-sessions-count="" className="tabular-nums font-normal text-ink-muted">{members.length}</span>
-            </h2>
+            <SectionHeader
+              title={label}
+              actions={<span data-cv-open-sessions-count="" className="tabular-nums text-meta text-ink-muted">{members.length}</span>}
+              className="mb-0! px-2 pt-3"
+            />
             {members.map((session) => (
               <SessionRow key={session.sessionId} session={session} owner={<Owner session={session} />} />
             ))}

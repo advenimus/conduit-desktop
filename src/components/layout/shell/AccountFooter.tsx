@@ -7,52 +7,48 @@ import { withShortcut } from "../../../lib/shortcutLabel";
 
 const openSettings = (detail?: { tab: string }) => document.dispatchEvent(new CustomEvent("conduit:settings", { detail }));
 
-/** What belongs to the app and the person, not to one vault: Knowledge, Settings, and who is signed in. Home is a pinned tab, so it needs no button here. */
+/** Who is signed in, then Knowledge and Settings: what belongs to the app and the person, not to one vault, in one band. Home is a pinned tab, so it needs no button here. */
 export default function AccountFooter() {
   const { user, authMode, signOut } = useAuthStore();
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
 
   return (
-    <div data-cv-account-footer="" className="shrink-0 border-t border-divider">
-      <div className="flex h-8 items-center gap-1 px-2">
-        <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
-        <IconButton icon="settings" label="Settings" title={withShortcut("Settings", { key: "," })} onClick={() => openSettings()} />
-      </div>
-      {user ? (
-        <div className="flex h-8 items-center justify-between gap-2 border-t border-divider px-2">
-          <div className="flex min-w-0 items-center gap-1.5">
+    <div data-cv-account-footer="" className="flex h-8 shrink-0 items-center gap-1 border-t border-divider pr-2 pl-3">
+      <div data-cv-account-line="" className="flex min-w-0 flex-1 items-center gap-2">
+        {user ? (
+          <>
             <button
               type="button"
               onClick={() => openSettings({ tab: "account" })}
               className="min-w-0 truncate text-left text-meta text-ink-muted hover:text-ink hover:underline"
-              title="Account Settings"
+              title="Account settings"
             >
               {user.email}
             </button>
             {authMode === "cached" && (
               <Tag tone="warning" className="shrink-0">
-                offline
+                Offline
               </Tag>
             )}
-          </div>
-          <IconButton icon="logout" tone="danger" label="Sign Out" onClick={() => setConfirmingSignOut(true)} />
-          {confirmingSignOut && (
-            <SignOutConfirm
-              onCancel={() => setConfirmingSignOut(false)}
-              onConfirm={async () => {
-                setConfirmingSignOut(false);
-                await signOut();
-              }}
-            />
-          )}
-        </div>
-      ) : authMode === "local" ? (
-        <div className="border-t border-divider px-2 py-1.5">
-          <Button variant="link" size="sm" icon="login" onClick={() => useAuthStore.getState().exitToSignIn()}>
+          </>
+        ) : authMode === "local" ? (
+          <Button variant="link" size="sm" className="min-w-0 truncate" onClick={() => useAuthStore.getState().exitToSignIn()}>
             Sign in to start a free Pro trial
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+      <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
+      <IconButton icon="settings" label="Settings" title={withShortcut("Settings", { key: "," })} onClick={() => openSettings()} />
+      {user && <IconButton icon="logout" label="Sign Out" onClick={() => setConfirmingSignOut(true)} />}
+      {confirmingSignOut && (
+        <SignOutConfirm
+          onCancel={() => setConfirmingSignOut(false)}
+          onConfirm={async () => {
+            setConfirmingSignOut(false);
+            await signOut();
+          }}
+        />
+      )}
     </div>
   );
 }

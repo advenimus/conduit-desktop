@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { useShellStore, type RailView } from "../../../stores/shellStore";
 import { IconButton, SegmentedControl, type SegmentOption } from "../../ui";
-import BetaPill from "../../common/BetaPill";
 import ChatList from "../../chat-list/ChatList";
 import WaitingCount from "../../chat-list/WaitingCount";
 import PaneHeader from "./PaneHeader";
@@ -37,7 +36,6 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
       style={{ width }}
     >
       <PaneHeader leadsWindow>
-        <BetaPill className="mx-1" />
         <div className="flex-1" />
         <IconButton icon="sidebarHide" label="Hide chats and vaults" onClick={hideRail} />
       </PaneHeader>

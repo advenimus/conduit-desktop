@@ -759,9 +759,8 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
           <img
             src={frozenScreenshot}
             alt=""
-            className="absolute inset-0 w-full h-full object-contain"
+            className="pointer-events-none absolute inset-0 h-full w-full bg-editor object-contain"
             draggable={false}
-            style={{ pointerEvents: "none", background: "#000" }}
             onLoad={onScreenshotLoaded}
             onError={onScreenshotError}
           />

@@ -41,7 +41,7 @@ function PutAwayDialog({ title, message, sessions, confirmLabel, danger, onConfi
         </>
       }
     >
-      <p className="text-ink-muted">{message}</p>
+      <p className="text-ink-secondary">{message}</p>
       <Checkbox
         className="mt-3"
         checked={close}
@@ -73,7 +73,7 @@ export function DeleteChatWithSessionsDialog(props: { entry: ChatListEntry; sess
   return (
     <PutAwayDialog
       title="Delete this chat?"
-      message={`"${props.entry.title}" is removed from this computer and stops if it is running. This cannot be undone. ${program} keeps its own copy of the conversation in its own history, which Conduit leaves alone. Its agent has ${sessionsText(props.sessions)}.`}
+      message={`"${props.entry.title}" stops and is removed from this computer. ${program} keeps its own copy of the conversation. Its agent has ${sessionsText(props.sessions)}.`}
       sessions={props.sessions}
       confirmLabel="Delete"
       danger

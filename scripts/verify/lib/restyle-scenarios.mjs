@@ -125,7 +125,7 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await setSidebar(d, 'docked');
   await expandFolders(d);
   await selectEntry(d, ids.web);
-  await waitForText(d, 'offline');
+  await waitForText(d, 'Offline');
   await rs.shot(d, mode, '46-sidebar-cached-offline');
   await rs.inventory(d, mode, screen('sidebar-cached-offline'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'cached-offline');

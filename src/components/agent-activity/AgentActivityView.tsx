@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { showChat } from "../../lib/showChat";
 import { openDashboardForEntry } from "../../lib/openDashboard";
 import { toast } from "../common/Toast";
-import { Button, Callout, EmptyState, Spinner } from "../ui";
+import { Button, Callout, EmptyState, PageHeader, Spinner } from "../ui";
 import type { ActivityRecord, AgentActivityResponse } from "../../types/agentActivity";
 import { ActivityDetail } from "./ActivityDetail";
 import { ActivityFilters, NO_FILTERS, isFiltered, queryOf, type Filters } from "./ActivityFilters";
@@ -30,14 +30,11 @@ function StoreNotices({ data, onStartOver }: { data: AgentActivityResponse; onSt
   return (
     <>
       {data.status === "not_saved" && (
-        <Callout tone="warning">
-          Agent activity can't be saved on this computer because its secure storage isn't available. It shows here until
-          Conduit quits.
-        </Callout>
+        <Callout tone="warning">This computer's secure storage is not available, so activity shows here only until Conduit quits.</Callout>
       )}
       {data.status === "unreadable" && (
         <Callout tone="warning">
-          <p>Agent activity saved earlier can't be read on this computer, so it is kept as it is. New activity shows here until Conduit quits.</p>
+          <p>Activity saved earlier can't be read here, so it is kept as it is. New activity shows until Conduit quits.</p>
           <Button className="mt-2" onClick={onStartOver}>
             Delete it and start a new log
           </Button>
@@ -91,25 +88,23 @@ export default function AgentActivityView() {
   const filtered = isFiltered(filters);
   return (
     <div data-cv-agent-activity="" data-cv-activity-ready={data ? "" : undefined} className="flex h-full min-h-0 flex-1 flex-col bg-editor">
-      <header className="flex items-start gap-3 border-b border-divider px-6 py-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-title font-semibold text-ink">Agent activity</h2>
-          <p className="text-body text-ink-muted">
-            What AI agents and paired phones did with Conduit's tools on this computer. Kept encrypted here for 90 days,
-            never synced.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Button size="sm" icon="download" disabled={!page || page.total === 0} onClick={() => void exportAs("csv")}>
-            Export CSV
-          </Button>
-          <Button size="sm" disabled={!page || page.total === 0} onClick={() => void exportAs("json")}>
-            Export JSON
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        title="Agent activity"
+        meta="Kept encrypted on this computer for 90 days, never synced"
+        actions={
+          <>
+            <Button size="sm" icon="download" disabled={!page || page.total === 0} onClick={() => void exportAs("csv")}>
+              Export CSV
+            </Button>
+            <Button size="sm" disabled={!page || page.total === 0} onClick={() => void exportAs("json")}>
+              Export JSON
+            </Button>
+          </>
+        }
+        className="px-6 pt-6 pb-4"
+      />
 
-      <div className="flex flex-col gap-3 border-b border-divider px-6 py-3">
+      <div className="flex flex-col gap-3 border-b border-divider px-6 pb-4">
         {data && <StoreNotices data={data} onStartOver={() => void startOver()} />}
         <ActivityFilters value={filters} onChange={setFilters} page={page} />
         {page && (page.total > 0 || filtered || page.hiddenLocked > 0) && (
@@ -140,7 +135,7 @@ export default function AgentActivityView() {
               <EmptyState
                 icon="history"
                 title="No agent activity yet"
-                description="When a chat, an agent on this computer or a paired phone uses Conduit's tools, each action shows here as it happens."
+                description="Each action a chat, agent or paired phone takes shows here"
               />
             )
           ) : (

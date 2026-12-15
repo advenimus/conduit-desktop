@@ -359,7 +359,7 @@ describe("PaneTabBar Home tab", () => {
     expect(home.getAttribute("data-cv-home-tab")).toBe("");
     expect([...home.children].map((c) => c.className)).toEqual(["cv-tab-fill", "flex", "cv-tab-label"]);
     expect(home.querySelector(".cv-tab-label")!.textContent).toBe("Home");
-    expect(home.querySelector("svg")!.getAttribute("class")).toContain("text-link");
+    expect(home.querySelector("svg")!.getAttribute("class")).not.toContain("text-link");
     expect(home.querySelector(".cv-tab-close")).toBeNull();
     expect(tab("s-term").hasAttribute("data-cv-home-tab")).toBe(false);
   });
@@ -481,7 +481,7 @@ describe("PaneTabBar folder view tab", () => {
   });
 });
 
-describe("PaneTabBar Beta pill", () => {
+describe("PaneTabBar and the Beta pill", () => {
   const TOP_LEFT: PaneEdges = { top: true, left: true };
   let saved: typeof window.electron;
 
@@ -499,23 +499,10 @@ describe("PaneTabBar Beta pill", () => {
 
   const pill = (bar: HTMLElement) => [...bar.querySelectorAll("button")].find((b) => b.textContent === "Beta");
 
-  it("shows on a beta build in the first tab strip while no side pane is on the left, after Show chats", async () => {
+  it("stays out of the tab strip on a beta build: Beta shows in About and Updates only", async () => {
     const { bar } = setup({ leftPane: "hidden", edges: TOP_LEFT });
-    await waitFor(() => expect(pill(bar)).toBeTruthy());
-    const toggle = bar.querySelector("[data-cv-show-chats]")!;
-    expect(toggle.compareDocumentPosition(pill(bar)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pill(bar)!.getAttribute("type")).toBe("button");
-  });
-
-  it("leaves it to the left pane's header while that pane is open", async () => {
-    const { bar } = setup({ leftPane: "shown", edges: TOP_LEFT });
     await act(async () => {});
-    expect(pill(bar)).toBeUndefined();
-  });
-
-  it("shows only in the pane at the window's top left", async () => {
-    const { bar } = setup({ leftPane: "hidden", edges: { top: true, left: false } });
-    await act(async () => {});
+    expect(bar.querySelector("[data-cv-show-chats]")).not.toBeNull();
     expect(pill(bar)).toBeUndefined();
   });
 
