@@ -276,7 +276,7 @@ async function homeScreens(d, rec, sessions) {
   await pressKey(d, 'Escape');
 
   await clickText(d, 'Customize', { exact: true, selector: 'button' });
-  await waitForText(d, 'Customize Home');
+  await waitForText(d, 'Show on Home');
   await rec.shot('customize', 'Customize popover');
   await pressKey(d, 'Escape');
 

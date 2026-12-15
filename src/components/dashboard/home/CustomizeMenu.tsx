@@ -62,7 +62,7 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} placement="bottom-end" className="w-72" aria-label="Customize Home">
         <div className="space-y-4 p-2">
-          <p className="text-body font-semibold text-ink">Customize Home</p>
+          <p className="text-body font-semibold text-ink">Customize</p>
           <div className="space-y-2">
             <GroupLabel>Show on Home</GroupLabel>
             <div className="flex flex-col gap-2">
