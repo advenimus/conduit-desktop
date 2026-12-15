@@ -49,7 +49,7 @@ describe("QuickConnect", () => {
       "input:hostname or IP",
       "label:Port",
       "input:22",
-      "label:Stored Credential",
+      "label:Saved login",
       "select:",
       "label:Username",
       "input:username",

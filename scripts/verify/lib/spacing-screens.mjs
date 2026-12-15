@@ -234,7 +234,7 @@ async function dialogs(ctx, d, rec, env) {
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:quick-connect');
-  await waitForText(d, 'Stored Credential');
+  await waitForText(d, 'Saved login');
   await rec.shot('dialog-quick-connect', 'Quick Connect dialog');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
