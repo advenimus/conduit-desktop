@@ -225,7 +225,7 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
   await step('customize', async () => {
     await scrollHome(d, 'top');
     await clickText(d, 'Customize', { exact: true, selector: 'button' });
-    await waitForText(d, 'Customize Home');
+    await waitForText(d, 'Show on Home');
     await rec.shot('customize-popover', 'Customize popover');
     await clickText(d, 'Favorites', { exact: true, selector: '[aria-label="Customize Home"] label' });
     await clickText(d, 'Agent activity', { exact: true, selector: '[aria-label="Customize Home"] label' });

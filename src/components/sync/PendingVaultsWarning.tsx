@@ -42,7 +42,7 @@ export default function PendingVaultsWarning() {
   };
   const turnOn = () => run(async () => {
     await syncApi.setEnabled(true);
-    toast.success("Multi-device sync is on.", "The changes sync the next time you unlock the vault.");
+    toast.success("Multi-device sync is on", "The changes sync the next time you unlock the vault.");
   }, "Could not turn sync on");
   const exportThem = () => run(async () => {
     for (const p of state.pendingVaults) {

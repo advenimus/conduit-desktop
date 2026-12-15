@@ -132,7 +132,7 @@ function NotificationStack() {
 
 const KEY_STORE_NOTE_MS = 12_000;
 
-/** Cached auth: the centered strip under the accent line (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
+/** Cached auth: the centered strip at the top of the main layout (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
 function OfflineBanner() {
   return (
     <Banner
@@ -255,7 +255,7 @@ function App() {
         toast.warning(`Your trial ends in ${days} days. Subscribe to keep access.`);
         localStorage.setItem(lastWarningKey, today);
       } else if (days <= 7) {
-        toast.info(`Your trial ends in ${days} days.`);
+        toast.info(`Your trial ends in ${days} days`);
         localStorage.setItem(lastWarningKey, today);
       }
     });
@@ -269,7 +269,7 @@ function App() {
         const profile = useAuthStore.getState().profile;
         const status = profile?.subscription_status;
         if (status === 'active') {
-          toast.success('Your trial has ended and your Pro subscription is now active.', {
+          toast.success('Your trial has ended and your Pro subscription is now active', {
             persistent: true,
             actions: [{ label: 'Relaunch', onClick: () => invoke('app_relaunch'), variant: 'primary' }],
           });

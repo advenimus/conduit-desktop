@@ -45,8 +45,6 @@ export function leftOutLines(m: LeftOut): string[] {
 /** For the agent: the cap left some memories out, and memory_list finds them. */
 const capLine = (n: number): string => `${n} more ${n === 1 ? 'memory was' : 'memories were'} left out; memory_list finds ${n === 1 ? 'it' : 'them'}.`;
 
-/** For the user: the same, in their words. */
-const capLineForUser = (n: number): string => `${n} more ${n === 1 ? "memory wasn't" : "memories weren't"} loaded.`;
 
 /** The block, or null when there is nothing to tell. */
 export function memoryBlock(m: BlockMemories): string | null {
@@ -70,9 +68,16 @@ export function memoryBlock(m: BlockMemories): string | null {
   return [...lines, ...leftOut].join('\n');
 }
 
-/** What the user sees above their first message: "1 memory loaded", then any left-out line. */
-export function memoriesLoadedLines(m: { count: number } & LeftOut & Capped): string[] {
-  const loaded = m.count > 0 ? [`${plural(m.count, 'memory', 'memories')} loaded`] : [];
-  const capped = m.leftOut ? [capLineForUser(m.leftOut)] : [];
-  return [...loaded, ...leftOutLines(m), ...capped];
+/** What the user sees above their first message, one short status line: "3 memories loaded. 1 locked vault skipped". */
+export function memoriesLoadedLine(m: { count: number } & LeftOut & Capped): string {
+  const parts = m.failed
+    ? ["Memories couldn't be read"]
+    : [
+        ...(m.count > 0 ? [`${plural(m.count, 'memory', 'memories')} loaded`] : []),
+        ...(m.locked > 0 ? [`${plural(m.locked, 'locked vault', 'locked vaults')} skipped`] : []),
+        ...(m.unreadVaults ? [`${plural(m.unreadVaults, 'vault', 'vaults')} couldn't be read`] : []),
+        ...(m.unreadable > 0 ? [`${plural(m.unreadable, 'memory', 'memories')} couldn't be read`] : []),
+        ...(m.leftOut ? [`${m.leftOut} more left out`] : []),
+      ];
+  return parts.join('. ');
 }

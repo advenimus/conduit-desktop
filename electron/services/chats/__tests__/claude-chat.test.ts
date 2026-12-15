@@ -181,7 +181,7 @@ describe('the reply as chat events', () => {
     await chat.send('hi');
     fake.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['Prompt is too long'], session_id: 's-1' });
     await settle();
-    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'Prompt is too long' });
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply', detail: 'Prompt is too long' });
   });
 
   it('says in plain words how to sign in when Claude Code is not signed in, and keeps its own words as detail', async () => {
@@ -217,7 +217,7 @@ describe('the reply as chat events', () => {
     fake.emit({ ...assistant('msg_6', [{ type: 'text', text: 'Slow down' }]), error: 'rate_limit' });
     fake.emit({ type: 'result', subtype: 'success', is_error: true, result: 'Rate limited', session_id: 's-1' });
     await settle();
-    expect(events.at(-1)).toMatchObject({ message: 'Claude could not finish this reply.' });
+    expect(events.at(-1)).toMatchObject({ message: 'Claude could not finish this reply' });
   });
 });
 
@@ -272,7 +272,7 @@ describe("the chat's start and end", () => {
     await chat.send('hi');
     fake.finish(new Error('Claude Code process terminated by signal SIGKILL'));
     await settle();
-    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Claude stopped working on this chat.', detail: 'Claude Code process terminated by signal SIGKILL' });
+    expect(events.at(-1)).toEqual({ type: 'ended', message: 'Claude stopped working on this chat', detail: 'Claude Code process terminated by signal SIGKILL' });
     expect(released).toEqual(['token-1']);
     expect(chat.running).toBe(false);
     await expect(chat.send('again')).rejects.toThrow(/ended/);
@@ -287,7 +287,7 @@ describe("the chat's start and end", () => {
     fake.finish(new Error('Claude Code returned an error result: Prompt is too long'));
     await settle();
     expect(events.slice(-2)).toEqual([
-      { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'Prompt is too long' },
+      { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply', detail: 'Prompt is too long' },
       { type: 'ended' },
     ]);
   });

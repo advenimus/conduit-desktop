@@ -36,7 +36,7 @@ export default function StartupStatus() {
         const next = new Map(prev);
         next.set("freerdp", {
           id: "freerdp",
-          label: "FreeRDP Helper",
+          label: "FreeRDP helper",
           phase,
           message,
           detail,

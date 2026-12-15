@@ -421,7 +421,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       const { authMode } = useAuthStore.getState();
       if (authMode !== 'local' && params.entry_type !== 'credential' && params.entry_type !== 'document') {
         if (!useTierStore.getState().canCreateEntry()) {
-          toast.error("Entry limit reached on your plan.", { actions: [seePlansToastAction] });
+          toast.error("Entry limit reached on your plan", { actions: [seePlansToastAction] });
           return null;
         }
       }
@@ -453,7 +453,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       const { authMode } = useAuthStore.getState();
       if (authMode !== 'local' && entry.entry_type !== 'credential' && entry.entry_type !== 'document') {
         if (!useTierStore.getState().canCreateEntry()) {
-          toast.error("Entry limit reached on your plan.", { actions: [seePlansToastAction] });
+          toast.error("Entry limit reached on your plan", { actions: [seePlansToastAction] });
           return null;
         }
       }
@@ -467,7 +467,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('TIER_LIMIT_REACHED')) {
-        toast.error("Entry limit reached on your plan.", { actions: [seePlansToastAction] });
+        toast.error("Entry limit reached on your plan", { actions: [seePlansToastAction] });
       } else {
         console.error("Failed to duplicate entry:", err);
         toast.error("Failed to duplicate entry");
@@ -726,7 +726,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     // Tier enforcement: prevent opening locked entries
     if (isLockedIn(vaultIdArg, id)) {
-      toast.error("This entry is locked on your plan.", { actions: [seePlansToastAction] });
+      toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
       return;
     }
 
@@ -753,7 +753,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     if (!entry || entry.entry_type === "credential") return;
 
     if (isLockedIn(vaultIdArg, id)) {
-      toast.error("This entry is locked on your plan.", { actions: [seePlansToastAction] });
+      toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
       return;
     }
 

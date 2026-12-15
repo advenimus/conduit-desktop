@@ -49,9 +49,9 @@ async function startChat() {
 describe("a chat that ended in an error", () => {
   it("says it in plain words and keeps what the provider said behind Details", async () => {
     await startChat();
-    emit({ type: "turn_ended", outcome: "error", message: "Claude could not finish this reply.", detail: "Resume rejected by --resume-drops-turn: entry 4 [type=user]" });
+    emit({ type: "turn_ended", outcome: "error", message: "Claude could not finish this reply", detail: "Resume rejected by --resume-drops-turn: entry 4 [type=user]" });
     const note = document.querySelector("[data-cv-chat-note='error']")!;
-    expect(note.textContent).toContain("Claude could not finish this reply.");
+    expect(note.textContent).toContain("Claude could not finish this reply");
     const details = note.querySelector("details")!;
     expect(details.open).toBe(false);
     expect(details.querySelector("pre")).not.toBeVisible();
@@ -61,7 +61,7 @@ describe("a chat that ended in an error", () => {
 
   it("shows no Details when there is nothing more to say", async () => {
     await startChat();
-    emit({ type: "turn_ended", outcome: "error", message: "Codex could not start this reply." });
+    emit({ type: "turn_ended", outcome: "error", message: "Codex could not start this reply" });
     expect(document.querySelector("[data-cv-chat-note='error'] details")).toBeNull();
   });
 });

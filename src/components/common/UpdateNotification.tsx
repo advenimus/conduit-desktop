@@ -124,7 +124,7 @@ export default function UpdateNotificationBridge() {
           toast.info(`Checking for update v${result.version}...`);
         } else {
           setUpdate(null);
-          toast.info("Conduit is up to date.");
+          toast.info("Conduit is up to date");
         }
       } catch {
         // Check failed — silently ignore

@@ -154,6 +154,12 @@ describe("EntryDashboard (restyle)", () => {
     expect(screen.getByText("Empty document")).toBeInTheDocument();
   });
 
+  it("previews a document without a first heading that repeats the page title", async () => {
+    await setup(entry({ id: "d1", name: "Runbook", entry_type: "document", config: { content: "# Runbook\n\nRestart nginx first." } }));
+    expect(screen.getAllByRole("heading", { name: "Runbook" })).toHaveLength(1);
+    expect(screen.getByText("Restart nginx first.")).toBeInTheDocument();
+  });
+
   it("shows Entry not found on the editor surface", () => {
     useEntryStore.setState({ entries: [] } as never);
     const { container } = render(<EntryDashboard entryId="missing" />);

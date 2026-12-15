@@ -7,7 +7,7 @@ class FakeChat implements ProviderChat {
   running = false;
   interrupted = 0;
   /** What the provider says once it is stopped. */
-  onStop: ChatEvent = { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.', detail: 'aborted' };
+  onStop: ChatEvent = { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply', detail: 'aborted' };
   constructor(readonly emit: (e: ChatEvent) => void) {}
   async send(text: string) {
     this.running = true;
@@ -62,8 +62,8 @@ describe('stopping a reply', () => {
     await h.interrupt(chatId);
     await h.send(chatId, 'two');
     made[0].running = false;
-    made[0].emit({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.' });
-    expect(events().at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.' });
+    made[0].emit({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' });
+    expect(events().at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' });
     expect(events().filter((e) => e.type === 'notice')).toHaveLength(1);
   });
 
@@ -76,7 +76,7 @@ describe('stopping a reply', () => {
     await h.interrupt(chatId);
     await h.send(chatId, 'two');
     made[0].running = false;
-    made[0].emit({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply.' });
+    made[0].emit({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' });
     expect(events().some((e) => e.type === 'notice')).toBe(false);
     expect(events().at(-1)).toMatchObject({ type: 'turn_ended', outcome: 'error' });
   });

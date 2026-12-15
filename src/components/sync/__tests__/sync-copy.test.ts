@@ -107,10 +107,10 @@ describe("dialog and toast copy", () => {
   it("words transient notices", () => {
     const base = { id: "t", createdMs: 0 };
     expect(transientToast({ ...base, kind: "copy-merged", params: { provider: "dropbox", name: "Vault (conflicted copy).conduit" } }).title).toBe(
-      "Merged changes from a copy Dropbox made.",
+      "Merged changes from a copy Dropbox made",
     );
     expect(transientToast({ ...base, kind: "rebound", params: { from: "a", to: "b" } }).action).toBe("undo-rebind");
-    expect(transientToast({ ...base, kind: "pending-at-start", params: { count: 12 } }).title).toBe("12 changes exist only on this device.");
+    expect(transientToast({ ...base, kind: "pending-at-start", params: { count: 12 } }).title).toBe("12 changes exist only on this device");
     expect(persistedToast({ id: "n", kind: "dropped-setting", key: null, createdMs: 0, sourceSha256: null, count: 1 })).toBeNull();
   });
 

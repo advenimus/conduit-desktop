@@ -27,7 +27,7 @@ describe("a plan stops what the person just tried", () => {
     await useEntryStore.getState().openEntry("a1");
     expect(toast.error).toHaveBeenCalledTimes(1);
     const [title, options] = toast.error.mock.calls[0] as [string, { actions: { label: string }[] }];
-    expect(title).toBe("This entry is locked on your plan.");
+    expect(title).toBe("This entry is locked on your plan");
     expect(options.actions.map((a) => a.label)).toEqual(["See plans"]);
   });
 
@@ -42,7 +42,7 @@ describe("a plan stops what the person just tried", () => {
     const made = await useEntryStore.getState().createEntry({ name: "x", entry_type: "ssh" } as never);
     expect(made).toBeNull();
     const [title, options] = toast.error.mock.calls[0] as [string, { actions: { label: string }[] }];
-    expect(title).toBe("Entry limit reached on your plan.");
+    expect(title).toBe("Entry limit reached on your plan");
     expect(options.actions.map((a) => a.label)).toEqual(["See plans"]);
     expect(invoke).not.toHaveBeenCalledWith("entry_create", expect.anything(), expect.anything());
   });

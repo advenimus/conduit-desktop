@@ -47,7 +47,7 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
     setBusy(true);
     try {
       await useSyncStore.getState().resolveGroup(appearanceRequest(item, selections));
-      toast.success("Appearance resolved.");
+      toast.success("Appearance resolved");
     } catch (err) {
       toast.error("Could not save your choice", errorText(err, "Try again."));
     } finally {
@@ -152,7 +152,7 @@ function UndecryptableView({ item }: { item: Item<"undecryptable"> }) {
         setError("That password didn't work.");
         return;
       }
-      toast.success(`${field.label} recovered.`);
+      toast.success(`${field.label} recovered`);
       await useSyncStore.getState().loadConflicts();
     } catch (err) {
       setError(errorText(err, "Could not recover the value."));

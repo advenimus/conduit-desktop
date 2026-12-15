@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PopupMenuItem } from "../../../utils/contextMenu";
-import { entryMenuItems, multiSelectMenuItems, type EntryMenuFacts } from "../entryMenu";
+import { entryMenuItems, folderMenuItems, multiSelectMenuItems, type EntryMenuFacts } from "../entryMenu";
 
 const SSH: EntryMenuFacts = {
   locked: false,
@@ -55,5 +55,27 @@ describe("entry menu", () => {
 
   it("names a multi-selection delete in sentence case", () => {
     expect(multiSelectMenuItems(3)[1].label).toBe("Delete 3 items");
+  });
+});
+
+describe("folder menu", () => {
+  const ALL = { canEdit: true, canManagePermissions: true, isAdmin: true };
+
+  it("puts icons only on New entry, New folder, Edit and Delete; entry types keep their glyphs", () => {
+    const items = folderMenuItems(ALL);
+    const outsideTypes = walk(items.map((i) => (i.id === "new_entry" ? { ...i, children: [] } : i)));
+    expect(outsideTypes.filter((i) => i.icon).map((i) => i.id)).toEqual(["new_entry", "new_folder", "edit_folder", "delete"]);
+    expect(byId(items, "new_entry")?.children?.find((c) => c.label === "SSH")?.icon).toBe("terminal");
+  });
+
+  it("groups view, create, change, permissions and delete in sentence case", () => {
+    const items = folderMenuItems(ALL);
+    expect(items.map((i) => (i.type === "separator" ? "|" : i.label))).toEqual([
+      "View info", "|", "New entry", "New folder", "Add knowledge article", "|", "Edit", "Rename", "Move to...", "|", "Manage permissions", "|", "Delete",
+    ]);
+  });
+
+  it("gives a viewer View info alone", () => {
+    expect(folderMenuItems({ canEdit: false, canManagePermissions: false, isAdmin: false }).map((i) => i.id)).toEqual(["view_info"]);
   });
 });

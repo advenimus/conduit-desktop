@@ -1,13 +1,12 @@
 import { Tag, Button, InlineNote, cx } from "../ui";
 import type { ChatMessage } from "../../lib/chatEvents";
-import { HOME_OFFER_NAME, memoriesLoadedLines, type TidiedChange } from "../../lib/memory";
+import { HOME_OFFER_NAME, memoriesLoadedLine, type TidiedChange } from "../../lib/memory";
 
 const MEMORY_ICON = "bookmark";
 
-/** The line above the chat's first message: how many memories it got, and which vaults' were left out, as one sentence run. */
+/** The line above the chat's first message: how many memories it got, and what was left out. */
 export function MemoriesLine({ message }: { message: Extract<ChatMessage, { role: "memories" }> }) {
-  const lines = memoriesLoadedLines(message);
-  const text = lines.map((line, i) => (i < lines.length - 1 && !line.endsWith(".") ? `${line}.` : line)).join(" ");
+  const text = memoriesLoadedLine(message);
   return (
     <InlineNote data-cv-chat-memories="" title="Conduit told the agent these memories with your first message." icon={MEMORY_ICON} size="sm">
       {text}

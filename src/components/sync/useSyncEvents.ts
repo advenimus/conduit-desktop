@@ -45,7 +45,7 @@ function onDisplaced(ev: DisplacedEvent): void {
   useEntryStore.setState({ entries: [], folders: [] });
   if (ev.reason === "yielded") {
     const name = ev.fileName?.replace(/\.conduit$/, "") || "The vault";
-    toast.info(`${name} locked on this device.`, `It stays open on ${deviceNameOr(ev.byDeviceName)}.`);
+    toast.info(`${name} locked on this device`, `It stays open on ${deviceNameOr(ev.byDeviceName)}.`);
     return;
   }
   useSyncStore.getState().setDisplaced(ev);
@@ -58,7 +58,7 @@ function onDisplacedBehind(ev: DisplacedEvent): void {
     return;
   }
   const name = ev.fileName?.replace(/\.conduit$/, "") || "A vault";
-  toast.info(`${name} locked on this device.`, `It is open on ${deviceNameOr(ev.byDeviceName)}. Your other vaults stay open.`);
+  toast.info(`${name} locked on this device`, `It is open on ${deviceNameOr(ev.byDeviceName)}. Your other vaults stay open.`);
 }
 
 /** The open vault's file moved (spec 5.9 rebind, Locate, rename): the title and recent list follow. */

@@ -43,7 +43,7 @@ describe("CustomizeMenu", () => {
   it("lists the sections and both thresholds", async () => {
     const { panel } = openMenu();
     const p = panel();
-    expect(within(p).getByText("Customize Home")).toHaveClass("text-body", "font-semibold", "text-ink");
+    expect(within(p).getByText("Customize", { selector: "p" })).toHaveClass("text-body", "font-semibold", "text-ink");
     expect(within(p).getByText("Show on Home")).toBeInTheDocument();
     expect(within(p).getByText("Needs attention", { selector: "p" })).toBeInTheDocument();
     const boxes = within(p).getAllByRole("checkbox");

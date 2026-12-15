@@ -56,7 +56,7 @@ async function providerConflictCopy(ctx) {
   const t0 = Date.now();
   const toast = await waitForToast(a, 'Merged changes from a copy', { after: mark, timeoutMs: NOTICE_MS });
   ctx.step(`A merged it automatically after ${((Date.now() - t0) / 1000).toFixed(1)} s: "${toast.title}" ${toast.message}`);
-  ctx.checkEqual({ title: toast.title, message: toast.message }, { title: 'Merged changes from a copy Dropbox made.', message: `'${name}'` }, 'the toast names the provider and the copy');
+  ctx.checkEqual({ title: toast.title, message: toast.message }, { title: 'Merged changes from a copy Dropbox made', message: `'${name}'` }, 'the toast names the provider and the copy');
   await waitForEntry(a, x.id, (e) => e?.port === 2201, { label: 'C\'s edit merged on A' });
   await waitShared(ctx, vault, (rows) => rowOf(rows, x.id)?.port === 2201, 'A published the merged edit');
   const state = (await ctx.ui.readSyncState(a)).status;
@@ -226,7 +226,7 @@ async function sideFilesPause(ctx) {
   t0 = Date.now();
   const label = await confirmSideFilesBanner(a);
   ctx.checkEqual(label, 'Conduit is closed on my other computers', 'the confirm button');
-  await waitForToast(a, 'Syncing resumed.', { after: mark });
+  await waitForToast(a, 'Syncing resumed', { after: mark });
   const resumed = await waitForStatus(a, () => true, { label: 'A status after the confirmation' });
   ctx.step(`A status right after the confirmation: ${resumed.kind}${resumed.pauseReason ? ` (${resumed.pauseReason})` : ''}`);
   ctx.checkEqual(sideFilesNextTo(vault), [], 'the side files left the cloud folder');
