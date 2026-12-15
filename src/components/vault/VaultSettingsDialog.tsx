@@ -795,7 +795,14 @@ export default function VaultSettingsDialog({
     loadVaultMembers();
   }, [loadVaultMembers]);
 
+  // Its pages belong to the team vault in front; with none in front (it locked or closed) there is nothing to show.
+  useEffect(() => {
+    if (!teamVaultId) onClose();
+  }, [teamVaultId, onClose]);
+
   const navItems = NAV_ITEMS.filter((item) => item.id !== "activity" || myTeamRole === "admin");
+
+  if (!teamVaultId) return null;
 
   return (
     <Dialog open title="Vault settings" width={900} closeOnEscape={false} onClose={onClose} layout="custom">
@@ -816,20 +823,20 @@ export default function VaultSettingsDialog({
             </div>
           ) : activeTab === "members" ? (
             <MembersTab
-              teamVaultId={teamVaultId!}
+              teamVaultId={teamVaultId}
               vaultMembers={vaultMembers}
               isTeamAdmin={myTeamRole === "admin"}
               loadVaultMembers={loadVaultMembers}
             />
           ) : activeTab === "permissions" ? (
             <FolderPermissionsTab
-              teamVaultId={teamVaultId!}
+              teamVaultId={teamVaultId}
               vaultMembers={vaultMembers}
               myVaultRole={myVaultRole}
               initialFolderId={initialFolderId}
             />
           ) : (
-            <AuditLogViewer embedded teamVaultId={teamVaultId!} />
+            <AuditLogViewer embedded teamVaultId={teamVaultId} />
           )}
         </div>
       </div>
