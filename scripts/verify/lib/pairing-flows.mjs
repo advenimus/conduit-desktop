@@ -134,7 +134,7 @@ export function waitForPairPhase(device, phase, { timeoutMs = 15_000 } = {}) {
 }
 
 /** Reads the QR code off the screen as a phone camera would: the picture's pixels, decoded. */
-async function scanQr(device) {
+export async function scanQr(device) {
   const image = await withTimeout(
     device.page.evaluate(async (root) => {
       const img = document.querySelector(`${root} img[data-cv-pairing-qr]`);

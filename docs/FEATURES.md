@@ -956,11 +956,11 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 
 ### Onboarding
 - Tier-aware onboarding wizard for first-time users, signed in or in local mode (local mode sees the Free steps, so the Pro and Team steps stay hidden; What's New opens for local mode too)
-- Free tier: 7 steps (Welcome, Chats and approvals, Your Vaults, Trusted vaults, Connections, Organization, External agents); Welcome and Chats and approvals show real captures of the app's chat
+- Free tier: 7 steps (What Conduit does, Chats and approvals, Your vaults, Trusted vaults, Connections, Organize, External agents); every step shows a real capture of the app in the window's light or dark mode
 - The sign-in screen and About say "Chat with your AI agent. You stay in charge." and name chats with approvals
 - Pro tier: 9 steps (adds Your phone, Multi-Device Sync)
 - Team tier: 12 steps (adds Team Vaults, Permissions, Audit Trail)
-- Full-screen wizard with a video, a capture or a quiet icon per step, dot indicators, prev/next navigation
+- One 720px column per step: a real capture of the app cropped to what the step shows (readable at 1:1, no pointer), the title with a "Pro feature" or "Team feature" tag where the step needs a plan, one line of text, then the details; the step count, Skip, Back and Next stay pinned at the bottom of the column
 - Skip ends it at any point; Escape does nothing, so a stray key never ends the tour
 - Existing users see onboarding already completed (settings migration)
 - Replayable via "Getting Started" button in Help dialog

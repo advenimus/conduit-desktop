@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The first-run tour videos (src/assets/onboarding/*.webm, used by onboarding-steps.ts): each step's clip
 // recorded from a quiet device of the real app driven at a person's pace, in local mode with the fictional
-// "Acme Infrastructure" vault or, for sync and team clips, test users on the local Appwrite. Real frames of
-// the real app; only the pointer is drawn (see lib/tour-capture.mjs). Never touches real vaults or accounts.
-// The tour shows the clip of the window's mode, so every clip is recorded in both: <clip>.webm (dark) and
-// <clip>-light.webm (light).
+// "Acme Infrastructure" vault or, for the phone, sync and team clips, test users on the local Appwrite. Real
+// frames of the real app, cropped to the region the step talks about, with no pointer and nothing drawn (see
+// lib/tour-capture.mjs). Never touches real vaults or accounts. The tour shows the clip of the window's mode,
+// so every clip is recorded in both: <clip>.webm (dark) and <clip>-light.webm (light). Each scene runs on its
+// own devices; a failing one is reported and the others still record.
 // Usage: node scripts/verify/capture-tour.mjs [--clip vault,organize,...] [--mode dark,light] [--out <dir>] [--keep <dir>]
 //   --mode  which modes to record (default: both)
 //   --out   where the .webm files go (default: src/assets/onboarding)
@@ -51,7 +52,6 @@ async function main() {
     } finally {
       await rec.stop();
     }
-    if (!clips.has(name)) return;
     const file = clipFile(name, mode);
     const result = await renderTourClip(dir, path.join(out, file));
     done.push({ file, ...result });
@@ -59,6 +59,7 @@ async function main() {
     if (!keep) fs.rmSync(dir, { recursive: true, force: true });
   };
   let failure = null;
+  const failed = [];
   try {
     const mainJs = await buildForRun(run);
     const vite = await startVite(run, await freePort());
@@ -66,8 +67,9 @@ async function main() {
     try {
       for (const mode of modes) {
         log(`recording in ${mode} mode`);
-        await runTourScenes(ctx, recordFor(mode), clips, mode);
-        // The sync and team clips name their users by fixed addresses; the next mode makes them again.
+        const failures = await runTourScenes(ctx, recordFor(mode), clips, mode);
+        failed.push(...failures.map((f) => `${clipFile(f.name, mode)}: ${f.error.message}`));
+        // The backend scenes name their users by fixed addresses; the next mode makes them again.
         await deleteTestUsers();
       }
     } finally {
@@ -80,6 +82,7 @@ async function main() {
     if (!keep) fs.rmSync(work, { recursive: true, force: true });
   }
   if (failure) console.error(`[tour] failed: ${failure.stack}`);
+  for (const line of failed) console.error(`[tour] not recorded: ${line}`);
   const wanted = clips.size * modes.length;
   log(`${done.length} of ${wanted} clip(s) in ${out}, ${Math.round(done.reduce((n, c) => n + c.bytes, 0) / 1024)} KB in all`);
   return failure || done.length < wanted ? 1 : 0;

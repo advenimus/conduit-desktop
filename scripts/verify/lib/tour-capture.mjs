@@ -1,8 +1,9 @@
 // Footage for the first-run tour videos (src/assets/onboarding/*.webm): real frames of a quiet device's
 // window, taken by Chromium's screencast while a scene drives the app with the real pointer and keyboard
 // at a person's pace. Popup menus and toasts are child windows, so their own frames are laid over the main
-// window at their place on screen. The pointer itself is not part of a page, so the rendered clip draws an
-// arrow where the harness moved it. Nothing else is drawn: every pixel of the app comes from the app.
+// window at their place on screen. Each frame is cropped to the region the step talks about, found from the
+// bounds of a real element, at 1:1 or 1.5:1 so the text in it reads at the tour's column width. A page has
+// no pointer and none is drawn: every pixel of the clip comes from the app.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,30 +11,49 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { launchInMode } from './restyle-flows.mjs';
 import { devOrigin, windowRole } from './window-capture.mjs';
+import { withStores } from './restyle-data.mjs';
 import { mainEval, sleep, waitFor, withTimeout } from './ui.mjs';
 
-export const TOUR_WIDTH = 1280;
-export const TOUR_HEIGHT = 720;
+// The sessions at their narrowest (480) beside the Vaults panel at its narrowest (240), with the chats pane
+// hidden: the window is as wide as a clip region at 1:1, so a region never cuts a pane or a dialog in two.
+export const TOUR_WIDTH = 720;
+export const TOUR_HEIGHT = 640;
+const TOUR_VAULT_WIDTH = 240;
 export const TOUR_SCALE = 2;
-export const CLIP = Object.freeze({ width: 768, height: 432, fps: 20 });
+// The tour shows a clip in a 720x360 CSS px slot (OnboardingWizard): a region of that size plays at 1:1,
+// one of 480x240 at 1.5:1. The video is twice the slot's pixels, for Retina screens.
+export const REGION = Object.freeze({ w: 720, h: 360 });
+export const ZOOMS = Object.freeze([1, 1.5]);
+export const CLIP = Object.freeze({ width: 1440, height: 720, fps: 20, crf: 50 });
 
 const CHILD_ROLES = new Set(['menu', 'overlay']);
 const WINDOW_POLL_MS = 120;
 const POINTER_STEP_MS = 16;
-const CURSOR_CSS_HEIGHT = 22;
 
-/** Launches a quiet device in `mode` at 1280x720 (16:9, the tour's frame) and device scale 2. */
+/** Launches a quiet device in `mode` at TOUR_WIDTH x TOUR_HEIGHT and device scale 2, chats hidden. */
 export async function launchTourDevice(ctx, name, mode = 'dark', { env = {}, settings = {} } = {}) {
   const d = await launchInMode(ctx, name, mode, { args: [`--force-device-scale-factor=${TOUR_SCALE}`], env, settings });
   await sizeTourWindow(d);
+  await withStores(d, (width, s) => {
+    const shell = s.sidebar.getState();
+    if (shell.chatsOpen) shell.toggleChats();
+    shell.setVaultWidth(width);
+    shell.saveVaultWidth();
+    return true;
+  }, TOUR_VAULT_WIDTH, { label: 'hide chats, narrow vaults' });
   return d;
 }
 
 export async function sizeTourWindow(d) {
-  await mainEval(d, ({ BrowserWindow }, size) => {
+  await mainEval(d, ({ BrowserWindow, screen }, size) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.getURL().includes('.html'));
     win.setMinimumSize(size.w, size.h);
     win.setContentSize(size.w, size.h);
+    // Against the screen's right edge, a popup menu opened in the Vaults panel flips left into the window
+    // (electron/ipc/menu.ts layoutMenu), so the clip shows all of it.
+    const { workArea } = screen.getDisplayMatching(win.getBounds());
+    const bounds = win.getBounds();
+    win.setPosition(workArea.x + workArea.width - bounds.width, workArea.y);
     return true;
   }, { w: TOUR_WIDTH, h: TOUR_HEIGHT }, { label: 'size the window' });
   await d.page.addStyleTag({ content: '*::-webkit-scrollbar { display: none !important; }' });
@@ -43,20 +63,30 @@ export async function sizeTourWindow(d) {
   }, { timeoutMs: 15_000, label: `${d.name}: ${TOUR_WIDTH}x${TOUR_HEIGHT}` });
 }
 
-const FULL = Object.freeze({ x: 0, y: 0, w: TOUR_WIDTH, h: TOUR_HEIGHT });
 const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
-/** A 16:9 rect (CSS px) around `box` with `pad`, at least `minW` wide, kept inside the window. */
-export function frameAround(box, { pad = 40, minW = 560 } = {}) {
-  const aspect = TOUR_WIDTH / TOUR_HEIGHT;
-  let w = Math.max(minW, box.w + 2 * pad, (box.h + 2 * pad) * aspect);
-  w = Math.min(w, TOUR_WIDTH);
-  const h = w / aspect;
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const x = Math.min(Math.max(0, cx - w / 2), TOUR_WIDTH - w);
-  const y = Math.min(Math.max(0, cy - h / 2), TOUR_HEIGHT - h);
-  return { x, y, w, h };
+function place(start, size, span, align, pad, limit) {
+  const at = align === 'start' ? start - pad : align === 'end' ? start + size + pad - span : start + size / 2 - span / 2;
+  return Math.min(Math.max(0, at), limit - span);
+}
+
+/**
+ * The region (CSS px) a clip shows around an element's `box`: `size` (the slot it plays in, REGION by
+ * default) at `zoom` (1 or 1.5), lined up with the box's centre, or with its start or end edge plus `pad`
+ * (`x` and `y` each 'center', 'start' or 'end'), and kept inside a `width` x `height` window.
+ */
+export function regionAround(box, { size = REGION, zoom = 1, x = 'center', y = 'center', pad = 16, width = TOUR_WIDTH, height = TOUR_HEIGHT } = {}) {
+  if (!ZOOMS.includes(zoom)) throw new Error(`tour: zoom ${zoom} is not one of ${ZOOMS.join(', ')}`);
+  const w = size.w / zoom;
+  const h = size.h / zoom;
+  return { x: place(box.x, box.w, w, x, pad, width), y: place(box.y, box.h, h, y, pad, height), w, h };
+}
+
+/** The smallest box holding every box of `boxes`. */
+export function unionBox(boxes) {
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
 }
 
 async function startScreencast(page, onFrame, format) {
@@ -90,8 +120,8 @@ export async function startTourRecording(d, dir) {
   const frames = [];
   const children = new Map();
   const windowLog = [];
-  const pointer = { x: TOUR_WIDTH * 0.62, y: TOUR_HEIGHT * 0.55, log: [] };
-  const camera = [{ t: 0, rect: { ...FULL }, ms: 0 }];
+  const pointer = { x: TOUR_WIDTH * 0.62, y: TOUR_HEIGHT * 0.55 };
+  const camera = [];
   let seq = 0;
   const save = (source, wallMs, data, ext) => {
     seq += 1;
@@ -100,7 +130,6 @@ export async function startTourRecording(d, dir) {
     frames.push({ t: wallMs - t0, source, file });
   };
   const stops = [await startScreencast(d.page, (wall, data) => save('main', wall, data, 'jpg'), 'jpeg')];
-  pointer.log.push({ t: 0, x: pointer.x, y: pointer.y });
 
   const origin = devOrigin(d);
   let polling = true;
@@ -135,9 +164,10 @@ export async function startTourRecording(d, dir) {
   })();
 
   const page = d.page;
+  /** The box of a real element: a locator or a selector. A point ({x, y}) is only for the pointer. */
   const boxOf = async (target) => {
     if (typeof target === 'object' && 'x' in target && !('w' in target)) return { x: target.x, y: target.y, w: 0, h: 0 };
-    if (typeof target === 'object' && 'w' in target) return target;
+    if (typeof target !== 'string' && typeof target?.boundingBox !== 'function') throw new Error(`tour: ${JSON.stringify(target)} is not an element; regions come from real elements`);
     const locator = typeof target === 'string' ? page.locator(target) : target;
     const box = await locator.first().boundingBox({ timeout: 15_000 });
     if (!box) throw new Error(`tour: no box for ${String(target)}`);
@@ -157,7 +187,6 @@ export async function startTourRecording(d, dir) {
       pointer.x = from.x + (to.x - from.x) * p + bend.x * arc;
       pointer.y = from.y + (to.y - from.y) * p + bend.y * arc;
       await page.mouse.move(pointer.x, pointer.y);
-      pointer.log.push({ t: now(), x: pointer.x, y: pointer.y });
       await sleep(POINTER_STEP_MS);
     }
     return box;
@@ -185,27 +214,26 @@ export async function startTourRecording(d, dir) {
     /** Chooses `label` in the open popup menu with the pointer (the menu is a window of its own). */
     async menuItem(label, { ms = 550 } = {}) {
       const menu = await openMenu();
-      const item = menu.menuPage.locator('[role=menuitem]').filter({ hasText: new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }).first();
+      const item = menu.menuPage.getByRole('menuitem', { name: label, exact: true }).first();
       const box = await item.boundingBox({ timeout: 10_000 });
       const local = { x: box.x + Math.min(40, box.width / 3), y: box.y + box.height / 2 };
       await moveTo({ x: menu.x + local.x, y: menu.y + local.y }, { ms });
       await menu.menuPage.mouse.move(local.x, local.y);
       await sleep(260);
-      pointer.log.push({ t: now(), x: pointer.x, y: pointer.y, down: true });
       await menu.menuPage.mouse.click(local.x, local.y);
-      pointer.log.push({ t: now(), x: pointer.x, y: pointer.y });
       await sleep(450);
     },
-    /** Points at a <select> and picks `option` (a label); the native list itself is never drawn. */
-    async choose(selector, option, { after = 500 } = {}) {
-      await moveTo(selector);
+    /** Points at a <select> (a locator) and picks `option` (a label); the native list is a window of the OS and never shows. */
+    async choose(select, option, { after = 500 } = {}) {
+      await moveTo(select);
       await sleep(250);
-      await page.locator(selector).first().selectOption({ label: option });
+      await select.selectOption({ label: option });
       await sleep(after);
     },
     /** Runs `fn` with the time it takes cut from the clip (waiting on sync or the server). */
     async offCamera(fn) {
-      const from = now();
+      // Before the first focus the clip has shown nothing, so a cut there starts with the recording.
+      const from = camera.length === 0 ? 0 : now();
       try {
         return await fn();
       } finally {
@@ -219,10 +247,8 @@ export async function startTourRecording(d, dir) {
       await moveTo(target, opts);
       await sleep(opts.hover ?? 140);
       await page.mouse.down();
-      pointer.log.push({ t: now(), x: pointer.x, y: pointer.y, down: true });
       await sleep(70);
       await page.mouse.up();
-      pointer.log.push({ t: now(), x: pointer.x, y: pointer.y });
       await sleep(opts.after ?? 350);
     },
     async dblclick(target, opts = {}) {
@@ -258,11 +284,16 @@ export async function startTourRecording(d, dir) {
       await page.keyboard.press(key);
       await sleep(after);
     },
-    /** Moves the camera to `target` (a selector, locator or CSS rect) over `ms`; null shows the whole window. */
-    async focus(target, { pad = 40, minW = 560, ms = 700, wait = true } = {}) {
-      const rect = target === null ? { ...FULL } : frameAround(await boxOf(target), { pad, minW });
-      camera.push({ t: now(), rect, ms });
-      if (wait) await sleep(ms);
+    /**
+     * Moves the camera over `ms` to the region around `target`: a locator or selector, or a list of them for
+     * the box around all. Options as regionAround (zoom, x, y, pad). The first focus places the camera at once.
+     */
+    async focus(target, { ms = 700, wait = true, ...place } = {}) {
+      const targets = Array.isArray(target) ? target : [target];
+      const rect = regionAround(unionBox(await Promise.all(targets.map(boxOf))), place);
+      const first = camera.length === 0;
+      camera.push({ t: first ? 0 : now(), rect, ms: first ? 0 : ms });
+      if (wait && !first) await sleep(ms);
     },
   };
 
@@ -273,7 +304,8 @@ export async function startTourRecording(d, dir) {
       polling = false;
       await poll;
       for (const stop of stops) await stop();
-      const manifest = { width: TOUR_WIDTH, height: TOUR_HEIGHT, scale, end: now(), frames, windows: windowLog, pointer: pointer.log, camera, cuts };
+      if (camera.length === 0) throw new Error('tour: the scene never chose a region (human.focus)');
+      const manifest = { width: TOUR_WIDTH, height: TOUR_HEIGHT, scale, end: now(), frames, windows: windowLog, camera, cuts };
       fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest));
       return manifest;
     },
@@ -295,15 +327,6 @@ function cameraAt(camera, t) {
   return rect;
 }
 
-function pointerAt(log, t) {
-  let last = log[0];
-  for (const p of log) {
-    if (p.t > t) break;
-    last = p;
-  }
-  return last;
-}
-
 function lastBefore(list, t) {
   let found = null;
   for (const item of list) {
@@ -313,19 +336,11 @@ function lastBefore(list, t) {
   return found;
 }
 
-// The macOS arrow, in a 14x22 box with its point at (1, 1).
-const ARROW = 'M1 1 L1 17.5 L5 13.6 L7.8 20 L10.6 18.8 L7.9 12.6 L13.2 12.6 Z';
-
-function cursorSvg(height) {
-  const s = height / 22;
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(15 * s)}" height="${Math.ceil(22 * s)}"><g transform="scale(${s})"><path d="${ARROW}" fill="#000" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></g></svg>`);
-}
-
 /**
  * Renders a recording made by startTourRecording into a VP9 .webm at `out`, CLIP.width x CLIP.height
  * and CLIP.fps, trimmed to [from, to] ms of the recording.
  */
-export async function renderTourClip(dir, out, { from = 0, to = null, crf = 40 } = {}) {
+export async function renderTourClip(dir, out, { from = 0, to = null, crf = CLIP.crf } = {}) {
   const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const end = to ?? m.end;
   const mains = m.frames.filter((f) => f.source === 'main');
@@ -338,6 +353,8 @@ export async function renderTourClip(dir, out, { from = 0, to = null, crf = 40 }
   fs.rmSync(render, { recursive: true, force: true });
   fs.mkdirSync(render);
   const step = 1000 / CLIP.fps;
+  const baseW = Math.round(m.width * m.scale);
+  const baseH = Math.round(m.height * m.scale);
   let n = 0;
   const cuts = m.cuts ?? [];
   for (let t = from; t <= end; t += step) {
@@ -353,8 +370,16 @@ export async function renderTourClip(dir, out, { from = 0, to = null, crf = 40 }
     for (const w of open) {
       const shot = lastBefore(childFrames.get(w.key) ?? [], t);
       if (!shot) continue;
-      const buf = await sharp(path.join(dir, 'frames', shot.file)).resize(Math.round(w.w * m.scale), Math.round(w.h * m.scale)).png().toBuffer();
-      layers.push({ input: buf, left: Math.round(w.x * m.scale), top: Math.round(w.y * m.scale) });
+      const box = { left: Math.round(w.x * m.scale), top: Math.round(w.y * m.scale), width: Math.round(w.w * m.scale), height: Math.round(w.h * m.scale) };
+      // A popup may reach past the window's edge, where the window shows none of it.
+      const left = Math.max(0, box.left);
+      const top = Math.max(0, box.top);
+      const width = Math.min(box.left + box.width, baseW) - left;
+      const height = Math.min(box.top + box.height, baseH) - top;
+      if (width <= 0 || height <= 0) continue;
+      const buf = await sharp(path.join(dir, 'frames', shot.file)).resize(box.width, box.height)
+        .extract({ left: left - box.left, top: top - box.top, width, height }).png().toBuffer();
+      layers.push({ input: buf, left, top });
     }
     if (layers.length > 0) img = await sharp(img).composite(layers).png().toBuffer();
     const cam = cameraAt(m.camera, t);
@@ -365,16 +390,8 @@ export async function renderTourClip(dir, out, { from = 0, to = null, crf = 40 }
       height: Math.round(cam.h * m.scale),
     };
     const frame = await sharp(img).extract(region).resize(CLIP.width, CLIP.height).png().toBuffer();
-    const p = pointerAt(m.pointer, t);
-    const zoom = CLIP.width / cam.w;
-    const height = Math.max(12, Math.round(CURSOR_CSS_HEIGHT * zoom * (p.down ? 0.9 : 1)));
-    const left = Math.round((p.x - cam.x) * zoom - height / 22);
-    const top = Math.round((p.y - cam.y) * zoom - height / 22);
-    const cursor = cursorSvg(height);
-    const inside = left > -height && top > -height && left < CLIP.width && top < CLIP.height;
-    const composed = inside ? await sharp(frame).composite([{ input: cursor, left: Math.max(0, left), top: Math.max(0, top) }]).png().toBuffer() : frame;
     n += 1;
-    fs.writeFileSync(path.join(render, `${String(n).padStart(5, '0')}.png`), composed);
+    fs.writeFileSync(path.join(render, `${String(n).padStart(5, '0')}.png`), frame);
   }
   fs.mkdirSync(path.dirname(out), { recursive: true });
   execFileSync('ffmpeg', [

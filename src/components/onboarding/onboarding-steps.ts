@@ -3,6 +3,12 @@ import chatStartLightImage from "../../assets/onboarding/chat-start-light.webp";
 import chatApprovalImage from "../../assets/onboarding/chat-approval.webp";
 import chatApprovalLightImage from "../../assets/onboarding/chat-approval-light.webp";
 import vaultVideo from "../../assets/onboarding/vault.webm";
+import trustedVaultsVideo from "../../assets/onboarding/trusted-vaults.webm";
+import trustedVaultsLightVideo from "../../assets/onboarding/trusted-vaults-light.webm";
+import externalAgentsVideo from "../../assets/onboarding/external-agents.webm";
+import externalAgentsLightVideo from "../../assets/onboarding/external-agents-light.webm";
+import yourPhoneVideo from "../../assets/onboarding/your-phone.webm";
+import yourPhoneLightVideo from "../../assets/onboarding/your-phone-light.webm";
 import vaultLightVideo from "../../assets/onboarding/vault-light.webm";
 import connectionsVideo from "../../assets/onboarding/connections.webm";
 import connectionsLightVideo from "../../assets/onboarding/connections-light.webm";
@@ -26,8 +32,8 @@ export interface OnboardingStep {
   description: string;
   details: string[];
   minTier: TierLevel;
-  /** A real capture of the app (scripts/verify/capture-tour.mjs and capture-whatsnew-chat.mjs), one per mode. */
-  media?: StepMedia;
+  /** A real capture of the app, cropped to what the step talks about (scripts/verify/capture-tour.mjs and capture-whatsnew-chat.mjs), one per mode. */
+  media: StepMedia;
 }
 
 export interface StepMedia {
@@ -40,11 +46,18 @@ const video = (dark: string, light: string): StepMedia => ({ kind: "video", dark
 const image = (dark: string, light: string): StepMedia => ({ kind: "image", dark, light });
 
 /** The capture that matches the window's mode, so a light window never shows a dark app. */
-export function mediaFor(step: OnboardingStep, mode: ResolvedMode): { kind: StepMedia["kind"]; src: string } | null {
-  return step.media ? { kind: step.media.kind, src: step.media[mode] } : null;
+export function mediaFor(step: OnboardingStep, mode: ResolvedMode): { kind: StepMedia["kind"]; src: string } {
+  return { kind: step.media.kind, src: step.media[mode] };
 }
 
 const TIER_ORDER: Record<TierLevel, number> = { free: 0, pro: 1, teams: 2 };
+
+const PLAN_TAG: Readonly<Record<TierLevel, string | null>> = { free: null, pro: "Pro feature", teams: "Team feature" };
+
+/** The plan a step needs, shown as a tag after its title; steps everyone gets carry none. */
+export function planTagFor(step: OnboardingStep): string | null {
+  return PLAN_TAG[step.minTier];
+}
 
 const allSteps: OnboardingStep[] = [
   // Free tier
@@ -52,7 +65,7 @@ const allSteps: OnboardingStep[] = [
     id: "welcome",
     title: "What Conduit does",
     description:
-      "Chat with your own Claude Code or Codex, and let it work with your servers, logins and sessions while you stay in charge.",
+      "Chat with your own Claude Code or Codex. It works with your servers while you stay in charge.",
     details: [
       "Ask in plain words, and see every action the agent takes in the chat",
       "You decide what it may do. It asks before it changes anything you did not allow",
@@ -66,7 +79,7 @@ const allSteps: OnboardingStep[] = [
     id: "chats",
     title: "Chats and approvals",
     description:
-      "Talk to your own Claude Code or Codex in the Chat tab. It works with your vaults, and you decide what it may do.",
+      "Talk to Claude Code or Codex in the Chat tab. You decide what it may do in your vaults.",
     details: [
       "Ask: every action asks you first",
       "Ask for changes: looking is free, changes ask you",
@@ -80,7 +93,7 @@ const allSteps: OnboardingStep[] = [
     id: "vault",
     title: "Your vaults",
     description:
-      "Everything is stored in encrypted vaults secured by your master passwords. Your credentials never leave your device unencrypted.",
+      "Your logins live in encrypted vaults that only your master password opens.",
     details: [
       "Encrypted with a key made from your master password",
       "Vault files are portable, so you can move or back them up freely",
@@ -94,25 +107,26 @@ const allSteps: OnboardingStep[] = [
     id: "trusted-vaults",
     title: "Trusted vaults",
     description:
-      "Choose a vault agents may keep using while the window is closed or the screen is locked. Every other vault still locks.",
+      "Let agents keep using one vault while the window is closed or the screen is locked.",
     details: [
       "Trust a vault from its row in the Vaults panel",
+      "Every other vault still locks as usual",
       "Signing out, or locking the vault yourself, ends the trust",
       "It also ends on its own if no agent uses the vault for 30 days",
     ],
+    media: video(trustedVaultsVideo, trustedVaultsLightVideo),
     minTier: "free",
   },
   {
     id: "connections",
     title: "Connections and credentials",
     description:
-      "Connect via SSH, RDP, VNC, or web sessions. Store passwords, SSH keys, and domain credentials that auto-fill when you connect.",
+      "Open SSH, RDP, VNC and web sessions. Saved logins fill in when you connect.",
     details: [
       "SSH terminals with full color, resize, and key forwarding",
       "RDP with clipboard sync, drive redirection, and dynamic resize",
       "VNC for screen sharing with multiple encoding support",
       "Web sessions for browser-based admin panels and dashboards",
-      "Credentials auto-fill on connect, so there is no copy-pasting of passwords",
     ],
     media: video(connectionsVideo, connectionsLightVideo),
     minTier: "free",
@@ -121,12 +135,11 @@ const allSteps: OnboardingStep[] = [
     id: "organize",
     title: "Organize your workspace",
     description:
-      "Use folders to group connections, star your favorites for quick access, and add tags to find anything instantly.",
+      "Group entries in folders, star your favorites, and find anything with search.",
     details: [
-      "Nested folders for organizing by environment, team, or project",
-      "Star frequently-used connections for one-click access",
+      "Nested folders by environment, team or project, rearranged by drag and drop",
+      "Star frequently used connections for one-click access",
       "Tags and search to filter across your entire vault",
-      "Drag and drop to rearrange your sidebar",
       "Quick Connect for one-off sessions without saving",
     ],
     media: video(organizeVideo, organizeLightVideo),
@@ -136,13 +149,14 @@ const allSteps: OnboardingStep[] = [
     id: "mcp-tools",
     title: "External agents",
     description:
-      "Claude Code, Codex and other agents you run in your own terminal can use your vaults through Conduit's tools, once you allow it.",
+      "Agents you run in your own terminal can use Conduit's tools, once you allow it.",
     details: [
       "Off until you turn on Allow external agents in Settings, Chats and agents",
       "Every request is approved and logged, the same as a chat's",
       "Read screens, navigate RDP sessions, and transfer files",
       "Settings, Agent activity lists everything an agent asked for",
     ],
+    media: video(externalAgentsVideo, externalAgentsLightVideo),
     minTier: "free",
   },
 
@@ -157,13 +171,14 @@ const allSteps: OnboardingStep[] = [
       "Answer an agent's question from the phone, with Face ID for actions that always ask",
       "The phone never sees your passwords and cannot take over a session",
     ],
+    media: video(yourPhoneVideo, yourPhoneLightVideo),
     minTier: "pro",
   },
   {
     id: "multi-device-sync",
     title: "Multi-device sync",
     description:
-      "Keep one vault in iCloud Drive, OneDrive, Dropbox or a network share and use it on all your devices at once.",
+      "Keep a vault in iCloud Drive, OneDrive, Dropbox or a network share and use it on every device.",
     details: [
       "Edits from each device merge field by field, even when made offline",
       "If two devices change the same field, you pick the version to keep",
@@ -179,7 +194,7 @@ const allSteps: OnboardingStep[] = [
     id: "team-vaults",
     title: "Team vaults",
     description:
-      "Share encrypted vaults with your team. Each member gets their own encryption key, so no shared passwords are needed.",
+      "Share encrypted vaults with your team. Each member opens them with their own key.",
     details: [
       "Invite team members by email. They join with their own device key",
       "Zero-knowledge key exchange: credentials are never exposed in transit",
@@ -207,7 +222,7 @@ const allSteps: OnboardingStep[] = [
     id: "audit-trail",
     title: "Audit trail",
     description:
-      "Every action in your team vault is logged. Track who accessed what, when, and maintain compliance.",
+      "Every action in a team vault is logged: who opened what, and when.",
     details: [
       "Full activity log: credential access, edits, member changes, and more",
       "Filter by action type, member, or date range",
