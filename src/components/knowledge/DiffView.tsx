@@ -12,7 +12,7 @@ export default function DiffView({ before, after }: { before: string; after: str
   const lines = lineDiff(before, after);
   if (lines.every((l) => l.kind === "same")) return <p className="text-body text-ink-muted">No changes in the text</p>;
   return (
-    <pre className="max-h-[50vh] overflow-auto rounded-md bg-well p-3 font-mono text-meta allow-select">
+    <pre className="max-h-[50vh] overflow-auto rounded-md bg-code p-3 font-mono text-meta allow-select">
       {lines.map((l, i) => (
         <div key={i} className={STYLE[l.kind]}>
           <span className="inline-block w-4 select-none text-ink-muted">{MARK[l.kind]}</span>
