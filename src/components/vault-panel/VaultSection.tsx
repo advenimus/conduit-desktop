@@ -210,18 +210,20 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               />
             </span>
           )}
+          {/* Out of the row at rest, like settings, so the name keeps that room; Tab from the name reaches it. */}
           {onMenu && (
-            <IconButton
-              data-cv-vault-more=""
-              icon="ellipsis"
-              size="sm"
-              label={`More actions: ${vault.name}`}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                onMenu(rect.right, rect.bottom, true);
-              }}
-            />
+            <span data-cv-vault-more-slot="" className={HEAD_HOVER_ONLY}>
+              <IconButton
+                data-cv-vault-more=""
+                icon="ellipsis"
+                size="sm"
+                label={`More actions: ${vault.name}`}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onMenu(rect.right, rect.bottom, true);
+                }}
+              />
+            </span>
           )}
           {vault.state === "locked" ? (
             <Button size="sm" variant="secondary" data-cv-vault-unlock="" onClick={onUnlock}>
