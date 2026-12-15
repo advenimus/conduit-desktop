@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** The name keeps about ten letters before the tags give up their words. */
-export const NAME_MIN_PX = 80;
+/** The name keeps about twelve letters before the tags give up their words. */
+export const NAME_MIN_PX = 96;
 
 export interface TagFit {
   /** Room the name has now, from its left edge to the end of the clickable name. */

@@ -173,7 +173,8 @@ async function grantAndRemoveScenario(ctx) {
   ctx.checkEqual(await ui.invoke(device, 'vault_trust_list'), [], 'nothing is trusted at first');
   await ctx.shot(device, 'not-trusted');
 
-  await ui.clickText(device, 'Agents ask first', { exact: true, selector: `${SECTION} button` });
+  await device.page.hover(`${SECTION} [data-cv-vault-head]`);
+  await ui.clickSelector(device, `${SECTION} [data-cv-vault-trust="untrusted"] button`);
   const warning = await ui.waitFor(() => textOf(device, TRUST_DIALOG), { label: 'the trust dialog' });
   for (const line of ['Let agents use Vault?', 'without asking you to unlock it', 'even with the window closed or the screen locked', 'Anyone using this computer while Conduit runs can see its passwords', 'still asks you every time']) {
     ctx.check(warning.includes(line), `the warning says: ${line}`);

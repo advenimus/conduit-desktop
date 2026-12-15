@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { ChevronDownIcon, ChevronRightIcon } from "../../lib/icons";
+import { ChevronDownIcon, ChevronRightIcon, UsersIcon } from "../../lib/icons";
 import { Button, IconButton, Tag, cx } from "../ui";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
@@ -48,10 +48,10 @@ const NOTES_INDENT = "pl-8";
 /** A button around a Tag: no box of its own, a focus ring the size of the tag. */
 const TAG_BUTTON = "inline-flex shrink-0 rounded transition-opacity hover:opacity-80";
 
-/** Below this header width the members button gives its room to the name; the vault menu still has it. */
-const NARROW_HEAD_HIDDEN = "@max-[16rem]/vault-head:hidden";
+/** Actions the vault menu also has: shown while the pointer or focus is on the head, so the name keeps their room at rest. */
+const HEAD_HOVER_ONLY = "hidden group-hover:inline-flex group-focus-within:inline-flex";
 
-const TEAM_TITLE = "Team vault: shared with your team.";
+const TEAM_TITLE = "Team vault";
 const STARTUP_TITLE = "Startup: opens when Conduit starts. Change it from this vault's menu.";
 const TRUSTED_TITLE = "Trusted: agents may use this vault without asking you to unlock it. Click to stop trusting it.";
 const NOT_TRUSTED_TITLE = "Agents must ask you to unlock this vault, which is the safe default. Click to let agents use it without asking.";
@@ -87,7 +87,7 @@ function TrustMark({ kind, compactWord, onTrust, onRemoveTrust }: TrustMarkProps
   if (kind === "untrusted") {
     return (
       <span data-cv-vault-trust="untrusted" className="contents">
-        <IconButton size="sm" icon="shield" title={NOT_TRUSTED_TITLE} label="Agents ask first" onClick={onTrust} />
+        <IconButton size="sm" icon="shield" title={NOT_TRUSTED_TITLE} label="Agents ask first" onClick={onTrust} className={HEAD_HOVER_ONLY} />
       </span>
     );
   }
@@ -99,7 +99,7 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /**
- * One vault in the Vaults panel. The name shares one line with the tags (trust, team, startup), which sit
+ * One vault in the Vaults panel. A team vault's name follows a team glyph; the name shares one line with the tags (trust, startup), which sit
  * right to left from the controls so the fixed ones never move when the trust mark changes width. Sentences
  * (sync trouble, soft-lock reason, note) go on a line under the name.
  */
@@ -112,7 +112,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
   const toggleRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const tagsRef = useRef<HTMLDivElement>(null);
-  const compact = useCompactTags({ toggle: toggleRef, title: titleRef, tags: tagsRef }, `${kind}|${team}|${startup}`, vault.name);
+  const compact = useCompactTags({ toggle: toggleRef, title: titleRef, tags: tagsRef }, `${kind}|${startup}`, vault.name);
   // Icons alone only when the name would otherwise lose its room; the word stays for screen readers and the tooltip.
   const compactWord = compact ? "sr-only" : "";
   const trustMark = <TrustMark kind={kind} compactWord={compactWord} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
@@ -160,6 +160,12 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
                 {expandable && (collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />)}
               </span>
+              {team && (
+                <span data-cv-vault-team="" title={TEAM_TITLE} className="flex h-5 shrink-0 items-center text-ink-muted">
+                  <UsersIcon size={16} aria-hidden />
+                  <span className="sr-only">Team vault</span>
+                </span>
+              )}
               <span data-cv-vault-lock-state="" data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined} className="sr-only">
                 {stateText}
               </span>
@@ -167,7 +173,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
                 ref={titleRef}
                 data-cv-vault-title=""
                 className={cx(
-                  "min-w-0 truncate text-body leading-5 font-semibold",
+                  "min-w-24 truncate text-body leading-5 font-semibold",
                   open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-muted",
                 )}
               >
@@ -176,11 +182,6 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             </button>
             <div ref={tagsRef} data-cv-vault-tags="" data-cv-vault-tags-compact={compact ? "" : undefined} className="flex h-5 shrink-0 items-center gap-1">
               {trustMark}
-              {team && (
-                <Tag icon="users" title={TEAM_TITLE}>
-                  <span className={compactWord}>Team</span>
-                </Tag>
-              )}
               {startup && (
                 <Tag icon="playerPlay" title={STARTUP_TITLE}>
                   <span className={compactWord}>Startup</span>
@@ -202,7 +203,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               data-cv-vault-settings=""
               icon="settings"
               size="sm"
-              className={NARROW_HEAD_HIDDEN}
+              className={HEAD_HOVER_ONLY}
               label={`Members and access: ${vault.name}`}
               title={sync ? `Members and access. ${sync.text}` : "Members and access"}
               onClick={onSettings}
