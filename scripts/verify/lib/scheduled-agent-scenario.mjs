@@ -50,7 +50,7 @@ export async function agentChangeAlwaysAsks(ctx) {
     action: 'create', current_name: null, name: 'Backup check', instructions: 'Check the backups on nas-01.', provider: 'claude', model: null, effort: null,
     approval_mode: 'full_auto', vaults: { kind: 'all' }, timing: { kind: 'daily', hour: 9, minute: 0 }, paused: false, changes: [],
   }, 'the question carries the scheduled chat as it would be made');
-  for (const text of ['wants to set up the scheduled chat "Backup check".', 'Check the backups on nas-01.', 'Every open vault', 'Full auto: its runs act without asking', 'always asks, in every approval mode']) {
+  for (const text of ['wants to set up the scheduled chat "Backup check".', 'Check the backups on nas-01.', 'Every open vault', 'Full auto: runs act without asking', 'always asks, in every approval mode']) {
     ctx.check(denied.question.text.includes(text), `the question shows "${text}": ${denied.question.text.slice(0, 300)}`);
   }
   ctx.check(denied.result.isError && denied.result.text.includes('did not allow'), `Deny refused the call: ${denied.result.text.slice(0, 120)}`);

@@ -61,7 +61,7 @@ export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
       <Row label="Vaults" changed={changed("vaults")}>{vaults}</Row>
       <Row label="Mode" changed={changed("approval_mode")}>
         {schedule.approval_mode === "full_auto" ? (
-          <span className="text-warning">Full auto: its runs act without asking</span>
+          <span className="text-warning">Full auto: runs act without asking</span>
         ) : (
           MODE_LABELS[schedule.approval_mode]
         )}

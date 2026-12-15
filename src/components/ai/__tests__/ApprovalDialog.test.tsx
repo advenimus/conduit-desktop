@@ -213,7 +213,7 @@ describe("ApprovalDialog", () => {
       };
       ask({ ...TOOL_CALL, kind: "always_ask", detail: { ...TOOL_CALL.detail, tool: "scheduled_chat_update", tool_class: "always-ask", target: "Nightly", summary: "Nightly", schedule } });
       expect(screen.getByText(/wants to change the scheduled chat "Nightly"\./)).toBeInTheDocument();
-      expect(screen.getByText("Full auto: its runs act without asking")).toBeInTheDocument();
+      expect(screen.getByText("Full auto: runs act without asking")).toBeInTheDocument();
       expect(screen.getByTitle("Changed by this call")).toBeInTheDocument();
       expect(screen.getByText(/always asks, in every approval mode/)).toBeInTheDocument();
     });
