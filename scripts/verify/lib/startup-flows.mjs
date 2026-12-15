@@ -72,19 +72,20 @@ export async function closeWindow(device) {
 }
 
 /**
- * Reopening from the Dock or tray. A quiet device shows with showInactive as an accessory app, and
- * macOS does not always report that as 'show'; then the event is sent as a real show sends it.
+ * Reopening from the Dock: the app's 'activate' handler shows the window as a Dock click does. A
+ * quiet device shows with showInactive as an accessory app, and macOS does not always report that
+ * as 'show'; then the event is sent as a real show sends it, for the listeners that follow it.
  * Resolves true when Electron emitted it by itself.
  */
 export async function showWindow(device) {
-  return mainEval(device, async ({ BrowserWindow }, url) => {
+  return mainEval(device, async ({ app, BrowserWindow }, url) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL() === url);
     if (!win) throw new Error('no main window');
     let emitted = false;
     win.once('show', () => {
       emitted = true;
     });
-    win.show();
+    app.emit('activate');
     await new Promise((r) => setTimeout(r, 500));
     if (!emitted) win.emit('show');
     return emitted;
