@@ -444,10 +444,11 @@ function teamVaults(ctx, record, mode) {
       await u.pause(1200);
       await openMembers(d, u);
       await u.click(button(dialog(d), 'Add team member'));
-      await u.choose(dialog(d).getByRole('combobox').nth(0), SAM.name);
-      await u.choose(dialog(d).getByRole('combobox').nth(1), 'Editor');
+      const member = dialog(d).getByRole('combobox', { name: 'Team member' });
+      await u.choose(member, SAM.name);
+      await u.choose(dialog(d).getByRole('combobox', { name: 'Role' }), 'Editor');
       await u.click(button(dialog(d), 'Add'), { after: 900 });
-      await waitVisible(dialog(d).getByText(as(SAM, 'ttv').email));
+      await member.waitFor({ state: 'hidden', timeout: 20_000 });
       await u.pause(2200);
       await u.click(button(dialog(d), 'Done'), { after: 600 });
     });
@@ -463,7 +464,7 @@ function permissions(ctx, record, mode) {
       await u.focus(...panelTop(d));
       await u.pause(500);
       await openMembers(d, u);
-      await u.click(dialog(d).getByRole('tab', { name: 'Permissions' }), { after: 700 });
+      await u.click(button(dialog(d), 'Permissions'), { after: 700 });
       await u.click(dialog(d).getByRole('button', { name: /^Finance/ }).first(), { after: 600 });
       await u.click(button(dialog(d), 'Add override'));
       await u.choose(dialog(d).getByRole('combobox').nth(0), SAM.name);
@@ -471,7 +472,7 @@ function permissions(ctx, record, mode) {
       await u.click(button(dialog(d), 'Add'), { after: 1200 });
       await waitVisible(dialog(d).getByText('1 override'));
       await u.pause(2000);
-      await u.click(dialog(d).getByRole('tab', { name: 'Members' }), { after: 1600 });
+      await u.click(button(dialog(d), 'Members'), { after: 1600 });
       await u.click(button(dialog(d), 'Done'), { after: 600 });
     });
   });
@@ -489,7 +490,7 @@ function auditTrail(ctx, record, mode) {
       await u.focus(...panelTop(d));
       await u.pause(500);
       await openMembers(d, u);
-      await u.click(dialog(d).getByRole('tab', { name: 'Activity' }), { after: 1800 });
+      await u.click(button(dialog(d), 'Activity'), { after: 1800 });
       await u.pause(1200);
       await u.click(group('Entries'), { after: 1700 });
       await u.click(button(dialog(d), 'Event types'), { after: 900 });
