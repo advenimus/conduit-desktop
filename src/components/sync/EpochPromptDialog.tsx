@@ -56,7 +56,7 @@ export default function EpochPromptDialog({ prompt }: { prompt: EpochPrompt }) {
     try {
       const result = await runFlow(prompt, password, askPrevious ? previous : null, keep);
       if (result.ok) {
-        toast.success("Password updated. Syncing again.");
+        toast.success("Password updated", "Syncing again.");
         await useSyncStore.getState().refresh();
         return;
       }

@@ -291,7 +291,7 @@ async function massDeleteUndo(ctx) {
   const markUndo = await toastMark(b);
   await undoMassChange(b);
   const undone = await waitForToast(b, /^Undid /, { after: markUndo });
-  ctx.checkEqual(undone.title, 'Undid 13 changes.', 'the undo toast');
+  ctx.checkEqual(undone.title, 'Undid 13 changes', 'the undo toast');
 
   const expected = (rows) => batch.every((e, i) => rowOf(rows, e.id)?.host === `10.24.1.${i + 1}` && rowOf(rows, e.id)?.folder_id === folder.id) &&
     rowOf(rows, other.id)?.host === '10.24.9.9' && rowOf(rows, gone.id) === null && rows.length === 13;

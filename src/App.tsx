@@ -249,10 +249,10 @@ function App() {
       if (lastShown === today) return;
 
       if (days <= 1 && days > 0) {
-        toast.warning('Your trial ends tomorrow. Subscribe to keep Pro features.');
+        toast.warning('Your trial ends tomorrow', 'Subscribe to keep Pro features.');
         localStorage.setItem(lastWarningKey, today);
       } else if (days <= 3) {
-        toast.warning(`Your trial ends in ${days} days. Subscribe to keep access.`);
+        toast.warning(`Your trial ends in ${days} days`, 'Subscribe to keep access.');
         localStorage.setItem(lastWarningKey, today);
       } else if (days <= 7) {
         toast.info(`Your trial ends in ${days} days`);
@@ -274,7 +274,8 @@ function App() {
             actions: [{ label: 'Relaunch', onClick: () => invoke('app_relaunch'), variant: 'primary' }],
           });
         } else if (profile?.has_used_trial) {
-          toast.warning('Your trial has ended. Subscribe to keep Pro features.', {
+          toast.warning('Your trial has ended', {
+            message: 'Subscribe to keep Pro features.',
             persistent: true,
             actions: [{ label: 'Relaunch', onClick: () => invoke('app_relaunch') }],
           });
@@ -448,7 +449,8 @@ function App() {
   // Tier change notification
   useEffect(() => {
     const handleTierChanged = () => {
-      toast.info('Your plan has changed. Relaunch to apply all updates.', {
+      toast.info('Your plan has changed', {
+        message: 'Relaunch to apply all updates.',
         persistent: true,
         actions: [{ label: 'Relaunch', onClick: () => invoke('app_relaunch'), variant: 'primary' }],
       });

@@ -31,6 +31,6 @@ describe("Ask the agent on the notes banner", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('The notes on "web-01"'));
     expect(newChat).toHaveBeenCalledTimes(1);
     expect(ensurePinnedTabs).toHaveBeenCalled();
-    expect(info).toHaveBeenCalledWith("Prompt copied. Paste it into the new chat.");
+    expect(info).toHaveBeenCalledWith("Prompt copied", "Paste it into the new chat.");
   });
 });
