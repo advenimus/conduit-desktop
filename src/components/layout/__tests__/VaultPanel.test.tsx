@@ -172,13 +172,19 @@ describe("VaultPanel header", () => {
     expect(useShellStore.getState().vaultsOpen).toBe(false);
   });
 
-  it("in the rail, keeps the controls on a plain row with no title and no hide button, since the rail's switch names it", () => {
+  it("in the rail, has no header row: the switch names the panel and the controls end the search row", () => {
     setup({ placement: "rail" });
-    expect(within(header()).queryByText("Vaults")).toBeNull();
-    expect(header().hasAttribute("data-cv-titlebar")).toBe(false);
-    expect(header().hasAttribute("data-cv-pane-header")).toBe(false);
+    expect(header()).toBeNull();
+    expect(screen.queryByText("Vaults")).toBeNull();
     expect(screen.queryByRole("button", { name: "Hide vaults" })).toBeNull();
-    expect(screen.getByRole("button", { name: "New entry" })).toBeTruthy();
+    const search = document.querySelector("[data-cv-sidebar-search]") as HTMLElement;
+    expect(search.firstElementChild?.querySelector("input")).toBe(screen.getByRole("textbox", { name: "Search all open vaults" }));
+    expect(buttonsIn(search).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Show favorites only",
+      "New entry",
+      "New folder",
+      "Open or create a vault",
+    ]);
   });
 
   it("lists no open sessions: they sit under their chats in the Chats list", () => {
