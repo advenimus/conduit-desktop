@@ -33,6 +33,7 @@ import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
 import SessionStatusDot from "../sessions/SessionStatusDot";
 import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
+import { useOverflowFade } from "./useOverflowFade";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -120,7 +121,7 @@ async function openLocalShell(choice: string): Promise<void> {
     return;
   }
   if (choice === "browse") {
-    const folder = await invoke<string | null>("dialog_select_folder", { title: "Select Working Directory" });
+    const folder = await invoke<string | null>("dialog_select_folder", { title: "Choose working folder" });
     if (folder) await useSessionStore.getState().createLocalShell(undefined, folder);
     return;
   }
@@ -149,6 +150,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const tabsMask = useOverflowFade(tabsRef);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
@@ -366,6 +368,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       <div
         ref={tabsRef}
         className="cv-tabs"
+        style={tabsMask ? { maskImage: tabsMask } : undefined}
         onWheel={handleWheel}
         onDragOver={handleTabBarDragOver}
         onDrop={handleTabBarDrop}
