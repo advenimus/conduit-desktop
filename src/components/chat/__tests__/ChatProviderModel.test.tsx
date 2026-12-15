@@ -133,7 +133,7 @@ describe("a Claude model switch", () => {
     pickModel("claude", "claude-haiku-5-5");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_model", { chatId: "chat-1", model: "claude-haiku-5-5" }));
     emit("chat-1", { type: "model", current: "claude-haiku-5-5", choices, switched: true });
-    expect(await inTranscript("Switched to Haiku.")).toBeInTheDocument();
+    expect(await inTranscript("Switched to Haiku")).toBeInTheDocument();
   });
 });
 

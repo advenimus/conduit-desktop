@@ -85,7 +85,7 @@ export function chatStart(program: ProviderProgram, judgement: InstallJudgement,
     case 'newer':
       return { allowed: true, note: `${name} ${version} is newer than the version Conduit was tested with (${tested}). If something in this chat looks wrong, this may be why.` };
     case 'unknown':
-      return { allowed: true, note: `Conduit could not read the ${name} version, so it cannot say whether this version was tested.` };
+      return { allowed: true, note: `Conduit could not read the ${name} version, so it cannot say whether this version was tested` };
     case 'tested':
       return { allowed: true };
   }

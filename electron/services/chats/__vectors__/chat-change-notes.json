@@ -22,7 +22,7 @@
         { "type": "turn_ended", "outcome": "done" },
         { "type": "model", "current": "opus", "choices": [{ "value": "sonnet", "label": "Sonnet" }, { "value": "opus", "label": "Opus" }], "switched": true }
       ],
-      "notes": ["Switched to Opus."]
+      "notes": ["Switched to Opus"]
     },
     {
       "name": "a model switch while a reply runs",
@@ -44,7 +44,7 @@
         { "type": "model", "current": "gpt-6.1-sol", "choices": [], "switched": true },
         { "type": "conversation", "id": "thread-1", "model": "gpt-6.1-sol" }
       ],
-      "notes": ["Switched to gpt-6.1-sol."]
+      "notes": ["Switched to gpt-6.1-sol"]
     },
     {
       "name": "the same model again shows nothing",
@@ -68,7 +68,7 @@
         { "type": "user_message", "text": "more" },
         { "type": "effort", "current": "max" }
       ],
-      "notes": ["Effort set to High.", "Effort set to Default.", "Effort set to Max. The reply that is running finishes at Default."]
+      "notes": ["Effort set to High", "Effort set to Default", "Effort set to Max. The reply that is running finishes at Default."]
     },
     {
       "name": "a Codex chat's default effort is Medium",
@@ -79,7 +79,7 @@
         { "type": "effort", "current": "medium" },
         { "type": "effort", "current": "xhigh" }
       ],
-      "notes": ["Effort set to Extra high."]
+      "notes": ["Effort set to Extra high"]
     },
     {
       "name": "approval mode and reach changes",
@@ -94,7 +94,7 @@
         { "type": "vault_reach", "reach": { "kind": "chosen", "vaults": [{ "id": "v1", "name": "Work" }, { "id": "v2", "name": "Lab" }] } },
         { "type": "vault_reach", "reach": { "kind": "all" } }
       ],
-      "notes": ["Approval mode: Full auto.", "Can reach: Work, Lab.", "Can reach: All open vaults."]
+      "notes": ["Approval mode: Full auto", "Can reach: Work, Lab", "Can reach: All open vaults"]
     },
     {
       "name": "a chat saved before approval modes carries on in Ask without a note",

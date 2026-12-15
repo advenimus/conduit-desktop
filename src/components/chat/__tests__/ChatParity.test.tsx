@@ -127,10 +127,10 @@ describe("stopping a reply", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_interrupt", { chatId: "chat-1" }));
     emit({ type: "turn_ended", outcome: "done" });
-    emit({ type: "notice", text: "Stopped." });
+    emit({ type: "notice", text: "Stopped" });
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.getByText("Stopped.")).toBeInTheDocument();
+    expect(screen.getByText("Stopped")).toBeInTheDocument();
     expect(box()).not.toBeDisabled();
   });
 

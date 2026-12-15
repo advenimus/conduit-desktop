@@ -127,7 +127,7 @@ export function MemoryOfferCard({ message, actions }: { message: OfferMessage; a
   if (status !== "open") {
     return (
       <InlineNote data-cv-chat-memory-offer={status} icon={MEMORY_ICON}>
-        {status === "created" ? `Memories about you are kept in the vault "${HOME_OFFER_NAME}".` : "No memories about you in this chat."}
+        {status === "created" ? `Memories about you are kept in the vault "${HOME_OFFER_NAME}"` : "No memories about you in this chat"}
       </InlineNote>
     );
   }

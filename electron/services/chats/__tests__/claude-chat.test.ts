@@ -636,7 +636,7 @@ describe('a Claude chat across a restart', () => {
     await settle();
     await chat.setModel('haiku');
     const notes = applyChatEvents(newTranscript('claude'), events).messages.flatMap((m) => (m.role === 'note' ? [m.text] : []));
-    expect(notes).toEqual(['Switched to Haiku.']);
+    expect(notes).toEqual(['Switched to Haiku']);
   });
 
   it('opens a saved session on its own, with the same options, and takes the next message there', async () => {

@@ -352,7 +352,7 @@ desktop. Answers `{}` once the chat took it; the reply comes as events.
 
 Argument: `chatId`. Stops the reply running in the chat, as the desktop's Stop does. The chat ends
 the reply as done: the host saves a `turn_ended` event with outcome `done`, then a `notice` event
-with the text `Stopped.`, and the chat takes the next message as usual. Answers `{}` once the stop
+with the text `Stopped`, and the chat takes the next message as usual. Answers `{}` once the stop
 was asked, also when no reply was running or the chat is not open on the host (nothing happens
 then). A host that does not know `chat.stop` answers `unknown_request`; the phone hides its Stop
 button on that answer. Stopping is safe to send again, so it is not remembered per id.
@@ -723,7 +723,7 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
   `ended` carry `message` (plain words) and an optional `detail`, shown behind a Details fold.
 - A change to an open chat's settings comes as its event, which both apps already get: `model`,
   `effort`, `approval_mode`, `vault_reach`. A change the user made mid chat (a `model` event from a
-  switch carries `switched: true`) shows as a faint change note ("Switched to Opus."; while a reply
+  switch carries `switched: true`) shows as a faint change note ("Switched to Opus"; while a reply
   runs, "Switched to Opus. The reply that is running finishes on Sonnet."); the events a chat records
   as it starts or is opened again show none. The rule and words are the desktop's own
   (`electron/services/chats/chat-change-notes.ts`, vectors in
@@ -817,7 +817,7 @@ either app ships it. A dash means that side has no such control.
 | Note | `infoCircle` | `note`: `info.circle` | |
 | Error note | `alertCircle` | `errorNote`: `exclamationmark.circle.fill` | |
 | Warning | `alertTriangle` | `warning`: `exclamationmark.triangle.fill` | Full auto, Max effort, what a rewind leaves done |
-| Change note | `arrowsExchange` | `changeNote`: `arrow.left.arrow.right` | "Switched to Opus." and the like |
+| Change note | `arrowsExchange` | `changeNote`: `arrow.left.arrow.right` | "Switched to Opus" and the like |
 | Rewind, and its marker | `rewind` (History) | `rewind`: `clock.arrow.circlepath` | |
 | Undo a memory | `undo` (Undo2) | `undo`: `arrow.uturn.backward` | |
 | Copy | `copy` | `copy`: `doc.on.doc` | A message, a reply, a code block |

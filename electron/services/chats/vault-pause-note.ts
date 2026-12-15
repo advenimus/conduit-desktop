@@ -22,7 +22,7 @@ export function pausedLine(event: Extract<ChatEvent, { type: 'paused' }>): strin
   const name = event.vault.name;
   if (event.cause !== 'locked') return `${name} ${ELSEWHERE[event.cause].user}, so it locked here and this chat paused. Its sessions stay open.`;
   const closed = event.closed.map((s) => s.name);
-  if (closed.length === 0) return `${name} was locked, so this chat paused.`;
+  if (closed.length === 0) return `${name} was locked, so this chat paused`;
   return `${name} was locked, so this chat paused. The ${closed.length === 1 ? 'session' : 'sessions'} to ${listed(closed)} closed.`;
 }
 
