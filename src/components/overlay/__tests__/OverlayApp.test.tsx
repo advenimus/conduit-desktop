@@ -58,7 +58,7 @@ describe("OverlayApp", () => {
     const dismiss = document.querySelector('[data-toast="d"]')?.querySelector('button[aria-label="Dismiss"]') as HTMLElement;
     fireEvent.click(dismiss);
     expect(send).toHaveBeenCalledWith("overlay:dismiss-toast", { toastId: "d" });
-    fireEvent.click(screen.getByRole("button", { name: "Download from website" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download from the website" }));
     expect(send).toHaveBeenCalledWith("overlay:update-action", { action: "website" });
   });
 
