@@ -18,7 +18,7 @@ const TYPEAHEAD_RESET_MS = 500;
 export interface MenuProps extends ComponentPropsWithRef<"div"> {
   /** Called after an item is chosen (unless the item keeps the menu open). */
   onClose?: () => void;
-  /** Focus the first item when the menu mounts (default). */
+  /** Focus the checked item when the menu mounts, else the first (default). */
   autoFocus?: boolean;
 }
 
@@ -32,8 +32,10 @@ export function Menu({ onClose, autoFocus = true, className, children, onKeyDown
   const typeahead = useRef({ text: "", at: 0 });
 
   useLayoutEffect(() => {
-    if (autoFocus) enabledItems(menuRef.current, ITEM_SELECTOR)[0]?.focus();
-    // Only on mount: later renders must not pull focus back to the first item.
+    if (!autoFocus) return;
+    const items = enabledItems(menuRef.current, ITEM_SELECTOR);
+    (items.find((item) => item.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
+    // Only on mount: later renders must not pull focus back.
   }, []);
 
   const moveByTypeahead = (key: string, items: HTMLElement[], current: number) => {

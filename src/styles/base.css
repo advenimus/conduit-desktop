@@ -55,7 +55,7 @@
   }
 
   /* Drawn inside the element: an outside ring would be clipped by the tab strips, the side bar header and scrolling lists. */
-  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="treeitem"],
+  :where(button, [role="button"], [role="tab"], [role="treeitem"],
     [role="switch"], [role="radio"], a, summary, [tabindex],
     input:not([data-bare]), select, textarea):focus-visible {
     outline: 1px solid var(--c-focus);
@@ -69,6 +69,12 @@
   /* Choice cards too: the checked card's border is the accent, which the inset ring would cover exactly. */
   :where([data-cv-text-button], input[type="checkbox"], input[type="radio"], [data-cv-choice]):focus-visible {
     outline-offset: 2px;
+  }
+  /* Menu items and list options show focus as the neutral hover fill the pointer gives them, never a ring
+     (they are buttons with tabindex, so the first rule would ring them). Item utilities such as the danger fill still win. */
+  :where([role^="menuitem"], [role="option"]):focus-visible {
+    outline: none;
+    background-color: var(--c-menu-hover-bg);
   }
 
   ::-webkit-scrollbar {

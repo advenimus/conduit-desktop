@@ -55,7 +55,7 @@ function ModelItem({ group, row, compact = false, onPick, onHover }: { group: Mo
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body text-ink">{row.label}</span>
-        {!compact && row.description && <span className="block truncate text-meta text-ink-muted">{row.description}</span>}
+        {!compact && row.description && <span className="block text-meta text-ink-muted">{row.description}</span>}
       </span>
       <Check on={checked} />
     </button>
