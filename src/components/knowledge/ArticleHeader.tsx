@@ -37,7 +37,7 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-1.5 text-meta" data-cv-kb-header={entry.id}>
+      <div className="flex min-h-tabstrip flex-wrap items-center gap-2 border-b border-divider px-4 py-1 text-meta" data-cv-kb-header={entry.id}>
         <span className="text-ink-muted">
           {where} › Knowledge ·
         </span>
@@ -87,7 +87,7 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
       </div>
 
       {unseen && (
-        <Banner tone="info" icon="robot" actions={[{ label: "Review", onClick: () => setDialog("review"), primary: true }]}>
+        <Banner tone="info" actions={[{ label: "Review", onClick: () => setDialog("review"), primary: true }]}>
           {editorLabel(kb)} edited this {formatRelativeTime(kb.last_editor!.at)}. Review what changed?
         </Banner>
       )}

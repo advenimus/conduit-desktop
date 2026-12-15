@@ -29,7 +29,7 @@ export default function EntrySidePanel({ entry }: { entry: EntryMeta }) {
         ) : hasNotes ? (
           <MarkdownRenderer content={entry.notes!} />
         ) : (
-          <p className="text-body text-ink-muted">No notes. Edit the entry to add some, or keep what you know as knowledge articles.</p>
+          <p className="text-body text-ink-muted">No notes yet</p>
         )}
       </TabPanel>
     </div>

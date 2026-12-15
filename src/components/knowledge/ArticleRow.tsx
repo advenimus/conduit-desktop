@@ -20,12 +20,12 @@ export default function ArticleRow({ entry, kb, context, host }: ArticleRowProps
     <button
       type="button"
       onClick={() => openArticle(entry.id, host)}
-      className="flex w-full items-start gap-2.5 rounded px-2 py-1.5 text-left hover:bg-hover"
+      className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-100 hover:bg-hover"
       data-cv-kb-article={entry.id}
     >
       <IconSlot icon={kind.icon} className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           {context && <span className="shrink-0 text-meta text-ink-muted">{context} ·</span>}
           <span className="truncate text-body text-ink">{entry.name}</span>
           {kb.pinned && <IconSlot icon="pinFilled" size={12} className="shrink-0 text-ink-muted" />}

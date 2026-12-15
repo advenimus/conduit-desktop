@@ -44,14 +44,14 @@ export default function ArticleHistoryDialog({ entry, onClose }: { entry: EntryM
         </>
       }
     >
-      <div className="flex min-h-[320px] gap-3">
-        <ul className="w-56 shrink-0 space-y-0.5 overflow-y-auto">
+      <div className="flex min-h-80 gap-4">
+        <ul className="w-56 shrink-0 space-y-px overflow-y-auto">
           {history.map((r, i) => (
             <li key={r.at}>
               <button
                 type="button"
                 onClick={() => setSelected(r)}
-                className={`w-full rounded px-2 py-1.5 text-left ${selected?.at === r.at ? "bg-selected" : "hover:bg-hover"}`}
+                className={`w-full rounded-md px-2 py-1.5 text-left transition-colors duration-100 ${selected?.at === r.at ? "bg-selected" : "hover:bg-hover"}`}
               >
                 <span className="block text-body text-ink">{who(r)}{i === 0 ? " · current" : ""}</span>
                 <span className="block text-meta text-ink-muted">{formatRelativeTime(r.at)}</span>
@@ -67,7 +67,7 @@ export default function ArticleHistoryDialog({ entry, onClose }: { entry: EntryM
               <DiffView before={selected.content} after={current} />
             </>
           ) : (
-            <p className="text-body text-ink-muted">No history yet.</p>
+            <p className="text-body text-ink-muted">No history yet</p>
           )}
         </div>
       </div>

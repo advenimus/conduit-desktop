@@ -73,7 +73,7 @@ export default function DashboardSubTabs({ host, homeLabel, visible, children }:
       ))}
       {confirmClose && (
         <ConfirmDialog
-          title="Unsaved Changes"
+          title="Unsaved changes"
           message="This article has unsaved changes. Close it and discard them?"
           confirmLabel="Discard"
           variant="danger"
