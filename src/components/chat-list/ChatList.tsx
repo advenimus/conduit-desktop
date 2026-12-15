@@ -192,10 +192,9 @@ export default function ChatList() {
         <div inert={scheduledView.open} aria-hidden={scheduledView.open ? true : undefined} className="flex min-h-0 flex-1 flex-col">
           <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-2 px-3">
             <Button
-              variant="secondary"
+              variant="neutral-strong"
               icon="compose"
               fullWidth
-              className="text-ink!"
               onClick={() => {
                 void useChatStore.getState().newChat();
                 showChatTab();

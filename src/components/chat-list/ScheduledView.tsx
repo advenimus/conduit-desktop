@@ -109,7 +109,7 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
       </div>
       {items.length > 0 && (
         <div className="shrink-0 px-3 pt-2">
-          <Button variant="secondary" icon="plus" fullWidth className="text-ink!" onClick={newScheduled}>
+          <Button variant="neutral-strong" icon="plus" fullWidth onClick={newScheduled}>
             New scheduled chat
           </Button>
         </div>
@@ -121,7 +121,7 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
           title="No scheduled chats yet"
           description="Run a chat on a timer, like a nightly check"
           action={
-            <Button variant="secondary" icon="plus" className="text-ink!" onClick={newScheduled}>
+            <Button variant="neutral-strong" icon="plus" onClick={newScheduled}>
               New scheduled chat
             </Button>
           }
