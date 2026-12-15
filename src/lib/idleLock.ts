@@ -1,5 +1,3 @@
-import { Select, SettingsRow } from "../ui";
-
 interface IdleLockOption {
   readonly minutes: number;
   readonly label: string;
@@ -22,28 +20,4 @@ export function normalizeIdleMinutes(value: unknown): number {
 export function idleLockOptions(minutes: number): readonly IdleLockOption[] {
   if (IDLE_LOCK_OPTIONS.some((o) => o.minutes === minutes)) return IDLE_LOCK_OPTIONS;
   return [...IDLE_LOCK_OPTIONS, { minutes, label: `Custom (${minutes} min)` }].sort((a, b) => a.minutes - b.minutes);
-}
-
-interface IdleLockSettingProps {
-  minutes: unknown;
-  onChange: (minutes: number) => void;
-}
-
-/** "Lock vaults when idle" (off by default), for every vault on this computer; saved with the Settings dialog. */
-export default function IdleLockSetting({ minutes, onChange }: IdleLockSettingProps) {
-  const value = normalizeIdleMinutes(minutes);
-  return (
-    <SettingsRow
-      title="Lock vaults when idle"
-      description="Locks every vault that is not trusted, and closes its connections, when this computer is idle or its screen locks."
-    >
-      <div className="w-40">
-        <Select value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Lock vaults when idle">
-          {idleLockOptions(value).map((o) => (
-            <option key={o.minutes} value={o.minutes}>{o.label}</option>
-          ))}
-        </Select>
-      </div>
-    </SettingsRow>
-  );
 }

@@ -7,7 +7,6 @@ import OtherCopiesPanel from "../OtherCopiesPanel";
 import MassChangeNotice from "../MassChangeNotice";
 import SyncDevicesList from "../SyncDevicesList";
 import SyncNoticeList from "../SyncNoticeList";
-import IdleLockSetting from "../IdleLockSetting";
 import EpochPromptDialog from "../EpochPromptDialog";
 import TakeoverDialog from "../TakeoverDialog";
 import CandidateMergeDialog from "../CandidateMergeDialog";
@@ -170,13 +169,6 @@ describe("devices and notices (B5, B6, B38)", () => {
     expect(notice.querySelector("[data-cv-sync-notice-text]")?.textContent).not.toBe("");
     expect([...notice.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Review", "OK"]);
     useSyncStore.setState({ state: null });
-  });
-});
-
-describe("idle lock (B28)", () => {
-  it("keeps the select's accessible name", () => {
-    render(<IdleLockSetting minutes={0} onChange={vi.fn()} />);
-    expect(document.querySelector('select[aria-label="Lock vaults when idle"]')).not.toBeNull();
   });
 });
 

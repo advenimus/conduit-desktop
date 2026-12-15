@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { idleLockOptions, normalizeIdleMinutes } from "../../sync/IdleLockSetting";
+import { idleLockOptions, normalizeIdleMinutes } from "../../../lib/idleLock";
 import { useTrustStore, type TrustedVault } from "../../../stores/trustStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useTeamStore } from "../../../stores/teamStore";

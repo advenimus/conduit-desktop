@@ -2908,7 +2908,7 @@ Today's mappings from `packs/phosphor.ts`, `packs/fluent.ts` and `packs/tabler.t
 | B25 | Backup Manager | `[data-dialog-content]` with `h2` `Backup Manager` | `BackupManagerDialog` | `data-cv-backup-manager` (R3-VAULT) | the mark function returns early when the hook exists | hook |
 | B26 | Recent vaults | `button[title$=".conduit"]`, `button[title="{path}"]` | `VaultHub` rows | `title` = path kept (R3-VAULT) | unchanged | unchanged |
 | B27 | Screen detection | body text `Loading...`, hub text, auth text | `App.tsx`, `VaultHub`, `AuthScreen` | texts kept (R2-SHELL, R3-VAULT, R3-AUTH-ONBOARDING) | unchanged | unchanged |
-| B28 | Idle lock | `select[aria-label="Lock the vault when idle"]` | `IdleLockSetting.tsx` | `Select` keeps the `aria-label` (R3-SYNC) | unchanged | unchanged |
+| B28 | Idle lock | `select[aria-label="Lock the vault when idle"]` | `settings/tabs/VaultsTab.tsx` | `Select` keeps the `aria-label` (R3-SYNC) | unchanged | unchanged |
 | B29 | Labeled fields, checkboxes | `label` + first `span` + inner control; `label` + checkbox | fields and checkbox rows | `FormField` and `Checkbox` structure (primitives) | unchanged | unchanged |
 | B30 | Password and name inputs | `input[placeholder=…]`: `Enter master password`, `Confirm master password`, `Enter new vault name`, `Enter current password`, `Enter new password`, `Confirm new password`, `Master password` | vault dialogs | placeholders kept (R3-VAULT, R3-SETTINGS) | unchanged | unchanged |
 | B31 | Form submit | `[data-dialog-content] form button[type=submit]` | form dialogs | `Dialog onSubmit` wraps header, body and footer (R3 packages) | unchanged | unchanged |
