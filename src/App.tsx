@@ -132,7 +132,7 @@ function NotificationStack() {
 
 const KEY_STORE_NOTE_MS = 12_000;
 
-/** Cached auth: the centered strip under the accent line (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
+/** Cached auth: the centered strip at the top of the main layout (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
 function OfflineBanner() {
   return (
     <Banner
