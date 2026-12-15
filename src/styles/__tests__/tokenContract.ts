@@ -19,7 +19,7 @@ export const COLOR_TOKENS: readonly string[] = [
   "btn-primary-bg", "btn-primary-hover", "btn-primary-fg",
   "btn-secondary-bg", "btn-secondary-fg", "btn-secondary-hover", "btn-secondary-border",
   "btn-danger-bg", "btn-danger-hover",
-  "accent", "accent-text", "accent-text-hover", "focus", "badge-bg", "badge-fg",
+  "accent", "accent-text", "accent-text-hover", "focus",
   "menu-hover-bg", "progress",
   "scrollbar-thumb", "scrollbar-thumb-hover", "scrollbar-thumb-active",
   "drop-bg", "code-bg", "menu-danger-hover-bg", "indent-guide", "scrim", "scrim-sidebar",
@@ -75,6 +75,8 @@ export const REMOVED_TOKENS: readonly string[] = [
   "radius-xs", "radius-control", "radius-container", "radius-overlay", "radius-xl",
   "shadow-sm", "shadow-md", "dropdown-bg", "dropdown-border", "menu-selection-bg", "menu-selection-border",
   "icon-sm", "icon", "icon-lg", "list-inset", "section-h",
+  // CountBadge has neutral and warning tones of its own.
+  "badge-bg", "badge-fg",
 ].map((name) => `--c-${name}`);
 
 /** Modern exact values from spec 2.2 as [dark, light]; tokens given only as a formula are left out. */
@@ -140,8 +142,6 @@ export const MODERN_VALUES: Readonly<Record<string, readonly [string, string]>> 
   "--c-accent-text": ["#38BDF8", "#0369A1"],
   "--c-accent-text-hover": ["#7DD3FC", "#075985"],
   "--c-focus": ["#0EA5E9", "#0369A1"],
-  "--c-badge-bg": ["#0369A1", "#0369A1"],
-  "--c-badge-fg": ["#FFFFFF", "#FFFFFF"],
   "--c-menu-hover-bg": ["#FFFFFF14", "#00000014"],
   "--c-progress": ["#0EA5E9", "#0EA5E9"],
   "--c-scrollbar-thumb": ["#A8A9AA85", "#646464C0"],

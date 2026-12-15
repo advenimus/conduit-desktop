@@ -327,8 +327,6 @@ Contrast on Modern's grays [V computed with an sRGB script during the restyle re
 | `--c-accent-text` | `var(--c-accent-400)` | same | `#38BDF8` | `#0369A1` | `textLink.foreground` role |
 | `--c-accent-text-hover` | `var(--c-accent-300)` | same | `#7DD3FC` | `#075985` | `textLink.activeForeground` role |
 | `--c-focus` | `var(--c-accent-500)` | `var(--c-accent-600)` | `#0EA5E9` | `#0369A1` | `focusBorder` role ([ADAPT] opaque; Modern light and five schemes override it, 2.3) |
-| `--c-badge-bg` | `var(--c-btn-primary-bg)` | same | `#0369A1` | `#0369A1` | `badge.background` role |
-| `--c-badge-fg` | `#FFFFFF` | same | `#FFFFFF` | `#FFFFFF` | `badge.foreground` |
 | `--c-menu-selection-bg` | `color-mix(in srgb, var(--c-accent) 15%, transparent)` | `… 10%` | `#0EA5E926` | `#0EA5E91A` | `menu.selectionBackground` role |
 | `--c-menu-selection-border` | `var(--c-accent)` | same | `#0EA5E9` | `#0EA5E9` | `menu.selectionBorder` role |
 | `--c-menu-danger-hover-bg` | `color-mix(in srgb, var(--c-danger) 10%, transparent)` | same | same formula | same formula | none in VS Code; the active danger item in popup and DOM menus |
@@ -595,7 +593,7 @@ The tokens test enforces these for all 7 schemes × 2 modes, with exact `color-m
 2. Tab text on its own surface ≥ 4.5:1: `tab-fg` on `tabstrip`; `tab-fg-active` on `tab-active-bg`; `tab-fg-hover` on `tab-hover-bg`.
 3. Tone text on its own tint ≥ 4.5:1: `danger` on `danger-bg`, `warning` on `warning-bg`, `success` on `success-bg`; `info` on `info-bg` ≥ 3:1.
 4. Text in selected rows ≥ 4.5:1: `ink` and `ink-secondary` on `selected` over `sidebar`, and on `selected-inactive` over `overlay` and `sidebar`. Text on inner surfaces: `ink-muted` and `ink-faint` ≥ 4.5:1 on `well` over `shell`, `editor`, `overlay` and `sidebar`; `ink-secondary` ≥ 4.5:1 and `ink-muted` icons ≥ 3:1 on `menu-selection-bg` over `overlay`; `danger` ≥ 4.5:1 on `menu-danger-hover-bg` over `overlay`.
-5. White on `btn-primary-bg`, `btn-primary-hover`, `badge-bg`, `btn-danger-bg`, `btn-danger-hover` ≥ 4.5:1.
+5. White on `btn-primary-bg`, `btn-primary-hover`, `btn-danger-bg`, `btn-danger-hover` ≥ 4.5:1.
 6. Non-text ≥ 3:1: `focus` (also on `selected` and `selected-inactive` over `overlay` and `sidebar`, and on `selected` over `well`); `checkbox-border` on `shell`, `editor`, `overlay` and `checkbox-bg`; `state-*` and `entry-*` on the surfaces they sit on; **`favorite` on `sidebar` and on `selected` over `sidebar`** (new); `info` on `info-bg`.
 7. `ink-disabled` is exempt and never used for enabled text.
 

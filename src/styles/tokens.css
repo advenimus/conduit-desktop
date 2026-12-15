@@ -60,7 +60,6 @@
   --c-btn-primary-fg: #ffffff;
   --c-btn-danger-bg: #c72e0f;
   --c-btn-danger-hover: #b42a1a;
-  --c-badge-fg: #ffffff;
   --c-scrim: rgb(0 0 0 / 0.5);
   --c-scrim-sidebar: rgb(0 0 0 / 0.2);
 
@@ -155,7 +154,6 @@
   --c-accent-text: var(--c-accent-400);
   --c-accent-text-hover: var(--c-accent-300);
   --c-focus: var(--c-accent-500);
-  --c-badge-bg: var(--c-btn-primary-bg);
   --c-menu-hover-bg: var(--c-hover);
   --c-progress: var(--c-accent);
   --c-scrollbar-thumb: color-mix(in srgb, var(--c-ink-muted) 52%, transparent);
@@ -263,7 +261,6 @@
   --c-accent-text: var(--c-accent-400);
   --c-accent-text-hover: var(--c-accent-300);
   --c-focus: var(--c-accent-600);
-  --c-badge-bg: var(--c-btn-primary-bg);
   --c-menu-hover-bg: var(--c-hover);
   --c-progress: var(--c-accent);
   --c-scrollbar-thumb: color-mix(in srgb, var(--c-ink-muted) 75%, transparent);

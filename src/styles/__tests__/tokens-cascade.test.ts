@@ -220,7 +220,7 @@ function gatesFor(r: TokenResolver): Gate[] {
   for (const s of [...surfaces, "sidebar"]) add(`ink-secondary on hover over ${s}`, c("ink-secondary"), composite(c("hover"), c(s)), 4.5);
   add("danger on menu-danger-hover-bg", c("danger"), composite(c("menu-danger-hover-bg"), c("overlay")), 4.5);
   // 5. white on filled buttons and badges
-  for (const bg of ["btn-primary-bg", "btn-primary-hover", "badge-bg", "btn-danger-bg", "btn-danger-hover"]) add(`white on ${bg}`, WHITE, c(bg), 4.5);
+  for (const bg of ["btn-primary-bg", "btn-primary-hover", "btn-danger-bg", "btn-danger-hover"]) add(`white on ${bg}`, WHITE, c(bg), 4.5);
   // 6. non-text
   for (const s of surfaces) {
     add(`focus on ${s}`, c("focus"), c(s), 3);
