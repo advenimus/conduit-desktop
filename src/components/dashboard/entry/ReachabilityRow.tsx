@@ -31,7 +31,7 @@ function ResultLine({ result }: { result: ReachabilityResult }) {
   );
 }
 
-/** The "Is it up?" row of the entry info tab (docs/DASHBOARD.md 6.1). */
+/** The "Reachable" row of the entry info tab (docs/DASHBOARD.md 6.1). How it checks is the Check button's tooltip. */
 export default function ReachabilityRow({ entry }: { entry: EntryMeta }) {
   const { results, checking, check } = useReachability();
   const result = results[entry.id];
@@ -39,26 +39,23 @@ export default function ReachabilityRow({ entry }: { entry: EntryMeta }) {
   const port = result?.port ?? expectedPort(entry);
 
   const value = (
-    <div data-cv-reachability="">
-      <div className="flex items-center">
-        {busy ? (
-          <Spinner size={12} text="Checking..." />
-        ) : result ? (
-          <ResultLine result={result} />
-        ) : (
-          <span className="text-ink-muted">Not checked yet</span>
-        )}
-      </div>
-      {port !== null && <p className="mt-0.5 text-meta text-ink-muted">{reachabilityHint(port)}</p>}
+    <div data-cv-reachability="" className="flex items-center">
+      {busy ? (
+        <Spinner size={12} text="Checking..." />
+      ) : result ? (
+        <ResultLine result={result} />
+      ) : (
+        <span className="text-ink-muted">Not checked</span>
+      )}
     </div>
   );
 
   return (
     <DetailRow
-      label="Is it up?"
+      label="Reachable"
       value={value}
       actions={
-        <Button size="sm" disabled={busy} onClick={() => void check(entry.id)}>
+        <Button size="sm" disabled={busy} title={port !== null ? reachabilityHint(port) : undefined} onClick={() => void check(entry.id)}>
           {result ? "Check again" : "Check"}
         </Button>
       }
