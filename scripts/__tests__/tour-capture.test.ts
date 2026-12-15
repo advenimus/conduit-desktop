@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 
 interface Box { x: number; y: number; w: number; h: number }
 interface Place { zoom?: number; x?: 'center' | 'start' | 'end'; y?: 'center' | 'start' | 'end'; pad?: number; width?: number; height?: number }
-const { regionAround, unionBox, REGION, TOUR_WIDTH, TOUR_HEIGHT } = (await import('../verify/lib/tour-capture.mjs' as string)) as {
+const { regionAround, insetRegion, unionBox, REGION, TOUR_WIDTH, TOUR_HEIGHT } = (await import('../verify/lib/tour-capture.mjs' as string)) as {
   regionAround(box: Box, place?: Place): Box;
+  insetRegion(box: Box, inset: number, place?: Place & { size?: { w: number; h: number } }): Box;
   unionBox(boxes: Box[]): Box;
   REGION: { w: number; h: number };
   TOUR_WIDTH: number;
@@ -50,5 +51,12 @@ describe('tour clip regions', () => {
       expect(r.x + r.w).toBeLessThanOrEqual(TOUR_WIDTH);
       expect(r.y + r.h).toBeLessThanOrEqual(TOUR_HEIGHT);
     }
+  });
+
+  it('keeps an inset of the app around the box, or refuses a crop that would sit flush', () => {
+    const slot = { size: { w: 436, h: 245 }, width: 452, height: 780 };
+    expect(insetRegion({ x: 24, y: 300, w: 404, h: 150 }, 16, slot)).toEqual({ x: 8, y: 252.5, w: 436, h: 245 });
+    expect(() => insetRegion({ x: 24, y: 300, w: 432, h: 150 }, 16, slot)).toThrow(/under 16px at left/);
+    expect(() => insetRegion({ x: 24, y: 300, w: 404, h: 230 }, 16, slot)).toThrow(/top/);
   });
 });

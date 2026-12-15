@@ -30,10 +30,10 @@ const CHILD_ROLES = new Set(['menu', 'overlay']);
 const WINDOW_POLL_MS = 120;
 const POINTER_STEP_MS = 16;
 
-/** Launches a quiet device in `mode` at TOUR_WIDTH x TOUR_HEIGHT and device scale 2, chats hidden. */
-export async function launchTourDevice(ctx, name, mode = 'dark', { env = {}, settings = {} } = {}) {
+/** Launches a quiet device in `mode` at device scale 2, chats hidden, the Vaults panel at 240 and the window `size`. */
+export async function launchTourDevice(ctx, name, mode = 'dark', { env = {}, settings = {}, size = { w: TOUR_WIDTH, h: TOUR_HEIGHT } } = {}) {
   const d = await launchInMode(ctx, name, mode, { args: [`--force-device-scale-factor=${TOUR_SCALE}`], env, settings });
-  await sizeTourWindow(d);
+  await sizeTourWindow(d, size);
   await withStores(d, (width, s) => {
     const shell = s.sidebar.getState();
     if (shell.chatsOpen) shell.toggleChats();
@@ -44,7 +44,16 @@ export async function launchTourDevice(ctx, name, mode = 'dark', { env = {}, set
   return d;
 }
 
-export async function sizeTourWindow(d) {
+/** Hides the Vaults panel, so the sessions fill the window; call it once a vault is open, since opening one shows the panel. */
+export function hideVaultsPanel(d) {
+  return withStores(d, (_, s) => {
+    const shell = s.sidebar.getState();
+    if (shell.vaultsOpen) shell.toggleVaults();
+    return true;
+  }, null, { label: 'hide vaults' });
+}
+
+export async function sizeTourWindow(d, size = { w: TOUR_WIDTH, h: TOUR_HEIGHT }) {
   await mainEval(d, ({ BrowserWindow, screen }, size) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.getURL().includes('.html'));
     win.setMinimumSize(size.w, size.h);
@@ -55,12 +64,12 @@ export async function sizeTourWindow(d) {
     const bounds = win.getBounds();
     win.setPosition(workArea.x + workArea.width - bounds.width, workArea.y);
     return true;
-  }, { w: TOUR_WIDTH, h: TOUR_HEIGHT }, { label: 'size the window' });
+  }, size, { label: 'size the window' });
   await d.page.addStyleTag({ content: '*::-webkit-scrollbar { display: none !important; }' });
   await waitFor(async () => {
     const dims = await d.page.evaluate(() => [window.innerWidth, window.innerHeight, window.devicePixelRatio]);
-    return dims[0] === TOUR_WIDTH && dims[1] === TOUR_HEIGHT;
-  }, { timeoutMs: 15_000, label: `${d.name}: ${TOUR_WIDTH}x${TOUR_HEIGHT}` });
+    return dims[0] === size.w && dims[1] === size.h;
+  }, { timeoutMs: 15_000, label: `${d.name}: ${size.w}x${size.h}` });
 }
 
 const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
@@ -80,6 +89,20 @@ export function regionAround(box, { size = REGION, zoom = 1, x = 'center', y = '
   const w = size.w / zoom;
   const h = size.h / zoom;
   return { x: place(box.x, box.w, w, x, pad, width), y: place(box.y, box.h, h, y, pad, height), w, h };
+}
+
+/**
+ * regionAround(box, place), checked to leave `inset` px of the app around the box on every side: throws when
+ * the box with its inset does not fit, so a crop never sits flush against what it shows.
+ */
+export function insetRegion(box, inset, place = {}) {
+  const r = regionAround(box, place);
+  const room = { left: box.x - r.x, top: box.y - r.y, right: r.x + r.w - box.x - box.w, bottom: r.y + r.h - box.y - box.h };
+  const tight = Object.entries(room).filter(([, v]) => v < inset - 0.5);
+  if (tight.length > 0) {
+    throw new Error(`tour: ${Math.round(box.w)}x${Math.round(box.h)} leaves under ${inset}px at ${tight.map(([k, v]) => `${k} (${Math.round(v)})`).join(', ')} in a ${r.w}x${r.h} region`);
+  }
+  return r;
 }
 
 /** The smallest box holding every box of `boxes`. */

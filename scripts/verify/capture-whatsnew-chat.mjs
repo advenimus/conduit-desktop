@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The What's New picture of this release and the two chat stills of the first-run tour: a Chat tab on the
 // provider stand-in in the Acme demo vault, the user's message and the approval card. Real frames of a tour
-// device (720x640 at scale 2, lib/tour-capture.mjs), each cut at 1:1 around real elements (regionAround) to the
-// size of the slot it plays in: What's New's media slot for the picture, the tour's column for the stills.
+// device (lib/tour-capture.mjs, scale 2), each cut at 1:1 around real elements to the size of the slot it plays
+// in: the tour's column for the stills (720x640 device), What's New's media slot for the picture (a device of the
+// sessions alone, with 16px of the app kept around each moment).
 // Nothing is drawn. Never touches real vaults, accounts or providers.
 // Each mode is recorded, since the app shows the capture of the window's mode:
 //   release-notes/v<version>/demo.gif and demo-light.gif (set "hasLightMedia" in the manifest)
@@ -22,7 +23,7 @@ import { onProviderStandIns } from './lib/chat-guard.mjs';
 import { createVault, enterLocalMode, waitForScreen } from './lib/flows.mjs';
 import { ACME, VAULT_PASSWORD, vaultPath } from './lib/restyle-data.mjs';
 import { fillPromo } from './lib/promo-data.mjs';
-import { launchTourDevice, REGION, regionAround, unionBox } from './lib/tour-capture.mjs';
+import { hideVaultsPanel, insetRegion, launchTourDevice, REGION, regionAround, unionBox } from './lib/tour-capture.mjs';
 import { sleep, withTimeout } from './lib/ui.mjs';
 
 const CHAT = '[data-cv-chat]';
@@ -36,6 +37,12 @@ const MODES = ['dark', 'light'];
 // 40 gap), at 16:9. The picture is twice that, for Retina screens.
 const WHATS_NEW_SLOT = Object.freeze({ w: 436, h: 245 });
 const GIF = Object.freeze({ width: WHATS_NEW_SLOT.w * 2, fps: 10, holdS: [2.6, 2.6, 3.8], fadeS: 0.4 });
+// Each What's New frame keeps this much of the app around what it shows.
+const INSET = 16;
+// The picture's device: the sessions alone, whose chat column is the window less its 24px side padding (px-6),
+// so a window 16px wider than the slot leaves INSET on each side of the column inside the slot. Tall enough that
+// the empty chat's last row sits well above the region around the composer.
+const WHATS_NEW_DEVICE = Object.freeze({ w: WHATS_NEW_SLOT.w - 2 * INSET + 2 * 24, h: 780 });
 
 function parseArgs(argv) {
   const arg = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
@@ -51,13 +58,14 @@ const suffix = (mode) => (mode === 'dark' ? '' : `-${mode}`);
  * The chat on a tour device: a new chat, the message typed, then sent and the approval card. `onShot(name, d)`
  * runs at each of the three moments.
  */
-async function chatScene(ctx, mode, onShot) {
+async function chatScene(ctx, name, mode, device, onShot) {
   const standIns = ctx.providerStandIns({ claude: ['chat-modes'] });
-  const d = await launchTourDevice(ctx, `wn${mode[0]}`, mode, { env: standIns.env });
+  const d = await launchTourDevice(ctx, `${name}${mode[0]}`, mode, { env: standIns.env, size: device.size });
   await enterLocalMode(d);
   await createVault(d, vaultPath(d, ACME), VAULT_PASSWORD);
   await waitForScreen(d, 'main');
   await fillPromo(d);
+  if (device.sessionsOnly) await hideVaultsPanel(d);
   await pointerClick(d, d.page.locator(CHAT_TAB));
   await ctx.ui.waitForText(d, 'Chat with Claude');
   await pointerClick(d, d.page.locator(`${CHAT} button[data-cv-chat-mode-button]`));
@@ -89,7 +97,7 @@ async function pointerClick(d, locator) {
  */
 const TARGETS = {
   start: (chat) => [chat.getByRole('heading', { name: /^Chat with / }), chat.getByLabel('Provider'), chat.getByRole('button', { name: 'Start in a terminal instead' })],
-  typed: (chat) => [chat.getByRole('textbox', { name: 'Message' }), chat.getByRole('button', { name: 'Send' })],
+  typed: (chat) => [chat.locator('[data-cv-chat-composer] > div')],
   // The chat's title says the same words, so the message is the last match.
   approval: (chat) => [chat.getByText('Look at web-01.', { exact: true }).last(), chat.locator('[data-cv-chat-question]')],
 };
@@ -100,29 +108,49 @@ async function cut(png, r, scale, size) {
   return sharp(png).extract(region).resize(size.w * 2, size.h * 2);
 }
 
-/** One mode: the tour stills always, the What's New frames into `frameDir` unless it is null. */
-function captureMode(ctx, mode, log, frameDir) {
-  return guarded((g) => chatScene(g, mode, async (name, d) => {
-    await sleep(700);
-    const boxes = await Promise.all(TARGETS[name](d.page.locator(CHAT)).map(async (l) => {
-      const b = await l.first().boundingBox({ timeout: 10_000 });
-      if (!b) throw new Error(`whatsnew: no box for ${String(l)}`);
-      return { x: b.x, y: b.y, w: b.width, h: b.height };
-    }));
-    const box = unionBox(boxes);
-    const scale = await d.page.evaluate(() => window.devicePixelRatio);
-    const png = await withTimeout(d.page.screenshot({ scale: 'device' }), 20_000, `${d.name}: screenshot ${name}`);
-    if (STILL_FILES[name]) {
-      const file = path.join(REPO, 'src', 'assets', 'onboarding', `${STILL_FILES[name]}${suffix(mode)}.webp`);
-      await (await cut(png, regionAround(box), scale, REGION)).webp({ quality: 82 }).toFile(file);
-      log(`${path.relative(REPO, file)}: ${Math.round(fs.statSync(file).size / 1024)} KB`);
+async function boxOf(locators) {
+  const boxes = await Promise.all(locators.map(async (l) => {
+    const b = await l.first().boundingBox({ timeout: 10_000 });
+    if (!b) throw new Error(`whatsnew: no box for ${String(l)}`);
+    return { x: b.x, y: b.y, w: b.width, h: b.height };
+  }));
+  return unionBox(boxes);
+}
+
+async function screenshot(d, name) {
+  await sleep(700);
+  const scale = await d.page.evaluate(() => window.devicePixelRatio);
+  const png = await withTimeout(d.page.screenshot({ scale: 'device' }), 20_000, `${d.name}: screenshot ${name}`);
+  return { png, scale };
+}
+
+/** The tour's two stills, on a tour device. */
+function stillsPass(ctx, mode, log) {
+  return guarded((g) => chatScene(g, 'ts', mode, {}, async (name, d) => {
+    if (!STILL_FILES[name]) return;
+    const box = await boxOf(TARGETS[name](d.page.locator(CHAT)));
+    const { png, scale } = await screenshot(d, name);
+    const file = path.join(REPO, 'src', 'assets', 'onboarding', `${STILL_FILES[name]}${suffix(mode)}.webp`);
+    await (await cut(png, regionAround(box), scale, REGION)).webp({ quality: 82 }).toFile(file);
+    log(`${path.relative(REPO, file)}: ${Math.round(fs.statSync(file).size / 1024)} KB`);
+  }))(ctx);
+}
+
+/** The What's New frames into `frameDir`, each with INSET of the app around what it shows. */
+function whatsNewPass(ctx, mode, frameDir) {
+  const window = { width: WHATS_NEW_DEVICE.w, height: WHATS_NEW_DEVICE.h };
+  return guarded((g) => chatScene(g, 'wn', mode, { size: WHATS_NEW_DEVICE, sessionsOnly: true }, async (name, d) => {
+    const chat = d.page.locator(CHAT);
+    const box = await boxOf(TARGETS[name](chat));
+    const r = insetRegion(box, INSET, { size: WHATS_NEW_SLOT, ...window });
+    if (name === 'typed') {
+      // Only the composer: no row of the empty chat may reach into the region from above.
+      const above = await boxOf([chat.getByRole('button', { name: 'Start in a terminal instead' })]);
+      if (above.y + above.h > r.y) throw new Error(`whatsnew: the empty chat's last row ends at ${Math.round(above.y + above.h)}, inside the composer's region from ${Math.round(r.y)}`);
     }
-    if (frameDir) {
-      fs.mkdirSync(frameDir, { recursive: true });
-      // The composer sits at the window's foot: line the region up with its bottom so nothing above is half cut.
-      const place = name === 'typed' ? { size: WHATS_NEW_SLOT, y: 'end', pad: 12 } : { size: WHATS_NEW_SLOT };
-      await (await cut(png, regionAround(box, place), scale, WHATS_NEW_SLOT)).png().toFile(path.join(frameDir, `${name}.png`));
-    }
+    const { png, scale } = await screenshot(d, name);
+    fs.mkdirSync(frameDir, { recursive: true });
+    await (await cut(png, r, scale, WHATS_NEW_SLOT)).png().toFile(path.join(frameDir, `${name}.png`));
   }))(ctx);
 }
 
@@ -164,9 +192,11 @@ async function main() {
     const { ctx, close } = scenarioContext({ run, env: { mainJs, devServerUrl: vite.url }, step: log });
     try {
       for (const mode of modes) {
-        const frameDir = tourOnly ? null : path.join(work, mode);
-        await captureMode(ctx, mode, log, frameDir);
-        if (frameDir) writeGif(frameDir, mode, version, log);
+        await stillsPass(ctx, mode, log);
+        if (tourOnly) continue;
+        const frameDir = path.join(work, mode);
+        await whatsNewPass(ctx, mode, frameDir);
+        writeGif(frameDir, mode, version, log);
       }
     } finally {
       await close();
