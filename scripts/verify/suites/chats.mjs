@@ -366,7 +366,7 @@ async function modelPerChat(ctx) {
   ctx.checkEqual(await modelState(ctx, device), { value: 'gpt-6-luna', options: ['gpt-6-luna', 'gpt-6.1-sol'], disabled: false }, 'the started Codex chat offers the models Codex lists, with no note that it keeps its model');
   ctx.checkEqual((await pickerMenu(ctx, device))?.codex?.note ?? null, null, 'the Codex group has no keeps-its-model note');
   await chooseModel(ctx, device, 'codex', 'gpt-6.1-sol');
-  await ctx.ui.waitFor(async () => (await chatState(device)).notes.includes('Switched to gpt-6.1-sol.'), { label: 'the switch note in the Codex chat' });
+  await ctx.ui.waitFor(async () => (await chatState(device)).notes.includes('Switched to gpt-6.1-sol'), { label: 'the switch note in the Codex chat' });
   await sendInChat(ctx, device, 'SAY second answer', 2);
   ctx.checkEqual(turns().map((e) => e.params.model ?? null), [null, 'gpt-6.1-sol'], 'the changed model went with the next turn, and none went before it');
   ctx.checkEqual((await modelState(ctx, device))?.value, 'gpt-6.1-sol', 'the Codex chat shows the model it changed to');
@@ -1119,7 +1119,7 @@ async function lockVaultInUse(ctx) {
   ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
   ctx.checkEqual(await pendingQuestions(device), [], 'nothing waits in the approval queue');
   ctx.checkEqual((await chatState(device)).status, 'paused', 'the chat header says Paused');
-  ctx.check(!(await chatState(device)).notes.some((n) => n.startsWith('Work was locked, so this chat paused.')), 'the paused banner says where it paused, so the transcript holds no second note');
+  ctx.check(!(await chatState(device)).notes.some((n) => n.startsWith('Work was locked, so this chat paused')), 'the paused banner says where it paused, so the transcript holds no second note');
   await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'chat_list')).chats.find((c) => c.chatId === chatId)?.paused === true, { label: 'the chat listed as paused' });
   const row = await ctx.ui.waitFor(async () => {
     const found = (await chatList(device)).flatMap((g) => g.rows.map((r) => ({ ...r, group: g.group }))).find((r) => r.id === chatId);

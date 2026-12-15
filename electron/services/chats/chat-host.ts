@@ -140,7 +140,7 @@ interface FirstMessage {
 
 const UNREADABLE: BlockMemories = { vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0, failed: true };
 
-const STOPPED_NOTE = 'Stopped.';
+const STOPPED_NOTE = 'Stopped';
 const NO_MODEL_CHANGE = 'This chat cannot change its model.';
 
 const PROVIDER_NAMES: Record<ChatProvider, string> = { claude: 'Claude', codex: 'Codex' };

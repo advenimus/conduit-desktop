@@ -25,7 +25,7 @@ describe('what the chat shows where a vault lock paused it', () => {
     expect(pausedLine(paused({ closed: [{ id: 'a', name: 'hd-dc01' }, { id: 'b', name: 'hd-backup' }, { id: 'c', name: 'hd-web' }] }))).toBe(
       'Work was locked, so this chat paused. The sessions to hd-dc01, hd-backup and hd-web closed.',
     );
-    expect(pausedLine(paused({ closed: [] }))).toBe('Work was locked, so this chat paused.');
+    expect(pausedLine(paused({ closed: [] }))).toBe('Work was locked, so this chat paused');
   });
 
   it('says when the vault locked because of something elsewhere, and that its sessions stay open', () => {

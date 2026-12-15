@@ -39,20 +39,20 @@ export function changeNote(t: ChatTranscript, event: ChatEvent): string | null {
   switch (event.type) {
     case 'model': {
       if (event.switched !== true || event.current === t.model) return null;
-      const to = `Switched to ${modelLabel(t.provider, event.current, event.choices)}.`;
-      return t.running ? `${to} ${RUNNING_ON} ${modelLabel(t.provider, t.model, t.modelChoices)}.` : to;
+      const to = `Switched to ${modelLabel(t.provider, event.current, event.choices)}`;
+      return t.running ? `${to}. ${RUNNING_ON} ${modelLabel(t.provider, t.model, t.modelChoices)}.` : to;
     }
     case 'effort': {
       const before = effortName(t.provider, t.effort);
       const after = effortName(t.provider, event.current);
       if (before === after) return null;
-      return t.running ? `Effort set to ${after}. ${RUNNING_AT} ${before}.` : `Effort set to ${after}.`;
+      return t.running ? `Effort set to ${after}. ${RUNNING_AT} ${before}.` : `Effort set to ${after}`;
     }
     case 'approval_mode':
-      return t.approvalMode === null || t.approvalMode === event.mode ? null : `Approval mode: ${MODE_NAMES[event.mode]}.`;
+      return t.approvalMode === null || t.approvalMode === event.mode ? null : `Approval mode: ${MODE_NAMES[event.mode]}`;
     case 'vault_reach': {
       const reach = readReach(event.reach);
-      return reachKey(t.reach) === reachKey(reach) ? null : `Can reach: ${reachNames(reach)}.`;
+      return reachKey(t.reach) === reachKey(reach) ? null : `Can reach: ${reachNames(reach)}`;
     }
     default:
       return null;

@@ -40,7 +40,7 @@ describe('stopping a reply', () => {
     const chatId = h.start('claude');
     await h.send(chatId, 'Run the long job');
     await h.interrupt(chatId);
-    expect(events().slice(1)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped.' }]);
+    expect(events().slice(1)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped' }]);
     const transcript = applyChatEvents(newTranscript('claude'), events());
     expect(transcript.running).toBe(false);
     expect(transcript.messages.map((m) => m.role)).toEqual(['user', 'note']);
@@ -52,7 +52,7 @@ describe('stopping a reply', () => {
     await h.send(chatId, 'Run the long job');
     made[0].onStop = { type: 'turn_ended', outcome: 'done' };
     await h.interrupt(chatId);
-    expect(events().slice(1)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped.' }]);
+    expect(events().slice(1)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped' }]);
   });
 
   it('leaves the chat ready for the next message, which runs and ends as any other', async () => {
