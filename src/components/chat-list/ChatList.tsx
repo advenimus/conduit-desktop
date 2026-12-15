@@ -62,7 +62,7 @@ function Group({ group, openId, now, actions, query, sessions }: {
 }) {
   return (
     <section data-cv-chat-group={group.id} aria-label={group.label}>
-      <SectionHeader title={group.label} className="mb-0! px-2 pt-3" />
+      <SectionHeader title={group.label} spacing="none" className="px-2 pt-3" />
       {group.chats.map((entry) => (
         <Fragment key={entry.id}>
           <ChatRow entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />

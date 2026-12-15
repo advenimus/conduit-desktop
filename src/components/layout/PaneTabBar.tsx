@@ -420,6 +420,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
               {/* Home, folder views, entry info and the chat are pages, not connections. */}
               {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
 
+              {/* size-5! keeps the close 20px, below IconButton's 24px floor, so a tab keeps its width. */}
               {!isPinned && (
                 <IconButton
                   size="sm"

@@ -141,7 +141,8 @@ export function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession
             <SectionHeader
               title={label}
               actions={<span data-cv-open-sessions-count="" className="tabular-nums text-meta text-ink-muted">{members.length}</span>}
-              className="mb-0! px-2 pt-3"
+              spacing="none"
+              className="px-2 pt-3"
             />
             {members.map((session) => (
               <SessionRow key={session.sessionId} session={session} owner={<Owner session={session} />} />

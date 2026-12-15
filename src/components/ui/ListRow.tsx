@@ -31,6 +31,8 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLElement>, "onClick
   description?: ReactNode;
   /** "md" (28px) in side panes, "lg" (32px) for one-line rows in content lists. */
   size?: "md" | "lg";
+  /** A one-line row takes the 12px side inset of two-line rows, so icons line up in a list that mixes both. */
+  wideInset?: boolean;
   /** A further line under the description (tags); the row then grows to fit. */
   detail?: ReactNode;
   /** With onCheckedChange, a leading checkbox: the row becomes its <label>, so a click anywhere toggles it. */
@@ -114,6 +116,7 @@ export function ListRow({
   description,
   detail,
   size = "md",
+  wideInset = false,
   checked = false,
   onCheckedChange,
   onClick,
@@ -125,7 +128,7 @@ export function ListRow({
   ...rest
 }: ListRowProps) {
   const height = detail ? "h-auto py-1" : description ? "h-row-2line" : size === "lg" ? "h-row-lg" : "h-row";
-  const rowBox = cx("flex w-full min-w-0 items-center gap-2 rounded-md text-left text-body disabled:opacity-40", description ? "px-3" : "px-2", height);
+  const rowBox = cx("flex w-full min-w-0 items-center gap-2 rounded-md text-left text-body disabled:opacity-40", description || wideInset ? "px-3" : "px-2", height);
   const state = rowStateClasses(selected, inactive);
   const selection = selectionAttributes(selected, role);
   const overlay = trailingOverlay && Boolean(trailing);

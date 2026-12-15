@@ -25,6 +25,7 @@ import {
   StatusText,
   SubTab,
   SubTabList,
+  TreeRow,
   FIELD_LABEL_CLASS,
   HINT_CLASS,
   SECTION_LABEL_CLASS,
@@ -123,6 +124,44 @@ describe("rows (design system v2)", () => {
     expect(classes(screen.getByRole("checkbox", { name: /web-01/ }).closest("label"))).toContain("opacity-40");
   });
 
+  it("ListRow wideInset gives a one-line row the 12px inset of two-line rows", () => {
+    render(
+      <>
+        <ListRow leading="server">Narrow</ListRow>
+        <ListRow leading="server" wideInset>
+          Wide
+        </ListRow>
+      </>,
+    );
+    expect(classes(screen.getByText("Narrow").closest("div.group\\/row"))).toContain("px-2");
+    const wide = classes(screen.getByText("Wide").closest("div.group\\/row"));
+    expect(wide).toContain("px-3");
+    expect(wide).not.toContain("px-2");
+  });
+
+  it("TreeRow dropTarget draws the drop fill and accent outline; dimmed fades an unselected row", () => {
+    render(
+      <>
+        <TreeRow depth={0} dropTarget>
+          Drop here
+        </TreeRow>
+        <TreeRow depth={0} dimmed>
+          Locked
+        </TreeRow>
+        <TreeRow depth={0} dimmed selected>
+          Locked selected
+        </TreeRow>
+      </>,
+    );
+    const [drop, dim, dimSelected] = screen.getAllByRole("treeitem");
+    expect(classes(drop)).toEqual(expect.arrayContaining(["bg-(--c-drop-bg)", "outline-accent"]));
+    expect(classes(drop)).not.toContain("hover:bg-hover");
+    expect(classes(dim)).toEqual(expect.arrayContaining(["opacity-60", "text-ink-muted"]));
+    expect(classes(dimSelected)).not.toContain("opacity-60");
+    expect(classes(dimSelected)).toContain("bg-selected");
+    for (const row of [drop, dim, dimSelected]) expect(classes(row).some((c) => c.endsWith("!"))).toBe(false);
+  });
+
   it("NavList labels use the one section label look", () => {
     render(<NavList value="a" onChange={() => {}} items={[{ kind: "label", id: "l", label: "Workspace" }, { id: "a", label: "General" }]} />);
     expect(classes(screen.getByText("Workspace"))).toEqual(expect.arrayContaining(SECTION_LABEL_CLASS.split(" ")));
@@ -136,6 +175,20 @@ describe("SectionHeader", () => {
     const cls = classes(screen.getByRole("heading", { level: 3 }));
     expect(cls).toEqual(expect.arrayContaining(["text-meta", "font-semibold", "text-ink-muted"]));
     expect(cls).not.toContain("uppercase");
+  });
+
+  it("spacing sets the space under it: md 8px by default, sm 4px, none", () => {
+    const { container } = render(
+      <>
+        <SectionHeader title="Default" />
+        <SectionHeader title="Small" spacing="sm" />
+        <SectionHeader title="None" spacing="none" />
+      </>,
+    );
+    const [md, sm, none] = [...container.children];
+    expect(classes(md)).toContain("mb-2");
+    expect(classes(sm)).toContain("mb-1");
+    expect(classes(none).some((c) => c.startsWith("mb-"))).toBe(false);
   });
 });
 

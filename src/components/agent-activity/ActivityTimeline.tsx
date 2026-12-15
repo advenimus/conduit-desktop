@@ -81,7 +81,8 @@ export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps)
           <SectionHeader
             title={dayLabel(group.day, now)}
             actions={<span className="text-meta text-ink-muted tabular-nums">{group.items.length}</span>}
-            className="mb-1! px-2"
+            spacing="sm"
+            className="px-2"
           />
           <ul>
             {group.items.map((record) => (

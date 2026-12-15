@@ -108,6 +108,7 @@ function PaneTab({ title, icon, active = false, focusTab = false }: { title: str
       <span title="Connected" className="flex text-(--c-state-connected)">
         <CircleFilledIcon size={12} />
       </span>
+      {/* size-5! mirrors the pane tab close (PaneTabBar). */}
       <IconButton size="sm" tone="inherit" className="cv-tab-close size-5!" icon="close" label={`Close ${title}`} tabIndex={-1} {...(active ? FOCUS : {})} />
     </div>
   );
