@@ -234,12 +234,12 @@ describe("EntryTree View info", () => {
     expect((await menuFor("Production")).map((i) => i.id)).toEqual(["view_info", "sep_perms", "manage_permissions"]);
   });
 
-  it("uses the info icon for an entry's View info and opens its info tab", async () => {
+  it("opens an entry's info tab from its plain View info item", async () => {
     setup();
     render(<EntryTree />);
     await screen.findByText("db-01");
     const items = await menuFor("web-01", "view_info");
-    expect(items.find((i) => i.id === "view_info")).toMatchObject({ label: "View info", icon: "infoCircle" });
+    expect(items.find((i) => i.id === "view_info")).toEqual({ id: "view_info", label: "View info" });
     await waitFor(() => expect(openers.openDashboardForEntry).toHaveBeenCalledWith("e1"));
     expect(openers.openFolderView).not.toHaveBeenCalled();
   });
