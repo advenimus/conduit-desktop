@@ -40,9 +40,9 @@ function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvi
         aria-expanded={open}
         data-cv-chat-default={provider}
         onClick={() => setOpen(!open)}
-        className="w-52 shrink-0 justify-between!"
+        className="w-52 shrink-0"
       >
-        <span className="min-w-0 truncate">{effortName ? `${modelName}, ${effortName}` : modelName}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{effortName ? `${modelName}, ${effortName}` : modelName}</span>
       </Button>
       <Popover anchorRef={anchor} open={open} onClose={close} padding={false} placement="bottom-end">
         <ModelMenu
