@@ -9,7 +9,8 @@ export interface ReleaseEntry {
   title: string;             // "Dynamic RDP Resize"
   summary: string;           // One-line for the version list sidebar
   highlights: ReleaseHighlight[];  // 3-6 bullet points
-  hasMedia: boolean;         // Whether demo.gif exists
+  hasMedia: boolean;         // Whether demo.gif (the dark capture) exists
+  hasLightMedia?: boolean;   // Whether demo-light.gif (the light capture) exists
 }
 
 export interface ReleaseNotesManifest {

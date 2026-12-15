@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { ReleaseNotesManifest, ReleaseEntry } from '../../types/whats-new';
 import { errorText } from '../../lib/errorText';
+import type { ResolvedMode } from '../../lib/appearance/useAppearance';
 
 const PUBLISHED_BASE = 'https://raw.githubusercontent.com/advenimus/conduit-desktop/main/release-notes';
 const LOCAL_BASE = './release-notes';
@@ -13,8 +14,10 @@ export function releaseNotesBase(isDev: boolean, conduitEnv: string | undefined)
 const MEDIA_BASE = releaseNotesBase(import.meta.env.DEV, import.meta.env.CONDUIT_ENV);
 const MANIFEST_URL = `${MEDIA_BASE}/manifest.json`;
 
-export function getMediaUrl(version: string): string {
-  return `${MEDIA_BASE}/v${version}/demo.gif`;
+/** The release's capture in the window's mode; a release recorded only in dark shows the dark one. */
+export function getMediaUrl(release: Pick<ReleaseEntry, "version" | "hasLightMedia">, mode: ResolvedMode): string {
+  const file = mode === "light" && release.hasLightMedia ? "demo-light.gif" : "demo.gif";
+  return `${MEDIA_BASE}/v${release.version}/${file}`;
 }
 
 interface ReleaseNotesResult {
