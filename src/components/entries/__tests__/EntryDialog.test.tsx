@@ -216,6 +216,13 @@ describe("EntryDialog form step", () => {
     expect(screen.getByText("Enter a name")).toBeTruthy();
   });
 
+  it("explains the RDP hostname in one plain line, without a hosts file path", () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="rdp" />);
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
+    expect(screen.getByText("Connects by this name instead of the IP")).toBeTruthy();
+    expect(panel().textContent).not.toMatch(/etc[\\/]hosts/);
+  });
+
   it("keeps the close behavior in the form step", () => {
     const onClose = vi.fn();
     render(<EntryDialog onClose={onClose} presetType="ssh" />);

@@ -36,7 +36,7 @@
   - Theme-aware progress UI across all color schemes
   - Dismiss notification with proper backend state cleanup
 - DNS resolution fallback: dual-strategy hostname resolver (OS `dns.lookup` → c-ares `dns.resolve4`) for corporate Windows environments where standard resolution fails
-- NLA (Network Level Authentication) support
+- Network Level Authentication (NLA) support
 - **Certificate check**: a computer or RD Gateway certificate FreeRDP cannot verify is sent to the app, which decides with the same known hosts and the same rules as SSH (a question for a new one, a warning for a changed one, agents never trust by themselves). FreeRDP's own certificate store is never written. With NLA on, legacy RDP security (which has no certificate) is not offered
 - Actionable connection error messages: failures surface a specific cause and suggested fix (e.g. credentials, NLA, host reachability) instead of a generic error
 - Shared folder redirection with per-drive read-only enforcement

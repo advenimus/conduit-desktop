@@ -25,10 +25,11 @@ const WITH_OLD_GATEWAY_KEYS = {
 describe("SessionRdpTab", () => {
   it("uses switches for High DPI, clipboard and NLA, one row each", () => {
     render(<SessionRdpTab settings={{ session_defaults_rdp: WITH_OLD_GATEWAY_KEYS } as Settings} setSettings={vi.fn()} onClose={vi.fn()} />);
-    for (const name of ["High DPI (Retina)", "Clipboard sharing", "NLA (Network Level Authentication)"]) {
+    for (const name of ["High DPI (Retina)", "Clipboard sharing", "Network Level Authentication"]) {
       expect(screen.getByRole("switch", { name })).toBeTruthy();
     }
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText("Signs you in before the desktop opens")).toBeTruthy();
   });
 
   it("has no default gateway: gateways are vault objects that each RDP entry picks", () => {

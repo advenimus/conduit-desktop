@@ -1,9 +1,8 @@
 import type { EntryType, RdpEntryConfig, WebEntryConfig, WebEngineType, RdpGlobalDefaults, WebGlobalDefaults } from "../../../types/entry";
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
-import { hostsFilePath } from "../../../lib/hostsFile";
 import DefaultableCheckbox from "../DefaultableCheckbox";
 import DefaultableSelect from "../DefaultableSelect";
-import { InlineCode, InlineNote, SettingsRow, TextInput } from "../../ui";
+import { InlineNote, SettingsRow, TextInput } from "../../ui";
 
 const IPV4 = /^\d+\.\d+\.\d+\.\d+$/;
 
@@ -50,7 +49,7 @@ export default function SecurityTab({
         <SettingsRow
           title="Hostname"
           htmlFor="entry-rdp-hostname"
-          description={<>Connects by this name instead of the IP; add it to <InlineCode>{hostsFilePath()}</InlineCode> if your network does not know it.</>}
+          description="Connects by this name instead of the IP"
           control={
             <TextInput
               id="entry-rdp-hostname"

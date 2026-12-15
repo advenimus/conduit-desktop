@@ -132,7 +132,8 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
         toggle={<Switch checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })} />}
       />
       <SettingsRow
-        title="NLA (Network Level Authentication)"
+        title="Network Level Authentication"
+        description="Signs you in before the desktop opens"
         toggle={<Switch checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })} />}
       />
     </div>

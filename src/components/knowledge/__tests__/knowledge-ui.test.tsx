@@ -72,6 +72,13 @@ describe("KnowledgePanel", () => {
     expect(screen.queryByText("Old")).not.toBeInTheDocument();
   });
 
+  it("leaves the pinned overview and the Also applies list unboxed, in either scheme", () => {
+    const { container } = render(<KnowledgePanel target={{ entryId: "a1" }} />);
+    expect(container.querySelector("[data-cv-kb-overview]")?.className).not.toContain("bg-well");
+    const inherited = container.querySelector('[data-cv-kb-article="k4"]')!.closest("[id]") as HTMLElement;
+    expect(inherited.className).not.toContain("bg-well");
+  });
+
   it("leaves out the overview's leading heading when it only repeats the asset name", () => {
     render(<KnowledgePanel target={{ entryId: "a1" }} />);
     expect(screen.queryByRole("heading", { name: "web-01" })).toBeNull();
