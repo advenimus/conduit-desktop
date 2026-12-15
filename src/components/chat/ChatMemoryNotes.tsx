@@ -9,7 +9,7 @@ export function MemoriesLine({ message }: { message: Extract<ChatMessage, { role
   const [first, ...rest] = memoriesLoadedLines(message);
   return (
     <div data-cv-chat-memories="" title="Conduit told the agent these memories with your first message." className="flex flex-col items-end self-end text-meta text-ink-muted">
-      <InlineNote icon={MEMORY_ICON} className="min-h-6 text-meta!">
+      <InlineNote icon={MEMORY_ICON} className="min-h-6! text-meta!">
         {first}
       </InlineNote>
       {rest.map((line) => (
