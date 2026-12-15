@@ -74,7 +74,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
       </InlineNote>
       <StillOpen sessions={stillOpen} />
       {shown && (
-        <div data-cv-chat-hidden="" className="ml-6 flex flex-col gap-3 rounded-md bg-well p-3">
+        <div data-cv-chat-hidden="" className="ml-2 flex flex-col gap-3 border-l border-divider py-1 pl-4">
           <InlineNote
             icon="history"
             className="text-meta!"

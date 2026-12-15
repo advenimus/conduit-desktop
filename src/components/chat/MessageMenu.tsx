@@ -21,7 +21,7 @@ function pointAnchor(p: Point, focusTarget: () => void): HTMLElement {
 }
 
 /**
- * Wraps a message with a "..." button under it, shown on hover or focus, and the same menu on right-click. The menu opens
+ * Wraps a message with a "..." button beside it, shown on hover or focus, and the same menu on right-click. The menu opens
  * at the button, or at the pointer when it came from a right-click.
  */
 export default function MessageMenu({
@@ -33,7 +33,7 @@ export default function MessageMenu({
 }: {
   label: string;
   items: readonly MessageMenuItem[];
-  /** Which side of the message the "..." sits on. */
+  /** "end": the "..." sits left of a right-aligned message; "start": right of a full-width one. */
   align: "start" | "end";
   className?: string;
   children: ReactNode;
@@ -62,7 +62,7 @@ export default function MessageMenu({
   };
 
   return (
-    <div data-cv-message-menu="" onContextMenu={openAtPointer} className={cx("group/message", className)}>
+    <div data-cv-message-menu="" onContextMenu={openAtPointer} className={cx("group/message relative", className)}>
       {children}
       <IconButton
         ref={button}
@@ -73,7 +73,8 @@ export default function MessageMenu({
         className={cx(
           "text-ink-muted opacity-0 transition-opacity duration-100 hover:text-ink focus-visible:opacity-100 group-hover/message:opacity-100",
           open && "opacity-100",
-          align === "end" ? "self-end" : "self-start",
+          "absolute",
+          align === "end" ? "bottom-1 -left-7" : "top-0 -right-6",
         )}
         onClick={openAtButton}
       />
