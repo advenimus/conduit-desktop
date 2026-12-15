@@ -165,14 +165,14 @@ async function expectUnlocked(device, action) {
   return res;
 }
 
-/** "New Vault" in the Vaults pane with no vault open, the save dialog answered `filePath`, then the create form. */
+/** "New vault" in the Vaults pane with no vault open, the save dialog answered `filePath`, then the create form. */
 export async function createVault(device, filePath, password) {
   if (fs.existsSync(filePath)) {
     throw new Error(`createVault: ${filePath} already exists, so the hub would open it instead; another scenario or suite used this folder`);
   }
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, filePath);
-  await clickText(device, 'New Vault', { exact: true, selector: 'button' });
+  await clickText(device, 'New vault', { exact: true, selector: 'button' });
   await waitForText(device, 'Set a master password');
   await typeInto(device, PASSWORD_INPUT, password);
   await typeInto(device, CONFIRM_INPUT, password);
@@ -181,7 +181,7 @@ export async function createVault(device, filePath, password) {
 }
 
 /**
- * "Open Vault File" in the Vaults pane with no vault open, the open dialog answered `filePath`, then the unlock form.
+ * "Open vault file" in the Vaults pane with no vault open, the open dialog answered `filePath`, then the unlock form.
  * Returns the outcome (see waitForUnlockOutcome) instead of throwing, so sync scenarios can
  * assert on take-over and error dialogs. Pass {expect: 'unlocked'} to throw on anything else.
  */

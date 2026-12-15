@@ -91,14 +91,14 @@ const CONFIRM_INPUT = 'input[placeholder="Confirm master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 
 /**
- * Hub "New Vault" for `file` with both passwords typed; `onDialog()` runs while the filled Create
+ * Hub "New vault" for `file` with both passwords typed; `onDialog()` runs while the filled Create
  * Vault dialog is open, then the form is submitted and the vault opens.
  */
 export async function createVaultShowing(device, file, { onDialog } = {}) {
   if (fs.existsSync(file)) throw new Error(`${file} already exists`);
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, file);
-  await clickText(device, 'New Vault', { exact: true, selector: 'button' });
+  await clickText(device, 'New vault', { exact: true, selector: 'button' });
   await waitForText(device, 'Set a master password');
   await typeInto(device, PASSWORD_INPUT, VAULT_PASSWORD);
   await typeInto(device, CONFIRM_INPUT, VAULT_PASSWORD);
