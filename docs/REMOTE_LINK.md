@@ -574,8 +574,8 @@ there. Chats that reach a locked trusted vault wait for it. `lockedVaults` names
 trusted vault whose file is not on the host, or a team vault whose team admin no longer allows trust,
 is left out. While it needs an unlock:
 
-- the phone shows the host's chats paused, with a banner ("<host> needs an unlock at the computer"),
-  and turns New chat off;
+- the phone shows the host's chats paused, with a banner ("Unlock <vaults> on <host> to continue its
+  chats"), and turns New chat off;
 - `chat.start` is answered `needs_unlock`, whatever the phone shows;
 - a message to an existing chat is taken as at the desktop: a chat that reaches a locked vault waits.
 
@@ -808,7 +808,7 @@ either app ships it. A dash means that side has no such control.
 | Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip, the chat list rows and the new chat's provider switch; no large logo in the empty chat |
 | Thinking | - | - | A plain muted line, no icon, no pulse |
 | Memory note, memories line | `bookmark` (Bookmark) | `memory`: `bookmark` | The phone has no memory screens yet |
-| Tool call | `tool` (Wrench) | `tool`: `wrench.adjustable` | Leads the row; the outcome trails it |
+| Tool call | `tool` (Wrench) | none | On the desktop it leads the row; the phone's row starts with the command. The outcome trails it |
 | Tool running | `loader`, spinning | `ProgressView` | The system spinner |
 | Tool done | `circleCheck`, success colour | `toolDone`: `checkmark.circle.fill`, green | |
 | Tool failed | `circleX`, danger colour | `toolFailed`: `xmark.circle.fill`, red | |
@@ -830,7 +830,7 @@ either app ships it. A dash means that side has no such control.
 | Web session | `globe` | `web`: `globe` | |
 | Agent is using a session | - | - | The words, after the green state dot on the desktop |
 | You have control | `keyboard` | - | The phone cannot take over |
-| Question | `hand`, warning colour | `question`: `hand.raised.fill`, orange | |
+| Question | `hand`, warning colour | `question`: `exclamationmark.shield`, attention colour | |
 | Question: always asks | `hand`, danger colour | `question`, red | The shield with a lock is the vault mark, so it is not used here |
 | Question: show a secret | `eye` | `reveal`: `eye.fill` | Wins over the two rows above |
 | Allow once, always-ask action | - | `faceid` or `touchid` | The phone's biometry (`DeviceBiometry.symbol`) |
