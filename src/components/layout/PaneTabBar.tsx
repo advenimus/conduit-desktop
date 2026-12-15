@@ -172,11 +172,17 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     return () => document.removeEventListener("conduit:drag-change", onDragChange);
   }, []);
 
-  // Only a row whose tabs have all shrunk to their floor scrolls; keep the newly active tab in view.
+  // Only a row whose tabs have all shrunk to their floor scrolls. A resize keeps the old scroll offset,
+  // so the active tab is brought back into view when it becomes active and whenever the row changes size.
   useEffect(() => {
-    if (!paneActiveSessionId) return;
-    const tab = tabsRef.current?.querySelector<HTMLElement>(`[data-cv-tab="${CSS.escape(paneActiveSessionId)}"]`);
-    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const row = tabsRef.current;
+    if (!row || !paneActiveSessionId) return;
+    const reveal = () =>
+      row.querySelector<HTMLElement>(`[data-cv-tab="${CSS.escape(paneActiveSessionId)}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    reveal();
+    const resized = new ResizeObserver(reveal);
+    resized.observe(row);
+    return () => resized.disconnect();
   }, [paneActiveSessionId]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {

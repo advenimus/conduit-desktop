@@ -155,6 +155,27 @@ describe("PaneTabBar strip", () => {
     expect(scroll.mock.contexts[0]).toBe(tab("s-rdp"));
     expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   });
+
+  it("scrolls the active tab back into view when the tabs row changes size", () => {
+    const watched = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe(el: Element) { watched.set(el, this.cb); }
+      unobserve(el: Element) { watched.delete(el); }
+      disconnect() { watched.clear(); }
+    });
+    try {
+      const { bar, tab } = setup({ active: "s-rdp" });
+      const row = bar.querySelector(".cv-tabs") as HTMLElement;
+      const scroll = vi.mocked(Element.prototype.scrollIntoView);
+      scroll.mockClear();
+      act(() => watched.get(row)?.([], {} as ResizeObserver));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(tab("s-rdp"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("PaneTabBar tabs", () => {
