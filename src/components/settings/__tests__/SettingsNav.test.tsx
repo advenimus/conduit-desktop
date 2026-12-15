@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import SettingsNav from "../SettingsNav";
 
-const TOP_LEVEL = ["General", "Appearance", "Chats and agents", "Agent activity", "Memory", "Vaults", "All vaults", "Security", "Backup", "Sync", "Sessions", "Phone", "Team", "Account"];
+const TOP_LEVEL = ["General", "Appearance", "Chats and agents", "Memory", "Vaults", "All vaults", "Security", "Backup", "Sync", "Sessions", "Terminal", "SSH", "RDP", "Web", "Phone", "Team", "Account"];
 
 function nav(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-cv-settings-nav]");
@@ -11,12 +11,12 @@ function nav(): HTMLElement {
 }
 
 describe("SettingsNav on NavList (spec 3.12, 4.7, B2)", () => {
-  it("keeps w-52, carries the harness hook and lists today's rows with Vaults open and Sessions closed", () => {
+  it("keeps w-52, carries the harness hook and lists today's rows with Vaults and Sessions both open", () => {
     render(<SettingsNav activeTab="general" onTabChange={vi.fn()} />);
     expect(nav().className).toContain("w-52");
     expect(nav()).not.toHaveAttribute("aria-label");
     expect(within(nav()).getAllByRole("button").map((b) => b.textContent)).toEqual(TOP_LEVEL);
-    expect(within(nav()).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav()).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-expanded", "true");
     expect(within(nav()).getByRole("button", { name: "Vaults" })).toHaveAttribute("aria-expanded", "true");
   });
 
@@ -29,12 +29,15 @@ describe("SettingsNav on NavList (spec 3.12, 4.7, B2)", () => {
     }
   });
 
-  it("opens the Sessions group in place, then selects a child", () => {
+  it("closes and reopens the Sessions group in place, then selects a child", () => {
     const onTabChange = vi.fn();
     const { rerender } = render(<SettingsNav activeTab="general" onTabChange={onTabChange} />);
-    fireEvent.click(within(nav()).getByRole("button", { name: "Sessions" }));
+    const sessions = within(nav()).getByRole("button", { name: "Sessions" });
+    fireEvent.click(sessions);
+    expect(within(nav()).queryByRole("button", { name: "RDP" })).toBeNull();
+    fireEvent.click(sessions);
     const labels = within(nav()).getAllByRole("button").map((b) => b.textContent);
-    expect(labels.slice(10, 16)).toEqual(["Sessions", "Terminal", "SSH", "RDP", "VNC", "Web"]);
+    expect(labels.slice(9, 14)).toEqual(["Sessions", "Terminal", "SSH", "RDP", "Web"]);
     expect(onTabChange).not.toHaveBeenCalled();
 
     fireEvent.click(within(nav()).getByRole("button", { name: "RDP" }));
@@ -44,6 +47,12 @@ describe("SettingsNav on NavList (spec 3.12, 4.7, B2)", () => {
     expect(rdp).toHaveAttribute("data-selected");
     expect(rdp).toHaveAttribute("aria-current", "page");
     expect(rdp.className).toContain("bg-selected");
+  });
+
+  it("opened on a Sessions page, shows that page's row under an open Sessions group", () => {
+    render(<SettingsNav activeTab="sessions/ssh" onTabChange={vi.fn()} />);
+    expect(within(nav()).getByRole("button", { name: "Sessions" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(nav()).getByRole("button", { name: "SSH" })).toHaveAttribute("aria-current", "page");
   });
 
   it("maps Chats and agents to its ai/agent tab and marks only the current row", () => {

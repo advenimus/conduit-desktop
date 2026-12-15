@@ -83,7 +83,7 @@ async function freePart(ctx) {
   const d = await launch(ctx, 'uxe', user);
   await setSize(d, 'normal');
   await rec.shot(d, 'normal', 'main-free');
-  for (const tab of ['remotes', 'sync', 'backup', 'mobile', 'ai/activity', 'team', 'account', 'ai/agent']) {
+  for (const tab of ['remotes', 'sync', 'backup', 'mobile', 'team', 'account', 'ai/agent']) {
     await section(`free ${tab}`, async () => {
       await openSettings(d, tab);
       await sleep(700);
@@ -196,7 +196,7 @@ async function localPart(ctx) {
   const d = await launch(ctx, 'uxl', null);
   await setSize(d, 'normal');
   await rec.shot(d, 'normal', 'main-local');
-  for (const tab of ['account', 'remotes', 'sync', 'ai/activity']) {
+  for (const tab of ['account', 'remotes', 'sync', 'ai/agent']) {
     await section(`local ${tab}`, async () => {
       await openSettings(d, tab);
       await sleep(700);

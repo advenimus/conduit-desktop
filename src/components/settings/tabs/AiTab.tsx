@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke } from "../../../lib/electron";
 import McpSetupDialog from "../../ai/McpSetupDialog";
 import ProviderStatusList from "../ProviderStatusList";
+import AgentActivitySetting from "./AgentActivitySetting";
 import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
 import NewChatDefaults from "./NewChatDefaults";
 import NotificationsSetting from "./NotificationsSetting";
@@ -26,7 +27,7 @@ const AUTO_DELETE_CHOICES: ReadonlyArray<{ days: number; label: string }> = [
   { days: 365, label: "After 1 year" },
 ];
 
-export default function AiTab({ settings, setSettings }: TabProps) {
+export default function AiTab({ settings, setSettings, onClose }: TabProps) {
   const [showMcpSetup, setShowMcpSetup] = useState(false);
 
   return (
@@ -150,6 +151,8 @@ export default function AiTab({ settings, setSettings }: TabProps) {
           />
         </SettingsRow>
       </SettingsSection>
+
+      <AgentActivitySetting onClose={onClose} />
 
       {showMcpSetup && <McpSetupDialog onClose={() => setShowMcpSetup(false)} />}
     </div>

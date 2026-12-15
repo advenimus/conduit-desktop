@@ -1249,7 +1249,7 @@ macOS 15+ gates LAN access behind a privacy permission that is only evaluated wh
 - No-ops entirely on Windows and Linux
 
 ### Shell and Settings polish (0.19)
-- **Settings dialog**: the body is 70 percent of the window height, between 500px and 720px. A tab with nothing to save (Agent activity, Sync, Backup, Phone, Team, Account, VNC) ends with one Done button; Save and Cancel come back as soon as any setting changed. Cancel or Escape after edits asks "Discard your changes?"
+- **Settings dialog**: the body is 70 percent of the window height, between 500px and 720px. A tab with nothing to save (Memory, Security, Sync, Backup, Phone, Team, Account) ends with one Done button. The Sessions group opens like Vaults; Agent activity is the last section of Chats and agents, and VNC has no page until it has a setting (old links to either open the page that holds them now); Save and Cancel come back as soon as any setting changed. Cancel or Escape after edits asks "Discard your changes?"
 - **Sign out**: from the Vaults panel and from Settings, Account, one dialog asks "Sign out of Conduit?", says open vaults lock, agents lose access and chats that use those vaults pause, with "Sign out" and "Stay signed in"
 - **Plan notes**: a Pro feature on Free shows a "Pro and Team" pill beside its title, its action off and one plain line, with no price or buy button. The plan is called Team
 - **Toasts**: the stack sits 48px above the bottom edge so it covers no footer row, and moves to the bottom-left while any dialog is open so it never covers the dialog's buttons; a toast's timer waits while the window is not in front and gives at least 2 seconds after it returns; light mode toasts have a thin ring

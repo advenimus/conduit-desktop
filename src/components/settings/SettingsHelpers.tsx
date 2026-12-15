@@ -64,9 +64,19 @@ export type SettingsTab =
   | "team"
   | "account";
 
-/** Tabs that were merged into another keep their link ids: a link to "mobile" opens "remotes". */
+/**
+ * Pages that were merged into another, or hidden, keep their link ids (conduit://settings/<tab>, the
+ * conduit:settings event, What's New links): each opens the page that now holds it.
+ */
+const MOVED_TABS: Partial<Record<SettingsTab, SettingsTab>> = {
+  mobile: "remotes",
+  ai: "ai/agent",
+  "ai/activity": "ai/agent",
+  "sessions/vnc": "sessions/terminal",
+};
+
 export function currentTab(tab: SettingsTab): SettingsTab {
-  return tab === "mobile" ? "remotes" : tab;
+  return MOVED_TABS[tab] ?? tab;
 }
 
 export interface TabProps {
