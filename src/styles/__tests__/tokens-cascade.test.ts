@@ -340,7 +340,10 @@ describe("global rules (spec 2.7, 2.8)", () => {
   it("focus ring is inset by default and 2px outside for text buttons, checkboxes, radios and choice cards", () => {
     expect(base).toMatch(/:where\(button,[^{]*\[tabindex\],[^{]*input:not\(\[data-bare\]\), select, textarea\):focus-visible\s*\{\s*outline: 1px solid var\(--c-focus\);\s*outline-offset: -1px;/s);
     expect(base).toMatch(/:where\(\[data-cv-text-button\], input\[type="checkbox"\], input\[type="radio"\], \[data-cv-choice\]\):focus-visible\s*\{\s*outline-offset: 2px;/s);
-    expect(base).not.toMatch(/outline:\s*none/);
+    // The one rule that drops the ring gives menu items and options the hover fill instead; nothing else removes it.
+    const menuFill = /:where\(\[role\^="menuitem"\], \[role="option"\]\):focus-visible\s*\{\s*outline: none;\s*background-color: var\(--c-menu-hover-bg\);\s*\}/s;
+    expect(base).toMatch(menuFill);
+    expect(base.replace(menuFill, "")).not.toMatch(/outline:\s*none/);
   });
 
   it("an icon-only button gets a 2px ring, drawn inside its edge so no strip clips it", () => {
