@@ -150,7 +150,7 @@ export function dayLabel(at: number, now: number = Date.now()): string {
 }
 
 export function timeLabel(at: number): string {
-  return new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
 
 /** Records newest first, in runs of one day. */

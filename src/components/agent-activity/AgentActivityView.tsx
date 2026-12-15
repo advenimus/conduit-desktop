@@ -93,7 +93,7 @@ export default function AgentActivityView() {
         meta="Kept encrypted on this computer for 90 days, never synced"
         actions={
           <>
-            <Button size="sm" icon="download" disabled={!page || page.total === 0} onClick={() => void exportAs("csv")}>
+            <Button size="sm" disabled={!page || page.total === 0} onClick={() => void exportAs("csv")}>
               Export CSV
             </Button>
             <Button size="sm" disabled={!page || page.total === 0} onClick={() => void exportAs("json")}>

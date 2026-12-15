@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, agentLabel, answeredByLabel, askedReason, chatLabel, dayLabel, groupByDay, whereLabel } from "../activityLabels";
+import { actionLabel, agentLabel, answeredByLabel, askedReason, chatLabel, dayLabel, groupByDay, timeLabel, whereLabel } from "../activityLabels";
 
 describe("agent activity in plain words", () => {
   it("names what a tool did, and reads an unknown one from its name", () => {
@@ -7,6 +7,10 @@ describe("agent activity in plain words", () => {
     expect(actionLabel("chat.send")).toBe("Sent a message");
     expect(actionLabel("brand_new_tool")).toBe("Brand new tool");
     expect(actionLabel("SomethingNew")).toBe("Something new");
+  });
+
+  it("writes a time with no leading zero on the hour, like the chat list", () => {
+    expect(timeLabel(new Date(2026, 11, 15, 6, 10, 31).getTime())).not.toMatch(/^0/);
   });
 
   it("says why it asked", () => {

@@ -73,14 +73,14 @@ describe("the Agent activity view", () => {
     expect(within(days[1]).getByText("Denied").className).toContain("text-warning");
   });
 
-  it("sets a host in mono and a knowledge article's title in the body face", async () => {
-    useEntryStore.setState({ hiddenEntries: [{ id: "k1", name: "Restart the web stack", entry_type: "document" }] } as never);
-    ipc.invoke.mockResolvedValue(response([rec(), rec({ id: "r2", tool: "kb_read", asset: { id: "k1", name: "Restart the web stack", session_id: null } })]));
+  it("names hosts and articles in the body face, as the tree and tabs do, and keeps the command in mono", async () => {
+    ipc.invoke.mockResolvedValue(response([rec(), rec({ id: "r2", tool: "kb_read", summary: null, asset: { id: "k1", name: "Restart the web stack", session_id: null } })]));
     render(<AgentActivityView />);
-    const host = await screen.findByText("web-01");
-    expect(host.className).toContain("font-mono");
-    expect(screen.getByText("Restart the web stack").className).not.toContain("font-mono");
-    useEntryStore.setState({ hiddenEntries: [] } as never);
+    const host = (await screen.findByText(/on web-01/)).closest("span")!;
+    expect(host.querySelector(".font-mono")).toBeNull();
+    expect(host.className).not.toContain("font-mono");
+    expect(screen.getByText(/on Restart the web stack/).className).not.toContain("font-mono");
+    expect(screen.getByText("df -h").className).toContain("font-mono");
   });
 
   it("shows one action in full: why it asked and who answered with Face ID", async () => {
