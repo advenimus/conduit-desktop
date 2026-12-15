@@ -1,4 +1,5 @@
 import type { HTMLAttributes, MouseEventHandler, ReactElement, ReactNode, Ref } from "react";
+import { CheckboxBox } from "./Checkbox";
 import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 
@@ -32,6 +33,9 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLElement>, "onClick
   size?: "md" | "lg";
   /** A further line under the description (tags); the row then grows to fit. */
   detail?: ReactNode;
+  /** With onCheckedChange, a leading checkbox: the row becomes its <label>, so a click anywhere toggles it. */
+  checked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
 }
 
 const ARIA_SELECTED_ROLES = new Set(["option", "treeitem", "row", "gridcell", "tab"]);
@@ -98,7 +102,7 @@ export function RowTrailing({ children, overlay = false, state = "hover" }: { ch
 
 /**
  * A 28px row (32px at size lg, 44px with a description, taller with a detail line), spec 4.14. Clickable rows are a <button> (B44); a clickable row
- * with trailing actions wraps that button, so no button sits inside another.
+ * with trailing actions wraps that button, so no button sits inside another. A checkbox row is a <label> and takes no trailing actions.
  */
 export function ListRow({
   selected = false,
@@ -110,6 +114,8 @@ export function ListRow({
   description,
   detail,
   size = "md",
+  checked = false,
+  onCheckedChange,
   onClick,
   disabled,
   role,
@@ -134,6 +140,20 @@ export function ListRow({
       {meta !== undefined && meta !== null && meta !== false && <RowMeta fades={overlay}>{meta}</RowMeta>}
     </>
   );
+
+  if (onCheckedChange) {
+    return (
+      <label
+        ref={ref as Ref<HTMLLabelElement>}
+        {...selection}
+        className={cx("group/row", rowBox, state, disabled && "opacity-40", className)}
+        {...rest}
+      >
+        <CheckboxBox checked={checked} disabled={disabled} onChange={onCheckedChange} />
+        {content}
+      </label>
+    );
+  }
 
   if (!onClick) {
     return (

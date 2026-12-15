@@ -9,6 +9,8 @@ import {
   FieldLabel,
   Hint,
   InlineCode,
+  ChoiceCard,
+  ChoiceGroup,
   InlineNote,
   ListRow,
   Menu,
@@ -18,6 +20,7 @@ import {
   NavList,
   PageHeader,
   SectionHeader,
+  Select,
   StatusDot,
   StatusText,
   SubTab,
@@ -97,6 +100,29 @@ describe("rows (design system v2)", () => {
     expect(classes(screen.getByText("Two lines").closest("div.group\\/row"))).toContain("h-row-2line");
   });
 
+  it("ListRow with onCheckedChange is a <label> with a leading checkbox, so a click anywhere toggles it", () => {
+    const onCheckedChange = vi.fn();
+    const { rerender } = render(
+      <ListRow checked={false} onCheckedChange={onCheckedChange} description="Deleted 2 days ago">
+        web-01
+      </ListRow>,
+    );
+    const box = screen.getByRole("checkbox", { name: /web-01/ });
+    const row = box.closest("label")!;
+    expect(classes(row)).toEqual(expect.arrayContaining(["group/row", "h-row-2line", "gap-2"]));
+    expect(row.firstElementChild).toContainElement(box);
+    fireEvent.click(screen.getByText("Deleted 2 days ago"));
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+    rerender(
+      <ListRow checked onCheckedChange={onCheckedChange} disabled>
+        web-01
+      </ListRow>,
+    );
+    expect(screen.getByRole("checkbox", { name: /web-01/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /web-01/ })).toBeDisabled();
+    expect(classes(screen.getByRole("checkbox", { name: /web-01/ }).closest("label"))).toContain("opacity-40");
+  });
+
   it("NavList labels use the one section label look", () => {
     render(<NavList value="a" onChange={() => {}} items={[{ kind: "label", id: "l", label: "Workspace" }, { id: "a", label: "General" }]} />);
     expect(classes(screen.getByText("Workspace"))).toEqual(expect.arrayContaining(SECTION_LABEL_CLASS.split(" ")));
@@ -137,6 +163,32 @@ describe("Callout", () => {
     expect(container.querySelector("svg")).toBeNull();
     expect(classes(container.firstElementChild)).toContain("rounded-lg");
   });
+
+  it("neutral is the raised surface with a hairline and a muted glyph", () => {
+    const { container } = render(<Callout tone="neutral">Nothing is shared yet.</Callout>);
+    const root = container.firstElementChild!;
+    expect(classes(root)).toEqual(expect.arrayContaining(["bg-overlay", "border-card-border", "rounded-lg"]));
+    expect(classes(root.querySelector("svg"))).toContain("text-ink-muted");
+  });
+
+  it("plain is one unboxed line with the tone's glyph, the text and the actions inline", () => {
+    const { container } = render(
+      <Callout plain tone="warning" size="sm" data-cv-plan="" actions={<button type="button">See plans</button>}>
+        Scheduled chats run on Pro and Team.
+      </Callout>,
+    );
+    const root = container.firstElementChild!;
+    expect(root).toHaveAttribute("data-cv-plan");
+    expect(classes(root)).toEqual(expect.arrayContaining(["flex", "items-center", "min-h-7", "text-meta"]));
+    expect(classes(root).some((c) => /^(border|rounded|bg-|p-)/.test(c))).toBe(false);
+    expect(classes(root.querySelector("svg"))).toContain("text-warning");
+    expect(root.lastElementChild).toContainElement(screen.getByRole("button", { name: "See plans" }));
+  });
+
+  it("plain danger keeps its text in <p data-cv-error> for the harness", () => {
+    render(<Callout plain tone="danger">That password did not work.</Callout>);
+    expect(screen.getByText("That password did not work.")).toHaveAttribute("data-cv-error");
+  });
 });
 
 describe("InlineNote", () => {
@@ -151,6 +203,26 @@ describe("InlineNote", () => {
     expect(classes(root).some((c) => /^(border|rounded|bg-)/.test(c))).toBe(false);
     expect(root.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(root.lastElementChild).toContainElement(screen.getByRole("button", { name: "Review" }));
+  });
+
+  it("tone colours the icon only, emphasis lifts the text, and sm is a 24px meta line", () => {
+    const { container } = render(
+      <>
+        <InlineNote icon="alertCircle" tone="danger" emphasis="strong">
+          The agent stopped
+        </InlineNote>
+        <InlineNote icon="notes" size="sm">
+          3 memories
+        </InlineNote>
+      </>,
+    );
+    const [error, small] = [...container.children];
+    expect(classes(error.querySelector("svg"))).toContain("text-danger");
+    expect(classes(error)).toContain("text-ink-secondary");
+    expect(classes(error)).not.toContain("text-danger");
+    expect(classes(small)).toEqual(expect.arrayContaining(["min-h-6", "text-meta", "text-ink-muted"]));
+    expect(classes(small)).not.toContain("min-h-7");
+    expect(classes(small.querySelector("svg")).some((c) => c.startsWith("text-"))).toBe(false);
   });
 });
 
@@ -188,6 +260,31 @@ describe("Disclosure", () => {
       </Disclosure>,
     );
     expect(screen.getByText("Lines")).toBeInTheDocument();
+  });
+
+  it("shows summary lines under the row, open or closed, above the panel", () => {
+    render(
+      <Disclosure label="ls -la" summary={<span>run_command</span>}>
+        Output
+      </Disclosure>,
+    );
+    const summary = screen.getByText("run_command");
+    expect(classes(summary.parentElement)).toEqual(expect.arrayContaining(["text-meta", "text-ink-muted", "pl-6"]));
+    fireEvent.click(screen.getByRole("button", { name: /ls -la/ }));
+    expect(summary.parentElement!.compareDocumentPosition(screen.getByText("Output")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keepMounted keeps the closed panel in the DOM, hidden", () => {
+    render(
+      <Disclosure label="read_file" keepMounted>
+        Lines
+      </Disclosure>,
+    );
+    const panel = screen.getByText("Lines");
+    expect(panel).not.toBeVisible();
+    expect(screen.getByRole("button")).toHaveAttribute("aria-controls", panel.id);
+    fireEvent.click(screen.getByRole("button"));
+    expect(panel).toBeVisible();
   });
 });
 
@@ -262,6 +359,13 @@ describe("StatusDot and StatusText", () => {
     expect(warn.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(container.querySelectorAll("svg")).toHaveLength(2);
   });
+
+  it("StatusText spinner is a turning 16px loader that stops for reduced motion", () => {
+    render(<StatusText spinner>Running</StatusText>);
+    const svg = screen.getByText("Running").querySelector("svg")!;
+    expect(svg.getAttribute("width")).toBe("16");
+    expect(classes(svg)).toEqual(expect.arrayContaining(["animate-spin", "motion-reduce:animate-none"]));
+  });
 });
 
 describe("SubTabs", () => {
@@ -301,5 +405,40 @@ describe("SubTabs", () => {
     expect(info.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(classes(info)).toEqual(expect.arrayContaining(["bg-editor", "text-ink", "h-7"]));
     expect(classes(restart)).toEqual(expect.arrayContaining(["border-transparent", "text-ink-muted"]));
+  });
+});
+
+describe("Select width", () => {
+  it("fills its container by default; sm, md and lg are fixed and do not shrink", () => {
+    const { container } = render(
+      <>
+        <Select aria-label="Full" />
+        <Select aria-label="Row" width="md" />
+        <Select aria-label="Picker" width="lg" />
+        <Select aria-label="Mode" width="sm" />
+      </>,
+    );
+    const wrappers = [...container.children];
+    expect(classes(wrappers[0])).toContain("w-full");
+    expect(classes(wrappers[1])).toEqual(expect.arrayContaining(["w-52", "shrink-0"]));
+    expect(classes(wrappers[2])).toEqual(expect.arrayContaining(["w-56", "shrink-0"]));
+    expect(classes(wrappers[3])).toEqual(expect.arrayContaining(["w-40", "shrink-0"]));
+    for (const w of wrappers) expect(classes(w).some((c) => c.endsWith("!"))).toBe(false);
+  });
+});
+
+describe("ChoiceCard selection", () => {
+  it("is neutral: a stronger hairline and a check after the label, never the accent", () => {
+    render(
+      <ChoiceGroup value="modern" onChange={() => {}} aria-label="Scheme">
+        <ChoiceCard value="modern" label="Modern" />
+        <ChoiceCard value="slate" label="Slate" />
+      </ChoiceGroup>,
+    );
+    const checked = screen.getByRole("radio", { name: "Modern" });
+    expect(classes(checked)).toContain("border-ink-muted");
+    expect(classes(checked).some((c) => /accent|selected/.test(c))).toBe(false);
+    expect(checked.querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("radio", { name: "Slate" }).querySelector("svg")).toBeNull();
   });
 });

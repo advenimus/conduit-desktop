@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import { AlertTriangleIcon, CircleFilledIcon } from "../../lib/icons";
+import { AlertTriangleIcon, CircleFilledIcon, LoaderIcon } from "../../lib/icons";
 import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 
@@ -34,6 +34,8 @@ export interface StatusTextProps extends ComponentPropsWithRef<"span"> {
   dot?: StatusDotState;
   /** A 16px icon instead of a dot. */
   icon?: IconSource;
+  /** A turning 16px loader instead of a dot or icon, for a state that is live right now. */
+  spinner?: boolean;
   children: ReactNode;
 }
 
@@ -45,11 +47,17 @@ const TEXT: Readonly<Record<StatusTone, string>> = {
   danger: "text-danger",
 };
 
-/** The one way to show a state in a row: a dot or a 16px icon, then one word. */
-export function StatusText({ tone = "neutral", dot, icon, className, children, ...rest }: StatusTextProps) {
+/** The one way to show a state in a row: a dot, a 16px icon or a live spinner, then one word. */
+export function StatusText({ tone = "neutral", dot, icon, spinner = false, className, children, ...rest }: StatusTextProps) {
   return (
     <span className={cx("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-meta", TEXT[tone], className)} {...rest}>
-      {dot ? <StatusDot state={dot} /> : icon ? <IconSlot icon={icon} className="shrink-0" /> : null}
+      {spinner ? (
+        <LoaderIcon size={16} className="shrink-0 animate-spin motion-reduce:animate-none" />
+      ) : dot ? (
+        <StatusDot state={dot} />
+      ) : icon ? (
+        <IconSlot icon={icon} className="shrink-0" />
+      ) : null}
       {children}
     </span>
   );

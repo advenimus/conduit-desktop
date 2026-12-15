@@ -69,7 +69,7 @@ function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) 
   const error = message.tone === "error";
   return (
     <div data-cv-chat-note={message.tone} className="flex flex-col">
-      <InlineNote icon={error ? "alertCircle" : "infoCircle"} className={error ? "text-danger!" : undefined}>
+      <InlineNote icon={error ? "alertCircle" : "infoCircle"} tone={error ? "danger" : "neutral"} emphasis={error ? "strong" : "muted"}>
         <WithCode text={message.text} />
       </InlineNote>
       {message.detail && (

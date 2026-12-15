@@ -10,6 +10,10 @@ export interface DisclosureProps extends Omit<ComponentPropsWithRef<"div">, "tit
   icon?: IconSource;
   /** Right side of the row: a time, a count, a StatusText. */
   meta?: ReactNode;
+  /** Muted lines under the row, shown open or closed, above the panel: a second name, who answered. */
+  summary?: ReactNode;
+  /** Keeps the closed panel in the DOM, hidden, so its text stays searchable and readable by hooks. */
+  keepMounted?: boolean;
   /** Controlled open state; leave undefined to let the row keep its own. */
   open?: boolean;
   defaultOpen?: boolean;
@@ -18,7 +22,7 @@ export interface DisclosureProps extends Omit<ComponentPropsWithRef<"div">, "tit
 }
 
 /** A one-line row that opens: no box at rest, and the opened content sits in a well under it. */
-export function Disclosure({ label, icon, meta, open, defaultOpen = false, onOpenChange, className, children, ...rest }: DisclosureProps) {
+export function Disclosure({ label, icon, meta, summary, keepMounted = false, open, defaultOpen = false, onOpenChange, className, children, ...rest }: DisclosureProps) {
   const [ownOpen, setOwnOpen] = useState(defaultOpen);
   const shown = open ?? ownOpen;
   const panelId = useId();
@@ -42,8 +46,9 @@ export function Disclosure({ label, icon, meta, open, defaultOpen = false, onOpe
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {meta != null && <span className="flex shrink-0 items-center gap-2 text-meta text-ink-muted">{meta}</span>}
       </button>
-      {shown && (
-        <div id={panelId} className="mt-1 rounded-md bg-well p-3 text-body text-ink-secondary">
+      {summary != null && <div className={cx("flex flex-col text-meta text-ink-muted", icon ? "pl-12" : "pl-6")}>{summary}</div>}
+      {(shown || keepMounted) && (
+        <div id={panelId} hidden={!shown} className="mt-1 rounded-md bg-well p-3 text-body text-ink-secondary">
           {children}
         </div>
       )}

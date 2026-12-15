@@ -84,7 +84,7 @@ export function ChoiceCard({ value, label, description, children, className, dis
       <span className="flex flex-col gap-0.5">
         <span className="flex items-center gap-2 text-body font-semibold text-ink">
           <span className="min-w-0 flex-1">{label}</span>
-          {checked && <CheckIcon size={16} data-cv-choice-check="" className="shrink-0" />}
+          {checked && <CheckIcon size={16} className="shrink-0" />}
         </span>
         {description && <span className="text-meta text-ink-muted">{description}</span>}
       </span>

@@ -21,7 +21,7 @@ import {
 import { Demo, GallerySection } from "./Section";
 
 const TAG_TONES: ReadonlyArray<TagTone> = ["neutral", "info", "success", "warning", "danger"];
-const CALLOUT_TONES: ReadonlyArray<CalloutTone> = ["info", "warning", "danger", "success"];
+const CALLOUT_TONES: ReadonlyArray<CalloutTone> = ["neutral", "info", "warning", "danger", "success"];
 
 function Tags() {
   return (
@@ -82,7 +82,7 @@ function DismissibleCallout() {
 function Notices() {
   return (
     <>
-      <Demo label="Callout tones and sizes" className="grid max-w-[720px] grid-cols-2 items-start">
+      <Demo label="Callout tones, sizes and the plain one-line form" className="grid max-w-[720px] grid-cols-2 items-start">
         {CALLOUT_TONES.map((tone) => (
           <Callout key={tone} tone={tone} title={`A ${tone} callout`} actions={tone === "warning" ? <Button size="sm">Review</Button> : undefined}>
             {tone === "danger" ? "That password did not work." : "Callouts explain something about the section they sit in."}
@@ -95,6 +95,12 @@ function Notices() {
           The icon is optional.
         </Callout>
         <DismissibleCallout />
+        <Callout plain tone="warning" size="sm" actions={<Button variant="link" size="sm">See plans</Button>}>
+          Scheduled chats run on Pro and Team.
+        </Callout>
+        <Callout plain tone="danger" size="sm">
+          The last upload was refused.
+        </Callout>
       </Demo>
       <Demo label="Banner tones (28px, role=status, small button actions, the primary one filled)" className="block">
         <div className="flex max-w-[880px] flex-col bg-shell">

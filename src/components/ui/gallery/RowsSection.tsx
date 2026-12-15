@@ -6,6 +6,8 @@ import { Demo, GallerySection } from "./Section";
 export function RowsSection() {
   const [selected, setSelected] = useState("work");
   const [open, setOpen] = useState(true);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set(["web-01"]));
+  const pick = (id: string, on: boolean) => setPicked((prev) => new Set(on ? [...prev, id] : [...prev].filter((p) => p !== id)));
   return (
     <GallerySection id="rows" title="ListRow and TreeRow">
       <Demo label="ListRow: clickable, selected, unfocused selection, two lines, hover, trailing actions" className="block">
@@ -35,6 +37,18 @@ export function RowsSection() {
           </ListRow>
           <ListRow leading="key" onClick={() => {}} disabled>
             Disabled row
+          </ListRow>
+        </div>
+      </Demo>
+      <Demo label="ListRow with a leading checkbox: the row is the label; disabled" className="block">
+        <div className="flex w-80 flex-col gap-px rounded-md border border-card-border bg-overlay p-1">
+          {["web-01", "db-02"].map((id) => (
+            <ListRow key={id} checked={picked.has(id)} onCheckedChange={(on) => pick(id, on)} description="Deleted 2 days ago on MacBook">
+              {id}
+            </ListRow>
+          ))}
+          <ListRow checked={false} onCheckedChange={() => {}} disabled description="Erased permanently">
+            old-gateway
           </ListRow>
         </div>
       </Demo>

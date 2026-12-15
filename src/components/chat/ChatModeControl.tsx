@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
-import { IconSlot, InlineNote, Popover, Tag, cx } from "../ui";
-import { AlertTriangleIcon, type IconProps } from "../../lib/icons";
+import { IconSlot, InlineNote, Popover, Tag } from "../ui";
 import { composerControl } from "./composerControl";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import { FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
@@ -56,14 +55,10 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
   );
 }
 
-function WarningIcon(props: IconProps) {
-  return <AlertTriangleIcon {...props} className={cx(props.className, "text-warning")} />;
-}
-
 /** The line over the message box while a new chat is set to Full auto. */
 export function FullAutoNote() {
   return (
-    <InlineNote data-cv-chat-full-auto-note="" icon={WarningIcon} className="mb-1">
+    <InlineNote data-cv-chat-full-auto-note="" icon="alertTriangle" tone="warning" className="mb-1">
       {FULL_AUTO_NOTE}
     </InlineNote>
   );

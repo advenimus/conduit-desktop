@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { errorText } from "./chatActions";
-import { Button, EmptyState, IconButton, cx } from "../ui";
+import { Button, Callout, EmptyState, IconButton, cx } from "../ui";
 import { toast } from "../common/Toast";
 import SeePlansLink from "../upgrade/SeePlansLink";
 import ScheduledChatCard from "./ScheduledChatCard";
@@ -18,10 +18,9 @@ const EXIT_FALLBACK_MS = 250;
 /** Shown while a due run waits on the plan: scheduled chats run on Pro and Team. */
 function PlanLine() {
   return (
-    <div data-cv-scheduled-plan="" className="flex items-center gap-2 px-3 pt-2">
-      <p className="min-w-0 flex-1 text-meta text-warning">Scheduled chats run on Pro and Team. They are kept and run again on those plans.</p>
-      <SeePlansLink />
-    </div>
+    <Callout plain tone="warning" size="sm" data-cv-scheduled-plan="" actions={<SeePlansLink />} className="px-3 pt-2">
+      Scheduled chats run on Pro and Team. They are kept and run again on those plans.
+    </Callout>
   );
 }
 

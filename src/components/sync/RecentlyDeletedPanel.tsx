@@ -7,7 +7,7 @@ import { toast } from "../common/Toast";
 import ConfirmDialog from "../common/ConfirmDialog";
 import type { RecentlyDeletedItem, SyncRowKey } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
-import { Checkbox, EmptyState, Spinner } from "../ui";
+import { Checkbox, EmptyState, ListRow, Spinner } from "../ui";
 import { deviceNameOr, formatAgo, plural } from "./sync-copy";
 
 type PendingDelete = { readonly rows: readonly SyncRowKey[] } | { readonly all: true } | null;
@@ -15,11 +15,10 @@ type PendingDelete = { readonly rows: readonly SyncRowKey[] } | { readonly all: 
 function ItemRow({ item, checked, onToggle }: { item: RecentlyDeletedItem; checked: boolean; onToggle: () => void }) {
   const by = item.deviceName ? ` on ${deviceNameOr(item.deviceName)}` : "";
   return (
-    <Checkbox
+    <ListRow
       checked={checked}
       disabled={item.redacted}
-      onChange={onToggle}
-      className="w-full border-b border-stroke-dim py-2 last:border-b-0"
+      onCheckedChange={onToggle}
       description={
         <span data-cv-row-detail="">
           {item.redacted ? "Erased permanently" : `Deleted ${formatAgo(item.diedMs)}${by}`}
@@ -27,10 +26,10 @@ function ItemRow({ item, checked, onToggle }: { item: RecentlyDeletedItem; check
         </span>
       }
     >
-      <span data-cv-row-title="" className="block truncate text-ink">
+      <span data-cv-row-title="" className="text-ink">
         {item.title}
       </span>
-    </Checkbox>
+    </ListRow>
   );
 }
 
