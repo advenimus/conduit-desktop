@@ -75,13 +75,13 @@ export default function CandidateMergeDialog({ candidateId, confirmSideFilesAfte
     });
   }, [candidateId]);
 
-  const finish = async (action: () => Promise<string>) => {
+  const finish = async (action: () => Promise<{ title: string; message?: string }>) => {
     setBusy(true);
     try {
-      const message = await action();
+      const done = await action();
       close();
       if (confirmSideFilesAfter) await confirmSideFilesAfterReview();
-      toast.success(message);
+      toast.success(done.title, done.message);
     } catch (err) {
       toast.error("Could not finish", errorText(err, "Try again."));
     } finally {
@@ -94,11 +94,11 @@ export default function CandidateMergeDialog({ candidateId, confirmSideFilesAfte
       const rows: SyncRowKey[] = deleteMissing && preview ? preview.missingFromCopy.map((r) => r.row) : [];
       const res = await syncApi.candidateApply(candidateId, rows);
       await useSyncStore.getState().refresh();
-      return res.conflictCount > 0 ? `Merged. ${plural(res.conflictCount, "change")} to review.` : "Merged.";
+      return res.conflictCount > 0 ? { title: "Merged", message: `${plural(res.conflictCount, "change")} to review.` } : { title: "Merged" };
     });
   const discard = () => finish(async () => {
     await syncApi.candidateDiscard(candidateId);
-    return "Copy set aside. Nothing was merged.";
+    return { title: "Copy set aside", message: "Nothing was merged." };
   });
 
   return (

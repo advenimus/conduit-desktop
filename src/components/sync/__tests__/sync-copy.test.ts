@@ -114,6 +114,18 @@ describe("dialog and toast copy", () => {
     expect(persistedToast({ id: "n", kind: "dropped-setting", key: null, createdMs: 0, sourceSha256: null, count: 1 })).toBeNull();
   });
 
+  it("titles a notice toast with its first sentence, no full stop, and puts the rest in the message", () => {
+    const notice = { id: "n", key: null, createdMs: 0, sourceSha256: null };
+    expect(persistedToast({ ...notice, kind: "mass-change", count: 13 })).toEqual({ type: "warning", title: "A sync from another device deleted or changed 13 items", action: "mass-change" });
+    expect(persistedToast({ ...notice, kind: "undecryptable-secrets", count: 2 })).toEqual({ type: "warning", title: "2 saved secrets used an old master password", message: "Review them to recover." });
+    expect(persistedToast({ ...notice, kind: "candidate-dropped", count: 1 })).toEqual({
+      type: "warning",
+      title: "1 copy waiting for review was removed",
+      message: "It was locked with a master password this device no longer has.",
+    });
+    expect(transientToast({ id: "t", createdMs: 0, kind: "publish-failed", params: {} })).toEqual({ type: "warning", title: "Could not save to the shared file", message: "Conduit will try again." });
+  });
+
   it("words waits, copies and side files", () => {
     const w = { purpose: "stale-file" as const, devices: [{ deviceId: "d", deviceName: "MacBook", savedAtMs: NOW - 120_000 }], blocking: true, stopOffered: false, sinceMs: 0 };
     expect(waitingText(w, NOW)).toBe("Getting the latest version from MacBook (saved 2 minutes ago)...");

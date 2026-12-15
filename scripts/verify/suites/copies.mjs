@@ -144,7 +144,7 @@ async function userCopyReview(ctx) {
   await ctx.shot(a, 'copy-preview');
   let mark = await toastMark(a);
   await discardCandidate(a);
-  await waitForToast(a, 'Copy set aside. Nothing was merged.', { after: mark });
+  await waitForToast(a, 'Copy set aside', { after: mark });
   await ctx.sleep(SETTLE_MS);
   await expectUnchanged(ctx, [a, b], vault, baseline, 'after [Don\'t merge]');
   ctx.checkEqual(sha256Of(second.copy), second.sha, 'the copy set aside is still in place');
@@ -155,8 +155,8 @@ async function userCopyReview(ctx) {
   await waitForEntry(a, d3.id, (e) => e?.host === '10.22.3.33', { label: 'B changed an item the copy deletes while the preview is open' });
   mark = await toastMark(a);
   await mergeCandidate(a);
-  const merged = await waitForToast(a, /^Merged\./, { after: mark });
-  ctx.checkEqual(merged.title, 'Merged. 1 change to review.', 'only the deletion of an item changed since is left to review');
+  const merged = await waitForToast(a, /^Merged$/, { after: mark });
+  ctx.checkEqual([merged.title, merged.message], ['Merged', '1 change to review.'], 'only the deletion of an item changed since is left to review');
   const kinds = (await ctx.ui.invoke(a, 'sync_list_conflicts', {})).flatMap((g) => g.items.map((i) => i.kind));
   ctx.checkEqual(kinds, ['edit-delete'], 'the review item is the deleted-and-edited one');
   const landed = (rows) => [d1, d2].every((m) => !rowOf(rows, m.id)) && rowOf(rows, d3.id)?.host === '10.22.3.33' &&
@@ -269,7 +269,7 @@ async function massDeleteUndo(ctx) {
   const t0 = Date.now();
   const notice = await waitForToast(b, /^A sync from another device deleted or changed/, { after: mark, timeoutMs: NOTICE_MS });
   ctx.step(`B merged it and showed "${notice.title}" after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  ctx.checkEqual({ title: notice.title, actions: notice.actions }, { title: 'A sync from another device deleted or changed 13 items.', actions: ['Review'] }, 'the mass-change notice (12 entries and their folder)');
+  ctx.checkEqual({ title: notice.title, actions: notice.actions }, { title: 'A sync from another device deleted or changed 13 items', actions: ['Review'] }, 'the mass-change notice (12 entries and their folder)');
   const onB = await flows.listEntries(b);
   ctx.check(batch.every((e) => !rowOf(onB, e.id)) && rowOf(onB, other.id), 'B applied the delete (shared-file merges are never blocked)');
   const snaps = await listSnapshots(b);
@@ -327,7 +327,7 @@ async function mergeOtherCopy(ctx, device, otherFile) {
   ctx.checkEqual({ title: preview.title, sections: preview.sections }, { title: 'Merge \'Vault.conduit\'?', sections: { 'Different values': 1 } }, `${device.name}: the other copy's one change is previewed`);
   const mark = await toastMark(device);
   await mergeCandidate(device);
-  await waitForToast(device, /^Merged\./, { after: mark });
+  await waitForToast(device, /^Merged$/, { after: mark });
 }
 
 async function differentCopies(ctx) {
