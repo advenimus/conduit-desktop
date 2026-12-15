@@ -244,7 +244,7 @@ describe("DashboardOverview (Home)", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("No entries yet");
     expect(screen.getByRole("button", { name: "Start a chat" })).toHaveClass("bg-btn-primary");
     expect(screen.getByRole("button", { name: "New entry" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Quick connect" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Quick Connect" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 

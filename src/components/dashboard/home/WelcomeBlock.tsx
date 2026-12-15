@@ -13,7 +13,7 @@ export default function WelcomeBlock() {
             Start a chat
           </Button>
           <Button onClick={() => document.dispatchEvent(new CustomEvent("conduit:new-entry"))}>New entry</Button>
-          <Button onClick={() => document.dispatchEvent(new CustomEvent("conduit:quick-connect"))}>Quick connect</Button>
+          <Button onClick={() => document.dispatchEvent(new CustomEvent("conduit:quick-connect"))}>Quick Connect</Button>
         </div>
       </div>
     </div>
