@@ -118,12 +118,27 @@ describe("the provider status list in Settings, AI", () => {
     invoke.mockResolvedValue({ "claude-code": status({}), codex: CODEX });
     render(<ProviderStatusList />);
     const claude = await screen.findByRole("group", { name: "Claude" });
-    expect(within(claude).getByText("Sign-in not checked yet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Check sign-in" }));
     expect(await within(claude).findByText("Signed in with Claude subscription")).toBeTruthy();
     expect(invoke.mock.calls.filter(([channel]) => channel === "provider_status")).toEqual([
       ["provider_status", { signIn: false }],
       ["provider_status", { signIn: true }],
     ]);
+  });
+
+  it("shows one state per provider: Not checked, with no dot and no sign-in line, until a check says Ready", async () => {
+    invoke.mockResolvedValueOnce({ "claude-code": status({ signIn: { state: "not-checked" }, signInLabel: "Not checked yet" }), codex: { ...CODEX, signIn: { state: "unknown" }, signInLabel: "Could not check" } });
+    invoke.mockResolvedValue({ "claude-code": status({}), codex: CODEX });
+    render(<ProviderStatusList />);
+    const claude = await screen.findByRole("group", { name: "Claude" });
+    const state = () => claude.querySelector("[data-cv-provider-state]")!;
+    expect(state().textContent).toBe("Not checked");
+    expect(state().querySelector("[data-cv-state], svg")).toBeNull();
+    expect(within(claude).queryByText(/Ready|not checked yet/)).toBeNull();
+    const codex = screen.getByRole("group", { name: "Codex" });
+    expect(codex.querySelector("[data-cv-provider-state]")!.textContent).toBe("Could not check");
+    expect(within(codex).getAllByText("Could not check")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Check sign-in" }));
+    expect(await within(claude).findByText("Ready")).toBeTruthy();
   });
 });

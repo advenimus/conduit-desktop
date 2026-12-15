@@ -41,21 +41,17 @@ export function versionLine(status: ProviderStatus): string {
 
 export function signInLine(status: ProviderStatus): string | null {
   if (status.judgement === "missing" || status.judgement === "too-old") return null;
-  if (status.signIn.state === "not-checked") return "Sign-in not checked yet";
+  if (status.signIn.state === "not-checked" || status.signIn.state === "unknown") return null;
   return status.signIn.state === "signed-in" ? `Signed in with ${status.signInLabel}` : status.signInLabel;
 }
 
-/** Ready: a chat can start on a tested version, and the program is signed in or not asked yet. */
-export function isReady(status: ProviderStatus): boolean {
-  const signedIn = status.signIn.state === "signed-in" || status.signIn.state === "not-checked";
-  return status.chatStart.allowed && status.judgement === "tested" && signedIn;
-}
-
 /** The first thing the user reads about a provider: whether it works, and the one thing to do when it does not. */
-export function headline(status: ProviderStatus): { text: string; tone: "ok" | "warn" | "bad" } {
+export function headline(status: ProviderStatus): { text: string; tone: "ok" | "unknown" | "warn" | "bad" } {
   if (status.judgement === "missing") return { text: "Not installed", tone: "bad" };
   if (status.judgement === "too-old") return { text: "Needs an update", tone: "bad" };
   if (!status.chatStart.allowed) return { text: "Needs attention", tone: "bad" };
   if (status.signIn.state === "signed-out") return { text: "Needs attention: sign in", tone: "warn" };
+  if (status.signIn.state === "not-checked") return { text: "Not checked", tone: "unknown" };
+  if (status.signIn.state === "unknown") return { text: "Could not check", tone: "unknown" };
   return { text: "Ready", tone: "ok" };
 }
