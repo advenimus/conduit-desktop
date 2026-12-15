@@ -150,7 +150,7 @@ const SETTINGS: Screen = {
 
 const BACKUP: Screen = {
   old: `<div data-dialog-content data-root><h2>Settings</h2><div class="w-52"><button>Backup</button></div><div class="space-y-4"><div class="space-y-3">
-    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow" class="text-sm font-medium">Local Backup</label></div>
+    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow" class="text-sm font-medium">Local backup</label></div>
       <button data-expect="toggle" data-click="local-toggle" class="relative w-10 h-5 rounded-full"><span class="absolute"></span></button></div>
     <div class="flex items-center gap-2"><button class="px-3 py-1.5 text-xs">Backup Now</button></div>
     <div><label class="block text-xs font-medium mb-1">Backup Files (2)</label><div class="max-h-32 overflow-y-auto border rounded">
@@ -158,12 +158,12 @@ const BACKUP: Screen = {
       <div data-expect="backupRow" class="flex items-center justify-between px-2 py-1.5 text-xs border-b last:border-b-0"><div class="flex-1 min-w-0"><span data-expect="backupName" class="text-ink-secondary truncate block">b.bak</span><span data-expect="backupMeta" class="text-[10px] text-ink-muted">9/27/2026 - 11 KB</span></div><button class="p-1"><svg></svg></button></div>
     </div></div><p class="text-xs">Backups are encrypted.</p></div>
   <div data-expect="cloudBackupSection" class="pt-4 border-t space-y-3">
-    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow cloudBackupSection" class="text-sm font-medium">Cloud Backup</label>
+    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow cloudBackupSection" class="text-sm font-medium">Cloud backup</label>
       <span data-expect="cloudBackupBadge" class="px-1.5 py-0.5 text-[10px] rounded">Pro and Team</span></div>
       <button data-expect="toggle" disabled class="relative w-10 h-5 rounded-full"><span class="absolute"></span></button></div>
     <p class="text-xs">Cloud backup is available on Pro and Team plans.</p></div></div></div>`,
   next: `<div data-dialog-content data-cv-settings data-root role="dialog" aria-labelledby="st"><h2 id="st">Settings</h2><div class="w-52" data-cv-settings-nav><button>Backup</button></div><div>
-    <div data-cv-toggle-row data-expect="toggleRow" class="grid justify-between"><div class="flex justify-between" data-decoy-class="justify-between"><label data-from="toggleRow">Local Backup</label></div>
+    <div data-cv-toggle-row data-expect="toggleRow" class="grid justify-between"><div class="flex justify-between" data-decoy-class="justify-between"><label data-from="toggleRow">Local backup</label></div>
       <button data-decoy data-click="decoy" aria-label="About local backup">?</button>
       <button data-cv-toggle="local" data-expect="toggle" data-click="local-toggle" role="switch"><span></span></button></div>
     <div><button>Backup Now</button></div>
@@ -175,7 +175,7 @@ const BACKUP: Screen = {
     </div></div>
     <div data-cv-cloud-backup-section data-expect="cloudBackupSection" class="border-t">
       <div data-cv-toggle-row data-expect="toggleRow" class="grid"><div class="flex space-y-3 justify-between" data-decoy-class="space-y-3 justify-between"><span data-decoy class="icon">c</span>
-        <label data-from="toggleRow cloudBackupSection">Cloud Backup</label><span data-cv-cloud-backup-badge data-expect="cloudBackupBadge" class="badge">Pro and Team</span></div>
+        <label data-from="toggleRow cloudBackupSection">Cloud backup</label><span data-cv-cloud-backup-badge data-expect="cloudBackupBadge" class="badge">Pro and Team</span></div>
         <button data-cv-toggle="cloud" data-expect="toggle" role="switch" disabled><span></span></button></div>
       <p>Cloud backup is available on Pro and Team plans.</p></div></div></div>`,
 };
@@ -516,7 +516,7 @@ describe('harness readers on restyled markup, with and without decoys', () => {
         const cloud = await backup.cloudBackupSection(device);
         expect([cloud.badge, cloud.toggleDisabled, cloud.text.includes('available on Pro and Team')]).toEqual(['Pro and Team', true, true]);
         expect(await backup.pressCloudBackupToggle(device)).toBe('disabled');
-        expect((0, eval)(sel.inPage(backup.clickToggleInPage, { root: '[data-cv-settings]', label: 'Local Backup' }))).toBe('clicked');
+        expect((0, eval)(sel.inPage(backup.clickToggleInPage, { root: '[data-cv-settings]', label: 'Local backup' }))).toBe('clicked');
         expect(clicks).toEqual(['local-toggle']);
       });
 
