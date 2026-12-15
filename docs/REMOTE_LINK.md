@@ -814,7 +814,7 @@ either app ships it. A dash means that side has no such control.
 | Tool running | `loader`, spinning | `ProgressView` | The system spinner |
 | Tool done | `circleCheck`, success colour | `toolDone`: `checkmark.circle.fill`, green | |
 | Tool failed | `circleX`, danger colour | `toolFailed`: `xmark.circle.fill`, red | |
-| Tool did not finish | `playerStop` (Square), warning colour | `toolCutOff`: `stop.fill`, orange | |
+| Tool did not finish | `circleStop` (CircleStop), muted, with "Did not finish" | `toolCutOff`: `stop.fill`, orange | An empty square reads as an unchecked checkbox, so the desktop circles it like the other outcomes |
 | Tool did not run | `ban` | `toolRefused`: `nosign` | |
 | Note | `infoCircle` | `note`: `info.circle` | |
 | Error note | `alertCircle` | `errorNote`: `exclamationmark.circle.fill` | |

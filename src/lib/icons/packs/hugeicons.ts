@@ -13,6 +13,7 @@ import Bug01Icon from "@hugeicons/core-free-icons/Bug01Icon";
 import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
+import StopCircleIcon from "@hugeicons/core-free-icons/StopCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
 import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import CloudDownloadIcon from "@hugeicons/core-free-icons/CloudDownloadIcon";
@@ -171,6 +172,7 @@ export const mapping: IconMapping = {
   infoCircle: wrapHugeicon(InformationCircleIcon, "InformationCircleIcon"),
   circleCheck: wrapHugeicon(CheckmarkCircle02Icon, "CheckmarkCircle02Icon"),
   circleX: wrapHugeicon(CancelCircleIcon, "CancelCircleIcon"),
+  circleStop: wrapHugeicon(StopCircleIcon, "StopCircleIcon"),
   ban: wrapHugeicon(UnavailableIcon, "UnavailableIcon"),
   hand: wrapHugeicon(HandIcon, "HandIcon"),
   loader: wrapHugeicon(Loading03Icon, "Loading03Icon"),

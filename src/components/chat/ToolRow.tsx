@@ -9,7 +9,7 @@ import type { AgentBlock } from "../../lib/chatEvents";
 
 type ToolBlock = Extract<AgentBlock, { kind: "tool" }>;
 
-const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "playerStop" } as const;
+const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "circleStop" } as const;
 const TOOL_TONES = { running: "text-ink-muted", done: "text-success", error: "text-danger" } as const;
 
 /** The one status at the right of the row: an icon, with a word where the icon alone would not say it. */
