@@ -434,7 +434,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
                   tone="inherit"
                   icon="close"
                   label={`Close ${session.title}`}
-                  className="cv-tab-close"
+                  className="cv-tab-close size-5!"
                   onClick={(e) => handleCloseTab(e, session.id)}
                 />
               )}

@@ -133,7 +133,7 @@ function LivePopover() {
 export function OverlaysSection() {
   return (
     <GallerySection id="overlays" title="Dialog, Popover and Menu">
-      <Demo label="Dialog (static preview): plain, subtitle and description, tone tiles" className="items-start">
+      <Demo label="Dialog (static preview): plain, subtitle and description, warn and danger icons (no tile)" className="items-start">
         <DialogPreview title="Rename vault" description="Change the display name of this vault" footer={<><Button>Cancel</Button><Button variant="primary">Rename</Button></>}>
           <FormField label="Vault name">
             <TextInput placeholder="Enter new vault name" defaultValue="Work" />
