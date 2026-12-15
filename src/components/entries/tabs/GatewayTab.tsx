@@ -4,10 +4,9 @@ import { gatewayIdOf } from "../../../lib/rdpGateway";
 import { useEntryStore } from "../../../stores/entryStore";
 import Field from "../Field";
 import { gatewayOptions } from "../gatewayForm";
-import { Button, Callout, Select } from "../../ui";
+import { Button, Callout, Select, HINT_CLASS } from "../../ui";
 
 const NONE = "";
-const HINT = "text-meta text-ink-muted";
 
 interface GatewayTabProps {
   config: Partial<RdpEntryConfig>;
@@ -29,7 +28,7 @@ export default function GatewayTab({ config, onChange, onNewGateway }: GatewayTa
 
   return (
     <div className="space-y-4">
-      <p className={HINT}>
+      <p className={HINT_CLASS}>
         A Remote Desktop Gateway lets you reach computers on a private network over HTTPS.
       </p>
 
@@ -61,7 +60,7 @@ export default function GatewayTab({ config, onChange, onNewGateway }: GatewayTa
       )}
 
       {!missing && options.length === 0 && (
-        <p className={HINT}>No gateways in this vault yet. Click New gateway to add one.</p>
+        <p className={HINT_CLASS}>No gateways in this vault yet. Click New gateway to add one.</p>
       )}
     </div>
   );

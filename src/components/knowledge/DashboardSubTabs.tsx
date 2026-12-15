@@ -4,7 +4,7 @@ import { selectArticleTabs, useArticleTabsStore } from "../../stores/articleTabs
 import { useEntryStore } from "../../stores/entryStore";
 import ConfirmDialog from "../common/ConfirmDialog";
 import DocumentView from "../sessions/DocumentView";
-import { IconSlot } from "../ui";
+import { SubTab, SubTabList } from "../ui";
 import { KIND_META } from "./kbUi";
 
 interface DashboardSubTabsProps {
@@ -15,8 +15,6 @@ interface DashboardSubTabsProps {
   visible: boolean;
   children: ReactNode;
 }
-
-const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-meta";
 
 /**
  * Articles opened from a dashboard show as sub-tabs of it, like browser tabs, instead of filling the
@@ -47,45 +45,25 @@ export default function DashboardSubTabs({ host, homeLabel, visible, children }:
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-editor">
-      <div role="tablist" aria-label="Open articles" className="flex shrink-0 items-end gap-0.5 overflow-x-auto border-b border-divider px-2 pt-1.5" data-cv-article-tabs={host}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={shown === null}
-          onClick={() => activate(host, null)}
-          className={`${TAB} ${shown === null ? "border-divider bg-editor text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
-        >
-          {homeLabel}
-        </button>
+      <SubTabList label="Open articles" className="shrink-0 border-b border-divider px-2 pt-1.5" data-cv-article-tabs={host}>
+        <SubTab selected={shown === null} onSelect={() => activate(host, null)} label={homeLabel} />
         {articles.map((a) => {
           const kind = KIND_META[readKb(a.config)?.kind ?? "facts"] ?? KIND_META.facts;
-          const selected = shown === a.id;
           return (
-            <div
+            <SubTab
               key={a.id}
-              role="tab"
-              aria-selected={selected}
+              selected={shown === a.id}
+              onSelect={() => activate(host, a.id)}
+              icon={kind.icon}
+              label={a.name}
+              after={dirty.has(a.id) && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="Unsaved changes" />}
+              onClose={() => requestClose(a.id)}
+              closeLabel={`Close ${a.name}`}
               title={a.name}
-              className={`${TAB} ${selected ? "border-divider bg-editor text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
-              onAuxClick={(e) => e.button === 1 && requestClose(a.id)}
-            >
-              <button type="button" className="flex min-w-0 items-center gap-1.5" onClick={() => activate(host, a.id)}>
-                <IconSlot icon={kind.icon} size={12} className="shrink-0" />
-                <span className="truncate">{a.name}</span>
-                {dirty.has(a.id) && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="Unsaved changes" />}
-              </button>
-              <button
-                type="button"
-                aria-label={`Close ${a.name}`}
-                onClick={() => requestClose(a.id)}
-                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-muted opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
-              >
-                <IconSlot icon="close" size={12} />
-              </button>
-            </div>
+            />
           );
         })}
-      </div>
+      </SubTabList>
       {/* Every view stays mounted, so switching tabs keeps scroll position and unsaved edits. */}
       <div className={shown === null ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{children}</div>
       {articles.map((a) => (

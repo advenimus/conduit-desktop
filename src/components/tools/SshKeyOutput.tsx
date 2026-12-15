@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SshKeyGenResult } from "../../utils/sshKeyTypes";
-import { Button, IconButton } from "../ui";
+import { Button, FIELD_LABEL_CLASS, IconButton } from "../ui";
 
 interface SshKeyOutputProps {
   result: SshKeyGenResult;
@@ -9,7 +9,6 @@ interface SshKeyOutputProps {
 }
 
 const CODE_BOX = "w-full rounded border border-input-border bg-code px-2 py-1.5 font-mono text-meta text-ink-secondary";
-const FIELD_LABEL = "text-meta font-semibold text-ink-secondary";
 
 /** The generated key pair, right of the settings in the SSH Key Generator. */
 export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: SshKeyOutputProps) {
@@ -18,13 +17,13 @@ export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: Ss
   return (
     <div className="w-1/2 shrink-0 space-y-4 border-l border-divider pl-4">
       <div>
-        <label className={`mb-1.5 block ${FIELD_LABEL}`}>Fingerprint</label>
+        <label className={`mb-1.5 ${FIELD_LABEL_CLASS}`}>Fingerprint</label>
         <code className={`block break-all ${CODE_BOX}`}>{result.fingerprint}</code>
       </div>
 
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <label className={FIELD_LABEL}>Public Key</label>
+          <label className={FIELD_LABEL_CLASS}>Public Key</label>
           <Button variant="ghost" size="sm" icon="copy" onClick={onCopyPublic} title="Copy public key">
             Copy
           </Button>
@@ -37,7 +36,7 @@ export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: Ss
 
       <div>
         <div className="mb-1.5 flex items-center justify-between">
-          <label className={FIELD_LABEL}>Private Key</label>
+          <label className={FIELD_LABEL_CLASS}>Private Key</label>
           <div className="flex items-center gap-1">
             <IconButton
               size="sm"
