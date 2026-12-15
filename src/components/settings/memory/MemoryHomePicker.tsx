@@ -13,7 +13,7 @@ export default function MemoryHomePicker({ home, onChange }: { home: MemoryHomeV
     <SettingsRow
       data-cv-memory-home=""
       title="Memory home"
-      description="Memories about you, not one vault, go in this personal vault, never a team vault."
+      description={current && !home.chosen ? `Memories about you go in a personal vault. Now: ${current.name}` : "Memories about you go in a personal vault."}
       control={
         <Select
           aria-label="Memory home"
@@ -22,7 +22,7 @@ export default function MemoryHomePicker({ home, onChange }: { home: MemoryHomeV
           disabled={noVault}
           onChange={(e) => onChange(e.target.value === DEFAULT_VALUE ? null : e.target.value)}
         >
-          <option value={DEFAULT_VALUE}>{current && !home.chosen ? `Automatic (${current.name})` : "Automatic"}</option>
+          <option value={DEFAULT_VALUE}>Automatic</option>
           {home.choices.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
