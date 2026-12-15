@@ -299,6 +299,16 @@ describe("Disclosure", () => {
     expect(row).toHaveAttribute("aria-controls", panel.id);
   });
 
+  it("flush opens its content on the page, without the well", () => {
+    render(
+      <Disclosure label="Also applies" flush defaultOpen>
+        Rows
+      </Disclosure>,
+    );
+    const panel = screen.getByText("Rows");
+    expect(classes(panel).some((c) => c === "bg-well" || c.startsWith("p-") || c === "rounded-md")).toBe(false);
+  });
+
   it("follows a controlled open value", () => {
     const { rerender } = render(
       <Disclosure label="read_file" open={false}>

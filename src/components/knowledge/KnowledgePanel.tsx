@@ -59,7 +59,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
       </div>
 
       {overview && (
-        <div className="mb-4 rounded-md bg-well p-3">
+        <div className="mb-4" data-cv-kb-overview="">
           <button
             type="button"
             className="mb-1 flex items-center gap-2 rounded text-meta text-ink-secondary transition-colors duration-100 hover:text-ink"
@@ -88,8 +88,8 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
       {own.length === 0 && !overview && <EmptyState compact flush title="Agents add what they learn here as they work" />}
 
       {inherited.length > 0 && (
-        <Disclosure className="mt-3" label="Also applies" meta={inherited.length} open={showInherited} onOpenChange={setShowInherited}>
-          <div className="-m-2">
+        <Disclosure className="mt-3" flush label="Also applies" meta={inherited.length} open={showInherited} onOpenChange={setShowInherited}>
+          <div className="-mx-2">
             {inherited.map((i) => (
               <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} context={i.group === "folder" ? folderName(i.folder_id) : "Vault"} />
             ))}
