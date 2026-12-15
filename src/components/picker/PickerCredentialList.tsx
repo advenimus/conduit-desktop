@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import type { PickerCredential } from "./pickerCredential";
 import { loginCredentials, resolveCredentialType, CREDENTIAL_TYPES } from "../../types/credential";
 import { SearchIcon } from "../../lib/icons";
-import { Badge, ListRow, TextInput } from "../ui";
+import { Tag, ListRow, TextInput } from "../ui";
 
 interface PickerCredentialListProps {
   credentials: PickerCredential[];
@@ -116,7 +116,7 @@ function CredentialRow({ credential, selected, onClick, onMouseEnter }: Credenti
       selected={selected}
       meta={
         <>
-          {type !== "generic" && <Badge>{CREDENTIAL_TYPES[type].label}</Badge>}
+          {type !== "generic" && <Tag>{CREDENTIAL_TYPES[type].label}</Tag>}
           <span data-cv-picker-vault="" className="max-w-32 truncate text-ink-muted" title={`In ${credential.vaultName}`}>
             {credential.vaultName}
           </span>
@@ -134,7 +134,7 @@ function AccountLine({ credential }: { credential: PickerCredential }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {credential.username && <span className="truncate">{credential.username}</span>}
-      {credential.username && credential.domain && <span className="text-ink-faint">·</span>}
+      {credential.username && credential.domain && <span className="text-ink-muted">·</span>}
       {credential.domain && <span className="truncate">{credential.domain}</span>}
     </span>
   );
@@ -144,9 +144,9 @@ function TagLine({ tags }: { tags: string[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {tags.map((tag) => (
-        <Badge key={tag} className="rounded-full">
+        <Tag key={tag} className="rounded-full">
           #{tag}
-        </Badge>
+        </Tag>
       ))}
     </span>
   );

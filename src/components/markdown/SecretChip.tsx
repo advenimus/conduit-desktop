@@ -23,7 +23,7 @@ export default function SecretChip({ kind, id, field, pending, label }: SecretCh
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-1.5 align-baseline text-label ${
+      className={`inline-flex items-center gap-1 rounded-full border px-1.5 align-baseline text-meta ${
         missing ? "border-danger text-danger" : "border-card-border bg-well text-ink"
       }`}
       data-cv-secret-chip={id}

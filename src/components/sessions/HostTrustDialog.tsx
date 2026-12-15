@@ -10,7 +10,7 @@ export type { TrustAnswer, TrustPromptInfo };
 export const TRUST_PROMPT_EVENT = "host_trust:prompt";
 export const TRUST_PROMPT_RESOLVED_EVENT = "host_trust:resolved";
 
-const LABEL = "text-label text-ink-faint";
+const LABEL = "text-meta text-ink-muted";
 const VALUE = "text-body text-ink allow-select break-words";
 const MONO = "font-mono text-meta text-ink allow-select break-all";
 
@@ -132,7 +132,7 @@ export default function HostTrustDialog() {
           Compare the fingerprint with the one the server's admin gives you. {previous ? "Trust the new one" : "Always trust"}{" "}
           remembers it on this device for {placeOf(current)}. No answer in a minute counts as Cancel.
         </p>
-        {queue.length > 1 && <p className="text-label text-ink-faint">{queue.length - 1} more waiting</p>}
+        {queue.length > 1 && <p className="text-meta text-ink-muted">{queue.length - 1} more waiting</p>}
       </div>
     </Dialog>
   );

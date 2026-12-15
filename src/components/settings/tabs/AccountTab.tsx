@@ -3,7 +3,7 @@ import { invoke } from "../../../lib/electron";
 import { useAuthStore } from "../../../stores/authStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { UserIcon } from "../../../lib/icons";
-import { Badge, Button, Callout, EmptyState, SectionHeader } from "../../ui";
+import { Tag, Button, Callout, EmptyState, SectionHeader } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
 import { HINT, SECTION_LABEL } from "../settings-styles";
 
@@ -43,7 +43,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
             <label className={`${SECTION_LABEL} mb-1`}>Email</label>
             <div className="flex items-center gap-2">
               <p className="text-body text-ink-secondary">{user?.email ?? 'Not signed in'}</p>
-              {authMode === 'cached' && <Badge tone="warning">offline</Badge>}
+              {authMode === 'cached' && <Tag tone="warning">offline</Tag>}
             </div>
           </div>
           {profile?.display_name && (
@@ -59,7 +59,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
                 {profile?.tier?.display_name ?? 'Free'}
                 {isTrialing && ' (Trial)'}
               </span>
-              {profile?.is_team_member && <Badge tone="neutral">Team Member</Badge>}
+              {profile?.is_team_member && <Tag tone="neutral">Team Member</Tag>}
             </div>
           </div>
 
@@ -69,7 +69,7 @@ export default function AccountTab({ onClose }: AccountTabProps) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-body">
                   <span className="text-ink-secondary">{trialDaysRemaining} days remaining</span>
-                  <span className="text-ink-faint">{30 - trialDaysRemaining}/30 days</span>
+                  <span className="text-ink-muted">{30 - trialDaysRemaining}/30 days</span>
                 </div>
                 <div className="h-1 w-full rounded-full bg-selected">
                   <div

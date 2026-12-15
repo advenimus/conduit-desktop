@@ -8,7 +8,8 @@ export type CalloutTone = "info" | "warning" | "danger" | "success";
 export interface CalloutProps extends Omit<ComponentPropsWithRef<"div">, "title"> {
   tone?: CalloutTone;
   title?: ReactNode;
-  icon?: IconSource;
+  /** Replaces the tone's glyph; null shows no icon. */
+  icon?: IconSource | null;
   /** A row of Button size="sm". */
   actions?: ReactNode;
   size?: "sm" | "md";
@@ -24,7 +25,7 @@ const TONE: Readonly<Record<CalloutTone, { box: string; icon: string; glyph: Ico
   success: { box: "bg-success-bg border-success-border", icon: "text-success", glyph: "circleCheck" },
 };
 
-/** Inline notice (spec 4.13). A danger callout's text is <p data-cv-error>, which the harness reads (B8). */
+/** A tinted notice for something that needs action, not for tips (spec 4.13). A danger callout's text is <p data-cv-error>, which the harness reads (B8). */
 export function Callout({
   tone = "info",
   title,
@@ -39,8 +40,8 @@ export function Callout({
 }: CalloutProps) {
   const style = TONE[tone];
   return (
-    <div className={cx("flex gap-2 rounded-md border text-label", size === "sm" ? "p-2" : "p-3", style.box, className)} {...rest}>
-      <IconSlot icon={icon ?? style.glyph} className={cx("mt-px shrink-0", style.icon)} />
+    <div className={cx("flex gap-2 rounded-lg border", size === "sm" ? "p-2 text-meta" : "p-3 text-body", style.box, className)} {...rest}>
+      {icon !== null && <IconSlot icon={icon ?? style.glyph} className={cx("shrink-0", size === "sm" ? "mt-0" : "mt-0.5", style.icon)} />}
       <div className="min-w-0 flex-1">
         {title && <p className="font-semibold text-ink">{title}</p>}
         {children != null &&
@@ -53,7 +54,7 @@ export function Callout({
           ))}
         {actions && <div className="mt-2 flex gap-2">{actions}</div>}
       </div>
-      {onDismiss && <IconButton size="sm" icon="close" label={dismissLabel} onClick={onDismiss} className="-my-0.5 -ml-1 -mr-1" />}
+      {onDismiss && <IconButton size="sm" icon="close" label={dismissLabel} onClick={onDismiss} className="-my-1 -mr-1" />}
     </div>
   );
 }

@@ -303,7 +303,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
       {(currentVaultPath || !choice.keepMode) && (
         <div className="space-y-1">
           {currentVaultPath && (
-            <p className="text-meta text-ink-faint truncate" title={currentVaultPath}>
+            <p className="text-meta text-ink-muted truncate" title={currentVaultPath}>
               {currentVaultPath.split(/[/\\]/).pop()}
             </p>
           )}

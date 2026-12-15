@@ -22,7 +22,7 @@ export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
     <div
       data-cv-session-driver={user ? "user" : "agent"}
       className={cx(
-        "flex min-h-8 shrink-0 items-center gap-2 border-b px-3 py-1 text-label",
+        "flex min-h-8 shrink-0 items-center gap-2 border-b px-3 py-1 text-meta",
         user ? "border-warning-border bg-warning-bg text-ink" : "border-divider bg-well text-ink-secondary",
       )}
     >

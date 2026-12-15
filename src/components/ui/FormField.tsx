@@ -1,4 +1,5 @@
 import { RequiredMark } from "./RequiredMark";
+import { FIELD_LABEL_CLASS } from "./Text";
 import { cloneElement, isValidElement, useId, type ComponentPropsWithRef, type ReactElement, type ReactNode } from "react";
 
 export interface FormFieldProps extends Omit<ComponentPropsWithRef<"div">, "children"> {
@@ -39,7 +40,7 @@ export function FormField({ label, required = false, children, description, erro
   return (
     <div className={className} {...rest}>
       <label className="block">
-        <span className="mb-1 block text-label font-semibold text-ink-secondary">
+        <span className={`mb-1 ${FIELD_LABEL_CLASS}`}>
           {label}
           {required && <RequiredMark />}
         </span>

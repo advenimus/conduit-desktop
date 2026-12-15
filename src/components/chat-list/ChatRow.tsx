@@ -131,12 +131,12 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
         title={entry.title}
       >
         {entry.scheduled && (
-          <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex align-[-2px] text-ink-faint">
+          <span data-cv-chat-scheduled="" title={entry.scheduleName ? `Scheduled run of ${entry.scheduleName}` : "Scheduled run"} className="mr-1 inline-flex align-[-2px] text-ink-muted">
             <IconSlot icon="clock" size={12} />
           </span>
         )}
         {entry.ranLate && (
-          <span data-cv-chat-ran-late="" title="This run started late, once, for the run time it missed." className="mr-1 text-meta text-ink-faint">
+          <span data-cv-chat-ran-late="" title="This run started late, once, for the run time it missed." className="mr-1 text-meta text-ink-muted">
             Ran late
           </span>
         )}

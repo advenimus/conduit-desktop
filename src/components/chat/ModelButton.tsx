@@ -50,7 +50,7 @@ export default function ModelButton({ provider, parts, label, title, className, 
           setOpen(!open);
         }}
         className={cx(
-          "flex h-6 min-w-0 shrink items-center gap-1.5 rounded-full border border-card-border px-2 text-label text-ink-secondary hover:bg-hover hover:text-ink",
+          "flex h-6 min-w-0 shrink items-center gap-1.5 rounded-full border border-card-border px-2 text-meta text-ink-secondary hover:bg-hover hover:text-ink",
           open && "bg-hover text-ink",
           className,
         )}
@@ -60,19 +60,19 @@ export default function ModelButton({ provider, parts, label, title, className, 
         <span data-cv-chat-provider="" className="shrink-0 @max-[26rem]:sr-only">
           {parts.provider}
         </span>
-        <span aria-hidden className="shrink-0 text-ink-faint @max-[26rem]:hidden">
+        <span aria-hidden className="shrink-0 text-ink-muted @max-[26rem]:hidden">
           ·
         </span>
         <span className="min-w-0 truncate font-medium text-ink">{parts.model}</span>
         {parts.effort && (
           <>
-            <span aria-hidden className="shrink-0 text-ink-faint">
+            <span aria-hidden className="shrink-0 text-ink-muted">
               ·
             </span>
             <span className="shrink-0">{parts.effort}</span>
           </>
         )}
-        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-faint" />
+        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-muted" />
       </button>
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} padding={false}>
         <Fragment key={opened}>

@@ -4,10 +4,7 @@ import { endSession, popOutSession } from "../../lib/showSession";
 import { toast } from "../common/Toast";
 import SessionKindIcon from "../sessions/SessionKindIcon";
 import SessionStatusDot from "../sessions/SessionStatusDot";
-import { IconButton, IconSlot, cx } from "../ui";
-
-const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-label";
-const tabTone = (selected: boolean) => (selected ? "border-divider bg-editor text-ink" : "border-transparent text-ink-muted hover:text-ink");
+import { IconButton, SubTab, SubTabList } from "../ui";
 
 interface ChatSessionStripProps {
   sessions: readonly Session[];
@@ -40,51 +37,28 @@ export default function ChatSessionStrip({ sessions, shown, onShow, withChat }: 
   const shownSession = sessions.find((s) => s.id === shown);
   return (
     <div className="flex shrink-0 items-end gap-0.5 border-b border-divider bg-editor px-2 pt-1.5" data-cv-chat-session-tabs="">
-      <div role="tablist" aria-label="Sessions of this chat" className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto">
-        {withChat && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={shown === null}
-            data-cv-chat-subtab="chat"
-            onClick={() => onShow(null)}
-            className={cx(TAB, tabTone(shown === null))}
-          >
-            <IconSlot icon="message" size={12} className="shrink-0" />
-            Chat
-          </button>
-        )}
+      <SubTabList label="Sessions of this chat" className="flex-1">
+        {withChat && <SubTab selected={shown === null} onSelect={() => onShow(null)} icon="message" label="Chat" data-cv-chat-subtab="chat" />}
         {sessions.map((session) => {
           const selected = session.id === shown;
           return (
-            <div
+            <SubTab
               key={session.id}
-              role="tab"
-              aria-selected={selected}
+              selected={selected}
+              onSelect={() => onShow(session.id)}
+              icon={<SessionKindIcon connectionType={session.type} size={16} />}
+              label={session.title}
+              after={<SessionStatusDot session={session} />}
+              onClose={() => close(session)}
+              closeLabel={`Close ${session.title}`}
+              title={session.title}
               data-cv-chat-subtab={session.id}
               data-active={selected ? "" : undefined}
-              title={session.title}
-              className={cx(TAB, tabTone(selected))}
-              onAuxClick={(e) => e.button === 1 && close(session)}
               onContextMenu={(e) => void openMenu(e, session)}
-            >
-              <button type="button" className="flex min-w-0 items-center gap-1.5" onClick={() => onShow(session.id)}>
-                <SessionKindIcon connectionType={session.type} size={12} />
-                <span className="truncate">{session.title}</span>
-                <SessionStatusDot session={session} />
-              </button>
-              <button
-                type="button"
-                aria-label={`Close ${session.title}`}
-                onClick={() => close(session)}
-                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-faint opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
-              >
-                <IconSlot icon="close" size={12} />
-              </button>
-            </div>
+            />
           );
         })}
-      </div>
+      </SubTabList>
       {shownSession && (
         <IconButton
           size="sm"

@@ -37,7 +37,7 @@ function Row({ label, changed, children }: { label: string; changed: boolean; ch
       <dd className="min-w-0 wrap-anywhere text-ink allow-select">
         {children}
         {changed && (
-          <span title="Changed by this call" className="ml-1.5 rounded border border-warning-border px-1 text-badge font-semibold text-warning">
+          <span title="Changed by this call" className="ml-1.5 rounded border border-warning-border px-1 text-meta font-semibold text-warning">
             Changed
           </span>
         )}

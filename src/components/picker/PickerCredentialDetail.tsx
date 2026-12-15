@@ -72,7 +72,7 @@ export default function PickerCredentialDetail({ credential, vaultId, onBack }: 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
         {rows.map((f) => (
           <div key={f.field}>
-            <div className="mb-1 text-label text-ink-muted">{f.label}</div>
+            <div className="mb-1 text-meta text-ink-muted">{f.label}</div>
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 {f.totp && totp ? (

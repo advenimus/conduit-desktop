@@ -70,7 +70,7 @@ function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks:
 function Note({ message }: { message: Extract<ChatMessage, { role: "note" }> }) {
   return (
     <div data-cv-chat-note={message.tone} className="flex flex-col items-center self-center text-center">
-      <p className={cx("flex items-start justify-center gap-1.5 text-label", message.tone === "error" ? "text-danger" : "text-ink-faint")}>
+      <p className={cx("flex items-start justify-center gap-1.5 text-meta", message.tone === "error" ? "text-danger" : "text-ink-muted")}>
         <IconSlot icon={message.tone === "error" ? "alertCircle" : "infoCircle"} size={12} className="mt-0.5 shrink-0" />
         <span>
           <WithCode text={message.text} />
@@ -100,7 +100,7 @@ function UserMessage({ text, context, rewind, menu = false }: { text: string; co
     </p>
   );
   const contextLine = context ? (
-    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="flex items-center gap-1 text-meta text-ink-faint">
+    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="flex items-center gap-1 text-meta text-ink-muted">
       <IconSlot icon="infoCircle" size={12} />
       {context}
     </span>
@@ -213,7 +213,7 @@ export default function ChatMessages({
       <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} />
       {pending !== null && <UserMessage text={pending} />}
       {waitingForText && (
-        <p data-cv-chat-working="" className="flex items-center gap-2 text-label text-ink-muted">
+        <p data-cv-chat-working="" className="flex items-center gap-2 text-meta text-ink-muted">
           <Spinner size={12} />
           {PROVIDER_NAMES[transcript.provider]} is working
         </p>

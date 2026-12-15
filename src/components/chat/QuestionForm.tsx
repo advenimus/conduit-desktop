@@ -27,7 +27,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function ToolCallRows({ question, detail }: { question: Question; detail: ToolCallDetail }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-meta">
       {detail.schedule && <ScheduleRows schedule={detail.schedule} />}
       {detail.summary && !detail.schedule && (
         <Row label="Action">
@@ -95,7 +95,7 @@ export default function QuestionForm({ question }: { question: Question }) {
       {question.detail.type === "tool_call" ? (
         <ToolCallRows question={question} detail={question.detail} />
       ) : (
-        <div className="space-y-2 text-label">
+        <div className="space-y-2 text-meta">
           <QuestionBody question={question} />
         </div>
       )}

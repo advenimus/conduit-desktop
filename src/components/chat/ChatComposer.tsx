@@ -69,7 +69,7 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
       <div className="mx-auto max-w-[712px]">
         {failure && (
           <div className="mb-2">
-            <p role="alert" className="text-label text-danger">
+            <p role="alert" className="text-meta text-danger">
               <WithCode text={failure.text} />
             </p>
             {failure.detail && <ErrorDetails detail={failure.detail} />}

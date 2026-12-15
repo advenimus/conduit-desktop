@@ -44,18 +44,18 @@ export default function WebAutofillBar({
     const hasAny = pickedSelectors.usernameSelector || pickedSelectors.passwordSelector || pickedSelectors.submitSelector;
     return (
       <div className="flex-none h-8 bg-editor border-b border-divider flex items-center px-3 gap-2">
-        <span className="text-label text-ink-faint truncate flex-1">
+        <span className="text-meta text-ink-muted truncate flex-1">
           {SELECTOR_LABELS.map(({ key, label }, i) =>
             pickedSelectors[key] ? (
               <span key={key} className={cx("inline-flex items-center gap-1", i < SELECTOR_LABELS.length - 1 && "mr-2")}>
                 <span className="text-info">{label}</span>
-                <code className="text-badge bg-code px-1 rounded max-w-[120px] truncate inline-block align-middle">
+                <code className="text-meta bg-code px-1 rounded max-w-[120px] truncate inline-block align-middle">
                   {pickedSelectors[key]}
                 </code>
               </span>
             ) : null,
           )}
-          {!hasAny && <span className="text-ink-faint">No selectors picked. Skip all to cancel.</span>}
+          {!hasAny && <span className="text-ink-muted">No selectors picked. Skip all to cancel.</span>}
         </span>
         <Button
           size="sm"
@@ -78,10 +78,10 @@ export default function WebAutofillBar({
 
   return (
     <div className="flex-none h-8 bg-info-bg border-b border-info-border flex items-center px-3 gap-2">
-      <span className="text-label font-semibold text-info">
+      <span className="text-meta font-semibold text-info">
         {stepNum}/3
       </span>
-      <span className="text-label text-ink-secondary truncate flex-1">
+      <span className="text-meta text-ink-secondary truncate flex-1">
         {PICKER_STEP_LABELS[pickerStep as Exclude<PickerStep, "review">]}
       </span>
       {hasPicked && (

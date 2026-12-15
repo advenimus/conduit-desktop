@@ -57,7 +57,7 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
   if (!folder) {
     return (
       <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-body text-ink-faint">Folder not found</p>
+        <p className="text-body text-ink-muted">Folder not found</p>
       </div>
     );
   }
@@ -102,7 +102,7 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
                   wrapperClassName="max-w-sm"
                 />
                 <div className="ml-auto flex shrink-0 items-center gap-2">
-                  <label htmlFor={SORT_SELECT_ID} className="whitespace-nowrap text-label text-ink-muted">
+                  <label htmlFor={SORT_SELECT_ID} className="whitespace-nowrap text-meta text-ink-muted">
                     Sort by
                   </label>
                   <Select
@@ -130,7 +130,7 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
       {total === 0 && (
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
-            <p className="text-body text-ink-faint mb-2">This folder is empty</p>
+            <p className="text-body text-ink-muted mb-2">This folder is empty</p>
             <Button variant="primary" onClick={() => newEntryIn(folderId)}>
               New Entry
             </Button>

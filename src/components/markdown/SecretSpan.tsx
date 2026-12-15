@@ -23,8 +23,8 @@ export default function SecretSpan({ secret }: SecretSpanProps) {
       <span
         className={
           revealed
-            ? "text-link font-mono text-label allow-select"
-            : "text-link font-mono text-label blur-sm select-none"
+            ? "text-link font-mono text-meta allow-select"
+            : "text-link font-mono text-meta blur-sm select-none"
         }
       >
         {secret}

@@ -23,22 +23,22 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className={cx("size-2 shrink-0 rounded-full", dotTone(status))} aria-hidden="true" />
-          <span className="text-label font-semibold text-ink">{status.name}</span>
-          <span data-cv-provider-state={state.tone} className={cx("text-label", state.tone === "ok" ? "text-success" : state.tone === "warn" ? "text-warning" : "text-danger")}>{state.text}</span>
+          <span className="text-meta font-semibold text-ink">{status.name}</span>
+          <span data-cv-provider-state={state.tone} className={cx("text-meta", state.tone === "ok" ? "text-success" : state.tone === "warn" ? "text-warning" : "text-danger")}>{state.text}</span>
         </div>
         {signIn && <p className="text-meta text-ink-muted">{signIn}</p>}
         {status.help && <p className="mt-1 text-meta text-ink-secondary">{status.help}</p>}
         {hasDetails && (
           <details className="group mt-1 text-meta text-ink-muted">
-            <summary className="inline-block cursor-pointer list-none rounded text-ink-faint hover:text-ink-secondary">
+            <summary className="inline-block cursor-pointer list-none rounded text-ink-muted hover:text-ink-secondary">
               <span className="underline decoration-dotted underline-offset-2 group-open:no-underline">Details</span>
             </summary>
             <p>{versionLine(status)}</p>
-            {status.path && <p className="truncate font-mono text-ink-faint" title={status.path}>{status.path}</p>}
-            {status.ownKeyHelp && <p className="mt-1 text-ink-faint">{status.ownKeyHelp}</p>}
+            {status.path && <p className="truncate font-mono text-ink-muted" title={status.path}>{status.path}</p>}
+            {status.ownKeyHelp && <p className="mt-1 text-ink-muted">{status.ownKeyHelp}</p>}
           </details>
         )}
-        {!hasDetails && status.ownKeyHelp && <p className="mt-1 text-meta text-ink-faint">{status.ownKeyHelp}</p>}
+        {!hasDetails && status.ownKeyHelp && <p className="mt-1 text-meta text-ink-muted">{status.ownKeyHelp}</p>}
       </div>
       {status.judgement === "missing" && (
         <Button size="sm" variant="secondary" className="shrink-0" onClick={() => void invoke("engine_open_install_docs", { engineType: engine })}>

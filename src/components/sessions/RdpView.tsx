@@ -825,8 +825,8 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     return (
       <SessionStatePanel className="h-full w-full">
         <div className="mb-2 text-title">RDP Session Active</div>
-        <div className="mb-1 text-body text-ink-faint">Connected via FreeRDP (external window)</div>
-        <div className="text-label text-ink-faint">Server requires NLA. Using xfreerdp subprocess.</div>
+        <div className="mb-1 text-body text-ink-muted">Connected via FreeRDP (external window)</div>
+        <div className="text-meta text-ink-muted">Server requires NLA. Using xfreerdp subprocess.</div>
         {onClose && (
           <Button className="mt-4" onClick={onClose}>
             Disconnect
@@ -884,7 +884,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
         onContextMenu={handleContextMenu}
       />
       {rdpMode && (
-        <div className="absolute bottom-1 right-2 text-badge text-white/20 pointer-events-none select-none">
+        <div className="absolute bottom-1 right-2 text-meta text-white/20 pointer-events-none select-none">
           FreeRDP
         </div>
       )}

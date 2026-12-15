@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
+import { Tag, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { askerLabel, quickAnswers } from "../../lib/needsYou";
@@ -38,7 +38,7 @@ function Answers({ question }: { question: Question }) {
         Open to answer
       </Button>
     ) : (
-      <p className="text-meta text-ink-faint">Answer it in the question shown over the window.</p>
+      <p className="text-meta text-ink-muted">Answer it in the question shown over the window.</p>
     );
   }
   return (
@@ -67,16 +67,16 @@ function WaitingQuestion({ question }: { question: Question }) {
     <li
       data-cv-needs-you-item={question.request_id}
       aria-label={`${askerLabel(question)}: ${titleOf(question)}`}
-      className="flex flex-col gap-1.5 rounded-lg border border-warning-border bg-warning-bg px-2.5 py-2 text-label"
+      className="flex flex-col gap-1.5 rounded-lg border border-warning-border bg-warning-bg px-2.5 py-2 text-meta"
     >
       <div className="flex min-w-0 items-start gap-1.5">
         <p className="min-w-0 flex-1 break-words font-semibold text-ink">{titleOf(question)}</p>
-        {always && <Badge tone="warning">Always asks</Badge>}
+        {always && <Tag tone="warning">Always asks</Tag>}
       </div>
       <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
         {askerLabel(question)}
       </p>
-      <p className="text-meta text-ink-faint">
+      <p className="text-meta text-ink-muted">
         Vault <span className="text-ink-secondary">{question.vault.name}</span>
       </p>
       <Answers question={question} />

@@ -19,17 +19,17 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
 }
 
 const BASE =
-  "inline-flex items-center justify-center whitespace-nowrap rounded select-none disabled:opacity-40 disabled:pointer-events-none";
+  "inline-flex items-center justify-center whitespace-nowrap rounded-md select-none disabled:opacity-40 disabled:pointer-events-none";
 
 const SIZE_BOX: Readonly<Record<ButtonSize, string>> = {
-  sm: "h-control-sm gap-1 px-2",
+  sm: "h-control-sm gap-1.5 px-2",
   md: "h-control gap-1.5 px-3",
   lg: "h-control-lg gap-1.5 px-4",
 };
 
 const SIZE_TEXT: Readonly<Record<ButtonSize, string>> = {
   sm: "text-meta",
-  md: "text-label",
+  md: "text-body",
   lg: "text-body",
 };
 
@@ -57,12 +57,10 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const iconSize = size === "sm" ? 12 : 16;
-  const compact = size === "sm";
   const leading = loading ? (
-    <LoaderIcon size={iconSize} compact={compact} className="shrink-0 animate-spin" />
+    <LoaderIcon size={16} className="shrink-0 animate-spin" />
   ) : icon ? (
-    <IconSlot icon={icon} size={iconSize} compact={compact} className="shrink-0" />
+    <IconSlot icon={icon} size={16} className="shrink-0" />
   ) : null;
 
   return (
@@ -83,7 +81,7 @@ export function Button({
     >
       {leading}
       {loading && loadingLabel ? loadingLabel : children}
-      {iconEnd && !loading && <IconSlot icon={iconEnd} size={iconSize} compact={compact} className="shrink-0" />}
+      {iconEnd && !loading && <IconSlot icon={iconEnd} size={16} className="shrink-0" />}
     </button>
   );
 }

@@ -57,12 +57,12 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
         <h1 className="text-body font-semibold text-ink">Terminal chat</h1>
         <span
           data-cv-chat-provider=""
-          className="flex h-6 items-center gap-1.5 rounded border border-card-border px-2 text-label text-ink-secondary"
+          className="flex h-6 items-center gap-1.5 rounded border border-card-border px-2 text-meta text-ink-secondary"
         >
           <EngineLogo type={PROVIDER_ENGINES[provider]} size={13} />
           {name}
         </span>
-        {mode && <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-faint">{mode}</span>}
+        {mode && <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-muted">{mode}</span>}
         <span className="flex-1" />
         <Button size="sm" onClick={onOpenAsNormalChat} title={`Ends this terminal chat and starts a normal chat with ${name}`}>
           Open as a normal chat
@@ -83,7 +83,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
       </Callout>
       <div className="min-h-0 flex-1 bg-editor">
         {loading && (
-          <div className="flex h-full items-center justify-center gap-2 text-label text-ink-muted">
+          <div className="flex h-full items-center justify-center gap-2 text-meta text-ink-muted">
             <Spinner size={16} />
             Starting {name}...
           </div>
@@ -92,7 +92,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
           <div className="flex h-full items-center justify-center px-4">
             <div className="max-w-sm text-center">
               <AlertTriangleIcon size={32} className="mx-auto mb-3 text-danger" />
-              <p role="alert" className="mb-4 text-label text-ink-muted">{error}</p>
+              <p role="alert" className="mb-4 text-meta text-ink-muted">{error}</p>
               <Button variant="primary" onClick={retry}>
                 Retry
               </Button>

@@ -26,13 +26,13 @@ export default function ArticleRow({ entry, kb, context, host }: ArticleRowProps
       <IconSlot icon={kind.icon} className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          {context && <span className="shrink-0 text-label text-ink-faint">{context} ·</span>}
+          {context && <span className="shrink-0 text-meta text-ink-muted">{context} ·</span>}
           <span className="truncate text-body text-ink">{entry.name}</span>
-          {kb.pinned && <IconSlot icon="pinFilled" size={12} className="shrink-0 text-ink-faint" />}
+          {kb.pinned && <IconSlot icon="pinFilled" size={12} className="shrink-0 text-ink-muted" />}
           {unseen && <span className="size-2 shrink-0 rounded-full bg-info" title="Edited by an agent; not reviewed yet" aria-label="Not reviewed" />}
         </span>
-        {kb.summary && <span className="block truncate text-label text-ink-muted">{kb.summary}</span>}
-        <span className="block text-meta text-ink-faint">
+        {kb.summary && <span className="block truncate text-meta text-ink-muted">{kb.summary}</span>}
+        <span className="block text-meta text-ink-muted">
           {editorLabel(kb)} · {formatRelativeTime(entry.updated_at)}
           {kb.status === "needs_review" && <span className="text-warning"> · needs review</span>}
           {kb.verified_at && !stale && <span className="text-success"> · verified</span>}

@@ -1056,7 +1056,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     const stateClass = isDragOver
       ? "bg-(--c-drop-bg)! outline outline-1 -outline-offset-1 outline-accent text-ink-secondary!"
       : isLocked && !isSelected
-        ? "opacity-60 text-ink-faint!"
+        ? "opacity-60 text-ink-muted!"
         : "";
 
     return (
@@ -1137,7 +1137,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
             <input
               ref={renameInputRef}
               aria-label={`Rename ${node.name}`}
-              className="block h-5 w-full min-w-0 rounded-[2px] border border-(--c-focus) bg-input px-1 text-body text-ink outline-hidden"
+              className="block h-5 w-full min-w-0 rounded border border-(--c-focus) bg-input px-1 text-body text-ink outline-hidden"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => {
@@ -1152,7 +1152,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
               <span className="min-w-0 truncate" title={node.name}>{node.name}</span>
               {vaultType === "personal" && isFront && <ConflictDot tbl={isFolder ? 2 : 1} rowId={node.id} />}
               {isLocked && (
-                <LockIcon size={12} className="text-ink-faint flex-shrink-0" />
+                <LockIcon size={12} className="text-ink-muted flex-shrink-0" />
               )}
               {isFolder && vaultType === "team" && isFront && (() => {
                 const effectiveRole = getEffectiveRole(node.id);
@@ -1188,16 +1188,16 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     if (vaultType === "team" && !searchQuery && !showFavoritesOnly) {
       return (
         <div className="mt-8 text-center px-4">
-          <UsersIcon size={32} className="text-ink-faint mx-auto mb-2" />
+          <UsersIcon size={32} className="text-ink-muted mx-auto mb-2" />
           <p className="text-body text-ink-muted">No entries in this vault yet</p>
-          <p className="text-label text-ink-faint mt-1">
+          <p className="text-meta text-ink-muted mt-1">
             Right-click here or use + above to add your first connection or credential.
           </p>
         </div>
       );
     }
     return (
-      <div className="mt-4 text-center text-body text-ink-faint">
+      <div className="mt-4 text-center text-body text-ink-muted">
         {searchQuery
           ? "No matching entries"
           : showFavoritesOnly
@@ -1228,7 +1228,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
       {/* Quiet plans link when at the connection limit */}
       {maxConnections !== -1 && connectionCount >= maxConnections && authMode !== 'local' && (
-        <p data-cv-connection-limit="" className="mx-2 mt-2 text-label text-ink-muted">
+        <p data-cv-connection-limit="" className="mx-2 mt-2 text-meta text-ink-muted">
           Connection limit reached ({connectionCount}/{maxConnections}). <SeePlansLink />
         </p>
       )}

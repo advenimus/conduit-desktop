@@ -107,7 +107,7 @@ export default function TeamVaultUnlock({
           <Spinner size={24} className="text-ink-muted" />
           <div className="text-center">
             <p className="text-body text-ink">Connecting to team vault...</p>
-            <p className="mt-1 text-label text-ink-muted">Decrypting vault key with your identity</p>
+            <p className="mt-1 text-meta text-ink-muted">Decrypting vault key with your identity</p>
           </div>
         </div>
       )}

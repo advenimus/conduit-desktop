@@ -15,7 +15,7 @@ function How({ vault }: { vault: StartUnlockVault }) {
   }
   const Icon = vault.touchId ? FingerprintIcon : LockIcon;
   return (
-    <span className="inline-flex items-center gap-1 text-meta text-ink-faint">
+    <span className="inline-flex items-center gap-1 text-meta text-ink-muted">
       <Icon size={16} />
       {vault.touchId ? biometricName() : "Password"}
     </span>

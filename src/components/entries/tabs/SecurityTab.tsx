@@ -4,9 +4,8 @@ import { hostsFilePath } from "../../../lib/hostsFile";
 import DefaultableCheckbox from "../DefaultableCheckbox";
 import DefaultableSelect from "../DefaultableSelect";
 import Field from "../Field";
-import { Callout, TextInput } from "../../ui";
+import { Callout, InlineCode, TextInput } from "../../ui";
 
-const CODE = "rounded bg-code px-1 py-0.5 font-mono text-ink-secondary";
 
 interface SecurityTabProps {
   entryType: EntryType;
@@ -49,9 +48,9 @@ export default function SecurityTab({
           label="Hostname (optional)"
           description={
             <>
-              To avoid 6-second connection delays with NLA, add this IP to <code className={CODE}>{hostsFilePath()}</code> with a hostname.
+              To avoid 6-second connection delays with NLA, add this IP to <InlineCode>{hostsFilePath()}</InlineCode> with a hostname.
               <br />
-              Example: <code className={CODE}>{host || "192.0.2.10"} windows-server.local</code>
+              Example: <InlineCode>{host || "192.0.2.10"} windows-server.local</InlineCode>
             </>
           }
         >
@@ -68,8 +67,8 @@ export default function SecurityTab({
           /^\d+\.\d+\.\d+\.\d+$/.test(host) &&
           !rdpConfig.hostname && (
           <Callout tone="warning" title="NLA with IP address causes 6-second delays">
-            <strong>To fix:</strong> Add <code className={CODE}>{host} my-server.local</code> to{" "}
-            <code className={CODE}>{hostsFilePath()}</code> and enter the hostname above.
+            <strong>To fix:</strong> Add <InlineCode>{host} my-server.local</InlineCode> to{" "}
+            <InlineCode>{hostsFilePath()}</InlineCode> and enter the hostname above.
           </Callout>
         )}
       </div>

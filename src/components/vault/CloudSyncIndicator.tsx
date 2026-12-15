@@ -57,7 +57,7 @@ export default function CloudSyncIndicator() {
 
   // idle
   return (
-    <div className="flex size-toolbar shrink-0 items-center justify-center text-ink-faint" title={named("Cloud backup enabled")}>
+    <div className="flex size-toolbar shrink-0 items-center justify-center text-ink-muted" title={named("Cloud backup enabled")}>
       <CloudOffIcon size={16} />
     </div>
   );

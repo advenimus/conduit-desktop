@@ -28,7 +28,7 @@ export default function TypeTiles({
             <Icon size={18} className={color.className} style={color.style} />
             <div className="min-w-0">
               <p className="text-title font-semibold leading-none text-ink">{counts[type]}</p>
-              <p className="truncate text-meta text-ink-faint">{TYPE_LABELS[type]}</p>
+              <p className="truncate text-meta text-ink-muted">{TYPE_LABELS[type]}</p>
             </div>
           </div>
         );

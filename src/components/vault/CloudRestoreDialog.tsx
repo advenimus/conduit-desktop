@@ -55,7 +55,7 @@ export default function CloudRestoreDialog({
 
       <ul className="space-y-2">
         {TRUST_BADGES.map((badge) => (
-          <li key={badge.text} className="flex items-center gap-2 text-label text-ink-secondary">
+          <li key={badge.text} className="flex items-center gap-2 text-meta text-ink-secondary">
             <IconSlot icon={badge.icon} className="text-success flex-shrink-0" />
             <span>{badge.text}</span>
           </li>

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { Badge, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
+import { Tag, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
 import { overlapsSessionArea } from "../ui/Popover";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
@@ -27,7 +27,7 @@ const HOVER_MS = 150;
 
 const ITEM = cx(
   "mx-1 flex w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left disabled:opacity-40",
-  "focus:bg-(--c-menu-selection-bg) focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
+  "focus:bg-(--c-menu-hover-bg)",
 );
 
 function Check({ on }: { on: boolean }) {
@@ -64,7 +64,7 @@ function ModelItem({ group, row, compact = false, onPick, onHover }: { group: Mo
 
 function Note({ children, ...rest }: { children: ReactNode } & Record<`data-${string}`, string>) {
   return (
-    <p className="px-3 pt-0.5 pb-1 text-meta text-ink-faint" {...rest}>
+    <p className="px-3 pt-0.5 pb-1 text-meta text-ink-muted" {...rest}>
       {children}
     </p>
   );
@@ -98,11 +98,11 @@ function FlyoutTrigger({ id, open, value, onOpen, onHover, children }: {
         e.currentTarget.focus();
         onHover(id);
       }}
-      className={cx(ITEM, "h-7 text-body text-ink", open && "bg-(--c-menu-selection-bg)")}
+      className={cx(ITEM, "h-7 text-body text-ink", open && "bg-(--c-menu-hover-bg)")}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{children}</span>
       {value && <span className="max-w-28 shrink-0 truncate text-ink-muted">{value}</span>}
-      <IconSlot icon="chevronRight" size={12} className="shrink-0 text-ink-faint" />
+      <IconSlot icon="chevronRight" size={12} className="shrink-0 text-ink-muted" />
     </button>
   );
 }
@@ -199,11 +199,11 @@ function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; 
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <span className="truncate text-body text-ink">{entry.label}</span>
             {entry.tag === MAX_EFFORT_TAG ? (
-              <Badge tone="warning" icon="alertTriangle" data-cv-chat-effort-tag="max">
+              <Tag tone="warning" icon="alertTriangle" data-cv-chat-effort-tag="max">
                 {entry.tag}
-              </Badge>
+              </Tag>
             ) : (
-              entry.tag && <Badge data-cv-chat-effort-tag="recommended">{entry.tag}</Badge>
+              entry.tag && <Tag data-cv-chat-effort-tag="recommended">{entry.tag}</Tag>
             )}
           </span>
           <Check on={entry.value === effort.value} />

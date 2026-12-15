@@ -47,16 +47,16 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
       }
     >
       <div className="space-y-3 py-2">
-        <p className="text-label text-ink-muted">
+        <p className="text-meta text-ink-muted">
           In terminal mode, CLI agents need Conduit's MCP server registered manually.
           Run the command for your agent in your project directory:
         </p>
-        <p className="text-label text-ink-muted">
+        <p className="text-meta text-ink-muted">
           An agent you run outside Conduit can use its tools only while Allow external agents is on in Settings, under AI.
         </p>
 
         {!launch || !socketPath ? (
-          <Spinner size={16} text="Loading MCP path..." className="text-label text-ink-muted" />
+          <Spinner size={16} text="Loading MCP path..." className="text-meta text-ink-muted" />
         ) : (
           <div className="space-y-2">
             {MCP_TOOL_COMMANDS.map((tool, idx) => {
@@ -64,9 +64,9 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
               const copied = copiedIdx === idx;
               return (
                 <div key={tool.label}>
-                  <div className="mb-1 text-label font-semibold text-ink-secondary">{tool.label}</div>
+                  <div className="mb-1 text-meta font-semibold text-ink-secondary">{tool.label}</div>
                   <div className="flex items-start gap-2 rounded-md border border-card-border bg-code p-2">
-                    <code className="flex-1 select-all break-all font-mono text-label leading-relaxed text-ink">
+                    <code className="flex-1 select-all break-all font-mono text-meta leading-relaxed text-ink">
                       {cmd}
                     </code>
                     <IconButton

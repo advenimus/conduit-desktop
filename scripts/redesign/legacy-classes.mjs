@@ -56,8 +56,8 @@ export const RULES = Object.freeze([
   { id: 'warning-color', test: ({ utility }) => colorUtility('amber|yellow').test(utility), suggestion: 'text-warning, bg-warning-bg, border-warning-border' },
   { id: 'success-color', test: ({ utility }) => colorUtility('green|emerald').test(utility), suggestion: 'text-success, bg-success-bg, border-success-border' },
   { id: 'palette-color', test: ({ utility }) => colorUtility(OTHER_FAMILIES).test(utility), suggestion: 'a token color: text-entry-* for entry types, ink, accent or state tokens elsewhere' },
-  { id: 'arbitrary-text-size', test: is('text-[10px]', 'text-[11px]'), suggestion: 'text-badge (10px) or text-meta (11px)' },
-  { id: 'overlay-chrome', test: is('rounded-xl', 'shadow-xl', 'backdrop-blur-sm'), suggestion: 'the Dialog primitive (radius 8, modal shadow, no blur)' },
+  { id: 'arbitrary-text-size', test: is('text-[10px]', 'text-[11px]'), suggestion: 'text-meta (12px, the smallest size)' },
+  { id: 'overlay-chrome', test: is('rounded-xl', 'shadow-xl', 'backdrop-blur-sm'), suggestion: 'the Dialog primitive (radius 10, modal shadow, no blur)' },
   { id: 'heading-size', test: is('text-2xl', 'text-xl'), suggestion: 'text-display or text-title' },
   {
     id: 'text-base',
@@ -76,6 +76,16 @@ export const RULES = Object.freeze([
     suggestion: 'remove it: the global focus rule draws the ring (spec 2.7, R19)',
   },
   { id: 'revived-class', test: is('text-accent'), suggestion: 'text-link (text-accent had no color before wave 1, R18)' },
+  // Design system v2: names folded into one per value. Tailwind no longer compiles them, so they render unstyled.
+  { id: 'v2-text-size', test: is('text-label', 'text-badge', 'text-xs', 'text-sm', 'text-lg'), suggestion: 'text-meta (12/16) or text-body (13/20)' },
+  { id: 'v2-ink-faint', test: ({ utility }) => utility.includes('ink-faint'), suggestion: 'text-ink-muted (ink-faint folded into it)' },
+  {
+    id: 'v2-radius',
+    test: ({ utility }) => /^rounded(-[trblse]{1,2})?-(xs|sm|2xl|3xl|control|container|overlay|\[[^\]]+\])$/.test(utility),
+    suggestion: 'rounded (4: tags, keycaps, tree rows), rounded-md (6: buttons, inputs, rows) or rounded-lg (10: cards, menus, dialogs)',
+  },
+  { id: 'v2-shadow', test: is('shadow-sm', 'shadow-md', 'shadow-lg', 'shadow'), suggestion: 'no shadow on flat chrome; shadow-overlay on floating layers' },
+  { id: 'v2-menu-selection', test: ({ utility }) => utility.includes('menu-selection'), suggestion: 'focus:bg-(--c-menu-hover-bg), the neutral menu hover' },
 ]);
 
 /** Rules on a whole class string; they return the token to report or null. */

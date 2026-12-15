@@ -28,7 +28,7 @@ export function SessionConnecting({ text, detail, className = "h-full w-full" }:
     <SessionStatePanel className={className}>
       <Spinner size={24} className="mb-4 text-ink-muted" />
       <div className="text-body font-medium">{text}</div>
-      {detail && <div className="mt-2 text-label text-ink-faint">{detail}</div>}
+      {detail && <div className="mt-2 text-meta text-ink-muted">{detail}</div>}
     </SessionStatePanel>
   );
 }
@@ -55,7 +55,7 @@ export function SessionError({
     <SessionStatePanel className={className} surface={surface}>
       <div className="mb-2 text-heading font-semibold text-danger">{title}</div>
       <div className="max-w-md text-center text-body">{message}</div>
-      {raw && <div className="mt-2 max-w-md break-all text-center font-mono text-label text-ink-faint">{raw}</div>}
+      {raw && <div className="mt-2 max-w-md break-all text-center font-mono text-meta text-ink-muted">{raw}</div>}
       {actions && <div className="mt-4 flex gap-2">{actions}</div>}
     </SessionStatePanel>
   );

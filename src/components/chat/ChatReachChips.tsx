@@ -12,8 +12,8 @@ function Chips({ reach }: { reach: VaultReach }) {
     <>
       {reachChips(reach, openVaults).map((chip, i) => (
         <Fragment key={chip.name}>
-          {i > 0 && <span className="-ml-1 text-label text-ink-secondary">,</span>}
-          <span data-cv-chat-reach-chip="" title={chip.title} className="min-w-0 max-w-32 truncate whitespace-nowrap text-label text-ink-secondary">
+          {i > 0 && <span className="-ml-1 text-meta text-ink-secondary">,</span>}
+          <span data-cv-chat-reach-chip="" title={chip.title} className="min-w-0 max-w-32 truncate whitespace-nowrap text-meta text-ink-secondary">
             {chip.name}
           </span>
         </Fragment>
@@ -28,8 +28,8 @@ const PILL = "flex h-6 min-w-0 shrink-[4] items-center gap-1 rounded-full border
 function Label() {
   return (
     <>
-      <IconSlot icon="shieldLock" size={12} className="shrink-0 text-ink-faint" />
-      <span className="shrink-0 whitespace-nowrap text-meta text-ink-faint @max-[32rem]:sr-only">Can reach</span>
+      <IconSlot icon="shieldLock" size={12} className="shrink-0 text-ink-muted" />
+      <span className="shrink-0 whitespace-nowrap text-meta text-ink-muted @max-[32rem]:sr-only">Can reach</span>
     </>
   );
 }
@@ -68,7 +68,7 @@ export default function ChatReachChips({ reach, editable, onChange }: {
       >
         <Label />
         <Chips reach={reach} />
-        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-faint" />
+        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-muted" />
       </button>
       <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)}>
         <ChatReachPicker reach={reach} onChange={change} />

@@ -4,7 +4,7 @@ import type { VaultReach } from "../../lib/chatEvents";
 import { ALL_OPEN_VAULTS_LABEL, LATER_VAULTS_NOTE, reachRows, withAll, withVault } from "../../lib/chatReach";
 
 function Tag({ text }: { text: string }) {
-  return <span className="ml-1.5 text-meta text-ink-faint">{text}</span>;
+  return <span className="ml-1.5 text-meta text-ink-muted">{text}</span>;
 }
 
 /** "All open vaults", or the vaults ticked: what a chat can reach, for New chat and the header chips. */
@@ -37,7 +37,7 @@ export default function ChatReachPicker({ reach, onChange, className = "w-72" }:
         </Checkbox>
       ))}
       {!all && ticked === 1 && rows.length > 1 && (
-        <p data-cv-chat-reach-last="" className="border-t border-divider px-3 py-1.5 text-meta text-ink-faint">
+        <p data-cv-chat-reach-last="" className="border-t border-divider px-3 py-1.5 text-meta text-ink-muted">
           A chat needs at least one vault.
         </p>
       )}

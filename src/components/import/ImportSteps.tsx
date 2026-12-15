@@ -50,12 +50,12 @@ export function SelectStep({
   return (
     <div className="space-y-4">
       <p className="text-ink-muted">
-        Select a <code className="rounded bg-code px-1 py-0.5 text-label">.rdm</code> export file
+        Select a <code className="rounded bg-code px-1 py-0.5 text-meta">.rdm</code> export file
         from Devolutions Remote Desktop Manager. Credentials will be decrypted automatically.
       </p>
 
       <div>
-        <label className="mb-1.5 block text-label font-semibold text-ink-secondary">Export File</label>
+        <label className="mb-1.5 block text-meta font-semibold text-ink-secondary">Export File</label>
         <button
           type="button"
           onClick={onPickFile}
@@ -174,7 +174,7 @@ function PreviewEntryRow({ entry }: { entry: ImportPreviewEntry }) {
     <div className="flex h-row items-center gap-2 rounded px-2 hover:bg-hover">
       <TypeIcon size={16} className="shrink-0 text-ink-muted" />
       <span className="flex-1 truncate">{entry.name}</span>
-      {entry.host && <span className="max-w-[140px] truncate text-label text-ink-muted">{entry.host}</span>}
+      {entry.host && <span className="max-w-[140px] truncate text-meta text-ink-muted">{entry.host}</span>}
       <StatusBadge status={entry.status} />
     </div>
   );
@@ -228,7 +228,7 @@ export function ResultsStep({ result }: { result: ImportResult }) {
         {RESULT_TILES.map((t) => (
           <div key={t.key} className={cx("rounded p-3", t.tile)}>
             <div className={cx("text-display", t.number)}>{result[t.key]}</div>
-            <div className="text-label text-ink-muted">{t.label}</div>
+            <div className="text-meta text-ink-muted">{t.label}</div>
           </div>
         ))}
       </div>
@@ -237,9 +237,9 @@ export function ResultsStep({ result }: { result: ImportResult }) {
         {result.entries.map((entry, i) => (
           <div key={i} className={cx("flex items-center gap-2 rounded px-2 py-1.5", entry.status === "error" && "bg-danger-bg")}>
             <ResultIcon status={entry.status} />
-            <span className="w-16 shrink-0 text-label text-ink-muted">{entry.conduitType}</span>
+            <span className="w-16 shrink-0 text-meta text-ink-muted">{entry.conduitType}</span>
             <span className="flex-1 truncate">{entry.name}</span>
-            <span className="max-w-[200px] truncate text-label text-ink-muted">{entry.message}</span>
+            <span className="max-w-[200px] truncate text-meta text-ink-muted">{entry.message}</span>
           </div>
         ))}
       </div>

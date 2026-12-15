@@ -34,7 +34,7 @@ function GroupList({ groups, selected, onSelect }: { groups: readonly ConflictGr
             key={key}
             selected={selected === key}
             onClick={() => onSelect(key)}
-            leading={<span className={cx("size-1.5 rounded-full", g.snoozed ? "bg-ink-faint" : "bg-warning")} />}
+            leading={<span className={cx("size-1.5 rounded-full", g.snoozed ? "bg-ink-muted" : "bg-warning")} />}
             meta={g.snoozed ? <IconSlot icon="clock" size={12} compact /> : g.items.length}
           >
             {g.title}
@@ -50,7 +50,7 @@ function GroupDetail({ group }: { group: ConflictGroup }) {
     <div className="space-y-3">
       <div>
         <h3 className="text-body font-semibold text-ink">{group.title}</h3>
-        {group.snoozed && <p className="mt-0.5 text-label text-ink-muted">Snoozed on this device. The newest version is in use.</p>}
+        {group.snoozed && <p className="mt-0.5 text-meta text-ink-muted">Snoozed on this device. The newest version is in use.</p>}
       </div>
       {group.items.map((item, i) => (
         <ConflictItemView key={`${rowKeyString(group.row)}-${i}`} item={item} title={group.title} />
@@ -92,7 +92,7 @@ export default function ConflictReviewPanel({ initialRow }: { initialRow: SyncRo
       onClose={close}
     >
       <DialogHeader className="[&>h2]:flex-none">
-        <span className="flex-1 text-label text-ink-muted">{plural(groups.length, "item")}</span>
+        <span className="flex-1 text-meta text-ink-muted">{plural(groups.length, "item")}</span>
         <Button size="sm" disabled={groups.length === 0} onClick={() => void bulkResolve("keep-newest-all")}>Keep newest for all</Button>
         <Button size="sm" disabled={groups.length === 0} onClick={() => void bulkResolve("keep-newest-older-apps")}>Keep newest for older-app changes</Button>
       </DialogHeader>

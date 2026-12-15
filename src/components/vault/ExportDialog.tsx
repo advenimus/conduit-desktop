@@ -139,7 +139,7 @@ export default function ExportDialog({ onClose }: Props) {
             sourceName && <p data-cv-export-source="" className="text-body text-ink-secondary">Exporting from <span className="font-semibold text-ink">{sourceName}</span></p>
           )}
           <div>
-            <label className="block text-label font-semibold text-ink-secondary mb-2">What to Export</label>
+            <label className="block text-meta font-semibold text-ink-secondary mb-2">What to Export</label>
             <div className="space-y-2">
               <label className={SCOPE_CARD}>
                 <input
@@ -172,7 +172,7 @@ export default function ExportDialog({ onClose }: Props) {
 
           {scope === "folder" && (
             <div>
-              <label className="block text-label font-semibold text-ink-secondary mb-1">
+              <label className="block text-meta font-semibold text-ink-secondary mb-1">
                 Select folders to export ({selectedFolderIds.size} selected)
               </label>
               <div className="rounded border border-input-border bg-input max-h-48 overflow-y-auto">
@@ -189,7 +189,7 @@ export default function ExportDialog({ onClose }: Props) {
                     ))}
                   </div>
                 ) : (
-                  <div className="py-4 text-center text-ink-faint">
+                  <div className="py-4 text-center text-ink-muted">
                     {sourceId === null ? "Choose a vault first" : "No folders in this vault"}
                   </div>
                 )}
@@ -237,7 +237,7 @@ export default function ExportDialog({ onClose }: Props) {
             />
           </FormField>
 
-          <p className="text-meta text-ink-faint">
+          <p className="text-meta text-ink-muted">
             Share this passphrase securely with anyone who needs to import this file. It cannot be recovered.
           </p>
 
@@ -262,7 +262,7 @@ export default function ExportDialog({ onClose }: Props) {
           />
 
           {outputPath && (
-            <p className="text-meta text-ink-faint break-all">
+            <p className="text-meta text-ink-muted break-all">
               Saved to: {outputPath}
             </p>
           )}

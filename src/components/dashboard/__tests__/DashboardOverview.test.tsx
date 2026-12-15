@@ -126,7 +126,7 @@ describe("DashboardOverview (Home)", () => {
   it("says so when every section is hidden", async () => {
     await setup({ hidden: [...HOME_SECTION_IDS] });
     await screen.findByText("All sections are hidden. Use Customize to show them.");
-    expect(screen.getByText("All sections are hidden. Use Customize to show them.")).toHaveClass("text-label", "text-ink-faint");
+    expect(screen.getByText("All sections are hidden. Use Customize to show them.")).toHaveClass("text-meta", "text-ink-muted");
     expect(cardTitles()).toEqual([]);
     expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument();
   });
@@ -164,7 +164,7 @@ describe("DashboardOverview (Home)", () => {
     await screen.findByText("AI activity");
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(cardTitles()).toEqual(["Recently connected", "Favorites", "Needs attention", "AI activity"]);
-    for (const title of cardTitles()) expect(card(title as string)).toHaveClass("rounded-md", "border-card-border", "bg-well");
+    for (const title of cardTitles()) expect(card(title as string)).toHaveClass("rounded-lg", "border-card-border", "bg-overlay");
     expect(card("AI activity")).toHaveClass("@2xl:col-span-2");
   });
 

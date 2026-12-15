@@ -40,7 +40,7 @@ function Row({ record, selected, onSelect }: { record: ActivityRecord; selected:
         onClick={onSelect}
         className={cx(
           ROW_GRID,
-          "w-full rounded px-2 py-1 text-left text-label transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-(--c-focus)",
+          "w-full rounded px-2 py-1 text-left text-meta transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-(--c-focus)",
           selected ? "bg-selected" : "hover:bg-hover",
         )}
       >
@@ -76,7 +76,7 @@ export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps)
       </div>
       {groupByDay(items).map((group) => (
         <section key={group.day} aria-label={dayLabel(group.day, now)} className="pt-3">
-          <h3 className="flex items-baseline gap-2 px-2 pb-1 text-label font-semibold text-ink">
+          <h3 className="flex items-baseline gap-2 px-2 pb-1 text-meta font-semibold text-ink">
             {dayLabel(group.day, now)}
             <span className="font-normal text-ink-muted tabular-nums">{group.items.length}</span>
           </h3>

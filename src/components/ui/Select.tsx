@@ -12,7 +12,7 @@ export function Select({ className, wrapperClassName, children, ...rest }: Selec
     <span className={cx("relative block w-full", wrapperClassName)}>
       <select
         className={cx(
-          "h-control w-full appearance-none rounded border border-(--c-dropdown-border) bg-(--c-dropdown-bg) pl-2 pr-7 text-body text-ink disabled:opacity-40",
+          "h-control w-full appearance-none rounded-md border border-input-border bg-input pl-2 pr-7 text-body text-ink disabled:opacity-40",
           className,
         )}
         {...rest}

@@ -27,7 +27,7 @@ function RangeField({ label, value, min, max, onChange }: { label: string; value
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <label className="text-label font-semibold text-ink-secondary">{label}</label>
+        <label className="text-meta font-semibold text-ink-secondary">{label}</label>
         <span className="text-body tabular-nums text-ink-muted">{value}</span>
       </div>
       <Slider min={min} max={max} value={value} onChange={(e) => onChange(parseInt(e.target.value))} />
@@ -137,7 +137,7 @@ export default function PasswordGeneratorDialog({
       </FormField>
 
       <div>
-        <div className="mb-1 flex items-center justify-between text-label">
+        <div className="mb-1 flex items-center justify-between text-meta">
           <span className="text-ink-muted">Strength</span>
           <span className={cx("font-medium", tone.text)}>{strength.label}</span>
         </div>

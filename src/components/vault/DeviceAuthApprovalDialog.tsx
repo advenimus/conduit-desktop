@@ -106,7 +106,7 @@ export default function DeviceAuthApprovalDialog({
           </Card>
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-label text-ink-secondary">Code shown on the new device</span>
+            <span className="text-meta text-ink-secondary">Code shown on the new device</span>
             <TextInput
               value={code}
               onChange={(e) => setCode(e.target.value)}

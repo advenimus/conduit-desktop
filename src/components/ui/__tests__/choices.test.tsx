@@ -17,7 +17,7 @@ describe("Checkbox", () => {
     const box = label?.querySelector("input[type=checkbox]") as HTMLInputElement;
     expect(box).toBeTruthy();
     expect(box.className).toContain("size-[18px]");
-    expect(box.className).toContain("rounded-[3px]");
+    expect(box.className).toContain("rounded");
     box.click();
     expect(onChange).toHaveBeenCalledWith(true);
   });

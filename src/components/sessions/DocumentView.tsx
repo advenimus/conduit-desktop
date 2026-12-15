@@ -105,7 +105,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
   if (!entry) {
     return (
       <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-ink-faint">Document not found</p>
+        <p className="text-ink-muted">Document not found</p>
       </div>
     );
   }
@@ -122,7 +122,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
         <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
           <FileTextIcon size={16} className="text-entry-document" />
           <span className="text-body font-semibold text-ink truncate flex-1">{entry.name}</span>
-          <span className="text-meta text-ink-faint">{wordCount} words</span>
+          <span className="text-meta text-ink-muted">{wordCount} words</span>
           <Button size="sm" variant="primary" icon={PencilIcon} onClick={handleEdit}>
             Edit
           </Button>
@@ -137,7 +137,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
               <MarkdownRenderer content={savedContent} />
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center h-full text-ink-faint">
+            <div className="flex flex-col items-center justify-center h-full text-ink-muted">
               <FileTextIcon size={48} stroke={1} className="mb-3 opacity-30" />
               <p className="text-body">This document is empty</p>
               <Button variant="link" className="mt-3" onClick={handleEdit}>
@@ -162,7 +162,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
             <span className="text-meta text-warning font-semibold">Unsaved changes</span>
           )}
           <div className="flex-1" />
-          <span className="text-meta text-ink-faint">{wordCount} words</span>
+          <span className="text-meta text-ink-muted">{wordCount} words</span>
           <Button size="sm" variant="ghost" icon={CloseIcon} onClick={handleCancel}>
             Cancel
           </Button>
@@ -210,7 +210,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
             {draftContent.trim() ? (
               <MarkdownRenderer content={draftContent} />
             ) : (
-              <p className="text-body text-ink-faint italic">Nothing to preview</p>
+              <p className="text-body text-ink-muted italic">Nothing to preview</p>
             )}
           </div>
         </div>

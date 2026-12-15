@@ -122,7 +122,7 @@ export default function VaultKnowledgeView() {
         {showReview && (
           <section className="mt-5 self-start rounded border border-card-border bg-card p-3 @5xl:mt-0">
             <h3 className="mb-1 text-body font-semibold text-ink">Needs review ({needsReview.length})</h3>
-            <p className="mb-2 text-label text-ink-muted">Agent edits you have not looked at, and articles flagged as out of date.</p>
+            <p className="mb-2 text-meta text-ink-muted">Agent edits you have not looked at, and articles flagged as out of date.</p>
             {needsReview.slice(0, 8).map((a) => (
               <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
             ))}

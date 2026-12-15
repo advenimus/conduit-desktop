@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { COLOR_SCHEMES, type SchemePreview } from "../../../lib/schemes";
 import { DEFAULT_ICON_PACK, ICON_PACKS, Icon, isIconPackId, preloadAllIconPacks, type IconPackId, type SemanticIconName } from "../../../lib/icons";
-import { Badge, Button, ChoiceCard, ChoiceGroup, SegmentedControl, Slider, type SegmentOption } from "../../ui";
+import { Tag, Button, ChoiceCard, ChoiceGroup, SegmentedControl, Slider, type SegmentOption } from "../../ui";
 import type { TabProps } from "../SettingsHelpers";
 import { CAPTION, SECTION_LABEL } from "../settings-styles";
 
@@ -143,7 +143,7 @@ function IconPackSection({ value, onChange }: { value: IconPackId; onChange: (pa
             label={
               <span className="inline-flex items-center gap-1.5">
                 {pack.label}
-                {pack.id === DEFAULT_ICON_PACK && <Badge tone="neutral">Default</Badge>}
+                {pack.id === DEFAULT_ICON_PACK && <Tag tone="neutral">Default</Tag>}
               </span>
             }
             description={pack.description}
@@ -192,9 +192,9 @@ function UiScaleSlider({ value, onChange, onCommit }: {
 function SchemePreviewStrip({ preview, isDark }: { preview: SchemePreview; isDark: boolean }) {
   return (
     <span className="flex h-10 w-full items-end overflow-hidden rounded" style={{ background: preview.shell }}>
-      <span className="flex h-6 w-full items-center gap-1.5 rounded-t-sm px-2" style={{ background: preview.editor }}>
-        <span className="h-2 w-5 rounded-sm" style={{ background: preview.accent }} />
-        <span className="h-1.5 flex-1 rounded-sm opacity-30" style={{ background: isDark ? "#fff" : "#000" }} />
+      <span className="flex h-6 w-full items-center gap-1.5 rounded-t px-2" style={{ background: preview.editor }}>
+        <span className="h-2 w-5 rounded" style={{ background: preview.accent }} />
+        <span className="h-1.5 flex-1 rounded opacity-30" style={{ background: isDark ? "#fff" : "#000" }} />
       </span>
     </span>
   );

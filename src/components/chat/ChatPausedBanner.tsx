@@ -26,7 +26,7 @@ export default function ChatPausedBanner({ paused, busy, onContinue, vaultOpen =
         <IconSlot icon={lock ? "lock" : "pauseCircle"} size={16} className="text-ink-muted" />
         {title}
       </h3>
-      <ul className="flex list-disc flex-col gap-0.5 pl-[18px] text-label text-ink-secondary">
+      <ul className="flex list-disc flex-col gap-0.5 pl-[18px] text-meta text-ink-secondary">
         {lines.map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -48,7 +48,7 @@ export default function ChatPausedBanner({ paused, busy, onContinue, vaultOpen =
             Continue
           </Button>
         )}
-        <span className="text-meta text-ink-faint">{TYPE_FIRST}</span>
+        <span className="text-meta text-ink-muted">{TYPE_FIRST}</span>
       </div>
     </section>
   );

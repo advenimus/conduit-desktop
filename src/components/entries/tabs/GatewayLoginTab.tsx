@@ -3,11 +3,10 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import CredentialPicker from "../../vault/CredentialPicker";
 import Field from "../Field";
 import type { GatewayLoginChoice } from "../gatewayForm";
-import { IconButton, PasswordInput, Radio, RadioGroup, TextInput } from "../../ui";
+import { IconButton, PasswordInput, Radio, RadioGroup, TextInput, HINT_CLASS } from "../../ui";
 import SavedSecretNote from "../SavedSecretNote";
 import { typeSecret, type SecretDraft } from "../../../lib/savedSecret";
 
-const HINT = "text-meta text-ink-muted";
 const PICKER_BUTTON =
   "h-control w-full rounded border border-input-border bg-input px-1.5 text-left text-body text-(--c-input-fg) hover:border-(--c-control-border)";
 
@@ -86,7 +85,7 @@ export default function GatewayLoginTab({
       )}
 
       {login === "connection" && (
-        <p className={HINT}>
+        <p className={HINT_CLASS}>
           Each RDP entry that uses this gateway signs in to it with its own username and password.
         </p>
       )}

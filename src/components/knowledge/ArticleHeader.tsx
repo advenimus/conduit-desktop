@@ -37,8 +37,8 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-1.5 text-label" data-cv-kb-header={entry.id}>
-        <span className="text-ink-faint">
+      <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-1.5 text-meta" data-cv-kb-header={entry.id}>
+        <span className="text-ink-muted">
           {where} › Knowledge ·
         </span>
         <span className="w-40 shrink-0">
@@ -50,7 +50,7 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
             ))}
           </Select>
         </span>
-        <span className="text-ink-faint">
+        <span className="text-ink-muted">
           {editorLabel(kb)} · {formatRelativeTime(entry.updated_at)}
         </span>
         <div className="flex-1" />

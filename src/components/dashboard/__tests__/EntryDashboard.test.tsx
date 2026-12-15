@@ -78,7 +78,7 @@ describe("EntryDashboard (restyle)", () => {
   it("names the type under the title with its label, not the raw type", async () => {
     const { container, unmount } = await setup();
     const header = container.querySelector("h2")!.closest(".border-b") as HTMLElement;
-    expect(within(header).getByText("SSH")).toHaveClass("text-label", "text-ink-muted");
+    expect(within(header).getByText("SSH")).toHaveClass("text-meta", "text-ink-muted");
     expect(within(header).queryByText("ssh")).toBeNull();
     unmount();
     const web = await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }));
@@ -121,7 +121,7 @@ describe("EntryDashboard (restyle)", () => {
     expect(screen.getByRole("tab", { name: "Knowledge" })).toBeInTheDocument();
     expect(screen.getByText("10.0.0.5:22")).toBeInTheDocument();
     for (const title of ["Copy host", "Copy username", "Copy password", "Password history"]) {
-      expect(screen.getByTitle(title)).toHaveClass("size-5");
+      expect(screen.getByTitle(title)).toHaveClass("size-6");
     }
   });
 

@@ -227,7 +227,7 @@ export default function DeviceSetupDialog({
 
   return (
     <Dialog open title="Set Up Team Access" icon="devices" width={440} hideClose closeOnEscape={false} onClose={onSkip} footer={footer}>
-      <p className="-mt-2 pl-9 text-label text-ink-muted">Configure this device for team vaults</p>
+      <p className="-mt-2 pl-9 text-meta text-ink-muted">Configure this device for team vaults</p>
 
       {mode === "loading" && (
         <div className="flex items-center justify-center py-8">
@@ -302,7 +302,7 @@ export default function DeviceSetupDialog({
           <Spinner size={24} className="text-ink-muted" />
           <div className="text-center">
             <p className="text-body text-ink">Waiting for approval...</p>
-            <p className="mt-1 text-label text-ink-muted">
+            <p className="mt-1 text-meta text-ink-muted">
               Open Conduit on your existing device and type this code to approve
             </p>
           </div>
@@ -352,7 +352,7 @@ function RecoveryOption({
       <Icon size={20} className="shrink-0 text-ink-muted transition-colors group-hover:text-ink" />
       <span className="min-w-0">
         <span className="block text-body font-medium text-ink">{title}</span>
-        <span className="block text-label text-ink-muted">{description}</span>
+        <span className="block text-meta text-ink-muted">{description}</span>
       </span>
     </button>
   );

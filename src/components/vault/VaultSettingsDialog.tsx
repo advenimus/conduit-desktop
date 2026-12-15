@@ -7,7 +7,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import type { FolderData } from "../../types/entry";
 import AuditLogViewer from "./AuditLogViewer";
 import { ChevronDownIcon, ChevronRightIcon, CrownIcon, FolderIcon, UserIcon } from "../../lib/icons";
-import { Badge, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, Select, Spinner, type NavItem } from "../ui";
+import { Tag, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, Select, Spinner, type NavItem } from "../ui";
 import { errorText } from "../../lib/errorText";
 import { keyBlocker, useIdentityKeys, type IdentityKeyStatus } from "./identityKeys";
 
@@ -86,12 +86,12 @@ function rolesAtOrBelow(ceiling: VaultRole): VaultRole[] {
 
 function SafetyNumberLine({ status, onTrust }: { status: IdentityKeyStatus | undefined; onTrust?: () => void }) {
   if (!status) return null;
-  if (status.state === "none") return <p className="text-badge text-ink-faint">No team access yet</p>;
+  if (status.state === "none") return <p className="text-meta text-ink-muted">No team access yet</p>;
   return (
-    <p className="flex flex-wrap items-center gap-1.5 text-badge text-ink-faint">
+    <p className="flex flex-wrap items-center gap-1.5 text-meta text-ink-muted">
       <span>Safety number</span>
       <span className="select-all font-mono text-ink-muted" data-testid="safety-number">{status.fingerprint}</span>
-      {status.state === "changed" && <Badge tone="warning">Key changed</Badge>}
+      {status.state === "changed" && <Tag tone="warning">Key changed</Tag>}
       {status.state === "changed" && onTrust && status.fingerprint && (
         <Button size="sm" variant="link" onClick={onTrust}>
           Trust new key
@@ -264,7 +264,7 @@ function MembersTab({
 
       <div className="flex-1 overflow-y-auto">
         {vaultMembers.length === 0 ? (
-          <div className="py-8 text-center text-body text-ink-faint">No members in this vault</div>
+          <div className="py-8 text-center text-body text-ink-muted">No members in this vault</div>
         ) : (
           <div className="divide-y divide-divider">
             {vaultMembers.map((member) => {
@@ -285,10 +285,10 @@ function MembersTab({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-body text-ink">
                       {member.user_display_name ?? member.user_email ?? "Unknown"}
-                      {isSelf && <span className="ml-1 text-label text-ink-faint">(you)</span>}
+                      {isSelf && <span className="ml-1 text-meta text-ink-muted">(you)</span>}
                     </p>
                     {member.user_email && member.user_display_name && (
-                      <p className="truncate text-badge text-ink-faint">{member.user_email}</p>
+                      <p className="truncate text-meta text-ink-muted">{member.user_email}</p>
                     )}
                     <SafetyNumberLine
                       status={statuses.get(member.user_id)}
@@ -298,7 +298,7 @@ function MembersTab({
 
                   {isRemoving ? (
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-label text-danger">Remove?</span>
+                      <span className="text-meta text-danger">Remove?</span>
                       <Button size="sm" variant="danger" onClick={() => handleRemoveMember(member.user_id)} loading={isActionLoading}>
                         Yes
                       </Button>
@@ -323,7 +323,7 @@ function MembersTab({
                           </Select>
                         </div>
                       ) : (
-                        <span className="text-label text-ink-muted">{member.role}</span>
+                        <span className="text-meta text-ink-muted">{member.role}</span>
                       )}
 
                       {isTeamAdmin && !isSelf && (
@@ -340,8 +340,8 @@ function MembersTab({
 
       {isTeamAdmin && waiting.length > 0 && (
         <div className="border-t border-divider px-4 py-3" data-testid="waiting-admins">
-          <p className="text-label font-semibold text-ink">Team admins not in this vault</p>
-          <p className="mb-2 text-badge text-ink-faint">
+          <p className="text-meta font-semibold text-ink">Team admins not in this vault</p>
+          <p className="mb-2 text-meta text-ink-muted">
             Ask each one to read their safety number from Settings &gt; Team. Add them only if it matches the number here.
           </p>
           <div className="divide-y divide-divider">
@@ -412,7 +412,7 @@ function MembersTab({
                 </Button>
               </div>
               {selectedUserId && (
-                <div className="text-badge text-ink-faint" data-testid="add-member-key">
+                <div className="text-meta text-ink-muted" data-testid="add-member-key">
                   <SafetyNumberLine status={selectedStatus} onTrust={() => askTrust(selectedUserId, selectedName)} />
                   {selectedBlocker === null && selectedStatus?.fingerprint && (
                     <p>Ask {selectedName} to read their safety number from Settings &gt; Team. Add them only if it matches.</p>
@@ -433,7 +433,7 @@ function MembersTab({
         <div className="border-t border-divider px-4 py-3">
           {showRotateConfirm ? (
             <div className="flex items-center gap-2">
-              <span className="text-label text-warning">Re-encrypt vault key for all members?</span>
+              <span className="text-meta text-warning">Re-encrypt vault key for all members?</span>
               <Button size="sm" variant="primary" onClick={handleRotateKey} loading={actionLoading === "rotate"}>
                 Confirm
               </Button>
@@ -619,7 +619,7 @@ function FolderPermissionsTab({
 
       <div className="flex-1 overflow-y-auto">
         {flatNodes.length === 0 ? (
-          <div className="py-8 text-center text-body text-ink-faint">
+          <div className="py-8 text-center text-body text-ink-muted">
             No folder-level restrictions configured. All members access folders
             based on their vault role.
           </div>
@@ -648,9 +648,9 @@ function FolderPermissionsTab({
                     <FolderIcon size={16} className="shrink-0 text-ink-muted" />
                     <span className="flex-1 truncate text-body text-ink">{node.folder.name}</span>
                     {count > 0 && (
-                      <Badge className="shrink-0">
+                      <Tag className="shrink-0">
                         {count} {count === 1 ? "override" : "overrides"}
-                      </Badge>
+                      </Tag>
                     )}
                   </button>
 
@@ -661,7 +661,7 @@ function FolderPermissionsTab({
                           <Spinner size={16} className="text-ink-muted" />
                         </div>
                       ) : perms.length === 0 && !isAddingHere ? (
-                        <div className="px-6 py-3 text-label text-ink-faint">
+                        <div className="px-6 py-3 text-meta text-ink-muted">
                           No overrides. Members use their vault-level role for this folder.
                         </div>
                       ) : (
@@ -674,11 +674,11 @@ function FolderPermissionsTab({
                                   <UserIcon size={12} compact className="text-ink-muted" />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <p className="truncate text-label text-ink">
+                                  <p className="truncate text-meta text-ink">
                                     {perm.user_display_name ?? perm.user_email ?? "Unknown"}
                                   </p>
                                 </div>
-                                <Badge>{perm.role}</Badge>
+                                <Tag>{perm.role}</Tag>
                                 {myVaultRole === "admin" &&
                                   (isRemoveLoading ? (
                                     <span className="flex size-5 items-center justify-center">
@@ -764,7 +764,7 @@ function FolderPermissionsTab({
 
       {flatNodes.length > 0 && Array.from(overrideCounts.values()).every((c) => c === 0) && (
         <div className="border-t border-divider px-4 py-3">
-          <p className="text-center text-label text-ink-faint">
+          <p className="text-center text-meta text-ink-muted">
             No folder-level restrictions configured. All members access folders based on their vault role.
           </p>
         </div>

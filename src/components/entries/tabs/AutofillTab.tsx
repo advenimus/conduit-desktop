@@ -1,7 +1,7 @@
 import type { WebAutofillConfig, WebGlobalDefaults } from "../../../types/entry";
 import DefaultableCheckbox from "../DefaultableCheckbox";
 import Field from "../Field";
-import { Checkbox, TextInput } from "../../ui";
+import { Checkbox, InlineCode, TextInput } from "../../ui";
 
 interface AutofillTabProps {
   config: Partial<WebAutofillConfig>;
@@ -9,7 +9,6 @@ interface AutofillTabProps {
   globalDefaults: WebGlobalDefaults;
 }
 
-const CODE = "rounded bg-code px-1 py-0.5 font-mono text-ink-secondary";
 
 export default function AutofillTab({ config, onChange, globalDefaults }: AutofillTabProps) {
   const update = (partial: Partial<WebAutofillConfig>) => {
@@ -55,10 +54,10 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
           </Checkbox>
 
           <div className="border-t border-divider pt-4">
-            <h4 className="mb-3 text-label font-semibold text-ink-secondary">Selector Overrides</h4>
+            <h4 className="mb-3 text-meta font-semibold text-ink-secondary">Selector Overrides</h4>
             <p className="mb-3 text-meta text-ink-muted">
-              CSS selectors like <code className={CODE}>#email</code>,{" "}
-              <code className={CODE}>.login-form input[name='user']</code>.
+              CSS selectors like <InlineCode>#email</InlineCode>,{" "}
+              <InlineCode>.login-form input[name='user']</InlineCode>.
               Leave empty for automatic detection.
             </p>
             <div className="space-y-3">

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Badge, IconButton, Textarea, TextInput } from "../ui";
+import { Tag, IconButton, Textarea, TextInput } from "../ui";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useEntryStore } from "../../stores/entryStore";
@@ -54,13 +54,13 @@ interface VersionLineProps {
 function VersionValue({ field, text }: { field: FieldConflict; text: string }) {
   if (isLongTextField(field)) {
     return (
-      <pre data-cv-review-value="" className="allow-select max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-code px-2 py-1 font-mono text-label text-ink">
+      <pre data-cv-review-value="" className="allow-select max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-code px-2 py-1 font-mono text-meta text-ink">
         {text}
       </pre>
     );
   }
   return (
-    <span data-cv-review-value="" className="allow-select break-all font-mono text-label text-ink">
+    <span data-cv-review-value="" className="allow-select break-all font-mono text-meta text-ink">
       {text}
     </span>
   );
@@ -88,7 +88,7 @@ function VersionLine({ field, version, busy, names, onUse }: VersionLineProps) {
             <IconButton size="sm" icon="copy" label="Copy" onClick={() => void copySecret()} />
           )}
           {version.provisional && (
-            <Badge tone="accent" className="shrink-0">In use now</Badge>
+            <Tag tone="info" className="shrink-0">In use now</Tag>
           )}
         </div>
         <p className="mt-0.5 text-meta text-ink-muted">{versionCaption(version)}</p>
@@ -152,10 +152,10 @@ export default function ConflictFieldRow({ field, itemTitle, compact = false }: 
         <span data-cv-review-field-label="" className="text-body font-semibold text-ink">{field.label}</span>
         <span className="text-meta text-warning">{field.versions.length} versions</span>
       </div>
-      {field.staleRevert && <p className="text-label text-ink-muted">An older Conduit app changed this back to an earlier value.</p>}
-      {field.invariantGuard && <p className="text-label text-ink-muted">Two versions were kept after a repair.</p>}
+      {field.staleRevert && <p className="text-meta text-ink-muted">An older Conduit app changed this back to an earlier value.</p>}
+      {field.invariantGuard && <p className="text-meta text-ink-muted">Two versions were kept after a repair.</p>}
       {field.secret && SINGLE_VERSION_KEY_REGS.has(field.key.reg) && (
-        <p className="text-label text-warning">
+        <p className="text-meta text-warning">
           The versions you don't pick are removed from this item. Copy any key you still need before you choose.
         </p>
       )}
@@ -184,7 +184,7 @@ export default function ConflictFieldRow({ field, itemTitle, compact = false }: 
           <SmallButton onClick={() => setEditing(false)}>Cancel</SmallButton>
         </div>
       )}
-      {draftError && <p data-cv-error="" className="text-label text-danger">{draftError}</p>}
+      {draftError && <p data-cv-error="" className="text-meta text-danger">{draftError}</p>}
       <div className="flex flex-wrap gap-2 pt-1">
         {!editing && offersEnteredValue(field) && (
           <SmallButton disabled={busy} onClick={() => setEditing(true)}>

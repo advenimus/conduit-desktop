@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { FormField, RequiredMark } from "../ui";
+import { FIELD_LABEL_CLASS as LABEL_TEXT, FormField, RequiredMark } from "../ui";
 
 interface FieldProps {
   label: string;
@@ -18,7 +18,7 @@ interface FieldProps {
   children: ReactNode;
 }
 
-export const FIELD_LABEL_TEXT = "block text-label font-semibold text-ink-secondary";
+export const FIELD_LABEL_TEXT = LABEL_TEXT;
 const FIELD_LABEL_CLASS = `mb-1 ${FIELD_LABEL_TEXT}`;
 
 /** A labeled entry field: FormField for a single control, a labeled group otherwise. */

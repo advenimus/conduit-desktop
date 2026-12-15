@@ -31,7 +31,7 @@ export default function ScreenshotPicker({ screenshots, max, disabled, onPick, o
           Attach Screenshots
         </Button>
         {screenshots.length > 0 && (
-          <span className="text-meta text-ink-faint">
+          <span className="text-meta text-ink-muted">
             {screenshots.length} / {max}
           </span>
         )}
@@ -47,10 +47,10 @@ export default function ScreenshotPicker({ screenshots, max, disabled, onPick, o
             >
               <img src={s.preview} alt={s.name} className="h-16 w-full object-cover" />
               <div className="w-full px-1.5 py-1 text-center">
-                <div className="truncate text-badge text-ink-muted" title={s.name}>
+                <div className="truncate text-meta text-ink-muted" title={s.name}>
                   {s.name}
                 </div>
-                <div className="text-badge text-ink-faint">{formatFileSize(s.size)}</div>
+                <div className="text-meta text-ink-muted">{formatFileSize(s.size)}</div>
               </div>
               <button
                 type="button"

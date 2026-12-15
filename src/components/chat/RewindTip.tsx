@@ -26,8 +26,8 @@ export default function RewindTip() {
     setSeen(true);
   };
   return (
-    <div data-cv-chat-rewind-tip="" className="flex items-start gap-2 rounded border border-card-border bg-well px-2 py-1.5 text-label text-ink-muted">
-      <IconSlot icon="infoCircle" size={12} className="mt-0.5 shrink-0 text-ink-faint" />
+    <div data-cv-chat-rewind-tip="" className="flex items-start gap-2 rounded border border-card-border bg-well px-2 py-1.5 text-meta text-ink-muted">
+      <IconSlot icon="infoCircle" size={12} className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">{REWIND_TIP}</span>
       <IconButton icon="close" label="Close tip" size="sm" onClick={dismiss} />
     </div>

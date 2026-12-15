@@ -22,18 +22,18 @@ export default function WebCertWarning({ certError, onProceed }: WebCertWarningP
         <p className="mb-4 text-body text-ink-muted">
           The certificate for <span className="font-mono text-ink">{certError.url}</span> is not trusted.
         </p>
-        <Card className="mb-6 space-y-1 text-left text-label text-ink-muted">
+        <Card className="mb-6 space-y-1 text-left text-meta text-ink-muted">
           <div>
-            <span className="text-ink-faint">Error:</span> {certError.error}
+            <span className="text-ink-muted">Error:</span> {certError.error}
           </div>
           <div>
-            <span className="text-ink-faint">Issuer:</span> {certError.issuer}
+            <span className="text-ink-muted">Issuer:</span> {certError.issuer}
           </div>
           <div>
-            <span className="text-ink-faint">Subject:</span> {certError.subject}
+            <span className="text-ink-muted">Subject:</span> {certError.subject}
           </div>
         </Card>
-        <p className="mb-6 text-label text-ink-faint">
+        <p className="mb-6 text-meta text-ink-muted">
           This may indicate a self-signed certificate, an expired certificate, or a potential
           security risk. Only proceed if you trust this server.
         </p>
@@ -42,7 +42,7 @@ export default function WebCertWarning({ certError, onProceed }: WebCertWarningP
             Proceed Anyway
           </Button>
         </div>
-        <p className="mt-3 text-label text-ink-faint">
+        <p className="mt-3 text-meta text-ink-muted">
           To always skip this warning, enable "Ignore certificate errors" in the entry settings.
         </p>
       </div>

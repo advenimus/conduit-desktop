@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, IconSlot } from "../ui";
+import { Tag, Button, IconSlot } from "../ui";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -17,9 +17,9 @@ export function PendingBadge({ vaultPath }: { vaultPath: string }) {
   const pending = useSyncStore((s) => isPendingPath(s.state, vaultPath));
   if (!pending) return null;
   return (
-    <Badge tone="warning" title="Unlock this vault to sync them">
+    <Tag tone="warning" title="Unlock this vault to sync them">
       Changes not yet synced
-    </Badge>
+    </Tag>
   );
 }
 

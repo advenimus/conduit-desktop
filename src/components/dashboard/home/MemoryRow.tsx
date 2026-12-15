@@ -1,4 +1,4 @@
-import { Badge, Button, IconSlot } from "../../ui";
+import { Tag, Button, IconSlot } from "../../ui";
 import type { HomeMemory } from "../../../lib/memoryHome";
 import { formatRelativeTime } from "../relativeTime";
 
@@ -16,12 +16,12 @@ export default function MemoryRow({ memory, vaultName, onUndo }: MemoryRowProps)
       <IconSlot icon="sparkles" className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-body text-ink">{memory.text}</span>
-        <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-faint">
+        <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-muted">
           <span>
             Memory · {memory.person ? `${memory.person}'s agent` : memory.agent}
             {vaultName ? ` · ${vaultName}` : ""} · {formatRelativeTime(memory.at)}
           </span>
-          {memory.waitingForReview && <Badge tone="warning">Waiting for review</Badge>}
+          {memory.waitingForReview && <Tag tone="warning">Waiting for review</Tag>}
         </span>
       </span>
       <Button size="sm" variant="ghost" icon="restore" onClick={onUndo}>

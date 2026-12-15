@@ -36,7 +36,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
   return (
     <div data-cv-knowledge-panel="">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-label text-ink-faint">
+        <span className="text-meta text-ink-muted">
           {own.length === 0 ? "No articles yet" : `${own.length} ${own.length === 1 ? "article" : "articles"}`}
         </span>
         <span ref={addRef}>
@@ -57,7 +57,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
 
       {overview && (
         <div className="mb-3 rounded border border-card-border bg-well px-3 py-2">
-          <button type="button" className="mb-1 flex items-center gap-1.5 text-label text-ink-muted hover:text-ink" onClick={() => openArticle(overview.entry.id, host)}>
+          <button type="button" className="mb-1 flex items-center gap-1.5 text-meta text-ink-muted hover:text-ink" onClick={() => openArticle(overview.entry.id, host)}>
             <IconSlot icon="pinFilled" size={12} />
             {overview.entry.name}
           </button>
@@ -67,7 +67,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
 
       {byKind.map(({ kind, list }) => (
         <section key={kind} className="mb-2">
-          <h4 className="px-2 text-meta font-semibold uppercase tracking-wide text-ink-faint">{KIND_META[kind].plural}</h4>
+          <h4 className="px-2 text-meta font-semibold uppercase tracking-wide text-ink-muted">{KIND_META[kind].plural}</h4>
           {list.map((i) => (
             <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} />
           ))}
@@ -82,7 +82,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
 
       {inherited.length > 0 && (
         <section className="mt-3 border-t border-divider pt-2">
-          <button type="button" className="flex w-full items-center gap-1 px-2 text-meta font-semibold uppercase tracking-wide text-ink-faint" onClick={() => setShowInherited((v) => !v)}>
+          <button type="button" className="flex w-full items-center gap-1 px-2 text-meta font-semibold uppercase tracking-wide text-ink-muted" onClick={() => setShowInherited((v) => !v)}>
             <IconSlot icon={showInherited ? "chevronDown" : "chevronRight"} size={12} />
             Also applies ({inherited.length})
           </button>

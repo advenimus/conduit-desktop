@@ -39,7 +39,7 @@ describe("Button", () => {
     expect(screen.getByRole("button")).toHaveTextContent("Checking...");
   });
 
-  it("draws the loader at the icon size: 16px, 12px in sm (spec 4.2)", () => {
+  it("draws the loader at the 16px icon size, in sm too", () => {
     const view = render(<Button loading>Saving</Button>);
     expect(screen.getByRole("button").querySelector("svg")).toHaveAttribute("width", "16");
     view.rerender(
@@ -47,7 +47,7 @@ describe("Button", () => {
         Saving
       </Button>,
     );
-    expect(screen.getByRole("button").querySelector("svg")).toHaveAttribute("width", "12");
+    expect(screen.getByRole("button").querySelector("svg")).toHaveAttribute("width", "16");
   });
 
   it("does not fire onClick while loading or disabled", () => {
@@ -125,22 +125,22 @@ describe("IconButton", () => {
     expect(button).not.toHaveAttribute("data-cv-text-button");
   });
 
-  it("has a 4px radius at every size", () => {
+  it("has a 6px radius and a 16px glyph in its 24 and 28px boxes", () => {
     render(
       <>
         <IconButton icon="close" label="sm" size="sm" />
         <IconButton icon="close" label="md" />
-        <IconButton icon="close" label="lg" size="lg" />
       </>,
     );
-    for (const name of ["sm", "md", "lg"]) {
-      const cls = screen.getByRole("button", { name }).className.split(" ");
-      expect(cls).toContain("rounded");
-      expect(cls.some((c) => /^rounded-(md|lg|xl|full)$/.test(c))).toBe(false);
+    for (const name of ["sm", "md"]) {
+      const button = screen.getByRole("button", { name });
+      const cls = button.className.split(" ");
+      expect(cls).toContain("rounded-md");
+      expect(cls.some((c) => /^rounded(-(lg|full))?$/.test(c))).toBe(false);
+      expect(button.querySelector("svg")!.getAttribute("width")).toBe("16");
     }
-    expect(screen.getByRole("button", { name: "sm" }).className).toContain("size-5");
+    expect(screen.getByRole("button", { name: "sm" }).className).toContain("size-6");
     expect(screen.getByRole("button", { name: "md" }).className).toContain("size-toolbar");
-    expect(screen.getByRole("button", { name: "lg" }).className).toContain("size-7");
   });
 
   it("pressed sets aria-pressed and the pressed look", () => {
@@ -172,7 +172,7 @@ describe("IconButton", () => {
       expect(classes.filter((c) => /(^|:)text-/.test(c)), name).toEqual([]);
     }
     const close = screen.getByRole("button", { name: "Close web-01" }).className.split(" ");
-    expect(close).toEqual(expect.arrayContaining(["size-5", "cv-tab-close", "enabled:hover:bg-toolbar-hover"]));
+    expect(close).toEqual(expect.arrayContaining(["size-6", "cv-tab-close", "enabled:hover:bg-toolbar-hover"]));
     expect(screen.getByRole("button", { name: "Pressed inherit" }).className).toContain("bg-toolbar-active");
   });
 

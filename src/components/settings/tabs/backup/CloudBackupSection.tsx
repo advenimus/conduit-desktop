@@ -25,7 +25,7 @@ function statusText(state: CloudSyncState): string {
 function NoticeLine({ notice }: { notice: CloudBackupNotice }) {
   return (
     <div data-cv-cloud-backup-notice={notice.kind} className="flex items-center gap-2">
-      <p className="text-label text-warning">{cloudBackupNoticeText(notice)}</p>
+      <p className="text-meta text-warning">{cloudBackupNoticeText(notice)}</p>
       {notice.kind === "plan" && <SeePlansLink />}
     </div>
   );
@@ -99,7 +99,7 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
       {notice !== null && <NoticeLine notice={notice} />}
       {cloudSyncState?.enabled && (
         <>
-          {showStatus && <p className="text-label text-ink-muted">{statusText(cloudSyncState)}</p>}
+          {showStatus && <p className="text-meta text-ink-muted">{statusText(cloudSyncState)}</p>}
           <div className="flex items-center gap-2">
             <Button size="sm" loading={syncing} loadingLabel="Backing up..." onClick={() => void backUpNow()}>
               Back Up Now

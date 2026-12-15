@@ -50,7 +50,7 @@ function CopyRow({ copy, onDone }: { copy: CopyInfo; onDone: () => void }) {
       <IconSlot icon="file" className="mt-px shrink-0 text-ink-muted" />
       <div className="min-w-0 flex-1">
         <p data-cv-row-title="" className="truncate text-body text-ink" title={copy.path}>{copy.name}</p>
-        <p data-cv-row-detail="" className="text-label text-ink-muted">{spec.text(copy)}</p>
+        <p data-cv-row-detail="" className="text-meta text-ink-muted">{spec.text(copy)}</p>
       </div>
       <div className="flex shrink-0 gap-2">
         {spec.actions.map((a) => (

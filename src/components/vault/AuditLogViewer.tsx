@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTeamStore, type AuditLogEntry } from "../../stores/teamStore";
 import { CheckIcon, FileIcon, FolderIcon, LockIcon, MailIcon, ShieldCheckIcon, ShieldLockIcon, SparklesIcon, UsersIcon } from "../../lib/icons";
-import { Badge, Button, Dialog, DialogFooter, DialogHeader, EmptyState, Spinner, cx } from "../ui";
+import { Tag, Button, Dialog, DialogFooter, DialogHeader, EmptyState, Spinner, cx } from "../ui";
 
 interface AuditLogViewerProps {
   teamVaultId?: string;
@@ -211,7 +211,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
           type="button"
           onClick={toggleAll}
           className={cx(
-            "flex items-center gap-2 text-label font-medium transition-colors",
+            "flex items-center gap-2 text-meta font-medium transition-colors",
             allSelected ? "text-ink" : "text-ink-secondary hover:text-ink",
           )}
         >
@@ -219,7 +219,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
           All Events
         </button>
         {filterActions.length > 0 && (
-          <button type="button" onClick={selectAll} className="text-badge text-ink-faint transition-colors hover:text-ink-secondary">
+          <button type="button" onClick={selectAll} className="text-meta text-ink-muted transition-colors hover:text-ink-secondary">
             Clear
           </button>
         )}
@@ -234,12 +234,12 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
           return (
             <div key={cat.group}>
               <div className="mb-1.5 flex items-center gap-1.5">
-                <CatIcon size={12} compact className="text-ink-faint" />
+                <CatIcon size={12} compact className="text-ink-muted" />
                 <span className="text-meta font-semibold text-ink-muted">{cat.group}</span>
                 {filterActions.length > 0 && activeCount > 0 && (
-                  <Badge className="ml-auto">
+                  <Tag className="ml-auto">
                     {activeCount}/{totalCount}
-                  </Badge>
+                  </Tag>
                 )}
               </div>
 
@@ -264,7 +264,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
                       className="flex h-row w-full items-center gap-2 rounded px-1.5 text-left transition-colors hover:bg-hover"
                     >
                       <FilterBox checked={isActive} />
-                      <span className="truncate text-label text-ink-secondary">{info?.label ?? action}</span>
+                      <span className="truncate text-meta text-ink-secondary">{info?.label ?? action}</span>
                     </button>
                   );
                 })}
@@ -279,7 +279,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   const logPanel = (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-divider px-4 py-2">
-        <span className="text-label text-ink-muted">
+        <span className="text-meta text-ink-muted">
           Showing {allEntries.length} event{allEntries.length !== 1 ? "s" : ""}
         </span>
         {loading && <Spinner size={12} className="text-ink-muted" />}
@@ -326,20 +326,20 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="max-w-[180px] truncate text-label font-medium text-ink">
+                        <span className="max-w-[180px] truncate text-meta font-medium text-ink">
                           {entry.actor_display_name || entry.actor_email}
                         </span>
-                        <span className={cx("text-label", info.color)}>{info.label}</span>
+                        <span className={cx("text-meta", info.color)}>{info.label}</span>
                         {entry.target_name && (
-                          <span className="max-w-[200px] truncate text-label text-ink-secondary">
+                          <span className="max-w-[200px] truncate text-meta text-ink-secondary">
                             &ldquo;{entry.target_name}&rdquo;
                           </span>
                         )}
-                        {entry.target_type && <Badge>{entry.target_type}</Badge>}
+                        {entry.target_type && <Tag>{entry.target_type}</Tag>}
                       </div>
                     </div>
 
-                    <span className="shrink-0 pt-0.5 text-meta text-ink-faint">{formatTime(entry.created_at)}</span>
+                    <span className="shrink-0 pt-0.5 text-meta text-ink-muted">{formatTime(entry.created_at)}</span>
                   </div>
                 );
               })}
@@ -355,7 +355,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
           </div>
         )}
 
-        <p className="py-2 text-center text-meta text-ink-faint">Audit logs are retained for 2 years.</p>
+        <p className="py-2 text-center text-meta text-ink-muted">Audit logs are retained for 2 years.</p>
       </div>
     </div>
   );
@@ -373,7 +373,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   return (
     <Dialog open title="Audit Log" icon="history" width={900} closeOnEscape={false} onClose={close} layout="custom">
       <DialogHeader />
-      {team?.name && <p className="-mt-2 pb-3 pl-13 pr-4 text-label text-ink-muted">{team.name}</p>}
+      {team?.name && <p className="-mt-2 pb-3 pl-13 pr-4 text-meta text-ink-muted">{team.name}</p>}
 
       <div className="flex min-h-0 flex-1 border-y border-divider">
         {filterSidebar}
@@ -392,7 +392,7 @@ function FilterBox({ checked }: { checked: boolean }) {
     <span
       aria-hidden="true"
       className={cx(
-        "flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border",
+        "flex size-3.5 shrink-0 items-center justify-center rounded border",
         checked ? "border-btn-primary bg-btn-primary" : "border-(--c-checkbox-border) bg-(--c-checkbox-bg)",
       )}
     >

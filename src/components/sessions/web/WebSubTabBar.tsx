@@ -105,7 +105,7 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
             data-drop-target={isDropTarget ? "" : undefined}
             data-dragging={isDragging ? "" : undefined}
             className={cx(
-              "group flex items-center gap-1.5 h-6 px-2 rounded text-label cursor-pointer min-w-0 max-w-[200px] transition-colors",
+              "group flex items-center gap-1.5 h-6 px-2 rounded text-meta cursor-pointer min-w-0 max-w-[200px] transition-colors",
               isActive ? "bg-selected text-ink" : "text-ink-muted hover:bg-hover",
               isDragging && "opacity-50",
               // An inset bar marks the drop position without shifting the row.
@@ -123,7 +123,7 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
                 }}
               />
             ) : (
-              <GlobeIcon size={16} className="flex-shrink-0 text-ink-faint" />
+              <GlobeIcon size={16} className="flex-shrink-0 text-ink-muted" />
             )}
 
             {/* Title */}

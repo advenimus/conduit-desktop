@@ -129,7 +129,7 @@ describe("the Vaults panel with several vaults", () => {
     const old = sectionOf("Old servers");
     expect(old.querySelector("[data-cv-vault-lock-state]")!.textContent).toBe("Locked");
     expect(old.querySelector("[data-cv-vault-lock-state]")!.className).toContain("sr-only");
-    expect(old.querySelector("[data-cv-vault-head]")!.className).toContain("text-ink-faint");
+    expect(old.querySelector("[data-cv-vault-head]")!.className).toContain("text-ink-muted");
     expect(within(old).getByRole("button", { name: "Unlock" })).toBeTruthy();
     expect(within(old).queryByRole("button", { name: /^Lock / })).toBeNull();
     expect(old.querySelector("[data-cv-vault-body]")).toBeNull();

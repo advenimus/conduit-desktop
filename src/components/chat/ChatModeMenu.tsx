@@ -22,7 +22,7 @@ export default function ChatModeMenu({ mode, onPick }: { mode: ApprovalMode; onP
           onMouseEnter={(e) => e.currentTarget.focus()}
           className={cx(
             "mx-1 flex w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 py-1 text-left",
-            "focus:bg-(--c-menu-selection-bg) focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
+            "focus:bg-(--c-menu-hover-bg)",
           )}
         >
           <span className="min-w-0 flex-1">

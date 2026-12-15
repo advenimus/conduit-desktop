@@ -104,7 +104,7 @@ function PasswordList({ entryIds, entries, setAt, vaultId }: PasswordListProps &
           {entry.name}
         </ListRow>
       ))}
-      {more > 0 && <p className="px-2 text-meta text-ink-faint">And {more} more</p>}
+      {more > 0 && <p className="px-2 text-meta text-ink-muted">And {more} more</p>}
     </div>
   );
 }
@@ -118,7 +118,7 @@ function AttentionRow({ item, entries, setAt }: { item: AttentionItem } & Omit<P
       <div className="flex items-start gap-2">
         <AlertTriangleIcon size={16} className={cx("mt-px shrink-0", item.tone === "danger" ? "text-danger" : "text-warning")} />
         <div className="min-w-0 flex-1">
-          <p className="text-label text-ink">
+          <p className="text-meta text-ink">
             {item.vault && <span data-attention-vault="" className="font-semibold">{item.vault.name}: </span>}
             {item.title}
           </p>

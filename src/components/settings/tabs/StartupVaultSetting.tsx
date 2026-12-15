@@ -137,18 +137,18 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
           )}
         </Select>
         {value === "automatic" && (
-          <p className="mt-1 text-label text-ink-muted">
+          <p className="mt-1 text-meta text-ink-muted">
             Conduit reconnects to the team vault you used last. Otherwise no vault opens.
           </p>
         )}
         {value === SEVERAL && (
-          <p className="mt-1 text-label text-ink-muted">
+          <p className="mt-1 text-meta text-ink-muted">
             Opens {(list ?? []).map(itemName).join(", ")}. Change it from a vault's menu in the Vaults pane: Open at startup or Stop opening at startup.
           </p>
         )}
-        {(list ?? []).some((v) => v.kind === "team") && <p className="mt-1 text-label text-ink-muted">Team vaults open without a password on this computer.</p>}
+        {(list ?? []).some((v) => v.kind === "team") && <p className="mt-1 text-meta text-ink-muted">Team vaults open without a password on this computer.</p>}
         {saved.length > 0 && (
-          <p className="mt-1 flex items-center gap-1 text-label text-ink-muted">
+          <p className="mt-1 flex items-center gap-1 text-meta text-ink-muted">
             <IconSlot icon="lockOpen" size={12} />
             {value === SEVERAL ? `${saved.map(vaultName).join(", ")} ${saved.length === 1 ? "unlocks" : "unlock"}` : "Unlocks"} automatically on this computer. Change in{" "}
             <Button variant="link" size="sm" onClick={onOpenSecurity}>

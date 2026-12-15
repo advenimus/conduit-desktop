@@ -20,7 +20,7 @@ export function Checkbox({ checked, onChange, children, description, disabled, c
           checked={checked}
           disabled={disabled}
           onChange={(e) => onChange(e.target.checked)}
-          className="peer size-[18px] shrink-0 appearance-none rounded-[3px] border border-(--c-checkbox-border) bg-(--c-checkbox-bg) checked:border-btn-primary checked:bg-btn-primary"
+          className="peer size-[18px] shrink-0 appearance-none rounded border border-(--c-checkbox-border) bg-(--c-checkbox-bg) checked:border-btn-primary checked:bg-btn-primary"
           {...rest}
         />
         <CheckIcon size={16} className="pointer-events-none absolute left-px top-px hidden text-white peer-checked:block" />

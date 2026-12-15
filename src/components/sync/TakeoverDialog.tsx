@@ -18,7 +18,7 @@ function HolderLine({ holder }: { holder: TakeoverHolder }) {
   return (
     <Card className="space-y-1">
       <p className="text-ink">This vault is open on {holderActivity(holder)}.</p>
-      {busy && <p className="text-label text-ink-muted">{busy}</p>}
+      {busy && <p className="text-meta text-ink-muted">{busy}</p>}
     </Card>
   );
 }

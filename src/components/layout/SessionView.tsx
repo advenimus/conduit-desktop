@@ -147,7 +147,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
     }
     default:
       return (
-        <p className="text-ink-faint">Unsupported session type: {session.type}</p>
+        <p className="text-ink-muted">Unsupported session type: {session.type}</p>
       );
   }
 }

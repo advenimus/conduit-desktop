@@ -46,7 +46,7 @@ export default function ConnectionError({ sessionId, entryId, error, sessionType
       <PlugDisconnectedIcon size={48} stroke={1.2} className="mb-4 text-danger" />
       <div className="mb-2 text-title font-medium text-danger">Connection Error</div>
       <div className="mb-1 max-w-md text-center text-body text-ink-muted">{friendly}</div>
-      {showRaw && <div className="mt-1 max-w-md break-all text-center font-mono text-label text-ink-faint">{error}</div>}
+      {showRaw && <div className="mt-1 max-w-md break-all text-center font-mono text-meta text-ink-muted">{error}</div>}
       {mayBeBlocked && localNetworkBlocked && (
         <Callout
           tone="warning"

@@ -36,6 +36,6 @@ export function folder(overrides: Partial<FolderData> & Pick<FolderData, "id" | 
 /** The label and meta of a ListRow button, read from its markup. */
 export function rowParts(row: HTMLElement): { label: string; meta: string | null } {
   const label = row.querySelector(".truncate")?.textContent ?? "";
-  const meta = row.querySelector(".text-meta.text-ink-faint")?.textContent ?? null;
+  const meta = row.querySelector(".text-meta.text-ink-muted")?.textContent ?? null;
   return { label, meta };
 }

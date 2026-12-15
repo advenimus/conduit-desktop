@@ -8,7 +8,7 @@ export default function HiddenSecret() {
   return (
     <span
       data-cv-hidden-secret=""
-      className="inline-flex items-center gap-1 rounded-full border border-warning px-1.5 align-baseline text-label text-ink-muted"
+      className="inline-flex items-center gap-1 rounded-full border border-warning px-1.5 align-baseline text-meta text-ink-muted"
       title="Saved without encryption by an older app. Use Encrypt now to copy it."
     >
       <LockIcon size={12} />

@@ -43,7 +43,7 @@ export default function ChatScreenshotsSetting() {
   return (
     <SettingsRow title="Screenshots in chats" description={SCREENSHOTS_NOTICE} className="border-0 py-0">
       <div data-cv-chat-screenshots-setting="" className="flex items-center gap-3">
-        <span className="text-meta text-ink-faint">{savedLine(count)}</span>
+        <span className="text-meta text-ink-muted">{savedLine(count)}</span>
         <Button size="sm" icon="trash" disabled={count === 0} onClick={() => setConfirming(true)}>
           Delete screenshots now
         </Button>

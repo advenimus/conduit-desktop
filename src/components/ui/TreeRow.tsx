@@ -22,7 +22,7 @@ export interface TreeRowProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /**
- * A 22px role="treeitem" row (spec 3.5, 4.14). Every row renders the 16px twistie slot, so leaf icons
+ * A 28px role="treeitem" row with a 4px radius (spec 3.5, 4.14). Every row renders the 16px twistie slot, so leaf icons
  * line up with folder icons at the same depth. Roving tabIndex and arrow keys belong to the tree.
  */
 export function TreeRow({ depth, expanded, onToggle, selected = false, inactive = false, leading, trailing, guides, className, style, children, ...rest }: TreeRowProps) {
@@ -33,7 +33,7 @@ export function TreeRow({ depth, expanded, onToggle, selected = false, inactive 
       aria-level={depth + 1}
       aria-expanded={expanded}
       aria-selected={selected ? true : undefined}
-      className={cx("group/row relative flex h-row min-w-0 items-center gap-1.5 rounded pr-2 text-body", rowStateClasses(selected, inactive), className)}
+      className={cx("group/row relative flex h-row min-w-0 items-center gap-2 rounded pr-2 text-body", rowStateClasses(selected, inactive), className)}
       style={{ paddingLeft: `calc(4px + ${depth * TREE_INDENT_PX}px)`, ...style }}
       {...rest}
     >

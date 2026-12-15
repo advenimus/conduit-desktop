@@ -30,7 +30,7 @@ export default function DashboardOverview({ active = true }: { active?: boolean 
     <div className="@container flex-1 flex flex-col bg-editor overflow-y-auto h-full">
       <div className="max-w-4xl w-full mx-auto p-6 space-y-6">
         <HomeHeader homeVaults={homeVaults} onHistoryCleared={bumpHistoryVersion} />
-        {loaded && allHidden && <p className="text-label text-ink-faint">All sections are hidden. Use Customize to show them.</p>}
+        {loaded && allHidden && <p className="text-meta text-ink-muted">All sections are hidden. Use Customize to show them.</p>}
         <div className="grid grid-cols-1 items-start gap-4 @2xl:grid-cols-2">
           {shown("recent") && <RecentConnectionsCard active={active} />}
           {shown("favorites") && <FavoritesCard />}

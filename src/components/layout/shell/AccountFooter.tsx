@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, IconButton } from "../../ui";
+import { Tag, Button, IconButton } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
 import { useAuthStore } from "../../../stores/authStore";
 import { openKnowledgeView } from "../../../lib/openDashboard";
@@ -24,15 +24,15 @@ export default function AccountFooter() {
             <button
               type="button"
               onClick={() => openSettings({ tab: "account" })}
-              className="min-w-0 truncate text-left text-label text-ink-muted hover:text-ink hover:underline"
+              className="min-w-0 truncate text-left text-meta text-ink-muted hover:text-ink hover:underline"
               title="Account Settings"
             >
               {user.email}
             </button>
             {authMode === "cached" && (
-              <Badge tone="warning" className="shrink-0">
+              <Tag tone="warning" className="shrink-0">
                 offline
-              </Badge>
+              </Tag>
             )}
           </div>
           <IconButton icon="logout" tone="danger" label="Sign Out" onClick={() => setConfirmingSignOut(true)} />

@@ -80,7 +80,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
         <FormField label="Title">
           <TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Restart the web stack" autoFocus maxLength={200} />
         </FormField>
-        <p className="text-label text-ink-faint">
+        <p className="text-meta text-ink-muted">
           {scope === "folder"
             ? "Every asset in this folder and its sub-folders will see this article."
             : scope === "vault"

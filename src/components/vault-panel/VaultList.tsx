@@ -75,7 +75,7 @@ function AutoConnectError() {
   return (
     <div data-cv-auto-connect-error="" className="flex w-full items-start gap-2 rounded-md border border-danger-border bg-danger-bg px-2 py-1.5 text-left">
       <AlertCircleIcon size={16} className="mt-px shrink-0 text-danger" />
-      <p className="min-w-0 flex-1 text-label text-danger">{error}</p>
+      <p className="min-w-0 flex-1 text-meta text-danger">{error}</p>
       <Button size="sm" icon="refresh" onClick={() => void retryStartupTeamVault()}>
         Retry
       </Button>
@@ -92,7 +92,7 @@ function NothingOpen() {
     <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col items-center gap-2 border-b border-divider px-4 py-4 text-center">
       <PendingVaultsWarning />
       <div className="text-body font-semibold text-ink-secondary">No vault is open.</div>
-      <div className="text-label text-ink-faint">Select a vault to get started</div>
+      <div className="text-meta text-ink-muted">Select a vault to get started</div>
       <div className="flex flex-wrap justify-center gap-2">
         <Button size="sm" variant="primary" icon="plus" onClick={newVault}>
           New Vault
@@ -143,9 +143,9 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
             <EntryTree vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
           </div>
         ))}
-        {found.results.length === 0 && <div className="px-2 py-2 text-body text-ink-faint">No match in open vaults.</div>}
+        {found.results.length === 0 && <div className="px-2 py-2 text-body text-ink-muted">No match in open vaults.</div>}
         {note && (
-          <div data-cv-vault-skipped="" className="flex items-start gap-1.5 px-2 py-2 text-label text-ink-faint">
+          <div data-cv-vault-skipped="" className="flex items-start gap-1.5 px-2 py-2 text-meta text-ink-muted">
             <LockIcon size={12} className="mt-0.5 shrink-0" />
             <span>{note}</span>
           </div>

@@ -29,7 +29,7 @@ export function TeamInvitationBanner() {
         >
           <UsersIcon size={16} className="text-warning shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-label text-ink truncate">
+            <p className="text-meta text-ink truncate">
               Team invite: <span className="font-semibold">{invitation.team_name ?? 'Unknown'}</span>
             </p>
           </div>

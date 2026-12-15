@@ -50,7 +50,7 @@ export default function LockVaultWarning() {
             <li key={c.chatId} className="rounded-md border border-card-border bg-well px-3 py-2">
               <div className="truncate font-semibold text-ink">{c.title}</div>
               {c.sessions.length > 0 && (
-                <div className="text-label text-ink-secondary">
+                <div className="text-meta text-ink-secondary">
                   {plural(c.sessions.length, "session", "sessions")} open: {c.sessions.join(", ")}
                 </div>
               )}

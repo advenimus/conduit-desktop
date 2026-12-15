@@ -102,7 +102,7 @@ export default function TeamSyncIndicator() {
         </div>
         {syncFailures > 0 && (
           <span
-            className="text-badge text-warning"
+            className="text-meta text-warning"
             title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
             {syncFailures}

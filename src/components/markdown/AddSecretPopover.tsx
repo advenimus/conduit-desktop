@@ -64,7 +64,7 @@ export default function AddSecretPopover({ ownerId, onInsert }: AddSecretPopover
           <FormField label="Value">
             <PasswordInput value={value} onChange={(e) => setValue(e.target.value)} placeholder="Leave empty to generate" />
           </FormField>
-          <p className="text-label text-ink-faint">Stored encrypted. The notes keep only a link to it.</p>
+          <p className="text-meta text-ink-muted">Stored encrypted. The notes keep only a link to it.</p>
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={() => void save(true)} disabled={busy || value.length > 0}>
               Generate

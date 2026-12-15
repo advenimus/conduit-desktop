@@ -158,7 +158,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
         }
         className={cx(
           "group @container/vault-head flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
-          !open && "text-ink-faint",
+          !open && "text-ink-muted",
         )}
       >
         <div data-cv-vault-fit="" className="flex min-w-0 flex-1 flex-col">
@@ -184,7 +184,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
                 data-cv-vault-title=""
                 className={cx(
                   "min-w-0 truncate text-body leading-5 font-semibold",
-                  open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-faint",
+                  open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-muted",
                 )}
               >
                 {vault.name}
@@ -209,7 +209,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           {hasNotes && (
             <div data-cv-vault-notes="" className={cx("flex flex-wrap items-center gap-1 pb-0.5", NOTES_INDENT)}>
               {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
-              {softLockText && <span className="text-meta text-ink-faint">{softLockText}</span>}
+              {softLockText && <span className="text-meta text-ink-muted">{softLockText}</span>}
               {note}
             </div>
           )}

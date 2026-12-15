@@ -2,7 +2,7 @@ import type { ComponentPropsWithRef } from "react";
 import { COLOR_TRANSITION, cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 
-export type IconButtonSize = "sm" | "md" | "lg";
+export type IconButtonSize = "sm" | "md";
 
 export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "children"> {
   icon: IconSource;
@@ -17,13 +17,11 @@ export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "
   disabledReason?: string;
 }
 
+/** Both sizes draw a 16px glyph: 24px for rows and tags, 28px for headers and toolbars. */
 const BOX: Readonly<Record<IconButtonSize, string>> = {
-  sm: "size-5",
+  sm: "size-6",
   md: "size-toolbar",
-  lg: "size-7",
 };
-
-const ICON_SIZE: Readonly<Record<IconButtonSize, number>> = { sm: 16, md: 16, lg: 20 };
 
 export function IconButton({
   icon,
@@ -48,7 +46,7 @@ export function IconButton({
       aria-pressed={pressed === undefined ? undefined : pressed}
       disabled={disabled}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded disabled:opacity-40",
+        "inline-flex shrink-0 items-center justify-center rounded-md disabled:opacity-40",
         COLOR_TRANSITION,
         BOX[size],
         showPressed
@@ -60,7 +58,7 @@ export function IconButton({
       )}
       {...rest}
     >
-      <IconSlot icon={icon} size={ICON_SIZE[size]} />
+      <IconSlot icon={icon} size={16} />
     </button>
   );
 }

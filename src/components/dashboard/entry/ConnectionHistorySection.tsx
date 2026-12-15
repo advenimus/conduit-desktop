@@ -25,7 +25,7 @@ export default function ConnectionHistorySection({ entryId }: { entryId: string 
     <section className="mt-6" data-cv-entry-history="">
       <SectionHeader title="Recent connections" description="Connections from this device only." />
       {events !== null && events.length === 0 && (
-        <p className="text-label text-ink-faint">No connections from this device yet.</p>
+        <p className="text-meta text-ink-muted">No connections from this device yet.</p>
       )}
       {events !== null && events.length > 0 && (
         // Pulled out by the rows' own padding so their icons line up with the detail rows above.

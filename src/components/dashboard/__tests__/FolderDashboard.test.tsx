@@ -139,7 +139,7 @@ describe("FolderDashboard list", () => {
     fireEvent.change(screen.getByPlaceholderText("Search this folder..."), { target: { value: "10.0.0.5" } });
     expect(rowLabels()).toEqual(["DC-01"]);
     fireEvent.change(screen.getByPlaceholderText("Search this folder..."), { target: { value: "zzz" } });
-    expect(screen.getByText("No entries match your search")).toHaveClass("text-label", "text-ink-faint", "text-center");
+    expect(screen.getByText("No entries match your search")).toHaveClass("text-meta", "text-ink-muted", "text-center");
   });
 
   it("sorts by the chosen order", async () => {

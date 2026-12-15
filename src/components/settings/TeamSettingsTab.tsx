@@ -122,17 +122,17 @@ export default function TeamSettingsTab() {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-label font-semibold text-ink">
+                <p className="truncate text-meta font-semibold text-ink">
                   {member.user_display_name ?? member.user_email ?? 'Unknown'}
                 </p>
-                <p className="text-meta text-ink-faint">
+                <p className="text-meta text-ink-muted">
                   {member.role} &middot; joined {formatDate(member.joined_at)}
                 </p>
               </div>
             </div>
           ))}
           {members.length === 0 && (
-            <div className="px-3 py-4 text-center text-meta text-ink-faint">
+            <div className="px-3 py-4 text-center text-meta text-ink-muted">
               No members loaded
             </div>
           )}
@@ -180,13 +180,13 @@ export default function TeamSettingsTab() {
                     <LockIcon size={16} className="text-(--c-accent)" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-label font-semibold text-ink">
+                    <p className="truncate text-meta font-semibold text-ink">
                       {vault.name}
                       {isActive && (
                         <span className="ml-1.5 text-meta font-normal text-ink-secondary">(active)</span>
                       )}
                     </p>
-                    <p className="text-meta text-ink-faint">
+                    <p className="text-meta text-ink-muted">
                       {vault.member_count} {vault.member_count === 1 ? 'member' : 'members'}
                       {vault.description && <span> &middot; {vault.description}</span>}
                     </p>
@@ -196,7 +196,7 @@ export default function TeamSettingsTab() {
             })}
           </div>
         ) : (
-          <div className="rounded-md border border-card-border bg-well px-3 py-4 text-center text-meta text-ink-faint">
+          <div className="rounded-md border border-card-border bg-well px-3 py-4 text-center text-meta text-ink-muted">
             <p>No team vaults yet.</p>
             {myRole !== 'admin' && (() => {
               const admins = members.filter(m => m.role === 'admin');

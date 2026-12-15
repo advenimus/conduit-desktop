@@ -409,7 +409,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
               {renamingId === session.id ? (
                 <input
                   ref={renameInputRef}
-                  className="cv-tab-rename h-5 rounded-xs border border-focus bg-input px-1 text-body text-ink"
+                  className="cv-tab-rename h-5 rounded border border-focus bg-input px-1 text-body text-ink"
                   value={renameValue}
                   onChange={(e) => setRenameValue(e.target.value)}
                   onKeyDown={(e) => {
@@ -434,7 +434,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
                   tone="inherit"
                   icon="close"
                   label={`Close ${session.title}`}
-                  className="cv-tab-close"
+                  className="cv-tab-close size-5!"
                   onClick={(e) => handleCloseTab(e, session.id)}
                 />
               )}

@@ -242,7 +242,7 @@ export default function CommandView({
     <div className="flex-1 flex flex-col bg-editor h-full">
       {/* Toolbar */}
       <div className="flex items-center gap-3 px-3 py-1.5 border-b border-divider bg-editor">
-        <div className="flex items-center gap-2 text-label font-semibold">
+        <div className="flex items-center gap-2 text-meta font-semibold">
           <PlayerPlayIcon size={16} className="text-entry-command" />
           <CommandStatusLabel status={status} exitCode={exitCode} />
         </div>

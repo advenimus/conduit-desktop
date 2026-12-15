@@ -85,7 +85,7 @@ export default function UpdatesSetting() {
         }
       >
         {info?.isPrerelease && !info.betaUpdates && (
-          <p className="text-label text-ink-muted">You'll move to the next regular release when it comes out.</p>
+          <p className="text-meta text-ink-muted">You'll move to the next regular release when it comes out.</p>
         )}
       </SettingsRow>
     </div>

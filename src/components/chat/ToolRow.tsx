@@ -10,7 +10,7 @@ import type { AgentBlock } from "../../lib/chatEvents";
 type ToolBlock = Extract<AgentBlock, { kind: "tool" }>;
 
 const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "playerStop" } as const;
-const TOOL_TONES = { running: "text-ink-faint", done: "text-success", error: "text-danger", cut_off: "text-warning" } as const;
+const TOOL_TONES = { running: "text-ink-muted", done: "text-success", error: "text-danger", cut_off: "text-warning" } as const;
 
 /** The call's row opened into the question it waits on: the title, what it would do, and the answers. */
 function AskingRow({ question }: { question: Question }) {
@@ -21,13 +21,13 @@ function AskingRow({ question }: { question: Question }) {
       aria-label={always ? "Approval request, always asks" : "Approval request"}
       data-cv-chat-tool="asking"
       data-cv-chat-question={question.request_id}
-      className="flex flex-col rounded border border-warning-border bg-well text-label"
+      className="flex flex-col rounded border border-warning-border bg-well text-meta"
     >
       <div className="flex items-start gap-1.5 px-2 py-1.5">
-        <IconSlot icon="chevronDown" size={12} className="mt-0.5 text-ink-faint" />
+        <IconSlot icon="chevronDown" size={12} className="mt-0.5 text-ink-muted" />
         <IconSlot icon={question.detail.type === "reveal" ? "eye" : "hand"} size={16} className={cx("shrink-0", always ? "text-danger" : "text-warning")} />
         <span className="min-w-0 flex-1 font-semibold text-ink">{titleOf(question)}</span>
-        <span className="shrink-0 text-meta text-ink-faint">Waiting for your OK</span>
+        <span className="shrink-0 text-meta text-ink-muted">Waiting for your OK</span>
       </div>
       <div className="flex flex-col gap-2.5 px-3 pb-3 pl-7 text-body">
         <QuestionForm question={question} />
@@ -44,10 +44,10 @@ export default function ToolRow({ block, question }: { block: ToolBlock; questio
   const name = toolDisplayName(block.name);
   const summary = toolSummary(block.input);
   return (
-    <details data-cv-chat-tool={block.status} className="group rounded border border-card-border bg-well text-label">
+    <details data-cv-chat-tool={block.status} className="group rounded border border-card-border bg-well text-meta">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2 py-1 text-ink-secondary hover:text-ink">
-        <IconSlot icon="chevronRight" size={12} className="self-start mt-0.5 text-ink-faint transition-transform group-open:rotate-90" />
-        <IconSlot icon="tool" size={12} className="self-start mt-0.5 text-ink-faint" />
+        <IconSlot icon="chevronRight" size={12} className="self-start mt-0.5 text-ink-muted transition-transform group-open:rotate-90" />
+        <IconSlot icon="tool" size={12} className="self-start mt-0.5 text-ink-muted" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-baseline gap-2">
             <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono group-open:whitespace-pre-wrap", failure !== "" && "shrink-0 max-w-[40%]")}>
@@ -55,18 +55,18 @@ export default function ToolRow({ block, question }: { block: ToolBlock; questio
             </span>
             {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-danger group-open:whitespace-pre-wrap">{failure}</span>}
           </span>
-          {summary !== null && <span data-cv-chat-tool-name="" className="truncate text-meta text-ink-faint">{name}</span>}
+          {summary !== null && <span data-cv-chat-tool-name="" className="truncate text-meta text-ink-muted">{name}</span>}
           {block.answer && <AnswerLines answer={block.answer} />}
         </span>
         {refused ? (
-          <span className="shrink-0 self-start text-ink-faint">Did not run</span>
+          <span className="shrink-0 self-start text-ink-muted">Did not run</span>
         ) : (
-          block.status === "cut_off" && <span className="shrink-0 self-start text-ink-faint">Did not finish</span>
+          block.status === "cut_off" && <span className="shrink-0 self-start text-ink-muted">Did not finish</span>
         )}
         <IconSlot
           icon={refused ? "ban" : TOOL_ICONS[block.status]}
           size={12}
-          className={cx("self-start mt-0.5", refused ? "text-ink-faint" : TOOL_TONES[block.status], block.status === "running" && !refused && "animate-spin")}
+          className={cx("self-start mt-0.5", refused ? "text-ink-muted" : TOOL_TONES[block.status], block.status === "running" && !refused && "animate-spin")}
         />
       </summary>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere border-t border-card-border px-2 py-1.5 font-mono text-meta text-ink-muted">

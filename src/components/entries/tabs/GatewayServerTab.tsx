@@ -2,9 +2,8 @@ import { useId, useState } from "react";
 import { RDP_GATEWAY_DEFAULT_PORT, type RdGatewayConfig, type RdpGatewayTransport } from "../../../lib/rdpGateway";
 import Field from "../Field";
 import { GATEWAY_TRANSPORT_OPTIONS, describeGatewayUsage, splitGatewayHostInput } from "../gatewayForm";
-import { Button, Checkbox, FormField, Select, TextInput } from "../../ui";
+import { Button, Checkbox, FormField, Select, TextInput, HINT_CLASS } from "../../ui";
 
-const HINT = "text-meta text-ink-muted";
 
 interface GatewayServerTabProps {
   config: Partial<RdGatewayConfig>;
@@ -33,7 +32,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
 
   return (
     <div className="space-y-4">
-      <p className={HINT}>
+      <p className={HINT_CLASS}>
         A Remote Desktop Gateway lets you reach computers on a private network over HTTPS. RDP entries pick it in their Gateway settings.
       </p>
 
@@ -103,7 +102,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
         )}
       </div>
 
-      {usageCount !== null && <p className={HINT}>{describeGatewayUsage(usageCount)}</p>}
+      {usageCount !== null && <p className={HINT_CLASS}>{describeGatewayUsage(usageCount)}</p>}
     </div>
   );
 }

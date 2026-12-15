@@ -31,14 +31,14 @@ export default function FolderKnowledgeSection({ folderId, assetCount, className
     <section className={cx("rounded border border-card-border bg-card p-4", className)} data-cv-folder-knowledge={folderId}>
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="text-body font-semibold text-ink">Knowledge</h3>
-        <span className="text-label text-ink-faint">
+        <span className="text-meta text-ink-muted">
           Shared with {assetCount} {assetCount === 1 ? "asset" : "assets"} in this folder
         </span>
       </div>
       <KnowledgePanel target={{ folderId }} />
       {recent.length > 0 && (
         <div className="mt-3 border-t border-divider pt-2">
-          <h4 className="px-2 text-meta font-semibold uppercase tracking-wide text-ink-faint">Recent agent learnings here</h4>
+          <h4 className="px-2 text-meta font-semibold uppercase tracking-wide text-ink-muted">Recent agent learnings here</h4>
           {recent.map((a) => (
             <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={assetName(a.entry.parent_entry_id)} host={folderViewSessionId(folderId)} />
           ))}
