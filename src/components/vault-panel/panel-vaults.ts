@@ -1,6 +1,7 @@
 /**
- * The Vaults panel's sections: every open vault in the order opened, then the vaults the user can
- * unlock from here (recent vault files and team vaults that are not open), greyed as locked.
+ * The Vaults panel's sections: every open vault and the vaults the user can unlock from here (recent
+ * vault files and team vaults that are not open, greyed as locked), personal vaults first, then team
+ * vaults, each by name. A vault keeps its place when it locks, unlocks or reopens.
  */
 
 import { isUnreportedId, type OpenVaultView, type VaultKind, type VaultLockReason } from "../../stores/open-vault-list";
@@ -88,5 +89,13 @@ export function panelVaults(input: PanelVaultsInput): PanelVault[] {
   const lockedTeams = input.teamVaults
     .filter((t) => !openTeams.has(t.id) && !hidden.has(t.id))
     .map((t) => lockedSection("team", `team:${t.id}`, t.name || TEAM_FALLBACK_NAME, null, t.id));
-  return [...open, ...lockedFiles, ...lockedTeams];
+  return [...open, ...lockedFiles, ...lockedTeams].sort(byPlace);
+}
+
+const KIND_ORDER: Readonly<Record<VaultKind, number>> = { personal: 0, team: 1 };
+const byName = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
+/** Not the order opened: that changes each time a vault is locked and unlocked again. */
+function byPlace(a: PanelVault, b: PanelVault): number {
+  return KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || byName.compare(a.name, b.name) || a.key.localeCompare(b.key);
 }
