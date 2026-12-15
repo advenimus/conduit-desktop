@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 
 interface Box { x: number; y: number; w: number; h: number }
 interface Place { zoom?: number; x?: 'center' | 'start' | 'end'; y?: 'center' | 'start' | 'end'; pad?: number; width?: number; height?: number }
-const { regionAround, insetRegion, unionBox, REGION, TOUR_WIDTH, TOUR_HEIGHT } = (await import('../verify/lib/tour-capture.mjs' as string)) as {
+const { regionAround, insetRegion, clearOfText, unionBox, REGION, TOUR_WIDTH, TOUR_HEIGHT } = (await import('../verify/lib/tour-capture.mjs' as string)) as {
   regionAround(box: Box, place?: Place): Box;
+  clearOfText(region: Box, rows: Box[], box: Box, window?: { width?: number; height?: number }): Box;
   insetRegion(box: Box, inset: number, place?: Place & { size?: { w: number; h: number } }): Box;
   unionBox(boxes: Box[]): Box;
   REGION: { w: number; h: number };
@@ -58,5 +59,32 @@ describe('tour clip regions', () => {
     expect(insetRegion({ x: 24, y: 300, w: 404, h: 150 }, 16, slot)).toEqual({ x: 8, y: 252.5, w: 436, h: 245 });
     expect(() => insetRegion({ x: 24, y: 300, w: 432, h: 150 }, 16, slot)).toThrow(/under 16px at left/);
     expect(() => insetRegion({ x: 24, y: 300, w: 404, h: 230 }, 16, slot)).toThrow(/top/);
+  });
+
+  it('moves a region the least it must so neither edge cuts a line of text, and still holds the target', () => {
+    // Text rows 20px tall every 30px down the whole window; the centred region's top (y 140) cuts the row at 130.
+    const rows = Array.from({ length: 21 }, (_, i) => ({ x: 0, y: 10 + i * 30, w: 720, h: 20 }));
+    const box = { x: 100, y: 300, w: 200, h: 40 };
+    const centred = regionAround(box);
+    expect(centred.y).toBe(140);
+    const clear = clearOfText(centred, rows, box);
+    expect(clear).toEqual({ x: 0, y: 130, w: 720, h: 360 });
+    for (const r of rows) {
+      for (const edge of [clear.y, clear.y + clear.h]) expect(edge > r.y + 0.5 && edge < r.y + r.h - 0.5).toBe(false);
+    }
+    expect(clear.y).toBeLessThanOrEqual(box.y);
+    expect(clear.y + clear.h).toBeGreaterThanOrEqual(box.y + box.h);
+  });
+
+  it('ignores text beside the region and moves a zoomed region off a word cut at its side', () => {
+    const word = { x: 230, y: 100, w: 60, h: 16 };
+    const away = { x: 0, y: 401, w: 720, h: 20 };
+    const zoomed = { x: 240, y: 60, w: 480, h: 240 };
+    expect(clearOfText(zoomed, [word, away], { x: 400, y: 150, w: 40, h: 20 })).toEqual({ x: 230, y: 60, w: 480, h: 240 });
+  });
+
+  it('refuses when no nearby place keeps both edges clear of text', () => {
+    const dense = Array.from({ length: 64 }, (_, i) => ({ x: 0, y: i * 10 - 2, w: 720, h: 14 }));
+    expect(() => clearOfText({ x: 0, y: 100, w: 720, h: 360 }, dense, { x: 0, y: 200, w: 10, h: 10 })).toThrow(/no text cut/);
   });
 });

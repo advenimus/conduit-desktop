@@ -2,7 +2,8 @@
 // window, taken by Chromium's screencast while a scene drives the app with the real pointer and keyboard
 // at a person's pace. Popup menus and toasts are child windows, so their own frames are laid over the main
 // window at their place on screen. Each frame is cropped to the region the step talks about, found from the
-// bounds of a real element, at 1:1 or 1.5:1 so the text in it reads at the tour's column width. A page has
+// bounds of a real element, at 1:1 or 1.5:1 so the text in it reads at the tour's column width, with its edges
+// between rows of text, never through one. A page has
 // no pointer and none is drawn: every pixel of the clip comes from the app.
 
 import { execFileSync } from 'node:child_process';
@@ -103,6 +104,83 @@ export function insetRegion(box, inset, place = {}) {
     throw new Error(`tour: ${Math.round(box.w)}x${Math.round(box.h)} leaves under ${inset}px at ${tight.map(([k, v]) => `${k} (${Math.round(v)})`).join(', ')} in a ${r.w}x${r.h} region`);
   }
   return r;
+}
+
+const crosses = (row, edge) => row.start + 0.5 < edge && edge < row.end - 0.5;
+
+/**
+ * Where a span of `size` (one axis of a region) sits nearest `at`, inside [0, limit], holding `need` (the
+ * target's span) when it fits, with no row in `rows` ({start, end}) cut by either of its edges; null when no
+ * place within `size` / 2 of `at` does.
+ */
+function clearSpan(at, size, limit, need, rows) {
+  const holds = need.end - need.start <= size;
+  const ok = (p) => p >= 0 && p + size <= limit
+    && (!holds || (p <= need.start && p + size >= need.end))
+    && !rows.some((r) => crosses(r, p) || crosses(r, p + size));
+  for (let d = 0; d <= size / 2; d++) {
+    if (ok(at - d)) return at - d;
+    if (ok(at + d)) return at + d;
+  }
+  return null;
+}
+
+/**
+ * `region` moved the least so neither of its edges cuts a row of the app (`rows`: boxes of text lines, icons
+ * and fields, from textRows) while it still holds `box`: a crop edge falls between rows, never through one.
+ * Throws when no place within half a region does, so a scene picks another framing.
+ */
+export function clearOfText(region, rows, box, { width = TOUR_WIDTH, height = TOUR_HEIGHT } = {}) {
+  const across = (r, from, to) => r.x < to && r.x + r.w > from;
+  const down = (r, from, to) => r.y < to && r.y + r.h > from;
+  const yRows = rows.filter((r) => across(r, region.x, region.x + region.w)).map((r) => ({ start: r.y, end: r.y + r.h }));
+  const y = clearSpan(Math.round(region.y), region.h, height, { start: box.y, end: box.y + box.h }, yRows);
+  if (y === null) throw new Error(`tour: no ${region.w}x${region.h} region near y ${Math.round(region.y)} holds the target with no text cut at its top or bottom edge`);
+  const xRows = rows.filter((r) => down(r, y, y + region.h)).map((r) => ({ start: r.x, end: r.x + r.w }));
+  const x = clearSpan(Math.round(region.x), region.w, width, { start: box.x, end: box.x + box.w }, xRows);
+  if (x === null) throw new Error(`tour: no ${region.w}x${region.h} region near x ${Math.round(region.x)} holds the target with no text cut at its sides`);
+  return { ...region, x, y };
+}
+
+/**
+ * The boxes (CSS px) of what a crop edge must not cut in the page: every visible line of text, each icon and
+ * each field, as much of each as its scrolling ancestors show.
+ */
+export function textRows(page) {
+  return page.evaluate(() => {
+    const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const clip = (el, r) => {
+      let { left, top, right, bottom } = r;
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const style = getComputedStyle(a);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const c = a.getBoundingClientRect();
+        left = Math.max(left, c.left);
+        top = Math.max(top, c.top);
+        right = Math.min(right, c.right);
+        bottom = Math.min(bottom, c.bottom);
+      }
+      return right - left > 0.5 && bottom - top > 0.5 ? { x: left, y: top, w: right - left, h: bottom - top } : null;
+    };
+    const rows = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      if (!el || node.textContent.trim() === '' || !shown(el)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        const box = clip(el, r);
+        if (box) rows.push(box);
+      }
+    }
+    for (const el of document.querySelectorAll('svg, input, textarea, select, img')) {
+      if (!shown(el)) continue;
+      const box = clip(el, el.getBoundingClientRect());
+      if (box) rows.push(box);
+    }
+    return rows;
+  });
 }
 
 /** The smallest box holding every box of `boxes`. */
@@ -309,11 +387,13 @@ export async function startTourRecording(d, dir) {
     },
     /**
      * Moves the camera over `ms` to the region around `target`: a locator or selector, or a list of them for
-     * the box around all. Options as regionAround (zoom, x, y, pad). The first focus places the camera at once.
+     * the box around all. Options as regionAround (zoom, x, y, pad); the region then moves the least it must so
+     * its edges cut no text (clearOfText). The first focus places the camera at once.
      */
     async focus(target, { ms = 700, wait = true, ...place } = {}) {
       const targets = Array.isArray(target) ? target : [target];
-      const rect = regionAround(unionBox(await Promise.all(targets.map(boxOf))), place);
+      const box = unionBox(await Promise.all(targets.map(boxOf)));
+      const rect = clearOfText(regionAround(box, place), await textRows(page), box, place);
       const first = camera.length === 0;
       camera.push({ t: first ? 0 : now(), rect, ms: first ? 0 : ms });
       if (wait && !first) await sleep(ms);
