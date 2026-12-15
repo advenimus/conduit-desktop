@@ -40,7 +40,7 @@ export default function DesktopSettings() {
     <SettingsSection title="Desktop">
       <SettingsRow
         title="Start at login"
-        description="Opens Conduit in the background when you sign in, so chats and trusted vaults are ready."
+        description="Opens in the background, so chats and trusted vaults are ready."
         toggle={<Switch checked={startAtLogin ?? false} onChange={(on) => void changeStartAtLogin(on)} disabled={startAtLogin === null || switching} />}
       />
     </SettingsSection>

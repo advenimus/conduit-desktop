@@ -94,7 +94,7 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
       <SettingsSection title="Paired phones" description={PAIRED_PHONES_HINT}>
         <SettingsRow
           title="Pairing needs a Conduit account"
-          description="Without an account, everything stays on this computer"
+          description="Without an account, everything stays on this computer."
           control={
             <Button
               onClick={() => {
