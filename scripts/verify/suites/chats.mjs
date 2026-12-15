@@ -1130,7 +1130,7 @@ async function lockVaultInUse(ctx) {
   await ctx.shot(device, 'chat-paused-vault-locked');
 
   await ctx.ui.clickText(device, 'Unlock Work', { exact: true, selector: `${PAUSED} button` });
-  await ctx.ui.waitForText(device, 'Unlock Vault');
+  await ctx.ui.waitForText(device, 'Unlock vault');
   await ctx.ui.typeInto(device, UNLOCK_PASSWORD, PASSWORD);
   await ctx.ui.clickSelector(device, UNLOCK_SUBMIT);
   await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.some((v) => v.displayName === 'Work'), { label: 'Work open again' });

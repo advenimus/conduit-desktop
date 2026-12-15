@@ -40,7 +40,7 @@ describe("RecentlyDeletedPanel", () => {
 
   it("disables it for an empty list", async () => {
     showList([]);
-    expect(await screen.findByText("Nothing was deleted recently.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing was deleted recently")).toBeInTheDocument();
     expect(eraseAll()).toBeDisabled();
   });
 });

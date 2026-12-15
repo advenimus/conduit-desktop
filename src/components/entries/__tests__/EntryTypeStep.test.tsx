@@ -5,12 +5,10 @@ import EntryTypeStep, { ENTRY_TYPE_CATEGORIES } from "../EntryTypeStep";
 describe("the entry type picker", () => {
   it("says in plain words what each type is, under its name", () => {
     render(<EntryTypeStep onSelect={vi.fn()} />);
-    const tiles = screen.getAllByRole("button");
-    expect(tiles).toHaveLength(ENTRY_TYPE_CATEGORIES.flatMap((c) => c.items).length);
-    for (const tile of tiles) {
-      const [name, description] = [...tile.querySelectorAll("span")].map((s) => s.textContent);
-      expect(name).toBeTruthy();
-      expect(description).toBeTruthy();
+    const options = ENTRY_TYPE_CATEGORIES.flatMap((c) => c.items);
+    expect(screen.getAllByRole("button")).toHaveLength(options.length);
+    for (const option of options) {
+      expect(screen.getByRole("button", { name: option.label })).toHaveAccessibleDescription(option.description);
     }
     expect(screen.getByRole("button", { name: "RDP" })).toHaveAccessibleDescription("Remote desktop");
     expect(screen.getByRole("button", { name: "Command" })).toHaveAccessibleDescription("Run a command on this computer");
@@ -19,7 +17,7 @@ describe("the entry type picker", () => {
   it("picks the type of the tile pressed", () => {
     const onSelect = vi.fn();
     render(<EntryTypeStep onSelect={onSelect} />);
-    fireEvent.click(screen.getByRole("button", { name: "SSH Key" }));
+    fireEvent.click(screen.getByRole("button", { name: "SSH key" }));
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ type: "credential", credentialType: "ssh_key" }));
   });
 });

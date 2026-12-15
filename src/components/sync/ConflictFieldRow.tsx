@@ -147,7 +147,7 @@ export default function ConflictFieldRow({ field, itemTitle, compact = false }: 
   };
 
   return (
-    <div data-cv-review-field="" className="space-y-2 rounded-md border border-card-border bg-well p-3">
+    <div data-cv-review-field="" className="space-y-2 rounded-lg border border-card-border p-3">
       <div className="flex items-center justify-between gap-2">
         <span data-cv-review-field-label="" className="text-body font-semibold text-ink">{field.label}</span>
         <span className="text-meta text-warning">{field.versions.length} versions</span>

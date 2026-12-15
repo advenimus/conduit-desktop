@@ -158,10 +158,9 @@ describe("App with no vault open", () => {
       return el!;
     });
     expect(document.querySelector("[data-cv-app-shell]")).not.toBeNull();
-    expect(empty.textContent).toContain("No vault is open.");
-    expect(empty.textContent).toContain("Select a vault to get started");
-    expect(screen.getByRole("button", { name: "New Vault" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open Vault File" })).toBeInTheDocument();
+    expect(empty.textContent).toContain("Open or create a vault to get started");
+    expect(screen.getByRole("button", { name: "New vault" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open vault file" })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Vault Hub");
   });
 

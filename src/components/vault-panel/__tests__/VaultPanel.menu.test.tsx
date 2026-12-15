@@ -173,14 +173,13 @@ describe("the menu of a vault row in the Vaults panel", () => {
     await rightClick("Home lab");
     await waitFor(() => expect(document.querySelector("[data-cv-no-vault]")).toBeTruthy());
     const empty = document.querySelector<HTMLElement>("[data-cv-no-vault]")!;
-    expect(within(empty).getByText("No vault is open.")).toBeTruthy();
-    expect(within(empty).getByText("Select a vault to get started")).toBeTruthy();
+    expect(within(empty).getByText("Open or create a vault to get started")).toBeTruthy();
     const opened = vi.fn();
     const created = vi.fn();
     document.addEventListener("conduit:open-vault", opened);
     document.addEventListener("conduit:new-vault", created);
-    fireEvent.click(within(empty).getByRole("button", { name: "Open Vault File" }));
-    fireEvent.click(within(empty).getByRole("button", { name: "New Vault" }));
+    fireEvent.click(within(empty).getByRole("button", { name: "Open vault file" }));
+    fireEvent.click(within(empty).getByRole("button", { name: "New vault" }));
     document.removeEventListener("conduit:open-vault", opened);
     document.removeEventListener("conduit:new-vault", created);
     expect(opened).toHaveBeenCalledTimes(1);
@@ -297,7 +296,7 @@ describe("the menu of a vault row in the Vaults panel", () => {
     fireEvent.change(within(dialog).getByPlaceholderText("Enter new password"), { target: { value: "new-password-1" } });
     fireEvent.change(within(dialog).getByPlaceholderText("Confirm new password"), { target: { value: "new-password-1" } });
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: "Change Password" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Change password" }));
     });
     expect(sent("vault_change_password")).toEqual([expect.objectContaining({ vaultId: "lin-clients" })]);
   });

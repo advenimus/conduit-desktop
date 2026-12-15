@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldLockIcon, TrashIcon } from "../../../lib/icons";
-import { Button, Card, TextInput } from "../../ui";
+import { Button, FIELD_LABEL_CLASS, TextInput } from "../../ui";
 import { toast } from "../../common/Toast";
 import { invoke } from "../../../lib/electron";
 import { generateTotpCode } from "../../../lib/totp";
@@ -57,7 +56,7 @@ function useTotpPreview(secret: string | undefined, algorithm: string | undefine
   return preview;
 }
 
-/** The One-Time Password (TOTP) box of the Credentials tab. A saved seed is never loaded: its code comes from the main process. */
+/** The one-time password (TOTP) group of the Credentials tab. A saved seed is never loaded: its code comes from the main process. */
 export default function TotpSection(props: TotpSectionProps) {
   const { totpIssuer, totpLabel, totpAlgorithm, totpDigits, totpPeriod } = props;
   const draft = props.totpSecret;
@@ -81,7 +80,7 @@ export default function TotpSection(props: TotpSectionProps) {
       props.setTotpDigits?.(result.digits);
       props.setTotpPeriod?.(result.period);
       setShowManual(false);
-      toast.success("QR code imported successfully");
+      toast.success("QR code imported");
     } catch (err) {
       toast.error(errorText(err, "Failed to decode QR code"));
     }
@@ -98,21 +97,13 @@ export default function TotpSection(props: TotpSectionProps) {
   };
 
   return (
-    <Card className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <ShieldLockIcon size={16} className="text-ink-muted" />
-          <p className="text-meta font-semibold text-ink-muted">One-Time Password (TOTP)</p>
-        </div>
+    <div role="group" aria-label="One-time password" className="space-y-2">
+      <div className="flex min-h-6 items-center justify-between">
+        <span className={FIELD_LABEL_CLASS}>One-time password</span>
         {draft && hasSecret(draft) && (
-          <button
-            type="button"
-            onClick={handleRemove}
-            className="flex h-control-sm items-center gap-1 rounded px-1.5 text-meta text-danger hover:bg-hover"
-          >
-            <TrashIcon size={12} />
+          <Button variant="ghost-danger" size="sm" onClick={handleRemove}>
             Remove
-          </button>
+          </Button>
         )}
       </div>
 
@@ -125,11 +116,11 @@ export default function TotpSection(props: TotpSectionProps) {
       {!draft || !hasSecret(draft) ? (
         <>
           <div className="flex gap-2">
-            <Button icon="qrcode" onClick={handleImportQr} className="flex-1">
-              Import QR Code
+            <Button icon="qrcode" onClick={handleImportQr}>
+              Import QR code
             </Button>
-            <Button icon="keyboard" onClick={() => setShowManual(!showManual)} className="flex-1">
-              Enter Secret Key
+            <Button icon="keyboard" onClick={() => setShowManual(!showManual)}>
+              Enter setup key
             </Button>
           </div>
           {showManual && (
@@ -160,19 +151,19 @@ export default function TotpSection(props: TotpSectionProps) {
               {totpLabel && <> &middot; <span className="text-ink-muted">Account:</span> {totpLabel}</>}
             </div>
           )}
-          <div className="text-meta text-ink-muted">
-            {totpAlgorithm ?? "SHA1"} &middot; {totpDigits ?? 6} digits &middot; {totpPeriod ?? 30}s period
+          <div className="font-mono text-meta text-ink-muted">
+            {totpAlgorithm ?? "SHA1"}, {totpDigits ?? 6} digits, {totpPeriod ?? 30}s
           </div>
           {preview && (
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-title text-link">
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-title tabular-nums text-ink">
                 {preview.slice(0, Math.ceil(preview.length / 2))} {preview.slice(Math.ceil(preview.length / 2))}
               </span>
-              <span className="text-meta text-success">{keepsSaved ? "Current code" : "Preview"}</span>
+              <span className="text-meta text-ink-muted">{keepsSaved ? "Current code" : "Preview"}</span>
             </div>
           )}
         </>
       )}
-    </Card>
+    </div>
   );
 }

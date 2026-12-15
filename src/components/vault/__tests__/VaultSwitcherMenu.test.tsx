@@ -132,14 +132,14 @@ describe("VaultSwitcherMenu right-click (docs/AUTO_UNLOCK.md 2.6)", () => {
     render(menu());
     fireEvent.contextMenu(screen.getByRole("menuitem", { name: /^Work/ }));
     await nextTask();
-    expect(menuLabels).toEqual(["Stop Opening at Startup", "Turn Off Automatic Unlock", "Remove from Recents", "Copy Path"]);
+    expect(menuLabels).toEqual(["Stop opening at startup", "Turn off automatic unlock", "Remove from recents", "Copy path"]);
   });
 
-  it("team rows offer Open at Startup", async () => {
+  it("team rows offer Open at startup", async () => {
     render(menu());
     fireEvent.contextMenu(screen.getByRole("menuitem", { name: /Ops/ }));
     await nextTask();
-    expect(menuLabels).toEqual(["Open at Startup"]);
+    expect(menuLabels).toEqual(["Open at startup"]);
   });
 });
 

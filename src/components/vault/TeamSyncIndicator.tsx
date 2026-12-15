@@ -55,7 +55,7 @@ export default function TeamSyncIndicator() {
     return (
       <div className="flex items-center">
         <div
-          className="flex size-toolbar shrink-0 items-center justify-center text-info"
+          className="flex size-toolbar shrink-0 items-center justify-center text-ink-muted"
           title={named(`Team vault synced${lastSyncedAt ? `: ${formatTime(lastSyncedAt)}` : ""}`)}
         >
           <UsersIcon size={16} />
@@ -65,7 +65,7 @@ export default function TeamSyncIndicator() {
             className="flex size-toolbar shrink-0 items-center justify-center text-warning"
             title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
-            <AlertTriangleIcon size={12} />
+            <AlertTriangleIcon size={16} />
           </div>
         )}
       </div>
@@ -74,7 +74,7 @@ export default function TeamSyncIndicator() {
 
   if (status === "syncing") {
     return (
-      <div className="flex size-toolbar shrink-0 items-center justify-center text-info animate-pulse" title={named("Syncing team vault...")}>
+      <div className="flex size-toolbar shrink-0 animate-pulse items-center justify-center text-ink-muted" title={named("Syncing team vault...")}>
         <UsersIcon size={16} />
       </div>
     );

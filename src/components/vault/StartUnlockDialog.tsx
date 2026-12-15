@@ -54,7 +54,7 @@ function VaultRow({ vault, busy, error, asksPassword }: { vault: StartUnlockVaul
   return (
     <li className="border-b border-stroke px-3 py-2 last:border-b-0" data-cv-start-unlock-vault={vault.name}>
       <div className="flex items-center justify-between gap-3">
-        <span className="truncate font-medium">{vault.name}</span>
+        <span className="truncate text-ink">{vault.name}</span>
         <How vault={vault} />
       </div>
       {asksPassword ? <PasswordRow vault={vault} busy={busy} error={error} /> : error && <p className="pt-1 text-meta text-danger">{error}</p>}
@@ -73,7 +73,6 @@ function Prompt({ vaults }: { vaults: readonly StartUnlockVault[] }) {
   return (
     <Dialog
       open
-      icon="lock"
       title="Unlock your trusted vaults"
       width={520}
       closeOnEscape
@@ -92,14 +91,14 @@ function Prompt({ vaults }: { vaults: readonly StartUnlockVault[] }) {
         </>
       }
     >
-      <p className="text-ink-muted">Agents can use these vaults after you unlock them. They stay open until Conduit quits.</p>
+      <p>Agents can use these vaults once you unlock them.</p>
       <ul className="rounded-md border border-stroke">
         {vaults.map((v) => (
           <VaultRow key={v.vaultId} vault={v} busy={busy} error={errors[v.vaultId]} asksPassword={asksPassword(v)} />
         ))}
       </ul>
       {errors[""] && <Callout tone="danger">{errors[""]}</Callout>}
-      <p className="text-meta text-ink-muted">If you skip, chats that need a skipped vault wait. You can unlock a vault later from the vault list.</p>
+      <p className="text-meta text-ink-muted">If you skip, chats that need a skipped vault wait until you unlock it from the vault list.</p>
     </Dialog>
   );
 }

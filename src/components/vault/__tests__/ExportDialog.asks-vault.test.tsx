@@ -73,7 +73,7 @@ describe("File > Export names its vault", () => {
   it("lists the folders of the chosen vault only", () => {
     open([HOME, CLINIC], "lin-A");
     render(<ExportDialog onClose={() => {}} />);
-    fireEvent.click(screen.getByText("Select Folders"));
+    fireEvent.click(screen.getByText("Chosen folders"));
     expect(screen.getByText("Choose a vault first")).toBeInTheDocument();
     fireEvent.change(source()!, { target: { value: "tv-clinic" } });
     expect(screen.getByText("Patients")).toBeInTheDocument();

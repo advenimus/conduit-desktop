@@ -88,7 +88,6 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
     <Dialog
       open
       tone="warn"
-      icon="alertTriangle"
       title={`Unlock ${name} automatically?`}
       width={420}
       layer={layer}
@@ -107,22 +106,22 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={busy || (needsPassword && password.length === 0)} loading={busy} loadingLabel="Turning on...">
-            Turn On
+            Turn on
           </Button>
         </>
       }
     >
-      <p className="text-ink-muted">
+      <p>
         Conduit will keep the master password for {vaultFileName(path)} in the {storeName} and open this vault when Conduit starts, without asking.
       </p>
       <Callout tone="warning">{AUTO_UNLOCK_WARNING}</Callout>
-      {replacement && <p className="text-ink-muted">{replacement}</p>}
+      {replacement && <p>{replacement}</p>}
       {needsPassword && (
         <>
-          <p className="text-ink-muted">
+          <p>
             {mode === "settings" ? "Enter your master password to turn this on." : "It's been a while since you unlocked. Enter your master password to turn this on."}
           </p>
-          <FormField label="Master Password">
+          <FormField label="Master password">
             <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter master password" autoFocus disabled={busy} />
           </FormField>
           {touchIdHere && biometricEnabled && (
@@ -136,7 +135,7 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
         <p className="text-meta text-ink-muted">
           Safer: open {name} at startup and unlock it with Touch ID.{" "}
           <Button variant="link" size="sm" onClick={() => void useTouchIdInstead()} disabled={busy}>
-            Use Touch ID Instead
+            Use Touch ID instead
           </Button>
         </p>
       )}

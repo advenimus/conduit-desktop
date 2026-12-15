@@ -10,7 +10,7 @@ import {
   type SshKeyGenSettings,
   type SshKeyGenResult,
 } from "../../utils/sshKeyTypes";
-import { Button, Callout, Dialog, FormField, SegmentedControl, TextInput, cx } from "../ui";
+import { Button, Callout, Dialog, FIELD_LABEL_CLASS, FormField, SegmentedControl, TextInput, cx } from "../ui";
 import { FULL_WIDTH_SEGMENTS } from "./segments";
 import SshKeyOutput from "./SshKeyOutput";
 import { errorText } from "../../lib/errorText";
@@ -161,14 +161,14 @@ export default function SshKeyGeneratorDialog({
             <TextInput
               value={credentialName}
               onChange={(e) => setCredentialName(e.target.value)}
-              placeholder="Credential name..."
+              placeholder="Credential name"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSaveToVault();
               }}
             />
           </div>
-          <Button variant="primary" icon="floppy" loading={saving} onClick={handleSaveToVault} disabled={!credentialName.trim()}>
+          <Button variant="primary" loading={saving} onClick={handleSaveToVault} disabled={!credentialName.trim()}>
             Save
           </Button>
           <Button variant="ghost" onClick={() => setShowSaveForm(false)}>
@@ -179,23 +179,15 @@ export default function SshKeyGeneratorDialog({
 
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Button
-            icon="terminalAlt"
-            onClick={handleCopyInstallCommand}
-            title="Copy a shell command that adds this public key to a server's authorized_keys"
-          >
-            Copy Install Command
+          <Button onClick={handleCopyInstallCommand} title="Copy a shell command that adds this public key to a server's authorized_keys">
+            Copy install command
           </Button>
-          {isUnlocked && !showSaveForm && (
-            <Button icon="floppy" onClick={() => setShowSaveForm(true)}>
-              Save to Vault
-            </Button>
-          )}
+          {isUnlocked && !showSaveForm && <Button onClick={() => setShowSaveForm(true)}>Save to vault</Button>}
         </div>
         <div className="flex items-center gap-2">
           {onUseKey && (
             <Button variant="primary" onClick={handleUseKey}>
-              Use Private Key
+              Use private key
             </Button>
           )}
           <Button
@@ -204,7 +196,7 @@ export default function SshKeyGeneratorDialog({
               onClose();
             }}
           >
-            Copy Public Key & Close
+            Copy public key and close
           </Button>
         </div>
       </div>
@@ -214,16 +206,16 @@ export default function SshKeyGeneratorDialog({
   return (
     <Dialog
       open
-      title="SSH Key Generator"
+      title="SSH key generator"
       onClose={onClose}
       width={result ? 768 : 512}
-      footer={result ? resultFooter : <Button onClick={onClose}>Close</Button>}
+      footer={result ? resultFooter : <Button onClick={onClose}>Cancel</Button>}
     >
       {/* Side by side once a key exists */}
       <div className={cx(result && "flex gap-4")}>
         <div className={cx("space-y-4", result && "w-1/2 shrink-0")}>
           <div>
-            <label className="mb-1 block text-meta font-semibold text-ink-secondary">Key Type</label>
+            <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Key type</label>
             <SegmentedControl
               options={keyTypes}
               value={settings.type}
@@ -234,7 +226,7 @@ export default function SshKeyGeneratorDialog({
 
           {settings.type === "rsa" && (
             <div>
-              <label className="mb-1 block text-meta font-semibold text-ink-secondary">Key Size</label>
+              <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Key size</label>
               <SegmentedControl
                 options={rsaBitsOptions}
                 value={`${settings.rsaBits}`}
@@ -246,7 +238,7 @@ export default function SshKeyGeneratorDialog({
 
           {settings.type === "ecdsa" && (
             <div>
-              <label className="mb-1 block text-meta font-semibold text-ink-secondary">Curve</label>
+              <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Curve</label>
               <SegmentedControl
                 options={ecdsaCurveOptions}
                 value={settings.ecdsaCurve}
@@ -299,7 +291,7 @@ export default function SshKeyGeneratorDialog({
             loading={generating}
             loadingLabel="Generating..."
           >
-            {result ? "Regenerate Key Pair" : "Generate Key Pair"}
+            {result ? "Regenerate key pair" : "Generate key pair"}
           </Button>
 
           {error && <Callout tone="danger">{error}</Callout>}

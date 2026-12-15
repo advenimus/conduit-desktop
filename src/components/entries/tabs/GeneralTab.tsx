@@ -94,11 +94,11 @@ export default function GeneralTab({
 }
 
 function namePlaceholder(entryType: EntryType, credentialType?: string | null): string {
-  if (credentialType === "rd_gateway") return "Office Gateway";
+  if (credentialType === "rd_gateway") return "Office gateway";
   if (entryType === "web") return "Google";
-  if (entryType === "document") return "Meeting Notes";
+  if (entryType === "document") return "Meeting notes";
   if (entryType === "command") return "Restart service";
   if (credentialType === "ssh_key") return "Deploy key";
   if (entryType === "credential") return "Domain admin login";
-  return "Production Server";
+  return "Production server";
 }

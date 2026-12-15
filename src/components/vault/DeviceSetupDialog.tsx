@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { invoke } from "../../lib/electron";
 import RecoveryPassphraseDialog from "./RecoveryPassphraseDialog";
-import { CheckIcon, DesktopIcon, KeyIcon, type IconComponent } from "../../lib/icons";
-import { Button, Callout, Dialog, Spinner, TextInput } from "../ui";
+import { DesktopIcon, KeyIcon, type IconComponent } from "../../lib/icons";
+import { Button, Callout, Dialog, EmptyState, Spinner, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
 const NO_KEY_STORE_NOTE =
@@ -206,7 +206,7 @@ export default function DeviceSetupDialog({
       <>
         {skip}
         <Button variant="primary" onClick={handleGenerateKey}>
-          Generate Identity Key
+          Generate identity key
         </Button>
       </>
     ) : mode === "choose" ? (
@@ -226,8 +226,16 @@ export default function DeviceSetupDialog({
     ) : undefined;
 
   return (
-    <Dialog open title="Set Up Team Access" icon="devices" width={440} hideClose closeOnEscape={false} onClose={onSkip} footer={footer}>
-      <p className="-mt-2 pl-9 text-meta text-ink-muted">Configure this device for team vaults</p>
+    <Dialog
+      open
+      title="Set up team access"
+      description="Set up this device to open team vaults"
+      width={440}
+      hideClose
+      closeOnEscape={false}
+      onClose={onSkip}
+      footer={footer}
+    >
 
       {mode === "loading" && (
         <div className="flex items-center justify-center py-8">
@@ -242,35 +250,28 @@ export default function DeviceSetupDialog({
       )}
 
       {mode === "first-time" && (
-        <Callout tone="info" icon="shieldCheck" title="Identity Key Required">
-          Team vaults use zero-knowledge encryption. An identity key will
-          be generated for this device and a recovery passphrase will be
-          provided for backup.
-        </Callout>
+        <p>Conduit creates a key for this device and gives you a recovery passphrase to keep.</p>
       )}
 
       {mode === "generating" && (
         <div className="flex flex-col items-center gap-3 py-8">
           <Spinner size={24} className="text-ink-muted" />
-          <p className="text-body text-ink">Generating identity key...</p>
+          <p className="text-ink">Creating your key...</p>
         </div>
       )}
 
       {mode === "choose" && (
         <>
-          <p className="text-body text-ink-secondary">
-            An identity key was previously set up on another device. Choose how
-            to recover it:
-          </p>
+          <p>You set up a key on another device. Choose how to bring it to this one.</p>
           <RecoveryOption
             icon={KeyIcon}
-            title="Enter Recovery Passphrase"
+            title="Enter recovery passphrase"
             description="Use the recovery passphrase you saved"
             onClick={() => setMode("passphrase")}
           />
           <RecoveryOption
             icon={DesktopIcon}
-            title="Authorize From Existing Device"
+            title="Approve from another device"
             description="Approve access from a device you already use"
             onClick={handleRequestDeviceAuth}
             disabled={loading}
@@ -280,10 +281,7 @@ export default function DeviceSetupDialog({
 
       {mode === "passphrase" && (
         <>
-          <p className="text-body text-ink-secondary">
-            Enter the recovery passphrase you saved when setting up your
-            first device.
-          </p>
+          <p>Enter the recovery passphrase you saved when you set up your first device.</p>
           <TextInput
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
@@ -301,13 +299,11 @@ export default function DeviceSetupDialog({
         <div className="flex flex-col items-center gap-4 py-6">
           <Spinner size={24} className="text-ink-muted" />
           <div className="text-center">
-            <p className="text-body text-ink">Waiting for approval...</p>
-            <p className="mt-1 text-meta text-ink-muted">
-              Open Conduit on your existing device and type this code to approve
-            </p>
+            <p className="text-ink">Waiting for approval...</p>
+            <p className="mt-1 text-meta text-ink-muted">Open Conduit on your other device and type this code</p>
           </div>
           {requestCode && (
-            <p className="select-all font-mono text-title font-semibold tracking-widest text-ink" data-testid="device-auth-code">
+            <p className="select-all font-mono text-title font-semibold text-ink" data-testid="device-auth-code">
               {requestCode}
             </p>
           )}
@@ -316,12 +312,7 @@ export default function DeviceSetupDialog({
       )}
 
       {mode === "success" && (
-        <div className="flex flex-col items-center gap-4 py-6">
-          <div className="flex size-12 items-center justify-center rounded-full bg-success-bg">
-            <CheckIcon size={24} className="text-success" />
-          </div>
-          <p className="text-body text-ink">Device set up successfully!</p>
-        </div>
+        <EmptyState icon="circleCheck" title="This device is set up" />
       )}
 
       {mode === "error" && <Callout tone="danger">{error}</Callout>}
@@ -347,11 +338,11 @@ function RecoveryOption({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="group flex w-full items-center gap-3 rounded-md border border-card-border p-3 text-left transition-colors hover:border-(--c-control-border) hover:bg-hover disabled:opacity-40"
+      className="group flex w-full items-center gap-3 rounded-md border border-card-border px-3 py-2 text-left transition-colors hover:border-(--c-control-border) hover:bg-hover disabled:opacity-40"
     >
-      <Icon size={20} className="shrink-0 text-ink-muted transition-colors group-hover:text-ink" />
+      <Icon size={16} className="shrink-0 text-ink-muted transition-colors group-hover:text-ink" />
       <span className="min-w-0">
-        <span className="block text-body font-medium text-ink">{title}</span>
+        <span className="block text-ink">{title}</span>
         <span className="block text-meta text-ink-muted">{description}</span>
       </span>
     </button>

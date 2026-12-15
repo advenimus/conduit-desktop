@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "../../lib/icons";
-import { Button, IconButton, IconSlot, cx } from "../ui";
+import { Button, IconButton, Tag, cx } from "../ui";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
@@ -45,11 +45,8 @@ interface VaultSectionProps {
 /** Lines the note row up under the name: head padding, button padding, chevron and gap. */
 const NOTES_INDENT = "pl-8";
 
-/** The tree hangs from a guide line under the chevron's middle: head and button padding plus half the 20px chevron, less half the line. */
-const BODY_GUIDE = "ml-[15px] border-l border-control pb-1";
-
-/** Every tag on the name line: one quiet style, 11px medium, the icon and word 4px apart, no box. */
-const TAG = "inline-flex h-5 shrink-0 items-center gap-1 rounded px-0.5 text-meta leading-5 font-medium";
+/** A button around a Tag: no box of its own, a focus ring the size of the tag. */
+const TAG_BUTTON = "inline-flex shrink-0 rounded transition-opacity hover:opacity-80";
 
 /** Below this header width the members button gives its room to the name; the vault menu still has it. */
 const NARROW_HEAD_HIDDEN = "@max-[16rem]/vault-head:hidden";
@@ -79,15 +76,10 @@ function TrustMark({ kind, compactWord, onTrust, onRemoveTrust }: TrustMarkProps
   if (kind === "trusted") {
     return (
       <span data-cv-vault-trust="trusted" className="contents">
-        <button
-          type="button"
-          title={TRUSTED_TITLE}
-          aria-label="Trusted. Click to stop trusting this vault."
-          onClick={onRemoveTrust}
-          className={cx(TAG, "text-link transition-colors hover:bg-hover")}
-        >
-          <IconSlot icon="shieldCheck" size={12} compact className="shrink-0" />
-          <span className={compactWord}>Trusted</span>
+        <button type="button" title={TRUSTED_TITLE} aria-label="Trusted. Click to stop trusting this vault." onClick={onRemoveTrust} className={TAG_BUTTON}>
+          <Tag tone="info" icon="shieldCheck">
+            <span className={compactWord}>Trusted</span>
+          </Tag>
         </button>
       </span>
     );
@@ -95,15 +87,7 @@ function TrustMark({ kind, compactWord, onTrust, onRemoveTrust }: TrustMarkProps
   if (kind === "untrusted") {
     return (
       <span data-cv-vault-trust="untrusted" className="contents">
-        <button
-          type="button"
-          title={NOT_TRUSTED_TITLE}
-          onClick={onTrust}
-          className={cx(TAG, "text-ink-muted transition-colors hover:bg-hover hover:text-ink-secondary")}
-        >
-          <IconSlot icon="shield" size={12} compact className="shrink-0" />
-          <span className="sr-only">Agents ask first</span>
-        </button>
+        <IconButton size="sm" icon="shield" title={NOT_TRUSTED_TITLE} label="Agents ask first" onClick={onTrust} />
       </span>
     );
   }
@@ -174,7 +158,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               className="flex min-h-5 min-w-0 flex-1 items-start gap-1.5 rounded px-0.5 text-left transition-colors enabled:hover:bg-hover disabled:cursor-default"
             >
               <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
-                {expandable && (collapsed ? <ChevronRightIcon size={16} /> : <ChevronDownIcon size={16} />)}
+                {expandable && (collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />)}
               </span>
               <span data-cv-vault-lock-state="" data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined} className="sr-only">
                 {stateText}
@@ -193,16 +177,14 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             <div ref={tagsRef} data-cv-vault-tags="" data-cv-vault-tags-compact={compact ? "" : undefined} className="flex h-5 shrink-0 items-center gap-1">
               {trustMark}
               {team && (
-                <span className={cx(TAG, "text-ink-muted")} title={TEAM_TITLE}>
-                  <IconSlot icon="users" size={12} compact className="shrink-0" />
+                <Tag icon="users" title={TEAM_TITLE}>
                   <span className={compactWord}>Team</span>
-                </span>
+                </Tag>
               )}
               {startup && (
-                <span className={cx(TAG, "text-ink-muted")} title={STARTUP_TITLE}>
-                  <IconSlot icon="rocket" size={12} compact className="shrink-0" />
+                <Tag icon="playerPlay" title={STARTUP_TITLE}>
                   <span className={compactWord}>Startup</span>
-                </span>
+                </Tag>
               )}
             </div>
           </div>
@@ -248,9 +230,11 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
           )}
         </div>
       </div>
-      {open && !collapsed && <div data-cv-vault-body="" className={BODY_GUIDE}>
+      {open && !collapsed && (
+        <div data-cv-vault-body="" className="pb-1">
           {children}
-        </div>}
+        </div>
+      )}
     </section>
   );
 }

@@ -37,7 +37,7 @@ async function twoDevices(ctx) {
 
   await flows.enterLocalMode(b);
   const hubText = await ui.bodyText(b);
-  ctx.check(hubText.includes('Open Vault File') && hubText.includes('New Vault'), 'device b shows the vault hub actions');
+  ctx.check(hubText.includes('Open vault file') && hubText.includes('New vault'), 'device b shows the vault hub actions');
   await ctx.shot(b, 'hub-local-mode');
 }
 

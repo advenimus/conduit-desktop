@@ -64,9 +64,8 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
   return (
     <Dialog
       open
-      title="Change Password"
-      description="Update the master password for this vault"
-      icon="lock"
+      title="Change password"
+      description="Set a new master password for this vault"
       width={420}
       hideClose
       closeOnEscape={false}
@@ -76,12 +75,12 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!isValid} loading={loading}>
-            Change Password
+            Change password
           </Button>
         </>
       }
     >
-      <FormField label="Current Password">
+      <FormField label="Current password">
         <PasswordField
           value={currentPassword}
           onChange={(value) => {
@@ -96,7 +95,7 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
       </FormField>
 
       <FormField
-        label="New Password"
+        label="New password"
         description={
           passwordTooShort ? <span className="text-warning">Password must be at least {MIN_MASTER_PASSWORD_LENGTH} characters</span> : undefined
         }
@@ -114,7 +113,7 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
       </FormField>
 
       <FormField
-        label="Confirm New Password"
+        label="Confirm new password"
         description={passwordsMismatch ? <span className="text-warning">Passwords do not match</span> : undefined}
       >
         <PasswordField
@@ -130,9 +129,8 @@ export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswor
       </FormField>
 
       {engineSync && (
-        <Checkbox checked={eraseDeleted} onChange={setEraseDeleted} className="text-meta text-ink-muted">
-          Also permanently delete items in Recently deleted, on every device. Recommended if your old
-          password may have leaked.
+        <Checkbox checked={eraseDeleted} onChange={setEraseDeleted} description="Recommended if your old password may have leaked">
+          Also permanently delete items in Recently deleted, on every device
         </Checkbox>
       )}
 

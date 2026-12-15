@@ -66,7 +66,7 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     invoke.mockRejectedValue(new Error("That password didn't work."));
     const onClose = vi.fn();
     render(<AutoUnlockWarningDialog mode="settings" onClose={onClose} />);
-    const turnOn = screen.getByRole("button", { name: "Turn On" });
+    const turnOn = screen.getByRole("button", { name: "Turn on" });
     expect(turnOn).toBeDisabled();
     fireEvent.change(screen.getByPlaceholderText("Enter master password"), { target: { value: "nope" } });
     fireEvent.click(turnOn);
@@ -76,17 +76,17 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("offers Use Touch ID Instead only on a Mac with Touch ID", () => {
+  it("offers Use Touch ID instead only on a Mac with Touch ID", () => {
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Use Touch ID Instead" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use Touch ID instead" })).toBeNull();
     cleanup();
     useVaultStore.setState({ biometricAvailable: true });
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Use Touch ID Instead" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use Touch ID instead" })).toBeInTheDocument();
     cleanup();
     useStartupVaultStore.setState({ status: status({ platform: "win32" }) });
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Use Touch ID Instead" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use Touch ID instead" })).toBeNull();
   });
 
   it("Escape acts as Cancel", () => {
@@ -100,12 +100,12 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     invoke.mockRejectedValueOnce(new Error(PROOF_EXPIRED_MESSAGE)).mockResolvedValueOnce(status({ savedPaths: [VAULT], onVaultIds: ["W"] }));
     const onClose = vi.fn();
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={onClose} />);
-    fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await nextTask();
     expect(invoke).toHaveBeenCalledWith("auto_unlock_enable", { vaultId: "W", proof: { kind: "recent-unlock" } });
     expect(document.querySelector("[data-cv-error]")).toBeNull();
     expect(screen.getByText(/Enter your master password to turn this on/)).toBeInTheDocument();
-    const turnOn = screen.getByRole("button", { name: "Turn On" });
+    const turnOn = screen.getByRole("button", { name: "Turn on" });
     expect(turnOn).toBeDisabled();
     fireEvent.change(screen.getByPlaceholderText("Enter master password"), { target: { value: "pw" } });
     fireEvent.click(turnOn);
@@ -117,31 +117,31 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
   it("another error in after-unlock mode stays an error", async () => {
     invoke.mockRejectedValueOnce(new Error("Conduit couldn't save the unlock. Try again."));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await nextTask();
     expect(document.querySelector("[data-cv-error]")).toHaveTextContent("Try again.");
     expect(screen.queryByPlaceholderText("Enter master password")).toBeNull();
   });
 
-  it("another vault with a saved unlock keeps it: the line says both open, and Turn On says only that it is on", async () => {
+  it("another vault with a saved unlock keeps it: the line says both open, and Turn on says only that it is on", async () => {
     const home = "/v/Home.conduit";
     useStartupVaultStore.setState({ status: status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }], savedPaths: [home] }) });
     invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }], savedPaths: [home, VAULT], onVaultIds: ["W"] }));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
     expect(screen.getByText("Conduit will also open Work when it starts.")).toBeInTheDocument();
     expect(screen.queryByText(/will stop unlocking automatically/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await nextTask();
     expect(toasts).toEqual([{ type: "success", title: "Automatic unlock is on" }]);
   });
 
-  it("Use Touch ID Instead adds this vault to the startup vaults and leaves the other vault's saved unlock", async () => {
+  it("Use Touch ID instead adds this vault to the startup vaults and leaves the other vault's saved unlock", async () => {
     const home = "/v/Home.conduit";
     useVaultStore.setState({ biometricAvailable: true, biometricEnabled: true });
     useStartupVaultStore.setState({ status: status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }], savedPaths: [home] }) });
     invoke.mockResolvedValueOnce(status({ startupVaults: [{ kind: "personal", path: home, lineageId: "H" }, { kind: "personal", path: VAULT, lineageId: "W" }] }));
     render(<AutoUnlockWarningDialog mode="after-unlock" onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Use Touch ID Instead" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use Touch ID instead" }));
     await nextTask();
     expect(invoke).toHaveBeenCalledWith("startup_vault_add", { kind: "personal", path: VAULT });
     expect(toasts.map((t) => t.title)).toEqual(["Work opens at startup"]);

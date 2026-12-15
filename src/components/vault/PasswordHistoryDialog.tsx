@@ -4,7 +4,6 @@ import { useAuthStore } from "../../stores/authStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { getPasswordHistoryLimit } from "../../lib/tier";
 import type { PasswordHistoryEntry } from "../../types/entry";
-import { ClockIcon, LockIcon, UserIcon } from "../../lib/icons";
 import SeePlansLink from "../upgrade/SeePlansLink";
 import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
 import { errorText } from "../../lib/errorText";
@@ -80,23 +79,21 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
           Free plan shows {limit} most recent changes. <SeePlansLink />
         </p>
       )}
-      <Button onClick={onClose}>Close</Button>
+      <Button variant="primary" onClick={onClose}>Done</Button>
     </>
   );
 
   return (
     <Dialog
       open
-      title="Password History"
-      icon="history"
+      title="Password history"
+      description={<span className="block truncate">{entryName}</span>}
       width={520}
       style={{ maxHeight: 600 }}
       closeOnEscape={false}
       onClose={onClose}
       footer={footer}
     >
-      <p className="-mt-2 max-w-[376px] truncate pl-9 text-meta text-ink-muted">{entryName}</p>
-
       {loading && (
         <div className="flex items-center justify-center py-12">
           <Spinner size={24} className="text-ink-muted" />
@@ -104,21 +101,16 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
       )}
 
       {!loading && history.length === 0 && (
-        <div className="py-4">
-          <EmptyState icon="history" title="No password changes recorded yet" />
-        </div>
+        <EmptyState icon="history" title="No password changes yet" />
       )}
 
       {!loading && history.length > 0 && (
-        <div className="space-y-2">
+        <div className="divide-y divide-divider">
           {history.map((entry) => {
             return (
-              <div key={entry.id} className="rounded-md border border-card-border px-3 py-2.5 transition-colors hover:bg-hover">
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-meta text-ink-muted">
-                    <ClockIcon size={12} compact className="text-ink-muted" />
-                    {formatDateTime(entry.changed_at)}
-                  </div>
+              <div key={entry.id} className="py-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-meta text-ink-muted">{formatDateTime(entry.changed_at)}</span>
                   <div className="flex items-center gap-0.5">
                     {entry.has_password && (
                       <>
@@ -133,22 +125,20 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
                 </div>
 
                 {entry.username && (
-                  <div className="mb-1 flex items-center gap-1.5 text-meta">
-                    <UserIcon size={12} compact className="text-ink-muted" />
-                    <span className="text-ink-muted">Username</span>
-                    <span className="text-ink">{entry.username}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="w-20 shrink-0 text-ink-muted">Username</span>
+                    <span className="truncate font-mono text-ink">{entry.username}</span>
                   </div>
                 )}
 
                 {entry.has_password && (
-                  <div className="mb-1 flex items-center gap-1.5 text-meta">
-                    <LockIcon size={12} compact className="text-ink-muted" />
-                    <span className="text-ink-muted">Password</span>
+                  <div className="flex items-center gap-2">
+                    <span className="w-20 shrink-0 text-ink-muted">Password</span>
                     <span className="font-mono text-ink">{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>
                   </div>
                 )}
 
-                {entry.changed_by && <div className="mt-1 text-meta text-ink-muted">Changed by {entry.changed_by}</div>}
+                {entry.changed_by && <div className="text-meta text-ink-muted">Changed by {entry.changed_by}</div>}
               </div>
             );
           })}

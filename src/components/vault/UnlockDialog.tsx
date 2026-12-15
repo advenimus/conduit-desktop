@@ -14,7 +14,6 @@ import { AutoUnlockCheckbox, AutoUnlockFallbackNote } from "./AutoUnlockFields";
 import { useAutoUnlockChoice } from "./useAutoUnlockChoice";
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
 import { toastStartupOpenCancelled, turnOffAutoUnlock } from "../../lib/startup-vault";
-import { CloudIcon } from "../../lib/icons";
 import { Button, Callout, Checkbox, Dialog, FormField, IconButton, TextInput } from "../ui";
 
 /** "saved": the startup vault's automatic attempt, and every retry or typed password in its fallback. */
@@ -285,8 +284,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
   return (
     <Dialog
       open
-      title={isInitializing ? "Create Vault" : "Unlock Vault"}
-      icon="lock"
+      title={isInitializing ? "Create vault" : "Unlock vault"}
       width={384}
       hideClose
       onClose={cancel}
@@ -295,7 +293,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
         <>
           <Button onClick={cancel}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!canSubmit} loading={isLoading} loadingLabel="Please wait...">
-            {isInitializing ? "Create Vault" : "Unlock"}
+            {isInitializing ? "Create vault" : "Unlock"}
           </Button>
         </>
       }
@@ -303,12 +301,12 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
       {(currentVaultPath || !choice.keepMode) && (
         <div className="space-y-1">
           {currentVaultPath && (
-            <p className="text-meta text-ink-muted truncate" title={currentVaultPath}>
+            <p className="truncate text-meta text-ink-muted" title={currentVaultPath}>
               {currentVaultPath.split(/[/\\]/).pop()}
             </p>
           )}
           {!choice.keepMode && (
-            <p className="text-body text-ink-muted">
+            <p>
               {isInitializing
                 ? "Set a master password to protect your credentials"
                 : biometricUnlockInProgress
@@ -330,7 +328,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
         />
       )}
 
-      <FormField label="Master Password">
+      <FormField label="Master password">
         <TextInput
           type={passwordType}
           value={password}
@@ -357,7 +355,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
 
       {isInitializing && (
         <>
-          <FormField label="Confirm Password" error={confirmMismatch ? "Passwords do not match" : undefined}>
+          <FormField label="Confirm password" error={confirmMismatch ? "Passwords do not match" : undefined}>
             <TextInput
               type={passwordType}
               value={confirmPassword}
@@ -370,12 +368,9 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
             <Checkbox
               checked={cloudBackup}
               onChange={setCloudBackup}
-              description="End-to-end encrypted with AES-256-GCM. Your master password never leaves this device."
+              description="Encrypted on this device. Your master password never leaves it."
             >
-              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                <CloudIcon size={16} className="text-info" />
-                Back up to the cloud
-              </span>
+              Back up to the cloud
             </Checkbox>
           )}
         </>
@@ -389,7 +384,7 @@ export default function UnlockDialog({ onSuccess, onCancel }: UnlockDialogProps)
           actions={
             lineRetryable && lineError ? (
               <Button variant="link" size="sm" onClick={() => void handleRetry({ password: null, opts: {} })} disabled={retrying}>
-                Try Again
+                Try again
               </Button>
             ) : undefined
           }

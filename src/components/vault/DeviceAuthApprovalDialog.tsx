@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { invoke } from "../../lib/electron";
-import { CheckIcon, CloseIcon } from "../../lib/icons";
-import { Button, Callout, Card, Dialog, TextInput } from "../ui";
+import { Button, Callout, Dialog, EmptyState, FormField, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
 interface DeviceAuthApprovalDialogProps {
@@ -55,10 +54,10 @@ export default function DeviceAuthApprovalDialog({
 
   const footer = result ? undefined : (
     <>
-      <Button icon="close" onClick={handleDeny} disabled={loading}>
+      <Button onClick={handleDeny} disabled={loading}>
         Deny
       </Button>
-      <Button variant="primary" icon="check" onClick={handleApprove} loading={loading} disabled={!code.trim()}>
+      <Button variant="primary" onClick={handleApprove} loading={loading} disabled={!code.trim()}>
         Approve
       </Button>
     </>
@@ -67,57 +66,35 @@ export default function DeviceAuthApprovalDialog({
   return (
     <Dialog
       open
-      title="Device Authorization Request"
-      icon="desktop"
+      title="Approve a new device"
       width={400}
       hideClose
       closeOnEscape={false}
       onClose={onClose}
       footer={footer}
     >
-      {result === "approved" && (
-        <div className="flex flex-col items-center gap-3 py-6">
-          <div className="flex size-12 items-center justify-center rounded-full bg-success-bg">
-            <CheckIcon size={24} className="text-success" />
-          </div>
-          <p className="text-body text-success">Device authorized successfully</p>
-        </div>
-      )}
+      {result === "approved" && <EmptyState icon="circleCheck" title="Device approved" />}
 
-      {result === "denied" && (
-        <div className="flex flex-col items-center gap-3 py-6">
-          <div className="flex size-12 items-center justify-center rounded-full bg-danger-bg">
-            <CloseIcon size={24} className="text-danger" />
-          </div>
-          <p className="text-body text-danger">Request denied</p>
-        </div>
-      )}
+      {result === "denied" && <EmptyState icon="close" title="Request denied" />}
 
       {!result && (
         <>
-          <p className="text-body text-ink-secondary">
-            A new device is requesting access to your team vault keys. Only
-            approve if you initiated this from another device.
+          <p>
+            <span className="text-ink">{deviceName}</span> is asking for your team vault keys. Approve only if you started this on that device.
           </p>
 
-          <Card className="flex items-center gap-2 text-body">
-            <span className="text-ink-muted">Device:</span>
-            <span className="font-medium text-ink">{deviceName}</span>
-          </Card>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-meta text-ink-secondary">Code shown on the new device</span>
+          <FormField label="Code shown on the new device">
             <TextInput
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="XXXX XXXX XXXX"
-              className="font-mono uppercase"
+              className="font-mono"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleApprove();
               }}
             />
-          </label>
+          </FormField>
 
           {error && <Callout tone="danger">{error}</Callout>}
         </>

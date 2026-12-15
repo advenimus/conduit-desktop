@@ -46,7 +46,7 @@ afterEach(() => {
 describe("EntryDialog names", () => {
   it("titles a password entry with the picker's name, not the stored type", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="generic" />);
-    expect(heading().textContent).toBe("New Password Entry");
+    expect(heading().textContent).toBe("New Password entry");
     expect(panel().textContent).not.toMatch(/CREDENTIAL|WEB\b/);
   });
 
@@ -65,33 +65,33 @@ describe("EntryDialog names", () => {
     expect(screen.getByPlaceholderText("Deploy key")).toBeTruthy();
     unmount();
     render(<EntryDialog onClose={vi.fn()} presetType="ssh" />);
-    expect(screen.getByPlaceholderText("Production Server")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Production server")).toBeTruthy();
   });
 });
 
 describe("EntryDialog type step", () => {
-  it("is a Dialog titled New Entry at today's 448px width with the vault strip and the type chips", () => {
+  it("is a Dialog titled New entry at 560px with the vault strip and the type rows", () => {
     render(<EntryDialog onClose={vi.fn()} />);
-    expect(heading().textContent).toBe("New Entry");
-    expect(panel().style.maxWidth).toBe("448px");
-    expect(panel().textContent).toContain("Saving to:");
-    expect(panel().textContent).toContain("Saving to:Acme Infrastructure");
+    expect(heading().textContent).toBe("New entry");
+    expect(panel().style.maxWidth).toBe("560px");
+    expect(panel().textContent).toContain("Saving to");
+    expect(panel().textContent).toContain("Saving to Acme Infrastructure");
     expect(panel().textContent).not.toContain(".conduit");
-    expect([...panel().querySelectorAll("button[aria-describedby]")].map((b) => b.getAttribute("aria-label"))).toEqual(["SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH Key"]);
+    expect([...panel().querySelectorAll("button[aria-describedby]")].map((b) => b.getAttribute("aria-label"))).toEqual(["SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH key"]);
     expect(panel().querySelector("form")).toBeNull();
   });
 
-  it("draws the group labels without CSS uppercase and the chips on neutral tiles in their entry colors", () => {
+  it("draws the group labels without CSS uppercase and the types as plain rows, the entry color on the glyph only", () => {
     render(<EntryDialog onClose={vi.fn()} />);
     const label = screen.getByText("Connections");
     expect(label.className).not.toMatch(/uppercase|tracking/);
     expect(label.className).toContain("text-meta");
     const ssh = screen.getByRole("button", { name: "SSH" });
-    expect(ssh.className).toContain("bg-well");
-    expect(ssh.className).toContain("border-card-border");
-    expect(ssh.className).toContain("text-entry-ssh");
-    expect(screen.getByRole("button", { name: "Web" }).className).toContain("text-entry-web");
-    expect(screen.getByRole("button", { name: "SSH Key" }).className).toContain("text-entry-sshkey");
+    expect(ssh.className).not.toMatch(/bg-well|border-card-border|text-entry-/);
+    const glyph = (name: string) => screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("class") ?? "";
+    expect(glyph("SSH")).toContain("text-entry-ssh");
+    expect(glyph("Web")).toContain("text-entry-web");
+    expect(glyph("SSH key")).toContain("text-entry-sshkey");
   });
 
   it("keeps today's close behavior: no Escape, no scrim click, the close button closes", () => {
@@ -111,7 +111,7 @@ describe("EntryDialog form step", () => {
   it("opens the form at 768px inside one form with the nav, the fields and the footer", () => {
     render(<EntryDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "SSH" }));
-    expect(heading().textContent).toBe("New SSH Entry");
+    expect(heading().textContent).toBe("New SSH entry");
     expect(panel().style.maxWidth).toBe("768px");
     const form = panel().querySelector("form[data-cv-dialog-form]") as HTMLFormElement;
     expect(form).not.toBeNull();
@@ -138,7 +138,7 @@ describe("EntryDialog form step", () => {
   it("wraps each single field in its label, the first span holding the exact text", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="rdp" />);
     const name = labelWithText("Name*");
-    expect(name.querySelector("input")?.getAttribute("placeholder")).toBe("Production Server");
+    expect(name.querySelector("input")?.getAttribute("placeholder")).toBe("Production server");
     expect(labelWithText("Host").querySelector("input")?.getAttribute("placeholder")).toBe("192.168.1.1");
     expect(labelWithText("Port").querySelector("input")?.getAttribute("type")).toBe("number");
     expect(labelWithText("Domain").querySelector("input")?.getAttribute("placeholder")).toBe("DOMAIN");
@@ -153,10 +153,10 @@ describe("EntryDialog form step", () => {
     const password = [...panel().querySelectorAll("label")].find((l) => l.textContent === "Password")!;
     const group = password.parentElement as HTMLElement;
     expect(group.querySelector("input")?.getAttribute("type")).toBe("password");
-    expect([...group.querySelectorAll("button")].map((b) => b.getAttribute("title"))).toEqual(["Password Generator", "Show password"]);
-    expect(screen.getByRole("button", { name: "Import QR Code" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enter Secret Key" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "None (use inline credentials)" })).toBeTruthy();
+    expect([...group.querySelectorAll("button")].map((b) => b.getAttribute("title"))).toEqual(["Password generator", "Show password"]);
+    expect(screen.getByRole("button", { name: "Import QR code" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enter setup key" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "None, use the entry's own login" })).toBeTruthy();
   });
 
   it("shows the SSH username error as data-cv-error and switches to the Credentials tab", () => {
@@ -217,8 +217,8 @@ describe("EntryDialog RDP gateway picker", () => {
     const dialogs = () => [...document.querySelectorAll("[data-dialog-content]")] as HTMLElement[];
     expect(dialogs()).toHaveLength(2);
     const nested = dialogs()[1];
-    expect(within(nested).getByRole("heading", { level: 2 }).textContent).toBe("New RD Gateway Entry");
-    fireEvent.change(within(nested).getByPlaceholderText("Office Gateway"), { target: { value: "New gw" } });
+    expect(within(nested).getByRole("heading", { level: 2 }).textContent).toBe("New RD Gateway entry");
+    fireEvent.change(within(nested).getByPlaceholderText("Office gateway"), { target: { value: "New gw" } });
     fireEvent.click(within(nested.querySelector("nav")!).getByRole("button", { name: "Server" }));
     fireEvent.change(within(nested).getByLabelText("Gateway server"), { target: { value: "gw.new" } });
     fireEvent.submit(nested.querySelector("form")!);
@@ -241,7 +241,7 @@ describe("EntryDialog RD Gateway object", () => {
 
   it("opens with the gateway tabs and title", () => {
     start();
-    expect(heading().textContent).toBe("New RD Gateway Entry");
+    expect(heading().textContent).toBe("New RD Gateway entry");
     expect(buttonTexts(nav())).toEqual(["General", "Information", "Server", "Login"]);
   });
 
@@ -249,7 +249,7 @@ describe("EntryDialog RD Gateway object", () => {
     start();
     fireEvent.submit(panel().querySelector("form")!);
     expect(createEntry).not.toHaveBeenCalled();
-    expect(panel().querySelector("[data-cv-dialog-footer] [data-cv-error]")?.textContent).toBe("Enter a gateway server.");
+    expect(panel().querySelector("[data-cv-error]")?.textContent).toBe("Enter a gateway server.");
     expect(within(nav()).getByRole("button", { name: "Server" }).hasAttribute("data-selected")).toBe(true);
   });
 
@@ -347,7 +347,7 @@ describe("EntryDialog RD Gateway object", () => {
       config: { gatewayHostname: "gw.example.com", gatewayLoginSource: "own" },
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="g1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway Entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway entry"));
     tab("Server");
     expect((screen.getByLabelText("Gateway server") as HTMLInputElement).value).toBe("gw.example.com");
     expect(screen.getByText("Used by 2 RDP entries.")).toBeTruthy();
@@ -366,7 +366,7 @@ describe("EntryDialog RD Gateway object", () => {
       config: { gatewayHostname: "gw.example.com", gatewayLoginSource: "own" },
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="g1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway Entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway entry"));
     tab("Login");
     expect(screen.getByRole("button", { name: "Saved credential" }).textContent).toBe("Gateway Admin");
     fireEvent.submit(panel().querySelector("form")!);
@@ -388,7 +388,7 @@ describe("EntryDialog RD Gateway object", () => {
       config: { gatewayHostname: "gw.example.com", gatewayLoginSource: "credential", gatewayCredentialId: "c1" },
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="g1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway Entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway entry"));
     tab("Login");
     expect((screen.getByRole("radio", { name: "Use a saved credential" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("button", { name: "Saved credential" }).textContent).toBe("Gateway Admin");
@@ -396,7 +396,7 @@ describe("EntryDialog RD Gateway object", () => {
 });
 
 describe("EntryDialog opened on a type from a menu", () => {
-  it.each([["ssh", "22", "New SSH Entry"], ["rdp", "3389", "New RDP Entry"], ["vnc", "5900", "New VNC Entry"]] as const)(
+  it.each([["ssh", "22", "New SSH entry"], ["rdp", "3389", "New RDP entry"], ["vnc", "5900", "New VNC entry"]] as const)(
     "starts a %s entry on its default port",
     (type, port, title) => {
       render(<EntryDialog onClose={vi.fn()} presetType={type} />);
@@ -407,7 +407,7 @@ describe("EntryDialog opened on a type from a menu", () => {
 
   it("starts an SSH key credential as an SSH key, not a password", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="ssh_key" />);
-    expect(heading().textContent).toBe("New SSH Key Entry");
+    expect(heading().textContent).toBe("New SSH key entry");
   });
 
   it("starts a credential with no sub-type the same as picking Password", () => {
@@ -425,9 +425,9 @@ describe("EntryDialog opened on a type from a menu", () => {
     const footer = panel().querySelector("[data-cv-dialog-footer]") as HTMLElement;
     expect(buttonTexts(footer)).toEqual(["Back", "Cancel", "Create"]);
     fireEvent.click(within(footer).getByRole("button", { name: "Back" }));
-    expect(heading().textContent).toBe("New Entry");
+    expect(heading().textContent).toBe("New entry");
     fireEvent.click(screen.getByRole("button", { name: "SSH" }));
-    expect(heading().textContent).toBe("New SSH Entry");
+    expect(heading().textContent).toBe("New SSH entry");
   });
 
   it("drops the default port when Back is used to pick a type without one", async () => {
@@ -443,7 +443,7 @@ describe("EntryDialog opened on a type from a menu", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="ssh_key" />);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(screen.getByRole("button", { name: "SSH" }));
-    expect(heading().textContent).toBe("New SSH Entry");
+    expect(heading().textContent).toBe("New SSH entry");
   });
 });
 
@@ -473,7 +473,7 @@ describe("EntryDialog with saved secrets", () => {
       has_password: true, has_private_key: false, has_totp: true,
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="w1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit Web Entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit Web entry"));
     tab("Credentials");
   }
 
@@ -512,7 +512,7 @@ describe("EntryDialog with saved secrets", () => {
 
   it("removes a saved one-time password and its settings on request", async () => {
     await editWeb();
-    const totpCard = screen.getByText("One-Time Password (TOTP)").closest("div.space-y-3, [class*='space-y-3']") as HTMLElement;
+    const totpCard = screen.getByRole("group", { name: "One-time password" });
     fireEvent.click(within(totpCard).getByRole("button", { name: "Remove" }));
     expect(panel().textContent).toContain("The saved one-time password will be removed when you save.");
     await save();

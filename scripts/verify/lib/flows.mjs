@@ -21,7 +21,7 @@ import {
 } from './ui.mjs';
 
 // With no vault open the window keeps its shell and the Vaults pane says this; the screen is still called 'hub'.
-const HUB_TEXT = 'Select a vault to get started';
+const HUB_TEXT = 'Open or create a vault to get started';
 const AUTH_TEXT = 'Continue without signing in';
 const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const CONFIRM_INPUT = 'input[placeholder="Confirm master password"]';
@@ -121,7 +121,7 @@ export async function signOut(device) {
 }
 
 async function dismissBiometricOffer(device, text) {
-  if (text.includes('Not Now')) await clickText(device, 'Not Now', { exact: true, selector: 'button', timeoutMs: 5_000 });
+  if (text.includes('Not now')) await clickText(device, 'Not now', { exact: true, selector: 'button', timeoutMs: 5_000 });
 }
 
 /**
@@ -165,14 +165,14 @@ async function expectUnlocked(device, action) {
   return res;
 }
 
-/** "New Vault" in the Vaults pane with no vault open, the save dialog answered `filePath`, then the create form. */
+/** "New vault" in the Vaults pane with no vault open, the save dialog answered `filePath`, then the create form. */
 export async function createVault(device, filePath, password) {
   if (fs.existsSync(filePath)) {
     throw new Error(`createVault: ${filePath} already exists, so the hub would open it instead; another scenario or suite used this folder`);
   }
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, filePath);
-  await clickText(device, 'New Vault', { exact: true, selector: 'button' });
+  await clickText(device, 'New vault', { exact: true, selector: 'button' });
   await waitForText(device, 'Set a master password');
   await typeInto(device, PASSWORD_INPUT, password);
   await typeInto(device, CONFIRM_INPUT, password);
@@ -181,15 +181,15 @@ export async function createVault(device, filePath, password) {
 }
 
 /**
- * "Open Vault File" in the Vaults pane with no vault open, the open dialog answered `filePath`, then the unlock form.
+ * "Open vault file" in the Vaults pane with no vault open, the open dialog answered `filePath`, then the unlock form.
  * Returns the outcome (see waitForUnlockOutcome) instead of throwing, so sync scenarios can
  * assert on take-over and error dialogs. Pass {expect: 'unlocked'} to throw on anything else.
  */
 export async function openVault(device, filePath, password, { expect } = {}) {
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, filePath);
-  await clickText(device, 'Open Vault File', { exact: true, selector: 'button' });
-  await waitForText(device, 'Unlock Vault');
+  await clickText(device, 'Open vault file', { exact: true, selector: 'button' });
+  await waitForText(device, 'Unlock vault');
   await typeInto(device, PASSWORD_INPUT, password);
   await clickSelector(device, SUBMIT);
   if (expect === 'unlocked') return expectUnlocked(device, `open ${filePath}`);

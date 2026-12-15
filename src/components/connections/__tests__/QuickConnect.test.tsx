@@ -55,7 +55,7 @@ describe("QuickConnect", () => {
       "input:username",
       "label:Password",
       "input:password",
-      "button:Password Generator",
+      "button:Password generator",
       "button:Show password",
       "button:Cancel",
       "button:Connect",
@@ -123,8 +123,8 @@ describe("QuickConnect", () => {
   it("closes only the password generator on Escape when it is open above", () => {
     const onClose = vi.fn();
     render(<QuickConnect onClose={onClose} />);
-    fireEvent.click(screen.getByTitle("Password Generator"));
-    expect(topPanel().querySelector("h2")).toHaveTextContent("Password Generator");
+    fireEvent.click(screen.getByTitle("Password generator"));
+    expect(topPanel().querySelector("h2")).toHaveTextContent("Password generator");
     pressEscape();
     expect(onClose).not.toHaveBeenCalled();
     expect(topPanel().querySelector("h2")).toHaveTextContent("Quick Connect");

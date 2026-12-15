@@ -48,7 +48,7 @@ describe("dialogs show the reason an IPC call failed, not a generic message", ()
     render(<CreateTeamVaultDialog onClose={vi.fn()} />);
     await act(async () => {});
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Generate Identity Key" }));
+      fireEvent.click(screen.getByRole("button", { name: "Generate identity key" }));
     });
     expect(screen.getByText("Keychain access was denied")).toBeInTheDocument();
     expect(screen.queryByText("Failed to generate identity key")).toBeNull();
@@ -58,7 +58,7 @@ describe("dialogs show the reason an IPC call failed, not a generic message", ()
     handlers.ssh_generate_keypair = failWith("Unsupported key size");
     render(<SshKeyGeneratorDialog onClose={vi.fn()} />);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Generate Key Pair" }));
+      fireEvent.click(screen.getByRole("button", { name: "Generate key pair" }));
     });
     expect(screen.getByText("Unsupported key size")).toBeInTheDocument();
     expect(errorLine()).not.toBeNull();

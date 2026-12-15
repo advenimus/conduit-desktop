@@ -1,5 +1,4 @@
-import { Card, IconSlot, Select, cx } from "../ui";
-import { HINT } from "../settings/settings-styles";
+import { Select, SettingsRow } from "../ui";
 
 interface IdleLockOption {
   readonly minutes: number;
@@ -34,21 +33,17 @@ interface IdleLockSettingProps {
 export default function IdleLockSetting({ minutes, onChange }: IdleLockSettingProps) {
   const value = normalizeIdleMinutes(minutes);
   return (
-    <Card className="flex items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <IconSlot icon="clock" size={20} className={cx("shrink-0", value > 0 ? "text-link" : "text-ink-muted")} />
-        <div className="min-w-0">
-          <p className="text-body font-semibold text-ink">Lock vaults when idle</p>
-          <p className={`mt-0.5 ${HINT}`}>Locks every vault that is not trusted when this computer is idle or its screen locks. Their open connections close. Trusted vaults stay open.</p>
-        </div>
-      </div>
-      <div className="w-40 shrink-0">
+    <SettingsRow
+      title="Lock vaults when idle"
+      description="Locks every vault that is not trusted, and closes its connections, when this computer is idle or its screen locks."
+    >
+      <div className="w-40">
         <Select value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Lock vaults when idle">
           {idleLockOptions(value).map((o) => (
             <option key={o.minutes} value={o.minutes}>{o.label}</option>
           ))}
         </Select>
       </div>
-    </Card>
+    </SettingsRow>
   );
 }

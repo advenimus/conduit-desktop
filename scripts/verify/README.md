@@ -223,8 +223,8 @@ with `run`.
 `signIn(d, user)` (password grant, `auth_open_login` with the browser held back for its `state`, then
 the real `conduit://auth/callback` deep link echoing that state through `open-url`; the question before
 switching accounts is answered Sign In; returns `{email, tier}`), `handOverSignIn(d, user)` (the same
-without waiting for the hub), `signOut(d)`, `createVault(d, path, pw)` (hub "New Vault" with the save dialog
-stubbed), `openVault(d, path, pw, {expect})` (hub "Open Vault File"; returns `{outcome: 'unlocked'}`,
+without waiting for the hub), `signOut(d)`, `createVault(d, path, pw)` (hub "New vault" with the save dialog
+stubbed), `openVault(d, path, pw, {expect})` (hub "Open vault file"; returns `{outcome: 'unlocked'}`,
 `{outcome: 'dialog', dialogs, text}` for sync dialogs such as "Vault open on another device", or
 `{outcome: 'error', text}`; `expect: 'unlocked'` throws otherwise), `waitForUnlockOutcome(d)` (reports
 `unlocked` only once `sync_get_state` names the vault, since `vault_is_unlocked` turns true while the
@@ -314,7 +314,7 @@ next heartbeat (about 30 s); a device that opened offline (no lease id) acquires
 
 ### Startup vault (`lib/startup-flows.mjs`)
 
-`openVaultWithAutoUnlock(d, file, pw)` (unlock dialog checkbox, then Turn On in the warning),
+`openVaultWithAutoUnlock(d, file, pw)` (unlock dialog checkbox, then Turn on in the warning),
 `autoUnlockFiles(d)` (the sealed `auto-unlock/*.auto.enc` names), `closeWindow(d)` (the close button:
 lock, then hide; waits for the hide) and `showWindow(d)` (reopening from the Dock or tray),
 `watchScreens(d, done)` (every screen seen until `done`), `waitUnlocked(d)`, `recentRowMenu(d, file, id)`
@@ -793,12 +793,12 @@ Permanent chrome is what every main screen shows: the side bar header and footer
 (hamburger, tabs, `+`). It comes before any dialog in the DOM,
 so the unscoped lookups would find it first.
 
-1. No button's visible text equals `Review`, `Use here instead`, `Lock Current Vault`, `New Vault`,
-   `Not Now` or `Open Vault File`: the flows click those with `selector: 'button'` and take the first
+1. No button's visible text equals `Review`, `Use here instead`, `Lock Current Vault`, `New vault`,
+   `Not now` or `Open vault file`: the flows click those with `selector: 'button'` and take the first
    match. (`Lock Current Vault` lives in the vault switcher menu, which is closed while the flows run.)
 2. No visible text on chrome contains `Loading...`, `Please wait...`, `Opening...`, `Checking...`,
-   `Comparing...`, `Looking for copies...`, `Sync now`, `Nothing to review`, `Unlock Vault`,
-   `Set a master password`, `Select a vault to get started` or `Continue without signing in`: the
+   `Comparing...`, `Looking for copies...`, `Sync now`, `Nothing to review`, `Unlock vault`,
+   `Set a master password`, `Open or create a vault to get started` or `Continue without signing in`: the
    flows look for them in the page text.
 3. The loading screen's whole text is exactly `Loading...` (B27).
 4. No `role="dialog"` or `role="status"` on chrome; `role="status"` belongs to the sync banners, which

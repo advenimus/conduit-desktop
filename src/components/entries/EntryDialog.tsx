@@ -8,7 +8,7 @@ import type { EntryMeta, EntryType, RdpEntryConfig, WebEntryConfig, WebAutofillC
 import { DEFAULT_COMMAND_CONFIG } from "../../types/entry";
 import type { CredentialType } from "../../types/credential";
 import { RD_GATEWAY_CREDENTIAL_TYPE, type RdGatewayConfig } from "../../lib/rdpGateway";
-import { Button, Dialog, DialogFooter, DialogHeader, type DialogLayer } from "../ui";
+import { Button, Dialog, DialogFooter, DialogHeader, cx, type DialogLayer } from "../ui";
 import CredentialPicker from "../vault/CredentialPicker";
 import EntryDialogSidebar from "./EntryDialogSidebar";
 import EntryTypeStep, { entryTypeName, type TypeOption } from "./EntryTypeStep";
@@ -397,14 +397,14 @@ export default function EntryDialog({
 
   if (isLoadingEntry) {
     return (
-      <Dialog open onClose={onClose} title="Edit Entry" width={448} hideClose closeOnEscape={false} layout="custom">
+      <Dialog open onClose={onClose} title="Edit entry" width={448} hideClose closeOnEscape={false} layout="custom">
         <p className="p-8 text-center text-ink-muted">Loading entry...</p>
       </Dialog>
     );
   }
 
   const typeLabel = entryType ? entryTypeName(entryType, credentialType) : "";
-  const title = step === "type" ? "New Entry" : `${isEditing ? "Edit" : "New"} ${typeLabel} Entry`;
+  const title = step === "type" ? "New entry" : `${isEditing ? "Edit" : "New"} ${typeLabel} entry`;
   const showForm = step === "form" && entryType != null;
 
   const renderActiveTab = () => {
@@ -573,7 +573,7 @@ export default function EntryDialog({
         onClose={onClose}
         title={title}
         layer={layer}
-        width={showForm ? 768 : 448}
+        width={showForm ? 768 : 560}
         closeOnEscape={false}
         layout="custom"
         onSubmit={showForm ? () => void handleSubmit() : undefined}
@@ -599,21 +599,21 @@ export default function EntryDialog({
               onTabChange={setActiveTab}
               credentialType={credentialType}
             />
-            <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4">{renderActiveTab()}</div>
+            <div className="min-w-0 flex-1 overflow-y-auto p-4">{renderActiveTab()}</div>
           </div>
         )}
 
+        {showForm && validationError && (
+          <p data-cv-error="" className="border-t border-divider px-4 pt-2 text-meta text-danger">
+            {validationError}
+          </p>
+        )}
         {showForm && (
-          <DialogFooter className="items-center border-t border-divider">
+          <DialogFooter className={cx("items-center", !validationError && "border-t border-divider")}>
             {!isEditing && (
-              <Button onClick={() => setStep("type")} className="mr-auto">
+              <Button variant="ghost" onClick={() => setStep("type")} className="mr-auto">
                 Back
               </Button>
-            )}
-            {validationError && (
-              <p data-cv-error="" className="mr-2 text-meta text-danger">
-                {validationError}
-              </p>
             )}
             <Button onClick={onClose}>Cancel</Button>
             <Button

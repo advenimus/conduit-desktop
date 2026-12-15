@@ -185,10 +185,10 @@ export async function cloudBackupNow(device, { timeoutMs = 90_000 } = {}) {
 /** cloud_backup_list_all: [{path, vaultId, vaultName, created_at, size}]. */
 export const listCloudBackups = (device) => invoke(device, 'cloud_backup_list_all');
 
-/** Settings > Backup > [Manage Backups...] (shown once a cloud backup exists). */
+/** Settings > Backup > [Manage backups...] (shown once a cloud backup exists). */
 export async function openBackupManager(device) {
   await backupTab(device);
-  await clickText(device, 'Manage Backups...', { exact: true, selector: `${SETTINGS_ROOT} button` });
+  await clickText(device, 'Manage backups...', { exact: true, selector: `${SETTINGS_ROOT} button` });
   // B25: the Backup Manager panel carries data-cv-backup-manager.
   await waitFor(() => withTimeout(device.page.evaluate((css) => document.querySelector(css) !== null, MANAGER_ROOT), 10_000, 'find Backup Manager'), { timeoutMs: 15_000, label: `${device.name}: Backup Manager` });
 }
@@ -204,5 +204,5 @@ export async function restoreFromBackupManager(device, masterPassword, { index =
 }
 
 export async function closeBackupManager(device) {
-  await clickText(device, 'Close', { exact: true, selector: `${MANAGER_ROOT} button` });
+  await clickText(device, 'Done', { exact: true, selector: `${MANAGER_ROOT} button` });
 }

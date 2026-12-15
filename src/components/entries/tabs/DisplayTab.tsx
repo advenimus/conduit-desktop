@@ -57,12 +57,12 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
       {/* Show custom dimension fields if the effective resolution is custom (from default or explicit) */}
       {effectiveResolution === "custom" && config.resolution !== "custom" && (
         <p className="text-meta text-ink-muted">
-          Custom dimensions are configured per-entry. Set Resolution to "Custom" to specify.
+          Set Resolution to Custom to enter a size for this entry.
         </p>
       )}
 
       {/* Color Depth */}
-      <Field label="Color Depth">
+      <Field label="Color depth">
         <DefaultableSelect<number>
           value={config.colorDepth}
           defaultLabel={COLOR_DEPTH_OPTIONS.find((o) => o.value === globalDefaults.colorDepth)?.label ?? "32-bit"}

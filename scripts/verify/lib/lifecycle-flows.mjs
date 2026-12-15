@@ -6,7 +6,7 @@ import { bodyText, clickSelector, invoke, mainEval, typeInto, waitFor, waitForTe
 import { toastLog, toastMark, vaultRowMenu } from './ui-forms.mjs';
 import { waitForUnlockOutcome } from './flows.mjs';
 
-const RENAME_DIALOG_TEXT = 'Change the display name of this vault';
+const RENAME_DIALOG_TEXT = 'Rename vault';
 const RENAME_INPUT = 'input[placeholder="Enter new vault name"]';
 const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
@@ -33,7 +33,7 @@ export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000,
 
 /** Types `password` into the unlock dialog the app opened itself (for example after [Open it]). */
 export async function unlockShownDialog(device, password) {
-  await waitForText(device, 'Unlock Vault', { timeoutMs: 20_000 });
+  await waitForText(device, 'Unlock vault', { timeoutMs: 20_000 });
   await typeInto(device, PASSWORD_INPUT, password);
   await clickSelector(device, SUBMIT);
   return waitForUnlockOutcome(device);

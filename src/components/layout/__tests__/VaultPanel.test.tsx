@@ -354,14 +354,14 @@ describe("VaultPanel vault switcher menu", () => {
     fireEvent.click(switcherButton());
     const menu = document.body.querySelector("[data-context-menu]") as HTMLElement;
     const panel = menu.parentElement as HTMLElement;
-    expect(panel.className).toContain("w-[320px]");
+    expect(panel.className).toContain("w-80");
     expect(panel.className).toContain("bg-overlay");
-    expect(menu.textContent).toContain("Personal Vaults");
+    expect(menu.textContent).toContain("Personal vaults");
     expect(menu.className).not.toContain("uppercase");
     expect(buttonsIn(menu).map((b) => b.textContent?.trim())).toEqual([
       "Acme Infrastructure",
-      "New Vault...",
-      "Open Vault File...",
+      "New vault...",
+      "Open vault file...",
       "Lock Acme Infrastructure",
     ]);
   });
@@ -454,8 +454,8 @@ describe("VaultPanel footer", () => {
 
   it("shows the review button with its title and hook", () => {
     setup({ review: 3 });
-    const review = within(footer()).getByText("3 to review");
-    expect(review.tagName).toBe("BUTTON");
+    const review = within(footer()).getByText("3 to review").closest("button") as HTMLButtonElement;
+    expect(review).not.toBeNull();
     expect(review.title).toBe("Review changes from your other devices");
     expect(review.hasAttribute("data-cv-review-button")).toBe(true);
   });
@@ -476,7 +476,7 @@ describe("VaultPanel team vault", () => {
 
     const teamSync = within(footer()).getByTitle(/^Acme Team Vault: Team vault synced/);
     expect(teamSync.tagName).toBe("DIV");
-    expect(teamSync.className).toContain("text-info");
+    expect(teamSync.className).toContain("text-ink-muted");
   });
 
   it("opens the team vault's members and access from its section", async () => {

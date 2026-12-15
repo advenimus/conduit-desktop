@@ -20,7 +20,7 @@ export default async (h) => {
   await shot(h, 'new-login-empty-submit');
   await clickInTopDialog(d, 'Credentials');
   await sleep(400);
-  await clickInTopDialog(d, 'Enter Secret Key').catch((e) => out.totpErr = e.message);
+  await clickInTopDialog(d, 'Enter setup key').catch((e) => out.totpErr = e.message);
   await sleep(500);
   await shot(h, 'new-login-totp');
   out.totp = await dlgText(d);

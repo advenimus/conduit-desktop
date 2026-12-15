@@ -5,7 +5,6 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { useAuthStore } from "../../stores/authStore";
 import RecoveryPassphraseDialog from "./RecoveryPassphraseDialog";
-import { LockIcon } from "../../lib/icons";
 import { Button, Callout, Dialog, FormField, Spinner, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
@@ -106,14 +105,14 @@ export default function CreateTeamVaultDialog({
       <>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={handleGenerateKey} loading={loading}>
-          Generate Identity Key
+          Generate identity key
         </Button>
       </>
     ) : step === "form" ? (
       <>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={handleCreate} disabled={!name.trim()} loading={loading}>
-          Create Vault
+          Create vault
         </Button>
       </>
     ) : undefined;
@@ -121,16 +120,14 @@ export default function CreateTeamVaultDialog({
   return (
     <Dialog
       open
-      title="Create Team Vault"
-      icon="users"
+      title="Create team vault"
+      description="Only team members you add can open it"
       width={440}
       hideClose
       closeOnEscape={false}
       onClose={onClose}
       footer={footer}
     >
-      <p className="-mt-2 pl-9 text-meta text-ink-muted">Shared, zero-knowledge encrypted</p>
-
       {step === "identity-check" && (
         <div className="flex items-center justify-center py-8">
           <Spinner size={24} className="text-ink-muted" />
@@ -139,11 +136,7 @@ export default function CreateTeamVaultDialog({
 
       {step === "generate-key" && (
         <>
-          <Callout tone="info" icon="shieldCheck" title="Identity Key Required">
-            Team vaults use zero-knowledge encryption. You need an identity
-            key to encrypt and decrypt vault data. A recovery passphrase
-            will be generated for backup.
-          </Callout>
+          <p>Conduit first creates a key for this device and gives you a recovery passphrase to keep.</p>
           {error && <Callout tone="danger">{error}</Callout>}
         </>
       )}
@@ -177,14 +170,6 @@ export default function CreateTeamVaultDialog({
             />
           </FormField>
 
-          <div className="flex items-start gap-2 rounded-md border border-card-border bg-well p-2.5">
-            <LockIcon size={16} className="mt-px shrink-0 text-ink-muted" />
-            <p className="text-meta text-ink-muted">
-              This vault will be encrypted with zero-knowledge keys. Only team
-              members you add will have access.
-            </p>
-          </div>
-
           {error && <Callout tone="danger">{error}</Callout>}
         </>
       )}
@@ -192,7 +177,7 @@ export default function CreateTeamVaultDialog({
       {step === "creating" && (
         <div className="flex flex-col items-center gap-3 py-8">
           <Spinner size={24} className="text-ink-muted" />
-          <p className="text-body text-ink">Creating team vault...</p>
+          <p className="text-ink">Creating team vault...</p>
         </div>
       )}
     </Dialog>

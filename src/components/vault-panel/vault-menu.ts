@@ -69,7 +69,7 @@ export function vaultMenuItems(vault: PanelVault, ctx: VaultMenuContext): PopupM
   const start: PopupMenuItem[] = [];
   const startable = (vault.kind === "personal" && vault.path !== null) || (vault.kind === "team" && vault.teamVaultId !== null);
   if (startable && ctx.opensAtStartup !== undefined) {
-    start.push(ctx.opensAtStartup ? { id: "stop", label: "Stop opening at startup", icon: "ban" } : { id: "start", label: "Open at startup", icon: "rocket" });
+    start.push(ctx.opensAtStartup ? { id: "stop", label: "Stop opening at startup", icon: "ban" } : { id: "start", label: "Open at startup", icon: "playerPlay" });
   }
   groups.push(start);
 

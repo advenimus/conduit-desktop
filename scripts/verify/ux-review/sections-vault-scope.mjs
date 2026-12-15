@@ -116,9 +116,9 @@ async function unlockRow(ctx, d, file) {
 
 async function dismissOffers(ctx, d) {
   for (let i = 0; i < 3; i += 1) {
-    const there = await d.page.evaluate(() => document.body.innerText.includes('Enable Quick Unlock'));
+    const there = await d.page.evaluate(() => document.body.innerText.includes('Turn on Quick Unlock'));
     if (!there) return;
-    await ctx.ui.clickText(d, 'Not Now', { exact: true });
+    await ctx.ui.clickText(d, 'Not now', { exact: true });
     await sleep(500);
   }
 }

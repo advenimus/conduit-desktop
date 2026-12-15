@@ -18,10 +18,9 @@ function draw(vault: PanelVault, collapsed = false) {
 }
 
 describe("a vault section's body", () => {
-  it("hangs the tree from a guide line under the chevron so its items read as part of the vault", () => {
+  it("draws the tree flush under the header, with no guide line or odd indent of its own", () => {
     const body = draw(HOME)!;
-    expect(body.className).toContain("ml-[15px]");
-    expect(body.className).toContain("border-l");
+    expect(body.className).not.toMatch(/\[|border-l/);
     expect(body.querySelector("[data-testid=tree]")).not.toBeNull();
   });
 

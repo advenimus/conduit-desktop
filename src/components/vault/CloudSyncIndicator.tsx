@@ -28,7 +28,7 @@ export default function CloudSyncIndicator() {
   if (status === "synced") {
     return (
       <div
-        className="flex size-toolbar shrink-0 items-center justify-center text-success"
+        className="flex size-toolbar shrink-0 items-center justify-center text-ink-muted"
         title={named(`Cloud synced${lastSyncedAt ? `: ${formatTime(lastSyncedAt)}` : ""}`)}
       >
         <CloudIcon size={16} />
@@ -38,7 +38,7 @@ export default function CloudSyncIndicator() {
 
   if (status === "syncing") {
     return (
-      <div className="flex size-toolbar shrink-0 items-center justify-center text-info animate-pulse" title={named("Syncing...")}>
+      <div className="flex size-toolbar shrink-0 animate-pulse items-center justify-center text-ink-muted" title={named("Syncing...")}>
         <CloudIcon size={16} />
       </div>
     );

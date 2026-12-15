@@ -8,7 +8,7 @@ export default async (h) => {
   const { d } = h;
   const out = {};
   await clickSelector(d, '[data-sidebar-panel] button[title^="New Folder"]');
-  await waitForText(d, 'Folder Name');
+  await waitForText(d, 'Folder name');
   await shot(h, 'folder-new-dialog');
   out.dialogText = await d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText);
   const input = await d.page.$('[data-dialog-content] input');

@@ -20,7 +20,7 @@ async function currentStatus(): Promise<StartupStatus | null> {
   return useStartupVaultStore.getState().status ?? (await useStartupVaultStore.getState().refresh());
 }
 
-/** "Open at Startup": this vault opens at start too; the others keep opening, each with its own saved unlock. */
+/** "Open at startup": this vault opens at start too; the others keep opening, each with its own saved unlock. */
 export async function addStartup(choice: StartupVaultChoice, name: string): Promise<void> {
   try {
     await useStartupVaultStore.getState().addStartup(choice);
@@ -30,7 +30,7 @@ export async function addStartup(choice: StartupVaultChoice, name: string): Prom
   }
 }
 
-/** "Stop Opening at Startup": only this vault, and its saved unlock with it. */
+/** "Stop opening at startup": only this vault, and its saved unlock with it. */
 export async function removeStartup(choice: StartupVaultChoice, name: string): Promise<void> {
   try {
     const { forgot } = await useStartupVaultStore.getState().removeStartup(choice);
@@ -48,12 +48,12 @@ export async function openRecentVaultMenu(e: React.MouseEvent, vaultPath: string
   const saved = savedPathsOf(status).includes(vaultPath);
   const name = vaultName(vaultPath);
   const selected = await showContextMenu(e.clientX, e.clientY, [
-    isStartup ? { id: "stop", label: "Stop Opening at Startup", icon: "ban" } : { id: "start", label: "Open at Startup", icon: "rocket" },
-    ...(saved ? [{ id: "off", label: "Turn Off Automatic Unlock", icon: "lock" } as PopupMenuItem] : []),
+    isStartup ? { id: "stop", label: "Stop opening at startup", icon: "ban" } : { id: "start", label: "Open at startup", icon: "playerPlay" },
+    ...(saved ? [{ id: "off", label: "Turn off automatic unlock", icon: "lock" } as PopupMenuItem] : []),
     SEPARATOR,
-    { id: "remove", label: "Remove from Recents", icon: "close" },
+    { id: "remove", label: "Remove from recents", icon: "close" },
     { ...SEPARATOR, id: "sep2" },
-    { id: "copy", label: "Copy Path", icon: "copy" },
+    { id: "copy", label: "Copy path", icon: "copy" },
   ]);
   if (selected === "start") await addStartup({ kind: "personal", path: vaultPath }, name);
   else if (selected === "stop") await removeStartup({ kind: "personal", path: vaultPath }, name);
@@ -73,7 +73,7 @@ export async function openTeamVaultMenu(e: React.MouseEvent, vault: TeamVaultSum
   const status = await currentStatus();
   const isStartup = opensAtStartup(status, { teamVaultId: vault.id });
   const selected = await showContextMenu(e.clientX, e.clientY, [
-    isStartup ? { id: "stop", label: "Stop Opening at Startup", icon: "ban" } : { id: "start", label: "Open at Startup", icon: "rocket" },
+    isStartup ? { id: "stop", label: "Stop opening at startup", icon: "ban" } : { id: "start", label: "Open at startup", icon: "playerPlay" },
   ]);
   if (selected === "start") await addStartup({ kind: "team", teamVaultId: vault.id }, vault.name);
   else if (selected === "stop") await removeStartup({ kind: "team", teamVaultId: vault.id }, vault.name);

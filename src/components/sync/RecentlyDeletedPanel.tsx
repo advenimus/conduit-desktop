@@ -7,7 +7,7 @@ import { toast } from "../common/Toast";
 import ConfirmDialog from "../common/ConfirmDialog";
 import type { RecentlyDeletedItem, SyncRowKey } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
-import { Checkbox, Spinner } from "../ui";
+import { Checkbox, EmptyState, Spinner } from "../ui";
 import { deviceNameOr, formatAgo, plural } from "./sync-copy";
 
 type PendingDelete = { readonly rows: readonly SyncRowKey[] } | { readonly all: true } | null;
@@ -125,7 +125,7 @@ export default function RecentlyDeletedPanel() {
         ) : loadFailed ? (
           <LoadFailed what="the deleted items" onRetry={() => void load()} />
         ) : items.length === 0 ? (
-          <p>Nothing was deleted recently.</p>
+          <EmptyState compact title="Nothing was deleted recently" className="px-0" />
         ) : (
           <div data-cv-deleted-list="" className="max-h-80 overflow-y-auto">
             {items.map((i) => <ItemRow key={rowKeyString(i.row)} item={i} checked={selected.has(rowKeyString(i.row))} onToggle={() => toggle(rowKeyString(i.row))} />)}

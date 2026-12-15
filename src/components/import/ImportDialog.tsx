@@ -109,16 +109,14 @@ export default function ImportDialog({ onClose }: Props) {
           Back
         </Button>
         <Button variant="primary" onClick={handleImportClick} disabled={importCount === 0}>
-          Import {importCount} {importCount === 1 ? "Entry" : "Entries"}
+          Import {importCount} {importCount === 1 ? "entry" : "entries"}
         </Button>
       </>
     ) : step === "results" ? (
       <>
-        <Button icon="download" onClick={handleSaveLog}>
-          Save Log
-        </Button>
+        <Button onClick={handleSaveLog}>Save log</Button>
         <Button variant="primary" onClick={onClose}>
-          Close
+          Done
         </Button>
       </>
     ) : null;
@@ -127,7 +125,6 @@ export default function ImportDialog({ onClose }: Props) {
     <Dialog
       open
       title="Import from Remote Desktop Manager"
-      icon="fileImport"
       onClose={onClose}
       closeOnEscape={canClose}
       closeOnScrim={canClose}
@@ -164,7 +161,7 @@ export default function ImportDialog({ onClose }: Props) {
 
       {step === "importing" && (
         <div className="flex flex-col items-center gap-3 py-12">
-          <Spinner size={24} className="text-link" />
+          <Spinner size={24} className="text-ink-muted" />
           <p className="text-ink-muted">Importing entries...</p>
         </div>
       )}

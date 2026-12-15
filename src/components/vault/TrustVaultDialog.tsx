@@ -47,7 +47,6 @@ function AskTrust({ question }: { question: TrustQuestion }) {
   return (
     <Dialog
       open
-      icon="shieldCheck"
       title={`Let agents use ${name}?`}
       width={520}
       closeOnEscape
@@ -69,7 +68,7 @@ function AskTrust({ question }: { question: TrustQuestion }) {
         </>
       }
     >
-      <p className="text-ink-muted">
+      <p>
         A trusted vault can be used by agents in your chats without asking you to unlock it.
         {!needsPassword && " Your team admin allows agent trust for this team's vaults."}
       </p>

@@ -6,7 +6,7 @@ import PasswordGenerateButton from "../../tools/PasswordGenerateButton";
 import SshKeyGenerateButton from "../../tools/SshKeyGenerateButton";
 import { toast } from "../../common/Toast";
 import PasswordHistoryDialog from "../../vault/PasswordHistoryDialog";
-import { Card, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
+import { Hint, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
 import TotpSection, { type TotpSectionProps } from "./TotpSection";
 import SavedSecretNote from "../SavedSecretNote";
 import { hasSecret, typeSecret, type SecretDraft } from "../../../lib/savedSecret";
@@ -50,7 +50,7 @@ const DEFAULT_AUTH = "default";
 
 const SSH_AUTH_OPTIONS = [
   { value: DEFAULT_AUTH, label: "Default" },
-  { value: "key", label: "SSH Key" },
+  { value: "key", label: "SSH key" },
   { value: "password", label: "Password" },
 ];
 
@@ -155,7 +155,7 @@ export default function CredentialsTab({
       {showTotpSection && <TotpSection {...totp} />}
 
       {showPrivateKeyField && (
-        <Field label="Private Key" group htmlFor={privateKeyId}>
+        <Field label="Private key" group htmlFor={privateKeyId}>
           <div className="relative">
             <Textarea
               id={privateKeyId}
@@ -189,24 +189,19 @@ export default function CredentialsTab({
 
       {/* Shown for SSH entries when both a key and a password are present */}
       {(entryType === "ssh" || entryType === "credential") && hasSecret(privateKey) && hasSecret(password) && onSshAuthMethodChange && (
-        <Card className="space-y-3">
-          <p className="text-meta font-semibold text-ink-muted">SSH Authentication</p>
+        <Field label="Sign in with" group>
           <SegmentedControl
             options={SSH_AUTH_OPTIONS}
             value={sshAuthMethod ?? DEFAULT_AUTH}
             onChange={(v) => onSshAuthMethodChange(v === DEFAULT_AUTH ? null : v)}
-            className="w-full [&>button]:flex-1 [&>button]:justify-center"
           />
-          <p className="text-meta text-ink-muted">
-            Choose which method to use when connecting. &ldquo;Default&rdquo; uses the global setting from Settings.
-          </p>
-        </Card>
+          <Hint className="mt-1">Default follows Settings.</Hint>
+        </Field>
       )}
 
       {isSshKey && setPublicKey && (
-        <Card className="space-y-3">
-          <p className="text-meta font-semibold text-ink-muted">SSH Key Metadata</p>
-          <Field label="Public Key" group htmlFor={publicKeyId}>
+        <>
+          <Field label="Public key" group htmlFor={publicKeyId}>
             <div className="relative">
               <Textarea
                 id={publicKeyId}
@@ -224,19 +219,19 @@ export default function CredentialsTab({
           <Field label="Fingerprint">
             <TextInput value={fingerprint ?? ""} readOnly className="cursor-default font-mono" />
           </Field>
-        </Card>
+        </>
       )}
 
       {isConnection && (
-        <Field label="Linked Credential" group>
+        <Field label="Linked credential" group>
           <button
             type="button"
             onClick={onShowCredentialPicker}
-            className="h-control w-full rounded border border-input-border bg-input px-1.5 text-left text-body text-(--c-input-fg) hover:border-(--c-control-border)"
+            className="h-control w-full rounded-md border border-input-border bg-input px-2 text-left text-body text-(--c-input-fg) transition-colors hover:border-(--c-control-border)"
           >
             {credentialId
               ? credentialName ?? "Unknown credential"
-              : <span className="text-(--c-input-placeholder)">None (use inline credentials)</span>}
+              : <span className="text-(--c-input-placeholder)">None, use the entry's own login</span>}
           </button>
         </Field>
       )}

@@ -23,11 +23,11 @@ export default async (h) => {
   await shot(h, 'after-v14-v15-v28-new-password');
   await clickInTopDialog(d, 'Credentials').catch(() => {});
   await sleep(300);
-  await clickInTopDialog(d, 'Enter Secret Key').catch(() => {});
+  await clickInTopDialog(d, 'Enter setup key').catch(() => {});
   await sleep(500);
   out.totpHeight = await d.page.evaluate(() => Math.round(document.querySelector('[data-dialog-content]').getBoundingClientRect().height));
   out.totp = await dialogText(d);
-  out.privateKeyShown = await d.page.evaluate(() => document.querySelector('[data-dialog-content]').innerText.includes('Private Key'));
+  out.privateKeyShown = await d.page.evaluate(() => document.querySelector('[data-dialog-content]').innerText.includes('Private key'));
   await shot(h, 'after-v18-totp-form');
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0).catch(() => {});

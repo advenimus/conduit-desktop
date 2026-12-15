@@ -80,10 +80,10 @@ describe("SyncLayer stacking (spec 6.8, 7.2)", () => {
     useSyncStore.setState({ view: { kind: "recently-deleted" } });
     render(<SyncLayer />);
     expect(await screen.findByText("Could not load the deleted items.")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing was deleted recently.")).toBeNull();
+    expect(screen.queryByText("Nothing was deleted recently")).toBeNull();
     invoke.mockImplementation((c: string) => Promise.resolve(c === "sync_recently_deleted" ? [] : null));
     fireEvent.click(screen.getByText("Try again"));
-    expect(await screen.findByText("Nothing was deleted recently.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing was deleted recently")).toBeInTheDocument();
   });
 
   it("Escape closes the top sync panel and never reaches the dialog underneath", () => {
