@@ -335,7 +335,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Debounced automatic backup on vault mutation (5s after last change), for each open vault on its own
 - **On or off for each vault**: turning local backup on or off, the folder and the retention belong to the vault picked in Settings > Vaults > Backup; another vault's backups never start or stop with it. Builds before this kept one setting for every vault: after the update, each vault that was backing up under it keeps the same folder and retention at its next unlock (a vault this computer knew then, or one whose backups are already in that folder). A vault made later starts with backup off
 - A folder can be shared by several vaults: each file carries its vault's id, so two vaults never replace each other's backups, and each vault lists and prunes only its own (files from before this keep showing for every vault)
-- Manual "Backup Now" trigger
+- Manual "Back up now" trigger (cloud backup has "Upload now")
 - Configurable retention period (default 30 days) with automatic pruning
 - Atomic writes (write to .tmp, then rename) for crash safety
 - Backup file list with timestamps, sizes, and per-file delete
@@ -625,7 +625,7 @@ bring their own agent subscription.
 - Shift+Enter adds a new line to the agent's prompt and Enter sends it, with no `/terminal-setup` needed (the agent terminal sends ESC + Return, the Option+Enter keys Claude Code and Codex read as a new line)
 - Links and file paths in an agent terminal open outside Conduit with one click: web links (`http`, `https`, `mailto`), both real OSC 8 links and plain text, open in the system browser, and absolute or `~/` paths (including `file://` links, `:line:col` suffixes and paths wrapped over two lines) are shown in Finder or Explorer, never opened or run. Network paths (`\\host\share`, `file://host/...`) are refused. When an OSC 8 link's text differs from where it goes, Conduit asks first and shows the real target. Relative paths and `/slash` commands stay plain text. The main window also never navigates away from the app: any other link or `window.open` goes to the system browser
 - Cmd/Ctrl + and - and Cmd/Ctrl+0 zoom the whole app, in dev builds only (the zoom items live in the dev View menu); the agent terminal's own size is the Agent terminal font size setting (Settings, Chats and agents)
-- MCP tool access: the agent connects to Conduit via the MCP server. Settings > Chats and agents includes an "MCP Server Setup" button that shows the setup command for Claude Code and Codex
+- MCP tool access: the agent connects to Conduit via the MCP server. Settings > Chats and agents includes an "MCP setup" row that shows the setup command for Claude Code and Codex
 - Managed agent directories get a project MCP config pointing at the running build's socket: `.mcp.json` for both Claude Code and Codex, plus `.codex/config.toml` for Codex (Codex loads it once the folder is trusted, and it overrides any global `conduit` entry)
 
 ### Tier System
@@ -878,7 +878,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
   - Neutral gray selection; the accent marks primary buttons, focus rings, links, badges, progress, the 2px accent line and connection state
   - Visible keyboard focus ring on every control; thin 8px scrollbars
   - Text meets WCAG AA contrast in every color scheme, in dark and light
-- Settings > Appearance, top to bottom: Icon pack, Color Scheme, then Brightness and UI Scale side by side
+- Settings > Appearance, top to bottom: Icon pack, Color scheme, then the Brightness and Zoom rows
 - **Icon pack**: six selectable packs, each card previewing eight of its icons
   - **Lucide** (default, bundled so it draws on the first frame), Phosphor, **Hugeicons** (new), Material Symbols, Fluent, and Tabler (Classic, the icons Conduit used before)
   - The other five packs load on demand; picking one previews it live in the main window, the toast overlay and the credential picker; Save keeps it, Cancel reverts it
@@ -889,24 +889,29 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
   - **Modern** (default): neutral grays with Conduit's sky blue accent
   - Ocean, Ember, Forest, Amethyst, Rose, Midnight
 - **Brightness**: Dark, Light, or System (default; follows the OS)
-- UI scale slider (75%-150%)
+- Zoom slider (75%-150%)
 - The native window background follows the scheme, so resizing never flashes a different color
 - **Platform themes retired**: the macOS, Windows and Ubuntu themes and their six native color schemes are gone
   - A one-time migration, run before the first paint, moves their users to the new look and keeps the icons they saw: macOS keeps Phosphor, Windows keeps Fluent, Ubuntu keeps Tabler (Classic); Ubuntu's Yaru Orange becomes Ember and the other native schemes become Modern
   - Users of the old default (Ocean with the default theme) move to Modern with Lucide; any other universal scheme is kept
 
+### Settings dialog
+- Every page opens with its title; the Security, Backup and Sync pages put their vault picker beside it. Settings are rows (a label, at most one hint line, the control on the right), grouped under section labels, with no cards inside the dialog
+- The nav uses sentence case and neutral glyphs (a bookmark for Memory, a speech bubble for Chats and agents)
+- A selected icon pack or color scheme card shows a check and a stronger neutral edge, not the accent
+
 ### Sessions
 - Terminal, SSH, RDP, VNC and Web pages; Terminal holds the default shell (bash, zsh, fish, etc.)
 
 ### Chats and agents
-- Default working directory for terminal chats
+- Starting folder for terminal chats
 - **Allow external agents** and the **External agent approval mode** (see MCP Server, Safety & Controls)
 - **Delete old chats** after a set time, and saved screenshots: kept encrypted on this computer for 30 days, can show anything that was on screen including secrets, with "Delete screenshots now" (see Native Chats)
-- MCP Server Setup and the agent terminal font size
+- MCP setup and the agent terminal font size
 - **Providers on this computer**: Claude Code and Codex, each with where it is, its version against the tested one, and on "Check sign-in" how it is signed in, with one line on using your own API key in that program
 
 ### Agent activity
-- A short note and an **Open Agent activity** button that opens the Agent activity view (see MCP Server, Safety & Controls)
+- A short note and an **Open agent activity** button that opens the Agent activity view (see MCP Server, Safety & Controls)
 
 ### Memory
 - Every open vault's memories, the To review list, the memory home and the **Use memory** switch (see AI & Chat, Memory)
