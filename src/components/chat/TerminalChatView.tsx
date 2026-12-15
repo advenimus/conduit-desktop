@@ -62,7 +62,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
           <EngineLogo type={PROVIDER_ENGINES[provider]} size={12} />
           {name}
         </Tag>
-        {mode && <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-muted">{mode}</span>}
+        {mode && (mode === MODE_NAMES.full_auto ? <Tag tone="warning" data-cv-terminal-chat-mode="">{mode}</Tag> : <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-muted">{mode}</span>)}
         <span className="flex-1" />
         <Button size="sm" onClick={onOpenAsNormalChat} title={`Ends this terminal chat and starts a normal chat with ${name}`}>
           Open as a normal chat

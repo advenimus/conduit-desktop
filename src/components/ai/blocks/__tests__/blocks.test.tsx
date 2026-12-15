@@ -23,6 +23,12 @@ describe("text block", () => {
     for (const cls of INLINE_CODE_LOOK) expect(prose.className.split(" ")).toContain(cls);
     expect(prose.className).not.toContain("prose-code:text-link");
   });
+
+  it("draws table rules in the app's hairline colour, not the typography plugin's grey", () => {
+    render(<TextBlock content="Use `npm test`" />);
+    const prose = screen.getByText("npm test").closest(".prose") as HTMLElement;
+    for (const part of ["thead", "tr", "th", "td"]) expect(prose.className.split(" ")).toContain(`prose-${part}:border-divider`);
+  });
 });
 
 describe("markdown renderer", () => {

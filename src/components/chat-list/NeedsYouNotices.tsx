@@ -24,7 +24,7 @@ function failed(err: unknown): void {
 }
 
 function actionsFor(question: Question, chatId: string) {
-  if (!quickAnswers(question)) return [{ label: "Open to answer", variant: "primary" as const, onClick: () => showChat(chatId) }];
+  if (!quickAnswers(question)) return [{ label: "Open to answer", variant: "default" as const, onClick: () => showChat(chatId) }];
   return [
     { label: ALLOW_ONCE_LABEL, variant: "primary" as const, onClick: () => void answerFromOutside(question, { choice: "once" }).catch(failed) },
     { label: DENY_LABEL, variant: "default" as const, onClick: () => void answerFromOutside(question, { choice: "deny", note: null }).catch(failed) },

@@ -80,7 +80,7 @@ describe("a question on its tool call row", () => {
     ask({ ...RUN, kind: "always_ask", choices: ["once", "deny"], detail: { ...RUN.detail, tool: "credential_delete", tool_class: "always-ask", target: "nas-01 old admin", summary: null } });
     const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
     expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Deny", "Allow once"]);
-    expect(shown.getByText("Always asks, in every approval mode.")).toBeInTheDocument();
+    expect(shown.getByText("Always asks, in every approval mode")).toBeInTheDocument();
   });
 
   it("denies with a note in place", async () => {

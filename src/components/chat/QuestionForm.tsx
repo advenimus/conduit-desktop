@@ -8,7 +8,7 @@ import { ActionText } from "../ai/ActionText";
 import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
 import { questionTitle, questionWhy } from "../../../electron/services/chats/question-words";
 
-const ALWAYS_ASKS = "Always asks, in every approval mode.";
+const ALWAYS_ASKS = "Always asks, in every approval mode";
 
 type Reply = { choice: "once" | "asset_in_chat" } | { choice: "deny"; note: string };
 
