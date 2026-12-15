@@ -9,7 +9,7 @@ import {
 import { dashboardApi } from "../../../lib/dashboardApi";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
-import { Button, Checkbox, FormField, Popover, Select } from "../../ui";
+import { Button, Checkbox, FormField, Popover, SECTION_LABEL_CLASS, Select } from "../../ui";
 import { passwordPeriodText } from "./attention";
 import { useHomeSettings } from "./useHomeSettings";
 import { useHomeVaults } from "./homeVaults";
@@ -22,7 +22,7 @@ function listNames(names: readonly string[]): string {
 }
 
 function GroupLabel({ children }: { children: string }) {
-  return <p className="text-meta font-semibold text-ink-muted">{children}</p>;
+  return <p className={SECTION_LABEL_CLASS}>{children}</p>;
 }
 
 /** Customize (docs/DASHBOARD.md 4.9). `onHistoryCleared` runs after Clear connection history succeeds. */
@@ -61,11 +61,11 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
         Customize
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} placement="bottom-end" className="w-72" aria-label="Customize Home">
-        <div className="space-y-3 p-2">
-          <p className="text-meta font-semibold text-ink">Customize Home</p>
+        <div className="space-y-4 p-2">
+          <p className="text-body font-semibold text-ink">Customize Home</p>
           <div className="space-y-2">
             <GroupLabel>Show on Home</GroupLabel>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
               {HOME_SECTION_IDS.map((id) => (
                 <Checkbox key={id} checked={!settings.hidden.includes(id)} onChange={(on) => setShown(id, on)}>
                   {HOME_SECTION_LABELS[id]}

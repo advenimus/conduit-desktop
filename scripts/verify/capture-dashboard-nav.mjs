@@ -61,7 +61,7 @@ function layoutState(d) {
         active: t.hasAttribute('data-active'),
       })));
     const homeViews = [...document.querySelectorAll('[data-cv-session-area]')].map((a) =>
-      [...a.querySelectorAll('h1')].some((h) => h.getClientRects().length > 0 && (h.textContent ?? '').startsWith('Welcome back')));
+      [...a.querySelectorAll('[data-cv-home] h1')].some((h) => h.getClientRects().length > 0));
     return { panes, homeViews };
   }), 10_000, `${d.name}: read tabs`);
 }

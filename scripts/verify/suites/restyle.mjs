@@ -172,12 +172,12 @@ async function tabsBody(ctx, d, mode, rs) {
   await selectEntry(d, ids.db);
   await focusPane(d, 'left');
   await openHome(d);
-  await waitForText(d, 'Welcome back');
+  await waitForText(d, 'Customize');
   await rs.check(d, mode, 'home-dashboard-tab', { webSession: true });
   await closeAllSessions(d);
   await clearConnectionHistory(d);
   await selectEntry(d, null);
-  await waitForText(d, 'Welcome back');
+  await waitForText(d, 'Customize');
   // Shot 40 shows Home alone in the window: only the pinned Home tab, and no connection history, so
   // the cards do not depend on the sessions the earlier steps opened.
   await rs.shot(d, mode, '40-home-dashboard-pinned');

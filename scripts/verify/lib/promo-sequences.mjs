@@ -64,7 +64,7 @@ async function homeScroll(d, rec) {
   await scrollHomeTop(d);
   await sleep(300);
   const max = await d.page.evaluate(() => {
-    const h1 = [...document.querySelectorAll('h1')].find((h) => h.textContent.startsWith('Welcome back') && h.getClientRects().length > 0);
+    const h1 = [...document.querySelectorAll('[data-cv-home] h1')].find((h) => h.getClientRects().length > 0);
     const scroller = h1?.closest('.overflow-y-auto');
     globalThis.__promoScroller = scroller;
     return scroller ? scroller.scrollHeight - scroller.clientHeight : 0;

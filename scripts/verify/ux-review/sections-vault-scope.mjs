@@ -125,7 +125,7 @@ async function dismissOffers(ctx, d) {
 
 async function showHome(ctx, d) {
   await ctx.ui.clickSelector(d, 'button[aria-label="Home"]');
-  await ctx.ui.waitForText(d, 'Welcome back');
+  await ctx.ui.waitForText(d, 'Customize');
   await sleep(1200);
 }
 

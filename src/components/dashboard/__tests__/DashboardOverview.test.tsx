@@ -88,7 +88,7 @@ async function setup(opts: Setup & { active?: boolean } = {}) {
 }
 
 const cardTitles = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-const card = (title: string) => screen.getByRole("heading", { level: 3, name: title }).closest(".border-card-border") as HTMLElement;
+const card = (title: string) => screen.getByRole("heading", { level: 3, name: title }).closest("section") as HTMLElement;
 const counts = () => document.querySelector("[data-cv-home-counts]")?.textContent;
 
 const WORK: SeededVault = { id: "L1", name: "Work", entries: ENTRIES.slice(0, 3), folders: [folder({ id: "f1", name: "Production" })] };
@@ -111,22 +111,18 @@ afterEach(() => {
 });
 
 describe("DashboardOverview (Home)", () => {
-  it("sits on the editor surface in the page column", async () => {
+  it("sits on the editor surface in one 720 column", async () => {
     const { container } = await setup();
     expect(container.firstElementChild).toHaveClass("bg-editor", "@container");
-    expect(container.querySelector(".max-w-4xl.mx-auto.p-6.space-y-6")).not.toBeNull();
-    expect(container.querySelector(".grid.grid-cols-1.\\@2xl\\:grid-cols-2.gap-4")).not.toBeNull();
-  });
-
-  it("keeps each card at its own height in the grid", async () => {
-    const { container } = await setup();
-    expect(container.querySelector(".grid.grid-cols-1")).toHaveClass("items-start");
+    expect(container.firstElementChild).toHaveAttribute("data-cv-home");
+    expect(container.querySelector(".max-w-content.mx-auto")).not.toBeNull();
+    expect(container.querySelector(".grid")).toBeNull();
   });
 
   it("says so when every section is hidden", async () => {
     await setup({ hidden: [...HOME_SECTION_IDS] });
     await screen.findByText("All sections are hidden. Use Customize to show them.");
-    expect(screen.getByText("All sections are hidden. Use Customize to show them.")).toHaveClass("text-meta", "text-ink-muted");
+    expect(screen.getByText("All sections are hidden. Use Customize to show them.")).toHaveClass("text-body", "text-ink-muted");
     expect(cardTitles()).toEqual([]);
     expect(screen.getByRole("button", { name: "Customize" })).toBeInTheDocument();
   });
@@ -140,32 +136,33 @@ describe("DashboardOverview (Home)", () => {
     expect(api.historyRecent).not.toHaveBeenCalled();
   });
 
-  it("keeps the welcome heading with the first name and the vault counts line, with Customize on the right", async () => {
+  it("titles Home with the vault name, no greeting, with the counts line and Customize on the right", async () => {
     await setup();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Welcome back, Chris");
-    expect(counts()).toBe("Work: 5 entries");
-    expect(document.querySelector("[data-cv-home-counts]")).toHaveClass("text-body", "text-ink-muted");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Work");
+    expect(screen.queryByText(/Welcome/)).toBeNull();
+    expect(counts()).toBe("5 entries and 2 folders");
+    expect(document.querySelector("[data-cv-home-counts]")!.parentElement).toHaveClass("text-meta", "text-ink-muted");
     expect(screen.getByRole("button", { name: "Customize" })).toHaveClass("h-control-sm");
   });
 
-  it("counts each open vault by name in the header", async () => {
+  it("titles Home \"Home\" and counts each open vault by name when several are open", async () => {
     await setup({ vaults: [WORK, LAB] });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Home");
     expect(counts()).toBe("Work: 3 entries · Lab: 1 entry");
   });
 
   it("counts only unlocked vaults", async () => {
     await setup({ vaults: [WORK, { ...LAB, unlocked: false }] });
-    expect(counts()).toBe("Work: 3 entries");
+    expect(counts()).toBe("3 entries and 1 folder");
   });
 
-  it("shows every section in order when each has something to show", async () => {
+  it("leads with Needs attention, then the lists, each a plain section", async () => {
     await setup({ maxConnections: 3 });
     await screen.findByText("Recently connected");
     await screen.findByText("AI activity");
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(cardTitles()).toEqual(["Recently connected", "Favorites", "Needs attention", "AI activity"]);
-    for (const title of cardTitles()) expect(card(title as string)).toHaveClass("rounded-lg", "border-card-border", "bg-overlay");
-    expect(card("AI activity")).toHaveClass("@2xl:col-span-2");
+    expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "Favorites", "AI activity"]);
+    for (const title of cardTitles()) expect(card(title as string).className).not.toMatch(/border|bg-overlay/);
   });
 
   it("has no Open now, Vault status or Overview cards and no quick bar", async () => {
@@ -179,7 +176,7 @@ describe("DashboardOverview (Home)", () => {
   it("hides sections that are turned off, and ignores the ids of sections Home no longer has", async () => {
     await setup({ hidden: ["quick", "open-now", "favorites"] as unknown as HomeSectionId[] });
     await screen.findByText("Recently connected");
-    await waitFor(() => expect(cardTitles()).toEqual(["Recently connected", "Needs attention", "AI activity"]));
+    await waitFor(() => expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "AI activity"]));
   });
 
   it("hides sections that have nothing to show", async () => {
@@ -227,10 +224,10 @@ describe("DashboardOverview (Home)", () => {
 
   it("shows the welcome block while no open vault has an entry or folder", async () => {
     await setup({ entries: [], folders: [] });
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Welcome to Conduit");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("No entries yet");
     expect(screen.getByRole("button", { name: "Start a chat" })).toHaveClass("bg-btn-primary");
-    expect(screen.getByRole("button", { name: "New Entry" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Quick Connect" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New entry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Quick connect" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   });
 
@@ -242,17 +239,17 @@ describe("DashboardOverview (Home)", () => {
 
   it("shows the welcome block when several open vaults are all empty, and Home once one has an entry", async () => {
     await setup({ vaults: [{ id: "L1", name: "Work", entries: [] }, { id: "L2", name: "Lab", entries: [] }] });
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Welcome to Conduit");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("No entries yet");
     act(() => seedHomeStores({ vaults: [{ id: "L1", name: "Work", entries: [] }, LAB] }));
     await act(async () => undefined);
-    expect(screen.queryByText("Welcome to Conduit")).toBeNull();
+    expect(screen.queryByText("No entries yet")).toBeNull();
     expect(counts()).toBe("Work: 0 entries · Lab: 1 entry");
   });
 
   it("shows Home, not the welcome block, for a vault with folders but no entries", async () => {
     await setup({ entries: [], folders: [folder({ id: "f1", name: "Production" })] });
-    expect(screen.queryByText("Welcome to Conduit")).toBeNull();
-    expect(counts()).toBe("Work: 0 entries");
+    expect(screen.queryByText("No entries yet")).toBeNull();
+    expect(counts()).toBe("0 entries and 1 folder");
   });
 
   it("treats null or missing entries, folders and credentials as empty", async () => {
@@ -262,11 +259,11 @@ describe("DashboardOverview (Home)", () => {
       useVaultStore.setState({ credentials: null } as never);
     });
     await act(async () => undefined);
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Welcome to Conduit");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("No entries yet");
 
     act(() => useEntryStore.setState({ entries: ENTRIES.map((e) => ({ ...e, tags: null })), folders: null } as never));
     await act(async () => undefined);
-    expect(counts()).toBe("Work: 5 entries");
+    expect(counts()).toBe("5 entries");
   });
 
   it("reloads Recently connected after Clear connection history", async () => {

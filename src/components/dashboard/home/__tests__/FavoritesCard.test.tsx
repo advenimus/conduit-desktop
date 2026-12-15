@@ -82,14 +82,14 @@ describe("FavoritesCard", () => {
 
   it("copies the password from the favorite's own vault, though ids repeat across vaults", async () => {
     setup([WORK, LAB]);
-    const labRow = screen.getByText("lab-same-id").closest(".h-row") as HTMLElement;
+    const labRow = screen.getByText("lab-same-id").closest(".h-row-lg") as HTMLElement;
     fireEvent.click(within(labRow.parentElement as HTMLElement).getByRole("button", { name: "Copy password" }));
     await waitFor(() => expect(copyEntryPassword).toHaveBeenCalledWith("w1", "L2"));
   });
 
   it("opens the info of a favorite in another vault after bringing it to front", async () => {
     const { activateVault } = setup([WORK, LAB]);
-    const labRow = screen.getByText("lab-dc").closest(".h-row") as HTMLElement;
+    const labRow = screen.getByText("lab-dc").closest(".h-row-lg") as HTMLElement;
     fireEvent.click(within(labRow.parentElement as HTMLElement).getByRole("button", { name: "View info" }));
     await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("r1"));
     expect(activateVault).toHaveBeenCalledWith("L2");

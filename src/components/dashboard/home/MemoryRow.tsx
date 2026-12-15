@@ -12,11 +12,11 @@ interface MemoryRowProps {
 /** One memory an agent saved: its text, who saved it where and when, and Undo. */
 export default function MemoryRow({ memory, vaultName, onUndo }: MemoryRowProps) {
   return (
-    <div data-cv-memory-row={memory.id} className="flex items-start gap-2.5 rounded px-2 py-1.5 hover:bg-hover">
-      <IconSlot icon="sparkles" className="mt-0.5 shrink-0 text-ink-muted" />
+    <div data-cv-memory-row={memory.id} className="flex items-start gap-2 rounded-md px-2 py-1.5 transition-colors duration-100 hover:bg-hover">
+      <IconSlot icon="pin" className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-body text-ink">{memory.text}</span>
-        <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-muted">
+        <span className="flex flex-wrap items-center gap-x-2 text-meta text-ink-muted">
           <span>
             Memory · {memory.person ? `${memory.person}'s agent` : memory.agent}
             {vaultName ? ` · ${vaultName}` : ""} · {formatRelativeTime(memory.at)}

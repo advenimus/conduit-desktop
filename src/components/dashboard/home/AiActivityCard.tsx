@@ -3,7 +3,8 @@ import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
 import { useSessionStore } from "../../../stores/sessionStore";
-import { Tag, Card, ListRow, SectionHeader } from "../../ui";
+import { Tag, ListRow } from "../../ui";
+import HomeSection from "./HomeSection";
 import { formatRelativeTime } from "../relativeTime";
 import { activityTarget, outcomeBadge, toolLabel } from "./aiActivityLabels";
 import { EntryIcon } from "./entryDisplay";
@@ -16,7 +17,7 @@ async function openEntryInfo(entryId: string, vaultId: string): Promise<void> {
 }
 
 /** AI activity (docs/DASHBOARD.md 4.7). Polls only while `active` (the Home view is its pane's active tab). */
-export default function AiActivityCard({ className, active = true }: { className?: string; active?: boolean }) {
+export default function AiActivityCard({ active = true }: { active?: boolean }) {
   const items = useAiActivityFeed(active);
   const homeVaults = useHomeVaults();
   const sessions = useSessionStore(selectSessions);
@@ -26,8 +27,7 @@ export default function AiActivityCard({ className, active = true }: { className
 
   if (!items || items.length === 0) return null;
   return (
-    <Card className={className}>
-      <SectionHeader title="AI activity" description="Recent tool calls from AI agents on this device, in every vault" />
+    <HomeSection title="AI activity" description="Tool calls agents made on this device">
       <div className="space-y-px">
         {items.map((item, index) => {
           const target = activityTarget(item, entryNames, sessionTitles);
@@ -38,7 +38,8 @@ export default function AiActivityCard({ className, active = true }: { className
           return (
             <ListRow
               key={`${item.at}-${index}`}
-              leading={entry ? <EntryIcon entry={entry} /> : "sparkles"}
+              size="lg"
+              leading={entry ? <EntryIcon entry={entry} /> : "tool"}
               meta={
                 <>
                   {vaultName && <span className="max-w-28 truncate">{vaultName}</span>}
@@ -54,6 +55,6 @@ export default function AiActivityCard({ className, active = true }: { className
           );
         })}
       </div>
-    </Card>
+    </HomeSection>
   );
 }

@@ -34,7 +34,7 @@ function setup(items = ITEMS, logFound = true) {
     entries: [entry({ id: "e1", name: "web-01", entry_type: "ssh" })],
     sessions: [{ id: "s1", type: "web", title: "Intranet", status: "connected" }],
   });
-  return render(<AiActivityCard className="@2xl:col-span-2" />);
+  return render(<AiActivityCard />);
 }
 
 beforeEach(() => {
@@ -56,7 +56,7 @@ describe("AiActivityCard", () => {
     setup();
     await screen.findByText("AI activity");
     expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L1");
-    expect(screen.getByText("Recent tool calls from AI agents on this device, in every vault")).toBeInTheDocument();
+    expect(screen.getByText("Tool calls agents made on this device")).toBeInTheDocument();
     expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
     expect(screen.getByText("Website screenshot · Intranet")).toBeInTheDocument();
     expect(screen.getByText("Entry list")).toBeInTheDocument();
@@ -65,16 +65,15 @@ describe("AiActivityCard", () => {
     expect(screen.getByText("Rate limited")).toHaveClass("bg-warning-bg");
     expect(screen.getByText("Denied")).toHaveClass("bg-danger-bg");
     expect(screen.getByText("9m ago")).toBeInTheDocument();
-    expect(screen.getByText("AI activity").closest(".border-card-border")).toHaveClass("@2xl:col-span-2");
   });
 
-  it("leads with the entry's type icon when the entry is known, else sparkles", async () => {
+  it("leads with the entry's type icon when the entry is known, else the tool glyph", async () => {
     setup();
     await screen.findByText("AI activity");
-    const lead = (text: string) => screen.getByText(text).closest(".h-row")!.querySelector("svg")!.getAttribute("class") ?? "";
-    expect(lead("Entry list")).toContain("sparkles");
-    expect(lead("Website screenshot · Intranet")).toContain("sparkles");
-    expect(lead("Terminal execute · web-01")).not.toContain("sparkles");
+    const lead = (text: string) => screen.getByText(text).closest(".h-row-lg")!.querySelector("svg")!.getAttribute("class") ?? "";
+    expect(lead("Entry list")).toContain("wrench");
+    expect(lead("Website screenshot · Intranet")).toContain("wrench");
+    expect(lead("Terminal execute · web-01")).not.toContain("wrench");
   });
 
   it("opens entry info only for rows whose entry exists", async () => {
@@ -165,7 +164,7 @@ describe("AiActivityCard over several vaults", () => {
     await screen.findByText("AI activity");
     expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
     expect(screen.getByText("Rdp screenshot · lab-dc")).toBeInTheDocument();
-    const metaOf = (label: string) => screen.getByText(label).closest(".h-row")!.textContent;
+    const metaOf = (label: string) => screen.getByText(label).closest(".h-row-lg")!.textContent;
     expect(metaOf("Terminal execute · web-01")).toContain("Work");
     expect(metaOf("Rdp screenshot · lab-dc")).toContain("Lab");
     expect(metaOf("Entry list")).not.toMatch(/Work|Lab/);
@@ -174,7 +173,7 @@ describe("AiActivityCard over several vaults", () => {
   it("names no vault when only one is open", async () => {
     setup();
     await screen.findByText("AI activity");
-    expect(screen.getByText("Terminal execute · web-01").closest(".h-row")!.textContent).not.toContain("Work");
+    expect(screen.getByText("Terminal execute · web-01").closest(".h-row-lg")!.textContent).not.toContain("Work");
   });
 
   it("brings the entry's vault to front before it opens the entry's info", async () => {

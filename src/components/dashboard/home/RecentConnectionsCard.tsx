@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { EntryMeta } from "../../../types/entry";
-import { Tag, Card, ListRow, SectionHeader } from "../../ui";
+import { Tag, ListRow } from "../../ui";
+import HomeSection from "./HomeSection";
 import { formatRelativeTime } from "../relativeTime";
 import { EntryIcon, EntryRowActions, openHomeEntry } from "./entryDisplay";
 import { useRecentConnectionsFeed, type VaultRecentConnection } from "./homeFeeds";
@@ -31,20 +32,20 @@ export default function RecentConnectionsCard({ active = true }: { active?: bool
 
   if (rows.length === 0) return null;
   return (
-    <Card>
-      <SectionHeader title="Recently connected" />
+    <HomeSection title="Recently connected">
       <div className="space-y-px">
         {rows.map(({ item, entry }) => (
           <RecentRow key={`${item.vaultId}:${item.entryId}`} item={item} entry={entry} vaultName={vaultLabel(homeVaults, item.vaultId)} />
         ))}
       </div>
-    </Card>
+    </HomeSection>
   );
 }
 
 function RecentRow({ item, entry, vaultName }: { item: VaultRecentConnection; entry: EntryMeta; vaultName: string | null }) {
   return (
     <ListRow
+      size="lg"
       leading={<EntryIcon entry={entry} />}
       meta={<RecentMeta item={item} vaultName={vaultName} />}
       onClick={() => void openHomeEntry(entry, item.vaultId)}
