@@ -53,7 +53,7 @@ export default function AuthScreen() {
               </Button>
             </p>
             <p className="mt-1 text-meta text-ink-muted">New accounts start with a 30-day free trial of Pro</p>
-            <Button variant="link" className="mt-6 text-ink-secondary! hover:text-ink!" onClick={enterLocalMode}>
+            <Button variant="ghost" className="mt-5 -ml-3" onClick={enterLocalMode}>
               Continue without signing in
             </Button>
           </div>
