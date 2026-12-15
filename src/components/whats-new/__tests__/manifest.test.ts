@@ -26,9 +26,21 @@ describe("release notes manifest", () => {
     }
   });
 
-  it("only points at a demo.gif that exists when it claims media", () => {
+  it("only points at a demo.gif (and demo-light.gif) that exists when it claims media", () => {
     for (const r of manifest.releases.filter((x) => x.hasMedia)) {
       expect(() => readFileSync(resolve(__dirname, "../../../../release-notes", `v${r.version}`, "demo.gif"))).not.toThrow();
+    }
+    for (const r of manifest.releases.filter((x) => x.hasLightMedia)) {
+      expect(r.hasMedia).toBe(true);
+      expect(() => readFileSync(resolve(__dirname, "../../../../release-notes", `v${r.version}`, "demo-light.gif"))).not.toThrow();
+    }
+  });
+
+  it("titles every release in sentence case; only names keep their capitals", () => {
+    const NAMES = new Set(["macOS", "MCP", "Conduit", "Mobile", "Linux", "Dock"]);
+    for (const r of manifest.releases) {
+      const later = r.title.split(/\s+/).slice(1).filter((w) => /^[A-Z]/.test(w) && !NAMES.has(w.replace(/[^A-Za-z]/g, "")));
+      expect(later, r.title).toEqual([]);
     }
   });
 });

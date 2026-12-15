@@ -187,7 +187,7 @@ export const HOME_SECTION_LABELS: Readonly<Record<HomeSectionId, string>> = {
   recent: 'Recently connected',
   favorites: 'Favorites',
   attention: 'Needs attention',
-  'ai-activity': 'AI activity',
+  'ai-activity': 'Agent activity',
   'agent-learnings': 'Agent learnings',
 };
 

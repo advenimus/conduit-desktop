@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AiActivityCard from "../AiActivityCard";
-import { toolLabel } from "../aiActivityLabels";
 import { dashboardApi } from "../../../../lib/dashboardApi";
 import { openDashboardForEntry } from "../../../../lib/openDashboard";
 import type { AiActivityItem } from "../../../../types/dashboard";
@@ -44,43 +43,39 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-describe("toolLabel", () => {
-  it("turns underscores into spaces and capitalizes the first letter", () => {
-    expect(toolLabel("terminal_execute")).toBe("Terminal execute");
-    expect(toolLabel("rdp_screenshot")).toBe("Rdp screenshot");
-  });
-});
-
 describe("AiActivityCard", () => {
-  it("shows the header, labels, targets, badges and times", async () => {
+  it("titles the section Agent activity and words rows as the Agent activity view does, time on the right", async () => {
     setup();
-    await screen.findByText("AI activity");
+    await screen.findByText("Agent activity");
     expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L1");
     expect(screen.getByText("Tool calls agents made on this device")).toBeInTheDocument();
-    expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
-    expect(screen.getByText("Website screenshot · Intranet")).toBeInTheDocument();
-    expect(screen.getByText("Entry list")).toBeInTheDocument();
-    expect(screen.getByText("Credential read")).toBeInTheDocument();
-    expect(screen.getByText("Failed")).toHaveClass("bg-danger-bg");
-    expect(screen.getByText("Rate limited")).toHaveClass("bg-warning-bg");
-    expect(screen.getByText("Denied")).toHaveClass("bg-danger-bg");
-    expect(screen.getByText("9m ago")).toBeInTheDocument();
+    expect(screen.getByText("Ran a command · web-01")).toBeInTheDocument();
+    expect(screen.getByText("Looked at a website · Intranet")).toBeInTheDocument();
+    expect(screen.getByText("Listed entries")).toBeInTheDocument();
+    expect(screen.getByText("Read a credential")).toBeInTheDocument();
+    expect(screen.queryByText("AI activity")).toBeNull();
+    expect(screen.getByText("Failed")).toHaveClass("text-danger");
+    expect(screen.getByText("Rate limited")).toHaveClass("text-warning");
+    expect(screen.getByText("Denied")).toHaveClass("text-danger");
+    const failed = screen.getByText("Failed");
+    expect(failed.previousElementSibling).toHaveTextContent("Looked at a website · Intranet");
+    expect(failed.closest(".h-row-lg")!.querySelector(".flex.text-meta.text-ink-muted")!.textContent).toBe("9m ago");
   });
 
-  it("leads with the entry's type icon when the entry is known, else the tool glyph", async () => {
+  it("leads with the entry's type icon when the entry is known, else no icon", async () => {
     setup();
-    await screen.findByText("AI activity");
-    const lead = (text: string) => screen.getByText(text).closest(".h-row-lg")!.querySelector("svg")!.getAttribute("class") ?? "";
-    expect(lead("Entry list")).toContain("wrench");
-    expect(lead("Website screenshot · Intranet")).toContain("wrench");
-    expect(lead("Terminal execute · web-01")).not.toContain("wrench");
+    await screen.findByText("Agent activity");
+    const lead = (text: string) => screen.getByText(text).closest(".h-row-lg")!.querySelector("svg");
+    expect(lead("Listed entries")).toBeNull();
+    expect(lead("Looked at a website · Intranet")).toBeNull();
+    expect(lead("Ran a command · web-01")).not.toBeNull();
   });
 
   it("opens entry info only for rows whose entry exists", async () => {
     setup();
-    await screen.findByText("AI activity");
+    await screen.findByText("Agent activity");
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: /Terminal execute/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ran a command/ }));
     await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("e1"));
   });
 
@@ -161,25 +156,25 @@ describe("AiActivityCard over several vaults", () => {
 
   it("names the vault of each row whose entry it finds, in whichever vault it is", async () => {
     setupTwo([item({ tool: "terminal_execute", entryId: "e1" }), item({ tool: "rdp_screenshot", entryId: "e2" }), item({ tool: "entry_list" })]);
-    await screen.findByText("AI activity");
-    expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
-    expect(screen.getByText("Rdp screenshot · lab-dc")).toBeInTheDocument();
+    await screen.findByText("Agent activity");
+    expect(screen.getByText("Ran a command · web-01")).toBeInTheDocument();
+    expect(screen.getByText("Looked at a remote desktop · lab-dc")).toBeInTheDocument();
     const metaOf = (label: string) => screen.getByText(label).closest(".h-row-lg")!.textContent;
-    expect(metaOf("Terminal execute · web-01")).toContain("Work");
-    expect(metaOf("Rdp screenshot · lab-dc")).toContain("Lab");
-    expect(metaOf("Entry list")).not.toMatch(/Work|Lab/);
+    expect(metaOf("Ran a command · web-01")).toContain("Work");
+    expect(metaOf("Looked at a remote desktop · lab-dc")).toContain("Lab");
+    expect(metaOf("Listed entries")).not.toMatch(/Work|Lab/);
   });
 
   it("names no vault when only one is open", async () => {
     setup();
-    await screen.findByText("AI activity");
-    expect(screen.getByText("Terminal execute · web-01").closest(".h-row-lg")!.textContent).not.toContain("Work");
+    await screen.findByText("Agent activity");
+    expect(screen.getByText("Ran a command · web-01").closest(".h-row-lg")!.textContent).not.toContain("Work");
   });
 
   it("brings the entry's vault to front before it opens the entry's info", async () => {
     const { activateVault } = setupTwo([item({ tool: "rdp_screenshot", entryId: "e2" })]);
-    await screen.findByText("AI activity");
-    fireEvent.click(screen.getByRole("button", { name: /Rdp screenshot/ }));
+    await screen.findByText("Agent activity");
+    fireEvent.click(screen.getByRole("button", { name: /Looked at a remote desktop/ }));
     await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("e2"));
     expect(activateVault).toHaveBeenCalledWith("L2");
   });

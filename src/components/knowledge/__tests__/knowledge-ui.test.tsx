@@ -16,6 +16,7 @@ const { default: EntrySidePanel } = await import("../EntrySidePanel");
 const { default: VaultKnowledgeView } = await import("../VaultKnowledgeView");
 const { default: ReviewChangesDialog } = await import("../ReviewChangesDialog");
 const { lineDiff } = await import("../lineDiff");
+const { withoutRepeatedTitle } = await import("../kbUi");
 
 const base = {
   folder_id: null, parent_entry_id: null, sort_order: 0, host: null, port: null, credential_id: null, username: null,
@@ -71,6 +72,12 @@ describe("KnowledgePanel", () => {
     expect(screen.queryByText("Old")).not.toBeInTheDocument();
   });
 
+  it("leaves out the overview's leading heading when it only repeats the asset name", () => {
+    render(<KnowledgePanel target={{ entryId: "a1" }} />);
+    expect(screen.queryByRole("heading", { name: "web-01" })).toBeNull();
+    expect(screen.getByText("Nginx front end")).toBeInTheDocument();
+  });
+
   it("opens an article as a sub-tab of the asset's Info tab, not a new pane tab", () => {
     render(<KnowledgePanel target={{ entryId: "a1" }} />);
     fireEvent.click(screen.getByText("Restart steps"));
@@ -79,7 +86,23 @@ describe("KnowledgePanel", () => {
   });
 });
 
+describe("withoutRepeatedTitle", () => {
+  it("drops a leading heading that repeats a given name, in any case, and keeps any other", () => {
+    expect(withoutRepeatedTitle("# web-01\n\nNginx", ["Overview", "web-01"])).toBe("Nginx");
+    expect(withoutRepeatedTitle("  # Web-01 #\nNginx", ["web-01"])).toBe("Nginx");
+    expect(withoutRepeatedTitle("# Setup\nNginx", ["web-01"])).toBe("# Setup\nNginx");
+    expect(withoutRepeatedTitle("## web-01\nNginx", ["web-01"])).toBe("## web-01\nNginx");
+    expect(withoutRepeatedTitle("Nginx", ["web-01"])).toBe("Nginx");
+  });
+});
+
 describe("EntrySidePanel", () => {
+  it("titles the knowledge tab without a count; the list's own line counts the articles", () => {
+    render(<EntrySidePanel entry={asset as never} />);
+    expect(screen.getByRole("tab", { name: "Knowledge" })).toBeInTheDocument();
+    expect(screen.getByText("2 articles")).toBeInTheDocument();
+  });
+
   it("can shrink inside the row beside the details, so its padding stays on screen", () => {
     const { container } = render(<EntrySidePanel entry={asset as never} />);
     const root = container.firstElementChild as HTMLElement;

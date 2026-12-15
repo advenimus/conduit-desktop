@@ -73,7 +73,7 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
               disabled={!canGoPrev || isAnimating}
             />
             <span className="min-w-14 text-center text-meta tabular-nums text-ink-muted">
-              {currentStep + 1} / {releases.length}
+              {currentStep + 1} of {releases.length}
             </span>
             <IconButton
               icon="chevronRight"
@@ -108,11 +108,8 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
       {!loading && !error && release && (
         <ReleaseCard
           release={release}
-          step={currentStep}
-          count={releases.length}
           direction={direction}
           isAnimating={isAnimating}
-          onGoTo={goTo}
           onClose={onClose}
         />
       )}

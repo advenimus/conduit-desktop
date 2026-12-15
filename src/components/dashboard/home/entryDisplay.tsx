@@ -3,6 +3,7 @@ import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
+import type { ReactNode } from "react";
 import { IconButton } from "../../ui";
 import { copyEntryPassword } from "../../../lib/entryLogin";
 import { useVaultStore } from "../../../stores/vaultStore";
@@ -32,6 +33,21 @@ export function FolderIcon({ folder }: { folder: Pick<FolderData, "icon" | "colo
   const Icon = getEntryIcon("folder", false, folder.icon);
   const color = getEntryColor("folder", folder.color);
   return <Icon size={16} className={color.className} style={color.style} />;
+}
+
+/**
+ * A Home row's label: an optional state mark before the name, and the vault after it when several are open.
+ * The right column of a Home row is kept for time.
+ */
+export function HomeRowLabel({ state, children, after, vaultName }: { state?: ReactNode; children: ReactNode; after?: ReactNode; vaultName?: string | null }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {state}
+      <span data-home-name="" className="truncate">{children}</span>
+      {after}
+      {vaultName && <span data-home-vault="" className="shrink-0 text-meta text-ink-muted">{vaultName}</span>}
+    </span>
+  );
 }
 
 /** Entries that count toward the plan's connection limit (everything but credentials and documents). */

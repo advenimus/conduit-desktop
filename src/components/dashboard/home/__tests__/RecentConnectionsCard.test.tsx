@@ -52,16 +52,18 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("RecentConnectionsCard", () => {
-  it("lists entries that still exist, with Open, Failed and the relative time", async () => {
+  it("lists entries that still exist with only a time on the right, and their state as a dot before the name", async () => {
     setup([row("s1", "open", 1), row("gone", "closed", 2), row("r1", "closed", 125), row("w1", "failed", 60 * 26)]);
     await screen.findByText("Recently connected");
     expect(recent).toHaveBeenCalledWith({ limit: 8 }, "L1");
     expect(rowButtons().map(rowParts)).toEqual([
-      { label: "web-01", meta: "Open" },
+      { label: "web-01", meta: "Now" },
       { label: "DC01", meta: "2h ago" },
-      { label: "Intranet", meta: "FailedYesterday" },
+      { label: "Intranet", meta: "Yesterday" },
     ]);
-    expect(within(card()).getByText("Failed")).toHaveClass("bg-danger-bg");
+    const states = rowButtons().map((b) => b.querySelector("[data-cv-state]")?.getAttribute("data-cv-state") ?? null);
+    expect(states).toEqual(["connected", null, "disconnected"]);
+    expect(rowButtons()[2].querySelector("[data-cv-state]")).toHaveAttribute("title", "Last connection failed");
   });
 
   it("opens the entry on click and its info tab from View info", async () => {
@@ -187,8 +189,8 @@ describe("RecentConnectionsCard over several vaults", () => {
     setupTwo({ L1: [row("s1", "closed", 5)], L2: [row("r9", "closed", 3)] });
     await screen.findByText("lab-dc");
     expect(rowButtons().map(rowParts)).toEqual([
-      { label: "lab-dc", meta: "Lab3m ago" },
-      { label: "web-01", meta: "Work5m ago" },
+      { label: "lab-dc", meta: "3m ago", vault: "Lab" },
+      { label: "web-01", meta: "5m ago", vault: "Work" },
     ]);
   });
 

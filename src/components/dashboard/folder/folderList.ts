@@ -97,12 +97,11 @@ export function sortFolderItems(items: readonly FolderListItem[], sort: FolderSo
   return [...items].sort((a, b) => compare(a, b) || byName(a, b));
 }
 
-/** "{host} · in {Sub / Path}", either part alone, or null. */
-export function rowDescription({ entry, subPath }: FolderListItem): string | null {
+/** The host of a connection entry and "in {Sub / Path}" for an entry in a subfolder, each null when absent. */
+export function rowDescriptionParts({ entry, subPath }: FolderListItem): { host: string | null; where: string | null } {
   const host = CONNECTION_TYPES.has(entry.entry_type) && entry.host ? entry.host : null;
   const where = subPath.length > 0 ? `in ${subPath.join(" / ")}` : null;
-  if (host && where) return `${host} · ${where}`;
-  return host ?? where;
+  return { host, where };
 }
 
 /** Open all: connection entries (ssh, rdp, vnc, web) that are not locked, in list order. */

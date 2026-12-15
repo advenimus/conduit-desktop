@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { ListRow } from "../../ui";
 import HomeSection from "./HomeSection";
-import { EntryIcon, EntryRowActions, openHomeEntry, typeLabel } from "./entryDisplay";
+import { EntryIcon, EntryRowActions, HomeRowLabel, openHomeEntry } from "./entryDisplay";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
 
 /** Favorites (docs/DASHBOARD.md 4.5) of every open vault: a click opens, like Recently connected; hidden without favorites. */
@@ -15,22 +15,18 @@ export default function FavoritesCard() {
   return (
     <HomeSection title="Favorites">
       <div className="space-y-px">
-        {favorites.map(({ entry, vaultId }) => {
-          const vaultName = vaultLabel(homeVaults, vaultId);
-          return (
-            <ListRow
-              key={`${vaultId}:${entry.id}`}
-              size="lg"
-              leading={<EntryIcon entry={entry} />}
-              meta={vaultName ? `${typeLabel(entry.entry_type)} · ${vaultName}` : typeLabel(entry.entry_type)}
-              onClick={() => void openHomeEntry(entry, vaultId)}
-              trailingOverlay
-              trailing={<EntryRowActions entryId={entry.id} vaultId={vaultId} />}
-            >
-              {entry.name}
-            </ListRow>
-          );
-        })}
+        {favorites.map(({ entry, vaultId }) => (
+          <ListRow
+            key={`${vaultId}:${entry.id}`}
+            size="lg"
+            leading={<EntryIcon entry={entry} />}
+            onClick={() => void openHomeEntry(entry, vaultId)}
+            trailingOverlay
+            trailing={<EntryRowActions entryId={entry.id} vaultId={vaultId} />}
+          >
+            <HomeRowLabel vaultName={vaultLabel(homeVaults, vaultId)}>{entry.name}</HomeRowLabel>
+          </ListRow>
+        ))}
       </div>
     </HomeSection>
   );

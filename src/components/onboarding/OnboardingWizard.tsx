@@ -4,10 +4,12 @@ import { invoke } from "../../lib/electron";
 import {
   getStepsForTier,
   getUserTierLevel,
+  mediaFor,
   type OnboardingStep,
 } from "./onboarding-steps";
 import { ChevronLeftIcon, ChevronRightIcon } from "../../lib/icons";
-import { Button, cx } from "../ui";
+import { Button } from "../ui";
+import { useResolvedMode } from "./useResolvedMode";
 
 interface OnboardingWizardProps {
   onComplete: () => void;
@@ -20,6 +22,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     profile?.is_team_member ?? false
   );
   const steps = getStepsForTier(tierLevel);
+  const mode = useResolvedMode();
   const [currentStep, setCurrentStep] = useState(0);
   const [direction, setDirection] = useState<"left" | "right">("right");
   const [isAnimating, setIsAnimating] = useState(false);
@@ -71,7 +74,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     transition: "transform 200ms ease-out, opacity 200ms ease-out",
   };
   const tierLabel = step.minTier === "free" ? "Included" : step.minTier === "pro" ? "Pro feature" : "Team feature";
-  const media = step.video ?? step.image;
+  const media = mediaFor(step, mode);
 
   return (
     <div className="flex h-screen overflow-y-auto bg-editor">
@@ -80,10 +83,10 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
           <div className="flex flex-col justify-center gap-6" style={slideStyle}>
             {media && (
               <div className="aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-card-border bg-well">
-                {step.video ? (
-                  <video key={step.id} src={step.video} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+                {media.kind === "video" ? (
+                  <video key={`${step.id}-${mode}`} src={media.src} autoPlay loop muted playsInline className="h-full w-full object-cover" />
                 ) : (
-                  <img key={step.id} src={step.image} alt="" className="h-full w-full object-contain" />
+                  <img key={`${step.id}-${mode}`} src={media.src} alt="" className="h-full w-full object-contain" />
                 )}
               </div>
             )}
@@ -104,31 +107,9 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
             </div>
 
             <div className="shrink-0 pt-8">
-              <div className="mb-4 flex items-center gap-3">
-                <span className="text-meta tabular-nums text-ink-muted">
-                  {currentStep + 1} of {steps.length}
-                </span>
-                <div className="flex items-center">
-                  {steps.map((_, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => goTo(i)}
-                      aria-label={`Go to step ${i + 1}`}
-                      title={`Go to step ${i + 1}`}
-                      aria-current={i === currentStep ? "step" : undefined}
-                      className="group flex size-4 items-center justify-center rounded"
-                    >
-                      <span
-                        className={cx(
-                          "size-1.5 rounded-full transition-colors duration-150",
-                          i === currentStep ? "bg-ink" : "bg-ink-muted/40 group-hover:bg-ink-muted",
-                        )}
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <p className="mb-4 text-meta tabular-nums text-ink-muted">
+                {currentStep + 1} of {steps.length}
+              </p>
 
               <div className="flex items-center justify-between">
                 <Button variant="ghost" size="lg" onClick={finish} className="-ml-4">

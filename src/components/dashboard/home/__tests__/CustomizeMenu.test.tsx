@@ -51,7 +51,7 @@ describe("CustomizeMenu", () => {
       "Recently connected",
       "Favorites",
       "Needs attention",
-      "AI activity",
+      "Agent activity",
       "Agent learnings",
     ]);
     expect(boxes.every((b) => (b as HTMLInputElement).checked)).toBe(true);
@@ -67,11 +67,11 @@ describe("CustomizeMenu", () => {
     const { panel } = openMenu();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("ui_state_get", { key: "home-dashboard" }));
     const p = panel();
-    fireEvent.click(within(p).getByLabelText("AI activity"));
+    fireEvent.click(within(p).getByLabelText("Agent activity"));
     expect(lastSaved()).toEqual({ version: 1, hidden: ["ai-activity"], passwordAgeDays: 180, backupStaleDays: 7 });
     fireEvent.click(within(p).getByLabelText("Favorites"));
     expect(lastSaved()).toMatchObject({ hidden: ["favorites", "ai-activity"] });
-    fireEvent.click(within(p).getByLabelText("AI activity"));
+    fireEvent.click(within(p).getByLabelText("Agent activity"));
     expect(lastSaved()).toMatchObject({ hidden: ["favorites"] });
     fireEvent.change(within(p).getByLabelText("Warn about passwords older than"), { target: { value: "never" } });
     expect(lastSaved()).toMatchObject({ passwordAgeDays: null });

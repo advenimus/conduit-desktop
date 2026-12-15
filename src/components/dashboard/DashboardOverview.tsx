@@ -1,7 +1,7 @@
 import { HOME_SECTION_IDS, type HomeSectionId } from "../../types/dashboard";
 import { PageHeader } from "../ui";
 import AiActivityCard from "./home/AiActivityCard";
-import AgentLearningsCard from "./home/AgentLearningsCard";
+import AgentLearningsCard, { useAgentLearnings } from "./home/AgentLearningsCard";
 import AttentionCard from "./home/AttentionCard";
 import CustomizeMenu from "./home/CustomizeMenu";
 import FavoritesCard from "./home/FavoritesCard";
@@ -12,14 +12,15 @@ import { useHomeVaults, type HomeVault } from "./home/homeVaults";
 import { useHomeSettings } from "./home/useHomeSettings";
 
 /**
- * Home (docs/DASHBOARD.md 4): every open vault at once, in one column. What needs attention leads,
- * then the lists. Every section lists rows from all open vaults, naming the vault on each row when
+ * Home (docs/DASHBOARD.md 4): every open vault at once, in one column. What needs a person leads
+ * (Needs attention, then agent edits waiting for review), then the lists. Every section lists rows from all open vaults, naming the vault on each row when
  * several are open; a hidden or empty section takes no space. `active` is false while the Home tab is
  * mounted behind another tab; the sections then stop loading.
  */
 export default function DashboardOverview({ active = true }: { active?: boolean }) {
   const homeVaults = useHomeVaults();
   const { settings, loaded } = useHomeSettings();
+  const learnings = useAgentLearnings();
 
   if (homeVaults.every((h) => h.entries.length === 0 && h.folders.length === 0)) return <WelcomeBlock />;
 
@@ -36,10 +37,11 @@ export default function DashboardOverview({ active = true }: { active?: boolean 
         />
         {loaded && allHidden && <p className="text-body text-ink-muted">All sections are hidden. Use Customize to show them.</p>}
         {shown("attention") && <AttentionCard settings={settings} />}
+        {shown("agent-learnings") && learnings.unseen > 0 && <AgentLearningsCard learnings={learnings} />}
         {shown("recent") && <RecentConnectionsCard active={active} />}
         {shown("favorites") && <FavoritesCard />}
         {shown("ai-activity") && <AiActivityCard active={active} />}
-        {shown("agent-learnings") && <AgentLearningsCard />}
+        {shown("agent-learnings") && learnings.unseen === 0 && <AgentLearningsCard learnings={learnings} />}
       </div>
     </div>
   );

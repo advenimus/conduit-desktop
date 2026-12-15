@@ -5,7 +5,7 @@ import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import { Button, Disclosure, EmptyState, IconSlot, Menu, MenuItem, Popover, SectionHeader } from "../ui";
 import ArticleRow from "./ArticleRow";
 import NewArticleDialog from "./NewArticleDialog";
-import { contentOf, KIND_META, NEW_ARTICLE_KINDS, openArticle } from "./kbUi";
+import { contentOf, KIND_META, NEW_ARTICLE_KINDS, openArticle, withoutRepeatedTitle } from "./kbUi";
 import { useKnowledge } from "./useKnowledge";
 import { entryInfoSessionId, folderViewSessionId } from "../../lib/dashboardSessions";
 
@@ -19,6 +19,9 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
   const host = "entryId" in target ? entryInfoSessionId(target.entryId) : folderViewSessionId(target.folderId);
   const items = useKnowledge(kbTarget);
   const folders = useEntryStore((s) => s.folders);
+  const pageName = useEntryStore((s) =>
+    "entryId" in target ? s.entries.find((e) => e.id === target.entryId)?.name : s.folders.find((f) => f.id === target.folderId)?.name,
+  );
   const ownGroup = "entryId" in target ? "asset" : "folder";
   const ownFolderId = "folderId" in target ? target.folderId : null;
   const own = items.filter((i) => i.group === ownGroup && (ownGroup === "asset" || i.folder_id === ownFolderId));
@@ -65,7 +68,9 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
             <IconSlot icon="pinFilled" size={12} className="text-ink-muted" />
             {overview.entry.name}
           </button>
-          <MarkdownRenderer content={contentOf(overview.entry).slice(0, OVERVIEW_PREVIEW_CHARS)} />
+          <MarkdownRenderer
+            content={withoutRepeatedTitle(contentOf(overview.entry), [overview.entry.name, ...(pageName ? [pageName] : [])]).slice(0, OVERVIEW_PREVIEW_CHARS)}
+          />
         </div>
       )}
 

@@ -11,8 +11,10 @@ import ArticleRow from "../../knowledge/ArticleRow";
 
 const SHOWN = 5;
 
-/** What agents recently wrote into the knowledge base and memory of every open vault, and how much of it is waiting for review. */
-export default function AgentLearningsCard() {
+export type AgentLearnings = ReturnType<typeof useAgentLearnings>;
+
+/** What agents recently wrote into the knowledge base and memory of every open vault, and how many edits wait for review. */
+export function useAgentLearnings() {
   const homeVaults = useHomeVaults();
   const { memories, undo } = useHomeMemories();
 
@@ -26,10 +28,18 @@ export default function AgentLearningsCard() {
   }, [homeVaults]);
 
   const recent = useMemo(() => mergeLearnings(articles, memories, SHOWN), [articles, memories]);
+  return { homeVaults, recent, unseen, undo };
+}
 
+/**
+ * Agent learnings. While agent edits wait for review it is titled "Needs review" and Home puts it first
+ * (DashboardOverview); otherwise it is the last list.
+ */
+export default function AgentLearningsCard({ learnings }: { learnings: AgentLearnings }) {
+  const { homeVaults, recent, unseen, undo } = learnings;
   if (recent.length === 0) return null;
   const several = homeVaults.length > 1;
-  const contextOf = (a: (typeof articles)[number]): string | null => {
+  const contextOf = (a: Extract<(typeof recent)[number], { kind: "article" }>["item"]): string | null => {
     const where = a.kb.scope === "asset" ? a.home.entries.find((e) => e.id === a.entry.parent_entry_id)?.name ?? null : a.kb.scope === "vault" ? "Vault" : null;
     if (!several) return where;
     return where === null || where === "Vault" ? a.home.vault.name : `${where} · ${a.home.vault.name}`;
@@ -37,8 +47,8 @@ export default function AgentLearningsCard() {
 
   return (
     <HomeSection
-      title="Agent learnings"
-      description={unseen ? `${unseen} ${unseen === 1 ? "edit" : "edits"} waiting for your review` : "Knowledge and memories agents wrote"}
+      title={unseen ? "Needs review" : "Agent learnings"}
+      description={unseen ? `${unseen} agent ${unseen === 1 ? "edit" : "edits"} to review` : "Knowledge and memories agents wrote"}
       actions={
         <Button size="sm" onClick={openKnowledgeView}>
           {unseen ? "Review" : "All knowledge"}

@@ -1,16 +1,16 @@
 import type { AiActivityItem, AiActivityOutcome } from "../../../types/dashboard";
-import type { TagTone } from "../../ui";
+import type { StatusTone } from "../../ui";
 
-export { toolLabel } from "../../../../electron/services/chats/tool-actions";
+export { actionLabel } from "../../agent-activity/activityLabels";
 
-export const OUTCOME_BADGES: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: TagTone }>> = {
+export const OUTCOME_LABELS: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: StatusTone }>> = {
   error: { text: "Failed", tone: "danger" },
   rate_limited: { text: "Rate limited", tone: "warning" },
   access_denied: { text: "Denied", tone: "danger" },
 };
 
-export function outcomeBadge(outcome: AiActivityOutcome): { text: string; tone: TagTone } | null {
-  return outcome === "success" ? null : OUTCOME_BADGES[outcome];
+export function outcomeLabel(outcome: AiActivityOutcome): { text: string; tone: StatusTone } | null {
+  return outcome === "success" ? null : OUTCOME_LABELS[outcome];
 }
 
 /** The entry name for entryId, else the session title for sessionId, else null. */

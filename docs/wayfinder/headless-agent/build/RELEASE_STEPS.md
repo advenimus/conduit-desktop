@@ -424,7 +424,7 @@ The plan is private because the repo is public and the plan describes the secret
 
 ### 30. Clean-up after the release
 
-- Watch the seven first-run tour videos once (Help > Getting Started). They were recorded again on 2026-12-14 from the new layout with `node scripts/verify/capture-tour.mjs`; run it again after any layout change.
+- Watch the seven first-run tour videos once (Help > Getting Started), in dark and in light mode. The tour and What's New show the capture of the window's mode, so each is recorded in both. Record them again after any layout change, from the branch that will ship: `node scripts/verify/capture-tour.mjs` (the seven clips, `<clip>.webm` and `<clip>-light.webm` in `src/assets/onboarding/`, needs the local Appwrite for the sync and team clips) and `node scripts/verify/capture-whatsnew-chat.mjs` (this release's `demo.gif` and `demo-light.gif` in `release-notes/v<version>/`, and the tour's two chat stills). Keep `"hasLightMedia": true` on the release in `release-notes/manifest.json`.
 
 - Delete the S1 backup once the release has run a week without trouble.
 - Make sure no deploy key older than a day is left in either project's API keys list.

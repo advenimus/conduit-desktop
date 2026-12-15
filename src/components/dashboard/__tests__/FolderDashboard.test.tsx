@@ -130,7 +130,9 @@ describe("FolderDashboard list", () => {
     await setup();
     expect(api.historyRecent).toHaveBeenCalledWith({ limit: 50 });
     expect(rowLabels()).toEqual(["db-01", "DC-01", "Domain Admin", "Runbook"]);
-    expect(within(rowFor("db-01")).getByText("10.0.0.4 · in Databases")).toBeInTheDocument();
+    expect(rowFor("db-01").textContent).toContain("10.0.0.4 · in Databases");
+    expect(within(rowFor("db-01")).getByText("10.0.0.4")).toHaveClass("font-mono");
+    expect(within(rowFor("Domain Admin")).queryByText("in Databases")!.querySelector(".font-mono")).toBeNull();
     expect(within(rowFor("Domain Admin")).getByText("in Databases")).toBeInTheDocument();
     expect(within(rowFor("DC-01")).getByText("5m ago")).toBeInTheDocument();
   });

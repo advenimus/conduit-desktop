@@ -57,3 +57,12 @@ describe("useReleaseNotes", () => {
     expect(result.current.error).toMatch(/^Release notes manifest is missing or not valid JSON/);
   });
 });
+
+describe("getMediaUrl", () => {
+  it("gives the light capture in light mode when the release has one, else the dark one", async () => {
+    const { getMediaUrl } = await loadHook();
+    expect(getMediaUrl({ version: "1.0.0", hasLightMedia: true }, "light")).toMatch(/\/v1\.0\.0\/demo-light\.gif$/);
+    expect(getMediaUrl({ version: "1.0.0", hasLightMedia: true }, "dark")).toMatch(/\/v1\.0\.0\/demo\.gif$/);
+    expect(getMediaUrl({ version: "0.9.0" }, "light")).toMatch(/\/v0\.9\.0\/demo\.gif$/);
+  });
+});

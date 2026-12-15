@@ -72,7 +72,7 @@ beforeEach(() => {
   resetReachabilityCache();
 });
 
-const upRow = () => screen.getByText("Is it up?").closest("[data-cv-detail-row]") as HTMLElement;
+const upRow = () => screen.getByText("Reachable").closest("[data-cv-detail-row]") as HTMLElement;
 
 describe("EntryDashboard (restyle)", () => {
   it("names the type under the title with its label, not the raw type", async () => {
@@ -162,13 +162,14 @@ describe("EntryDashboard (restyle)", () => {
   });
 });
 
-describe("EntryDashboard: Is it up?", () => {
-  it("sits right after Host with the hint for the entry port before any check", async () => {
+describe("EntryDashboard: Reachable", () => {
+  it("sits right after Host, says Not checked, and keeps how it checks in the Check button's tooltip", async () => {
     await setup();
     const labels = [...document.querySelectorAll("[data-cv-detail-row] .text-meta.text-ink-muted:first-child")].map((n) => n.textContent);
-    expect(labels.slice(0, 3)).toEqual(["Host", "Is it up?", "Username"]);
-    expect(within(upRow()).getByText("Not checked yet")).toBeInTheDocument();
-    expect(within(upRow()).getByText("Direct check from this device to port 22. Proxies are not used.")).toBeInTheDocument();
+    expect(labels.slice(0, 3)).toEqual(["Host", "Reachable", "Username"]);
+    expect(within(upRow()).getByText("Not checked")).toBeInTheDocument();
+    expect(within(upRow()).queryByText(/Proxies are not used/)).toBeNull();
+    expect(within(upRow()).getByRole("button", { name: "Check" })).toHaveAttribute("title", "Direct check from this device to port 22. Proxies are not used.");
     expect(within(upRow()).getByRole("button", { name: "Check" })).toBeEnabled();
   });
 
@@ -185,27 +186,27 @@ describe("EntryDashboard: Is it up?", () => {
     );
     expect(within(upRow()).getByText("Up")).toHaveClass("text-success");
     expect(within(upRow()).getByText(/Answered in 24 ms · checked just now/)).toBeInTheDocument();
-    expect(within(upRow()).getByText("Direct check from this device to port 2222. Proxies are not used.")).toBeInTheDocument();
+    expect(within(upRow()).getByRole("button", { name: "Check again" })).toHaveAttribute("title", "Direct check from this device to port 2222. Proxies are not used.");
     expect(within(upRow()).getByRole("button", { name: "Check again" })).toBeEnabled();
   });
 
-  it("uses the protocol default and the web URL port in the hint", async () => {
+  it("uses the protocol default and the web URL port in the tooltip", async () => {
     const { unmount } = await setup(entry({ id: "r1", name: "DC", entry_type: "rdp", host: "10.0.0.9" }));
-    expect(screen.getByText("Direct check from this device to port 3389. Proxies are not used.")).toBeInTheDocument();
+    expect(within(upRow()).getByRole("button", { name: "Check" })).toHaveAttribute("title", "Direct check from this device to port 3389. Proxies are not used.");
     unmount();
     await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "http://intranet.local/status" }));
-    expect(screen.getByText("Direct check from this device to port 80. Proxies are not used.")).toBeInTheDocument();
+    expect(within(upRow()).getByRole("button", { name: "Check" })).toHaveAttribute("title", "Direct check from this device to port 80. Proxies are not used.");
   });
 
   it("is not shown for credentials, commands or entries without a host", async () => {
     const { unmount } = await setup(entry({ id: "c1", name: "Admin", entry_type: "credential", host: "10.0.0.1" }));
-    expect(screen.queryByText("Is it up?")).toBeNull();
+    expect(screen.queryByText("Reachable")).toBeNull();
     unmount();
     const second = await setup(entry({ id: "s2", name: "no-host", entry_type: "ssh" }));
-    expect(screen.queryByText("Is it up?")).toBeNull();
+    expect(screen.queryByText("Reachable")).toBeNull();
     second.unmount();
     await setup(entry({ id: "k1", name: "Deploy", entry_type: "command", host: "10.0.0.1" }));
-    expect(screen.queryByText("Is it up?")).toBeNull();
+    expect(screen.queryByText("Reachable")).toBeNull();
   });
 });
 

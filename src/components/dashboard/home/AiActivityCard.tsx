@@ -3,11 +3,11 @@ import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
 import { useSessionStore } from "../../../stores/sessionStore";
-import { Tag, ListRow } from "../../ui";
+import { ListRow, StatusText } from "../../ui";
 import HomeSection from "./HomeSection";
 import { formatRelativeTime } from "../relativeTime";
-import { activityTarget, outcomeBadge, toolLabel } from "./aiActivityLabels";
-import { EntryIcon } from "./entryDisplay";
+import { actionLabel, activityTarget, outcomeLabel } from "./aiActivityLabels";
+import { EntryIcon, HomeRowLabel } from "./entryDisplay";
 import { useAiActivityFeed } from "./homeFeeds";
 import { selectSessions } from "./storeSelectors";
 
@@ -16,7 +16,7 @@ async function openEntryInfo(entryId: string, vaultId: string): Promise<void> {
   openDashboardForEntry(entryId);
 }
 
-/** AI activity (docs/DASHBOARD.md 4.7). Polls only while `active` (the Home view is its pane's active tab). */
+/** Agent activity (docs/DASHBOARD.md 4.7), in the words of the Agent activity view. Polls only while `active` (the Home view is its pane's active tab). */
 export default function AiActivityCard({ active = true }: { active?: boolean }) {
   const items = useAiActivityFeed(active);
   const homeVaults = useHomeVaults();
@@ -27,30 +27,28 @@ export default function AiActivityCard({ active = true }: { active?: boolean }) 
 
   if (!items || items.length === 0) return null;
   return (
-    <HomeSection title="AI activity" description="Tool calls agents made on this device">
+    <HomeSection title="Agent activity" description="Tool calls agents made on this device">
       <div className="space-y-px">
         {items.map((item, index) => {
           const target = activityTarget(item, entryNames, sessionTitles);
-          const badge = outcomeBadge(item.outcome);
+          const outcome = outcomeLabel(item.outcome);
           const found = item.entryId ? located.get(item.entryId) : undefined;
           const entry = found?.entry;
-          const vaultName = found ? vaultLabel(homeVaults, found.vaultId) : null;
           return (
             <ListRow
               key={`${item.at}-${index}`}
               size="lg"
-              leading={entry ? <EntryIcon entry={entry} /> : "tool"}
-              meta={
-                <>
-                  {vaultName && <span className="max-w-28 truncate">{vaultName}</span>}
-                  {badge && <Tag tone={badge.tone}>{badge.text}</Tag>}
-                  {formatRelativeTime(item.at)}
-                </>
-              }
+              leading={entry ? <EntryIcon entry={entry} /> : <span className="size-4" />}
+              meta={formatRelativeTime(item.at)}
               onClick={found ? () => void openEntryInfo(found.entry.id, found.vaultId) : undefined}
             >
-              {toolLabel(item.tool)}
-              {target ? ` · ${target}` : ""}
+              <HomeRowLabel
+                vaultName={found ? vaultLabel(homeVaults, found.vaultId) : null}
+                after={outcome && <StatusText tone={outcome.tone}>{outcome.text}</StatusText>}
+              >
+                {actionLabel(item.tool)}
+                {target ? ` · ${target}` : ""}
+              </HomeRowLabel>
             </ListRow>
           );
         })}

@@ -151,7 +151,7 @@ Search:
 ### 4.3 Recently connected (`recent`)
 
 - Source: `dashboardApi.historyRecent({ limit: 8 })`, filtered to entries that still exist in `useEntryStore`.
-- Row: `ListRow`, entry icon, entry name, `meta` = relative time of `lastStartedAt` (`formatRelativeTime`), preceded by `Badge tone="danger"` "Failed" when `lastOutcome` is `failed`. When `lastOutcome` is `open` the meta reads "Open".
+- Row: `ListRow`, entry icon, entry name, `meta` = relative time of `lastStartedAt` (`formatRelativeTime`), or "Now" when `lastOutcome` is `open`. The right column of every Home row is time only. The state sits before the name as a `StatusDot`: connected when open, the warning mark ("Last connection failed") when `lastOutcome` is `failed`. With several vaults open, the vault name follows the entry name in muted meta text.
 - Row click opens the entry, the same as the quick bar's open rule (this is the Open action).
 - `trailing` (`EntryRowActions`, with `trailingOverlay`): `IconButton icon="key" label="Copy password"` and `IconButton icon="infoCircle" label="View info"`. On hover or focus they cover the meta, which fades out, so rows with actions keep the same width and right edge as rows without (Open now). Copy password is not shown for an entry the plan locks (`useTierStore` `lockedEntryIds`); View info stays.
 - Copy password: `resolveCredential(entryId)`, then the clipboard. Toasts "Password copied" or "No password available" (same strings as the tab menu), "Couldn't copy the password" on a clipboard error. The main process also refuses `entry_resolve_credential` for a plan-locked entry (`electron/services/tier-lock.ts`, the tier store's oldest-first rule; team vaults, local mode and a missing limit are never locked there).
@@ -166,7 +166,7 @@ Search:
 
 ### 4.5 Favorites (`favorites`)
 
-Entries with `is_favorite`, in store order; `meta` = type label. A single click uses the open rule of Recently connected (a credential opens its info tab, anything else opens). The row has the same trailing actions over the meta as Recently connected (Copy password, not for plan-locked entries, and View info). Hidden when there are no favorites (the old "Star entries to add them here" line goes away).
+Entries with `is_favorite`, in store order; no `meta` (the type glyph already says the type; the vault name follows the entry name when several vaults are open). A single click uses the open rule of Recently connected (a credential opens its info tab, anything else opens). The row has the same trailing actions over the meta as Recently connected (Copy password, not for plan-locked entries, and View info). Hidden when there are no favorites (the old "Star entries to add them here" line goes away).
 
 ### 4.6 Needs attention (`attention`)
 
@@ -194,14 +194,17 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 - The `device-limit` signals are dialog events and rarely remain while a vault is unlocked. No other device-limit state exists in the renderer [V: `device_cap` appears only in the displaced and session conflict events of `src/types/sync.ts`].
 - Password ages load with `dashboardApi.passwordAges()` on mount and 1 s after the entries array changes (debounced). They do not load when `passwordAgeDays` is null or the section is hidden.
 
-### 4.7 AI activity (`ai-activity`)
+### 4.7 Agent activity (`ai-activity`)
 
 - Source: `dashboardApi.aiActivity({ limit: 5 })`. Hidden when `logFound` is false or there are no items.
-- `SectionHeader` title "AI activity", description "Recent tool calls from AI agents on this device".
-- Row: `ListRow` led by the entry's type icon (in the entry's color) when `entryId` names an entry that exists, else `sparkles`; label = tool label, plus " · {target}" when a target is known. Target = the entry name for `entryId`, else the session title for `sessionId`. `meta` = a badge for non-success outcomes (8.2) and the relative time.
-- Tool label: underscores become spaces and the first letter is upper case ("terminal_execute" becomes "Terminal execute").
+- `SectionHeader` title "Agent activity", description "Tool calls agents made on this device".
+- Row: `ListRow` led by the entry's type icon (in the entry's color) when `entryId` names an entry that exists, else an empty 16 px slot; label = the action in the Agent activity view's words (`actionLabel`, "Ran a command"), plus " · {target}" when a target is known. Target = the entry name for `entryId`, else the session title for `sessionId`. A non-success outcome follows the label as a `StatusText` word ("Failed", "Denied", "Rate limited"). `meta` = the relative time only.
 - Row click: `openDashboardForEntry(entryId)` when the entry exists; otherwise the row is not a button.
 - Refresh: one shared poller (`home/homeFeeds.ts`) for every Home view. It loads when the first active Home view appears, then every `AI_ACTIVITY_POLL_MS` (30 s) and when the window becomes visible again, only while `document.visibilityState === "visible"`, and stops when no Home view is active. A second active view reuses the same data; a load in flight is shared.
+
+### 4.7a Agent learnings and Needs review (`agent-learnings`)
+
+What agents wrote into knowledge and memory. While agent edits wait for review the section is titled "Needs review", its meta line counts them ("2 agent edits to review") and Home puts it right after Needs attention; otherwise it is "Agent learnings", the last section.
 
 ### 4.8 Vault status (`vault-status`)
 
@@ -269,8 +272,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 |        SSH                                                                    |
 +-------------------------------------------------------------------------------+
 |  Host         web01.example.com:22                                     [copy] |
-|  Is it up?    [Up] Answered in 24 ms . checked just now        [Check again]  |
-|               Direct check from this device to port 22. Proxies are not used. |
+|  Reachable    [Up] Answered in 24 ms . checked just now        [Check again]  |
 |  Username     deploy                                                   [copy] |
 |  ...                                                                          |
 |  Modified     Sep 20, 2026 (1w ago)                                           |
@@ -285,11 +287,11 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 
 The header's second line is the type label of 4.2 ("SSH", "RDP", "VNC", "Web", "Command", "Document", "Credential"), not the raw type.
 
-### 6.1 "Is it up?"
+### 6.1 "Reachable"
 
 - A `DetailRow` right after Host, for ssh, rdp, vnc and web entries that have a host. Icon `plug`.
-- Value before a check: "Not checked yet". While checking: `Spinner` and "Checking...". After: the badge (8.3), the detail text, and " · checked {relative time}".
-- Under the value, always: "Direct check from this device to port {port}. Proxies are not used." The port is the entry port or the default (22, 3389, 5900; for web the URL port, else 443 for https and 80 for http). Use the port from the last result when there is one.
+- Value before a check: "Not checked". While checking: `Spinner` and "Checking...". After: the badge (8.3), the detail text, and " · checked {relative time}".
+- The Check button's tooltip: "Direct check from this device to port {port}. Proxies are not used." The port is the entry port or the default (22, 3389, 5900; for web the URL port, else 443 for https and 80 for http). Use the port from the last result when there is one.
 - Action: `Button size="sm"` "Check" before the first check and "Check again" after; disabled while checking.
 
 ### 6.2 Recent connections
@@ -444,8 +446,8 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | invalid | Cannot check (neutral) | The host or port of this entry is not valid |
 | not_checkable | Cannot check (neutral) | This entry has no host and port to check |
 | (while running) | Spinner | Checking... |
-| (never checked) | none | Not checked yet |
-| Hint | | Direct check from this device to port {port}. Proxies are not used. |
+| (never checked) | none | Not checked |
+| Check button tooltip | | Direct check from this device to port {port}. Proxies are not used. |
 | Buttons | | Check, Check again, Check if it is up (row icon) |
 
 ### 8.4 Folder view
@@ -470,7 +472,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Where | String |
 |---|---|
 | Header type line | SSH, RDP, VNC, Web, Command, Document, Credential |
-| Row label | Is it up? |
+| Row label | Reachable |
 | Section | Recent connections / Connections from this device only. |
 | Empty | No connections from this device yet. |
 | Durations | {s} s, {m} min, {h} h {m} min |
