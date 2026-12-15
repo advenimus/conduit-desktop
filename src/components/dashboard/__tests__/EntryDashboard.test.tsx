@@ -72,17 +72,17 @@ beforeEach(() => {
   resetReachabilityCache();
 });
 
-const upRow = () => screen.getByText("Is it up?").closest(".py-3") as HTMLElement;
+const upRow = () => screen.getByText("Is it up?").closest(".min-h-8") as HTMLElement;
 
 describe("EntryDashboard (restyle)", () => {
   it("names the type under the title with its label, not the raw type", async () => {
     const { container, unmount } = await setup();
-    const header = container.querySelector("h2")!.closest(".border-b") as HTMLElement;
+    const header = container.querySelector("h1")!.closest(".border-b") as HTMLElement;
     expect(within(header).getByText("SSH")).toHaveClass("text-meta", "text-ink-muted");
     expect(within(header).queryByText("ssh")).toBeNull();
     unmount();
     const web = await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }));
-    expect(within(web.container.querySelector("h2")!.closest(".border-b") as HTMLElement).getByText("Web")).toBeInTheDocument();
+    expect(within(web.container.querySelector("h1")!.closest(".border-b") as HTMLElement).getByText("Web")).toBeInTheDocument();
   });
 
   it("sits on the editor surface with no legacy surfaces", async () => {
@@ -91,16 +91,16 @@ describe("EntryDashboard (restyle)", () => {
     expect(container.querySelector(".bg-canvas, .bg-panel, .uppercase")).toBeNull();
   });
 
-  it("keeps the header actions, titles and order, as IconButtons, then Open Session as the primary button", async () => {
+  it("keeps the header actions, titles and order, as IconButtons, then Open session as the primary button", async () => {
     const { container } = await setup();
-    const header = container.querySelector("h2")!.closest(".border-b") as HTMLElement;
-    expect(buttonNames(header)).toEqual(["Add to favorites", "Edit entry", "Open in external app", "Open Session"]);
+    const header = container.querySelector("h1")!.closest(".border-b") as HTMLElement;
+    expect(buttonNames(header)).toEqual(["Add to favorites", "Edit entry", "Open in external app", "Open session"]);
     for (const title of ["Add to favorites", "Edit entry", "Open in external app"]) {
       const button = screen.getByTitle(title);
       expect(button).toHaveAttribute("aria-label", title);
       expect(button).toHaveClass("size-toolbar");
     }
-    expect(screen.getByRole("button", { name: "Open Session" })).toHaveClass("bg-btn-primary");
+    expect(screen.getByRole("button", { name: "Open session" })).toHaveClass("bg-btn-primary");
   });
 
   it("draws a favorite's star in the favorite color and toggles it", async () => {
@@ -115,11 +115,11 @@ describe("EntryDashboard (restyle)", () => {
     await setup();
     for (const label of ["Host", "Username", "Password", "Tags", "Created", "Modified"]) {
       const node = screen.getByText(label);
-      expect(node).toHaveClass("text-meta", "font-semibold", "text-ink-muted");
+      expect(node).toHaveClass("text-body", "text-ink-muted");
     }
     expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Knowledge" })).toBeInTheDocument();
-    expect(screen.getByText("10.0.0.5:22")).toBeInTheDocument();
+    expect(screen.getByText("10.0.0.5:22")).toHaveClass("font-mono");
     for (const title of ["Copy host", "Copy username", "Copy password", "Password history"]) {
       expect(screen.getByTitle(title)).toHaveClass("size-6");
     }
@@ -145,12 +145,12 @@ describe("EntryDashboard (restyle)", () => {
   it("asks for no one-time password when none is saved", async () => {
     await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }));
     expect(totpAsked.every((id) => id === null)).toBe(true);
-    expect(screen.queryByText("One-Time Password")).toBeNull();
+    expect(screen.queryByText("One-time password")).toBeNull();
   });
 
-  it("keeps Open Document for documents and no open button for credentials", async () => {
+  it("keeps Open document for documents and no open button for credentials", async () => {
     await setup(entry({ id: "d1", name: "Runbook", entry_type: "document" }));
-    expect(screen.getByRole("button", { name: "Open Document" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open document" })).toBeInTheDocument();
     expect(screen.getByText("Empty document")).toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe("EntryDashboard (restyle)", () => {
 describe("EntryDashboard: Is it up?", () => {
   it("sits right after Host with the hint for the entry port before any check", async () => {
     await setup();
-    const labels = [...document.querySelectorAll(".text-meta.font-semibold")].map((n) => n.textContent);
+    const labels = [...document.querySelectorAll(".w-28.text-ink-muted")].map((n) => n.textContent);
     expect(labels.slice(0, 3)).toEqual(["Host", "Is it up?", "Username"]);
     expect(within(upRow()).getByText("Not checked yet")).toBeInTheDocument();
     expect(within(upRow()).getByText("Direct check from this device to port 22. Proxies are not used.")).toBeInTheDocument();
@@ -214,7 +214,7 @@ describe("EntryDashboard: Recent connections", () => {
     const { unmount } = await setup();
     expect(api.historyForEntry).toHaveBeenCalledWith({ entryId: "e1", limit: 20 });
     expect(screen.getByRole("heading", { level: 3, name: "Recent connections" })).toBeInTheDocument();
-    expect(screen.getByText("No connections from this device yet.")).toBeInTheDocument();
+    expect(screen.getByText("No connections from this device yet")).toBeInTheDocument();
     unmount();
     const cmd = await setup(entry({ id: "k1", name: "Deploy", entry_type: "command" }));
     expect(screen.getByRole("heading", { level: 3, name: "Recent connections" })).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe("EntryDashboard: Open Session", () => {
     const closeSession = vi.fn();
     useSessionStore.setState({ sessions: [{ id: "dashboard::e1" }], closeSession } as never);
     await setup();
-    fireEvent.click(screen.getByRole("button", { name: "Open Session" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open session" }));
     expect(closeSession).toHaveBeenCalledWith("dashboard::e1");
     expect(openEntry).toHaveBeenCalledWith("e1");
   });

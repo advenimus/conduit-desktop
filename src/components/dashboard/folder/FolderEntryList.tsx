@@ -1,7 +1,7 @@
 import { useEntryStore } from "../../../stores/entryStore";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
-import { Tag, IconButton, ListRow } from "../../ui";
+import { EmptyState, Tag, IconButton, ListRow } from "../../ui";
 import { formatRelativeTime } from "../relativeTime";
 import { reachabilityText } from "../reachability/reachabilityCopy";
 import { isCheckable } from "../reachability/reachabilityTarget";
@@ -73,7 +73,7 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
 /** The folder view's recursive entry list (docs/DASHBOARD.md 5). */
 export default function FolderEntryList({ items, lastConnected, reachability }: FolderEntryListProps) {
   if (items.length === 0) {
-    return <p className="py-6 text-center text-meta text-ink-muted">No entries match your search</p>;
+    return <EmptyState compact title="No entries match your search" />;
   }
   return (
     <div className="space-y-px" data-cv-folder-list="">
