@@ -140,7 +140,6 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
       }
     },
     // actionsKey stands for actions, which is a new array each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [team, teamVaultId, actionsKey, offset, loadAuditLog]
   );
 

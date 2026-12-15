@@ -44,9 +44,19 @@ afterEach(() => {
 });
 
 describe("EntryDialog names", () => {
+  it("titles each type in lower case, with entry only after a protocol", () => {
+    const titles: string[] = [];
+    for (const [type, credentialType] of [["credential", "generic"], ["document", null], ["command", null], ["web", null], ["ssh", null]] as const) {
+      const { unmount } = render(<EntryDialog onClose={vi.fn()} presetType={type} presetCredentialType={credentialType ?? undefined} />);
+      titles.push(heading().textContent ?? "");
+      unmount();
+    }
+    expect(titles).toEqual(["New password", "New document", "New command", "New web entry", "New SSH entry"]);
+  });
+
   it("titles a password entry with the picker's name, not the stored type", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="generic" />);
-    expect(heading().textContent).toBe("New Password entry");
+    expect(heading().textContent).toBe("New password");
     expect(panel().textContent).not.toMatch(/CREDENTIAL|WEB\b/);
   });
 
@@ -181,6 +191,29 @@ describe("EntryDialog form step", () => {
     expect(error?.textContent).toBe("Username is required for SSH connections");
     expect(screen.getByRole("button", { name: "Credentials" }).hasAttribute("data-selected")).toBe(true);
     expect(createEntry).not.toHaveBeenCalled();
+    expect(labelWithText("Username*").querySelector("input")!.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("keeps a new entry's required fields neutral until a save attempt or until the field is left empty", () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="ssh" />);
+    const name = labelWithText("Name*").querySelector("input")!;
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByText("Enter a name")).toBeNull();
+    fireEvent.change(name, { target: { value: "db-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Credentials" }));
+    const username = labelWithText("Username*").querySelector("input")!;
+    expect(username.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.blur(username);
+    expect(username.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(username, { target: { value: "deploy" } });
+    expect(username.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("shows the name error once the empty Name field is left", () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="generic" />);
+    const name = labelWithText("Name*").querySelector("input")!;
+    fireEvent.blur(name);
+    expect(screen.getByText("Enter a name")).toBeTruthy();
   });
 
   it("keeps the close behavior in the form step", () => {
@@ -231,7 +264,7 @@ describe("EntryDialog RDP gateway picker", () => {
     const dialogs = () => [...document.querySelectorAll("[data-dialog-content]")] as HTMLElement[];
     expect(dialogs()).toHaveLength(2);
     const nested = dialogs()[1];
-    expect(within(nested).getByRole("heading", { level: 2 }).textContent).toBe("New RD Gateway entry");
+    expect(within(nested).getByRole("heading", { level: 2 }).textContent).toBe("New RD Gateway");
     fireEvent.change(within(nested).getByPlaceholderText("Office gateway"), { target: { value: "New gw" } });
     fireEvent.click(within(nested.querySelector("nav")!).getByRole("button", { name: "Server" }));
     fireEvent.change(within(nested).getByLabelText("Gateway server"), { target: { value: "gw.new" } });
@@ -255,7 +288,7 @@ describe("EntryDialog RD Gateway object", () => {
 
   it("opens with the gateway tabs and title", () => {
     start();
-    expect(heading().textContent).toBe("New RD Gateway entry");
+    expect(heading().textContent).toBe("New RD Gateway");
     expect(buttonTexts(nav())).toEqual(["General", "Information", "Server", "Login"]);
   });
 
@@ -361,7 +394,7 @@ describe("EntryDialog RD Gateway object", () => {
       config: { gatewayHostname: "gw.example.com", gatewayLoginSource: "own" },
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="g1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway"));
     tab("Server");
     expect((screen.getByLabelText("Gateway server") as HTMLInputElement).value).toBe("gw.example.com");
     expect(screen.getByText("Used by 2 RDP entries.")).toBeTruthy();
@@ -380,7 +413,7 @@ describe("EntryDialog RD Gateway object", () => {
       config: { gatewayHostname: "gw.example.com", gatewayLoginSource: "own" },
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="g1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway"));
     tab("Login");
     expect(screen.getByRole("button", { name: "Saved credential" }).textContent).toBe("Gateway Admin");
     fireEvent.submit(panel().querySelector("form")!);
@@ -402,7 +435,7 @@ describe("EntryDialog RD Gateway object", () => {
       config: { gatewayHostname: "gw.example.com", gatewayLoginSource: "credential", gatewayCredentialId: "c1" },
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="g1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit RD Gateway"));
     tab("Login");
     expect((screen.getByRole("radio", { name: "Use a saved credential" }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByRole("button", { name: "Saved credential" }).textContent).toBe("Gateway Admin");
@@ -421,7 +454,7 @@ describe("EntryDialog opened on a type from a menu", () => {
 
   it("starts an SSH key credential as an SSH key, not a password", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="credential" presetCredentialType="ssh_key" />);
-    expect(heading().textContent).toBe("New SSH key entry");
+    expect(heading().textContent).toBe("New SSH key");
   });
 
   it("starts a credential with no sub-type the same as picking Password", () => {
@@ -487,7 +520,7 @@ describe("EntryDialog with saved secrets", () => {
       has_password: true, has_private_key: false, has_totp: true,
     });
     render(<EntryDialog onClose={vi.fn()} editingEntryId="w1" />);
-    await vi.waitFor(() => expect(heading().textContent).toBe("Edit Web entry"));
+    await vi.waitFor(() => expect(heading().textContent).toBe("Edit web entry"));
     tab("Credentials");
   }
 
