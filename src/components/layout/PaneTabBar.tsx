@@ -34,6 +34,7 @@ import type { PaneEdges } from "./LayoutRenderer";
 import SessionStatusDot from "../sessions/SessionStatusDot";
 import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
 import { useOverflowFade } from "./useOverflowFade";
+import { revealOffset } from "./tabReveal";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -172,18 +173,36 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     return () => document.removeEventListener("conduit:drag-change", onDragChange);
   }, []);
 
-  // Only a row whose tabs have all shrunk to their floor scrolls. A resize keeps the old scroll offset,
-  // so the active tab is brought back into view when it becomes active and whenever the row changes size.
+  // A row whose tabs reach their minimum scrolls. A resize or a tab coming or going keeps the old offset,
+  // so the row settles again then: the active tab whole and no tab cut at the row's start.
+  const tabCount = paneSessionIds.length;
   useEffect(() => {
     const row = tabsRef.current;
     if (!row || !paneActiveSessionId) return;
-    const reveal = () =>
-      row.querySelector<HTMLElement>(`[data-cv-tab="${CSS.escape(paneActiveSessionId)}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const reveal = () => {
+      const tabs = [...row.querySelectorAll<HTMLElement>("[data-cv-tab]")];
+      const active = tabs.findIndex((t) => t.dataset.cvTab === paneActiveSessionId);
+      const origin = row.getBoundingClientRect().left - row.scrollLeft;
+      const spans = tabs.map((t) => {
+        const r = t.getBoundingClientRect();
+        return { start: r.left - origin, end: r.right - origin };
+      });
+      const end = row.querySelector<HTMLElement>("[data-cv-tabs-end]");
+      const added = end?.offsetWidth ?? 0;
+      const rest = revealOffset(spans, active, {
+        current: row.scrollLeft,
+        viewport: row.clientWidth,
+        max: row.scrollWidth - added - row.clientWidth,
+        inset: parseFloat(getComputedStyle(row).paddingLeft) || 0,
+      });
+      if (end) end.style.width = `${rest.extra}px`;
+      row.scrollLeft = rest.offset;
+    };
     reveal();
     const resized = new ResizeObserver(reveal);
     resized.observe(row);
     return () => resized.disconnect();
-  }, [paneActiveSessionId]);
+  }, [paneActiveSessionId, tabCount]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (e.deltaX !== 0 || e.deltaY === 0) return;
@@ -429,20 +448,20 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
               {/* Home, folder views, entry info and the chat are pages, not connections. */}
               {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
 
-              {/* size-5! keeps the close 20px, below IconButton's 24px floor, so a tab keeps its width. */}
               {!isPinned && (
                 <IconButton
                   size="sm"
                   tone="inherit"
                   icon="close"
                   label={`Close ${session.title}`}
-                  className="cv-tab-close size-5!"
+                  className="cv-tab-close"
                   onClick={(e) => handleCloseTab(e, session.id)}
                 />
               )}
             </div>
           );
         })}
+        <span data-cv-tabs-end="" aria-hidden className="cv-tabs-end" />
       </div>
 
       <div className="cv-tabstrip-slot">

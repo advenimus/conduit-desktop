@@ -73,11 +73,6 @@ async function openTabMenu(tab: HTMLElement, choice: string | null = null): Prom
 
 beforeEach(() => {
   menu.mockReset();
-  Element.prototype.scrollIntoView = vi.fn();
-});
-
-afterEach(() => {
-  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 describe("PaneTabBar title bar role", () => {
@@ -146,17 +141,32 @@ describe("PaneTabBar strip", () => {
     expect(row.scrollLeft).toBe(72);
   });
 
-  it("scrolls the tab that becomes active into view", () => {
-    const { tab } = setup();
-    const scroll = vi.mocked(Element.prototype.scrollIntoView);
-    scroll.mockClear();
+  // Four 128px tabs 4px apart in a 300px row with 4px padding: tabs 4..528, then the end padding.
+  function laidOut(row: HTMLElement) {
+    Object.defineProperty(row, "clientWidth", { configurable: true, value: 300 });
+    Object.defineProperty(row, "scrollWidth", { configurable: true, value: 532 });
+    row.getBoundingClientRect = () => ({ left: 0 }) as DOMRect;
+    [...row.querySelectorAll<HTMLElement>("[data-cv-tab]")].forEach((t, i) => {
+      t.getBoundingClientRect = () => ({ left: 4 + i * 132 - row.scrollLeft, right: 132 + i * 132 - row.scrollLeft }) as DOMRect;
+    });
+    row.style.paddingLeft = "4px";
+  }
+
+  it("rests the row with the active tab whole and the first visible tab whole", () => {
+    const { bar } = setup();
+    const row = bar.querySelector(".cv-tabs") as HTMLElement;
+    laidOut(row);
+    const end = row.querySelector("[data-cv-tabs-end]") as HTMLElement;
     act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-rdp"));
-    expect(scroll).toHaveBeenCalledTimes(1);
-    expect(scroll.mock.contexts[0]).toBe(tab("s-rdp"));
-    expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    // DC-01 spans 400..528. The row could end at 232, inside Runbook; it starts at web-01 instead, with room after DC-01.
+    expect(row.scrollLeft).toBe(264);
+    expect(end.style.width).toBe("32px");
+    act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-term"));
+    expect(row.scrollLeft).toBe(0);
+    expect(end.style.width).toBe("0px");
   });
 
-  it("scrolls the active tab back into view when the tabs row changes size", () => {
+  it("settles the row again when it changes size", () => {
     const watched = new Map<Element, ResizeObserverCallback>();
     vi.stubGlobal("ResizeObserver", class {
       constructor(private readonly cb: ResizeObserverCallback) {}
@@ -165,13 +175,12 @@ describe("PaneTabBar strip", () => {
       disconnect() { watched.clear(); }
     });
     try {
-      const { bar, tab } = setup({ active: "s-rdp" });
+      const { bar } = setup({ active: "s-web" });
       const row = bar.querySelector(".cv-tabs") as HTMLElement;
-      const scroll = vi.mocked(Element.prototype.scrollIntoView);
-      scroll.mockClear();
+      laidOut(row);
+      row.scrollLeft = 49;
       act(() => watched.get(row)?.([], {} as ResizeObserver));
-      expect(scroll).toHaveBeenCalledTimes(1);
-      expect(scroll.mock.contexts[0]).toBe(tab("s-rdp"));
+      expect(row.scrollLeft).toBe(132);
     } finally {
       vi.unstubAllGlobals();
     }
