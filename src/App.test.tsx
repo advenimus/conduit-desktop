@@ -74,14 +74,14 @@ describe("App startup", () => {
     renderApp();
     expect(await screen.findByRole("heading", { name: "Conduit" })).toBeInTheDocument();
     expect(screen.getByText("Chat with your AI agent. You stay in charge.")).toBeInTheDocument();
-    expect(screen.getByText("30-day free trial of Pro")).toBeInTheDocument();
+    expect(screen.getByText("New accounts start with a 30-day free trial of Pro")).toBeInTheDocument();
   });
 
-  it("offers Sign In, Create Account and Continue without signing in", async () => {
+  it("offers Sign in, Create account and Continue without signing in", async () => {
     stubElectron(null);
     renderApp();
-    expect(await screen.findByRole("button", { name: "Sign In" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create Account" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create account" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue without signing in" })).toBeInTheDocument();
   });
 });
