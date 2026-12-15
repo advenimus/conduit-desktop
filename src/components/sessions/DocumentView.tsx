@@ -210,7 +210,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
             {draftContent.trim() ? (
               <MarkdownRenderer content={draftContent} />
             ) : (
-              <p className="text-body text-ink-muted italic">Nothing to preview</p>
+              <p className="text-body text-ink-muted">Nothing to preview</p>
             )}
           </div>
         </div>

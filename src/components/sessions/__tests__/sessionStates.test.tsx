@@ -40,7 +40,7 @@ describe("ConnectionError (restyle)", () => {
     const { container } = await setup();
     const root = container.firstElementChild!;
     expect(root).toHaveClass("bg-editor", "flex-1");
-    expect(screen.getByText("Connection Error")).toHaveClass("text-danger");
+    expect(screen.getByText("Connection error")).toHaveClass("text-danger");
     expect(container.querySelector(LEGACY)).toBeNull();
   });
 
@@ -60,12 +60,12 @@ describe("ConnectionError (restyle)", () => {
     expect([...container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"]);
   });
 
-  it("shows the local network block as a warning callout with Open Settings", async () => {
+  it("shows the local network block as a warning callout with Open settings", async () => {
     invoke.mockImplementation(async (cmd: string) => (cmd === "local_network_status" ? "denied" : null));
     const { container } = await setup({ error: "connect EHOSTUNREACH 192.168.1.10:22" });
     const title = screen.getByText("macOS is blocking local network access");
     expect(title.closest(".bg-warning-bg")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     expect(invoke).toHaveBeenCalledWith("open_local_network_settings");
     expect(container.querySelector(".bg-yellow-500\\/10, .text-yellow-300")).toBeNull();
   });
@@ -142,7 +142,7 @@ describe("RdpView states (restyle)", () => {
   it("the error state keeps its texts and Close", () => {
     const onClose = vi.fn();
     const { container } = render(<RdpView {...base} status="disconnected" connectionError="raw failure" onClose={onClose} />);
-    expect(screen.getByText("Connection Error")).toHaveClass("text-danger");
+    expect(screen.getByText("Connection error")).toHaveClass("text-danger");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
     expect(container.querySelector(LEGACY)).toBeNull();

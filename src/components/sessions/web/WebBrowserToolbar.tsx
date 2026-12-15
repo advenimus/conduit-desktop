@@ -102,7 +102,7 @@ export default function WebBrowserToolbar({
   const displayUrl = url.replace(/^https?:\/\//, "");
 
   return (
-    <div className="flex-none h-9 bg-editor border-b border-divider flex items-center gap-1 px-2">
+    <div className="flex h-9 flex-none items-center gap-1 border-b border-divider bg-editor px-2">
       <IconButton icon={ArrowLeftIcon} label="Back" onClick={handleGoBack} disabled={!canGoBack} />
       <IconButton icon={ArrowRightIcon} label="Forward" onClick={handleGoForward} disabled={!canGoForward} />
       <IconButton
@@ -113,7 +113,7 @@ export default function WebBrowserToolbar({
       <IconButton icon={HomeIcon} label="Home" onClick={handleHome} />
 
       {/* Address bar */}
-      <div className="flex-1 min-w-0 flex items-center gap-1.5 h-control rounded border border-input-border bg-input px-2 focus-within:outline focus-within:outline-1 focus-within:outline-(--c-focus) focus-within:-outline-offset-1">
+      <div className="flex-1 min-w-0 flex items-center gap-2 h-control rounded-md border border-input-border bg-input px-2 focus-within:outline focus-within:outline-1 focus-within:outline-(--c-focus) focus-within:-outline-offset-1">
         {isSecure ? (
           <LockIcon size={16} className="shrink-0 text-ink-muted" />
         ) : (
@@ -146,18 +146,12 @@ export default function WebBrowserToolbar({
       </div>
 
       {/* New tab — opens session's home URL */}
-      <IconButton icon={PlusIcon} label="New Tab" onClick={handleNewTab} />
+      <IconButton icon={PlusIcon} label="New tab" onClick={handleNewTab} />
 
       {/* Autofill button (only if entry) */}
       {entryId && (
         <div className="flex items-center">
-          <div
-            className="overflow-hidden flex items-center transition-all duration-300 ease-in-out"
-            style={{
-              maxWidth: actionsExpanded ? "200px" : "0px",
-              opacity: actionsExpanded ? 1 : 0,
-            }}
-          >
+          {actionsExpanded && (
             <div className="flex items-center gap-1 pr-1">
               <Button
                 size="sm"
@@ -166,7 +160,7 @@ export default function WebBrowserToolbar({
                   setActionsExpanded(false);
                   onStartPicker();
                 }}
-                title="Pick CSS selectors"
+                title="Pick the login fields on this page"
               >
                 Pick
               </Button>
@@ -179,13 +173,13 @@ export default function WebBrowserToolbar({
                     onAutofill();
                   }}
                   disabled={autofillStatus === "filling"}
-                  title="Populate login fields"
+                  title="Fill in the login fields"
                 >
                   Fill
                 </Button>
               )}
             </div>
-          </div>
+          )}
           <AutofillToggle status={autofillStatus} onClick={() => setActionsExpanded((v) => !v)} />
         </div>
       )}
