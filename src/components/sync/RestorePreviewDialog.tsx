@@ -7,6 +7,7 @@ import { toast } from "../common/Toast";
 import type { CandidatePreviewRow, RestoreResult, RollbackPreview } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { plural } from "./sync-copy";
+import { SECTION_LABEL_CLASS } from "../ui";
 import { offerOpenNewVault } from "./prompt-actions";
 
 const MAX_LISTED = 8;
@@ -15,7 +16,7 @@ function Rows({ title, rows }: { title: string; rows: readonly CandidatePreviewR
   if (rows.length === 0) return null;
   return (
     <div>
-      <p className="mb-1 text-meta font-semibold text-ink">{title} ({rows.length})</p>
+      <p className={`mb-1 ${SECTION_LABEL_CLASS}`}>{title} ({rows.length})</p>
       <ul className="text-meta text-ink-muted list-disc pl-5 space-y-0.5">
         {rows.slice(0, MAX_LISTED).map((r) => <li key={rowKeyString(r.row)}>{r.title}</li>)}
         {rows.length > MAX_LISTED && <li>and {rows.length - MAX_LISTED} more</li>}

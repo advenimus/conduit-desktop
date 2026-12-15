@@ -110,13 +110,13 @@ export default function HostTrustDialog() {
       <div className="space-y-3">
         {previous ? (
           <Callout tone="danger">
-            The {noun} of <span className="font-semibold">{placeOf(current)}</span> is not the one you trusted on{" "}
+            The {noun} of <span className="font-mono">{placeOf(current)}</span> is not the one you trusted on{" "}
             {formatDate(previous.trusted_at)}. This happens when a server is rebuilt or its {noun} is renewed, but it can also
             mean someone is intercepting the connection. Check with the server's admin before you trust it.
           </Callout>
         ) : (
           <p className="text-ink">
-            Conduit has not connected to <span className="font-semibold allow-select">{placeOf(current)}</span>
+            Conduit has not connected to <span className="font-mono allow-select">{placeOf(current)}</span>
             {current.connection_name ? <> ({current.connection_name})</> : null} on this device before, or could not verify
             its {noun}.
           </p>

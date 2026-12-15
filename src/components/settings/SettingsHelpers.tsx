@@ -1,6 +1,7 @@
 import type { RdpGlobalDefaults, WebGlobalDefaults, TerminalGlobalDefaults, SshGlobalDefaults } from "../../types/entry";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "../../types/entry";
 import type { ChatDefaults } from "../../lib/chatContext";
+import { FIELD_LABEL_CLASS } from "../ui";
 
 export interface Settings {
   theme: string;
@@ -140,7 +141,7 @@ export function UsageBar({ used, limit, label, resetsAt }: {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-meta font-semibold text-ink-secondary">{label}</span>
+        <span className={FIELD_LABEL_CLASS}>{label}</span>
         <span className="text-meta text-ink-muted">
           {isUnlimited
             ? `${formatTokens(used)} used (unlimited)`

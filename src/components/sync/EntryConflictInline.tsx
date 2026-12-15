@@ -44,7 +44,7 @@ export default function EntryConflictInline({ entryId, mode }: EntryConflictInli
     <div className="space-y-2 border-b border-stroke bg-warning-bg px-6 py-4">
       <div className="flex items-center gap-2">
         <IconSlot icon="alertTriangle" className="text-warning" />
-        <span className="flex-1 text-body font-semibold text-ink">Your devices saved different versions</span>
+        <span className="flex-1 text-body text-ink">Your devices saved different versions</span>
         <SmallButton onClick={openReview}>Open review</SmallButton>
       </div>
       {fields.map((f) => (
