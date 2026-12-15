@@ -304,10 +304,10 @@ export async function severalVaults(ctx) {
   const afterLock = await newChat(ctx, device, 'Hi after the lock.');
   ctx.checkEqual(await firstLoad(ctx, device, afterLock), { type: 'memories_loaded', count: 1, locked: 1, unreadable: 0 }, 'with Home locked a new chat loads the Work memory and counts Home as locked');
   const line = (await memoryView(device)).loaded ?? '';
-  ctx.check(line.includes("Memories from 1 locked vault aren't loaded"), `the chat shows the locked vaults line: ${line}`);
+  ctx.check(line.includes('1 locked vault skipped'), `the chat shows the locked vaults line: ${line}`);
   await ctx.shot(device, 'memory-locked-vault-line');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'every chat matched its recording');
-  ctx.step('with the memory home locked, a new chat started and showed "Memories from 1 locked vault aren\'t loaded"');
+  ctx.step('with the memory home locked, a new chat started and showed "1 locked vault skipped"');
 }
 
 /** What Home's "Agent learnings" card shows of memory: each memory row's text and whether it offers Undo. */
@@ -378,7 +378,7 @@ export async function loadCapAndTidy(ctx) {
   const capped = await newChat(ctx, device, 'Hi.');
   ctx.checkEqual(await firstLoad(ctx, device, capped), { type: 'memories_loaded', count: 13, locked: 0, unreadable: 0, leftOut: 1 }, 'the chat loaded 13 memories and left one out');
   const line = (await memoryView(device)).loaded ?? '';
-  ctx.check(line.includes('13 memories loaded') && line.includes("1 more memory wasn't loaded."), `the chat shows how many were left out: ${line}`);
+  ctx.check(line.includes('13 memories loaded') && line.includes('1 more left out'), `the chat shows how many were left out: ${line}`);
   await ctx.shot(device, 'memory-left-out-line');
   const agent = await chatAgent(ctx, device, standIns);
   const listed = await agent.callTool('memory_list', {});
@@ -397,7 +397,7 @@ export async function loadCapAndTidy(ctx) {
 
   const tidy = await newChat(ctx, device, 'Hi after the tidy.');
   ctx.checkEqual(await firstLoad(ctx, device, tidy), { type: 'memories_loaded', count: 13, locked: 0, unreadable: 0 }, 'after the tidy a new chat loads all 13 memories and leaves none out');
-  ctx.check(!((await memoryView(device)).loaded ?? '').includes("wasn't loaded"), 'and shows no left-out line');
+  ctx.check(!((await memoryView(device)).loaded ?? '').includes('left out'), 'and shows no left-out line');
   ctx.step('after the tidy the next chat loaded every memory');
 
   const tidiedNote = (await savedEvents(ctx, device, capped)).find((e) => e.type === 'memory_changed' && e.change.action === 'tidied');

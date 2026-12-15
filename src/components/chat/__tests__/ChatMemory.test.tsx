@@ -54,8 +54,7 @@ describe("memory in a chat", () => {
     emit({ type: "memories_loaded", count: 1, locked: 2, unreadable: 0 });
     emit({ type: "user_message", text: "hi" });
     const line = transcript().querySelector("[data-cv-chat-memories]")!;
-    expect(line.textContent).toContain("1 memory loaded");
-    expect(line.textContent).toContain("Memories from 2 locked vaults aren't loaded.");
+    expect(line.textContent).toBe("1 memory loaded. 2 locked vaults skipped");
     const user = transcript().querySelector("[data-cv-chat-user]")!;
     expect(line.compareDocumentPosition(user) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -126,8 +125,7 @@ describe("memory in a chat", () => {
     emit({ type: "memories_loaded", count: 13, locked: 0, unreadable: 0, leftOut: 4 });
     emit({ type: "user_message", text: "hi" });
     const line = transcript().querySelector("[data-cv-chat-memories]")!;
-    expect(line.textContent).toContain("13 memories loaded");
-    expect(line.textContent).toContain("4 more memories weren't loaded.");
+    expect(line.textContent).toBe("13 memories loaded. 4 more left out");
   });
 
   it('shows one "Memories tidied" note that lists what was merged and dropped, with one Undo', async () => {
