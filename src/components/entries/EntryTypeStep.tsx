@@ -76,6 +76,23 @@ export function entryTypeName(entryType: EntryType, credentialType?: string | nu
   return TYPE_NAMES[entryType];
 }
 
+/** What the dialog title calls the entry: a thing that is a noun on its own ("password") drops "entry"; a protocol keeps it ("SSH entry"). */
+export function entryTitleNoun(entryType: EntryType, credentialType?: string | null): string {
+  if (entryType === "credential" && credentialType === "ssh_key") return "SSH key";
+  if (entryType === "credential" && credentialType === "rd_gateway") return "RD Gateway";
+  return TITLE_NOUNS[entryType];
+}
+
+const TITLE_NOUNS: Readonly<Record<EntryType, string>> = {
+  ssh: "SSH entry",
+  rdp: "RDP entry",
+  vnc: "VNC entry",
+  web: "web entry",
+  credential: "password",
+  document: "document",
+  command: "command",
+};
+
 /** Step 1 of a new entry: the types as plain rows in two columns, grouped; glyphs stay muted, since entry hues live in the tree and tabs. */
 export default function EntryTypeStep({ onSelect }: { onSelect: (option: TypeOption) => void }) {
   const idBase = useId();

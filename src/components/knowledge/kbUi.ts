@@ -17,6 +17,13 @@ export const KIND_META: Readonly<Record<KbKind, { label: string; plural: string;
   changelog: { label: "Change log", plural: "Change log", icon: "history" },
 };
 
+/** Kinds written one item per line, where a single newline must stay a line break (docs/KNOWLEDGE_BASE.md 1.1). */
+const LINE_KINDS: ReadonlySet<KbKind> = new Set<KbKind>(["facts", "contact"]);
+
+export function keepsSingleLineBreaks(kind: KbKind): boolean {
+  return LINE_KINDS.has(kind);
+}
+
 export const NEW_ARTICLE_KINDS: readonly KbKind[] = ["overview", "procedure", "troubleshooting", "facts", "contact", "playbook"];
 
 export const TEMPLATES: Readonly<Record<KbKind, string>> = {

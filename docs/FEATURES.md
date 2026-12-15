@@ -36,7 +36,7 @@
   - Theme-aware progress UI across all color schemes
   - Dismiss notification with proper backend state cleanup
 - DNS resolution fallback: dual-strategy hostname resolver (OS `dns.lookup` → c-ares `dns.resolve4`) for corporate Windows environments where standard resolution fails
-- NLA (Network Level Authentication) support
+- Network Level Authentication (NLA) support
 - **Certificate check**: a computer or RD Gateway certificate FreeRDP cannot verify is sent to the app, which decides with the same known hosts and the same rules as SSH (a question for a new one, a warning for a changed one, agents never trust by themselves). FreeRDP's own certificate store is never written. With NLA on, legacy RDP security (which has no certificate) is not offered
 - Actionable connection error messages: failures surface a specific cause and suggested fix (e.g. credentials, NLA, host reachability) instead of a generic error
 - Shared folder redirection with per-drive read-only enforcement
@@ -156,13 +156,14 @@ A structured memory that agents and the user build up about every asset. Data co
 ### Asset, folder and vault views
 - Asset page: Knowledge and Notes tabs. Knowledge lists own articles by kind, then "Also applies" for folder and vault articles
 - Folder page: a Knowledge section with the folder's articles ("Shared with N assets") and recent agent learnings on assets inside it. On a wide pane the entries and the knowledge sit side by side; narrow panes stack them
-- Vault Knowledge page (Knowledge button in the account footer under the chats): search, filters by kind, place, editor and state (active, needs review, not checked in 90 days, archived), and a Needs review queue, beside the list on a wide pane
+- Vault Knowledge page (Knowledge button in the account footer under the chats): search and four filters on one row (kind, place, editor, and state: active, needs review, due for a check after 90 days, archived). Active lists Needs review first, then everything else, each article once
 - Home: an Agent learnings card with recent agent edits and how many wait for review
 - Sidebar: a small count badge on assets and folders with articles, with a dot when agent edits wait for review; right-click menu "Add Knowledge Article"
 
 ### Article view, history and review
 - Articles open as sub-tabs inside the tab they were opened from, like browser tabs: an asset's Info tab, a folder's tab, or the Knowledge page (opened from Home or the review queue, they go to their asset's, folder's or the Knowledge tab). The dashboard stays the first sub-tab, each article tab can be closed, unsaved edits are kept while switching and confirmed before closing, and closing the dashboard tab forgets its articles
-- Each article has a header: where it lives, kind picker, last editor, Mark verified, pin, History, and Archive / Flag as needs review / Delete
+- Each article has a header: where it lives, its kind, last editor, Mark verified, pin, History, and a More menu that changes the kind and holds Archive / Flag as needs review / Delete. While an agent edit waits for review, the banner's Review is the one primary and Edit is secondary
+- Facts and contact articles keep each single line break when shown (one item per line); other kinds follow plain Markdown. The article editor is a padded text area beside a framed preview, and its formatting bar stays on one row, moving its later buttons into a More menu when narrow
 - Every content save keeps a revision (the last 20, plus the review baseline). History shows each revision with who saved it and why, a line diff against the current text, and Restore
 - Agent edits save at once and show a banner: Review opens a diff against the last reviewed version, then Keep or Undo (Archive for an agent-made article nobody reviewed)
 - Articles not verified in 90 days are marked as not checked
@@ -423,7 +424,7 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Network share advisory locking**: .lock file with stale detection for shared-drive vaults
 - **Network file watcher**: mtime polling (3s) for network paths, fs.watch() for local paths
 - **Folder-level permissions**: Admin/editor/viewer roles per folder with restrict-only inheritance (folder overrides can only downgrade, never escalate beyond vault role)
-- **Audit trail**: Fire-and-forget logging of all team vault mutations (entry/folder CRUD, member add/remove/role change, vault create/access/key rotation, folder permission grant/revoke, invitation accept/decline), filterable log viewable by admins, 2-year retention policy with automatic server-side purge. The server writes each row's actor email from the signed-in account, so a row cannot name someone else
+- **Audit trail**: Fire-and-forget logging of all team vault mutations (entry/folder CRUD, member add/remove/role change, vault create/access/key rotation, folder permission grant/revoke, invitation accept/decline), log viewable by admins (filter by group: All, Entries, Folders, Members, Vault, Permissions, and single event types from an Event types menu), 2-year retention policy with automatic server-side purge. The server writes each row's actor email from the signed-in account, so a row cannot name someone else
 - **Sync status indicator**: Real-time sync state in sidebar (synced/syncing/offline/error)
 - **Team invitation banner**: Amber notification in sidebar for pending team invitations (shown once the account's email address is verified; the server matches invitations only to a verified address)
 - **Unified vault switcher**: Combined personal and team vault dropdown with active indicator, member counts, and quick-switch between vault types

@@ -3,6 +3,7 @@ import { RDP_GATEWAY_DEFAULT_PORT, type RdGatewayConfig, type RdpGatewayTranspor
 import Field from "../Field";
 import { GATEWAY_TRANSPORT_OPTIONS, describeGatewayUsage, splitGatewayHostInput } from "../gatewayForm";
 import { Button, Checkbox, FormField, Select, TextInput, HINT_CLASS } from "../../ui";
+import { useFieldError } from "../useFieldError";
 
 
 interface GatewayServerTabProps {
@@ -18,6 +19,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
   const [showAdvanced, setShowAdvanced] = useState(config.gatewayTransport !== undefined && config.gatewayTransport !== "auto");
   const transportId = useId();
   const update = (partial: Partial<RdGatewayConfig>) => onChange({ ...config, ...partial });
+  const hostError = useFieldError(showErrors, !config.gatewayHostname?.trim());
 
   const commitHost = () => {
     if (config.gatewayHostname === undefined) return;
@@ -40,12 +42,15 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
         <FormField
           label="Gateway server"
           className="min-w-0 flex-1"
-          error={showErrors && !config.gatewayHostname?.trim() ? "Enter a gateway server." : null}
+          error={hostError.shown ? "Enter a gateway server." : null}
         >
           <TextInput
             value={config.gatewayHostname ?? ""}
             onChange={(e) => update({ gatewayHostname: e.target.value })}
-            onBlur={commitHost}
+            onBlur={() => {
+              commitHost();
+              hostError.onBlur();
+            }}
             placeholder="gateway.example.com"
           />
         </FormField>

@@ -6,7 +6,7 @@ import ArticleRow from "./ArticleRow";
 import { KNOWLEDGE_SESSION_ID } from "../../lib/dashboardSessions";
 import NewArticleDialog from "./NewArticleDialog";
 import { contentOf, KIND_META, type ArticleItem } from "./kbUi";
-import { CONTENT_WIDTH, splitGrid } from "../dashboard/pageLayout";
+import { CONTENT_WIDTH } from "../dashboard/pageLayout";
 
 type ScopeFilter = "all" | "asset" | "folder" | "vault";
 type StateFilter = "all" | "review" | "stale" | "archived";
@@ -33,7 +33,6 @@ export default function VaultKnowledgeView() {
   );
   const now = new Date().toISOString();
   const needsReview = articles.filter((a) => a.kb.status !== "archived" && a.kb.kind !== "changelog" && (hasUnseenAgentEdit(a.kb) || a.kb.status === "needs_review"));
-  const showReview = needsReview.length > 0 && state === "all";
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const listed = articles
@@ -49,6 +48,9 @@ export default function VaultKnowledgeView() {
       return terms.every((t) => hay.includes(t));
     })
     .sort((a, b) => (a.entry.updated_at < b.entry.updated_at ? 1 : -1));
+  // Active leads with what needs attention; each article is listed once.
+  const reviewFirst = state === "all" ? listed.filter((a) => needsReview.includes(a)) : [];
+  const others = listed.filter((a) => !reviewFirst.includes(a));
 
   const contextOf = (a: ArticleItem) =>
     a.kb.scope === "asset"
@@ -72,72 +74,63 @@ export default function VaultKnowledgeView() {
         />
       </div>
 
-      <div className={`${CONTENT_WIDTH} ${splitGrid(showReview ? "sidebar" : null)} px-6 py-6`}>
-        <div className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="max-w-xs flex-1" />
-            <span className="w-40 shrink-0">
-              <Select value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
-                <option value="all">All kinds</option>
-                {(Object.keys(KIND_META) as KbKind[]).map((k) => (
-                  <option key={k} value={k}>{KIND_META[k].label}</option>
-                ))}
-              </Select>
-            </span>
-            <span className="w-36 shrink-0">
-              <Select value={scope} onChange={(e) => setScope(e.target.value as ScopeFilter)} aria-label="Where">
-                <option value="all">Everywhere</option>
-                <option value="asset">Assets</option>
-                <option value="folder">Folders</option>
-                <option value="vault">Vault</option>
-              </Select>
-            </span>
-            <span className="w-36 shrink-0">
-              <Select value={author} onChange={(e) => setAuthor(e.target.value as AuthorFilter)} aria-label="Edited by">
-                <option value="all">Anyone</option>
-                <option value="agent">Agents</option>
-                <option value="user">You</option>
-              </Select>
-            </span>
-            <span className="w-48 shrink-0">
-              <Select value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="State">
-                <option value="all">Active</option>
-                <option value="review">Needs review</option>
-                <option value="stale">Not checked in 90 days</option>
-                <option value="archived">Archived</option>
-              </Select>
-            </span>
-          </div>
-
-          {listed.length === 0 ? (
-            articles.length === 0 ? (
-              <EmptyState icon="notes" title="No knowledge yet" description="Agents add articles as they work on your assets" />
-            ) : (
-              <EmptyState compact flush title="No articles match" />
-            )
-          ) : (
-            <div className="-mx-2">
-              {listed.map((a) => (
-                <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
-              ))}
-            </div>
-          )}
+      <div className={`${CONTENT_WIDTH} px-6 py-6`}>
+        <div className="mb-4 flex items-center gap-2">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="min-w-0 flex-1" />
+          <Select width="sm" value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
+            <option value="all">All kinds</option>
+            {(Object.keys(KIND_META) as KbKind[]).map((k) => (
+              <option key={k} value={k}>{KIND_META[k].label}</option>
+            ))}
+          </Select>
+          <Select width="sm" value={scope} onChange={(e) => setScope(e.target.value as ScopeFilter)} aria-label="Where">
+            <option value="all">Everywhere</option>
+            <option value="asset">Assets</option>
+            <option value="folder">Folders</option>
+            <option value="vault">Vault</option>
+          </Select>
+          <Select width="sm" value={author} onChange={(e) => setAuthor(e.target.value as AuthorFilter)} aria-label="Edited by">
+            <option value="all">Anyone</option>
+            <option value="agent">Agents</option>
+            <option value="user">You</option>
+          </Select>
+          <Select width="sm" value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="State">
+            <option value="all">Active</option>
+            <option value="review">Needs review</option>
+            <option value="stale">Due for a check</option>
+            <option value="archived">Archived</option>
+          </Select>
         </div>
 
-        {showReview && (
-          <section className="mt-8 self-start @5xl:mt-0">
-            <SectionHeader title={`Needs review (${needsReview.length})`} description="Agent edits you have not seen, and articles flagged as out of date" />
-            <div className="-mx-2">
-              {needsReview.slice(0, 8).map((a) => (
-                <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
-              ))}
-            </div>
-            {needsReview.length > 8 && (
-              <Button variant="link" size="sm" onClick={() => setState("review")}>
-                Show all {needsReview.length}
-              </Button>
+        {listed.length === 0 ? (
+          articles.length === 0 ? (
+            <EmptyState icon="notes" title="No knowledge yet" description="Agents add articles as they work on your assets" />
+          ) : (
+            <EmptyState compact flush title="No articles match" />
+          )
+        ) : (
+          <>
+            {reviewFirst.length > 0 && (
+              <section className="mb-6" data-cv-knowledge-review="">
+                <SectionHeader title={`Needs review (${reviewFirst.length})`} description="Agent edits you have not seen, and articles flagged as out of date" />
+                <div className="-mx-2">
+                  {reviewFirst.map((a) => (
+                    <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
+                  ))}
+                </div>
+              </section>
             )}
-          </section>
+            {others.length > 0 && (
+              <section>
+                {reviewFirst.length > 0 && <SectionHeader title="Everything else" />}
+                <div className="-mx-2">
+                  {others.map((a) => (
+                    <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
       </div>
 

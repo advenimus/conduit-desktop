@@ -58,6 +58,12 @@ The article title (`name`) and `kb.summary` are stored as plain text. Before sav
 every `!!value!!` span in it with `••••` (four U+2022 bullets). A summary derived from the body is
 derived from the text before conversion, so it needs the same treatment.
 
+Rendering `config.content`: GitHub-flavored Markdown, with one rule by kind. A `facts` or `contact`
+article is written one item per line, so every single line break (`\n` or `\r\n`) inside a
+paragraph renders as a line break, as `remark-breaks` does. Every other kind follows plain
+Markdown, where a single line break inside a paragraph is a space. Code blocks and tables are the
+same for every kind.
+
 ### 1.2 Embedded secret
 
 An embedded secret is an `entries` row with `entry_type = 'credential'` and a `config.embedded`

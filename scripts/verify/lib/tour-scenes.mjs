@@ -23,8 +23,10 @@ const DIALOG = '[role=dialog]';
 const PANEL_TOP = Object.freeze({ x: 992, y: 0, w: 288, h: 300 });
 
 const tree = (d, name) => d.page.locator(PANEL).getByText(name, { exact: true }).first();
-/** An activity filter in the open dialog: a checkbox row, picked by its label. */
-const filterIn = (d, name) => d.page.locator(`${DIALOG} label`).filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
+/** An activity group in the open dialog: a segment of the Event group control, picked by its label. */
+const groupIn = (d, name) => d.page.locator(`${DIALOG} [role=radiogroup] [role=radio]`).filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
+/** A type in the open Event types menu (a popover outside the dialog), picked by its label. */
+const typeIn = (d, name) => d.page.locator('[role=menu] [role=menuitemcheckbox]').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
 const inDialog = (d, name) => d.page.locator(`${DIALOG} button`).filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) }).first();
 /** The top-left `w` x `h` of the open dialog, where a form's fields are. */
 async function dialogCorner(d, w, h) {
@@ -363,11 +365,15 @@ async function auditTrail(ctx, record, state) {
     await waitVisible(d.page.locator(DIALOG));
     await u.focus(DIALOG, { pad: 20, minW: 900 });
     await u.click(inDialog(d, 'Activity'), { after: 1800 });
-    await u.moveTo(d.page.locator(DIALOG).getByText('Showing', { exact: false }).first(), { ms: 800 });
+    await u.moveTo(d.page.locator(`${DIALOG} [role=radiogroup]`).first(), { ms: 800 });
     await u.pause(1200);
-    await u.click(filterIn(d, 'Updated entry'), { after: 1700 });
-    await u.click(filterIn(d, 'Granted permission'), { after: 1700 });
-    await u.click(filterIn(d, 'All events'), { after: 1800 });
+    await u.click(groupIn(d, 'Entries'), { after: 1700 });
+    await u.click(inDialog(d, 'Event types'), { after: 900 });
+    await u.click(typeIn(d, 'Viewed entry'), { after: 1500 });
+    await d.page.keyboard.press('Escape');
+    await u.pause(600);
+    await u.click(groupIn(d, 'Permissions'), { after: 1700 });
+    await u.click(groupIn(d, 'All'), { after: 1800 });
     await u.click(inDialog(d, 'Done'), { after: 500 });
   });
 }
