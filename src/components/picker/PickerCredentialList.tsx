@@ -144,7 +144,7 @@ function TagLine({ tags }: { tags: string[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {tags.map((tag) => (
-        <Tag key={tag} className="rounded-full">
+        <Tag key={tag}>
           #{tag}
         </Tag>
       ))}

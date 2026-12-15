@@ -29,7 +29,7 @@ describe("BetaPill", () => {
     document.addEventListener(OPEN_FEEDBACK_EVENT, opened);
     render(<BetaPill version="0.19.0-beta.1" />);
     const pill = screen.getByRole("button", { name: /Beta/ });
-    expect(pill).toHaveAttribute("title", "You're using a beta build. Click to send feedback.");
+    expect(pill).toHaveAttribute("title", "Beta build: send feedback");
     fireEvent.click(pill);
     expect(opened).toHaveBeenCalledTimes(1);
     document.removeEventListener(OPEN_FEEDBACK_EVENT, opened);
