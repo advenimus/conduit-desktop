@@ -131,7 +131,7 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
               </div>
 
               <div className="flex items-center justify-between">
-                <Button variant="ghost" size="lg" onClick={finish} className="-ml-3">
+                <Button variant="ghost" size="lg" onClick={finish} className="-ml-4">
                   Skip
                 </Button>
                 <div className="flex items-center gap-2">

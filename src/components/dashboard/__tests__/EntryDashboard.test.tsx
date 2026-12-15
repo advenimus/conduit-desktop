@@ -72,7 +72,7 @@ beforeEach(() => {
   resetReachabilityCache();
 });
 
-const upRow = () => screen.getByText("Is it up?").closest(".min-h-8") as HTMLElement;
+const upRow = () => screen.getByText("Is it up?").closest("[data-cv-detail-row]") as HTMLElement;
 
 describe("EntryDashboard (restyle)", () => {
   it("names the type under the title with its label, not the raw type", async () => {
@@ -115,7 +115,7 @@ describe("EntryDashboard (restyle)", () => {
     await setup();
     for (const label of ["Host", "Username", "Password", "Tags", "Created", "Modified"]) {
       const node = screen.getByText(label);
-      expect(node).toHaveClass("text-body", "text-ink-muted");
+      expect(node).toHaveClass("text-meta", "text-ink-muted");
     }
     expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Knowledge" })).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("EntryDashboard (restyle)", () => {
 describe("EntryDashboard: Is it up?", () => {
   it("sits right after Host with the hint for the entry port before any check", async () => {
     await setup();
-    const labels = [...document.querySelectorAll(".w-28.text-ink-muted")].map((n) => n.textContent);
+    const labels = [...document.querySelectorAll("[data-cv-detail-row] .text-meta.text-ink-muted:first-child")].map((n) => n.textContent);
     expect(labels.slice(0, 3)).toEqual(["Host", "Is it up?", "Username"]);
     expect(within(upRow()).getByText("Not checked yet")).toBeInTheDocument();
     expect(within(upRow()).getByText("Direct check from this device to port 22. Proxies are not used.")).toBeInTheDocument();

@@ -57,7 +57,7 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
 
   return (
     <>
-      <Button ref={anchorRef} variant="ghost" size="sm" icon="settings" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <Button ref={anchorRef} variant="ghost" size="sm" icon="settings" className="-mr-2" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         Customize
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} placement="bottom-end" className="w-72" aria-label="Customize Home">

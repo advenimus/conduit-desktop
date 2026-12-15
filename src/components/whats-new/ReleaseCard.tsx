@@ -111,7 +111,7 @@ export default function ReleaseCard({ release, step, count, direction, isAnimati
             v{release.version}
             {release.date && <> &middot; {release.date}</>}
           </p>
-          <ul className="min-h-0 flex-1 list-disc space-y-2 overflow-y-auto pl-4 text-body text-ink-secondary marker:text-ink-muted">
+          <ul className="max-h-90 flex-1 list-disc space-y-2 overflow-y-auto pl-4 pr-2 text-body text-ink-secondary marker:text-ink-muted">
             {release.highlights.map((h, i) => (
               <li key={i}>{renderHighlightText(h.text)}</li>
             ))}
