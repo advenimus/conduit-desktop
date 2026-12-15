@@ -193,8 +193,8 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           />
           <IconButton
             icon="plus"
-            label="New Entry"
-            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New Entry${createTarget}`, { key: "e" })}
+            label="New entry"
+            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New entry${createTarget}`, { key: "e" })}
             disabled={isCreateDisabled}
             disabledReason={CREATE_DISABLED_REASON}
             aria-haspopup="menu"
@@ -202,8 +202,8 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           />
           <IconButton
             icon="folderPlus"
-            label="New Folder"
-            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New Folder${createTarget}`, { key: "n", shift: true })}
+            label="New folder"
+            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New folder${createTarget}`, { key: "n", shift: true })}
             disabled={isCreateDisabled}
             disabledReason={CREATE_DISABLED_REASON}
             onClick={handleNewFolder}
@@ -311,7 +311,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         <div className={cx("mx-2 mb-2 flex h-7 items-center gap-2 rounded-md border px-2 text-meta font-semibold", trialTone.box)}>
           <ClockIcon size={16} className={cx("shrink-0", trialTone.icon)} />
           <span className="truncate">
-            Pro Trial: {trialDaysRemaining} {trialDaysRemaining === 1 ? 'day' : 'days'} left
+            Pro trial: {trialDaysRemaining} {trialDaysRemaining === 1 ? 'day' : 'days'} left
           </span>
         </div>
       )}

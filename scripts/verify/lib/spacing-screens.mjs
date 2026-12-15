@@ -191,7 +191,7 @@ async function documentTab(ctx, d, rec, env) {
 
 async function menus(ctx, d, rec) {
   const popup = () => childWindowRegion(d, 'menu');
-  await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New Local Shell"]', { index: 1 }));
+  await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New local shell"]', { index: 1 }));
   await rec.shot('menu-plus-popup', 'Tab bar + popup menu');
   await rec.shot('zoom-menu-plus-popup', 'Zoom: + popup menu', { crop: popup });
   await closeMenus(d);
@@ -214,7 +214,7 @@ async function menus(ctx, d, rec) {
 async function dialogs(ctx, d, rec, env) {
   await dispatchDocumentEvent(d, 'conduit:new-entry');
   await waitForText(d, 'New entry');
-  await rec.shot('dialog-new-entry', 'New Entry dialog (type picker)');
+  await rec.shot('dialog-new-entry', 'New entry dialog (type picker)');
   await clickInTopDialog(d, 'SSH');
   await waitForText(d, 'New SSH Entry');
   await rec.shot('dialog-new-ssh-entry', 'New SSH Entry form');
@@ -230,7 +230,7 @@ async function dialogs(ctx, d, rec, env) {
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:new-folder');
   await waitForText(d, 'Folder name');
-  await rec.shot('dialog-new-folder', 'New Folder dialog');
+  await rec.shot('dialog-new-folder', 'New folder dialog');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:quick-connect');

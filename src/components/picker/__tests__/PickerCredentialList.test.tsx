@@ -34,13 +34,13 @@ describe("PickerCredentialList", () => {
     mount();
     expect(rows().map((r) => r.textContent)).toEqual([
       "Domain Adminadmin·ACME#prod#ad#tier0Work",
-      "Deploy KeydeploySSH KeyWork",
+      "Deploy KeydeploySSH keyWork",
       "Lab BoxWork",
     ]);
     const [admin, deploy, lab] = rows();
     expect(admin).toHaveAttribute("type", "button");
     expect(admin).not.toHaveTextContent("#extra");
-    expect(within(deploy).getByText("SSH Key").tagName).toBe("SPAN");
+    expect(within(deploy).getByText("SSH key").tagName).toBe("SPAN");
     expect(lab).toHaveClass("h-row");
   });
 

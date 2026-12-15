@@ -1,7 +1,6 @@
 import { Button, SettingsRow } from "../../ui";
 import { openAgentActivityView } from "../../../lib/openDashboard";
 import { shortcutText, SHORTCUTS } from "../../../lib/shortcuts";
-import { RowActions } from "../SettingsSection";
 
 const SHORTCUT = SHORTCUTS.find((s) => s.id === "agent-activity");
 
@@ -12,8 +11,8 @@ export default function AgentActivityTab({ onClose }: { onClose: () => void }) {
       <SettingsRow
         title="Activity log"
         description={`What agents and paired phones did with Conduit's tools, kept encrypted on this computer for 90 days${SHORTCUT ? ` (${shortcutText(SHORTCUT)})` : ""}.`}
-        titleAside={
-          <RowActions>
+        control={
+          <>
             <Button
               size="sm"
               onClick={() => {
@@ -23,7 +22,7 @@ export default function AgentActivityTab({ onClose }: { onClose: () => void }) {
             >
               Open agent activity
             </Button>
-          </RowActions>
+          </>
         }
       />
     </div>

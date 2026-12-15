@@ -8,7 +8,7 @@ import EncryptNotesSetting from "./EncryptNotesSetting";
 import { errorText } from "../../../lib/errorText";
 import { quickUnlockCopy } from "../../../lib/biometric-copy";
 import { toast } from "../../common/Toast";
-import { RowActions, SettingsSection } from "../SettingsSection";
+import { SettingsSection } from "../SettingsSection";
 import type { SettingsVault } from "../vaults/settingsVault";
 /** Quick Unlock of one personal vault: read and changed by its file and id, never by the vault in front. */
 function useVaultBiometric(vault: SettingsVault) {
@@ -107,18 +107,16 @@ function AgentTrust({ vault }: { vault: SettingsVault }) {
             ? "A team admin has not allowed agents to be trusted with this vault."
             : `Agents ask you to unlock ${vault.name} before they use it.`
       }
-      titleAside={
-        <RowActions>
-          {record ? (
-            <Button size="sm" onClick={() => void stop()}>
-              Stop trusting
-            </Button>
-          ) : (
-            <Button size="sm" disabled={!canTrust} onClick={() => useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name, kind: vault.kind })}>
-              Trust...
-            </Button>
-          )}
-        </RowActions>
+      control={
+        record ? (
+          <Button size="sm" onClick={() => void stop()}>
+            Stop trusting
+          </Button>
+        ) : (
+          <Button size="sm" disabled={!canTrust} onClick={() => useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name, kind: vault.kind })}>
+            Trust...
+          </Button>
+        )
       }
     />
   );

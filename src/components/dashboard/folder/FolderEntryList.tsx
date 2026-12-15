@@ -34,8 +34,7 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
       onClick={() => openItem(item)}
       leading={<Icon size={16} stroke={1.5} className={color.className} style={color.style} />}
       description={description ?? undefined}
-      // One-line rows take the two-line inset so every icon lines up in the mixed list.
-      className={description ? undefined : "gap-3! px-3!"}
+      wideInset
       meta={
         <>
           {badge && (

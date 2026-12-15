@@ -8,8 +8,8 @@ import NotificationsSetting from "./NotificationsSetting";
 import type { TabProps } from "../SettingsHelpers";
 import { FolderIcon } from "../../../lib/icons";
 import { Button, IconButton, Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
-import { CAPTION, HINT, ROW_SELECT } from "../settings-styles";
-import { RowActions, SettingsSection } from "../SettingsSection";
+import { CAPTION, HINT } from "../settings-styles";
+import { SettingsSection } from "../SettingsSection";
 import type { ExternalAgentMode } from "../SettingsHelpers";
 
 const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: string }> = [
@@ -39,10 +39,11 @@ export default function AiTab({ settings, setSettings }: TabProps) {
         <SettingsRow
           title="Delete old chats"
           description="Pinned chats and chats running now are kept."
-          toggle={
+          htmlFor="ai-chat-auto-delete"
+          control={
             <Select
-              aria-label="Delete old chats"
-              wrapperClassName={ROW_SELECT}
+              id="ai-chat-auto-delete"
+              width="md"
               value={String(settings.chat_auto_delete_days ?? 0)}
               onChange={(e) => setSettings({ ...settings, chat_auto_delete_days: Number(e.target.value) })}
             >
@@ -74,10 +75,10 @@ export default function AiTab({ settings, setSettings }: TabProps) {
         <SettingsRow
           title="Approval mode"
           description="Always-ask actions, like revealing a secret, ask in every mode."
-          toggle={
+          control={
             <Select
               aria-label="External agent approval mode"
-              wrapperClassName="w-40! shrink-0"
+              width="sm"
               value={settings.external_agent_mode ?? "ask_for_changes"}
               onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
             >
@@ -98,7 +99,7 @@ export default function AiTab({ settings, setSettings }: TabProps) {
       </SettingsSection>
 
       <SettingsSection title="Terminal chats">
-        <SettingsRow title={<label htmlFor="ai-working-directory">Starting folder</label>}>
+        <SettingsRow title="Starting folder" htmlFor="ai-working-directory">
           <div className="flex items-center gap-2">
             <TextInput
               id="ai-working-directory"
@@ -122,22 +123,18 @@ export default function AiTab({ settings, setSettings }: TabProps) {
         <SettingsRow
           title="MCP setup"
           description="The commands that connect each terminal agent to Conduit's tools."
-          titleAside={
-            <RowActions>
-              <Button size="sm" onClick={() => setShowMcpSetup(true)}>
-                Show setup commands
-              </Button>
-            </RowActions>
+          control={
+            <Button size="sm" onClick={() => setShowMcpSetup(true)}>
+              Show setup commands
+            </Button>
           }
         />
 
         <SettingsRow
-          title={<label htmlFor="ai-terminal-font-size">Agent terminal font size</label>}
-          titleAside={
-            <RowActions>
-              <span className={CAPTION}>{settings.cli_font_size}px</span>
-            </RowActions>
-          }
+          title="Agent terminal font size"
+          htmlFor="ai-terminal-font-size"
+          control={<span className={CAPTION}>{settings.cli_font_size}px</span>}
+          wide
         >
           <Slider
             id="ai-terminal-font-size"

@@ -1,7 +1,7 @@
 import { Button, IconButton, type ButtonVariant } from "..";
 import { Demo, GallerySection } from "./Section";
 
-const VARIANTS: ReadonlyArray<ButtonVariant> = ["primary", "secondary", "ghost", "ghost-danger", "danger", "link"];
+const VARIANTS: ReadonlyArray<ButtonVariant> = ["primary", "secondary", "neutral-strong", "ghost", "ghost-danger", "danger", "link"];
 
 export function ButtonsSection() {
   return (
@@ -48,7 +48,7 @@ export function ButtonsSection() {
           </Button>
         </div>
       </Demo>
-      <Demo label="IconButton sm 24, md 28, both with a 16px glyph: rest, hover, pressed, danger, inherited color, focus, disabled">
+      <Demo label="IconButton sm 24, md 28, both with a 16px glyph: rest, hover, pressed, danger, inherited color, focus, disabled, primary">
         {(["sm", "md"] as const).map((size) => (
           <div key={size} className="flex items-center gap-2">
             <IconButton size={size} icon="settings" label={`Settings ${size}`} />
@@ -60,6 +60,8 @@ export function ButtonsSection() {
             </span>
             <IconButton size={size} icon="close" label={`Focus ${size}`} data-gallery-focus="" />
             <IconButton size={size} icon="plus" label={`New ${size}`} disabled disabledReason="View-only access" />
+            <IconButton size={size} icon="arrowUp" label={`Send ${size}`} tone="primary" />
+            <IconButton size={size} icon="arrowUp" label={`Send hover ${size}`} tone="primary" data-gallery-hover="" />
           </div>
         ))}
       </Demo>

@@ -21,7 +21,7 @@ function IconCell({ name, pack }: { name: SemanticIconName; pack: IconPackId }) 
 export function IconsSection() {
   return (
     <GallerySection id="icons" title="Icon packs">
-      <Demo label="Every pack at 16px: the Appearance preview strip, then the layout names (splitHorizontal = Split Right, side-by-side panes; splitVertical = Split Down)" className="block">
+      <Demo label="Every pack at 16px: the Appearance preview strip, then the layout names (splitHorizontal = Split right, side-by-side panes; splitVertical = Split down)" className="block">
         <table className="border-separate border-spacing-x-1 border-spacing-y-1 text-left">
           <thead>
             <tr className="h-24 text-meta text-ink-muted">

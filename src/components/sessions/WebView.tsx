@@ -556,7 +556,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             },
           },
           {
-            label: "Save As",
+            label: "Save as...",
             onClick: () => {
               invoke("web_download_respond", { downloadId, action: "save_as" }).catch((err) => {
                 toast.error("Download failed", String(err));

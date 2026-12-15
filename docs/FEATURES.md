@@ -1143,39 +1143,39 @@ Every key with Cmd (Ctrl on Windows and Linux) that has a menu item is registere
 
 ## Menus
 
-The menu follows what is happening: it is built again when the open vaults, the signed-in account, the sessions you opened, the waiting questions or the panes shown change. Items with nothing to act on are off: Lock All Vaults with no vault open, New Entry, New Folder, Export and Import with no unlocked vault, Sign Out when nobody is signed in, Close My Sessions with none of your own.
+The menu follows what is happening: it is built again when the open vaults, the signed-in account, the sessions you opened, the waiting questions or the panes shown change. Menu items use sentence case, like every label in the app. Items with nothing to act on are off: Lock all vaults with no vault open, New entry, New folder, Export and Import with no unlocked vault, Sign out when nobody is signed in, Close my sessions with none of your own.
 
 ### App menu (macOS)
-- About Conduit, Check for Updates (or Restart to Update), Settings, Hide, Quit. Settings is listed here only on macOS; on Windows and Linux it is in File
+- About Conduit, Check for updates (or Restart to update), Settings, Hide, Quit. Settings is listed here only on macOS; on Windows and Linux it is in File
 
 ### File
-- New Chat, New Local Terminal, Quick Connect
-- New Vault, Open Vault, New Entry, New Folder
-- Export; Import > From Conduit Export... or From Remote Desktop Manager...
-- Close Tab, Close Window
-- Lock All Vaults warns first when chats use the vaults: one question names every chat it will pause, once, with its sessions, and offers "Lock and pause N chats" or Cancel. After it the window stays in the app: every vault shows as a locked row in the Vaults pane and the chats stay listed. Rename, Change Password, Close and Remove are on each vault's menu in the Vaults panel
-- Sign Out asks "Sign out of Conduit?" like the footer's button; Settings and Quit on Windows and Linux
+- New chat, New local terminal, Quick Connect
+- New vault, Open vault, New entry, New folder
+- Export; Import > From a Conduit export... or From Remote Desktop Manager...
+- Close tab, Close window
+- Lock all vaults warns first when chats use the vaults: one question names every chat it will pause, once, with its sessions, and offers "Lock and pause N chats" or Cancel. After it the window stays in the app: every vault shows as a locked row in the Vaults pane and the chats stay listed. Rename, Change Password, Close and Remove are on each vault's menu in the Vaults panel
+- Sign out asks "Sign out of Conduit?" like the footer's button; Settings and Quit on Windows and Linux
 
 ### Edit
 - Undo, Redo, Cut, Copy, Paste, Select All
 
 ### View
-- Home, Show or Hide Chats, Show or Hide Vaults (the label says which), Needs You (with the count), Scheduled Chats, Knowledge, Split Right, Split Down (Reload, Dev Tools, Zoom and Fullscreen in development builds)
+- Home, Show or hide chats, Show or hide vaults (the label says which), Needs you (with the count), Scheduled chats, Knowledge, Split right, Split down (Reload, Dev Tools, Zoom and Fullscreen in development builds)
 
 ### Tools
-- Password Generator
-- SSH Key Generator
-- Agent Activity (Cmd/Ctrl+Shift+A): opens the agent activity log as a tab (see MCP Server, Safety & Controls)
-- Close My Sessions: closes only the sessions you opened yourself, after asking; sessions of chats and external agents stay open
+- Password generator
+- SSH key generator
+- Agent activity (Cmd/Ctrl+Shift+A): opens the agent activity log as a tab (see MCP Server, Safety & Controls)
+- Close my sessions: closes only the sessions you opened yourself, after asking; sessions of chats and external agents stay open
 
 ### Window
-- Next Chat, Previous Chat, Next Tab, Previous Tab; Minimize, Zoom, Front (macOS)
+- Next chat, Previous chat, Next tab, Previous tab; Minimize, Zoom, Front (macOS)
 
 ### Help
-- Conduit Help, Getting Started, What's New, Keyboard Shortcuts
-- Submit a Bug: pre-filled system info, optional log file attachment, up to 5 screenshot attachments (5 MB each, png/jpg/gif/webp), sent to the server and emailed to support
-- Submit Feedback — lightweight suggestion/feature request form
-- About and Check for Updates (Windows and Linux)
+- Conduit help, Getting started, What's New, Keyboard shortcuts
+- Submit a bug: pre-filled system info, optional log file attachment, up to 5 screenshot attachments (5 MB each, png/jpg/gif/webp), sent to the server and emailed to support
+- Submit feedback: a short suggestion or feature request form
+- About and Check for updates (Windows and Linux)
 
 ### System Tray
 - **Close to tray/dock**: Clicking the close button (red X on macOS, X on Windows) hides the window instead of quitting: the app stays running in the menu bar or system tray. Untrusted vaults lock and their sessions close on hide; trusted vaults stay open with their sessions (see Trusted Vaults). Reopening from the dock, tray, or a second-instance launch asks to unlock the vaults that locked, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed. Cmd+Q, the Dock's Quit, the app menu's Quit and the tray's Quit fully exit the app; when chats are running or sessions are open they first ask "Quit Conduit?" with the tray's words ("Stops 2 running chats and closes 3 sessions."), and with nothing running they quit at once. An update restart and a log out or shutdown are never asked.

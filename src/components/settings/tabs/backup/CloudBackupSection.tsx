@@ -4,7 +4,7 @@ import type { CloudBackupNotice, CloudSyncState } from "../../../../stores/vault
 import { cloudBackupNoticeText } from "./cloud-backup-notice";
 import { toast } from "../../../common/Toast";
 import BackupHistoryPanel from "../../../vault/BackupHistoryPanel";
-import { Button, SettingsRow, Switch } from "../../../ui";
+import { Button, Callout, SettingsRow, Switch } from "../../../ui";
 import { planNote } from "../../../../lib/planCopy";
 import PlanBadge from "../../PlanBadge";
 import SeePlansLink from "../../../upgrade/SeePlansLink";
@@ -22,10 +22,9 @@ function statusText(state: CloudSyncState): string {
 /** S16, S17, S24: why the server refused the last upload. */
 function NoticeLine({ notice }: { notice: CloudBackupNotice }) {
   return (
-    <div data-cv-cloud-backup-notice={notice.kind} className="flex items-center gap-2">
-      <p className="text-meta text-warning">{cloudBackupNoticeText(notice)}</p>
-      {notice.kind === "plan" && <SeePlansLink />}
-    </div>
+    <Callout plain tone="warning" size="sm" data-cv-cloud-backup-notice={notice.kind} actions={notice.kind === "plan" && <SeePlansLink />}>
+      {cloudBackupNoticeText(notice)}
+    </Callout>
   );
 }
 
@@ -101,7 +100,7 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
     <div data-cv-cloud-backup-section="">
       <SettingsRow
         title="Cloud backup"
-        titleAside={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
+        badge={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
         description={enabled && showStatus && cloudSyncState ? statusText(cloudSyncState) : hint}
         toggle={<Switch data-cv-toggle="" checked={enabled} disabled={syncing || !allowed} onChange={() => void toggle()} />}
       >

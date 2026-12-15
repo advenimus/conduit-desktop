@@ -9,7 +9,7 @@ import RecoveryPassphraseNotice from './RecoveryPassphraseNotice';
 import { ExternalLinkIcon, PlusIcon, UsersIcon } from "../../lib/icons";
 import { Button, EmptyState, SettingsRow, Tag } from "../ui";
 import { HINT } from "./settings-styles";
-import { SettingsSection } from "./SettingsSection";
+import { SettingsEmpty, SettingsSection } from "./SettingsSection";
 import { formatDate } from "../../lib/format";
 import { invoke } from "../../lib/electron";
 
@@ -98,7 +98,7 @@ export default function TeamSettingsTab() {
             <Tag tone="neutral" className="capitalize">{member.role}</Tag>
           </div>
         ))}
-        {members.length === 0 && <EmptyState compact title="No members loaded" className="px-0! py-3!" />}
+        {members.length === 0 && <SettingsEmpty title="No members loaded" />}
       </SettingsSection>
 
       <SettingsSection title="Your safety number">
@@ -144,11 +144,7 @@ export default function TeamSettingsTab() {
             );
           })
         ) : (
-          <EmptyState
-            compact
-            className="px-0! py-3!"
-            title={myRole !== 'admin' && adminNames ? `No team vaults yet. Ask ${adminNames} to create the first one.` : 'No team vaults yet'}
-          />
+          <SettingsEmpty title={myRole !== 'admin' && adminNames ? `No team vaults yet. Ask ${adminNames} to create the first one.` : 'No team vaults yet'} />
         )}
       </SettingsSection>
 

@@ -39,7 +39,7 @@ export default function AccountFooter() {
       </div>
       <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
       <IconButton icon="settings" label="Settings" title={withShortcut("Settings", { key: "," })} onClick={() => openSettings()} />
-      {user && <IconButton icon="logout" label="Sign Out" onClick={() => setConfirmingSignOut(true)} />}
+      {user && <IconButton icon="logout" label="Sign out" onClick={() => setConfirmingSignOut(true)} />}
       {confirmingSignOut && (
         <SignOutConfirm
           onCancel={() => setConfirmingSignOut(false)}

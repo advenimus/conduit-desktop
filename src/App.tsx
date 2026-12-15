@@ -776,7 +776,7 @@ function App() {
         persistent: true,
         actions: [
           {
-            label: "Open Settings",
+            label: "Open settings",
             variant: "primary",
             onClick: () => invoke("open_local_network_settings").catch(console.error),
           },

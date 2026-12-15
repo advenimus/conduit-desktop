@@ -84,7 +84,7 @@ export function registerOpenSessionHandlers(): void {
     if (state.mcpConnections.get(id) === undefined) return;
     await state.closeSessions([id]);
   });
-  // Tools, Close My Sessions: only what the user opened; the sessions of chats and outside agents stay.
+  // Tools, Close my sessions: only what the user opened; the sessions of chats and outside agents stay.
   ipcMain.handle('sessions_close_mine', async () => {
     const ids = sessionsOpenedByUser(state.mcpConnections);
     await state.closeSessions(ids);

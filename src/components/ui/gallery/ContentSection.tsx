@@ -41,7 +41,7 @@ function Headers() {
 
 function Status() {
   return (
-    <Demo label="StatusDot (8px; only connecting moves) and StatusText (a dot or a 16px icon, then one word)">
+    <Demo label="StatusDot (8px; only connecting moves) and StatusText (a dot, a 16px icon or a live spinner, then one word)">
       {DOT_STATES.map((state) => (
         <span key={state} className="flex items-center gap-1.5 text-meta text-ink-muted">
           <StatusDot state={state} />
@@ -56,6 +56,7 @@ function Status() {
       <StatusText tone="danger" icon="circleX">
         Failed
       </StatusText>
+      <StatusText spinner>Running</StatusText>
     </Demo>
   );
 }
@@ -63,17 +64,34 @@ function Status() {
 function TranscriptEvents() {
   const [open, setOpen] = useState(true);
   return (
-    <Demo label="InlineNote and Disclosure: transcript events with no box; the opened part sits in a well">
+    <Demo label="InlineNote (tones, strong, sm) and Disclosure (summary lines, kept mounted): transcript events with no box; the opened part sits in a well">
       <Column>
         <InlineNote icon="notes" action={<Button variant="link" size="sm">Review</Button>}>
           Saved a memory about the backup schedule
         </InlineNote>
         <InlineNote>Rewind a chat to try a different answer from any of your messages.</InlineNote>
+        <InlineNote icon="alertCircle" tone="danger" emphasis="strong">
+          The agent stopped: the host did not answer.
+        </InlineNote>
+        <InlineNote icon="alertTriangle" tone="warning">
+          Full auto: the agent acts without asking.
+        </InlineNote>
+        <InlineNote icon="bookmark" size="sm">
+          3 memories loaded
+        </InlineNote>
         <Disclosure label={<span className="font-mono">run_command</span>} meta={<StatusText tone="success" icon="check">Done</StatusText>} open={open} onOpenChange={setOpen}>
           <CodeBlock>{"systemctl status nginx\n● nginx.service - A high performance web server\n   Active: active (running)"}</CodeBlock>
         </Disclosure>
         <Disclosure label={<span className="font-mono">read_file</span>} meta="2 s">
           Read 120 lines of /etc/nginx/nginx.conf.
+        </Disclosure>
+        <Disclosure
+          label={<span className="font-mono">ls -la /var/log</span>}
+          summary={<span className="font-mono">run_command</span>}
+          meta={<StatusText spinner>Running</StatusText>}
+          keepMounted
+        >
+          Kept in the page while closed.
         </Disclosure>
       </Column>
     </Demo>

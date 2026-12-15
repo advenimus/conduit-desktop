@@ -62,7 +62,7 @@ function Group({ group, openId, now, actions, query, sessions }: {
 }) {
   return (
     <section data-cv-chat-group={group.id} aria-label={group.label}>
-      <SectionHeader title={group.label} className="mb-0! px-2 pt-3" />
+      <SectionHeader title={group.label} spacing="none" className="px-2 pt-3" />
       {group.chats.map((entry) => (
         <Fragment key={entry.id}>
           <ChatRow entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />
@@ -192,10 +192,9 @@ export default function ChatList() {
         <div inert={scheduledView.open} aria-hidden={scheduledView.open ? true : undefined} className="flex min-h-0 flex-1 flex-col">
           <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-2 px-3">
             <Button
-              variant="secondary"
+              variant="neutral-strong"
               icon="compose"
               fullWidth
-              className="text-ink!"
               onClick={() => {
                 void useChatStore.getState().newChat();
                 showChatTab();

@@ -96,7 +96,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     expect(autoSwitch()).toBeNull();
   });
 
-  it("a team vault gets the personal-vaults notice and a Turn Off link when a personal vault has it", async () => {
+  it("a team vault gets the personal-vaults notice and a Turn off link when a personal vault has it", async () => {
     current = status({ savedPaths: ["/v/Home.conduit"] });
     renderTab({ id: "tv-1", kind: "team", name: "Clinic", path: null, unlocked: true });
     await nextTask();

@@ -88,9 +88,9 @@ describe('icon generator --check', () => {
 });
 
 describe('icon mapping source (Material Symbols only, spec 5.3)', () => {
-  it('lists the 128 semantic names in registry order, less circleFilled: 127 rows', () => {
-    expect(SEMANTIC_ICON_NAMES).toHaveLength(128);
-    expect(ICON_MAPPING).toHaveLength(127);
+  it('lists the 129 semantic names in registry order, less circleFilled: 128 rows', () => {
+    expect(SEMANTIC_ICON_NAMES).toHaveLength(129);
+    expect(ICON_MAPPING).toHaveLength(128);
     expect(ICON_MAPPING.map((row) => row.name)).toEqual(SEMANTIC_ICON_NAMES.filter((name) => name !== 'circleFilled'));
   });
 

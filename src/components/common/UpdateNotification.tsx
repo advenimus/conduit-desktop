@@ -110,7 +110,7 @@ export default function UpdateNotificationBridge() {
       setProgress(0);
     });
 
-    // Listen for manual "Check for Updates" from Help menu
+    // Listen for manual "Check for updates" from Help menu
     const handleCheckForUpdates = async () => {
       setDismissed(false);
       dismissedVersionRef.current = null;

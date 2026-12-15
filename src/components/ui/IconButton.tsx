@@ -11,8 +11,11 @@ export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "
   size?: IconButtonSize;
   /** Sets aria-pressed and the pressed look. */
   pressed?: boolean;
-  /** "inherit" sets no text color, so the glyph takes its color from the CSS around it (the tab close, spec 3.4). */
-  tone?: "default" | "danger" | "inherit";
+  /**
+   * "inherit" sets no text color, so the glyph takes its color from the CSS around it (the tab close, spec 3.4).
+   * "primary" is the accent fill, for the one main action of a surface (the composer's Send).
+   */
+  tone?: "default" | "danger" | "inherit" | "primary";
   /** Tooltip while disabled, saying why. */
   disabledReason?: string;
 }
@@ -37,6 +40,7 @@ export function IconButton({
 }: IconButtonProps) {
   const showPressed = pressed === true;
   const inherit = tone === "inherit";
+  const primary = tone === "primary";
   return (
     <button
       type={type}
@@ -49,9 +53,11 @@ export function IconButton({
         "inline-flex shrink-0 items-center justify-center rounded-md disabled:opacity-40",
         COLOR_TRANSITION,
         BOX[size],
-        showPressed
-          ? cx("bg-toolbar-active", !inherit && "text-ink")
-          : cx(!inherit && "text-ink-muted", "enabled:hover:bg-toolbar-hover enabled:active:bg-toolbar-active"),
+        primary
+          ? "bg-btn-primary text-white enabled:hover:bg-btn-primary-hover enabled:active:bg-btn-primary-hover"
+          : showPressed
+            ? cx("bg-toolbar-active", !inherit && "text-ink")
+            : cx(!inherit && "text-ink-muted", "enabled:hover:bg-toolbar-hover enabled:active:bg-toolbar-active"),
         tone === "danger" && "enabled:hover:text-danger",
         tone === "default" && !showPressed && "enabled:hover:text-ink",
         className,

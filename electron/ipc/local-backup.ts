@@ -144,7 +144,7 @@ export function registerLocalBackupHandlers(): void {
     const win = AppState.getInstance().getMainWindow();
     const result = await dialog.showOpenDialog(win!, {
       properties: ['openDirectory', 'createDirectory'],
-      title: 'Select Backup Folder',
+      title: 'Select backup folder',
     });
     if (result.canceled || result.filePaths.length === 0) return null;
     return result.filePaths[0];

@@ -1,6 +1,6 @@
 /**
  * Signing out locks every open vault, personal and team, each with its sessions; questions waiting
- * on them are denied by the lock itself (approval.ts). It runs for the Sign Out button and for every
+ * on them are denied by the lock itself (approval.ts). It runs for the Sign out button and for every
  * other end of the signed-in account: a forced sign-out or another account taking over. Local mode
  * (never signed in) is not an account ending, so its vaults stay open.
  */
@@ -75,7 +75,7 @@ function lockDepsOf(state: SignOutState): SignOutLockDeps {
   return { lockEveryVault: (cause) => lockOpenVaults(state, cause), getMainWindow: () => state.getMainWindow() };
 }
 
-/** The Sign Out button: lock, release, sign out, forget saved unlocks, then end trust. */
+/** The Sign out button: lock, release, sign out, forget saved unlocks, then end trust. */
 export async function signOutOfApp(state: SignOutState, forgetSavedUnlocks?: () => void, endTrust?: () => Promise<void>): Promise<void> {
   await signOutReleasingVault({
     lockEveryVault: () => lockForSignOut(lockDepsOf(state)),
@@ -87,7 +87,7 @@ export async function signOutOfApp(state: SignOutState, forgetSavedUnlocks?: () 
 }
 
 /**
- * Every end of the account, the Sign Out button included (by then nothing is left to lock). On
+ * Every end of the account, the Sign out button included (by then nothing is left to lock). On
  * sign-out the leases switch to owner claims first; a lease release no longer reaches the server.
  */
 export function lockWhenAccountEnds(state: SignOutState): void {

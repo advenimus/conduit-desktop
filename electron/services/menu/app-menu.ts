@@ -73,8 +73,8 @@ const countLabel = (label: string, n: number): string => (n > 0 ? `${label} (${n
 
 function updateItem({ state, send }: AppMenuInput): Item {
   return state.updateVersion
-    ? { label: `Restart to Update to v${state.updateVersion}`, click: () => send('install-update') }
-    : { label: 'Check for Updates...', click: () => send('check-for-updates') };
+    ? { label: `Restart to update to v${state.updateVersion}`, click: () => send('install-update') }
+    : { label: 'Check for updates...', click: () => send('check-for-updates') };
 }
 
 function appMenu(input: AppMenuInput): Item[] {
@@ -104,32 +104,32 @@ function fileMenu({ mac, state, send }: AppMenuInput): Item {
   return {
     label: 'File',
     submenu: [
-      { label: 'New Chat', accelerator: KEYS.newChat, click: () => send('new-chat') },
-      { label: 'New Local Terminal', accelerator: KEYS.newTerminal, click: () => send('new-terminal') },
+      { label: 'New chat', accelerator: KEYS.newChat, click: () => send('new-chat') },
+      { label: 'New local terminal', accelerator: KEYS.newTerminal, click: () => send('new-terminal') },
       { label: 'Quick Connect...', accelerator: KEYS.quickConnect, click: () => send('quick-connect') },
       SEPARATOR,
-      { label: 'New Vault', click: () => send('new-vault') },
-      { label: 'Open Vault...', accelerator: KEYS.openVault, click: () => send('open-vault') },
+      { label: 'New vault', click: () => send('new-vault') },
+      { label: 'Open vault...', accelerator: KEYS.openVault, click: () => send('open-vault') },
       SEPARATOR,
-      { label: 'New Entry', accelerator: KEYS.newEntry, enabled: hasUnlocked, click: () => send('new-entry') },
-      { label: 'New Folder', accelerator: KEYS.newFolder, enabled: hasUnlocked, click: () => send('new-folder') },
+      { label: 'New entry', accelerator: KEYS.newEntry, enabled: hasUnlocked, click: () => send('new-entry') },
+      { label: 'New folder', accelerator: KEYS.newFolder, enabled: hasUnlocked, click: () => send('new-folder') },
       SEPARATOR,
       { label: 'Export', enabled: hasUnlocked, click: () => send('export-vault') },
       {
         label: 'Import',
         enabled: hasUnlocked,
         submenu: [
-          { label: 'From Conduit Export...', click: () => send('import-export') },
+          { label: 'From a Conduit export...', click: () => send('import-export') },
           SEPARATOR,
           { label: 'From Remote Desktop Manager...', click: () => send('import-rdm') },
         ],
       },
       SEPARATOR,
-      { label: 'Close Tab', accelerator: KEYS.closeTab, click: () => send('close-tab') },
-      { label: 'Close Window', accelerator: KEYS.closeWindow, role: 'close' },
+      { label: 'Close tab', accelerator: KEYS.closeTab, click: () => send('close-tab') },
+      { label: 'Close window', accelerator: KEYS.closeWindow, role: 'close' },
       SEPARATOR,
-      { label: 'Lock All Vaults', accelerator: KEYS.lockAll, enabled: state.openVaults > 0, click: () => send('lock-vault') },
-      { label: 'Sign Out', enabled: state.signedIn, click: () => send('sign-out') },
+      { label: 'Lock all vaults', accelerator: KEYS.lockAll, enabled: state.openVaults > 0, click: () => send('lock-vault') },
+      { label: 'Sign out', enabled: state.signedIn, click: () => send('sign-out') },
       ...(mac
         ? []
         : [SEPARATOR, { label: 'Settings', accelerator: KEYS.settings, click: () => send('settings') }, SEPARATOR, { role: 'quit' } as Item]),
@@ -148,15 +148,15 @@ function viewMenu({ state, send, devViewItems }: AppMenuInput): Item {
     submenu: [
       { label: 'Home', accelerator: KEYS.home, click: () => send('home') },
       SEPARATOR,
-      { label: state.chatsShown ? 'Hide Chats' : 'Show Chats', accelerator: KEYS.toggleChats, click: () => send('toggle-chats') },
-      { label: state.vaultsShown ? 'Hide Vaults' : 'Show Vaults', accelerator: KEYS.toggleVaults, click: () => send('toggle-vaults') },
+      { label: state.chatsShown ? 'Hide chats' : 'Show chats', accelerator: KEYS.toggleChats, click: () => send('toggle-chats') },
+      { label: state.vaultsShown ? 'Hide vaults' : 'Show vaults', accelerator: KEYS.toggleVaults, click: () => send('toggle-vaults') },
       SEPARATOR,
-      { label: countLabel('Needs You', state.needsYou), accelerator: KEYS.needsYou, click: () => send('needs-you') },
-      { label: 'Scheduled Chats', click: () => send('scheduled-chats') },
+      { label: countLabel('Needs you', state.needsYou), accelerator: KEYS.needsYou, click: () => send('needs-you') },
+      { label: 'Scheduled chats', click: () => send('scheduled-chats') },
       { label: 'Knowledge', click: () => send('knowledge') },
       SEPARATOR,
-      { label: 'Split Right', click: () => send('split-right') },
-      { label: 'Split Down', click: () => send('split-down') },
+      { label: 'Split right', click: () => send('split-right') },
+      { label: 'Split down', click: () => send('split-down') },
       ...devViewItems,
     ],
   };
@@ -166,12 +166,12 @@ function toolsMenu({ state, send }: AppMenuInput): Item {
   return {
     label: 'Tools',
     submenu: [
-      { label: 'Password Generator', accelerator: KEYS.passwordGenerator, click: () => send('password-generator') },
-      { label: 'SSH Key Generator', click: () => send('ssh-key-generator') },
+      { label: 'Password generator', accelerator: KEYS.passwordGenerator, click: () => send('password-generator') },
+      { label: 'SSH key generator', click: () => send('ssh-key-generator') },
       SEPARATOR,
-      { label: 'Agent Activity', accelerator: KEYS.agentActivity, click: () => send('agent-activity') },
+      { label: 'Agent activity', accelerator: KEYS.agentActivity, click: () => send('agent-activity') },
       SEPARATOR,
-      { label: countLabel('Close My Sessions', state.mySessions), enabled: state.mySessions > 0, click: () => send('close-my-sessions') },
+      { label: countLabel('Close my sessions', state.mySessions), enabled: state.mySessions > 0, click: () => send('close-my-sessions') },
     ],
   };
 }
@@ -180,11 +180,11 @@ function windowMenu({ mac, send }: AppMenuInput): Item {
   return {
     label: 'Window',
     submenu: [
-      { label: 'Next Chat', accelerator: KEYS.nextChat, click: () => send('next-chat') },
-      { label: 'Previous Chat', accelerator: KEYS.previousChat, click: () => send('previous-chat') },
+      { label: 'Next chat', accelerator: KEYS.nextChat, click: () => send('next-chat') },
+      { label: 'Previous chat', accelerator: KEYS.previousChat, click: () => send('previous-chat') },
       SEPARATOR,
-      { label: 'Next Tab', click: () => send('next-tab') },
-      { label: 'Previous Tab', click: () => send('previous-tab') },
+      { label: 'Next tab', click: () => send('next-tab') },
+      { label: 'Previous tab', click: () => send('previous-tab') },
       ...(mac ? [SEPARATOR, { role: 'minimize' } as Item, { role: 'zoom' } as Item, SEPARATOR, { role: 'front' } as Item] : []),
     ],
   };
@@ -195,13 +195,13 @@ function helpMenu(input: AppMenuInput): Item {
   return {
     label: 'Help',
     submenu: [
-      { label: 'Conduit Help', accelerator: KEYS.help, click: openHelp },
-      { label: 'Getting Started', click: () => send('replay-onboarding') },
+      { label: 'Conduit help', accelerator: KEYS.help, click: openHelp },
+      { label: 'Getting started', click: () => send('replay-onboarding') },
       { label: "What's New", click: () => send('whats-new') },
-      { label: 'Keyboard Shortcuts', click: () => send('keyboard-shortcuts') },
+      { label: 'Keyboard shortcuts', click: () => send('keyboard-shortcuts') },
       SEPARATOR,
-      { label: 'Submit a Bug...', click: () => send('submit-bug') },
-      { label: 'Submit Feedback...', click: () => send('submit-feedback') },
+      { label: 'Submit a bug...', click: () => send('submit-bug') },
+      { label: 'Submit feedback...', click: () => send('submit-feedback') },
       ...(mac ? [] : [SEPARATOR, updateItem(input), SEPARATOR, { label: 'About Conduit', click: () => send('about') } as Item]),
     ],
   };

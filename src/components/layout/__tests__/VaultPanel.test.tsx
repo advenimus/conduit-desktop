@@ -158,8 +158,8 @@ describe("VaultPanel header", () => {
     expect(within(header()).getByText("Vaults")).toBeTruthy();
     expect(buttonsIn(header()).map(describeButton)).toEqual([
       { title: "Show favorites only", aria: "Show favorites only", text: undefined, pressed: undefined },
-      { title: "New Entry (Ctrl+E)", aria: "New Entry", text: undefined, pressed: undefined },
-      { title: "New Folder (Ctrl+Shift+N)", aria: "New Folder", text: undefined, pressed: undefined },
+      { title: "New entry (Ctrl+E)", aria: "New entry", text: undefined, pressed: undefined },
+      { title: "New folder (Ctrl+Shift+N)", aria: "New folder", text: undefined, pressed: undefined },
       { title: "Open or create a vault", aria: "Open or create a vault", text: undefined, pressed: undefined },
       { title: "Hide vaults (Ctrl+B)", aria: "Hide vaults", text: undefined, pressed: undefined },
     ]);
@@ -178,7 +178,7 @@ describe("VaultPanel header", () => {
     expect(header().hasAttribute("data-cv-titlebar")).toBe(false);
     expect(header().hasAttribute("data-cv-pane-header")).toBe(false);
     expect(screen.queryByRole("button", { name: "Hide vaults" })).toBeNull();
-    expect(screen.getByRole("button", { name: "New Entry" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New entry" })).toBeTruthy();
   });
 
   it("lists no open sessions: they sit under their chats in the Chats list", () => {
@@ -210,8 +210,8 @@ describe("VaultPanel header", () => {
     const record = (e: Event) => events.push(e.type);
     document.addEventListener("conduit:new-entry", record);
     document.addEventListener("conduit:new-folder", record);
-    fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
-    fireEvent.click(screen.getByRole("button", { name: "New Folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "New entry" }));
+    fireEvent.click(screen.getByRole("button", { name: "New folder" }));
     fireEvent.click(screen.getByRole("button", { name: "Show favorites only" }));
     expect(screen.getByRole("button", { name: "Show all entries" })).toBeTruthy();
     fireEvent.click(switcher);
@@ -235,8 +235,8 @@ describe("VaultPanel header", () => {
 
   it("disables both create buttons on a view-only team vault", () => {
     setup({ team: "viewer", signedIn: "authenticated" });
-    const entry = screen.getByRole("button", { name: "New Entry" }) as HTMLButtonElement;
-    const folder = screen.getByRole("button", { name: "New Folder" }) as HTMLButtonElement;
+    const entry = screen.getByRole("button", { name: "New entry" }) as HTMLButtonElement;
+    const folder = screen.getByRole("button", { name: "New folder" }) as HTMLButtonElement;
     expect(entry.disabled && folder.disabled).toBe(true);
     expect(entry.title).toBe("View-only access");
     expect(folder.title).toBe("View-only access");
@@ -266,7 +266,7 @@ const ids = (items: unknown) => (items as MenuItem[]).map((i) => (i.type === "se
 describe("VaultPanel create menus", () => {
   it("opens the + menu under the button with every type, the type picker and New Folder", async () => {
     setup();
-    const plus = screen.getByRole("button", { name: "New Entry" });
+    const plus = screen.getByRole("button", { name: "New entry" });
     expect(plus.getAttribute("aria-haspopup")).toBe("menu");
     await act(async () => {
       fireEvent.click(plus);
@@ -288,7 +288,7 @@ describe("VaultPanel create menus", () => {
     for (const choice of ["new_entry:ssh", "new_entry:pick", "new_folder"]) {
       showContextMenu.mockResolvedValueOnce(choice);
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
+        fireEvent.click(screen.getByRole("button", { name: "New entry" }));
       });
     }
     stop();
@@ -436,7 +436,7 @@ describe("VaultPanel footer", () => {
   it("leaves Home, Knowledge, Settings, the account and Sign Out to the account footer under the chats", () => {
     setup({ signedIn: "authenticated" });
     expect(document.querySelector("[data-sidebar-panel]")!.querySelector("[data-cv-account-footer]")).toBeNull();
-    for (const name of ["Home", "Knowledge", "Settings", "Sign Out", "ops@example.com", "Sign in to start a free Pro trial"]) {
+    for (const name of ["Home", "Knowledge", "Settings", "Sign out", "ops@example.com", "Sign in to start a free Pro trial"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryByRole("heading", { name: "Sign out of Conduit?" })).toBeNull();
@@ -510,7 +510,7 @@ describe("VaultPanel cards", () => {
 
   it("shows the trial strip above the footer with the day count and the tone", () => {
     setup({ signedIn: "authenticated", trial: { days: 5, urgency: "none" } });
-    const strip = screen.getByText("Pro Trial: 5 days left").parentElement as HTMLElement;
+    const strip = screen.getByText("Pro trial: 5 days left").parentElement as HTMLElement;
     expect(strip.className).toContain("h-7");
     expect(strip.className).toContain("bg-info-bg");
     expect(strip.nextElementSibling).toBe(footer());
@@ -518,7 +518,7 @@ describe("VaultPanel cards", () => {
 
   it("colors an urgent trial strip as danger and says 1 day", () => {
     setup({ signedIn: "authenticated", trial: { days: 1, urgency: "urgent" } });
-    const strip = screen.getByText("Pro Trial: 1 day left").parentElement as HTMLElement;
+    const strip = screen.getByText("Pro trial: 1 day left").parentElement as HTMLElement;
     expect(strip.className).toContain("text-danger");
     expect(strip.className).toContain("bg-danger-bg");
   });

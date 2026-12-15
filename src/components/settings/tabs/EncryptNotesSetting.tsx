@@ -3,7 +3,7 @@ import { errorText } from "../../../lib/errorText";
 import { useEntryStore } from "../../../stores/entryStore";
 import { toast } from "../../common/Toast";
 import { Button, SettingsRow } from "../../ui";
-import { RowActions, SettingsSection } from "../SettingsSection";
+import { SettingsSection } from "../SettingsSection";
 import { vaultInvoke } from "../../../lib/vaultInvoke";
 import type { SettingsVault } from "../vaults/settingsVault";
 
@@ -30,12 +30,10 @@ export default function EncryptNotesSetting({ vault }: { vault: SettingsVault })
       <SettingsRow
         title="Secrets in notes"
         description={`Turns every !!secret!! left in older notes of ${vault.name} into an encrypted secret.`}
-        titleAside={
-          <RowActions>
-            <Button size="sm" onClick={() => void encryptAll()} loading={busy} loadingLabel="Encrypting...">
-              Encrypt secrets
-            </Button>
-          </RowActions>
+        control={
+          <Button size="sm" onClick={() => void encryptAll()} loading={busy} loadingLabel="Encrypting...">
+            Encrypt secrets
+          </Button>
         }
       />
     </SettingsSection>

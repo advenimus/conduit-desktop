@@ -105,7 +105,7 @@ export default function OtherCopiesPanel() {
       ) : loadFailed ? (
         <LoadFailed what="the copies" onRetry={() => void load(true)} />
       ) : copies.length === 0 ? (
-        <EmptyState compact title="No other copies in this vault's folder" className="px-0" />
+        <EmptyState compact flush title="No other copies in this vault's folder" />
       ) : (
         <div>{copies.map((c) => <CopyRow key={c.path} copy={c} onDone={() => void load(false)} />)}</div>
       )}

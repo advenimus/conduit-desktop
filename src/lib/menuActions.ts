@@ -24,7 +24,7 @@ export function closeTabOrWindow(): void {
   if (!closeActiveTab()) void invoke("window_close").catch((err) => console.warn("[menu] could not close the window", err));
 }
 
-/** Lock All Vaults: the chats that would pause are named first, and the window stays in the app after. */
+/** Lock all vaults: the chats that would pause are named first, and the window stays in the app after. */
 export async function lockAllVaultsAsked(): Promise<void> {
   const ids = useVaultStore.getState().openVaults.map((v) => v.id).filter((id) => !isUnreportedId(id));
   if (ids.length === 0) return;

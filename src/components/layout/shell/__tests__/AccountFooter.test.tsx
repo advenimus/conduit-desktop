@@ -43,7 +43,7 @@ describe("AccountFooter", () => {
       { text: "ops@example.com", title: "Account settings", aria: undefined },
       { title: "Knowledge", aria: "Knowledge", text: undefined },
       { title: "Settings (Ctrl+,)", aria: "Settings", text: undefined },
-      { title: "Sign Out", aria: "Sign Out", text: undefined },
+      { title: "Sign out", aria: "Sign out", text: undefined },
     ]);
   });
 
@@ -65,9 +65,9 @@ describe("AccountFooter", () => {
     expect(details).toEqual([null, { tab: "account" }]);
   });
 
-  it("asks what Sign Out does before signing out, and stays signed in when declined", () => {
+  it("asks what Sign out does before signing out, and stays signed in when declined", () => {
     setup("authenticated");
-    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(screen.getByRole("heading", { name: "Sign out of Conduit?" })).toBeTruthy();
     expect(screen.getByText(/Open vaults lock and agents lose access/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
@@ -77,9 +77,9 @@ describe("AccountFooter", () => {
 
   it("signs out after Sign out is chosen in the question", async () => {
     setup("authenticated");
-    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out" }));
     });
     expect(useAuthStore.getState().signOut).toHaveBeenCalledTimes(1);
   });
@@ -96,6 +96,6 @@ describe("AccountFooter", () => {
     setup("local");
     const account = footer().querySelector<HTMLElement>("[data-cv-account-line]")!;
     expect(buttonsIn(account).map((b) => b.textContent?.trim())).toEqual(["Sign in to start a free Pro trial"]);
-    expect(within(footer()).queryByRole("button", { name: "Sign Out" })).toBeNull();
+    expect(within(footer()).queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 });

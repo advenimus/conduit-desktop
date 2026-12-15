@@ -25,7 +25,7 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
       <Field label="Resolution">
         <DefaultableSelect<RdpResolution>
           value={config.resolution}
-          defaultLabel={RESOLUTION_OPTIONS.find((o) => o.value === globalDefaults.resolution)?.label ?? "Match Window"}
+          defaultLabel={RESOLUTION_OPTIONS.find((o) => o.value === globalDefaults.resolution)?.label ?? "Match window"}
           options={RESOLUTION_OPTIONS}
           onChange={(v) => update({ resolution: v })}
         />

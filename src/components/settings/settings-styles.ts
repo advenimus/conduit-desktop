@@ -10,6 +10,3 @@ export const HINT = HINT_CLASS;
 
 /** A value beside a label, such as a slider's percentage. */
 export const CAPTION = "text-meta text-ink-muted tabular-nums";
-
-/** A Select in a SettingsRow's toggle slot, on the right of its title. */
-export const ROW_SELECT = "w-52! shrink-0";

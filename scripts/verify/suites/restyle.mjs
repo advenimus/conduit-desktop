@@ -217,7 +217,7 @@ async function menusBody(ctx, d, mode, rs) {
   await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
   await sleep(1_000);
   const popupCrop = () => childWindowRegion(d, 'menu');
-  let items = await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New Local Shell"]', { index: 1 }));
+  let items = await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New local shell"]', { index: 1 }));
   await rs.shot(d, mode, '11-plus-newtab-popup');
   await rs.shot(d, mode, '12-zoom-plus-popup', { crop: popupCrop });
   rs.menu(mode, 'plus-popup', items);

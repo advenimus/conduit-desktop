@@ -10,7 +10,7 @@ import SyncNoticeList from "../../sync/SyncNoticeList";
 import { Button, SettingsRow } from "../../ui";
 import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
-import { RowActions, SettingsSection } from "../SettingsSection";
+import { SettingsSection } from "../SettingsSection";
 import type { SettingsVault } from "../vaults/settingsVault";
 import { deviceCapText, deviceLimitText, ownerLineText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
 
@@ -44,12 +44,10 @@ function StatusBlock() {
         data-cv-sync-status=""
         title={<span data-cv-sync-status-label="">{statusLabel(status, state.killSwitch)}</span>}
         description={detail ? <span data-cv-sync-status-detail="">{detail}</span> : undefined}
-        titleAside={
-          <RowActions>
-            <Button size="sm" loading={syncing} loadingLabel="Syncing..." onClick={() => void syncNow()}>
-              Sync now
-            </Button>
-          </RowActions>
+        control={
+          <Button size="sm" loading={syncing} loadingLabel="Syncing..." onClick={() => void syncNow()}>
+            Sync now
+          </Button>
         }
       />
       <div className="flex flex-wrap gap-2 py-3">

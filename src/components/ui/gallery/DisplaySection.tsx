@@ -9,7 +9,9 @@ import {
   EmptyState,
   Kbd,
   SectionHeader,
+  Select,
   SettingsRow,
+  Slider,
   Spinner,
   Switch,
   ToastCard,
@@ -19,7 +21,7 @@ import {
 import { Demo, GallerySection } from "./Section";
 
 const TAG_TONES: ReadonlyArray<TagTone> = ["neutral", "info", "success", "warning", "danger"];
-const CALLOUT_TONES: ReadonlyArray<CalloutTone> = ["info", "warning", "danger", "success"];
+const CALLOUT_TONES: ReadonlyArray<CalloutTone> = ["neutral", "info", "warning", "danger", "success"];
 
 function Tags() {
   return (
@@ -70,7 +72,7 @@ function DismissibleCallout() {
       onDismiss={() => setShown(false)}
       actions={
         <Button size="sm" variant="primary">
-          Start Free Trial
+          Start free trial
         </Button>
       }
     />
@@ -80,7 +82,7 @@ function DismissibleCallout() {
 function Notices() {
   return (
     <>
-      <Demo label="Callout tones and sizes" className="grid max-w-[720px] grid-cols-2 items-start">
+      <Demo label="Callout tones, sizes and the plain one-line form" className="grid max-w-[720px] grid-cols-2 items-start">
         {CALLOUT_TONES.map((tone) => (
           <Callout key={tone} tone={tone} title={`A ${tone} callout`} actions={tone === "warning" ? <Button size="sm">Review</Button> : undefined}>
             {tone === "danger" ? "That password did not work." : "Callouts explain something about the section they sit in."}
@@ -93,6 +95,12 @@ function Notices() {
           The icon is optional.
         </Callout>
         <DismissibleCallout />
+        <Callout plain tone="warning" size="sm" actions={<Button variant="link" size="sm">See plans</Button>}>
+          Scheduled chats run on Pro and Team.
+        </Callout>
+        <Callout plain tone="danger" size="sm">
+          The last upload was refused.
+        </Callout>
       </Demo>
       <Demo label="Banner tones (28px, role=status, small button actions, the primary one filled)" className="block">
         <div className="flex max-w-[880px] flex-col bg-shell">
@@ -123,18 +131,31 @@ function Notices() {
 function Containers() {
   const [local, setLocal] = useState(true);
   return (
-    <Demo label="Card (raised, hairline, 10px radius, 16px padding), SectionHeader, SettingsRow, EmptyState" className="grid max-w-[880px] grid-cols-2 items-start">
+    <Demo label="Card (raised, hairline, 10px radius, 16px padding), SectionHeader, SettingsRow (toggle, badge, select, button, wide slider), EmptyState (default, compact, compact flush)" className="grid max-w-[880px] grid-cols-2 items-start">
       <Card>
         <SectionHeader title="Multi-device sync" description="Keep this vault on every device you use." />
-        <SettingsRow title="Local Backup" description="Keep copies of the vault on this device." toggle={<Switch checked={local} onChange={setLocal} data-cv-toggle="local" />} />
-        <SettingsRow title="Cloud Backup" titleAside={<Tag tone="info">Pro and Team</Tag>} toggle={<Switch checked={false} onChange={() => {}} />} />
-        <SettingsRow title="Keep backups for" description="Older backups are removed.">
-          <span className="text-body text-ink-secondary">30 days</span>
+        <SettingsRow title="Local backup" description="Keep copies of the vault on this device." toggle={<Switch checked={local} onChange={setLocal} data-cv-toggle="local" />} />
+        <SettingsRow title="Cloud backup" badge={<Tag tone="info">Pro and Team</Tag>} toggle={<Switch checked={false} onChange={() => {}} />} />
+        <SettingsRow
+          title="Default shell"
+          description="For new local terminals."
+          htmlFor="gallery-shell"
+          control={
+            <Select id="gallery-shell" width="md" defaultValue="zsh">
+              <option value="zsh">Zsh</option>
+              <option value="bash">Bash</option>
+            </Select>
+          }
+        />
+        <SettingsRow title="Backups" description="Last backup 2 hours ago." control={<Button size="sm">Back up now</Button>} />
+        <SettingsRow title="Font size" htmlFor="gallery-font-size" control={<span className="text-meta text-ink-muted tabular-nums">14px</span>} wide>
+          <Slider id="gallery-font-size" min={8} max={32} defaultValue={14} marks={["8px", "", "32px"]} />
         </SettingsRow>
       </Card>
       <Card className="flex flex-col gap-4">
         <EmptyState icon="folder" title="No entries yet" description="Add a connection to get started." action={<Button variant="primary" icon="plus">New entry</Button>} />
         <EmptyState compact title="No chats yet" action={<Button size="sm">New chat</Button>} />
+        <EmptyState compact flush title="No vault is trusted on this computer" />
       </Card>
     </Demo>
   );

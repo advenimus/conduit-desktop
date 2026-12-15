@@ -4,7 +4,7 @@ export type CredentialType = 'generic' | 'ssh_key' | 'rd_gateway';
 
 export const CREDENTIAL_TYPES: Record<CredentialType, { label: string; description: string }> = {
   generic: { label: 'Generic', description: 'Username, password, domain, private key' },
-  ssh_key: { label: 'SSH Key', description: 'SSH key pair with public key and fingerprint' },
+  ssh_key: { label: 'SSH key', description: 'SSH key pair with public key and fingerprint' },
   rd_gateway: { label: 'RD Gateway', description: 'Remote Desktop Gateway that RDP entries connect through' },
 };
 

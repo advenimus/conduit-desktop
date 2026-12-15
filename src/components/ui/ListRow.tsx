@@ -1,4 +1,5 @@
 import type { HTMLAttributes, MouseEventHandler, ReactElement, ReactNode, Ref } from "react";
+import { CheckboxBox } from "./Checkbox";
 import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 
@@ -30,8 +31,13 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLElement>, "onClick
   description?: ReactNode;
   /** "md" (28px) in side panes, "lg" (32px) for one-line rows in content lists. */
   size?: "md" | "lg";
+  /** A one-line row takes the 12px side inset of two-line rows, so icons line up in a list that mixes both. */
+  wideInset?: boolean;
   /** A further line under the description (tags); the row then grows to fit. */
   detail?: ReactNode;
+  /** With onCheckedChange, a leading checkbox: the row becomes its <label>, so a click anywhere toggles it. */
+  checked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
 }
 
 const ARIA_SELECTED_ROLES = new Set(["option", "treeitem", "row", "gridcell", "tab"]);
@@ -98,7 +104,7 @@ export function RowTrailing({ children, overlay = false, state = "hover" }: { ch
 
 /**
  * A 28px row (32px at size lg, 44px with a description, taller with a detail line), spec 4.14. Clickable rows are a <button> (B44); a clickable row
- * with trailing actions wraps that button, so no button sits inside another.
+ * with trailing actions wraps that button, so no button sits inside another. A checkbox row is a <label> and takes no trailing actions.
  */
 export function ListRow({
   selected = false,
@@ -110,6 +116,9 @@ export function ListRow({
   description,
   detail,
   size = "md",
+  wideInset = false,
+  checked = false,
+  onCheckedChange,
   onClick,
   disabled,
   role,
@@ -119,7 +128,7 @@ export function ListRow({
   ...rest
 }: ListRowProps) {
   const height = detail ? "h-auto py-1" : description ? "h-row-2line" : size === "lg" ? "h-row-lg" : "h-row";
-  const rowBox = cx("flex w-full min-w-0 items-center gap-2 rounded-md text-left text-body disabled:opacity-40", description ? "px-3" : "px-2", height);
+  const rowBox = cx("flex w-full min-w-0 items-center gap-2 rounded-md text-left text-body disabled:opacity-40", description || wideInset ? "px-3" : "px-2", height);
   const state = rowStateClasses(selected, inactive);
   const selection = selectionAttributes(selected, role);
   const overlay = trailingOverlay && Boolean(trailing);
@@ -134,6 +143,20 @@ export function ListRow({
       {meta !== undefined && meta !== null && meta !== false && <RowMeta fades={overlay}>{meta}</RowMeta>}
     </>
   );
+
+  if (onCheckedChange) {
+    return (
+      <label
+        ref={ref as Ref<HTMLLabelElement>}
+        {...selection}
+        className={cx("group/row", rowBox, state, disabled && "opacity-40", className)}
+        {...rest}
+      >
+        <CheckboxBox checked={checked} disabled={disabled} onChange={onCheckedChange} />
+        {content}
+      </label>
+    );
+  }
 
   if (!onClick) {
     return (

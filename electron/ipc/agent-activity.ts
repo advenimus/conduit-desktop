@@ -61,7 +61,7 @@ export function registerAgentActivityHandlers(): void {
     const { format, filter } = exportRequest(raw);
     const win = state.getMainWindow();
     const options = {
-      title: 'Export Agent Activity',
+      title: 'Export agent activity',
       defaultPath: `conduit-agent-activity-${new Date().toISOString().slice(0, 10)}.${format}`,
       filters: [format === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'JSON', extensions: ['json'] }],
     };

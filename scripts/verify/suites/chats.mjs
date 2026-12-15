@@ -1197,7 +1197,7 @@ const menuItemEnabled = (ctx, device, menu, item) => ctx.ui.mainEval(device, ({ 
 ), [menu, item], { label: `read ${menu} > ${item}` });
 
 /**
- * Two vaults open, a Claude chat limited to Work waits on a question about Work. File > Lock All Vaults
+ * Two vaults open, a Claude chat limited to Work waits on a question about Work. File > Lock all vaults
  * warns once, naming the chat; Cancel keeps both vaults open. Going ahead pauses the chat and locks both,
  * and the window stays in the app with both vaults listed as locked rows, not on the Vault Hub; the menu
  * item turns off with no vault open. Quit asks with the tray's words and, answered Cancel, keeps the app running.
@@ -1219,8 +1219,8 @@ async function lockAllVaultsInUse(ctx) {
   await selectChatMode(device, 'ask');
   await sendAndWaitForQuestion(ctx, device, 'Call echo with survives?');
 
-  ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults'), true, 'Lock All Vaults is on while vaults are open');
-  await clickMenuItem(ctx, device, 'File', 'Lock All Vaults');
+  ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock all vaults'), true, 'Lock all vaults is on while vaults are open');
+  await clickMenuItem(ctx, device, 'File', 'Lock all vaults');
   const warning = await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning before locking every vault' });
   ctx.check(warning.includes('1 chat is using your vaults right now.') && warning.includes('Call echo with survives?'), `the warning names the chat once: ${JSON.stringify(warning)}`);
   await ctx.shot(device, 'lock-all-warning');
@@ -1248,7 +1248,7 @@ async function lockAllVaultsInUse(ctx) {
   ctx.check(quitAsked.held && quitAsked.asked.length === 1 && /^Stops 1 running chat/.test(quitAsked.asked[0] ?? ''), `Quit was held and asked with the tray's words: ${JSON.stringify(quitAsked)}`);
   ctx.checkEqual((await ctx.ui.invoke(device, 'open_vaults_list')).vaults.length, 2, 'answering Cancel left the app and both vaults as they were');
 
-  await clickMenuItem(ctx, device, 'File', 'Lock All Vaults');
+  await clickMenuItem(ctx, device, 'File', 'Lock all vaults');
   await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning again' });
   await ctx.ui.clickText(device, 'Lock and pause 1 chat', { exact: true, selector: `${DIALOG} button` });
   await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.length === 0, { label: 'both vaults locked' });
@@ -1269,10 +1269,10 @@ async function lockAllVaultsInUse(ctx) {
   }
   ctx.step(`rows after ${Date.now() - t0} ms: ${JSON.stringify(rows)}; recent vaults: ${JSON.stringify((await ctx.ui.invoke(device, 'settings_get')).recent_vaults)}`);
   ctx.checkEqual(rows, [['Clinic', 'locked'], ['Work', 'locked']], 'the Vaults pane lists both vaults as locked rows');
-  await ctx.ui.waitFor(async () => (await menuItemEnabled(ctx, device, 'File', 'Lock All Vaults')) === false, { label: 'Lock All Vaults turning off with no vault open' });
-  ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'New Entry'), false, 'New Entry is off with no unlocked vault');
+  await ctx.ui.waitFor(async () => (await menuItemEnabled(ctx, device, 'File', 'Lock all vaults')) === false, { label: 'Lock all vaults turning off with no vault open' });
+  ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'New entry'), false, 'New entry is off with no unlocked vault');
   await ctx.shot(device, 'lock-all-locked-rows');
-  ctx.step('Lock All Vaults warned once naming the chat, paused it, and left the window in the app with locked rows; Quit asked first');
+  ctx.step('Lock all vaults warned once naming the chat, paused it, and left the window in the app with locked rows; Quit asked first');
 }
 
 const PENDING = [];
@@ -1385,7 +1385,7 @@ export default {
     },
     {
       id: 'lock-all-vaults-in-use',
-      title: 'File > Lock All Vaults warns once naming the chats it pauses, then locks every vault and stays in the app with locked rows; Quit asks with the tray words',
+      title: 'File > Lock all vaults warns once naming the chats it pauses, then locks every vault and stays in the app with locked rows; Quit asks with the tray words',
       needsBackend: false,
       run: onProviderStandIns(lockAllVaultsInUse),
     },

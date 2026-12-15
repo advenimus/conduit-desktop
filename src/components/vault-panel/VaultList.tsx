@@ -91,7 +91,7 @@ function NothingOpen() {
   return (
     <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col gap-2 border-b border-divider px-2 pb-3 pt-1">
       <PendingVaultsWarning />
-      <EmptyState compact title="Open or create a vault to get started" className="px-0" />
+      <EmptyState compact flush title="Open or create a vault to get started" />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" onClick={newVault}>
           New vault

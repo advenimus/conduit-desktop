@@ -109,8 +109,7 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
               <IconButton
                 icon="arrowUp"
                 label="Send"
-                tone="inherit"
-                className="bg-btn-primary text-white enabled:hover:bg-btn-primary-hover! enabled:active:bg-btn-primary-hover!"
+                tone="primary"
                 onClick={() => void send()}
                 disabled={!canSend}
                 disabledReason={blockedReason ?? undefined}

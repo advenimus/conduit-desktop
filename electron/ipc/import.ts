@@ -88,7 +88,7 @@ export function registerImportHandlers(): void {
     async (_e, args: { result: ImportResult }): Promise<boolean> => {
       const win = AppState.getInstance().getMainWindow() ?? null;
       const saveResult = await dialog.showSaveDialog(win!, {
-        title: 'Save Import Log',
+        title: 'Save import log',
         defaultPath: `conduit-import-${new Date().toISOString().slice(0, 10)}.log`,
         filters: [
           { name: 'Log Files', extensions: ['log', 'txt'] },

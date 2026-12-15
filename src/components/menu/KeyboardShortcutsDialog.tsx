@@ -14,7 +14,7 @@ export default function KeyboardShortcutsDialog({ onClose }: { onClose: () => vo
       <div data-cv-shortcuts="" className="flex flex-col gap-4">
         {shortcutsByGroup().map(({ group, items }) => (
           <section key={group} aria-label={group}>
-            <SectionHeader title={group} className="mb-1!" />
+            <SectionHeader title={group} spacing="sm" />
             <ul className="flex flex-col">
               {items.map((item) => (
                 <li key={item.id} className="flex h-row items-center justify-between gap-4 text-body text-ink-secondary">

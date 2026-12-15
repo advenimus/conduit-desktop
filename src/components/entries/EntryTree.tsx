@@ -1053,12 +1053,6 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     const Icon = getEntryIcon(iconType as EntryType | "folder", isExpanded, node.customIcon, node.credentialType);
     const colorResult = getEntryColor(iconType as EntryType | "folder", node.customColor, node.credentialType);
 
-    const stateClass = isDragOver
-      ? "bg-(--c-drop-bg)! outline outline-1 -outline-offset-1 outline-accent text-ink-secondary!"
-      : isLocked && !isSelected
-        ? "opacity-60 text-ink-muted!"
-        : "";
-
     return (
       <div key={node.id}>
         <TreeRow
@@ -1074,7 +1068,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
           data-node-id={node.id}
           data-selected={isSelected ? "" : undefined}
           tabIndex={node.id === tabStopId ? 0 : -1}
-          className={cx("cursor-pointer whitespace-nowrap", stateClass)}
+          dropTarget={isDragOver}
+          dimmed={isLocked}
+          className="cursor-pointer whitespace-nowrap"
           onFocus={() => setFocusedId(node.id)}
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey) {

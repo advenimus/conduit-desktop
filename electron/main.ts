@@ -445,7 +445,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
     { role: 'toggleDevTools' },
     { type: 'separator' },
     {
-      label: 'Actual Size',
+      label: 'Actual size',
       accelerator: 'CmdOrCtrl+0',
       click: (_mi: MenuItem, win: BaseWindow | undefined, _ev: ElectronKeyboardEvent) => {
         const bw = win as BrowserWindow | undefined;
@@ -453,7 +453,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
       },
     },
     {
-      label: 'Zoom In',
+      label: 'Zoom in',
       accelerator: 'CmdOrCtrl+Plus',
       click: (_mi: MenuItem, win: BaseWindow | undefined, _ev: ElectronKeyboardEvent) => {
         const bw = win as BrowserWindow | undefined;
@@ -461,7 +461,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
       },
     },
     {
-      label: 'Zoom Out',
+      label: 'Zoom out',
       accelerator: 'CmdOrCtrl+-',
       click: (_mi: MenuItem, win: BaseWindow | undefined, _ev: ElectronKeyboardEvent) => {
         const bw = win as BrowserWindow | undefined;
@@ -472,7 +472,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
     { role: 'togglefullscreen' },
     { type: 'separator' },
     {
-      label: 'Trigger Test Toast',
+      label: 'Trigger test toast',
       click: () => sendMenuAction('dev:test-toast'),
     },
   ];
@@ -819,7 +819,7 @@ app.whenReady().then(async () => {
       console.error('[updater] setupAutoUpdater failed:', err);
     });
 
-    // Rebuild menu when update is downloaded (dynamic label: "Restart to Update to vX.Y.Z")
+    // Rebuild menu when update is downloaded (dynamic label: "Restart to update to vX.Y.Z")
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     app.on('conduit:update-downloaded' as any, () => {
       appMenu?.refresh();

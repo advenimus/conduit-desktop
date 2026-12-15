@@ -77,7 +77,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
         <div data-cv-chat-hidden="" className="ml-2 flex flex-col gap-3 border-l border-divider py-1 pl-4">
           <InlineNote
             icon="history"
-            className="text-meta!"
+            size="sm"
             action={
               onSwitchBack && (
                 <Button size="sm" icon="arrowsExchange" disabled={busy} onClick={() => onSwitchBack(part.id)}>

@@ -5,7 +5,6 @@ import { useTierStore } from "../../../stores/tierStore";
 import { UserIcon } from "../../../lib/icons";
 import { Tag, Button, Callout, EmptyState, SettingsRow } from "../../ui";
 import SignOutConfirm from "../../auth/SignOutConfirm";
-import { RowActions } from "../SettingsSection";
 
 interface AccountTabProps {
   onClose: () => void;
@@ -13,13 +12,9 @@ interface AccountTabProps {
 
 const TRIAL_DAYS = 30;
 
-/** A read-only value on the right of a row's title. */
+/** A read-only value in a row's control slot. */
 function Value({ children }: { children: ReactNode }) {
-  return (
-    <RowActions>
-      <span className="flex items-center gap-2 text-body text-ink-secondary">{children}</span>
-    </RowActions>
-  );
+  return <span className="flex items-center gap-2 text-body text-ink-secondary">{children}</span>;
 }
 
 export default function AccountTab({ onClose }: AccountTabProps) {
@@ -53,17 +48,17 @@ export default function AccountTab({ onClose }: AccountTabProps) {
       <div>
         <SettingsRow
           title="Email"
-          titleAside={
+          control={
             <Value>
               {user?.email ?? "Not signed in"}
               {authMode === "cached" && <Tag tone="warning">Offline</Tag>}
             </Value>
           }
         />
-        {profile?.display_name && <SettingsRow title="Display name" titleAside={<Value>{profile.display_name}</Value>} />}
+        {profile?.display_name && <SettingsRow title="Display name" control={<Value>{profile.display_name}</Value>} />}
         <SettingsRow
           title="Plan"
-          titleAside={
+          control={
             <Value>
               {profile?.tier?.display_name ?? "Free"}
               {isTrialing && " (trial)"}
@@ -74,13 +69,13 @@ export default function AccountTab({ onClose }: AccountTabProps) {
         {isTrialing && trialDaysRemaining >= 0 && (
           <SettingsRow
             title="Trial"
-            titleAside={
-              <RowActions>
+            control={
+              <>
                 <span className="text-body text-ink-secondary tabular-nums">{trialDaysRemaining} days left</span>
                 <Button size="sm" onClick={() => invoke("auth_open_pricing")}>
                   Subscribe
                 </Button>
-              </RowActions>
+              </>
             }
             description={
               profile?.trial_ends_at

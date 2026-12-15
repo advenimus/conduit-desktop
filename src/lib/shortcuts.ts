@@ -1,7 +1,7 @@
 import { shortcutLabel } from "./shortcutLabel";
 
 /**
- * Every keyboard shortcut of the app, for the Keyboard Shortcuts list and to keep the two owners
+ * Every keyboard shortcut of the app, for the Keyboard shortcuts list and to keep the two owners
  * apart: the menu registers a key (so it works wherever the cursor is, including the chat box) and
  * the window registers only the ones the menu has no accelerator for. A "box" key works only while the
  * cursor is in the chat's message box.
@@ -46,7 +46,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "settings", label: "Settings", group: "View", owner: "menu", keys: { key: "," } },
   { id: "password-generator", label: "Password generator", group: "Tools", owner: "menu", keys: { key: "g" } },
   { id: "agent-activity", label: "Agent activity", group: "Tools", owner: "menu", keys: { key: "a", shift: true } },
-  { id: "help", label: "Conduit Help", group: "Help", owner: "menu", written: "F1" },
+  { id: "help", label: "Conduit help", group: "Help", owner: "menu", written: "F1" },
 ];
 
 /** The shortcut as this computer writes it: "⌘N" on a Mac, "Ctrl+N" elsewhere. */

@@ -18,8 +18,8 @@ export default async (h) => {
     return { panelRight: Math.round(panel.right), scrollW: tree.scrollWidth, clientW: tree.clientWidth, sections };
   });
   out.titles = await d.page.evaluate(() => ({
-    newEntry: document.querySelector('[data-sidebar-panel] button[aria-label="New Entry"]')?.title,
-    newFolder: document.querySelector('[data-sidebar-panel] button[aria-label="New Folder"]')?.title,
+    newEntry: document.querySelector('[data-sidebar-panel] button[aria-label="New entry"]')?.title,
+    newFolder: document.querySelector('[data-sidebar-panel] button[aria-label="New folder"]')?.title,
     footer: [...document.querySelectorAll('[data-cv-sidebar-footer] [title], [data-cv-sidebar-footer] [aria-label]')].map((e) => e.title || e.getAttribute('aria-label')).slice(0, 12),
     footerText: document.querySelector('[data-cv-sidebar-footer]').innerText.split('\n')[0],
     teamBar: !!document.querySelector('[data-sidebar-panel] .h-section.bg-team'),

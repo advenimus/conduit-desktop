@@ -514,7 +514,7 @@ export class AuthService {
       type: 'question' as const,
       message: `Sign in to Conduit as ${email}?`,
       detail: `${switching}A sign-in link opened Conduit, and Conduit cannot tell that it finishes a sign-in you started in this app. Sign in only if you just signed in on the Conduit website yourself.`,
-      buttons: ['Sign In', 'Cancel'],
+      buttons: ['Sign in', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
     };

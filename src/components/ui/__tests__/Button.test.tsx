@@ -98,6 +98,13 @@ describe("Button", () => {
     expect(ghostDanger).not.toContain("text-ink-secondary");
   });
 
+  it("neutral-strong is ink on the raised surface with a hairline, and no accent", () => {
+    render(<Button variant="neutral-strong">New chat</Button>);
+    const classes = screen.getByText("New chat").className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["bg-overlay", "border-card-border", "text-ink"]));
+    expect(classes.some((c) => /btn-primary|accent|!$/.test(c))).toBe(false);
+  });
+
   it("sizes: sm 22px with 11px text, md 26px, lg 32px, fullWidth", () => {
     render(
       <>
@@ -181,6 +188,15 @@ describe("IconButton", () => {
     const button = screen.getByRole("button", { name: "New entry" });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("title", "View-only access");
+  });
+
+  it('tone="primary" is the accent fill with white glyph and its own hover, not the toolbar hover', () => {
+    render(<IconButton icon="arrowUp" label="Send" tone="primary" />);
+    const classes = screen.getByRole("button", { name: "Send" }).className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["bg-btn-primary", "text-white", "enabled:hover:bg-btn-primary-hover"]));
+    expect(classes).not.toContain("enabled:hover:bg-toolbar-hover");
+    expect(classes).not.toContain("text-ink-muted");
+    expect(classes.some((c) => c.endsWith("!"))).toBe(false);
   });
 
   it("tone=danger turns the hover color to danger", () => {

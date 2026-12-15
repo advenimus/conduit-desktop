@@ -4,7 +4,7 @@
 import { PASSWORD, launchReviewDevice } from './review-kit.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 
-const CONTROLS = ['Knowledge', 'Settings', 'Sign Out'];
+const CONTROLS = ['Knowledge', 'Settings', 'Sign out'];
 
 function whereAreTheControls(d) {
   return d.page.evaluate((names) => {
@@ -13,7 +13,7 @@ function whereAreTheControls(d) {
     const visible = (el) => el.getClientRects().length > 0;
     const find = (name) => [...document.querySelectorAll(`button[aria-label="${name}"]`)].find(visible);
     const scheduled = [...document.querySelectorAll('[data-cv-chat-list] button')].find((b) => /^Scheduled/.test(b.textContent.trim()) && visible(b));
-    const signOut = find('Sign Out');
+    const signOut = find('Sign out');
     return {
       panes: Object.fromEntries(names.map((n) => [n, pane(find(n))])),
       titles: Object.fromEntries(names.map((n) => [n, find(n)?.title ?? null])),
@@ -36,7 +36,7 @@ async function signedInDevice(ctx, rec) {
 }
 
 async function confirmSignOutOpens(ctx, d, rec) {
-  await ctx.ui.clickSelector(d, 'button[aria-label="Sign Out"]');
+  await ctx.ui.clickSelector(d, 'button[aria-label="Sign out"]');
   await ctx.ui.waitForText(d, 'Sign out of Conduit?');
   await rec.shot(d, 'footer-sign-out-confirm', 'Sign out of Conduit? opened from the footer');
   await ctx.ui.clickText(d, 'Stay signed in', { exact: true });
@@ -79,7 +79,7 @@ export const footerMove = {
       return;
     }
     await rec.shot(d, 'footer-rail-chats', 'The single rail on Chats');
-    if ((await whereAreTheControls(d)).panes['Sign Out']) await confirmSignOutOpens(ctx, d, rec);
+    if ((await whereAreTheControls(d)).panes['Sign out']) await confirmSignOutOpens(ctx, d, rec);
     await ctx.ui.clickText(d, 'Vaults', { exact: true, selector: '[data-cv-shell-rail] [role="radio"]' });
     await ctx.ui.sleep(400);
     rec.note('controls-rail-vaults', await whereAreTheControls(d));

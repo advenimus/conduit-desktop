@@ -6,7 +6,6 @@ import { TrashIcon } from "../../../../lib/icons";
 import { toast } from "../../../common/Toast";
 import { Button, IconButton, SettingsRow, Switch, TextInput } from "../../../ui";
 import { formatFileSize } from "../../SettingsHelpers";
-import { RowActions } from "../../SettingsSection";
 import { errorText } from "../../../../lib/errorText";
 import { formatDateTime } from "../../../../lib/format";
 
@@ -113,20 +112,19 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
           <SettingsRow
             title="Folder"
             description={<span className="block truncate font-mono">{localBackupState.backupPath ?? "Not set"}</span>}
-            titleAside={
-              <RowActions>
-                <Button size="sm" onClick={() => void changeFolder()}>
-                  Change...
-                </Button>
-              </RowActions>
+            control={
+              <Button size="sm" onClick={() => void changeFolder()}>
+                Change...
+              </Button>
             }
           />
 
           <SettingsRow
-            title={<label htmlFor="local-backup-retention">Keep backups for</label>}
+            title="Keep backups for"
+            htmlFor="local-backup-retention"
             description="Older backups are deleted automatically."
-            titleAside={
-              <RowActions>
+            control={
+              <>
                 <span className="block w-20">
                   <TextInput
                     id="local-backup-retention"
@@ -138,19 +136,17 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
                   />
                 </span>
                 <span className="text-body text-ink-secondary">days</span>
-              </RowActions>
+              </>
             }
           />
 
           <SettingsRow
             title="Backups"
             description={statusText(localBackupState)}
-            titleAside={
-              <RowActions>
-                <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
-                  Back up now
-                </Button>
-              </RowActions>
+            control={
+              <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
+                Back up now
+              </Button>
             }
           >
             {localBackups.length > 0 && (

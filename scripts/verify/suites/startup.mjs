@@ -293,7 +293,7 @@ async function missingFile(ctx) {
   let r = await relaunch(ctx, d);
   await ctx.flows.waitForScreen(r.d, 'hub');
   const toast = await waitForToast(r.d, "Couldn't find Vault.conduit");
-  ctx.checkEqual(toast.actions, ['Open Vault File...', 'Stop Opening at Startup'], 'the missing-file toast offers both actions');
+  ctx.checkEqual(toast.actions, ['Open vault file...', 'Stop opening at startup'], 'the missing-file toast offers both actions');
   ctx.checkEqual(readDeviceSettings(r.d).startup_vault, before, 'the startup choice is kept');
   await ctx.quitDevice(r.d);
   fs.renameSync(away, vault);
@@ -446,7 +446,7 @@ export default {
     { id: 'free-open-elsewhere', title: 'Free, open on B: the take-over dialog, no automatic take-over; Cancel goes to the Hub', run: freeOpenElsewhere },
     { id: 'missing-file', title: 'A missing startup vault: the Hub with a toast; the file comes back and it opens again', run: missingFile },
     { id: 'startup-without-auto', title: 'Open at Startup from the Hub menu without a saved unlock: the prompt shows at start', run: startupWithoutAuto },
-    { id: 'sign-out-forgets', title: 'Sign Out forgets the saved unlock', run: signOutForgets },
+    { id: 'sign-out-forgets', title: 'Sign out forgets the saved unlock', run: signOutForgets },
     { id: 'account-switch-forgets', title: 'Another account signing in forgets the saved unlock', run: accountSwitchForgets },
     { id: 'mcp-after-auto-unlock', title: 'After an automatic unlock an external agent works at once under its approval mode, and a Lock stops it', run: mcpAfterAutoUnlock },
     { id: 'team-startup', title: 'A team startup vault opens at start, from an opening screen with "Skip"', run: teamStartup },
