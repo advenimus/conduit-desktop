@@ -38,8 +38,8 @@ async function s5(ctx, rec) {
   await setSidebar(d, 'hidden');
   await showHome(d);
   await scrollHomeTop(d);
-  await d.page.evaluate(() => [...document.querySelectorAll('h2, h3, span, div')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === 'AI activity'))?.scrollIntoView({ block: 'center' }));
-  await rec.shot(d, { scene: 's5', name: 'ai-activity', description: 'Home with the AI activity card', targets: [{ label: 'AI activity', text: 'AI activity', card: true }], crop: { label: 'AI activity', pad: 40 } });
+  await d.page.evaluate(() => [...document.querySelectorAll('h2, h3, span, div')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === 'Agent activity'))?.scrollIntoView({ block: 'center' }));
+  await rec.shot(d, { scene: 's5', name: 'ai-activity', description: 'Home with the AI activity card', targets: [{ label: 'Agent activity', text: 'Agent activity', card: true }], crop: { label: 'Agent activity', pad: 40 } });
   await ctx.quitDevice(d);
 }
 

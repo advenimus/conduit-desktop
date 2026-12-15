@@ -1,20 +1,17 @@
 import { useMemo } from "react";
 import type { EntryMeta } from "../../../types/entry";
-import { Tag, ListRow } from "../../ui";
+import { ListRow, StatusDot } from "../../ui";
 import HomeSection from "./HomeSection";
 import { formatRelativeTime } from "../relativeTime";
-import { EntryIcon, EntryRowActions, openHomeEntry } from "./entryDisplay";
+import { EntryIcon, EntryRowActions, HomeRowLabel, openHomeEntry } from "./entryDisplay";
 import { useRecentConnectionsFeed, type VaultRecentConnection } from "./homeFeeds";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
 
-function RecentMeta({ item, vaultName }: { item: VaultRecentConnection; vaultName: string | null }) {
-  return (
-    <>
-      {vaultName && <span className="max-w-28 truncate">{vaultName}</span>}
-      {item.lastOutcome === "failed" && <Tag tone="danger">Failed</Tag>}
-      {item.lastOutcome === "open" ? "Open" : formatRelativeTime(item.lastStartedAt)}
-    </>
-  );
+/** An open session shows the connected dot, a failed last try the warning mark; the time says when. */
+function RecentState({ item }: { item: VaultRecentConnection }) {
+  if (item.lastOutcome === "open") return <StatusDot state="connected" title="Open now" />;
+  if (item.lastOutcome === "failed") return <StatusDot state="disconnected" title="Last connection failed" />;
+  return null;
 }
 
 /** Recently connected (docs/DASHBOARD.md 4.3) in every open vault. Loads only while `active` (the Home view is its pane's active tab). */
@@ -47,12 +44,14 @@ function RecentRow({ item, entry, vaultName }: { item: VaultRecentConnection; en
     <ListRow
       size="lg"
       leading={<EntryIcon entry={entry} />}
-      meta={<RecentMeta item={item} vaultName={vaultName} />}
+      meta={item.lastOutcome === "open" ? "Now" : formatRelativeTime(item.lastStartedAt)}
       onClick={() => void openHomeEntry(entry, item.vaultId)}
       trailingOverlay
       trailing={<EntryRowActions entryId={entry.id} vaultId={item.vaultId} />}
     >
-      {entry.name}
+      <HomeRowLabel state={<RecentState item={item} />} vaultName={vaultName}>
+        {entry.name}
+      </HomeRowLabel>
     </ListRow>
   );
 }

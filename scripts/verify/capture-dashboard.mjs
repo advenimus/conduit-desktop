@@ -243,7 +243,7 @@ async function homeScreens(d, rec, sessions) {
   rec.check('Home shows the real sections', ['Recently connected', 'Open now', 'Favorites', 'Needs attention', 'Overview'].every((t) => text.includes(t)), null);
   rec.check('Needs attention counts the two backdated passwords', text.includes('2 passwords older than 180 days'), null);
   rec.check('Recently connected lists the web entry and the failed SSH entry', /Intranet Status[\s\S]*web-01|web-01[\s\S]*Intranet Status/.test(text) && text.includes('Failed'), null);
-  rec.check('AI activity reads the device audit log', text.includes('Terminal execute'), null);
+  rec.check('Agent activity reads the device audit log', text.includes('Ran a command'), null);
   await scrollHome(d, 'top');
   await rec.shot('home-top', 'Home, top: header, quick bar, Recently connected, Open now, Favorites, Needs attention');
   await scrollHome(d, 'bottom');

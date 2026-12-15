@@ -159,15 +159,15 @@ describe("DashboardOverview (Home)", () => {
   it("leads with Needs attention, then the lists, each a plain section", async () => {
     await setup({ maxConnections: 3 });
     await screen.findByText("Recently connected");
-    await screen.findByText("AI activity");
+    await screen.findByText("Agent activity");
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "Favorites", "AI activity"]);
+    expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "Favorites", "Agent activity"]);
     for (const title of cardTitles()) expect(card(title as string).className).not.toMatch(/border|bg-overlay/);
   });
 
   it("has no Open now, Vault status or Overview cards and no quick bar", async () => {
     await setup({ maxConnections: 3, trialDays: 2 });
-    await screen.findByText("AI activity");
+    await screen.findByText("Agent activity");
     for (const gone of ["Open now", "Vault status", "Overview"]) expect(cardTitles()).not.toContain(gone);
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: /Quick Connect/ })).toBeNull();
@@ -176,7 +176,24 @@ describe("DashboardOverview (Home)", () => {
   it("hides sections that are turned off, and ignores the ids of sections Home no longer has", async () => {
     await setup({ hidden: ["quick", "open-now", "favorites"] as unknown as HomeSectionId[] });
     await screen.findByText("Recently connected");
-    await waitFor(() => expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "AI activity"]));
+    await waitFor(() => expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "Agent activity"]));
+  });
+
+  it("puts agent edits that wait for review right after Needs attention, and agent learnings last otherwise", async () => {
+    const edited = (id: string) =>
+      entry({
+        id,
+        name: `Article ${id}`,
+        entry_type: "document",
+        config: {
+          content: "x",
+          kb: { v: 1, scope: "vault", kind: "facts", summary: "", pinned: false, status: "active", author: { kind: "user" }, last_editor: { kind: "agent", name: "Codex", at: minutesAgo(3) } },
+        },
+      });
+    await setup({ maxConnections: 3, vaults: [{ id: "L1", name: "Work", entries: ENTRIES, hiddenEntries: [edited("a1"), edited("a2")] }] });
+    await screen.findByText("Agent activity");
+    expect(cardTitles()).toEqual(["Needs attention", "Needs review", "Recently connected", "Favorites", "Agent activity"]);
+    expect(within(card("Needs review")).getByText("2 agent edits to review")).toBeInTheDocument();
   });
 
   it("hides sections that have nothing to show", async () => {
@@ -189,13 +206,13 @@ describe("DashboardOverview (Home)", () => {
     expect(cardTitles()).toEqual([]);
   });
 
-  it("draws favorites with the type label, opens on a single click and offers the row actions", async () => {
+  it("draws favorites with the type glyph and no right-hand label, opens on a single click and offers the row actions", async () => {
     await setup();
     const favorites = card("Favorites");
     const rows = within(favorites).getAllByRole("button").filter((b) => !b.hasAttribute("aria-label"));
     expect(rows.map(rowParts)).toEqual([
-      { label: "Intranet Status", meta: "Web" },
-      { label: "web-01", meta: "SSH" },
+      { label: "Intranet Status", meta: null },
+      { label: "web-01", meta: null },
     ]);
     fireEvent.click(rows[1]);
     await waitFor(() => expect(actions.openEntry).toHaveBeenCalledWith("s", "L1"));
@@ -208,9 +225,9 @@ describe("DashboardOverview (Home)", () => {
     await setup({ vaults: [WORK, LAB] });
     const rows = within(card("Favorites")).getAllByRole("button").filter((b) => !b.hasAttribute("aria-label"));
     expect(rows.map(rowParts)).toEqual([
-      { label: "Intranet Status", meta: "Web · Work" },
-      { label: "web-01", meta: "SSH · Work" },
-      { label: "lab-dc", meta: "RDP · Lab" },
+      { label: "Intranet Status", meta: null, vault: "Work" },
+      { label: "web-01", meta: null, vault: "Work" },
+      { label: "lab-dc", meta: null, vault: "Lab" },
     ]);
   });
 

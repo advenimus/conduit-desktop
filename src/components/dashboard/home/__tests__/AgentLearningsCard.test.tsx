@@ -18,7 +18,11 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("../../../common/Toast", () => ({ toast: { error: toastError, success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("../../../../lib/openDashboard", () => ({ openKnowledgeView: vi.fn(), openDashboardForEntry: vi.fn(), openFolderView: vi.fn() }));
 
-const { default: AgentLearningsCard } = await import("../AgentLearningsCard");
+const { default: AgentLearningsCard, useAgentLearnings } = await import("../AgentLearningsCard");
+
+function Card() {
+  return <AgentLearningsCard learnings={useAgentLearnings()} />;
+}
 
 const memory = (o: Partial<HomeMemory> = {}): HomeMemory => ({
   id: "m1",
@@ -49,7 +53,7 @@ function setup(memories: HomeMemory[] | HomeMemory[][], vaults: SeededVault[] = 
     return undefined;
   });
   seedHomeStores({ vaults });
-  return render(<AgentLearningsCard />);
+  return render(<Card />);
 }
 
 beforeEach(() => {

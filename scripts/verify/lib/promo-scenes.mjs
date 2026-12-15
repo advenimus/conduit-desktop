@@ -13,7 +13,7 @@ import { FILM_SCENES } from './promo-scenes-film.mjs';
 import { KB_SCENES } from './promo-scenes-kb.mjs';
 
 const COMBOBOX = 'input[role=combobox]';
-const CARDS = ['Recently connected', 'Open now', 'Favorites', 'AI activity'];
+const CARDS = ['Recently connected', 'Open now', 'Favorites', 'Agent activity'];
 const cardTargets = CARDS.map((t) => ({ label: t, text: t, card: true }));
 
 async function s1(ctx, rec) {

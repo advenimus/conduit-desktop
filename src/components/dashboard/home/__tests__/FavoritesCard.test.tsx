@@ -41,17 +41,17 @@ beforeEach(() => {
 });
 
 describe("FavoritesCard", () => {
-  it("lists the favorites of one vault with the type label and no vault name", () => {
+  it("lists the favorites of one vault with no right-hand label and no vault name", () => {
     setup([WORK]);
-    expect(rows().map(rowParts)).toEqual([{ label: "web-01", meta: "SSH" }]);
+    expect(rows().map(rowParts)).toEqual([{ label: "web-01", meta: null }]);
   });
 
-  it("lists the favorites of every open vault, naming the vault after the type", () => {
+  it("lists the favorites of every open vault, naming the vault after the name", () => {
     setup([WORK, LAB]);
     expect(rows().map(rowParts)).toEqual([
-      { label: "web-01", meta: "SSH · Work" },
-      { label: "lab-dc", meta: "RDP · Lab" },
-      { label: "lab-same-id", meta: "Web · Lab" },
+      { label: "web-01", meta: null, vault: "Work" },
+      { label: "lab-dc", meta: null, vault: "Lab" },
+      { label: "lab-same-id", meta: null, vault: "Lab" },
     ]);
   });
 
@@ -62,7 +62,7 @@ describe("FavoritesCard", () => {
 
   it("leaves out the favorites of a locked vault", () => {
     setup([WORK, { ...LAB, unlocked: false }]);
-    expect(rows().map(rowParts)).toEqual([{ label: "web-01", meta: "SSH" }]);
+    expect(rows().map(rowParts)).toEqual([{ label: "web-01", meta: null }]);
   });
 
   it("brings a favorite's vault to front, then opens the entry in that vault", async () => {

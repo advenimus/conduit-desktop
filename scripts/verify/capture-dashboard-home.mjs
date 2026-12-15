@@ -228,13 +228,13 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
     await waitForText(d, 'Customize Home');
     await rec.shot('customize-popover', 'Customize popover');
     await clickText(d, 'Favorites', { exact: true, selector: '[aria-label="Customize Home"] label' });
-    await clickText(d, 'AI activity', { exact: true, selector: '[aria-label="Customize Home"] label' });
+    await clickText(d, 'Agent activity', { exact: true, selector: '[aria-label="Customize Home"] label' });
     await pressKey(d, 'Escape');
     await sleep(300);
     await clickSelector(d, 'h1');
-    await rec.shot('home-two-hidden', 'Home with Favorites and AI activity hidden');
+    await rec.shot('home-two-hidden', 'Home with Favorites and Agent activity hidden');
     await scrollHome(d, 'bottom');
-    await rec.shot('home-two-hidden-bottom', 'Home with Favorites and AI activity hidden, scrolled to the bottom');
+    await rec.shot('home-two-hidden-bottom', 'Home with Favorites and Agent activity hidden, scrolled to the bottom');
   });
 
   await ctx.quitDevice(d);
