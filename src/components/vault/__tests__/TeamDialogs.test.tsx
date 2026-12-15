@@ -240,6 +240,32 @@ describe("VaultSettingsDialog", () => {
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });
 
+  it("puts Add team member above the list and the vault key in a Security row; every page keeps one body height", async () => {
+    await show(<VaultSettingsDialog onClose={vi.fn()} />);
+    const add = screen.getByRole("button", { name: "Add team member" });
+    expect(add.compareDocumentPosition(screen.getByText("Olivia Owner")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Security" })).toBeInTheDocument();
+    expect(screen.getByText("Makes a new key; removed members lose access to new changes")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rotate key" }));
+    expect(screen.getByText("Replace the vault key for every member?")).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Rotate key" }));
+    });
+    expect(invoke).toHaveBeenCalledWith("team_vault_rotate_key", { teamVaultId: "tv1" });
+
+    const nav = within(dialog()).getByRole("navigation");
+    const body = nav.parentElement as HTMLElement;
+    expect(body.className).toContain("h-dialog-tabbed");
+    for (const page of ["Permissions", "Activity", "Members"]) {
+      await act(async () => {
+        fireEvent.click(within(nav).getByRole("button", { name: page }));
+      });
+      expect(nav.parentElement).toBe(body);
+      expect(body.className).toContain("h-dialog-tabbed");
+    }
+  });
+
   it("closes, instead of loading for ever, when no team vault is in front", async () => {
     useVaultStore.setState({ vaultType: "personal", teamVaultId: null });
     const onClose = vi.fn();
@@ -318,13 +344,52 @@ describe("AuditLogViewer (standalone)", () => {
     await show(<AuditLogViewer teamVaultId="tv1" onClose={onClose} />);
     expect(title()).toBe("Audit log");
     expect(screen.getByText("Acme")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "All events" })).toBeChecked();
-    expect(screen.getByText("Entries")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Created entry" })).toBeInTheDocument();
+    const groups = screen.getByRole("radiogroup", { name: "Event group" });
+    expect(within(groups).getAllByRole("radio").map((r) => r.textContent)).toEqual(["All", "Entries", "Folders", "Members", "Vault", "Permissions"]);
+    expect(within(groups).getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Event types" })).toBeInTheDocument();
     expect(screen.getByText("No activity")).toBeInTheDocument();
-    expect(screen.getByText("Audit logs are kept for 2 years.")).toBeInTheDocument();
+    expect(screen.getByText("Audit logs are kept for 2 years")).toBeInTheDocument();
     expect(footer()).toEqual(["Done"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
+  });
+
+  it("asks for one group's actions, and the Event types menu takes single types out of it", async () => {
+    replies = { team_audit_log: { value: [] } };
+    useTeamStore.setState({ team: TEAM });
+    await show(<AuditLogViewer teamVaultId="tv1" onClose={vi.fn()} />);
+    expect(invoke).toHaveBeenLastCalledWith("team_audit_log", expect.objectContaining({ actions: undefined }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "Folders" }));
+    });
+    expect(invoke).toHaveBeenLastCalledWith("team_audit_log", expect.objectContaining({ actions: ["folder_create", "folder_update", "folder_delete"] }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Event types" }));
+    const menu = screen.getByRole("menu", { name: "Event types" });
+    expect(within(menu).getAllByRole("menuitemcheckbox").map((i) => i.textContent)).toEqual(["Created folder", "Updated folder", "Deleted folder"]);
+    await act(async () => {
+      fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Updated folder" }));
+    });
+    expect(within(menu).getByRole("menuitemcheckbox", { name: "Updated folder" })).toHaveAttribute("aria-checked", "false");
+    expect(invoke).toHaveBeenLastCalledWith("team_audit_log", expect.objectContaining({ actions: ["folder_create", "folder_delete"] }));
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+  });
+
+  it("names the target's type only when the action does not already say it", async () => {
+    replies = {
+      team_audit_log: {
+        value: [
+          { id: "a1", action: "vault_access", actor_display_name: "Ana", actor_email: "ana@acme.test", target_name: null, target_type: "vault", created_at: new Date().toISOString() },
+          { id: "a2", action: "password_changed", actor_display_name: "Ana", actor_email: "ana@acme.test", target_name: "db-01", target_type: "entry", created_at: new Date().toISOString() },
+        ],
+      },
+    };
+    useTeamStore.setState({ team: TEAM });
+    await show(<AuditLogViewer teamVaultId="tv1" onClose={vi.fn()} />);
+    expect(screen.getByText("accessed vault").parentElement?.textContent).toBe("Anaaccessed vault");
+    expect(screen.getByText("password changed").parentElement?.textContent).toBe("Anapassword changeddb-01entry");
   });
 });
 

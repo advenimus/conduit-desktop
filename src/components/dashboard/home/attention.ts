@@ -12,7 +12,7 @@ import type { DisplacedEvent, SessionConflictEvent, SyncStateResponse } from "..
 import type { CloudSyncState, LocalBackupState, TeamSyncState } from "../../../stores/vaultStore";
 import { activeStatus } from "../../../stores/sync-reducers";
 import { DEFAULT_DEVICE_CAP, statusLabel } from "../../sync/sync-copy";
-import { formatRelativeTime } from "../relativeTime";
+import { formatRelativeTimeInSentence } from "../relativeTime";
 
 const DAY_MS = 86_400_000;
 
@@ -116,7 +116,7 @@ function backupItems(input: AttentionInput): AttentionItem[] {
     } else {
       const days = staleDays(local.lastBackedUpAt, input);
       if (days !== null) {
-        out.push(item("local-backup-stale", "warning", `No local backup in ${days} days`, `Last backup ${formatRelativeTime(local.lastBackedUpAt!, input.now)}.`, "open-backup-settings"));
+        out.push(item("local-backup-stale", "warning", `No local backup in ${days} days`, `Last backup ${formatRelativeTimeInSentence(local.lastBackedUpAt!, input.now)}.`, "open-backup-settings"));
       }
     }
   }
@@ -127,7 +127,7 @@ function backupItems(input: AttentionInput): AttentionItem[] {
     } else {
       const days = staleDays(cloud.lastSyncedAt, input);
       if (days !== null) {
-        out.push(item("cloud-backup-stale", "warning", `No cloud backup in ${days} days`, `Last backup ${formatRelativeTime(cloud.lastSyncedAt!, input.now)}.`, "open-backup-settings"));
+        out.push(item("cloud-backup-stale", "warning", `No cloud backup in ${days} days`, `Last backup ${formatRelativeTimeInSentence(cloud.lastSyncedAt!, input.now)}.`, "open-backup-settings"));
       }
     }
   }

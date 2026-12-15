@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTeamStore, type AuditLogEntry } from "../../stores/teamStore";
-import { Button, Checkbox, Dialog, DialogFooter, DialogHeader, EmptyState, SECTION_LABEL_CLASS, Spinner, cx } from "../ui";
+import { Button, Dialog, DialogFooter, DialogHeader, EmptyState, Menu, MenuHeader, MenuItem, MenuSeparator, Popover, SECTION_LABEL_CLASS, SegmentedControl, Spinner, cx } from "../ui";
 
 interface AuditLogViewerProps {
   teamVaultId?: string;
-  /** When true, renders just the filter sidebar + log body without a modal wrapper. */
+  /** When true, renders just the filter row and the log, without a modal wrapper. */
   embedded?: boolean;
   onClose?: () => void;
 }
@@ -51,6 +51,28 @@ const ACTION_CATEGORIES = [
 
 const ALL_ACTIONS = ACTION_CATEGORIES.flatMap((c) => c.actions);
 
+/** The groups people pick most; the rest stay reachable from All through the Event types menu. */
+const GROUP_FILTERS = ["Entries", "Folders", "Members", "Vault", "Permissions"] as const;
+type GroupFilter = "all" | (typeof GROUP_FILTERS)[number];
+const GROUP_OPTIONS = [{ value: "all" as GroupFilter, label: "All" }, ...GROUP_FILTERS.map((g) => ({ value: g as GroupFilter, label: g }))];
+
+const NO_MATCH = "__none__";
+
+/** The actions to ask the log for: undefined means every action, including ones this build has no label for. */
+export function auditQueryActions(group: GroupFilter, hidden: readonly string[]): string[] | undefined {
+  if (group === "all" && hidden.length === 0) return undefined;
+  const scope = group === "all" ? ALL_ACTIONS : (ACTION_CATEGORIES.find((c) => c.group === group)?.actions ?? []);
+  const shown = scope.filter((a) => !hidden.includes(a));
+  return shown.length > 0 ? shown : [NO_MATCH];
+}
+
+/** "accessed vault" already says vault; the type is shown only when the action does not name it. */
+export function auditTargetType(actionLabel: string, targetType: string | null | undefined): string | null {
+  if (!targetType) return null;
+  const type = targetType.replace(/_/g, " ").toLowerCase();
+  return actionLabel.toLowerCase().includes(type) ? null : type;
+}
+
 const PAGE_SIZE = 50;
 
 function formatTime(iso: string): string {
@@ -90,10 +112,16 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   const { auditLog, loadAuditLog, team } = useTeamStore();
 
   const [loading, setLoading] = useState(true);
-  const [filterActions, setFilterActions] = useState<string[]>([]);
+  const [group, setGroup] = useState<GroupFilter>("all");
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [typesOpen, setTypesOpen] = useState(false);
+  const typesRef = useRef<HTMLButtonElement>(null);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [allEntries, setAllEntries] = useState<AuditLogEntry[]>([]);
+
+  const actions = auditQueryActions(group, hidden);
+  const actionsKey = actions?.join(",") ?? "";
 
   const fetchLogs = useCallback(
     async (append = false) => {
@@ -102,7 +130,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
       try {
         await loadAuditLog({
           teamVaultId,
-          actions: filterActions.length > 0 ? filterActions : undefined,
+          actions,
           limit: PAGE_SIZE,
           offset: append ? offset : 0,
         });
@@ -111,13 +139,14 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
         setLoading(false);
       }
     },
-    [team, teamVaultId, filterActions, offset, loadAuditLog]
+    // actionsKey stands for actions, which is a new array each render.
+    [team, teamVaultId, actionsKey, offset, loadAuditLog]
   );
 
   useEffect(() => {
     setAllEntries([]);
     fetchLogs();
-  }, [filterActions, teamVaultId]);
+  }, [actionsKey, teamVaultId]);
 
   useEffect(() => {
     if (auditLog.length === 0) return;
@@ -139,7 +168,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
     try {
       await loadAuditLog({
         teamVaultId,
-        actions: filterActions.length > 0 ? filterActions : undefined,
+        actions,
         limit: PAGE_SIZE,
         offset: newOffset,
       });
@@ -149,161 +178,132 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   };
 
   const toggleAction = (action: string) => {
-    setFilterActions((prev) =>
-      prev.includes(action) ? prev.filter((a) => a !== action) : [...prev, action]
-    );
+    setHidden((prev) => (prev.includes(action) ? prev.filter((a) => a !== action) : [...prev, action]));
   };
 
-  const allSelected = filterActions.length === 0;
-
-  const toggleAll = () => {
-    if (allSelected) {
-      // Deselect all — pass a sentinel so the API query matches nothing
-      setFilterActions(["__none__"]);
-    } else {
-      // Select all — empty array means no filter (show everything)
-      setFilterActions([]);
-    }
+  const clearFilters = () => {
+    setGroup("all");
+    setHidden([]);
   };
 
-  const selectAll = () => {
-    setFilterActions([]);
-  };
-
-  const activeCountForCategory = (actions: string[]) => {
-    if (filterActions.length === 0) return actions.length; // all shown
-    return actions.filter((a) => filterActions.includes(a)).length;
-  };
-
+  const filtered = actions !== undefined;
+  const menuGroups = group === "all" ? ACTION_CATEGORIES : ACTION_CATEGORIES.filter((c) => c.group === group);
+  const scopeActions = menuGroups.flatMap((c) => c.actions);
+  const hiddenInScope = scopeActions.filter((a) => hidden.includes(a)).length;
   const dateGroups = groupByDate(allEntries);
 
-  const pickAction = (action: string) => {
-    if (filterActions.length === 0) {
-      setFilterActions(ALL_ACTIONS.filter((a) => a !== action));
-    } else if (filterActions.includes("__none__")) {
-      setFilterActions([action]);
-    } else {
-      toggleAction(action);
-    }
-  };
-
-  const filterSidebar = (
-    <div className={cx(embedded ? "w-44" : "w-56", "shrink-0 overflow-y-auto border-r border-divider p-3")}>
-      <div className="mb-3 flex h-6 items-center justify-between gap-2">
-        <Checkbox checked={allSelected} onChange={toggleAll}>
-          All events
-        </Checkbox>
-        {filterActions.length > 0 && (
-          <Button variant="link" size="sm" onClick={selectAll}>
-            Clear
-          </Button>
-        )}
-      </div>
-
-      <div className="space-y-4">
-        {ACTION_CATEGORIES.map((cat) => {
-          const activeCount = activeCountForCategory(cat.actions);
-          const totalCount = cat.actions.length;
-
-          return (
-            <div key={cat.group}>
-              <div className="mb-1 flex items-center gap-2">
-                <span className={SECTION_LABEL_CLASS}>{cat.group}</span>
-                {filterActions.length > 0 && activeCount > 0 && (
-                  <span className="ml-auto text-meta tabular-nums text-ink-muted">
-                    {activeCount}/{totalCount}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1">
-                {cat.actions.map((action) => (
-                  <Checkbox
-                    key={action}
-                    checked={filterActions.length === 0 || filterActions.includes(action)}
-                    onChange={() => pickAction(action)}
-                  >
-                    {ACTION_LABELS[action] ?? action}
-                  </Checkbox>
-                ))}
-              </div>
+  const filterRow = (
+    <div className={cx("flex items-center gap-2 px-4 py-2", embedded && "border-b border-divider")}>
+      <SegmentedControl aria-label="Event group" options={GROUP_OPTIONS} value={group} onChange={setGroup} />
+      <Button
+        ref={typesRef}
+        size="sm"
+        variant="ghost"
+        iconEnd="chevronDown"
+        aria-haspopup="menu"
+        aria-expanded={typesOpen}
+        onClick={() => setTypesOpen((o) => !o)}
+      >
+        Event types
+      </Button>
+      {hiddenInScope > 0 && (
+        <span className="text-meta tabular-nums text-ink-muted">
+          {scopeActions.length - hiddenInScope} of {scopeActions.length}
+        </span>
+      )}
+      <Popover anchorRef={typesRef} open={typesOpen} onClose={() => setTypesOpen(false)} padding={false}>
+        <Menu aria-label="Event types" onClose={() => setTypesOpen(false)} className="max-h-96 overflow-y-auto">
+          {menuGroups.map((cat, i) => (
+            <div key={cat.group} role="group" aria-label={cat.group}>
+              {i > 0 && <MenuSeparator />}
+              {menuGroups.length > 1 && <MenuHeader>{cat.group}</MenuHeader>}
+              {cat.actions.map((action) => (
+                <MenuItem key={action} keepOpen checked={!hidden.includes(action)} onSelect={() => toggleAction(action)}>
+                  {ACTION_LABELS[action] ?? action}
+                </MenuItem>
+              ))}
             </div>
-          );
-        })}
-      </div>
+          ))}
+          {hiddenInScope > 0 && (
+            <>
+              <MenuSeparator />
+              <MenuItem onSelect={() => setHidden((prev) => prev.filter((a) => !scopeActions.includes(a)))}>Show every type</MenuItem>
+            </>
+          )}
+        </Menu>
+      </Popover>
+      <span className="ml-auto flex items-center gap-2 text-meta text-ink-muted">
+        {loading && <Spinner size={16} />}
+        {allEntries.length} event{allEntries.length !== 1 ? "s" : ""}
+      </span>
     </div>
   );
 
   const logPanel = (
-    <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-part-title items-center justify-between border-b border-divider px-4">
-        <span className="text-meta text-ink-muted">
-          Showing {allEntries.length} event{allEntries.length !== 1 ? "s" : ""}
-        </span>
-        {loading && <Spinner size={16} className="text-ink-muted" />}
-      </div>
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+      {loading && allEntries.length === 0 && (
+        <div className="flex items-center justify-center py-12">
+          <Spinner size={24} className="text-ink-muted" />
+        </div>
+      )}
 
-      <div className="flex-1 overflow-y-auto px-4 pb-3">
-        {loading && allEntries.length === 0 && (
-          <div className="flex items-center justify-center py-12">
-            <Spinner size={24} className="text-ink-muted" />
-          </div>
-        )}
+      {!loading && allEntries.length === 0 && (
+        <EmptyState
+          icon="history"
+          title="No activity"
+          className="my-4"
+          action={
+            filtered ? (
+              <Button variant="link" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
 
-        {!loading && allEntries.length === 0 && (
-          <EmptyState
-            icon="history"
-            title="No activity"
-            className="my-4"
-            action={
-              filterActions.length > 0 ? (
-                <Button variant="link" size="sm" onClick={selectAll}>
-                  Clear filters
-                </Button>
-              ) : undefined
-            }
-          />
-        )}
-
-        {Array.from(dateGroups.entries()).map(([dateKey, entries], i) => (
-          <div key={dateKey} className="mb-4">
-            <p className={cx("sticky top-0 z-(--c-z-sticky) bg-overlay py-1", SECTION_LABEL_CLASS, i === 0 && "pt-3")}>
-              {formatDate(entries[0].created_at)}
-            </p>
-            <div>
-              {entries.map((entry) => (
+      {Array.from(dateGroups.entries()).map(([dateKey, entries], i) => (
+        <div key={dateKey} className="mb-4">
+          <p className={cx("sticky top-0 z-(--c-z-sticky) bg-overlay py-1", SECTION_LABEL_CLASS, i === 0 && "pt-3")}>
+            {formatDate(entries[0].created_at)}
+          </p>
+          <div>
+            {entries.map((entry) => {
+              const label = ACTION_LABELS[entry.action] ?? entry.action;
+              const type = auditTargetType(label, entry.target_type);
+              return (
                 <div key={entry.id} className="flex min-h-8 items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-hover">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
                     <span className="max-w-48 truncate text-ink">{entry.actor_display_name || entry.actor_email}</span>
-                    <span className="text-ink-secondary">{(ACTION_LABELS[entry.action] ?? entry.action).toLowerCase()}</span>
+                    <span className="text-ink-secondary">{label.toLowerCase()}</span>
                     {entry.target_name && <span className="max-w-48 truncate text-ink">{entry.target_name}</span>}
-                    {entry.target_type && <span className="font-mono text-meta text-ink-muted">{entry.target_type}</span>}
+                    {type && <span className="text-meta text-ink-muted">{type}</span>}
                   </div>
 
                   <span className="shrink-0 text-meta tabular-nums text-ink-muted">{formatTime(entry.created_at)}</span>
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
-        ))}
+        </div>
+      ))}
 
-        {hasMore && allEntries.length > 0 && (
-          <div className="flex justify-center pb-4 pt-2">
-            <Button onClick={handleLoadMore} disabled={loading} loading={loading} loadingLabel="Loading...">
-              Load more
-            </Button>
-          </div>
-        )}
+      {hasMore && allEntries.length > 0 && (
+        <div className="flex justify-center pb-4 pt-2">
+          <Button onClick={handleLoadMore} disabled={loading} loading={loading} loadingLabel="Loading...">
+            Load more
+          </Button>
+        </div>
+      )}
 
-        <p className="py-2 text-center text-meta text-ink-muted">Audit logs are kept for 2 years.</p>
-      </div>
+      <p className="py-2 text-center text-meta text-ink-muted">Audit logs are kept for 2 years</p>
     </div>
   );
 
   if (embedded) {
     return (
-      <div className="flex min-h-0 flex-1">
-        {filterSidebar}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {filterRow}
         {logPanel}
       </div>
     );
@@ -314,8 +314,8 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
     <Dialog open title="Audit log" width={900} closeOnEscape={false} onClose={close} layout="custom">
       <DialogHeader description={team?.name ?? undefined} />
 
-      <div className="flex min-h-0 flex-1 border-y border-divider">
-        {filterSidebar}
+      <div className="flex h-dialog-tabbed min-h-0 flex-col border-y border-divider">
+        {filterRow}
         {logPanel}
       </div>
 

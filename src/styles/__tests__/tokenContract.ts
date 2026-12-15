@@ -59,6 +59,7 @@ export const LAYOUT_TOKENS: Readonly<Record<string, string>> = {
   "--c-banner-h": "28px",
   "--c-part-title-h": "32px",
   "--c-content-w": "720px",
+  "--c-dialog-tabbed-h": "min(560px, 70vh)",
 };
 
 /** Tokens that only served the cloned layout (spec 9.1) or that design system v2 removed; none may be defined anywhere. */

@@ -103,6 +103,31 @@ describe("Menu", () => {
     expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Ask for changes" }));
   });
 
+  it("a checked item is a menuitemcheckbox that keeps the menu open and joins arrow-key moves", () => {
+    const onClose = vi.fn();
+    const onToggle = vi.fn();
+    render(
+      <Menu aria-label="Filters" onClose={onClose}>
+        <MenuItem onSelect={() => {}}>Reset</MenuItem>
+        <MenuItem keepOpen checked onSelect={onToggle}>Created entry</MenuItem>
+        <MenuItem keepOpen checked={false} onSelect={() => {}}>Deleted entry</MenuItem>
+      </Menu>,
+    );
+    const on = screen.getByRole("menuitemcheckbox", { name: "Created entry" });
+    const off = screen.getByRole("menuitemcheckbox", { name: "Deleted entry" });
+    expect(on).toHaveAttribute("aria-checked", "true");
+    expect(off).toHaveAttribute("aria-checked", "false");
+    expect(on.querySelector("svg")).not.toBeNull();
+    expect(off.querySelector("svg")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Reset" })).not.toHaveAttribute("aria-checked");
+    expect(document.activeElement).toBe(on);
+    fireEvent.keyDown(on, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(off);
+    fireEvent.click(on);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("leaves keys typed into a field inside the menu alone (a custom model id input)", () => {
     render(
       <Menu aria-label="Models" autoFocus={false}>

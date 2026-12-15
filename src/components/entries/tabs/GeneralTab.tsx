@@ -3,6 +3,7 @@ import Field from "../Field";
 import { getEntryIcon, getEntryColor } from "../entryIcons";
 import AppearancePickers from "../AppearancePickers";
 import { TextInput } from "../../ui";
+import { useFieldError } from "../useFieldError";
 
 interface GeneralTabProps {
   entryType: EntryType;
@@ -19,8 +20,8 @@ interface GeneralTabProps {
   setCustomIcon: (v: string | null) => void;
   customColor: string | null;
   setCustomColor: (v: string | null) => void;
-  /** Why the name is not accepted, shown under the field. */
-  nameError?: string;
+  /** A save was tried: required fields show their errors even if never visited. */
+  showErrors: boolean;
 }
 
 export default function GeneralTab({
@@ -38,8 +39,9 @@ export default function GeneralTab({
   setCustomIcon,
   customColor,
   setCustomColor,
-  nameError,
+  showErrors,
 }: GeneralTabProps) {
+  const nameError = useFieldError(showErrors, !name.trim());
   const isConnection = entryType !== "credential" && entryType !== "document" && entryType !== "command";
 
   const Icon = getEntryIcon(entryType, false, customIcon, credentialType);
@@ -47,10 +49,11 @@ export default function GeneralTab({
 
   return (
     <div className="space-y-4">
-      <Field label="Name" required error={nameError}>
+      <Field label="Name" required error={nameError.shown ? "Enter a name" : undefined}>
         <TextInput
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onBlur={nameError.onBlur}
           placeholder={namePlaceholder(entryType, credentialType)}
           autoFocus
         />

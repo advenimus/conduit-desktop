@@ -9,6 +9,7 @@ import PasswordHistoryDialog from "../../vault/PasswordHistoryDialog";
 import { Hint, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
 import TotpSection, { type TotpSectionProps } from "./TotpSection";
 import SavedSecretNote from "../SavedSecretNote";
+import { useFieldError } from "../useFieldError";
 import { hasSecret, typeSecret, type SecretDraft } from "../../../lib/savedSecret";
 
 interface CredentialsTabProps extends TotpSectionProps {
@@ -40,6 +41,8 @@ interface CredentialsTabProps extends TotpSectionProps {
   onSshAuthMethodChange?: (method: string | null) => void;
   // Validation
   usernameRequired?: boolean;
+  /** A save was tried: required fields show their errors even if never visited. */
+  showErrors?: boolean;
 }
 
 
@@ -80,8 +83,10 @@ export default function CredentialsTab({
   sshAuthMethod,
   onSshAuthMethodChange,
   usernameRequired,
+  showErrors = false,
   ...totp
 }: CredentialsTabProps) {
+  const usernameError = useFieldError(showErrors, Boolean(usernameRequired && !username.trim()));
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordHistory, setShowPasswordHistory] = useState(false);
   const [showPrivateKey, setShowPrivateKey] = useState(false);
@@ -114,7 +119,8 @@ export default function CredentialsTab({
           <TextInput
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            invalid={Boolean(usernameRequired && !username.trim())}
+            onBlur={usernameError.onBlur}
+            invalid={usernameError.shown}
           />
         </Field>
       )}

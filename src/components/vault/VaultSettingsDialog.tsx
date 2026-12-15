@@ -7,7 +7,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import type { FolderData } from "../../types/entry";
 import AuditLogViewer from "./AuditLogViewer";
 import { ChevronDownIcon, ChevronRightIcon } from "../../lib/icons";
-import { Tag, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, SECTION_LABEL_CLASS, Select, Spinner, type NavItem } from "../ui";
+import { Tag, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, SectionHeader, Select, SettingsRow, Spinner, type NavItem } from "../ui";
 import { errorText } from "../../lib/errorText";
 import { keyBlocker, useIdentityKeys, type IdentityKeyStatus } from "./identityKeys";
 
@@ -268,7 +268,68 @@ function MembersTab({
         </Callout>
       )}
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex h-row-lg items-center justify-between gap-2 px-4 pt-2">
+          <span className="text-meta text-ink-muted">
+            {vaultMembers.length} {vaultMembers.length === 1 ? "member" : "members"}
+          </span>
+          {isTeamAdmin && !addingMember && (
+            <Button size="sm" variant="secondary" icon="plus" onClick={() => setAddingMember(true)}>
+              Add team member
+            </Button>
+          )}
+        </div>
+
+        {isTeamAdmin && addingMember && (
+          <div className="flex flex-col gap-2 px-4 py-2" data-testid="add-member-form">
+            <div className="flex items-center gap-2">
+              <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1" aria-label="Team member">
+                <option value="">Choose a team member</option>
+                {availableMembers.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.user_display_name ?? m.user_email ?? m.user_id}
+                  </option>
+                ))}
+              </Select>
+              <div className="w-24 shrink-0">
+                <Select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value as VaultRole)} aria-label="Role">
+                  {ROLE_OPTIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {roleLabel(r)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                variant="primary"
+                onClick={handleAddMember}
+                disabled={!selectedUserId || selectedBlocker !== null || !selectedStatus?.fingerprint}
+                loading={actionLoading === "add"}
+              >
+                Add
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setAddingMember(false);
+                  setSelectedUserId("");
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+            {selectedUserId && (
+              <div className="text-meta text-ink-muted" data-testid="add-member-key">
+                <SafetyNumberLine status={selectedStatus} onTrust={() => askTrust(selectedUserId, selectedName)} />
+                {selectedBlocker === null && selectedStatus?.fingerprint && (
+                  <p>Ask {selectedName} to read their safety number from Settings &gt; Team. Add them only if it matches.</p>
+                )}
+                {selectedStatus?.state === "changed" && <p className="text-warning">{selectedBlocker}</p>}
+              </div>
+            )}
+          </div>
+        )}
+
         {vaultMembers.length === 0 ? (
           <EmptyState compact title="No members in this vault" className="px-4 py-3" />
         ) : (
@@ -334,117 +395,66 @@ function MembersTab({
             })}
           </div>
         )}
-      </div>
 
-      {isTeamAdmin && waiting.length > 0 && (
-        <div className="border-t border-divider px-4 py-3" data-testid="waiting-admins">
-          <p className={SECTION_LABEL_CLASS}>Team admins not in this vault</p>
-          <p className="mb-2 text-meta text-ink-muted">
-            Ask each one to read their safety number from Settings &gt; Team. Add them only if it matches the number here.
-          </p>
-          <div className="divide-y divide-divider">
-            {waiting.map((admin) => {
-              const status = statuses.get(admin.user_id);
-              const blocker = keyBlocker(status, admin.name);
-              return (
-                <div key={admin.user_id} className="flex items-center gap-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body text-ink">{admin.name}</p>
-                    <SafetyNumberLine status={status} onTrust={() => askTrust(admin.user_id, admin.name)} />
+        {isTeamAdmin && waiting.length > 0 && (
+          <section className="px-4 pt-4" data-testid="waiting-admins">
+            <SectionHeader
+              title="Team admins not in this vault"
+              description="Ask each one to read their safety number from Settings > Team. Add them only if it matches the number here."
+              spacing="none"
+            />
+            <div className="divide-y divide-divider">
+              {waiting.map((admin) => {
+                const status = statuses.get(admin.user_id);
+                const blocker = keyBlocker(status, admin.name);
+                return (
+                  <div key={admin.user_id} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-body text-ink">{admin.name}</p>
+                      <SafetyNumberLine status={status} onTrust={() => askTrust(admin.user_id, admin.name)} />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={blocker !== null || !status?.fingerprint}
+                      loading={actionLoading === `admin:${admin.user_id}`}
+                      onClick={() => void addMember(admin.user_id, "admin", `admin:${admin.user_id}`)}
+                    >
+                      Add as admin
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={blocker !== null || !status?.fingerprint}
-                    loading={actionLoading === `admin:${admin.user_id}`}
-                    onClick={() => void addMember(admin.user_id, "admin", `admin:${admin.user_id}`)}
-                  >
-                    Add as admin
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {isTeamAdmin && (
+          <section className="px-4 pt-4">
+            <SectionHeader title="Security" spacing="none" />
+            <SettingsRow
+              title="Vault key"
+              description={showRotateConfirm ? "Replace the vault key for every member?" : "Makes a new key; removed members lose access to new changes"}
+              control={
+                showRotateConfirm ? (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setShowRotateConfirm(false)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" variant="primary" onClick={handleRotateKey} loading={actionLoading === "rotate"}>
+                      Rotate key
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="sm" icon="refresh" onClick={() => setShowRotateConfirm(true)}>
+                    Rotate key
                   </Button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {isTeamAdmin && (
-        <div className="border-t border-divider px-4 py-3">
-          {addingMember ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1">
-                  <option value="">Choose a team member</option>
-                  {availableMembers.map((m) => (
-                    <option key={m.user_id} value={m.user_id}>
-                      {m.user_display_name ?? m.user_email ?? m.user_id}
-                    </option>
-                  ))}
-                </Select>
-                <div className="w-24 shrink-0">
-                  <Select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value as VaultRole)}>
-                    {ROLE_OPTIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {roleLabel(r)}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <Button
-                  variant="primary"
-                  onClick={handleAddMember}
-                  disabled={!selectedUserId || selectedBlocker !== null || !selectedStatus?.fingerprint}
-                  loading={actionLoading === "add"}
-                >
-                  Add
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setAddingMember(false);
-                    setSelectedUserId("");
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-              {selectedUserId && (
-                <div className="text-meta text-ink-muted" data-testid="add-member-key">
-                  <SafetyNumberLine status={selectedStatus} onTrust={() => askTrust(selectedUserId, selectedName)} />
-                  {selectedBlocker === null && selectedStatus?.fingerprint && (
-                    <p>Ask {selectedName} to read their safety number from Settings &gt; Team. Add them only if it matches.</p>
-                  )}
-                  {selectedStatus?.state === "changed" && <p className="text-warning">{selectedBlocker}</p>}
-                </div>
-              )}
-            </div>
-          ) : (
-            <Button variant="link" icon="plus" onClick={() => setAddingMember(true)}>
-              Add team member
-            </Button>
-          )}
-        </div>
-      )}
-
-      {isTeamAdmin && (
-        <div className="border-t border-divider px-4 py-3">
-          {showRotateConfirm ? (
-            <div className="flex items-center gap-2">
-              <span className="text-meta text-warning">Replace the vault key for every member?</span>
-              <Button size="sm" variant="primary" onClick={handleRotateKey} loading={actionLoading === "rotate"}>
-                Confirm
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowRotateConfirm(false)}>
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button size="sm" variant="ghost" icon="refresh" onClick={() => setShowRotateConfirm(true)}>
-              Rotate key
-            </Button>
-          )}
-        </div>
-      )}
+                )
+              }
+            />
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -808,7 +818,7 @@ export default function VaultSettingsDialog({
     <Dialog open title="Vault settings" width={900} closeOnEscape={false} onClose={onClose} layout="custom">
       <DialogHeader subtitle={activeVault?.name} />
 
-      <div className="flex min-h-0 flex-1 border-y border-divider">
+      <div className="flex h-dialog-tabbed min-h-0 border-y border-divider">
         <NavList
           items={navItems}
           value={activeTab}
@@ -816,7 +826,7 @@ export default function VaultSettingsDialog({
           className="w-44 shrink-0 border-r border-divider p-2"
         />
 
-        <div className="flex min-h-100 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {loading && activeTab !== "activity" ? (
             <div className="flex flex-1 items-center justify-center py-12">
               <Spinner size={24} className="text-ink-muted" />

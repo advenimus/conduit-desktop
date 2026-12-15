@@ -107,6 +107,7 @@ function LiveDialogs() {
 function LivePopover() {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [wrap, setWrap] = useState(true);
   return (
     <>
       <Button ref={anchor} iconEnd="chevronDown" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
@@ -119,6 +120,10 @@ function LivePopover() {
           </MenuItem>
           <MenuItem icon="copy" onSelect={() => {}}>
             Duplicate
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem keepOpen checked={wrap} onSelect={() => setWrap((w) => !w)}>
+            Wrap long lines
           </MenuItem>
           <MenuSeparator />
           <MenuItem icon="trash" danger onSelect={() => {}}>

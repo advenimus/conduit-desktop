@@ -17,6 +17,7 @@ vi.mock("../../../lib/showChat", () => ({ showChat: nav.showChat }));
 vi.mock("../../../lib/openDashboard", () => ({ openDashboardForEntry: nav.openDashboardForEntry }));
 
 import AgentActivityView from "../AgentActivityView";
+import { useEntryStore } from "../../../stores/entryStore";
 
 const NOW = Date.now();
 
@@ -67,6 +68,16 @@ describe("the Agent activity view", () => {
     const days = screen.getAllByRole("region");
     expect(days).toHaveLength(2);
     expect(within(days[1]).getByText("Denied")).toBeTruthy();
+  });
+
+  it("sets a host in mono and a knowledge article's title in the body face", async () => {
+    useEntryStore.setState({ hiddenEntries: [{ id: "k1", name: "Restart the web stack", entry_type: "document" }] } as never);
+    ipc.invoke.mockResolvedValue(response([rec(), rec({ id: "r2", tool: "kb_read", asset: { id: "k1", name: "Restart the web stack", session_id: null } })]));
+    render(<AgentActivityView />);
+    const host = await screen.findByText("web-01");
+    expect(host.className).toContain("font-mono");
+    expect(screen.getByText("Restart the web stack").className).not.toContain("font-mono");
+    useEntryStore.setState({ hiddenEntries: [] } as never);
   });
 
   it("shows one action in full: why it asked and who answered with Face ID", async () => {
