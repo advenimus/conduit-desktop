@@ -23,13 +23,13 @@ function split(direction: "horizontal" | "vertical", a: LayoutNode, b: LayoutNod
   return { type: "branch", id: "branch-1", direction, sizes: [50, 50], children: [a, b] } as LayoutNode;
 }
 
-function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a") {
+function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a", rightSlot?: React.ReactNode) {
   useSessionStore.setState({ sessions });
   useLayoutStore.setState({ root, focusedPaneId: focused });
   useEntryStore.setState({ entries: [], folders: [], selectedEntryId: null });
   return render(
     <DragProvider>
-      <LayoutRenderer node={root} />
+      <LayoutRenderer node={root} rightSlot={rightSlot} />
     </DragProvider>,
   );
 }
@@ -105,6 +105,26 @@ describe("panes", () => {
     expect(area.querySelector(".animate-spin")).not.toBeNull();
     expect(area.querySelector(".border-b-2")).toBeNull();
     expect(text.parentElement!.className).toContain("bg-editor");
+  });
+});
+
+describe("the right slot", () => {
+  const slot = <button data-testid="right-slot">Show vaults</button>;
+
+  function slotPane(container: HTMLElement): number {
+    const bars = [...container.querySelectorAll("[data-tabbar]")];
+    return bars.findIndex((bar) => bar.querySelector("[data-testid=right-slot]"));
+  }
+
+  it("sits in the pane at the window's top-right corner, whichever pane has focus", () => {
+    const panes = split("horizontal", leaf("pane-a"), leaf("pane-b"));
+    expect(slotPane(setup(panes, [], "pane-a", slot).container)).toBe(1);
+    expect(screen.getAllByTestId("right-slot")).toHaveLength(1);
+  });
+
+  it("sits in the top pane of a stacked split even when the bottom one has focus", () => {
+    const panes = split("vertical", leaf("pane-a"), leaf("pane-b"));
+    expect(slotPane(setup(panes, [], "pane-b", slot).container)).toBe(0);
   });
 });
 

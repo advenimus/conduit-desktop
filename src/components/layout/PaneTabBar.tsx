@@ -60,7 +60,7 @@ interface PaneTabBarProps {
   edges?: PaneEdges;
 }
 
-const NO_EDGES: PaneEdges = { top: false, left: false };
+const NO_EDGES: PaneEdges = { top: false, left: false, right: false };
 
 function newTabMenuItems(): PopupMenuItem[] {
   return [
