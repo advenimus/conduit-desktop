@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { IconButton, InlineNote } from "../ui";
+import { IconButton, IconSlot, InlineNote } from "../ui";
 
-export const REWIND_TIP = "Rewind a chat. Use the ... on one of your messages to go back to before it.";
+/** The tip's words; on screen the More button's glyph sits before "More". */
+export const REWIND_TIP = "To go back, use More on one of your messages and choose Rewind to here";
 
 const TIP_SEEN_KEY = "conduit.chat.rewindTipSeen";
 
@@ -27,7 +28,7 @@ export default function RewindTip() {
   };
   return (
     <InlineNote data-cv-chat-rewind-tip="" icon="infoCircle" action={<IconButton icon="close" label="Close tip" size="sm" onClick={dismiss} />}>
-      {REWIND_TIP}
+      To go back, use <IconSlot icon="ellipsis" className="inline align-text-bottom" /> More on one of your messages and choose Rewind to here
     </InlineNote>
   );
 }

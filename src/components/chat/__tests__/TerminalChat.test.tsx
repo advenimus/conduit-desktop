@@ -60,7 +60,7 @@ describe("a terminal chat", () => {
       "History is kept by Claude's own program, not saved by Conduit",
     ]);
     await waitFor(() =>
-      expect(screen.getByText(/Works with "Allow external agents" off\. Its actions follow the external agent approval mode: Full auto\./)).toBeInTheDocument(),
+      expect(screen.getByText(/Runs Claude Code in a terminal\. It asks as set under Settings, Chats and agents: Full auto\./)).toBeInTheDocument(),
     );
   });
 

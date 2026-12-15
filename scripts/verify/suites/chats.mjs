@@ -844,8 +844,8 @@ async function rewindBranch(ctx) {
   await ctx.ui.waitFor(async () => (await textOf(device, DIALOG))?.includes('kept as a hidden part'), { label: 'the rewind confirm step' });
   const confirm = await textOf(device, DIALOG);
   ctx.check(confirm.includes('Rewind to before this message?') && confirm.includes(BANANA), `the confirm step names the message: ${JSON.stringify(confirm)}`);
-  ctx.check(confirm.includes('What goes back') && confirm.includes('The agent forgets everything after this point'), 'the confirm step says the conversation goes back');
-  ctx.check(confirm.includes('What stays done') && confirm.includes('changed nothing on servers or in vaults'), 'the confirm step says what stays done (nothing, in this chat)');
+  ctx.check(confirm.includes('The agent forgets everything after this message') && confirm.includes('stays done'), 'the confirm step says the conversation goes back and what the agent did stays done');
+  ctx.check(!confirm.includes('After this message it:'), 'the confirm step lists no actions (nothing, in this chat)');
   await setTheme(ctx, device, 'dark');
   await ctx.shot(device, 'rewind-confirm-dark');
   await ctx.ui.clickText(device, 'Rewind', { exact: true, selector: `${DIALOG} button` });

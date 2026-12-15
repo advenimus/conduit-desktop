@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { Button, Dialog, FormField, TextInput } from "../ui";
-import ConfirmDialog from "../common/ConfirmDialog";
 import type { ChatListEntry } from "../../lib/chatGroups";
 
 const NAME_MAX = 80;
 const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
+const TRAILING_PUNCTUATION = /[\s.,;:!?…]+$/;
+
+/** A chat's name inside a sentence: set in semibold instead of quotes, without the closing stop its first message often ends in. */
+export function ChatNameInline({ title }: { title: string }) {
+  return <span className="font-semibold text-ink">{title.replace(TRAILING_PUNCTUATION, "") || title}</span>;
+}
 
 export function RenameChatDialog({ entry, onRename, onCancel }: { entry: Pick<ChatListEntry, "title">; onRename: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState(entry.title);
@@ -40,14 +45,27 @@ export function RenameChatDialog({ entry, onRename, onCancel }: { entry: Pick<Ch
 export function DeleteChatDialog({ entry, onDelete, onCancel }: { entry: ChatListEntry; onDelete: () => void; onCancel: () => void }) {
   const program = PROGRAM_NAMES[entry.provider];
   return (
-    <ConfirmDialog
+    <Dialog
+      open
       title="Delete this chat?"
-      message={`"${entry.title}" stops and is removed from this computer. ${program} keeps its own copy of the conversation.`}
-      confirmLabel="Delete"
-      variant="danger"
+      onClose={onCancel}
+      hideClose
       closeOnEscape
-      onConfirm={onDelete}
-      onCancel={onCancel}
-    />
+      width={448}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={onDelete}>
+            Delete
+          </Button>
+        </>
+      }
+    >
+      <p className="text-ink-secondary">
+        <ChatNameInline title={entry.title} /> stops and is removed from this computer. {program} keeps its own copy of the conversation.
+      </p>
+    </Dialog>
   );
 }
