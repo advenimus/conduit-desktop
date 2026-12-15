@@ -152,7 +152,7 @@ describe("Callout", () => {
     const onDismiss = vi.fn();
     const onStart = vi.fn();
     const { container } = render(
-      <Callout size="sm" title="Try Pro free for 30 days" onDismiss={onDismiss} actions={<Button size="sm" onClick={onStart}>Start Free Trial</Button>} />,
+      <Callout size="sm" title="Try Pro free for 30 days" onDismiss={onDismiss} actions={<Button size="sm" onClick={onStart}>Start free trial</Button>} />,
     );
     const dismiss = screen.getByRole("button", { name: "Dismiss" });
     expect(dismiss).toHaveAttribute("title", "Dismiss");

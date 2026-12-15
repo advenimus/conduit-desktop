@@ -72,7 +72,7 @@ function DismissibleCallout() {
       onDismiss={() => setShown(false)}
       actions={
         <Button size="sm" variant="primary">
-          Start Free Trial
+          Start free trial
         </Button>
       }
     />
