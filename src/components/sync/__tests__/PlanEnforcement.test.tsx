@@ -7,7 +7,7 @@ import SignInRequiredDialog from "../SignInRequiredDialog";
 import UpdateRequiredDialog from "../UpdateRequiredDialog";
 import SessionConflictDialog from "../SessionConflictDialog";
 import SyncBanners from "../SyncBanners";
-import { deviceCapText, ownerLineText, releaseAfterText } from "../sync-copy";
+import { ownerLineText, planLimitText, releaseAfterText } from "../sync-copy";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useAuthStore } from "../../../stores/authStore";
@@ -323,8 +323,10 @@ describe("Sync settings copy (S11)", () => {
     expect(ownerLineText({ kind: "unknown" }, false)).toBe("Owner: sign in to check.");
     expect(ownerLineText({ kind: "grace", untilMs: new Date(2026, 9, 13).getTime() }, true)).toMatch(/^Owner: another account\. You can use it until .+\.$/);
     expect(ownerLineText(null, true)).toBeNull();
-    expect(deviceCapText(5)).toBe("Up to 5 devices at once across your vaults.");
-    expect(deviceCapText(-1)).toBeNull();
+    expect(planLimitText(-1, 5)).toBe("Your plan: up to 5 devices at once across your vaults.");
+    expect(planLimitText(1, 5)).toBe("Your plan: a vault can be open on one device at a time, with up to 5 devices at once across your vaults.");
+    expect(planLimitText(-1, -1)).toBe("Your plan: a vault can be open on any number of devices at once.");
+    expect(planLimitText(3, null, true)).toBe("Your plan: a vault can be open on up to 3 devices at once (dev override).");
   });
 
   it("signed in without a confirmed answer (offline, server error): no owner line, not 'sign in'", () => {

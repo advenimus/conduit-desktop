@@ -75,8 +75,14 @@ describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
   it("shows no See plans link when the plan opens a vault on any number of devices", () => {
     sync.state = { ...(syncState(false) as object), deviceLimit: { limit: -1, source: "server" } };
     render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
-    expect(cv.pickAll(root(), S.syncPlan)[0]?.textContent).toMatch(/any number of devices/);
+    expect(cv.pickAll(root(), S.syncPlan)[0]?.textContent).toBe("Your plan: a vault can be open on any number of devices at once.");
     expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
+  });
+
+  it("says the plan in one sentence: with no per-vault limit, only the cap across vaults", () => {
+    sync.state = { ...(syncState(false) as object), deviceLimit: { limit: -1, source: "server" }, deviceCap: 5 };
+    render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
+    expect(cv.pickAll(root(), S.syncPlan)[0]?.textContent).toBe("Your plan: up to 5 devices at once across your vaults.");
   });
 
   it("a team vault, or no vault, gets only the plan section", () => {

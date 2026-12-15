@@ -211,9 +211,17 @@ export function noticeText(notice: LocalNotice, itemName: string | null = null):
 export const DEFAULT_DEVICE_CAP = 5;
 
 /** Sync settings plan line (plan enforcement 4.7); null when there is no cap. */
-export function deviceCapText(n: number | null): string | null {
-  if (n === null || n === -1) return null;
-  return `Up to ${n} devices at once across your vaults.`;
+/**
+ * The plan line in Sync settings, one sentence: how many devices one vault can be open on, and the
+ * account cap across vaults. With no per-vault limit only the cap is said, so the two never read as
+ * a contradiction.
+ */
+export function planLimitText(openLimit: number, cap: number | null, devOverride = false): string {
+  const hasCap = typeof cap === "number" && cap !== -1;
+  const override = devOverride ? " (dev override)" : "";
+  if (openLimit === -1 && hasCap) return `Your plan: up to ${cap} devices at once across your vaults${override}.`;
+  const perVault = `Your plan: a vault can be open ${deviceLimitText(openLimit)}${override}`;
+  return hasCap ? `${perVault}, with up to ${cap} devices at once across your vaults.` : `${perVault}.`;
 }
 
 /**
