@@ -202,7 +202,7 @@ describe("the chat list", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "terminal" } });
     await waitFor(() => expect(groups()).toEqual([["working", ["Claude Code in a terminal"]]]));
     fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), { target: { value: "nothing like it" } });
-    expect(await screen.findByText("No chats match")).toBeInTheDocument();
+    expect(await screen.findByText("No chats or sessions match")).toBeInTheDocument();
   });
 
   it("shows where a word matched, in bold, when the title does not hold it", async () => {
