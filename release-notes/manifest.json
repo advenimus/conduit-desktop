@@ -44,7 +44,8 @@
           "category": "improvement"
         }
       ],
-      "hasMedia": true
+      "hasMedia": true,
+      "hasLightMedia": true
     },
     {
       "version": "0.18.3",
