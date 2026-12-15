@@ -12,5 +12,5 @@ export function useWaitingCount(): number {
 export default function WaitingCount({ className }: { className?: string }) {
   const count = useWaitingCount();
   if (count === 0) return null;
-  return <CountBadge count={count} max={MAX_SHOWN} data-cv-waiting-count={count} className={className} />;
+  return <CountBadge tone="warning" count={count} max={MAX_SHOWN} data-cv-waiting-count={count} className={className} />;
 }

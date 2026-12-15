@@ -97,8 +97,15 @@ describe("Tag and CountBadge", () => {
   it("the count badge is at least 16px round with 12px text and no arbitrary values", () => {
     render(<CountBadge count={7} />);
     const cls = screen.getByText("7").className.split(" ");
-    expect(cls).toEqual(expect.arrayContaining(["h-4", "min-w-4", "px-1", "rounded-full", "text-meta", "bg-badge"]));
+    expect(cls).toEqual(expect.arrayContaining(["h-4", "min-w-4", "px-1", "rounded-full", "text-meta", "bg-raised", "text-ink"]));
     expect(cls.some((c) => c.includes("["))).toBe(false);
+  });
+
+  it("never fills a count with the accent; the warning tone is for what waits on the user", () => {
+    render(<CountBadge tone="warning" count={2} />);
+    const cls = screen.getByText("2").className.split(" ");
+    expect(cls).toEqual(expect.arrayContaining(["bg-warning-bg", "text-warning"]));
+    expect(cls).not.toContain("bg-badge");
   });
 
   it("caps a large count", () => {

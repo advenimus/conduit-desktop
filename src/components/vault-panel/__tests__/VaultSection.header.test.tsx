@@ -128,6 +128,13 @@ describe("a vault section's header", () => {
     expect(controls().textContent).toBe("");
   });
 
+  it("takes the more button out of a row at rest, so a locked vault's name runs up to Unlock", () => {
+    const { controls } = draw({ ...HOME, vaultId: null, state: "locked" }, { onMenu: () => {} });
+    const slot = controls().querySelector("[data-cv-vault-more-slot]")!;
+    expect(slot).toHaveClass("hidden", "group-hover:flex", "group-focus-within:flex");
+    expect(slot.querySelector("[data-cv-vault-more]")!.className).not.toMatch(/opacity-0/);
+  });
+
   it("keeps the same right controls whatever the trust text is", () => {
     const html = (props: Props) => {
       const { controls } = draw(HOME, props);

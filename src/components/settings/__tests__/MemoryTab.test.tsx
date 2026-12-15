@@ -93,7 +93,7 @@ const lastCall = (channel: string) => {
 describe("Settings, Memory: the groups", () => {
   it("lists each open vault with its memories, who saved each and when, and says which are about you", async () => {
     await renderPage();
-    expect([...document.querySelectorAll("[data-cv-memory-vault] h3")].map((h) => h.textContent)).toEqual(["Work", "Home", "Birchwood Clinic"]);
+    expect([...document.querySelectorAll("[data-cv-memory-vault] h3")].map((h) => h.textContent)).toEqual(["Home", "Work", "Birchwood Clinic"]);
     expect(within(group("L-work")).getAllByRole("listitem").map((li) => li.textContent?.replace(/\s+/g, " "))).toEqual([
       expect.stringContaining(`Deploys happen on FridaysSaved by Claude, ${SAVED_ON}`),
       expect.stringContaining(`Prefers short answersSaved by You, ${SAVED_ON} · About you`),

@@ -95,14 +95,14 @@ afterEach(() => {
 });
 
 describe("the Vaults panel with several vaults", () => {
-  it("shows one section per vault: the open ones in the order opened, then the locked ones", async () => {
+  it("shows one section per vault, open or locked: personal vaults, then team vaults, each by name", async () => {
     await setup();
     expect(sections().map((s) => [s.getAttribute("data-cv-vault-name"), s.getAttribute("data-cv-vault-state")])).toEqual([
-      ["Home lab", "open"],
       ["Clients", "open"],
-      ["Northwind IT", "open"],
+      ["Home lab", "open"],
       ["Old servers", "locked"],
       ["Birchwood Clinic", "locked"],
+      ["Northwind IT", "open"],
     ]);
   });
 
@@ -161,11 +161,11 @@ describe("the Vaults panel with several vaults", () => {
     await setup();
     const marks = sections().map((s) => [s.getAttribute("data-cv-vault-name"), s.querySelector("[data-cv-vault-trust]")!.getAttribute("data-cv-vault-trust")]);
     expect(marks).toEqual([
-      ["Home lab", "trusted"],
       ["Clients", "untrusted"],
-      ["Northwind IT", ""],
+      ["Home lab", "trusted"],
       ["Old servers", "trusted"],
       ["Birchwood Clinic", ""],
+      ["Northwind IT", ""],
     ]);
   });
 
@@ -268,8 +268,8 @@ describe("one search over every open vault", () => {
     search("nas");
     const hits = [...document.querySelectorAll("[data-cv-hit-vault]")].map((tag) => [tag.closest("[data-selected], div")!.textContent!.replace(tag.textContent!, ""), tag.textContent]);
     expect(hits).toEqual([
-      ["nas-01", "Home lab"],
       ["nas-backup", "Clients"],
+      ["nas-01", "Home lab"],
     ]);
   });
 

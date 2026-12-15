@@ -309,11 +309,13 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
       <div data-cv-sidebar-footer className="shrink-0 border-t border-divider">
         <div className="flex h-8 items-center justify-between gap-1 px-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="text-meta text-ink-muted tabular-nums whitespace-nowrap">
-              {showFavoritesOnly
-                ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
-                : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
-            </span>
+            {openVaultCount > 0 && (
+              <span data-cv-vaults-count="" className="text-meta text-ink-muted tabular-nums whitespace-nowrap">
+                {showFavoritesOnly
+                  ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
+                  : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
+              </span>
+            )}
             <PersonalSyncIndicator />
             <CloudSyncIndicator />
             <TeamSyncIndicator />

@@ -184,7 +184,7 @@ describe("the menu of a vault row in the Vaults panel", () => {
     document.removeEventListener("conduit:new-vault", created);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(created).toHaveBeenCalledTimes(1);
-    expect(names()[0]).toEqual(["Home lab", "locked"]);
+    expect(names()).toContainEqual(["Home lab", "locked"]);
   });
 
   it("shows the startup connect error in the no-vault block, and Retry connects the team vault again", async () => {

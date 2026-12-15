@@ -5,6 +5,8 @@ import { useAuthStore } from "../../../stores/authStore";
 import { openKnowledgeView } from "../../../lib/openDashboard";
 import { withShortcut } from "../../../lib/shortcutLabel";
 
+const SIGN_IN_LABEL = "Sign in to start a free Pro trial";
+
 const openSettings = (detail?: { tab: string }) => document.dispatchEvent(new CustomEvent("conduit:settings", { detail }));
 
 /** Who is signed in, then Knowledge and Settings: what belongs to the app and the person, not to one vault, in one band. Home is a pinned tab, so it needs no button here. */
@@ -32,8 +34,9 @@ export default function AccountFooter() {
             )}
           </>
         ) : authMode === "local" ? (
-          <Button variant="link" size="sm" className="min-w-0 truncate" onClick={() => useAuthStore.getState().exitToSignIn()}>
-            Sign in to start a free Pro trial
+          // Button centres its content, so the words truncate in their own span or a narrow pane cuts both ends.
+          <Button variant="link" size="sm" title={SIGN_IN_LABEL} className="min-w-0 max-w-full" onClick={() => useAuthStore.getState().exitToSignIn()}>
+            <span data-cv-sign-in-label="" className="min-w-0 truncate">{SIGN_IN_LABEL}</span>
           </Button>
         ) : null}
       </div>

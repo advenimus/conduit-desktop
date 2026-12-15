@@ -110,26 +110,14 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
           Scheduled
         </h2>
       </div>
-      {items.length > 0 && (
-        <div className="shrink-0 px-3 pt-2">
-          <Button variant="neutral-strong" icon="plus" fullWidth onClick={newScheduled}>
-            New scheduled chat
-          </Button>
-        </div>
-      )}
+      <div className="shrink-0 px-3 pt-2">
+        <Button variant="neutral-strong" icon="plus" fullWidth onClick={newScheduled}>
+          New scheduled chat
+        </Button>
+      </div>
       {items.some((chat) => chat.waiting?.on === "plan") && <PlanLine />}
       {items.length === 0 ? (
-        <EmptyState
-          icon="calendar"
-          title="No scheduled chats yet"
-          description={runsOnPlan ? "Run a chat on a timer, like a nightly check" : "Scheduled chats run on Pro and Team"}
-          action={
-            <Button variant="neutral-strong" icon="plus" onClick={newScheduled}>
-              New scheduled chat
-            </Button>
-          }
-          className="flex-1 justify-center px-6 pb-16"
-        />
+        <EmptyState compact title={runsOnPlan ? "No scheduled chats yet" : "Scheduled chats run on Pro and Team"} className="px-3 pt-3" data-cv-scheduled-empty="" />
       ) : (
         <div data-cv-scheduled-list="" className="min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-2">
           {items.map((chat) => (

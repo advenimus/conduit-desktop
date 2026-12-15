@@ -29,18 +29,28 @@ export function Tag({ tone = "neutral", icon, className, children, ...rest }: Ta
   );
 }
 
+export type CountBadgeTone = "neutral" | "warning";
+
 export interface CountBadgeProps extends Omit<ComponentPropsWithRef<"span">, "children"> {
   count: number;
   /** Larger counts show as "{max}+". */
   max?: number;
+  /** Neutral by default; warning for what waits on the user, like Needs you. Never the accent. */
+  tone?: CountBadgeTone;
 }
 
-/** A count bubble: at least 16px round, 12px regular text on the badge fill. */
-export function CountBadge({ count, max, className, ...rest }: CountBadgeProps) {
+// Opaque fills: the badge can sit over an icon.
+const COUNT_TONE: Readonly<Record<CountBadgeTone, string>> = {
+  neutral: "bg-raised text-ink",
+  warning: "bg-warning-bg text-warning",
+};
+
+/** A count bubble: at least 16px round, 12px regular text. */
+export function CountBadge({ count, max, tone = "neutral", className, ...rest }: CountBadgeProps) {
   const text = max !== undefined && count > max ? `${max}+` : String(count);
   return (
     <span
-      className={cx("inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-badge px-1 text-meta tabular-nums text-white", className)}
+      className={cx("inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-meta tabular-nums", COUNT_TONE[tone], className)}
       {...rest}
     >
       {text}

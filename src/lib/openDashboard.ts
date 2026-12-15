@@ -17,7 +17,7 @@ export function openDashboardForEntry(entryId: string): void {
   addSession({
     id: dashboardSessionId,
     type: "dashboard",
-    title: `${entry.name} (info)`,
+    title: entry.name,
     status: "connected",
     entryId,
   });
