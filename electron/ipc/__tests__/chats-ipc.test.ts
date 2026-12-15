@@ -51,6 +51,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
   const removeWorkFolder = vi.fn();
   const sessions = { end: vi.fn(async (_chatId: string, _close: boolean) => {}) };
   const lastMode = { value: undefined as unknown };
+  const listChanged = vi.fn();
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
@@ -67,10 +68,11 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
         lastMode.value = mode;
       },
       sessions,
+      listChanged,
     },
     ipc,
   );
-  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions, lastMode };
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions, lastMode, listChanged };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -338,8 +340,8 @@ describe('the chat list over IPC', () => {
       status: 'saved',
       damaged: 0,
       chats: [
-        { chatId: NEWER, provider: 'codex', title: 'newer', createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false, failed: false, scheduleId: null, ranLate: false },
-        { chatId: OLDER, provider: 'codex', title: 'older', createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false, failed: false, scheduleId: null, ranLate: false },
+        { chatId: NEWER, provider: 'codex', title: 'newer', autoTitled: false, createdAt: 1, updatedAt: NOW - DAY, pinned: false, archived: false, live: true, running: true, paused: false, failed: false, scheduleId: null, ranLate: false },
+        { chatId: OLDER, provider: 'codex', title: 'older', autoTitled: false, createdAt: 1, updatedAt: NOW - 2 * DAY, pinned: true, archived: false, live: false, running: false, paused: false, failed: false, scheduleId: null, ranLate: false },
       ],
     });
   });
@@ -416,6 +418,23 @@ describe('the chat list over IPC', () => {
     await expect(ipc.invoke('chat_mark', { chatId: OLDER, pinned: 'yes' })).rejects.toThrow(/pin/);
     await expect(ipc.invoke('chat_mark', { chatId: OLDER, archived: 1 })).rejects.toThrow(/archive/);
     await expect(ipc.invoke('chat_mark', { chatId: OTHER, pinned: true })).rejects.toThrow(/not found/);
+  });
+
+  it('tells paired phones the list changed once a mark is saved, and not when it was refused', async () => {
+    const { ipc, saved, listChanged } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await ipc.invoke('chat_mark', { chatId: OLDER, name: 'Renamed here' });
+    expect(listChanged).toHaveBeenCalledTimes(1);
+    await expect(ipc.invoke('chat_mark', { chatId: OTHER, pinned: true })).rejects.toThrow(/not found/);
+    expect(listChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists a chat by the name made from its first message, and says the title was made', async () => {
+    const { ipc, saved } = setup();
+    await savedChat(saved, OLDER, 'older');
+    await saved.nameAutomatically(OLDER, 'Made name');
+    const { chats } = (await ipc.invoke('chat_list')) as { chats: Array<{ title: string; autoTitled: boolean }> };
+    expect(chats.map((c) => [c.title, c.autoTitled])).toEqual([['Made name', true]]);
   });
 
   it('archiving a chat that runs here ends it; unarchiving does not', async () => {

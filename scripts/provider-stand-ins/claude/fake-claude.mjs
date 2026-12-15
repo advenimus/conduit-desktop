@@ -19,6 +19,7 @@ import { StdioPeer } from './stdio-peer.mjs';
 import { loadClaudeTape, segmentTape } from './tape.mjs';
 import { findSessionFile, Transcript } from './transcript.mjs';
 import { runTerminal } from '../terminal.mjs';
+import { claudeNamingProblems, readInput, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
 
 const REFUSAL = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
 const HOOK_TIMED_OUT = 'did not respond before its timeout';
@@ -59,6 +60,23 @@ if (launchArgs[0] === 'auth' && launchArgs[1] === 'status') {
 }
 
 if (launchArgs.length === 0 && stateFile) await runTerminal({ program: 'claude', log });
+
+// The one-shot run that names a chat (`claude -p`): answered outside the recordings.
+if (stateFile && (launchArgs.includes('-p') || launchArgs.includes('--print'))) {
+  const prompt = await readInput();
+  log({ kind: 'name', args: launchArgs, prompt });
+  const problems = claudeNamingProblems(launchArgs);
+  if (problems.length > 0) {
+    updateState((s) => {
+      s.diverged ??= `the naming run: ${problems.join('; ')}`;
+    });
+    process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: `Claude stand-in: ${problems.join('; ')}` })}\n`);
+    process.exit(EXIT_DIVERGED);
+  }
+  await waitWhileNameHeld(readState, log);
+  process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: standInNamingReply(prompt), session_id: randomUUID() })}\n`);
+  process.exit(0);
+}
 
 const flags = parseLaunchArgs(launchArgs);
 let peer;

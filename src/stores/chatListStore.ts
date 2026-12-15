@@ -7,8 +7,10 @@ import type { ChatProvider } from "../lib/chatEvents";
 export interface ChatListItem {
   chatId: string;
   provider: ChatProvider;
-  /** The user's name for it, else its first message; null before the first message. */
+  /** The user's name for it, else the name made from its first message, else that message; null before the first message. */
   title: string | null;
+  /** The title is the name a small model made from the first message. */
+  autoTitled?: boolean;
   createdAt: number;
   updatedAt: number;
   pinned: boolean;

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner, StatusText } from "../ui";
+import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, RevealText, Spinner, StatusText } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { whenLabel, type ChatListEntry } from "../../lib/chatGroups";
@@ -138,7 +138,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
             Ran late
           </span>
         )}
-        <span data-cv-chat-title="">{entry.title}</span>
+        <RevealText data-cv-chat-title="" text={entry.title} reveal={entry.autoTitled === true} />
       </ListRow>
       {menuAt && <ContextMenu entry={entry} actions={actions} at={menuAt} onClose={() => setMenuAt(null)} />}
     </div>

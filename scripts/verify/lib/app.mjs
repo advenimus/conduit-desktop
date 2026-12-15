@@ -52,7 +52,9 @@ function existingSettings(file) {
  * MCP server the harness starts itself (an external agent); pass
  * `settings: {allow_external_agents: undefined}` for the app's own default (off). External agents run
  * in Full auto; pass `settings: {external_agent_mode: undefined}` for the app's own start (Ask for
- * changes). A relaunch of the
+ * changes). "Name chats automatically" starts off, so a chat keeps its first message as its title and the
+ * provider stand-ins see only the chat; pass `settings: {name_chats_automatically: true}` to name chats.
+ * A relaunch of the
  * same device keeps what the app saved before (recent vaults, backup folder, idle lock, the switch).
  */
 export function seededSettings(existing, overrides) {
@@ -65,6 +67,7 @@ export function seededSettings(existing, overrides) {
     // The harness's MCP clients are external agents; Full auto keeps suites that do not test the
     // approval mode free of questions they do not answer. Always-ask actions still ask.
     external_agent_mode: 'full_auto',
+    name_chats_automatically: false,
     ...existing,
     ...overrides,
   };

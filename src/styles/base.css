@@ -208,6 +208,27 @@
   }
 }
 
+/* A chat title a small model made: the old title fades, then the new one comes in word by word. */
+@keyframes cv-title-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cv-title-in {
+  from {
+    opacity: 0;
+    transform: translateX(-0.3em);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 /* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
 @layer utilities {
   .animate-toast-in {
@@ -236,5 +257,12 @@
   }
   .animate-indeterminate {
     animation: indeterminate 1.5s ease-in-out infinite;
+  }
+  .animate-title-out {
+    animation: cv-title-out var(--c-motion-fast) var(--c-ease-out) forwards;
+  }
+  .animate-title-in {
+    display: inline-block;
+    animation: cv-title-in var(--c-motion-close) var(--c-ease-out) both;
   }
 }

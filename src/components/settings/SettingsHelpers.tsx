@@ -36,6 +36,8 @@ export interface Settings {
   notify_agent_done?: boolean;
   /** Saved chats with no activity for this many days are deleted; 0 or missing = never. */
   chat_auto_delete_days?: number;
+  /** A new chat is named after its first message by a small model on the user's own plan; missing = on. */
+  name_chats_automatically?: boolean;
   /** What a new chat starts on; read and checked by the main process, which fills it for older files. */
   chat_defaults?: ChatDefaults;
 }

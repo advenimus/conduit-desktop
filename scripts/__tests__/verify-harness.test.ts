@@ -387,6 +387,7 @@ describe('the chats suite', () => {
       ['agent-session-stays-in-chat', false],
       ['chat-sessions-in-chat-tab', false],
       ['thinking-inline', false],
+      ['chats-named-after-first-message', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);
@@ -478,6 +479,13 @@ describe('the settings a device starts with', () => {
     const fresh = JSON.parse(JSON.stringify(seededSettings({}, { allow_external_agents: undefined })));
     expect(fresh).not.toHaveProperty('allow_external_agents');
     expect(seededSettings({ allow_external_agents: false }, {})).toMatchObject({ allow_external_agents: false });
+  });
+});
+
+describe('chat naming on a device', () => {
+  it('is off unless a scenario turns it on, so titles stay first messages and stand-ins see only the chat', () => {
+    expect(seededSettings({}, {})).toMatchObject({ name_chats_automatically: false });
+    expect(seededSettings({}, { name_chats_automatically: true })).toMatchObject({ name_chats_automatically: true });
   });
 });
 

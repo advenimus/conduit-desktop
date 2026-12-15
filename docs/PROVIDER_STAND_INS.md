@@ -13,7 +13,8 @@ Everything lives in `scripts/provider-stand-ins/`, outside the app. Nothing ther
 |---|---|
 | `stand-in.mjs` (types in `stand-in.d.mts`) | `createClaudeStandIn` and `createCodexStandIn`: write the fake executable and its folder |
 | `claude/fake-claude.mjs` | The fake `claude`. Speaks the Agent SDK's stdio protocol |
-| `codex/fake-codex.mjs` | The fake `codex`. `--version`, and `app-server` over stdio JSON-RPC |
+| `codex/fake-codex.mjs` | The fake `codex`. `--version`, `app-server` over stdio JSON-RPC, and `exec` for naming a chat |
+| `naming.mjs` | How both stand-ins answer the run that names a chat (below) |
 | `claude/tapes/`, `codex/tapes/` | The recordings |
 | `versions.json` | The provider versions every recording must carry |
 | `shapes.mjs`, `shapes.json` | The field names of every recorded message kind, as last reviewed |
@@ -88,6 +89,28 @@ multi-turn recording (`chat-own-sessions-scenario.mjs` does this after the first
 The Codex stand-in does the same with `codexExposeMcpConfig` (`exposeMcpConfig` on `createCodexStandIn`):
 each `thread/*` entry of its log also holds `mcpServersWithEnv`, the servers the host asked Codex to run,
 environment values included.
+
+## Naming a chat
+
+A new chat is named by a one-shot run of the same program (`claude -p ...` or `codex exec ...`, built in
+`electron/services/chats/chat-naming-commands.ts`). The stand-ins answer it outside the recordings: it
+uses no recorded process, so a scenario lists the same recordings whether or not chats are named. The
+reply is built from the message: `standInTitle(message)` (exported by `stand-in.mjs`) is the title the
+app then shows, the message's first five words and "(named)", for example "Why did the nightly backup
+(named)". The reply comes quoted and with a closing period, as a small model may write it, so the app's
+cleaning is exercised too. The log gets a `name` entry with the run's arguments and the message.
+
+A naming run fails loudly (exit code 3, `diverged` set) when it could reach more than it should: Claude
+without `--tools ""`, `--setting-sources ""`, `--strict-mcp-config` (with no `--mcp-config`),
+`--no-session-persistence` or JSON output; Codex without `--ephemeral`, `--ignore-user-config`,
+`--ignore-rules`, a read-only sandbox, the shell, plugins, apps and hooks turned off, sub-agents off, or
+the message on its input. `holdName: true` (live suites: `holdName` on `ctx.providerStandIns`) holds the
+reply until `standIn.releaseName()`, so a scenario can act while the name is being made; the log notes
+`{ kind: 'name-held' }`.
+
+The live suites seed "Name chats automatically" off (`scripts/verify/lib/app.mjs`), so a scenario's
+titles stay its first messages and its provider log holds only the chat; the `chats` suite's naming
+scenarios turn it on.
 
 ## In a terminal pane
 

@@ -121,7 +121,8 @@ again.
 {"v":1,"t":"session.picture","chatId":"<chat>","sessionId":"<session>","ended":true}
 ```
 
-- `chats.changed`: a chat started, stopped, asks something, got an answer or was rewound, or a
+- `chats.changed`: a chat started, stopped, asks something, got an answer or was rewound, got its
+  name from its first message, or was named, pinned or archived on the computer, or a
   scheduled chat changed, started a run or started or stopped waiting; the phone lists again (and
   asks `scheduled.list` again while it shows Scheduled). Changes that come together are told once.
 - `chat.event`: an event of a watched chat, numbered by its place in the chat (0 is the first).
@@ -402,7 +403,7 @@ The header and banner part, read as the desktop's chat pane reads them (older ho
 - `memory`: `off_chat` (the chat was started with memory off and runs on the host), `off_settings`
   (Settings, Memory turns memory off for every chat) or `on`. The header shows "Memory off" for
   either off value.
-- `title`: the chat list's title (the user's name for it, else the first line of its first message without its closing punctuation, cut at 80 characters with "…"), or `Chat`.
+- `title`: the chat list's title (the user's name for it, else the name a small model made from its first message, else the first line of its first message without its closing punctuation, cut at 80 characters with "…"), or `Chat`.
 - `modes`: as `host.info`'s.
 - `paused`: the paused banner's title and lines, built by the desktop banner's own word module
   (`electron/services/chats/paused-words.ts`), or null. `vault` names the vault a lock paused the chat

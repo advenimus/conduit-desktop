@@ -11,6 +11,8 @@ import { loadCodexTape } from './codex/tape.mjs';
 import { StandInError } from './errors.mjs';
 import { writeStateFile } from './state-file.mjs';
 
+export { standInTitle } from './naming.mjs';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = path.join(HERE, 'claude', 'fake-claude.mjs');
 const FAKE_CODEX = path.join(HERE, 'codex', 'fake-codex.mjs');
@@ -37,6 +39,8 @@ function handle({ dir, ownsDir, executable, stateFile, extra }) {
     dir,
     executable,
     ...extra,
+    /** Lets a naming reply held by `holdName` go on. */
+    releaseName: () => writeStateFile(stateFile, { ...JSON.parse(fs.readFileSync(stateFile, 'utf8')), holdName: false }),
     /** What the stand-in has replayed so far: { tapes, position, diverged, log }. */
     state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')),
     close() {
@@ -60,15 +64,16 @@ function checkTapes(tapes, load) {
  * point the host's own CLAUDE_CONFIG_DIR there too before it calls getSessionMessages or forkSession.
  * With `exposeMcpConfig` the log's init entry also keeps `mcpServersWithEnv`, the servers exactly as the host
  * configured them (real environment values, session token included), so a test can start the chat's own tool server.
+ * A naming run (`claude -p`) uses no recording; with `holdName` its reply waits until `releaseName()`.
  */
-export function createClaudeStandIn({ tapes, dir, name = 'claude', exposeMcpConfig = false }) {
+export function createClaudeStandIn({ tapes, dir, name = 'claude', exposeMcpConfig = false, holdName = false }) {
   checkTapes(tapes, (t) => loadClaudeTape(t));
   const root = standInDir(dir);
   const configDir = path.join(root, `${name}-config`);
   const stateFile = path.join(root, `${name}-state.json`);
   const executable = path.join(root, 'bin', name);
   fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify({ tapes, position: { segment: 0 }, ids: {}, diverged: null, log: [], ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
+  fs.writeFileSync(stateFile, JSON.stringify({ tapes, position: { segment: 0 }, ids: {}, diverged: null, log: [], holdName, ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
   writeExecutable(executable, { CLAUDE_CONFIG_DIR: configDir }, FAKE_CLAUDE, stateFile);
   return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { configDir } });
 }
@@ -80,15 +85,16 @@ export function createClaudeStandIn({ tapes, dir, name = 'claude', exposeMcpConf
  * the first reply waits before its first part until `release()`, so a scenario can act while it runs. With
  * `exposeMcpConfig` the log's thread entries also keep `mcpServersWithEnv`, the servers exactly as the host
  * configured them (real environment values, session token included), so a test can start the chat's own tool server.
+ * A naming run (`codex exec`) uses no recording; with `holdName` its reply waits until `releaseName()`.
  */
-export function createCodexStandIn({ tapes, dir, name = 'codex', userMcpServers = [], holdReply = false, exposeMcpConfig = false }) {
+export function createCodexStandIn({ tapes, dir, name = 'codex', userMcpServers = [], holdReply = false, exposeMcpConfig = false, holdName = false }) {
   checkTapes(tapes, (t) => loadCodexTape(t));
   const root = standInDir(dir);
   const codexHome = path.join(root, `${name}-home`);
   const stateFile = path.join(root, `${name}-state.json`);
   const executable = path.join(root, 'bin', name);
   fs.mkdirSync(codexHome, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify({ tapes, userMcpServers, hold: holdReply ? 'reply' : null, position: { tape: 0 }, diverged: null, log: [], ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
+  fs.writeFileSync(stateFile, JSON.stringify({ tapes, userMcpServers, hold: holdReply ? 'reply' : null, holdName, position: { tape: 0 }, diverged: null, log: [], ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
   writeExecutable(executable, { CODEX_HOME: codexHome }, FAKE_CODEX, stateFile);
   const release = () => writeStateFile(stateFile, { ...JSON.parse(fs.readFileSync(stateFile, 'utf8')), hold: null });
   return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { codexHome, release } });

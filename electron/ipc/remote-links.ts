@@ -27,6 +27,7 @@ import { computerName, pairingLinks, pairingRelayBase, relayToken } from './pair
 import { createRemoteChats, type RemoteMemoryAnswers } from './remote-chats.js';
 import { providerBlocks } from '../services/remote/provider-blocks.js';
 import { CHAT_LIST_CHANGED_EVENT } from '../services/chats/chat-list-event.js';
+import { onChatListChanged } from '../services/chats/chat-list-changes.js';
 import { checkProvider } from '../services/ai/providers/provider-check.js';
 import { settingsUseMemory } from '../services/memory/app-memory-home.js';
 import { createRemoteScheduled } from './remote-scheduled.js';
@@ -216,7 +217,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
       hostLinks.changed();
     }, CHANGED_AFTER_MS);
   };
-  // Marks are not chat events: the window and the phones are told the list changed.
+  // Marks and made names are not chat events: the window and the phones are told the list changed.
   function chatListChanged(): void {
     const win = state.getMainWindow();
     if (win && !win.isDestroyed()) win.webContents.send(CHAT_LIST_CHANGED_EVENT);
@@ -227,6 +228,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     pushes.chatEvent(chatId, event);
   });
   onQuestionsChanged(changedSoon);
+  onChatListChanged(chatListChanged);
   onQuestionPushes(pushes);
   onScheduledChanged(changedSoon);
   state.terminalManager.onTerminalChatsChanged(changedSoon);

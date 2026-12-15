@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Question } from "../ai/ApprovalQuestionBody";
-import { Button, EmptyState, IconButton, InlineNote, Spinner, StatusText } from "../ui";
+import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
@@ -64,8 +64,12 @@ function Status({ transcript, open, busy, needsYou, paused }: { transcript: Chat
 interface HeaderProps {
   transcript: ChatTranscript;
   open: boolean;
-  /** The chat's name: the user's own, else its first message; "New chat" before one starts. */
+  /** The chat's name: the user's own, else the one made from its first message, else that message; "New chat" before one starts. */
   title: string;
+  /** The title is the name a small model made: it comes in with a short reveal. */
+  titleMade: boolean;
+  /** The chat shown; another chat's title never plays the reveal. */
+  chatId: string | null;
   busy: boolean;
   needsYou: boolean;
   paused: boolean;
@@ -76,7 +80,7 @@ interface HeaderProps {
 }
 
 /** The chat's name and state, with New chat; its model, effort, mode and reach sit in the message box. */
-function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewChat, onRename }: HeaderProps) {
+function Header({ transcript, open, title, titleMade, chatId, busy, needsYou, paused, entry, onNewChat, onRename }: HeaderProps) {
   const useMemory = useMemorySwitchStore((s) => s.on);
   const chosen = open && transcript.memoryOff;
   return (
@@ -91,10 +95,10 @@ function Header({ transcript, open, title, busy, needsYou, paused, entry, onNewC
               onClick={onRename}
               className="-mx-1 min-w-0 truncate rounded-md px-1 text-left transition-[background-color] duration-100 hover:bg-hover"
             >
-              {title}
+              <RevealText key={chatId ?? "new"} text={title} reveal={titleMade} />
             </button>
           ) : (
-            <span className="block truncate">{title}</span>
+            <RevealText key={chatId ?? "new"} className="block truncate" text={title} reveal={titleMade} />
           )}
         </h1>
         <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
@@ -266,6 +270,8 @@ export default function ChatView() {
         transcript={transcript}
         open={chatId !== null}
         title={title}
+        titleMade={!isNew && listed?.autoTitled === true}
+        chatId={chatId}
         busy={busy}
         needsYou={questions.length > 0}
         paused={paused !== null}

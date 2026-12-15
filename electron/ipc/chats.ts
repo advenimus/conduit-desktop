@@ -16,6 +16,7 @@ import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/
 import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';
 import { createChatSearch, type ChatSearch } from '../services/chats/chat-search.js';
+import { chatListChanged } from '../services/chats/chat-list-changes.js';
 import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete.js';
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
@@ -55,6 +56,8 @@ export interface ChatIpcDeps {
   sentFromHere?(chatId: string): () => void;
   /** The vaults a chat may be given: an open vault's name by id (null: not open), and each open chat's reach. */
   reach?: { openVaultName(vaultId: string): string | null; of(chatId: string): VaultReach | null };
+  /** Told when the window named, pinned or archived a chat, so paired phones list again. */
+  listChanged?(): void;
 }
 
 /** One row of the chat list, as the renderer shows it. */
@@ -62,6 +65,8 @@ export interface ChatListItem {
   chatId: string;
   provider: ChatProvider;
   title: string | null;
+  /** The title is the name a small model made from the first message. */
+  autoTitled: boolean;
   createdAt: number;
   updatedAt: number;
   pinned: boolean;
@@ -266,6 +271,7 @@ export async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
       chatId: c.header.chatId,
       provider: c.header.provider,
       title: c.title,
+      autoTitled: c.autoTitled,
       createdAt: c.header.createdAt,
       updatedAt: c.updatedAt,
       pinned: c.marks.pinned,
@@ -443,6 +449,7 @@ export function appChatDeps(): ChatIpcDeps {
     rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
     chatDefaults: () => readSettings().chat_defaults,
     sentFromHere: (chatId) => outsideWindowReplies.sentFromHere(chatId),
+    listChanged: chatListChanged,
   };
 }
 
@@ -479,7 +486,11 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   });
   ipc.handle('chat_list', async () => listChats(deps));
   ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: openedChat(deps, await deps.saved.read(chatIdOf(raw), deps.viewerId())) }));
-  ipc.handle('chat_mark', async (_e, raw) => markChat(deps, raw));
+  ipc.handle('chat_mark', async (_e, raw) => {
+    const marks = await markChat(deps, raw);
+    deps.listChanged?.();
+    return marks;
+  });
   ipc.handle('chat_delete', async (_e, raw) => deleteChat(deps, raw));
   ipc.handle('chat_search', async (_e, raw) => searchChats(deps, raw));
   ipc.handle('chat_screenshots_count', async () => ({ count: await deps.saved.screenshotCount(deps.viewerId()) }));

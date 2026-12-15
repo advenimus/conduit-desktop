@@ -13,6 +13,7 @@ import { writeStateFile } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
 import { configReadAnswer, loadCodexTape, modelListAnswer } from './tape.mjs';
 import { runTerminal } from '../terminal.mjs';
+import { codexNamingProblems, readInput, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
 
 const EXIT_DIVERGED = 3;
 const HOLD_POLL_MS = 50;
@@ -38,8 +39,30 @@ function updateState(fn) {
 if (stateFile && args.length === 0) {
   await runTerminal({ program: 'codex', log: (entry) => updateState((s) => s.log.push(entry)) });
 }
+// The one-shot run that names a chat (`codex exec`): answered outside the recordings.
+if (stateFile && args[0] === 'exec') {
+  const prompt = await readInput();
+  updateState((s) => s.log.push({ kind: 'name', args, prompt }));
+  const problems = codexNamingProblems(args);
+  if (problems.length > 0) {
+    updateState((s) => {
+      s.diverged ??= `the naming run: ${problems.join('; ')}`;
+    });
+    process.stderr.write(`[codex stand-in] the naming run: ${problems.join('; ')}\n`);
+    process.exit(EXIT_DIVERGED);
+  }
+  await waitWhileNameHeld(readState, (entry) => updateState((s) => s.log.push(entry)));
+  const events = [
+    { type: 'thread.started', thread_id: '00000000-0000-4000-8000-000000000999' },
+    { type: 'turn.started' },
+    { type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: standInNamingReply(prompt) } },
+    { type: 'turn.completed', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } },
+  ];
+  process.stdout.write(events.map((e) => `${JSON.stringify(e)}\n`).join(''));
+  process.exit(0);
+}
 if (!stateFile || args[0] !== 'app-server') {
-  process.stderr.write('[codex stand-in] only `codex app-server` and `codex --version` are recorded\n');
+  process.stderr.write('[codex stand-in] only `codex app-server`, `codex exec` (naming a chat) and `codex --version` are answered\n');
   process.exit(2);
 }
 

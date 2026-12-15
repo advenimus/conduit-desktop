@@ -20,6 +20,7 @@ import { windowNeverSlides } from '../lib/window-clamp-scenario.mjs';
 import { agentOpenedSessionStaysInChat } from '../lib/stay-in-chat-scenario.mjs';
 import { chatOpenedSessionsStayInChat } from '../lib/chat-own-sessions-scenario.mjs';
 import { WRAP_WIDTHS, measureTranscript } from '../lib/chat-wrap.mjs';
+import { chatsNamedAfterFirstMessage } from '../lib/chat-names-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1446,6 +1447,12 @@ export default {
       title: 'Claude and Codex replies show their thinking inline: a folded Thinking row ahead of the reply that opens to the thinking text, live and after a restart',
       needsBackend: false,
       run: onProviderStandIns(thinkingInline),
+    },
+    {
+      id: 'chats-named-after-first-message',
+      title: 'A new Claude or Codex chat is named after its first message in the background: the reply does not wait, the row and header reveal the name once, a rename made meanwhile wins, and the names stay after a restart',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => chatsNamedAfterFirstMessage(ctx, PASSWORD)),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

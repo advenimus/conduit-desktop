@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChatEvent } from './chat-events.js';
 import { canSee, isChatId, parseChatLine, type ChatLine, type SavedChatHeader } from './chat-record.js';
-import { changeMarks, NO_MARKS, parseMarks, type ChatMarks, type ChatMarksChange } from './chat-marks.js';
+import { changeMarks, NO_MARKS, parseMarks, userMarks, type ChatMarks, type ChatMarksChange, type KeptMarks } from './chat-marks.js';
 import { chatScreenshots, mapImages, pictureCount, withoutPictures } from './chat-screenshots.js';
 import { keptImage } from './chat-images.js';
 import { endedInError, workingAtEnd } from './chat-pause.js';
@@ -58,8 +58,10 @@ export interface SavedChat {
 
 export interface SavedChatSummary {
   readonly header: SavedChatHeader;
-  /** The user's name for the chat, else its first message cut short; null before the first message. */
+  /** The user's name for the chat, else the name made from its first message, else that message cut short; null before the first message. */
   readonly title: string | null;
+  /** The title is the name made from the first message. */
+  readonly autoTitled: boolean;
   /** The chat's last event; marking it does not change this. */
   readonly updatedAt: number;
   readonly marks: ChatMarks;
@@ -91,6 +93,11 @@ export interface SavedChats {
   list(viewerId: string | null): Promise<ChatList>;
   /** Pins, archives or names a chat; null when there is no such chat, or `viewerId` may not see it. */
   mark(chatId: string, viewerId: string | null, change: ChatMarksChange): Promise<ChatMarks | null>;
+  /**
+   * Names a chat by its first message, as a small model put it, once: false when the chat is not held
+   * here, was named before, or the user already gave it a name of their own.
+   */
+  nameAutomatically(chatId: string, name: string): Promise<boolean>;
   /** false when there is no such chat, or `viewerId` may not see it. */
   remove(chatId: string, viewerId: string | null): Promise<boolean>;
   /** Only while unreadable: removes the chats no key opens and saves what is in memory under a new key. */
@@ -150,7 +157,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   /** Chat files whose end was checked this run, so a line cut short by a crash stays on a line of its own. */
   const tailChecked = new Set<string>();
   /** Marks read or set this run; a chat with no entry has none on disk yet, or they were not read. */
-  const marks = new Map<string, ChatMarks>();
+  const marks = new Map<string, KeptMarks>();
   /** Each listed chat file's head as last read, so listing again reads only files that changed. */
   const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null; working: boolean; failed: boolean } & RunOf>();
   const shots = chatScreenshots(deps.dir, deps.now);
@@ -325,7 +332,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId, size) };
       heads.set(chatId, head);
       if (!head.header) damaged += 1;
-      else chats.push({ header: head.header, title: head.title, updatedAt: mtimeMs, marks: NO_MARKS, working: head.working, failed: head.failed, scheduleId: head.scheduleId, ranLate: head.ranLate });
+      else chats.push({ header: head.header, title: head.title, autoTitled: false, updatedAt: mtimeMs, marks: NO_MARKS, working: head.working, failed: head.failed, scheduleId: head.scheduleId, ranLate: head.ranLate });
     }
     return { chats, damaged };
   };
@@ -343,7 +350,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
         chatId,
         disk
           ? { ...disk, updatedAt: Math.max(disk.updatedAt, updatedAt), working: false, failed: endedInError(events.map((h) => h.event)) ?? disk.failed }
-          : { header, title: titleOf(events.map((h) => h.event)), updatedAt, marks: NO_MARKS, working: false, failed: endedInError(events.map((h) => h.event)) === true, ...runOf(events.map((h) => h.event)) },
+          : { header, title: titleOf(events.map((h) => h.event)), autoTitled: false, updatedAt, marks: NO_MARKS, working: false, failed: endedInError(events.map((h) => h.event)) === true, ...runOf(events.map((h) => h.event)) },
       );
     }
     const visible = [...byId.values()].filter((c) => canSee(c.header, viewerId)).map(withMarks);
@@ -361,7 +368,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     }
   };
 
-  const marksOf = (chatId: string): ChatMarks => {
+  const marksOf = (chatId: string): KeptMarks => {
     const known = marks.get(chatId);
     if (known) return known;
     const read = parseMarks(readMarks(chatId));
@@ -371,11 +378,12 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
 
   const withMarks = (summary: SavedChatSummary): SavedChatSummary => {
     const set = marksOf(summary.header.chatId);
-    return { ...summary, title: set.name ?? summary.title, marks: set };
+    const autoTitled = set.name === null && set.autoName !== null;
+    return { ...summary, title: set.name ?? set.autoName ?? summary.title, autoTitled, marks: userMarks(set) };
   };
 
   /** Marks go to disk only beside a chat saved there; otherwise they are kept with the chat in memory. */
-  const writeMarks = (chatId: string, set: ChatMarks): void => {
+  const writeMarks = (chatId: string, set: KeptMarks): void => {
     if (key === null || !exists(chatFile(chatId))) return;
     try {
       writeAtomic(marksFile(chatId), `${sealLine(key, marksAadOf(chatId), JSON.stringify(set))}\n`);
@@ -389,7 +397,19 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     const next = changeMarks(marksOf(chatId), change);
     marks.set(chatId, next);
     writeMarks(chatId, next);
-    return next;
+    return userMarks(next);
+  };
+
+  const nameAutomatically = async (chatId: string, name: string): Promise<boolean> => {
+    if (!isChatId(chatId)) return false;
+    await ready();
+    if (!headers.has(chatId) && !(key !== null && exists(chatFile(chatId)))) return false;
+    const kept = marksOf(chatId);
+    if (kept.name !== null || kept.autoName !== null) return false;
+    const next = { ...kept, autoName: name };
+    marks.set(chatId, next);
+    writeMarks(chatId, next);
+    return true;
   };
 
   const remove = async (chatId: string, viewerId: string | null): Promise<boolean> => {
@@ -465,6 +485,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     read: (chatId, viewerId, options) => inTurn(() => read(chatId, viewerId, options)),
     list: (viewerId) => inTurn(() => list(viewerId)),
     mark: (chatId, viewerId, change) => inTurn(() => mark(chatId, viewerId, change)),
+    nameAutomatically: (chatId, name) => inTurn(() => nameAutomatically(chatId, name)),
     remove: (chatId, viewerId) => inTurn(() => remove(chatId, viewerId)),
     startOver: () => inTurn(startOver),
     screenshotCount: (viewerId) => inTurn(() => screenshotCount(viewerId)),

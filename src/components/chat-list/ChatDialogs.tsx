@@ -34,7 +34,7 @@ export function RenameChatDialog({ entry, onRename, onCancel }: { entry: Pick<Ch
         </>
       }
     >
-      <FormField label="Chat name" description="Leave it empty to name the chat by its first message.">
+      <FormField label="Chat name" description="Leave it empty to go back to the name made from its first message.">
         <TextInput aria-label="Chat name" value={name} maxLength={NAME_MAX} autoFocus onChange={(e) => setName(e.target.value)} />
       </FormField>
     </Dialog>

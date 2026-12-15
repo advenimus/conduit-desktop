@@ -41,6 +41,7 @@ export function chatListEntries(
       kind: "native",
       provider: item.provider,
       title: item.title ?? UNTITLED,
+      ...(item.autoTitled ? { autoTitled: true } : {}),
       updatedAt: item.updatedAt,
       pinned: item.pinned,
       archived: item.archived,
