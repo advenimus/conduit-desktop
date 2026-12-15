@@ -41,6 +41,17 @@ export function bringToFront(vaultId: string): Promise<void> {
   return done;
 }
 
+/** A team vault's Vault settings: they show the vault in front, so this vault comes to front first. */
+export async function openTeamVaultSettings(vaultId: string): Promise<void> {
+  try {
+    await bringToFront(vaultId);
+  } catch (err) {
+    toast.error("Could not open vault settings", errorText(err, "Try again."));
+    return;
+  }
+  document.dispatchEvent(new CustomEvent("conduit:vault-settings", { detail: { tab: "members" } }));
+}
+
 /** The key a vault's open folders are kept under, as the tree kept them before. */
 export function expandKeyOf(vault: PanelVault): string | null {
   if (vault.kind === "team") return vault.teamVaultId ? `team::${vault.teamVaultId}` : null;
