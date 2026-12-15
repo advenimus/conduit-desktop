@@ -1,17 +1,40 @@
-import type { ComponentPropsWithRef, HTMLAttributes, MouseEvent, ReactNode } from "react";
+import { useEffect, useRef, type ComponentPropsWithoutRef, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { COLOR_TRANSITION, cx } from "./cx";
 import { IconSlot } from "./IconSlot";
 import { RowLeading, type RowLeadingContent } from "./ListRow";
 
-export interface SubTabListProps extends ComponentPropsWithRef<"div"> {
+export interface SubTabListProps extends ComponentPropsWithoutRef<"div"> {
   /** The tablist's accessible name. */
   label: string;
 }
 
+const SELECTED_TAB = '[role="tab"][aria-selected="true"]';
+const NEAREST: ScrollIntoViewOptions = { block: "nearest", inline: "nearest" };
+
 /** The strip of closable sub-tabs over a chat's sessions or a dashboard's articles; tabs sit on its bottom rule. */
 export function SubTabList({ label, className, children, ...rest }: SubTabListProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const revealedRef = useRef<Element | null>(null);
+
+  // A strip with more tabs than fit scrolls. The selected tab is brought into view when it changes.
+  useEffect(() => {
+    const selected = listRef.current?.querySelector(SELECTED_TAB) ?? null;
+    if (selected === revealedRef.current) return;
+    revealedRef.current = selected;
+    selected?.scrollIntoView?.(NEAREST);
+  });
+
+  // A resize keeps the old scroll offset, so the selected tab is brought back whenever the strip changes size.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const resized = new ResizeObserver(() => list.querySelector(SELECTED_TAB)?.scrollIntoView?.(NEAREST));
+    resized.observe(list);
+    return () => resized.disconnect();
+  }, []);
+
   return (
-    <div role="tablist" aria-label={label} className={cx("flex min-w-0 items-end gap-0.5 overflow-x-auto", className)} {...rest}>
+    <div ref={listRef} role="tablist" aria-label={label} className={cx("flex min-w-0 items-end gap-0.5 overflow-x-auto", className)} {...rest}>
       {children}
     </div>
   );

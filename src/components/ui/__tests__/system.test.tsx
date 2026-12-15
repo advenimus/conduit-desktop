@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup } from "@testing-library/react";
 import {
   Callout,
   CodeBlock,
@@ -458,6 +458,54 @@ describe("SubTabs", () => {
     expect(info.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(classes(info)).toEqual(expect.arrayContaining(["bg-editor", "text-ink", "h-7"]));
     expect(classes(restart)).toEqual(expect.arrayContaining(["border-transparent", "text-ink-muted"]));
+  });
+});
+
+describe("SubTabList keeps the selected tab in view", () => {
+  const strip = (selected: string) => (
+    <SubTabList label="Open articles">
+      {["a", "b", "c"].map((id) => (
+        <SubTab key={id} selected={id === selected} onSelect={() => {}} label={id} data-tab={id} />
+      ))}
+    </SubTabList>
+  );
+  const tab = (id: string) => document.querySelector(`[data-tab="${id}"]`);
+
+  it("scrolls a newly selected tab into view, and not again while it stays selected", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      const { rerender } = render(strip("a"));
+      expect(scroll.mock.contexts).toEqual([tab("a")]);
+      rerender(strip("a"));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      rerender(strip("c"));
+      expect(scroll.mock.contexts).toEqual([tab("a"), tab("c")]);
+      expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", inline: "nearest" });
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("scrolls the selected tab back into view when the strip changes size", () => {
+    const watched = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private readonly cb: ResizeObserverCallback) {}
+      observe(el: Element) { watched.set(el, this.cb); }
+      unobserve(el: Element) { watched.delete(el); }
+      disconnect() { watched.clear(); }
+    });
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(strip("b"));
+      scroll.mockClear();
+      act(() => watched.get(screen.getByRole("tablist"))?.([], {} as ResizeObserver));
+      expect(scroll.mock.contexts).toEqual([tab("b")]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      vi.unstubAllGlobals();
+    }
   });
 });
 
