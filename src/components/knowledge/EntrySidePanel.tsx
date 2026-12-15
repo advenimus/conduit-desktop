@@ -16,7 +16,7 @@ export default function EntrySidePanel({ entry }: { entry: EntryMeta }) {
   const [tab, setTab] = useState<SideTab>(own > 0 || !hasNotes ? "knowledge" : "notes");
 
   const items: ReadonlyArray<TabItem<SideTab>> = [
-    { value: "knowledge", label: knowledge.length ? `Knowledge (${knowledge.length})` : "Knowledge", icon: "notes" },
+    { value: "knowledge", label: "Knowledge", icon: "notes" },
     { value: "notes", label: "Notes", icon: "fileText" },
   ];
 

@@ -50,6 +50,14 @@ export function contentOf(entry: EntryMeta): string {
   return typeof c === "string" ? c : "";
 }
 
+/** `content` without a leading "# Title" line that only repeats one of `names` (the page already shows it). */
+export function withoutRepeatedTitle(content: string, names: readonly string[]): string {
+  const match = /^\s*#[ \t]+(.+?)[ \t#]*(?:\r?\n|$)/.exec(content);
+  if (!match) return content;
+  const title = match[1].trim().toLowerCase();
+  return names.some((n) => n.trim().toLowerCase() === title) ? content.slice(match[0].length).replace(/^\s*\n/, "") : content;
+}
+
 /** The dashboard tab an article belongs in when it is opened from outside one: its asset, folder, or the Knowledge page. */
 function ownerHost(entry: EntryMeta): string {
   const kb = readKb(entry.config);
