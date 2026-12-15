@@ -5,13 +5,14 @@ import { useHomeMemories } from "../../../lib/memoryHome";
 import { useHomeVaults } from "./homeVaults";
 import { mergeLearnings } from "./learnings";
 import MemoryRow from "./MemoryRow";
-import { Button, Card, SectionHeader } from "../../ui";
+import { Button } from "../../ui";
+import HomeSection from "./HomeSection";
 import ArticleRow from "../../knowledge/ArticleRow";
 
 const SHOWN = 5;
 
 /** What agents recently wrote into the knowledge base and memory of every open vault, and how much of it is waiting for review. */
-export default function AgentLearningsCard({ className }: { className?: string }) {
+export default function AgentLearningsCard() {
   const homeVaults = useHomeVaults();
   const { memories, undo } = useHomeMemories();
 
@@ -35,16 +36,15 @@ export default function AgentLearningsCard({ className }: { className?: string }
   };
 
   return (
-    <Card className={className}>
-      <div className="flex items-start justify-between gap-2">
-        <SectionHeader
-          title="Agent learnings"
-          description={unseen ? `${unseen} ${unseen === 1 ? "edit" : "edits"} waiting for your review` : "Recent knowledge and memories written by AI agents"}
-        />
+    <HomeSection
+      title="Agent learnings"
+      description={unseen ? `${unseen} ${unseen === 1 ? "edit" : "edits"} waiting for your review` : "Knowledge and memories agents wrote"}
+      actions={
         <Button size="sm" onClick={openKnowledgeView}>
           {unseen ? "Review" : "All knowledge"}
         </Button>
-      </div>
+      }
+    >
       {recent.map((row) =>
         row.kind === "memory" ? (
           <MemoryRow
@@ -57,6 +57,6 @@ export default function AgentLearningsCard({ className }: { className?: string }
           <ArticleRow key={`${row.item.home.vault.id}:${row.item.entry.id}`} entry={row.item.entry} kb={row.item.kb} context={contextOf(row.item)} />
         ),
       )}
-    </Card>
+    </HomeSection>
   );
 }

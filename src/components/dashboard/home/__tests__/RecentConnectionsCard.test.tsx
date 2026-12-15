@@ -39,7 +39,7 @@ function setup(rows: RecentConnection[], locked: string[] = []) {
   return { actions, ...view };
 }
 
-const card = () => screen.getByRole("heading", { level: 3, name: "Recently connected" }).closest(".border-card-border") as HTMLElement;
+const card = () => screen.getByRole("heading", { level: 3, name: "Recently connected" }).closest("section") as HTMLElement;
 const rowButtons = () => within(card()).getAllByRole("button").filter((b) => !b.hasAttribute("aria-label"));
 
 beforeEach(() => {

@@ -7,7 +7,7 @@ export default async (h) => {
   await sleep(1500);
   const out = await d.page.evaluate(() => ({
     heading: document.querySelector('h1 + p')?.innerText ?? null,
-    tiles: [...document.querySelectorAll('[data-cv-type-tiles] > div')].map((t) => t.innerText.replace(/\s+/g, ' ')),
+    tiles: [...document.querySelectorAll('[data-cv-type-tiles] > span')].map((t) => t.innerText.replace(/\s+/g, ' ')),
     footer: document.querySelector('[data-cv-sidebar-footer]')?.innerText.split('\n')[0] ?? null,
   }));
   await shot(h, 'after-v10-home-counts');

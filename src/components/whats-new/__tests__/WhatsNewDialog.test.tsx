@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("WhatsNewDialog", () => {
-  it("keeps the release card: navigation, title, highlights, dots and Close", () => {
+  it("keeps the release card: navigation, title, highlights, dots and Done", () => {
     render(<WhatsNewDialog onClose={() => {}} />);
     const panel = topPanel();
     expect(panel).toHaveStyle({ maxWidth: "896px" });
@@ -36,7 +36,9 @@ describe("WhatsNewDialog", () => {
     expect(screen.getByText("A Fresh Look")).toBeInTheDocument();
     expect(panel).toHaveTextContent("v2.0.0");
     expect(screen.getByText("Refreshed tabs")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Close" }).map((b) => b.textContent)).toEqual(["", "Close"]);
+    expect(screen.getAllByRole("button", { name: "Close" }).map((b) => b.textContent)).toEqual([""]);
+    expect(screen.getByRole("button", { name: "Done" })).toHaveClass("bg-btn-primary");
+    expect(panel.querySelector(".bg-info-bg, [class*='h-[480px]']")).toBeNull();
   });
 
   it("pages with the arrow keys and the dots", () => {

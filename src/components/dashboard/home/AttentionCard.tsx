@@ -12,7 +12,8 @@ import { useAuthStore } from "../../../stores/authStore";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
-import { Button, Card, cx, ListRow, SectionHeader } from "../../ui";
+import { Button, cx, ListRow } from "../../ui";
+import HomeSection from "./HomeSection";
 import { buildHomeAttention, formatAge, type VaultAttentionInput } from "./attention";
 import { countConnections, EntryIcon } from "./entryDisplay";
 import { useDebounced } from "./useDebounced";
@@ -93,7 +94,7 @@ function PasswordList({ entryIds, entries, setAt, vaultId }: PasswordListProps &
   const now = Date.now();
   const more = listed.length - PASSWORD_AGE_LIST_LIMIT;
   return (
-    <div className="mt-2 ml-4 space-y-px">
+    <div className="mt-1 ml-6 space-y-px">
       {listed.slice(0, PASSWORD_AGE_LIST_LIMIT).map((entry) => (
         <ListRow
           key={entry.id}
@@ -104,7 +105,7 @@ function PasswordList({ entryIds, entries, setAt, vaultId }: PasswordListProps &
           {entry.name}
         </ListRow>
       ))}
-      {more > 0 && <p className="px-2 text-meta text-ink-muted">And {more} more</p>}
+      {more > 0 && <p className="px-2 py-1 text-meta text-ink-muted">And {more} more</p>}
     </div>
   );
 }
@@ -115,14 +116,14 @@ function AttentionRow({ item, entries, setAt }: { item: AttentionItem } & Omit<P
   const label = isPasswords && showList ? "Hide entries" : item.actionLabel;
   return (
     <div data-attention={item.kind}>
-      <div className="flex items-start gap-2">
-        <AlertTriangleIcon size={16} className={cx("mt-px shrink-0", item.tone === "danger" ? "text-danger" : "text-warning")} />
+      <div className="flex min-h-8 items-start gap-2 px-2 py-1.5">
+        <AlertTriangleIcon size={16} className={cx("mt-0.5 shrink-0", item.tone === "danger" ? "text-danger" : "text-warning")} />
         <div className="min-w-0 flex-1">
-          <p className="text-meta text-ink">
-            {item.vault && <span data-attention-vault="" className="font-semibold">{item.vault.name}: </span>}
+          <p className="text-body text-ink">
+            {item.vault && <span data-attention-vault="">{item.vault.name}: </span>}
             {item.title}
           </p>
-          {item.detail && <p className="mt-0.5 text-meta text-ink-muted">{item.detail}</p>}
+          {item.detail && <p className="text-meta text-ink-muted">{item.detail}</p>}
         </div>
         {item.action && (
           <Button size="sm" className="shrink-0" aria-expanded={isPasswords ? showList : undefined} onClick={() => (isPasswords ? setShowList((v) => !v) : runAction(item.action!, item.vault?.id))}>
@@ -172,9 +173,8 @@ export default function AttentionCard({ settings }: { settings: HomeSettings }) 
 
   if (items.length === 0) return null;
   return (
-    <Card>
-      <SectionHeader title="Needs attention" />
-      <div className="space-y-3">
+    <HomeSection title="Needs attention">
+      <div className="space-y-1">
         {items.map((item) => {
           const home = homeVaults.find((h) => h.vault.id === item.vault?.id);
           const ages = item.vault ? facts.get(item.vault.id)?.passwordAges ?? [] : [];
@@ -188,6 +188,6 @@ export default function AttentionCard({ settings }: { settings: HomeSettings }) 
           );
         })}
       </div>
-    </Card>
+    </HomeSection>
   );
 }

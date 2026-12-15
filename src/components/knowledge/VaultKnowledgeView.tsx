@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { hasUnseenAgentEdit, isStale, readKb, type KbKind } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
-import { Button, SearchInput, Select } from "../ui";
+import { Button, EmptyState, PageHeader, SearchInput, SectionHeader, Select } from "../ui";
 import ArticleRow from "./ArticleRow";
 import { KNOWLEDGE_SESSION_ID } from "../../lib/dashboardSessions";
 import NewArticleDialog from "./NewArticleDialog";
@@ -58,25 +58,24 @@ export default function VaultKnowledgeView() {
         : "Vault";
 
   return (
-    <div className="@container flex h-full flex-1 flex-col overflow-y-auto bg-editor" data-cv-knowledge-view="">
-      <div className="border-b border-divider py-6">
-        <div className={`${CONTENT_WIDTH} flex items-center gap-3 px-6`}>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-title font-semibold text-ink">Knowledge</h2>
-            <p className="text-body text-ink-muted">
-              {articles.length} {articles.length === 1 ? "article" : "articles"} that agents and you keep about this vault
-            </p>
-          </div>
-          <Button icon="plus" onClick={() => setCreating(true)}>
-            Vault playbook
-          </Button>
-        </div>
+    <div className="@container flex h-full flex-1 flex-col overflow-y-auto bg-editor [--row-surface:var(--c-editor)]" data-cv-knowledge-view="">
+      <div className="border-b border-divider py-5">
+        <PageHeader
+          className={`${CONTENT_WIDTH} px-6`}
+          title="Knowledge"
+          meta={`${articles.length} ${articles.length === 1 ? "article" : "articles"} that agents and you keep about this vault`}
+          actions={
+            <Button icon="plus" onClick={() => setCreating(true)}>
+              Vault playbook
+            </Button>
+          }
+        />
       </div>
 
-      <div className={`${CONTENT_WIDTH} ${splitGrid(showReview ? "sidebar" : null)} px-6 py-4`}>
+      <div className={`${CONTENT_WIDTH} ${splitGrid(showReview ? "sidebar" : null)} px-6 py-6`}>
         <div className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge..." aria-label="Search knowledge" wrapperClassName="max-w-xs flex-1" />
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="max-w-xs flex-1" />
             <span className="w-40 shrink-0">
               <Select value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
                 <option value="all">All kinds</option>
@@ -111,23 +110,30 @@ export default function VaultKnowledgeView() {
           </div>
 
           {listed.length === 0 ? (
-            <p className="py-8 text-center text-body text-ink-muted">
-              {articles.length === 0 ? "No knowledge yet. Agents add articles as they work on your assets." : "No articles match."}
-            </p>
+            articles.length === 0 ? (
+              <EmptyState icon="notes" title="No knowledge yet" description="Agents add articles as they work on your assets" />
+            ) : (
+              <EmptyState compact className="-mx-2" title="No articles match" />
+            )
           ) : (
-            listed.map((a) => <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />)
+            <div className="-mx-2">
+              {listed.map((a) => (
+                <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
+              ))}
+            </div>
           )}
         </div>
 
         {showReview && (
-          <section className="mt-5 self-start rounded border border-card-border bg-card p-3 @5xl:mt-0">
-            <h3 className="mb-1 text-body font-semibold text-ink">Needs review ({needsReview.length})</h3>
-            <p className="mb-2 text-meta text-ink-muted">Agent edits you have not looked at, and articles flagged as out of date.</p>
-            {needsReview.slice(0, 8).map((a) => (
-              <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
-            ))}
+          <section className="mt-8 self-start @5xl:mt-0">
+            <SectionHeader title={`Needs review (${needsReview.length})`} description="Agent edits you have not seen, and articles flagged as out of date" />
+            <div className="-mx-2">
+              {needsReview.slice(0, 8).map((a) => (
+                <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
+              ))}
+            </div>
             {needsReview.length > 8 && (
-              <Button variant="link" onClick={() => setState("review")}>
+              <Button variant="link" size="sm" onClick={() => setState("review")}>
                 Show all {needsReview.length}
               </Button>
             )}

@@ -67,7 +67,7 @@ export async function showHome(d, { passwords = true } = {}) {
     return true;
   }), 10_000, `${d.name}: reload Home feeds`);
   await waitForText(d, 'Recently connected', { timeoutMs: 15_000 });
-  await waitForText(d, 'Recent tool calls from AI agents on this device', { timeoutMs: 15_000 });
+  await waitForText(d, 'Tool calls agents made on this device', { timeoutMs: 15_000 });
   if (passwords) await waitForText(d, 'passwords older than', { timeoutMs: 15_000 });
   await sleep(600);
 }

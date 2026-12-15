@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { PlugIcon } from "../../../lib/icons";
 import type { EntryMeta } from "../../../types/entry";
 import type { ReachabilityResult } from "../../../types/dashboard";
 import { Tag, Button, Spinner } from "../../ui";
@@ -41,7 +40,7 @@ export default function ReachabilityRow({ entry }: { entry: EntryMeta }) {
 
   const value = (
     <div data-cv-reachability="">
-      <div className="flex min-h-5 items-center">
+      <div className="flex items-center">
         {busy ? (
           <Spinner size={12} text="Checking..." />
         ) : result ? (
@@ -57,7 +56,6 @@ export default function ReachabilityRow({ entry }: { entry: EntryMeta }) {
   return (
     <DetailRow
       label="Is it up?"
-      icon={<PlugIcon size={16} />}
       value={value}
       actions={
         <Button size="sm" disabled={busy} onClick={() => void check(entry.id)}>

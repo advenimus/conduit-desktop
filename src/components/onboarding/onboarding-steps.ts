@@ -7,10 +7,6 @@ import cloudSyncVideo from "../../assets/onboarding/cloud-sync.webm";
 import teamVaultsVideo from "../../assets/onboarding/team-vaults.webm";
 import permissionsVideo from "../../assets/onboarding/permissions.webm";
 import auditTrailVideo from "../../assets/onboarding/audit-trail.webm";
-import {
-  DeviceMobileIcon, DevicesIcon, HistoryIcon, LockIcon, MessageIcon, PlugIcon, RocketIcon, ShieldLockIcon, StarFilledIcon, TerminalIcon, UsersIcon,
-} from "../../lib/icons";
-import type { IconComponent } from "../../lib/icons";
 
 export type TierLevel = "free" | "pro" | "teams";
 
@@ -19,7 +15,6 @@ export interface OnboardingStep {
   title: string;
   description: string;
   details: string[];
-  icon: IconComponent;
   minTier: TierLevel;
   video?: string;
   /** A real capture of the app, used when the step has no video. */
@@ -32,7 +27,7 @@ const allSteps: OnboardingStep[] = [
   // Free tier
   {
     id: "welcome",
-    title: "Welcome to Conduit",
+    title: "What Conduit does",
     description:
       "Chat with your own Claude Code or Codex, and let it work with your servers, logins and sessions while you stay in charge.",
     details: [
@@ -41,7 +36,6 @@ const allSteps: OnboardingStep[] = [
       "SSH, RDP, VNC, web and terminal sessions open beside the chat",
       "Encrypted vaults keep your passwords and keys. Works on macOS, Windows and Linux",
     ],
-    icon: RocketIcon,
     image: chatStartImage,
     minTier: "free",
   },
@@ -56,22 +50,20 @@ const allSteps: OnboardingStep[] = [
       "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
       "Every chat is saved, encrypted, on this computer",
     ],
-    icon: MessageIcon,
     image: chatApprovalImage,
     minTier: "free",
   },
   {
     id: "vault",
-    title: "Your Vaults",
+    title: "Your vaults",
     description:
       "Everything is stored in encrypted vaults secured by your master passwords. Your credentials never leave your device unencrypted.",
     details: [
-      "AES-256-GCM encryption derived from your master password",
+      "Encrypted with a key made from your master password",
       "Vault files are portable, so you can move or back them up freely",
       "Open several vaults at once, for example work and personal, each with its own lock",
       "Auto-lock after inactivity to protect unattended sessions",
     ],
-    icon: ShieldLockIcon,
     video: vaultVideo,
     minTier: "free",
   },
@@ -85,12 +77,11 @@ const allSteps: OnboardingStep[] = [
       "Signing out, or locking the vault yourself, ends the trust",
       "It also ends on its own if no agent uses the vault for 30 days",
     ],
-    icon: ShieldLockIcon,
     minTier: "free",
   },
   {
     id: "connections",
-    title: "Connections & Credentials",
+    title: "Connections and credentials",
     description:
       "Connect via SSH, RDP, VNC, or web sessions. Store passwords, SSH keys, and domain credentials that auto-fill when you connect.",
     details: [
@@ -100,13 +91,12 @@ const allSteps: OnboardingStep[] = [
       "Web sessions for browser-based admin panels and dashboards",
       "Credentials auto-fill on connect, so there is no copy-pasting of passwords",
     ],
-    icon: PlugIcon,
     video: connectionsVideo,
     minTier: "free",
   },
   {
     id: "organize",
-    title: "Organize Your Workspace",
+    title: "Organize your workspace",
     description:
       "Use folders to group connections, star your favorites for quick access, and add tags to find anything instantly.",
     details: [
@@ -116,7 +106,6 @@ const allSteps: OnboardingStep[] = [
       "Drag and drop to rearrange your sidebar",
       "Quick Connect for one-off sessions without saving",
     ],
-    icon: StarFilledIcon,
     video: organizeVideo,
     minTier: "free",
   },
@@ -131,7 +120,6 @@ const allSteps: OnboardingStep[] = [
       "Read screens, navigate RDP sessions, and transfer files",
       "Settings, Agent activity lists everything an agent asked for",
     ],
-    icon: TerminalIcon,
     minTier: "free",
   },
 
@@ -146,12 +134,11 @@ const allSteps: OnboardingStep[] = [
       "Answer an agent's question from the phone, with Face ID for actions that always ask",
       "The phone never sees your passwords and cannot take over a session",
     ],
-    icon: DeviceMobileIcon,
     minTier: "pro",
   },
   {
     id: "multi-device-sync",
-    title: "Multi-Device Sync",
+    title: "Multi-device sync",
     description:
       "Keep one vault in iCloud Drive, OneDrive, Dropbox or a network share and use it on all your devices at once.",
     details: [
@@ -160,7 +147,6 @@ const allSteps: OnboardingStep[] = [
       "Deleted items can be restored from Recently deleted",
       "Your vault stays in your own folder. Conduit's servers never see what is in it",
     ],
-    icon: DevicesIcon,
     video: cloudSyncVideo,
     minTier: "pro",
   },
@@ -168,7 +154,7 @@ const allSteps: OnboardingStep[] = [
   // Teams tier (3 additional)
   {
     id: "team-vaults",
-    title: "Team Vaults",
+    title: "Team vaults",
     description:
       "Share encrypted vaults with your team. Each member gets their own encryption key, so no shared passwords are needed.",
     details: [
@@ -177,13 +163,12 @@ const allSteps: OnboardingStep[] = [
       "Per-member encryption means revoking access is instant and complete",
       "Team and personal vaults can be open together, each with its own section in the Vaults panel",
     ],
-    icon: UsersIcon,
     video: teamVaultsVideo,
     minTier: "teams",
   },
   {
     id: "permissions",
-    title: "Permissions & Roles",
+    title: "Permissions and roles",
     description:
       "Control access at the folder level with admin, editor, and viewer roles.",
     details: [
@@ -192,13 +177,12 @@ const allSteps: OnboardingStep[] = [
       "Permissions can only restrict. They never go beyond a member's vault role",
       "Admins manage membership, roles, and vault-wide settings",
     ],
-    icon: LockIcon,
     video: permissionsVideo,
     minTier: "teams",
   },
   {
     id: "audit-trail",
-    title: "Audit Trail",
+    title: "Audit trail",
     description:
       "Every action in your team vault is logged. Track who accessed what, when, and maintain compliance.",
     details: [
@@ -207,7 +191,6 @@ const allSteps: OnboardingStep[] = [
       "2-year retention policy for compliance and security reviews",
       "Exportable logs for external audit tooling",
     ],
-    icon: HistoryIcon,
     video: auditTrailVideo,
     minTier: "teams",
   },

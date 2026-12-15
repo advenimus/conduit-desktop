@@ -28,7 +28,6 @@ export default function ReviewChangesDialog({ entry, kb, onClose }: { entry: Ent
     <Dialog
       open
       title={`Review changes by ${editorLabel(kb)}`}
-      icon="robot"
       size="lg"
       onClose={onClose}
       footer={

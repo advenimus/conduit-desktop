@@ -65,7 +65,7 @@ describe("KnowledgePanel", () => {
     expect(screen.getByText("Procedures")).toBeInTheDocument();
     expect(screen.getByText("Restart steps")).toBeInTheDocument();
     expect(screen.getByLabelText("Not reviewed")).toBeInTheDocument();
-    expect(screen.getByText("Also applies (2)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Also applies\s*2$/ })).toHaveAttribute("aria-expanded", "true");
     const rows = [...container.querySelectorAll("[data-cv-kb-article]")].map((r) => r.getAttribute("data-cv-kb-article"));
     expect(rows).toEqual(["k2", "k3", "k4"]);
     expect(screen.queryByText("Old")).not.toBeInTheDocument();

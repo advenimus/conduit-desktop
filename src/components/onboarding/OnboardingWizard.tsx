@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect } from "react";
-import { useAppIcon } from "../../hooks/useAppIcon";
 import { useAuthStore } from "../../stores/authStore";
 import { invoke } from "../../lib/electron";
 import {
@@ -7,7 +6,7 @@ import {
   getUserTierLevel,
   type OnboardingStep,
 } from "./onboarding-steps";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "../../lib/icons";
+import { ChevronLeftIcon, ChevronRightIcon } from "../../lib/icons";
 import { Button, cx } from "../ui";
 
 interface OnboardingWizardProps {
@@ -15,7 +14,6 @@ interface OnboardingWizardProps {
 }
 
 export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
-  const appIcon = useAppIcon();
   const profile = useAuthStore((s) => s.profile);
   const tierLevel = getUserTierLevel(
     profile?.tier?.name,
@@ -56,7 +54,6 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
   const step: OnboardingStep = steps[currentStep];
   const isLast = currentStep === steps.length - 1;
   const isFirst = currentStep === 0;
-  const Icon = step.icon;
 
   // Keyboard navigation
   useEffect(() => {
@@ -68,112 +65,50 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isFirst, isLast, finish, goTo, currentStep]);
 
-  const slideStyle: React.CSSProperties = isAnimating
-    ? {
-        transform: `translateX(${direction === "right" ? "-40px" : "40px"})`,
-        opacity: 0,
-      }
-    : { transform: "translateX(0)", opacity: 1 };
-
-  const transition = "transform 200ms ease-out, opacity 200ms ease-out";
+  const slideStyle: React.CSSProperties = {
+    transform: isAnimating ? `translateX(${direction === "right" ? "-8px" : "8px"})` : "translateX(0)",
+    opacity: isAnimating ? 0 : 1,
+    transition: "transform 200ms ease-out, opacity 200ms ease-out",
+  };
+  const tierLabel = step.minTier === "free" ? "Included" : step.minTier === "pro" ? "Pro feature" : "Team feature";
+  const media = step.video ?? step.image;
 
   return (
-    <div className="flex items-center justify-center h-screen bg-editor">
-      <div className="w-full max-w-4xl mx-6">
-        {/* Main card — fixed height so it never resizes between steps */}
-        <div className="rounded-lg border border-card-border bg-sidebar overflow-hidden">
-          <div className="flex h-[520px]">
-            {/* ── Left Panel: Video + Title ── */}
-            <div className="w-[55%] flex-shrink-0 flex flex-col p-8">
-              {/* Sliding content fills available space, vertically centered */}
-              <div
-                className="flex-1 flex flex-col justify-center"
-                style={{ ...slideStyle, transition }}
-              >
-                {/* Video / placeholder */}
-                <div className="w-full aspect-video rounded-lg border border-card-border overflow-hidden mb-5 bg-well flex-shrink-0">
-                  {step.video ? (
-                    <video
-                      key={step.id}
-                      src={step.video}
-                      autoPlay
-                      loop
-                      muted
-                      playsInline
-                      className="w-full h-full object-cover"
-                    />
-                  ) : step.image ? (
-                    <img key={step.id} src={step.image} alt="" className="w-full h-full object-contain" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Icon size={48} stroke={1.2} className="text-ink-muted" />
-                    </div>
-                  )}
-                </div>
-
-                {/* Title + short description */}
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-md bg-selected flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <Icon size={20} className="text-link" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-display font-semibold text-ink">
-                      {step.title}
-                    </h2>
-                    <p className="text-body text-ink-muted mt-1 leading-relaxed">
-                      {step.description}
-                    </p>
-                  </div>
-                </div>
+    <div className="flex h-screen overflow-y-auto bg-editor">
+      <div className="m-auto w-full max-w-240 px-8 py-12">
+        <div className="grid min-h-120 grid-cols-1 gap-12 md:grid-cols-[minmax(0,11fr)_minmax(0,9fr)]">
+          <div className="flex flex-col justify-center gap-6" style={slideStyle}>
+            {media && (
+              <div className="aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-card-border bg-well">
+                {step.video ? (
+                  <video key={step.id} src={step.video} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+                ) : (
+                  <img key={step.id} src={step.image} alt="" className="h-full w-full object-contain" />
+                )}
               </div>
+            )}
+            <div>
+              <h2 className="text-display font-semibold text-ink">{step.title}</h2>
+              <p className="mt-2 text-body text-ink-secondary">{step.description}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col">
+            <div className="flex flex-1 flex-col justify-center" style={slideStyle}>
+              <p className="mb-3 text-meta text-ink-muted">{tierLabel}</p>
+              <ul className="list-disc space-y-2 pl-4 text-body text-ink-secondary marker:text-ink-muted">
+                {step.details.map((detail, i) => (
+                  <li key={i}>{detail}</li>
+                ))}
+              </ul>
             </div>
 
-            {/* Vertical divider */}
-            <div className="w-px bg-divider my-8" />
-
-            {/* ── Right Panel: Details + Fixed Footer ── */}
-            <div className="flex-1 flex flex-col p-8">
-              {/* Sliding content — fills remaining space, vertically centered */}
-              <div
-                className="flex-1 flex flex-col justify-center"
-                style={{ ...slideStyle, transition }}
-              >
-                {/* Tier badge */}
-                <div className="flex items-center gap-2 mb-5">
-                  <img src={appIcon} alt="Conduit" className="w-7 h-7 rounded-md" />
-                  <span className="text-meta font-semibold text-ink-muted">
-                    {step.minTier === "free"
-                      ? "Included"
-                      : step.minTier === "pro"
-                        ? "Pro feature"
-                        : "Team feature"}
-                  </span>
-                </div>
-
-                {/* Detail bullets */}
-                <ul className="space-y-3">
-                  {step.details.map((detail, i) => (
-                    <li key={i} className="flex items-start gap-2.5">
-                      <div className="w-5 h-5 rounded-full bg-selected flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <CheckIcon size={12} className="text-link" />
-                      </div>
-                      <span className="text-body text-ink-secondary leading-relaxed">
-                        {detail}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* ── Fixed footer — never moves ── */}
-              <div className="flex-shrink-0 pt-5">
-                {/* Step counter */}
-                <div className="text-meta text-ink-muted mb-3">
+            <div className="shrink-0 pt-8">
+              <div className="mb-4 flex items-center gap-3">
+                <span className="text-meta tabular-nums text-ink-muted">
                   {currentStep + 1} of {steps.length}
-                </div>
-
-                {/* Dot indicators */}
-                <div className="flex items-center gap-1.5 mb-5">
+                </span>
+                <div className="flex items-center">
                   {steps.map((_, i) => (
                     <button
                       key={i}
@@ -182,49 +117,38 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
                       aria-label={`Go to step ${i + 1}`}
                       title={`Go to step ${i + 1}`}
                       aria-current={i === currentStep ? "step" : undefined}
-                      className={cx(
-                        "h-1.5 rounded-full transition-all duration-300",
-                        i === currentStep ? "w-6 bg-accent" : i < currentStep ? "w-1.5 bg-accent/40" : "w-1.5 bg-ink-muted/30",
-                      )}
-                    />
+                      className="group flex size-4 items-center justify-center rounded"
+                    >
+                      <span
+                        className={cx(
+                          "size-1.5 rounded-full transition-colors duration-150",
+                          i === currentStep ? "bg-ink" : "bg-ink-muted/40 group-hover:bg-ink-muted",
+                        )}
+                      />
+                    </button>
                   ))}
                 </div>
+              </div>
 
-                {/* Navigation buttons */}
-                <div className="flex items-center justify-between">
-                  <Button variant="ghost" size="lg" onClick={finish} className="-ml-3">
-                    Skip
-                  </Button>
-
-                  <div className="flex items-center gap-2">
-                    {!isFirst && (
-                      <Button
-                        variant="secondary"
-                        size="lg"
-                        icon={ChevronLeftIcon}
-                        onClick={() => goTo(currentStep - 1)}
-                        disabled={isAnimating}
-                      >
-                        Back
-                      </Button>
-                    )}
-
-                    {isLast ? (
-                      <Button variant="primary" size="lg" onClick={finish}>
-                        Get Started
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="primary"
-                        size="lg"
-                        iconEnd={ChevronRightIcon}
-                        onClick={() => goTo(currentStep + 1)}
-                        disabled={isAnimating}
-                      >
-                        Next
-                      </Button>
-                    )}
-                  </div>
+              <div className="flex items-center justify-between">
+                <Button variant="ghost" size="lg" onClick={finish} className="-ml-4">
+                  Skip
+                </Button>
+                <div className="flex items-center gap-2">
+                  {!isFirst && (
+                    <Button variant="secondary" size="lg" icon={ChevronLeftIcon} onClick={() => goTo(currentStep - 1)} disabled={isAnimating}>
+                      Back
+                    </Button>
+                  )}
+                  {isLast ? (
+                    <Button variant="primary" size="lg" onClick={finish}>
+                      Get started
+                    </Button>
+                  ) : (
+                    <Button variant="primary" size="lg" iconEnd={ChevronRightIcon} onClick={() => goTo(currentStep + 1)} disabled={isAnimating}>
+                      Next
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
