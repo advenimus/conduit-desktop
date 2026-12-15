@@ -144,7 +144,7 @@ beforeAll(() => {
   sv.initStartupVault({ switchSet: false });
   sv.registerStartupVaultHandlers();
   sv.attachStartupWindow(win as never);
-  win.emit('show');
+  sv.noteMainWindowShown(win as never);
 });
 
 beforeEach(() => {
@@ -169,14 +169,17 @@ describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.7)', () => {
 
     const { lockPersonalVaultOf } = await import('../vault-lock-flow.js');
     await lockPersonalVaultOf(fakeState as never, 'L1', 'window-close');
+    // macOS reports 'show' when the window becomes visible on screen, which need not match the app's shows.
     win.emit('show');
+    expect(win.sent).toEqual([]);
+    sv.noteMainWindowShown(win as never);
     expect(win.sent).toEqual([sv.STARTUP_AGAIN_EVENT]);
     expect(await call('vault_startup_plan')).toMatchObject({ kind: 'personal', auto: true, vaultId: 'L1' });
     expect(await call('vault_auto_unlock', { vaultId: 'L1' })).toEqual({ ok: true });
 
     await lockPersonalVaultOf(fakeState as never, 'L1', 'other');
     await lockPersonalVaultOf(fakeState as never, 'L1', 'window-close');
-    win.emit('show');
+    sv.noteMainWindowShown(win as never);
     expect(win.sent).toHaveLength(1);
     expect(await call('vault_startup_plan')).toEqual({ kind: 'none' });
   });

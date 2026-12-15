@@ -120,23 +120,31 @@ export function noteLaunchUrl(): void {
   launchHasUrl = true;
 }
 
-/** The escape-hatch collector and the re-arm on show. */
+/** The escape-hatch collector's key events. */
 export function attachStartupWindow(win: BrowserWindow): void {
-  win.on('show', () => {
-    const now = Date.now();
-    if (!firstShowSeen) {
-      firstShowSeen = true;
-      skip.startCollector(now);
-      return;
-    }
-    if (!attempts.shown()) return;
-    skip.rearm(now);
-    console.info(`${LOG} window shown again after a close: startup vault re-armed`);
-    if (!win.isDestroyed()) win.webContents.send(STARTUP_AGAIN_EVENT);
-  });
   win.webContents.on('before-input-event', (_event, input) => {
     skip.noteInput(input, Date.now());
   });
+}
+
+/**
+ * The app showed the main window: its launch show, then each time the tray, the Dock, a link or a
+ * second launch brings it back. The first starts the escape-hatch collector; a later one re-arms
+ * the start after a qualifying close. Counted from the app's own show calls, never from the
+ * window's 'show' event: on macOS that event follows the window becoming visible on screen, so a
+ * launch show that is not seen at once would make the next show count as the first.
+ */
+export function noteMainWindowShown(win: Pick<BrowserWindow, 'isDestroyed' | 'webContents'>): void {
+  const now = Date.now();
+  if (!firstShowSeen) {
+    firstShowSeen = true;
+    skip.startCollector(now);
+    return;
+  }
+  if (!attempts.shown()) return;
+  skip.rearm(now);
+  console.info(`${LOG} window shown again after a close: startup vault re-armed`);
+  if (!win.isDestroyed()) win.webContents.send(STARTUP_AGAIN_EVENT);
 }
 
 /** A second launch never re-arms with a link or a vault file on its command line (spec 4.6). */
