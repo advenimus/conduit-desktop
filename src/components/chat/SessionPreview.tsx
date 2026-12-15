@@ -39,7 +39,7 @@ function useWhileInView(ref: React.RefObject<HTMLElement | null>, refresh: () =>
 }
 
 function Placeholder() {
-  return <p className="flex h-full items-center justify-center text-meta text-ink-muted">Click to show it.</p>;
+  return <p className="flex h-full items-center justify-center text-meta text-ink-muted">Click to show it</p>;
 }
 
 function TerminalPicture({ sessionId }: { sessionId: string }) {
@@ -51,7 +51,7 @@ function TerminalPicture({ sessionId }: { sessionId: string }) {
     setText((prev) => (prev === next ? prev : next));
   });
   return (
-    <pre ref={ref} className="h-full overflow-hidden whitespace-pre px-2.5 py-1.5 font-mono text-meta leading-4 text-ink-secondary">
+    <pre ref={ref} className="h-full overflow-hidden whitespace-pre px-3 py-2 font-mono text-meta text-ink-secondary">
       {text ?? <Placeholder />}
     </pre>
   );
