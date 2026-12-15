@@ -327,7 +327,7 @@ async function dialogsBody(ctx, d, mode, rs) {
 async function deleteConfirm(d, entryId, whileOpen) {
   await selectEntry(d, entryId);
   await dispatchDocumentEvent(d, 'conduit:delete-selected');
-  await waitForText(d, 'Are you sure you want to delete');
+  await waitForText(d, 'Delete db-01?');
   await whileOpen();
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);

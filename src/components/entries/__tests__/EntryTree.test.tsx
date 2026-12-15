@@ -275,9 +275,8 @@ describe("EntryTree RD Gateway objects", () => {
     act(() => {
       document.dispatchEvent(new CustomEvent("conduit:delete-selected"));
     });
-    expect(
-      await screen.findByText('Delete the gateway "Office gateway"? 2 RDP entries use it. They will not connect until you pick another gateway for them.'),
-    ).toBeTruthy();
+    expect(await screen.findByText("Delete Office gateway?")).toBeTruthy();
+    expect(screen.getByText("2 RDP entries use it and will not connect until you pick another gateway for them.")).toBeTruthy();
   });
 });
 
@@ -563,7 +562,18 @@ describe("EntryTree delete confirmation", () => {
     setup();
     useSyncStore.setState({ state: SYNC_ON } as never);
     const dialog = await askToDelete("Production");
-    expect(dialog.textContent).toContain("You can bring them back from Recently deleted in Settings, Sync.");
+    expect(within(dialog).getByRole("heading").textContent).toBe("Delete Production?");
+    expect(dialog.textContent).toMatch(/The \d+ items? in it go too; you can bring them back from Recently deleted in Settings, Sync\./);
+    useSyncStore.setState({ state: null } as never);
+  });
+
+  it("names the entry in the title and says where it goes in one sentence", async () => {
+    setup();
+    useSyncStore.setState({ state: SYNC_ON } as never);
+    const synced = await askToDelete("db-01");
+    expect(within(synced).getByRole("heading").textContent).toBe("Delete db-01?");
+    expect(synced.textContent).toContain("You can bring it back from Recently deleted in Settings, Sync.");
+    expect(synced.textContent).not.toContain("Are you sure");
     useSyncStore.setState({ state: null } as never);
   });
 
@@ -572,6 +582,7 @@ describe("EntryTree delete confirmation", () => {
     useSyncStore.setState({ state: null } as never);
     const dialog = await askToDelete("Production");
     expect(dialog.textContent).not.toContain("Recently deleted");
+    expect(dialog.textContent).toContain("none of it can be brought back");
   });
 });
 

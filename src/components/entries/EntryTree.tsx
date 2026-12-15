@@ -13,6 +13,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { invoke } from "../../lib/electron";
 import { getEntryIcon, getEntryColor } from "./entryIcons";
 import { gatewayDeleteMessage, gatewayUsageCount } from "./gatewayForm";
+import { GONE_MANY, GONE_ONE, RESTORE_MANY, RESTORE_ONE, folderDeleteMessage } from "./deleteCopy";
 import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import ConfirmDialog from "../common/ConfirmDialog";
 import ConflictDot from "../sync/ConflictDot";
@@ -74,7 +75,6 @@ interface EntryTreeProps {
 
 type MenuPoint = Pick<React.MouseEvent, "clientX" | "clientY" | "preventDefault" | "stopPropagation">;
 
-const RESTORE_HINT = "You can bring them back from Recently deleted in Settings, Sync.";
 
 const MOVE_ACROSS_VAULTS_MESSAGE = "Entries move only within their own vault.";
 
@@ -1235,8 +1235,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       )}
 
       {deleteConfirm && (() => {
+        const { node } = deleteConfirm;
         let message: string;
-        if (deleteConfirm.node.kind === "folder") {
+        if (node.kind === "folder") {
           // Count all descendants (entries + subfolders) recursively
           const descendantFolderIds = new Set<string>();
           const collectDescendants = (parentId: string) => {
@@ -1247,22 +1248,19 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
               }
             }
           };
-          collectDescendants(deleteConfirm.node.id);
+          collectDescendants(node.id);
           const childEntryCount = entries.filter(
-            (e) => e.folder_id === deleteConfirm.node.id || (e.folder_id && descendantFolderIds.has(e.folder_id))
+            (e) => e.folder_id === node.id || (e.folder_id && descendantFolderIds.has(e.folder_id))
           ).length;
-          const totalItems = descendantFolderIds.size + childEntryCount;
-          message = totalItems > 0
-            ? `This folder contains ${totalItems} item${totalItems !== 1 ? "s" : ""}. Are you sure you want to delete "${deleteConfirm.node.name}" and all its contents?${canRestoreDeleted ? ` ${RESTORE_HINT}` : ""}`
-            : `Are you sure you want to delete the folder "${deleteConfirm.node.name}"?`;
-        } else if (deleteConfirm.node.credentialType === RD_GATEWAY_CREDENTIAL_TYPE) {
-          message = gatewayDeleteMessage(deleteConfirm.node.name, gatewayUsageCount(entries, deleteConfirm.node.id));
+          message = folderDeleteMessage(descendantFolderIds.size + childEntryCount, canRestoreDeleted);
+        } else if (node.credentialType === RD_GATEWAY_CREDENTIAL_TYPE) {
+          message = gatewayDeleteMessage(gatewayUsageCount(entries, node.id), canRestoreDeleted);
         } else {
-          message = `Are you sure you want to delete "${deleteConfirm.node.name}"?`;
+          message = canRestoreDeleted ? RESTORE_ONE : GONE_ONE;
         }
         return (
           <ConfirmDialog
-            title={`Delete ${deleteConfirm.node.kind === "folder" ? "folder" : "entry"}`}
+            title={`Delete ${node.name}?`}
             message={message}
             confirmLabel="Delete"
             variant="danger"
@@ -1274,8 +1272,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
       {multiDeleteConfirm && (
         <ConfirmDialog
-          title="Delete selected items"
-          message={`Are you sure you want to delete ${multiDeleteConfirm.count} selected items? ${canRestoreDeleted ? RESTORE_HINT : "This cannot be undone."}`}
+          title={`Delete ${multiDeleteConfirm.count} items?`}
+          message={canRestoreDeleted ? RESTORE_MANY : GONE_MANY}
           confirmLabel={`Delete ${multiDeleteConfirm.count} items`}
           variant="danger"
           onConfirm={confirmMultiDelete}

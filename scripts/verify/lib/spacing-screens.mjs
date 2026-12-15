@@ -240,7 +240,7 @@ async function dialogs(ctx, d, rec, env) {
   await waitForDialogs(d, 0);
   await selectEntry(d, env.ids.db);
   await dispatchDocumentEvent(d, 'conduit:delete-selected');
-  await waitForText(d, 'Are you sure you want to delete');
+  await waitForText(d, 'Delete db-01?');
   await rec.shot('dialog-confirm-delete', 'Delete confirm dialog (db-01)');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
