@@ -37,7 +37,7 @@ export async function submitWithAutoUnlock(device, password, { name, entries = 1
   await waitFor(() => autoUnlockFiles(device).length === entries, { timeoutMs: 15_000, label: `${device.name}: ${entries} sealed entries` });
 }
 
-/** "Open Vault File" in the Vaults pane with no vault open, the unlock dialog's checkbox ticked (spec 2.1). */
+/** "Open vault file" in the Vaults pane with no vault open, the unlock dialog's checkbox ticked (spec 2.1). */
 export async function openVaultWithAutoUnlock(device, file, password, { entries = 1 } = {}) {
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, file);
