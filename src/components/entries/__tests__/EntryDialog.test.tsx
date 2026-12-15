@@ -81,7 +81,7 @@ describe("EntryDialog type step", () => {
     expect(panel().querySelector("form")).toBeNull();
   });
 
-  it("draws the group labels without CSS uppercase and the types as plain rows, the entry color on the glyph only", () => {
+  it("draws the group labels without CSS uppercase and the types as plain rows with muted glyphs", () => {
     render(<EntryDialog onClose={vi.fn()} />);
     const label = screen.getByText("Connections");
     expect(label.className).not.toMatch(/uppercase|tracking/);
@@ -89,9 +89,10 @@ describe("EntryDialog type step", () => {
     const ssh = screen.getByRole("button", { name: "SSH" });
     expect(ssh.className).not.toMatch(/bg-well|border-card-border|text-entry-/);
     const glyph = (name: string) => screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("class") ?? "";
-    expect(glyph("SSH")).toContain("text-entry-ssh");
-    expect(glyph("Web")).toContain("text-entry-web");
-    expect(glyph("SSH key")).toContain("text-entry-sshkey");
+    for (const name of ["SSH", "Web", "SSH key"]) {
+      expect(glyph(name)).toContain("text-ink-muted");
+      expect(glyph(name)).not.toMatch(/text-entry-/);
+    }
   });
 
   it("keeps today's close behavior: no Escape, no scrim click, the close button closes", () => {
@@ -132,7 +133,20 @@ describe("EntryDialog form step", () => {
     expect(general.hasAttribute("data-selected")).toBe(true);
     fireEvent.click(within(nav).getByRole("button", { name: "Display" }));
     expect(within(nav).getByRole("button", { name: "Display" }).getAttribute("aria-current")).toBe("page");
-    expect(labelWithText("Resolution").querySelector("select")).not.toBeNull();
+    expect(screen.getByRole("combobox", { name: "Resolution" })).toBeTruthy();
+  });
+
+  it("shows group labels only when the nav has two or more groups", () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="ssh" />);
+    const nav = panel().querySelector("nav") as HTMLElement;
+    expect(buttonTexts(nav)).toEqual(["General", "Credentials", "Information"]);
+    expect(within(nav).queryByText("Common")).toBeNull();
+  });
+
+  it("sizes the form to its tab between a floor and a cap instead of a fixed height", () => {
+    render(<EntryDialog onClose={vi.fn()} presetType="ssh" />);
+    expect(panel().className.split(" ")).not.toContainEqual(expect.stringMatching(/^h-/));
+    expect(panel().className).toMatch(/\bmin-h-90\b/);
   });
 
   it("wraps each single field in its label, the first span holding the exact text", () => {

@@ -1,27 +1,34 @@
 /**
- * A tri-state checkbox rendered as a select with Default / On / Off options.
+ * A tri-state checkbox rendered as a settings row whose select offers Default / On / Off.
  * When "Default" is selected, the value is undefined (inherit from global defaults).
  */
-import { Select } from "../ui";
+import { useId, type ReactNode } from "react";
+import { Select, SettingsRow } from "../ui";
 
 interface DefaultableCheckboxProps {
   value: boolean | undefined;
   defaultValue: boolean;
   label: string;
+  description?: ReactNode;
   onChange: (value: boolean | undefined) => void;
+  children?: ReactNode;
 }
 
-export default function DefaultableCheckbox({ value, defaultValue, label, onChange }: DefaultableCheckboxProps) {
+export default function DefaultableCheckbox({ value, defaultValue, label, description, onChange, children }: DefaultableCheckboxProps) {
+  const id = useId();
   const selectValue = value === undefined ? "default" : value ? "on" : "off";
   const defaultLabel = defaultValue ? "On" : "Off";
 
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-body text-ink-secondary">{label}</span>
-      <div className="shrink-0">
+    <SettingsRow
+      title={label}
+      description={description}
+      htmlFor={id}
+      control={
         <Select
+          id={id}
+          width="md"
           value={selectValue}
-          aria-label={label}
           onChange={(e) => {
             const v = e.target.value;
             onChange(v === "default" ? undefined : v === "on");
@@ -31,7 +38,9 @@ export default function DefaultableCheckbox({ value, defaultValue, label, onChan
           <option value="on">On</option>
           <option value="off">Off</option>
         </Select>
-      </div>
-    </div>
+      }
+    >
+      {children}
+    </SettingsRow>
   );
 }

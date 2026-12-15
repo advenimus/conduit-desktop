@@ -20,17 +20,13 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <DefaultableCheckbox
-          value={config.enabled}
-          defaultValue={globalDefaults.autofillEnabled}
-          label="Enable autofill"
-          onChange={(v) => update({ enabled: v })}
-        />
-        <p className="text-meta text-ink-muted">
-          Shows a button in web sessions that fills the login form with this entry's login.
-        </p>
-      </div>
+      <DefaultableCheckbox
+        value={config.enabled}
+        defaultValue={globalDefaults.autofillEnabled}
+        label="Enable autofill"
+        description="Shows a button in web sessions that fills the login form with this entry's login."
+        onChange={(v) => update({ enabled: v })}
+      />
 
       {effectiveEnabled && (
         <>

@@ -53,6 +53,9 @@ interface EntryDialogProps {
   layer?: DialogLayer;
 }
 
+/** The form sizes to its tab; this caps a long tab, which then scrolls. */
+const FORM_MAX_HEIGHT = "min(640px, 80vh)";
+
 const DEFAULT_PORTS: Record<string, number> = {
   ssh: 22,
   rdp: 3389,
@@ -577,8 +580,8 @@ export default function EntryDialog({
         closeOnEscape={false}
         layout="custom"
         onSubmit={showForm ? () => void handleSubmit() : undefined}
-        className={showForm ? "h-[min(640px,80vh)]" : undefined}
-        style={{ maxHeight: "80vh" }}
+        className={showForm ? "min-h-90" : undefined}
+        style={{ maxHeight: showForm ? FORM_MAX_HEIGHT : "80vh" }}
       >
         <DialogHeader />
         <VaultContextStrip />
