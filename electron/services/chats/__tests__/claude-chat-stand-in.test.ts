@@ -272,7 +272,7 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     });
     await chat.send('Call echo with hello.');
     const asked = await question();
-    expect(asked).toMatchObject({ chat: { id: 'chat-1', name: 'Call echo with hello.' }, vault: VAULT, agent_name: 'Claude', detail: { tool: 'echo', summary: 'hello' } });
+    expect(asked).toMatchObject({ chat: { id: 'chat-1', name: 'Call echo with hello' }, vault: VAULT, agent_name: 'Claude', detail: { tool: 'echo', summary: 'hello' } });
     queue.answer(asked.request_id, { choice: 'once' });
     await first;
     expect(events).toContainEqual({ type: 'tool_result', id: expect.any(String), output: 'echo: hello', isError: false });

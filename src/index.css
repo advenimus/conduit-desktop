@@ -96,7 +96,6 @@
   --color-link: var(--c-accent-text);
   --color-link-hover: var(--c-accent-text-hover);
   --color-focus: var(--c-focus);
-  --color-badge: var(--c-badge-bg);
   --color-code: var(--c-code-bg);
   --color-btn-primary: var(--c-btn-primary-bg);
   --color-btn-primary-hover: var(--c-btn-primary-hover);
@@ -107,16 +106,20 @@
   --color-danger: var(--c-danger);
   --color-danger-bg: var(--c-danger-bg);
   --color-danger-border: var(--c-danger-border);
+  --color-danger-fill: var(--c-danger-fill);
   --color-warning: var(--c-warning);
   --color-warning-bg: var(--c-warning-bg);
   --color-warning-border: var(--c-warning-border);
+  --color-warning-fill: var(--c-warning-fill);
   --color-warning-border-strong: var(--c-warning-border-strong);
   --color-success: var(--c-success);
   --color-success-bg: var(--c-success-bg);
   --color-success-border: var(--c-success-border);
+  --color-success-fill: var(--c-success-fill);
   --color-info: var(--c-info);
   --color-info-bg: var(--c-info-bg);
   --color-info-border: var(--c-info-border);
+  --color-info-fill: var(--c-info-fill);
   --color-entry-ssh: var(--c-entry-ssh);
   --color-entry-rdp: var(--c-entry-rdp);
   --color-entry-vnc: var(--c-entry-vnc);

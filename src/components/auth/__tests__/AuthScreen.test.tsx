@@ -45,8 +45,11 @@ describe("AuthScreen", () => {
     expect(signIn.className).toContain("bg-btn-primary");
     expect(signIn.className).toContain("w-full");
     expect(button("Create account").className).toContain("text-link");
-    expect(button("Continue without signing in").className).toContain("text-ink-secondary!");
-    expect(button("Continue without signing in").className).toContain("hover:underline");
+    const local = button("Continue without signing in").className;
+    expect(local).toContain("text-ink-secondary");
+    expect(local).toContain("hover:text-ink");
+    expect(local).not.toMatch(/(^|\s)\S+!(\s|$)/);
+    expect(local).not.toContain("text-link");
   });
 
   it("says the trial in one muted line, with no icon row", () => {
@@ -84,6 +87,6 @@ describe("AuthScreen", () => {
     render(<AuthScreen />);
     const message = screen.getByText("Sign-in failed");
     expect(message).toHaveAttribute("data-cv-error");
-    expect(message.closest(".bg-danger-bg")).not.toBeNull();
+    expect(message.closest(".bg-danger-fill")).not.toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { releaseAfterText } from "./sync-copy";
 
 /** Actions of the plan enforcement dialogs and banners (docs/PLAN_ENFORCEMENT.md 4.6-4.8). */
 
-export const COPY_READY_TITLE = "Your copy is ready.";
+export const COPY_READY_TITLE = "Your copy is ready";
 
 export function openTeamTrial(): void {
   syncApi.openTeamTrial().catch((err) => {
@@ -48,12 +48,12 @@ export async function switchAccount(): Promise<void> {
 export async function releaseVault(): Promise<void> {
   try {
     const res = await syncApi.releaseOwnership();
-    if (res.released) toast.success("Vault released. The next account that opens it becomes its owner.");
-    else if (res.reason === "too_soon") toast.warning(releaseAfterText(res.retryAfterMs));
-    else if (res.reason === "unconfirmed") toast.error("Could not release this vault. Check your connection and try again.");
+    if (res.released) toast.success("Vault released", "The next account that opens it becomes its owner.");
+    else if (res.reason === "too_soon") toast.warning("Vault not released", releaseAfterText(res.retryAfterMs));
+    else if (res.reason === "unconfirmed") toast.error("Could not release this vault", "Check your connection and try again.");
   } catch (err) {
     console.error("[sync] Release failed:", err);
-    toast.error("Could not release this vault. Check your connection and try again.");
+    toast.error("Could not release this vault", "Check your connection and try again.");
   }
   await useSyncStore.getState().refresh();
 }

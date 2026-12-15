@@ -15,7 +15,7 @@
               {
                 "value": null,
                 "label": "Default",
-                "description": "The model Claude Code picks for your plan",
+                "description": "Claude Code picks for your plan",
                 "efforts": [
                   "low",
                   "medium",
@@ -103,7 +103,7 @@
               {
                 "value": null,
                 "label": "Default",
-                "description": "The model Codex picks",
+                "description": "Codex picks",
                 "efforts": [
                   "low",
                   "medium",
@@ -199,7 +199,7 @@
               {
                 "value": null,
                 "label": "Default",
-                "description": "The model Claude Code picks for your plan",
+                "description": "Claude Code picks for your plan",
                 "efforts": [
                   "low",
                   "medium",
@@ -287,7 +287,7 @@
               {
                 "value": null,
                 "label": "Default",
-                "description": "The model Codex picks",
+                "description": "Codex picks",
                 "efforts": [
                   "low",
                   "medium",

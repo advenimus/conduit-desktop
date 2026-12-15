@@ -601,8 +601,8 @@ in Recently deleted", which the dialog shows only for a synced vault).
   [Scan again] between tries), `copyRowAction(d, name, label, {targetPath})`, `closeOtherCopies(d)`.
 - Candidate preview "Merge '<label>'?": `candidatePreview(d)` (`{title, text, sections}`; section keys
   `Different values`, `Only in this copy`, `Deleted in this copy`, `Missing from this copy`),
-  `mergeCandidate(d, {deleteMissing})` (toast "Merged." or "Merged. N changes to review."),
-  `discardCandidate(d)` ([Don't merge]; toast "Copy set aside. Nothing was merged.").
+  `mergeCandidate(d, {deleteMissing})` (toast "Merged", with "N changes to review." as its message when some are left),
+  `discardCandidate(d)` ([Don't merge]; toast "Copy set aside", message "Nothing was merged.").
 - Mass change (another device deleted 10 or more items; toast "A sync from another device deleted or
   changed N items." with [Review]): `massChangeDetails(d)`, `undoMassChange(d, {uncheck})`,
   `keepMassChange(d)`.

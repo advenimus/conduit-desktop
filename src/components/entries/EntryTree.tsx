@@ -523,7 +523,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       toast.info(`${skipped} item${skipped > 1 ? "s" : ""} skipped (circular reference or insufficient permissions)`);
     }
     if (folderOnEntryRejected > 0) {
-      toast.info(`${folderOnEntryRejected} folder${folderOnEntryRejected > 1 ? "s" : ""} skipped. Folders cannot be nested under entries.`);
+      toast.info(`${folderOnEntryRejected} folder${folderOnEntryRejected > 1 ? "s" : ""} skipped`, "Folders cannot be nested under entries.");
     }
 
     // Resolve the target for entries and folders separately.

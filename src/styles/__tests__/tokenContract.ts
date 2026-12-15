@@ -19,13 +19,13 @@ export const COLOR_TOKENS: readonly string[] = [
   "btn-primary-bg", "btn-primary-hover", "btn-primary-fg",
   "btn-secondary-bg", "btn-secondary-fg", "btn-secondary-hover", "btn-secondary-border",
   "btn-danger-bg", "btn-danger-hover",
-  "accent", "accent-text", "accent-text-hover", "focus", "badge-bg", "badge-fg",
+  "accent", "accent-text", "accent-text-hover", "focus",
   "menu-hover-bg", "progress",
   "scrollbar-thumb", "scrollbar-thumb-hover", "scrollbar-thumb-active",
   "drop-bg", "code-bg", "menu-danger-hover-bg", "indent-guide", "scrim", "scrim-sidebar",
   // 2.2.4
   "danger", "warning", "success", "info",
-  "danger-bg", "danger-border", "warning-bg", "warning-border", "warning-border-strong", "info-bg", "info-border", "success-bg", "success-border",
+  "danger-bg", "danger-border", "danger-fill", "warning-bg", "warning-border", "warning-fill", "warning-border-strong", "info-bg", "info-border", "info-fill", "success-bg", "success-border", "success-fill",
   "state-connected", "state-connecting", "state-error", "favorite",
   "entry-ssh", "entry-rdp", "entry-vnc", "entry-web", "entry-credential", "entry-sshkey", "entry-document", "entry-command", "entry-folder",
   "team-bg", "team-border", "team-border-strong",
@@ -75,6 +75,8 @@ export const REMOVED_TOKENS: readonly string[] = [
   "radius-xs", "radius-control", "radius-container", "radius-overlay", "radius-xl",
   "shadow-sm", "shadow-md", "dropdown-bg", "dropdown-border", "menu-selection-bg", "menu-selection-border",
   "icon-sm", "icon", "icon-lg", "list-inset", "section-h",
+  // CountBadge has neutral and warning tones of its own.
+  "badge-bg", "badge-fg",
 ].map((name) => `--c-${name}`);
 
 /** Modern exact values from spec 2.2 as [dark, light]; tokens given only as a formula are left out. */
@@ -140,8 +142,6 @@ export const MODERN_VALUES: Readonly<Record<string, readonly [string, string]>> 
   "--c-accent-text": ["#38BDF8", "#0369A1"],
   "--c-accent-text-hover": ["#7DD3FC", "#075985"],
   "--c-focus": ["#0EA5E9", "#0369A1"],
-  "--c-badge-bg": ["#0369A1", "#0369A1"],
-  "--c-badge-fg": ["#FFFFFF", "#FFFFFF"],
   "--c-menu-hover-bg": ["#FFFFFF14", "#00000014"],
   "--c-progress": ["#0EA5E9", "#0EA5E9"],
   "--c-scrollbar-thumb": ["#A8A9AA85", "#646464C0"],
@@ -155,9 +155,9 @@ export const MODERN_VALUES: Readonly<Record<string, readonly [string, string]>> 
   "--c-success": ["#73C991", "#157A3A"],
   "--c-info": ["#38BDF8", "#0369A1"],
   "--c-danger-bg": ["#3A1D1D", "#FDEDED"],
-  "--c-danger-border": ["#F4877133", "#AD070733"],
+  "--c-danger-border": ["#FFFFFF1A", "#0000001A"],
   "--c-warning-bg": ["#352A05", "#FDF6E3"],
-  "--c-warning-border": ["#E5BA7D33", "#89550333"],
+  "--c-warning-border": ["#FFFFFF1A", "#0000001A"],
   "--c-warning-border-strong": ["#E5BA7D73", "#89550373"],
   "--c-entry-ssh": ["#4ADE80", "#15803D"],
   "--c-entry-rdp": ["#60A5FA", "#1D4ED8"],

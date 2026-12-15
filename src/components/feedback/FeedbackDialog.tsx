@@ -105,7 +105,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
       );
 
       if (result.success) {
-        toast.success("Feedback submitted. Thank you.");
+        toast.success("Feedback submitted", "Thank you.");
         onClose();
       } else {
         toast.error(result.error ?? "Couldn't submit your feedback");

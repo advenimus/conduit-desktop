@@ -404,7 +404,7 @@ describe("the chat's tool calls ask the user", () => {
     await chat.send('Context from Conduit: this chat is about the asset "nas-01".\n\nWhy is the pool degraded?', 'Why is the pool degraded?');
     void (fake.calls[0].options.canUseTool as CanUse)('mcp__conduit__echo', { text: 'hi' }, askOpts('toolu_1'));
     await settle();
-    expect(queue.listPending()[0].chat).toEqual({ id: 'chat-1', name: 'Why is the pool degraded?' });
+    expect(queue.listPending()[0].chat).toEqual({ id: 'chat-1', name: 'Why is the pool degraded' });
   });
 
   it("ends the call's pass with its result, and every pass with the turn", async () => {

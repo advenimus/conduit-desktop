@@ -157,7 +157,7 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
           sessionStore.closeSession(session.id).catch((err) => {
             console.error(`[tier] Failed to close session ${session.id}:`, err);
           });
-          toast.warning(`Session "${session.title}" disconnected due to plan change.`, {
+          toast.warning(`Session "${session.title}" disconnected due to plan change`, {
             actions: [{ label: 'Relaunch', onClick: () => window.electron?.invoke('app_relaunch') }],
           });
         }

@@ -19,6 +19,7 @@ describe("thinking in the chat", () => {
     const { container } = show([
       { type: "user_message", text: "hi" },
       { type: "thinking" },
+      { type: "thinking_delta", text: "Say hello back." },
       { type: "text_delta", text: "Hello." },
       { type: "turn_ended", outcome: "done" },
     ]);
@@ -57,15 +58,36 @@ describe("thinking in the chat", () => {
     expect(text.textContent).not.toContain("**");
   });
 
-  it("shows only the label when the provider shared no text", () => {
+  it("shows only the label while thinking with no shared text is going on", () => {
+    const { container } = show([
+      { type: "user_message", text: "hi" },
+      { type: "thinking" },
+    ]);
+    const row = rows(container)[0];
+    expect(row.dataset.cvChatThinking).toBe("live");
+    expect(row.tagName).not.toBe("DETAILS");
+    expect(row.textContent).toBe("Thinking");
+    expect(row.querySelector("[data-cv-chat-thinking-text]")).toBeNull();
+  });
+
+  it("drops the label once thinking with no shared text is over, so a finished reply has no empty Thinking line", () => {
     const { container } = show([
       { type: "user_message", text: "hi" },
       { type: "thinking" },
       { type: "text_delta", text: "Hello." },
+      { type: "turn_ended", outcome: "done" },
     ]);
-    const row = rows(container)[0];
-    expect(row.tagName).not.toBe("DETAILS");
-    expect(row.querySelector("[data-cv-chat-thinking-text]")).toBeNull();
+    expect(rows(container)).toEqual([]);
+    expect(container.querySelector("[data-cv-chat-agent]")?.textContent).toBe("Hello.");
+  });
+
+  it("drops the label as soon as the reply moves past it, while the turn still runs", () => {
+    const { container } = show([
+      { type: "user_message", text: "hi" },
+      { type: "thinking" },
+      { type: "text_delta", text: "Looking." },
+    ]);
+    expect(rows(container)).toEqual([]);
   });
 
   it("marks the thinking that is still going on, and only that one", () => {

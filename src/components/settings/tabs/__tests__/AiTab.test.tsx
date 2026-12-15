@@ -24,7 +24,7 @@ describe("AiTab", () => {
     const { rerender } = render(<AiTab settings={{ cli_font_size: 14, allow_external_agents: false } as never} setSettings={() => {}} onClose={() => {}} />);
     expect(screen.getByText("Approval mode")).toBeTruthy();
     expect(screen.getByText("Programs outside Conduit, and terminal chats, that use its tools.")).toBeTruthy();
-    expect(screen.getByText("Always-ask actions, like revealing a secret, ask in every mode.")).toBeTruthy();
+    expect(screen.getByText("Deleting or revealing still asks, in every mode.")).toBeTruthy();
     expect(screen.getByText("External agents are turned off, so this mode applies to terminal chats only.")).toBeTruthy();
     rerender(<AiTab settings={{ cli_font_size: 14, allow_external_agents: true } as never} setSettings={() => {}} onClose={() => {}} />);
     expect(screen.queryByText(/External agents are turned off/)).toBeNull();

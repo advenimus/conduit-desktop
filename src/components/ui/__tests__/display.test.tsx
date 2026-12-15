@@ -150,6 +150,18 @@ describe("Callout", () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
+  it("each tone sits on its 6% fill with the neutral hairline; only the icon carries the tone colour", () => {
+    const tones = ["info", "warning", "danger", "success"] as const;
+    const { container } = render(<>{tones.map((t) => <Callout key={t} tone={t} title={t}>Body</Callout>)}</>);
+    const boxes = [...container.children] as HTMLElement[];
+    tones.forEach((tone, i) => {
+      const cls = boxes[i].className.split(" ");
+      expect(cls).toEqual(expect.arrayContaining([`bg-${tone}-fill`, `border-${tone}-border`]));
+      expect(cls.some((c) => /^text-(info|warning|danger|success)$/.test(c))).toBe(false);
+      expect(boxes[i].querySelector("svg")?.closest(`.text-${tone}`)).not.toBeNull();
+    });
+  });
+
   it("has no close button unless onDismiss is set", () => {
     render(<Callout title="Heads up">Sync is paused.</Callout>);
     expect(screen.queryByRole("button")).toBeNull();
@@ -200,7 +212,7 @@ describe("Banner", () => {
     expect(labels).toEqual(["Review", "Not Now"]);
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(onReview).toHaveBeenCalled();
-    expect(banner.className).toContain("bg-warning-bg");
+    expect(banner.className).toContain("bg-warning-fill");
   });
 
   it("draws actions as small buttons, filled where primary (D-27), inside the 26px row", () => {

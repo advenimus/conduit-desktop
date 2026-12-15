@@ -75,7 +75,7 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
         />
         <SettingsRow
           title="Approval mode"
-          description="Always-ask actions, like revealing a secret, ask in every mode."
+          description="Deleting or revealing still asks, in every mode."
           control={
             <Select
               aria-label="External agent approval mode"

@@ -402,7 +402,7 @@ The header and banner part, read as the desktop's chat pane reads them (older ho
 - `memory`: `off_chat` (the chat was started with memory off and runs on the host), `off_settings`
   (Settings, Memory turns memory off for every chat) or `on`. The header shows "Memory off" for
   either off value.
-- `title`: the chat list's title (the user's name for it, else its first message), or `Chat`.
+- `title`: the chat list's title (the user's name for it, else the first line of its first message without its closing punctuation, cut at 80 characters with "…"), or `Chat`.
 - `modes`: as `host.info`'s.
 - `paused`: the paused banner's title and lines, built by the desktop banner's own word module
   (`electron/services/chats/paused-words.ts`), or null. `vault` names the vault a lock paused the chat
@@ -709,8 +709,10 @@ Events are the host's saved chat events (`electron/services/chats/chat-events.ts
 - Reply text comes whole: the pieces of a reply arrive as one `text_delta` at each tool call and at
   the end of the turn, never character by character, so a secret is checked as a whole. Thinking
   text the provider shared comes the same way: one `thinking_delta` after its `thinking` event, ended
-  by the next reply text, tool call or turn end. A phone that does not know `thinking_delta` skips it
-  and still shows the Thinking row from the `thinking` event.
+  by the next reply text, tool call or turn end. A phone that does not know `thinking_delta` skips it.
+  A Thinking row with no text shows only while that thinking goes on (the `thinking` event is the
+  turn's latest block and the turn is running); once the reply moves past it or the turn ends, the
+  row goes, so a finished reply shows a Thinking row only where it has text.
 - A `tool_result` event's `images` name each picture without its data: `{"kind":"image","mediaType":"image/png"}`
   or `{"kind":"removed","reason":"expired"}`. The phone asks for the data with `chat.picture` while it
   shows the picture. A picture can show anything that was on the screen it was taken of, secrets
@@ -806,13 +808,13 @@ either app ships it. A dash means that side has no such control.
 | Concept | Desktop (shape) | Phone (`ChatIcon`) | Notes |
 |---|---|---|---|
 | Claude, Codex | `EngineLogo` | `ProviderLogo` (`ClaudeLogo`, `CodexLogo` assets) | The model button and chip, the chat list rows and the new chat's provider switch; no large logo in the empty chat |
-| Thinking | - | - | A plain muted line, no icon, no pulse |
+| Thinking | - | - | A plain muted line, no icon, no pulse; with no text it shows only while live |
 | Memory note, memories line | `bookmark` (Bookmark) | `memory`: `bookmark` | The phone has no memory screens yet |
 | Tool call | `tool` (Wrench) | none | On the desktop it leads the row; the phone's row starts with the command. The outcome trails it |
 | Tool running | `loader`, spinning | `ProgressView` | The system spinner |
 | Tool done | `circleCheck`, success colour | `toolDone`: `checkmark.circle.fill`, green | |
 | Tool failed | `circleX`, danger colour | `toolFailed`: `xmark.circle.fill`, red | |
-| Tool did not finish | `playerStop` (Square), warning colour | `toolCutOff`: `stop.fill`, orange | |
+| Tool did not finish | `circleStop` (CircleStop), muted, with "Did not finish" | `toolCutOff`: `stop.circle`, muted | An empty square reads as an unchecked checkbox, so both apps circle it like the other outcomes |
 | Tool did not run | `ban` | `toolRefused`: `nosign` | |
 | Note | `infoCircle` | `note`: `info.circle` | |
 | Error note | `alertCircle` | `errorNote`: `exclamationmark.circle.fill` | |

@@ -69,7 +69,7 @@ Icons are 16px in chrome and rows, 12px only inside tags and for chevrons, 20px 
 
 **Surfaces**: page `editor`, pane `sidebar`, raised `overlay`, recessed `well` (code and input wells only). A `Card` is raised: `bg-overlay`, a hairline border (`--c-card-border`, ink at 10%), radius 10, padding 16. Dark themes get depth from surface steps and hairlines; shadows (`shadow-overlay`, `shadow-modal`) are only for floating layers: menus, popovers, dialogs, toasts.
 
-**Colour**: the accent marks the primary action, the focus ring, links, the composer focus edge and a selected toggle, nothing else. Hover and selection are neutral everywhere, DOM menus and popup menus included (`--c-menu-hover-bg`, no outline). Status colours carry meaning only. Entry-type hues live in the tree and the tab glyph only. Text fields and selects draw their edge in `--c-input-border` (the checkbox border, at least 3:1 on every surface).
+**Colour**: the accent marks the primary action, the focus ring, links, the composer focus edge and a selected toggle, nothing else. Hover and selection are neutral everywhere, DOM menus and popup menus included (`--c-menu-hover-bg`, no outline). Status colours carry meaning only. Entry-type hues live in the tree and the tab glyph only. Text fields and selects draw their edge in `--c-input-border` (the checkbox border, at least 3:1 on every surface). A notice (`Callout`, a warning `Banner`, the sync and invitation strips) keeps its tone in the 16px icon only: it sits on `--c-<tone>-fill` (the tone at 6% over `overlay`) with the neutral hairline (`--c-<tone>-border` is `--c-card-border`). The 10% `--c-<tone>-bg` tint is for small marks that carry tone text: `Tag`, the Beta pill, diff lines. The approval card's `--c-warning-border-strong` edge is the one coloured border.
 
 **Motion**: one easing (`--c-ease-out`), 100ms for feedback (`--c-motion-fast`, Tailwind's default transition), 150 to 250ms for enter and exit (`--c-motion-close`, `--c-motion-open`; toasts use them too). Name the properties; no `transition-all`. Nothing loops unless it is live right now: a connecting dot, a running command, a reply being written.
 
@@ -327,8 +327,6 @@ Contrast on Modern's grays [V computed with an sRGB script during the restyle re
 | `--c-accent-text` | `var(--c-accent-400)` | same | `#38BDF8` | `#0369A1` | `textLink.foreground` role |
 | `--c-accent-text-hover` | `var(--c-accent-300)` | same | `#7DD3FC` | `#075985` | `textLink.activeForeground` role |
 | `--c-focus` | `var(--c-accent-500)` | `var(--c-accent-600)` | `#0EA5E9` | `#0369A1` | `focusBorder` role ([ADAPT] opaque; Modern light and five schemes override it, 2.3) |
-| `--c-badge-bg` | `var(--c-btn-primary-bg)` | same | `#0369A1` | `#0369A1` | `badge.background` role |
-| `--c-badge-fg` | `#FFFFFF` | same | `#FFFFFF` | `#FFFFFF` | `badge.foreground` |
 | `--c-menu-selection-bg` | `color-mix(in srgb, var(--c-accent) 15%, transparent)` | `… 10%` | `#0EA5E926` | `#0EA5E91A` | `menu.selectionBackground` role |
 | `--c-menu-selection-border` | `var(--c-accent)` | same | `#0EA5E9` | `#0EA5E9` | `menu.selectionBorder` role |
 | `--c-menu-danger-hover-bg` | `color-mix(in srgb, var(--c-danger) 10%, transparent)` | same | same formula | same formula | none in VS Code; the active danger item in popup and DOM menus |
@@ -595,7 +593,7 @@ The tokens test enforces these for all 7 schemes × 2 modes, with exact `color-m
 2. Tab text on its own surface ≥ 4.5:1: `tab-fg` on `tabstrip`; `tab-fg-active` on `tab-active-bg`; `tab-fg-hover` on `tab-hover-bg`.
 3. Tone text on its own tint ≥ 4.5:1: `danger` on `danger-bg`, `warning` on `warning-bg`, `success` on `success-bg`; `info` on `info-bg` ≥ 3:1.
 4. Text in selected rows ≥ 4.5:1: `ink` and `ink-secondary` on `selected` over `sidebar`, and on `selected-inactive` over `overlay` and `sidebar`. Text on inner surfaces: `ink-muted` and `ink-faint` ≥ 4.5:1 on `well` over `shell`, `editor`, `overlay` and `sidebar`; `ink-secondary` ≥ 4.5:1 and `ink-muted` icons ≥ 3:1 on `menu-selection-bg` over `overlay`; `danger` ≥ 4.5:1 on `menu-danger-hover-bg` over `overlay`.
-5. White on `btn-primary-bg`, `btn-primary-hover`, `badge-bg`, `btn-danger-bg`, `btn-danger-hover` ≥ 4.5:1.
+5. White on `btn-primary-bg`, `btn-primary-hover`, `btn-danger-bg`, `btn-danger-hover` ≥ 4.5:1.
 6. Non-text ≥ 3:1: `focus` (also on `selected` and `selected-inactive` over `overlay` and `sidebar`, and on `selected` over `well`); `checkbox-border` on `shell`, `editor`, `overlay` and `checkbox-bg`; `state-*` and `entry-*` on the surfaces they sit on; **`favorite` on `sidebar` and on `selected` over `sidebar`** (new); `info` on `info-bg`.
 7. `ink-disabled` is exempt and never used for enabled text.
 

@@ -129,7 +129,7 @@ describe("a question from the chat's agent", () => {
     ask({ ...RUN, kind: "always_ask", choices: ["once", "deny"], detail: { type: "tool_call", tool: "scheduled_chat_create", tool_class: "always-ask", target: null, summary: "Backup check", schedule } });
     const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
     expect(shown.getByRole("heading", { name: 'Set up the scheduled chat "Backup check"?' })).toBeInTheDocument();
-    for (const text of ["Check the backups.", "Every 6 hours", "Every open vault", "Full auto: its runs act without asking", "Northwind IT"]) {
+    for (const text of ["Check the backups.", "Every 6 hours", "Every open vault", "Full auto: runs act without asking", "Northwind IT"]) {
       expect(shown.getByText(text)).toBeInTheDocument();
     }
     expect(shown.queryByText("Action")).not.toBeInTheDocument();

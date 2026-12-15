@@ -44,7 +44,7 @@ describe("a question about an agent's scheduled chat", () => {
       "Each run": "Check the backups on nas-01.",
       When: "Every 6 hours",
       Vaults: "Home, Clinic",
-      Mode: "Full auto: its runs act without asking",
+      Mode: "Full auto: runs act without asking",
       Agent: "Claude",
     });
   });
@@ -77,6 +77,6 @@ describe("a question about an agent's scheduled chat", () => {
         <ScheduleRows schedule={NEW} />
       </dl>,
     );
-    expect(screen.getByText("Full auto: its runs act without asking").className).toContain("text-warning");
+    expect(screen.getByText("Full auto: runs act without asking").className).toContain("text-warning");
   });
 });

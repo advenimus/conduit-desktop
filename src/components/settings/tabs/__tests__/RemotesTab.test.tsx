@@ -203,7 +203,7 @@ describe("Settings, Paired phones: the paired phones", () => {
       "A phonePaired Nov 12, 2026. Not used yet.Remove",
     ]);
     expect(screen.getByRole("button", { name: "Pair another phone" })).toBeTruthy();
-    expect(screen.queryByText("Pair your phone with this computer")).toBeNull();
+    expect(screen.queryByText("None yet")).toBeNull();
   });
 
   it("lists phones paired to the account's other computers apart, naming the computer", async () => {
@@ -219,7 +219,12 @@ describe("Settings, Paired phones: the paired phones", () => {
     listed = [remote("z", { thisHost: false, hostName: "Work Laptop" })];
     render(<RemotesTab />);
     await screen.findByText("Phone z");
-    expect(screen.getByText("Pair your phone with this computer")).toBeTruthy();
+    const pair = screen.getByRole("button", { name: "Pair your phone" });
+    const row = screen.getByText("None yet").closest(".border-b")!;
+    expect(row.textContent).toBe("On this computerNone yetPair your phone");
+    expect(row.contains(pair)).toBe(true);
+    expect(row.querySelector("svg")).toBeNull();
+    expect(row.className).not.toContain("text-center");
   });
 
   it("removes a phone once confirmed, says so, and lists again", async () => {

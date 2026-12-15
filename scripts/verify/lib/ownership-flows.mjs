@@ -98,6 +98,6 @@ export async function releaseFromSettings(ctx, device) {
   await ctx.ui.clickText(device, 'Release this vault...', { exact: true, selector: `${SELECTORS.settingsRoot.hook} button` });
   await waitForDialog(device, 'Release this vault?');
   await clickInDialog(device, 'Release this vault?', 'Release');
-  await waitForToast(device, 'Vault released.', { timeoutMs: 20_000 });
+  await waitForToast(device, 'Vault released', { timeoutMs: 20_000 });
   await cancelSettings(device);
 }

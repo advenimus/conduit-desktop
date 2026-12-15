@@ -40,6 +40,7 @@ export const SEMANTIC_ICON_NAMES = [
   "infoCircle",
   "circleCheck",
   "circleX",
+  "circleStop",
   "ban",
   "hand",
   "loader",

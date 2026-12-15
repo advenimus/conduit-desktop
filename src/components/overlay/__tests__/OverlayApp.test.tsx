@@ -29,7 +29,7 @@ const FOUR: OverlayState = {
   update: null,
   toasts: [
     { id: "a", type: "success", title: "Username copied" },
-    { id: "b", type: "info", title: "Sidebar pinned." },
+    { id: "b", type: "info", title: "Sidebar pinned" },
     { id: "c", type: "warning", title: "Sync paused", actions: [{ id: "c:0", label: "Retry" }] },
     { id: "d", type: "error", title: "No password available" },
   ],

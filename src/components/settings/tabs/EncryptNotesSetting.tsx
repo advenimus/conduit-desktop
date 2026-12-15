@@ -29,7 +29,7 @@ export default function EncryptNotesSetting({ vault }: { vault: SettingsVault })
     <SettingsSection title="Notes">
       <SettingsRow
         title="Secrets in notes"
-        description={`Turns every !!secret!! left in older notes of ${vault.name} into an encrypted secret.`}
+        description="Turns each !!secret!! in older notes into an encrypted one."
         control={
           <Button size="sm" onClick={() => void encryptAll()} loading={busy} loadingLabel="Encrypting...">
             Encrypt secrets

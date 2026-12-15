@@ -291,6 +291,18 @@ describe('the saved chats store', () => {
       expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual([null]);
     });
 
+    it('drops the closing punctuation of the first message from the title, and keeps the rest', async () => {
+      const store = open();
+      await saved(store, [{ type: 'user_message', text: 'Look at web-01, and tell me what it runs.\nThen stop.' }]);
+      expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual(['Look at web-01, and tell me what it runs']);
+    });
+
+    it('keeps a first message that is only punctuation as it is', async () => {
+      const store = open();
+      await saved(store, [{ type: 'user_message', text: '?' }]);
+      expect((await store.list(OWNER)).chats.map((c) => c.title)).toEqual(['?']);
+    });
+
     it('keeps a first message of exactly the title length whole', async () => {
       const store = open();
       await saved(store, [{ type: 'user_message', text: 'y'.repeat(80) }]);

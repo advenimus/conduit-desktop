@@ -51,8 +51,8 @@ export interface EffortOption {
 }
 
 const DEFAULT_ROWS: Record<ChatProvider, Omit<ModelRow, 'value'>> = {
-  claude: { label: 'Default', description: 'The model Claude Code picks for your plan' },
-  codex: { label: 'Default', description: 'The model Codex picks' },
+  claude: { label: 'Default', description: 'Claude Code picks for your plan' },
+  codex: { label: 'Default', description: 'Codex picks' },
 };
 
 /** The Effort entries for these levels: Default first where the provider has one, then each level. */

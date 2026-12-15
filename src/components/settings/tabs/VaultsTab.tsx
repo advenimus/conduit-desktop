@@ -67,10 +67,10 @@ export default function VaultsTab({ settings, setSettings }: TabProps) {
   const minutes = normalizeIdleMinutes(settings.vault_idle_lock_minutes);
   return (
     <div className="space-y-6">
-      <SettingsSection title="Auto-lock">
+      <SettingsSection title="Auto-lock" description="Trusted vaults stay unlocked.">
         <SettingsRow
           title="Lock vaults when idle"
-          description="Every vault but the trusted ones locks, and its connections close, when this computer is idle or its screen locks."
+          description="Or when the screen locks. Connections close."
           control={
             <Select
               aria-label="Lock vaults when idle"

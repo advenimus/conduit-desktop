@@ -215,13 +215,13 @@ async function makeSeparateVault(ctx) {
   const target = path.join(path.dirname(original), 'Separate.conduit');
   const mark = await toastMark(a);
   await answerSameDeviceCopy(a, 'separate', { copyName: 'Vault.conduit', targetPath: target });
-  const saved = await waitForToast(a, 'Saved as a separate vault.', { after: mark });
+  const saved = await waitForToast(a, 'Saved as a separate vault', { after: mark });
   ctx.checkEqual(saved.actions, ['Open it'], 'the toast offers [Open it]');
   const fork = vaultIdentity(target, scratch(ctx));
   ctx.check(fork.lineageId && fork.lineageId !== before.id.lineageId && fork.genesisId !== before.id.genesisId && fork.vaultId !== before.id.vaultId, `the new file has its own lineage, genesis and vault id: ${JSON.stringify(fork)} vs ${JSON.stringify(before.id)}`);
   ctx.checkEqual(fileSha256(original), before.sha, 'the original file is byte-for-byte untouched by the fork');
 
-  await clickToastAction(a, 'Saved as a separate vault.', 'Open it');
+  await clickToastAction(a, 'Saved as a separate vault', 'Open it');
   const opened = await unlockShownDialog(a, PW);
   ctx.checkEqual(opened.outcome, 'unlocked', `the separate vault opens with the same password (${opened.dialogs?.join(', ') ?? ''})`);
   const state = await ctx.ui.readSyncState(a);

@@ -125,7 +125,7 @@ describe('a chat that was waiting on a question when Conduit closed (provider st
     expect(after.queue.listPending()).toEqual([]);
     await after.host.resume(chatId, 'claude', point!, saved);
     const again = await until(() => after.queue.listPending()[0], 'the question asked again');
-    expect(again).toMatchObject({ chat: { id: chatId, name: 'Call echo with survives?' }, vault: VAULT, agent_name: 'Claude', detail: { tool: 'echo', summary: 'survives?' } });
+    expect(again).toMatchObject({ chat: { id: chatId, name: 'Call echo with survives' }, vault: VAULT, agent_name: 'Claude', detail: { tool: 'echo', summary: 'survives?' } });
     expect(after.events().some((e) => e.type === 'user_message')).toBe(false);
 
     after.queue.answer(again.request_id, { choice: 'once' });

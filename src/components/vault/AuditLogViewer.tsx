@@ -193,7 +193,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   const dateGroups = groupByDate(allEntries);
 
   const filterRow = (
-    <div className={cx("flex items-center gap-2 px-4 py-2", embedded && "border-b border-divider")}>
+    <div className={cx("flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2", embedded && "border-b border-divider")}>
       <SegmentedControl aria-label="Event group" options={GROUP_OPTIONS} value={group} onChange={setGroup} />
       <Button
         ref={typesRef}
@@ -232,7 +232,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
           )}
         </Menu>
       </Popover>
-      <span className="ml-auto flex items-center gap-2 text-meta text-ink-muted">
+      <span className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap text-meta text-ink-muted">
         {loading && <Spinner size={16} />}
         {allEntries.length} event{allEntries.length !== 1 ? "s" : ""}
       </span>
