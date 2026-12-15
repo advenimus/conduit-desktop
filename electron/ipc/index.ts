@@ -21,6 +21,7 @@ import { registerFolderHandlers } from './folder.js';
 import { registerRdpHandlers } from './rdp.js';
 import { readSettings, registerSettingsHandlers, writeSettings } from './settings.js';
 import { registerTerminalHandlers } from './terminal.js';
+import { registerTerminalChatHandlers } from './terminal-chats.js';
 import { registerUiStateHandlers } from './ui-state.js';
 import { registerMenuHandlers } from './menu.js';
 import { registerUpdaterHandlers } from './updater.js';
@@ -87,6 +88,7 @@ export function registerIpcHandlers(): void {
 
   // ── Terminal commands ────────────────────────────────────────────────
   registerTerminalHandlers();
+  registerTerminalChatHandlers();
 
   // ── Vault + Credential commands ─────────────────────────────────────
   registerVaultHandlers();

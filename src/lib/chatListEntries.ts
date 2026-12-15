@@ -60,7 +60,7 @@ export function chatListEntries(
       updatedAt: chat.startedAt,
       pinned: false,
       archived: false,
-      activity: "running",
+      activity: chat.working ? "running" : "idle",
     }))
     .filter((entry) => words.every((w) => entry.title.toLowerCase().includes(w)));
   return [...saved, ...running];
