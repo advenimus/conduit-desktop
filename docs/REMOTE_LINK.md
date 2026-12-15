@@ -402,7 +402,7 @@ The header and banner part, read as the desktop's chat pane reads them (older ho
 - `memory`: `off_chat` (the chat was started with memory off and runs on the host), `off_settings`
   (Settings, Memory turns memory off for every chat) or `on`. The header shows "Memory off" for
   either off value.
-- `title`: the chat list's title (the user's name for it, else its first message), or `Chat`.
+- `title`: the chat list's title (the user's name for it, else the first line of its first message without its closing punctuation, cut at 80 characters with "…"), or `Chat`.
 - `modes`: as `host.info`'s.
 - `paused`: the paused banner's title and lines, built by the desktop banner's own word module
   (`electron/services/chats/paused-words.ts`), or null. `vault` names the vault a lock paused the chat

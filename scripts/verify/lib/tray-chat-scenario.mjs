@@ -15,6 +15,8 @@ const CARD = `${CHAT} [data-cv-chat-question]`;
 const MODE = `${CHAT} button[data-cv-chat-mode-button]`;
 const CHAT_TAB = '[data-tabbar] [data-cv-tab="__chat__"]';
 const FIRST = 'Look at web-01.';
+/** The chat's name: its first message without the closing full stop. */
+const FIRST_TITLE = 'Look at web-01';
 
 function screen(device) {
   return device.page.evaluate(({ chat, card }) => {
@@ -86,12 +88,12 @@ export async function chatsRunWithWindowClosed(ctx) {
   const tray = await trayState(device);
   ctx.checkEqual(tray.visible, false, 'the window is still closed');
   ctx.checkEqual(tray.title, '1', 'the tray icon counts the waiting question');
-  const row = tray.items.find((i) => i.label === FIRST);
+  const row = tray.items.find((i) => i.label === FIRST_TITLE);
   ctx.check(tray.menu.includes('Needs you') && !!row, `the tray menu lists the chat under Needs you: ${JSON.stringify(tray.items)}`);
   ctx.check(row?.sublabel?.length > 0, `the row says what the agent wants: ${row?.sublabel}`);
   ctx.check(tray.items.some((i) => i.label === '1 vault open' && i.enabled === false), 'the menu says one vault is open');
   ctx.checkEqual(tray.items.find((i) => i.label === 'Quit Conduit')?.sublabel, 'Stops 1 running chat.', 'Quit says it stops the running chat');
-  ctx.checkEqual([asked.notice.title, asked.notice.actions], [`${FIRST} needs your OK`, ['Allow once', 'Deny', 'Open chat']], 'the notification offers Allow once, Deny and Open chat');
+  ctx.checkEqual([asked.notice.title, asked.notice.actions], [`${FIRST_TITLE} needs your OK`, ['Allow once', 'Deny', 'Open chat']], 'the notification offers Allow once, Deny and Open chat');
   ctx.check(asked.notice.body.endsWith(`, in ${asked.question.vault.name}.`), `the notification names the vault: ${asked.notice.body}`);
   ctx.step('window closed: the chat asks, the tray counts 1 and lists it, a notification offers Once, Deny and Open chat');
 
@@ -105,8 +107,8 @@ export async function chatsRunWithWindowClosed(ctx) {
 
   await send(ctx, device, 'Note that web-01 is patched.');
   await waitForQuestion(ctx, device, 'second message');
-  await ctx.ui.waitFor(async () => (await trayState(device)).items.some((i) => i.label === FIRST), { label: 'the chat in the tray menu again' });
-  await clickTrayItem(device, FIRST);
+  await ctx.ui.waitFor(async () => (await trayState(device)).items.some((i) => i.label === FIRST_TITLE), { label: 'the chat in the tray menu again' });
+  await clickTrayItem(device, FIRST_TITLE);
   await ctx.ui.waitFor(async () => (await trayState(device)).visible === true && (await screen(device)).cardShown, { label: 'the tray row opened the window on the chat and its question' });
   await ctx.shot(device, 'opened-from-tray-row');
   await ctx.ui.clickText(device, 'Allow once', { exact: true, selector: `${CARD} button` });
