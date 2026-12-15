@@ -1157,10 +1157,11 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
                 }
                 return null;
               })()}
-              {!isFolder && !isLocked && favoriteIds.has(node.id) && (
-                <StarFilledIcon size={16} className="shrink-0 text-ink-muted" />
+              {!isFolder && !isLocked && favoriteIds.has(node.id) ? (
+                <StarFilledIcon size={16} className="shrink-0 text-favorite" />
+              ) : (
+                <KnowledgeBadge info={knowledgeCounts.get(node.id)} />
               )}
-              <KnowledgeBadge info={knowledgeCounts.get(node.id)} />
               {tagRows && vault && (
                 <Tag data-cv-hit-vault="" title={`In ${vault.name}`} className="max-w-40">
                   <span className="truncate">{vault.name}</span>
