@@ -265,26 +265,20 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
       {(showTeamOnboarding || showTrialPromo || showTrialStatus) && (
         <div data-cv-sidebar-notes="" className="shrink-0 px-3 pb-2">
           {showTeamOnboarding && (
-            <InlineNote
-              size="sm"
-              icon="users"
-              action={
-                <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
-                      dismissOnboarding();
-                    }}
-                  >
-                    Create team vault
-                  </Button>
-                  <IconButton size="sm" icon="close" label="Dismiss" onClick={dismissOnboarding} />
-                </>
-              }
-            >
-              Share credentials with your team
+            <InlineNote size="sm" icon="users" action={<IconButton size="sm" icon="close" label="Dismiss" onClick={dismissOnboarding} />}>
+              {/* The pane is too narrow for a sentence beside the button, so the button says it and its tip says why. */}
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Share credentials with your team"
+                className="-ml-2"
+                onClick={() => {
+                  document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
+                  dismissOnboarding();
+                }}
+              >
+                Create team vault
+              </Button>
             </InlineNote>
           )}
           {showTrialPromo && (

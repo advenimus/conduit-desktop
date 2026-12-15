@@ -528,11 +528,11 @@ describe("VaultPanel notes", () => {
 
   it("offers the first team vault as a quiet line and dismisses it", () => {
     setup({ signedIn: "authenticated", onboarding: true });
-    const line = screen.getByText("Share credentials with your team");
-    expect(notes().contains(line)).toBe(true);
+    const create = within(notes()).getByRole("button", { name: "Create team vault" });
+    expect(create.title).toBe("Share credentials with your team");
     expect(buttonsIn(notes()).map((b) => b.textContent?.trim() || b.title)).toEqual(["Create team vault", "Dismiss"]);
     fireEvent.click(within(notes()).getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText("Share credentials with your team")).toBeNull();
+    expect(screen.queryByText("Create team vault")).toBeNull();
     expect(localStorage.getItem("conduit:team-onboarding-dismissed")).toBe("true");
   });
 });
