@@ -58,7 +58,7 @@ Rule of thumb for every screen: quiet chrome, one accent, no box unless it holds
 | `--c-toolbar-btn` | 28px | `size-toolbar` | `IconButton` md (sm is 24); both draw a 16px glyph |
 | `--c-tabstrip-h` | 38px | `h-tabstrip` | Pane tab bars, pane headers, the chat header row |
 | `--c-tab-h` | 28px | (tabs.css) | A pane tab |
-| `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close |
+| `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close. Past it the row scrolls and rests with no tab cut at its start (`layout/tabReveal.ts`) |
 | `--c-banner-h` | 28px | `min-h-(--c-banner-h)` | Banners |
 | `--c-content-w` | 720px | `max-w-content` | The chat transcript and composer column; Home and text pages run 720 to 960 |
 
