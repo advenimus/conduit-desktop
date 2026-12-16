@@ -3,8 +3,9 @@
  * A VNC connection in the main process: it logs in, keeps the current picture of the remote
  * screen with no view open, and says when the server ends it.
  */
+import crypto from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeVncServer, type FakeVncServerOptions, type Rgb } from './fake-vnc-server.js';
+import { FakeVncServer, MACOS_ARD_PRIME, type FakeVncServerOptions, type Rgb } from './fake-vnc-server.js';
 import { VncConnection } from '../connection.js';
 import type { VncConfig } from '../login.js';
 
@@ -81,6 +82,61 @@ describe('VNC connection in the main process', () => {
     expect(server.chosen).toEqual([type]);
     expect(server.logins).toEqual([expect.objectContaining({ type, ok: true })]);
     expect(await pictureColour(connection)).toEqual([0x33, 0x66, 0x99]);
+  });
+});
+
+describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
+  const USER = { username: 'ana', password: 'pw' };
+
+  /** The longest the event loop went without running a timer while `work` ran. */
+  async function longestBlock(work: () => Promise<unknown>): Promise<number> {
+    let last = performance.now();
+    let longest = 0;
+    const tick = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 1);
+    try {
+      await work();
+    } finally {
+      clearInterval(tick);
+    }
+    return longest;
+  }
+
+  // Checking a server-chosen 4096-bit prime took seconds of blocking work in the main process.
+  it('logs in without holding up the main process', async () => {
+    const server = await serve({ offers: [30], ...USER });
+
+    const block = await longestBlock(() => open(server, USER));
+
+    expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
+    expect(block).toBeLessThan(500);
+  });
+
+  it.each([
+    ['a 1024-bit group', BigInt(`0x${crypto.getDiffieHellman('modp2').getPrime('hex')}`)],
+    ['a 4096-bit prime that is not the macOS group', MACOS_ARD_PRIME - 2n],
+  ])('refuses %s and sends nothing', async (_name, ardPrime) => {
+    const server = await serve({ offers: [30], ...USER, ardPrime });
+
+    const message = await open(server, USER).then(() => 'logged in', (e: Error) => e.message);
+
+    expect(message).toMatch(/^The VNC connection failed: .*ARD/);
+    expect(server.logins).toEqual([]);
+  });
+
+  it.each([
+    ['1', () => 1n],
+    ['the prime less one', (p: bigint) => p - 1n],
+  ])('refuses a server key of %s, which would make the shared secret guessable', async (_name, ardServerKey) => {
+    const server = await serve({ offers: [30], ...USER, ardServerKey });
+
+    const message = await open(server, USER).then(() => 'logged in', (e: Error) => e.message);
+
+    expect(message).toMatch(/^The VNC connection failed: .*ARD/);
+    expect(server.logins).toEqual([]);
   });
 });
 
