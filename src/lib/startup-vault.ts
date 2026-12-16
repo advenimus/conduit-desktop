@@ -170,18 +170,25 @@ const severalRunner: StepRunner = {
   toastMissing: (missing) => toastMissing(missing.fileName, vaultName(missing.path)),
 };
 
-function teamReady(): Promise<boolean> {
+/** Whether this device can open a team vault now; "failed" when the check itself failed (logged). */
+async function teamReady(): Promise<"ready" | "not_ready" | "failed"> {
   const { isTeamMember, authMode } = useAuthStore.getState();
-  if (!isTeamMember || authMode !== "authenticated") return Promise.resolve(false);
-  return invoke<boolean>("identity_key_exists").catch(() => false);
+  if (!isTeamMember || authMode !== "authenticated") return "not_ready";
+  try {
+    return (await invoke<boolean>("identity_key_exists")) ? "ready" : "not_ready";
+  } catch (err) {
+    console.warn("[startup-vault] could not check this device's team key", err);
+    return "failed";
+  }
 }
 
 /** Today's rule: reconnect to the last team vault used, with the full-screen spinner. */
 async function connectLastTeamVault(settings: StartupSettings): Promise<void> {
   const vault = useVaultStore.getState();
-  if (settings.last_vault_type !== "team" || !settings.last_team_vault_id || !(await teamReady())) {
-    return;
-  }
+  if (settings.last_vault_type !== "team" || !settings.last_team_vault_id) return;
+  const ready = await teamReady();
+  if (ready === "failed") vault.setAutoConnectError("Conduit couldn't reconnect to your team vault.");
+  if (ready !== "ready") return;
   vault.setAutoConnectInProgress(true);
   try {
     await vault.openTeamVault(settings.last_team_vault_id);
@@ -197,7 +204,7 @@ async function connectLastTeamVault(settings: StartupSettings): Promise<void> {
 export async function connectChosenTeamVault(teamVaultId: string): Promise<"opened" | "failed" | "cancelled"> {
   const vault = useVaultStore.getState();
   const startup = useStartupVaultStore.getState();
-  if (!(await teamReady())) {
+  if ((await teamReady()) !== "ready") {
     vault.setAutoConnectError(
       useAuthStore.getState().authMode === "cached"
         ? "You're offline, so Conduit couldn't open the team vault chosen for startup."
@@ -259,7 +266,15 @@ async function follow(plan: StartupPlan, settings: StartupSettings): Promise<voi
 }
 
 async function openPendingFile(): Promise<boolean> {
-  const pendingFile = await invoke<string | null>("get_pending_vault_file").catch(() => null);
+  let pendingFile: string | null;
+  try {
+    pendingFile = await invoke<string | null>("get_pending_vault_file");
+  } catch (err) {
+    // The vault file Conduit was opened with stays shut: the user is told, so it is never silent.
+    console.warn("[startup-vault] could not read the vault file Conduit was opened with", err);
+    toast.warning("Couldn't open the vault file you opened Conduit with", "Open it from the Vaults pane.");
+    return false;
+  }
   if (!pendingFile) return false;
   void invoke("vault_startup_done").catch((err) => console.warn("[startup-vault] could not report the startup done", err));
   const vaultState = useVaultStore.getState();
@@ -283,7 +298,10 @@ export async function runStartupVault(): Promise<void> {
       return;
     }
     if (await openPendingFile()) return;
-    const settings = await invoke<StartupSettings>("settings_get").catch((): StartupSettings => ({}));
+    const settings = await invoke<StartupSettings>("settings_get").catch((err): StartupSettings => {
+      console.warn("[startup-vault] could not read the settings; the startup plan runs with none", err);
+      return {};
+    });
     if (settings.onboarding_completed === false) {
       return;
     }
@@ -356,13 +374,18 @@ export function installStartupInputReporters(): void {
   document.addEventListener("focusin", (e) => {
     if (focusReported || !isTextField(e.target)) return;
     focusReported = true;
-    void invoke("startup_input_focus").catch(() => undefined);
+    reportInputFocus();
   });
 }
 
 /** The sign-in screen or onboarding is showing: Shift there is typing. */
 export function reportInputScreen(): void {
-  void invoke("startup_input_focus").catch(() => undefined);
+  reportInputFocus();
+}
+
+/** A failed report only leaves Shift read as the escape hatch a little longer, so it is logged. */
+function reportInputFocus(): void {
+  void invoke("startup_input_focus").catch((err) => console.warn("[startup-vault] could not report a text field in focus", err));
 }
 
 /** Retry after the startup team vault did not connect: the team vault set to open at start, else the last one used. */
