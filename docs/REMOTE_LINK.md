@@ -189,6 +189,12 @@ On the phone:
   reply or a finished run.
 - Before the phone's first unlock after a restart the extensions cannot read the pairing keys, so a
   push shows its text and fetches nothing.
+- **Only the signed-in account**: the extensions act only for the account signed in on the app. Press
+  and hold asks no other account's host, and a push for no pairing of that account never sets the
+  app icon's count (with the filtering entitlement it shows nothing).
+- **Signing out**, while its session still works, the phone calls `pairing_push_register` with a null
+  token for each of the account's pairings. Then, and whenever the session ends elsewhere, it drops
+  every lookup credential, every delivered notification and the app icon's count.
 
 `pairing_push_register(p_id, p_device_token, p_kinds)`: the phone's own session, for each of its
 active pairings, at sign-in, after pairing and when its notification settings change. `p_device_token`

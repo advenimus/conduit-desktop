@@ -184,8 +184,12 @@ account. Removal is for good: to use the phone again it is paired again, with fr
    start, at sign-in, after pairing. A host that was off when the phone was removed drops it before
    it ever opens the link again. It never drops a link on the relay's word alone, and keeps every
    link when the server cannot be asked (the relay still refuses a removed link).
-4. The phone: a `4404` close on its open link, or a `404` answer when it joins the link of a pairing
-   it kept for the signed-in account, means the pairing was removed. It shows a "removed" screen for that host once (the host's
+4. The phone: a `4404` close on its open link, or a `404` answer when it joins, only sends the link
+   back to the server: it joins again with backoff, and the relay token it mints for that join says
+   whether the pairing is still live (`links` lists the link) or was removed (`links` is empty). Anything
+   on the path can answer `404` (a proxy, a lost route), so it never drops a link on the relay's word
+   alone, and keeps it while the server cannot be asked. When the token says a pairing it kept for the
+   signed-in account was removed, it shows a "removed" screen for that host once (the host's
    name, that this phone can no longer reach its chats, and that pairing again brings it back), then
    deletes that link's Keychain item and forgets the host. It never retries that link. A phone that
    removes a pairing itself does steps 1 and 2, then deletes its own Keychain item without the screen.
@@ -195,11 +199,11 @@ account's links stay in the Keychain untouched (signed in to that account again,
 The server gives no relay token for another account's link (`relay_token` answers `P0002`), and the
 phone never deletes a link of another account on it. A link kept before the phone recorded accounts (no account id) is
 joined while someone is signed in: once the relay takes it (the server gives tokens only for the
-signed-in account's own pairings), it is kept for that account from then on; a `P0002` or `404` for
-it deletes nothing and shows no "removed" screen, and the phone tries it again the next time the app starts or the account changes.
+signed-in account's own pairings), it is kept for that account from then on; a `P0002`, or a token
+saying it was removed, deletes nothing and shows no "removed" screen, and the phone tries it again the next time the app starts or the account changes.
 
-The removed screen needs no message from the host: the relay's answer says it, so it also works when
-the host is off. The handshake gives no such signal: a host without the link answers nothing at all.
+The removed screen needs no message from the host: the server's relay token says it, so it also works
+when the host is off. The handshake gives no such signal: a host without the link answers nothing at all.
 
 ## When a phone was last used
 

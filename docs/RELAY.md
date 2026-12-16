@@ -99,9 +99,10 @@ Close codes: `1000` a lookup's time is over or its host left, `4401` token ran o
 `4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
 control message or too many pings, `1009` frame too big.
 
-`4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing was
-removed: the phone shows its "removed" screen once and drops that host (`docs/PAIRING.md`, "Removing a
-phone").
+`4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing may
+have been removed. Anything on the path can answer `404`, so a client asks the server before it drops
+anything: the host reads its pairings' status, the phone the next relay token (`docs/PAIRING.md`,
+"Removing a phone").
 
 Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference):
 
@@ -110,7 +111,9 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
 - Mint a relay token for each join; never retry with a refused one.
 - Send a fresh relay token over the open link two minutes before `expiresAt`, or halfway to it when
   less than four minutes are left.
-- Stop on `404`, `4404` and `4409`. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
+- Stop on `4409`. On `404` and `4404` the host stops that link until it starts again and asks the
+  server which links were removed; the phone joins again with backoff and stops once a fresh token no
+  longer lists the link. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
   so a renewed plan brings the link back.
 - The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
   ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
