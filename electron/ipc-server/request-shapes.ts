@@ -39,23 +39,32 @@ const opt = (f: Field): Field => ({ ...f, optional: true });
 const optNul = (f: Field): Field => ({ ...f, optional: true, nullable: true });
 
 const ID = str(512, { nonEmpty: true });
+/** An optional id, which agents often send as empty text for none; its handler decides what empty means. */
+const OPT_ID = optNul(str(512));
 const NAME = str(1_024);
 const TEXT = str(1_000_000);
 const LONG_TEXT = str(10_000_000);
-const URL_TEXT = str(16_384);
+/** Chromium's own longest address. */
+const URL_TEXT = str(2 * 1024 * 1024);
 const SELECTOR = str(8_192);
 const TAGS = list(str(256), 500);
 /** Coordinates and deltas in screenshot or viewport pixels. */
 const COORD = num(-1_000_000, 1_000_000);
 const PIXELS = int(1, 32_768);
-const QUALITY = num(0, 100);
+/** JPEG quality as the image encoder takes it. */
+const QUALITY = int(1, 100);
 const BUTTON = choice('left', 'right', 'middle');
 const KEY_ACTION = choice('press', 'down', 'up');
+/** A key name or the character it types; a space is a key. */
 const KEY = str(64, { nonEmpty: true });
 const MODIFIERS = list(str(32), 16);
 const BYTES = (max: number): Field => list(int(0, 255), max);
 /** The vault a request names; its own parser (request-vault.ts) reads and refuses it. */
-const VAULT: Field = { kind: 'any', optional: true };
+const VAULT: Field = { kind: 'any', optional: true, nullable: true };
+/** A wait or count its handler clamps into its own range. */
+const CLAMPED = optNul(num(-Number.MAX_VALUE, Number.MAX_VALUE));
+/** The longest wait a Node timer keeps; a longer one fires at once. */
+const TIMER_MS = num(0, 2_147_483_647);
 
 const SESSION = { session_id: ID };
 const CONNECTION = { connection_id: ID };
@@ -110,11 +119,11 @@ const REMOTE: Record<string, Shape> = {
 const TERMINAL: Record<string, Shape> = {
   TerminalWrite: { ...SESSION, data: BYTES(1_000_000), vault: VAULT },
   TerminalReadBuffer: { ...SESSION, lines: optNul(int(0, 1_000_000)) },
-  TerminalExecute: { ...SESSION, command: TEXT, timeout_ms: optNul(num(0, 3_600_000)), shell: optNul(str(32)), vault: VAULT },
-  TerminalSendKeys: { ...SESSION, data: BYTES(1_000_000), wait_ms: optNul(num(0, 3_600_000)), idle_ms: optNul(num(0, 3_600_000)), vault: VAULT },
-  TerminalReadScreen: { ...SESSION, lines: optNul(int(0, 1_000_000)) },
+  TerminalExecute: { ...SESSION, command: TEXT, timeout_ms: CLAMPED, shell: optNul(str(32)), vault: VAULT },
+  TerminalSendKeys: { ...SESSION, data: BYTES(1_000_000), wait_ms: CLAMPED, idle_ms: CLAMPED, vault: VAULT },
+  TerminalReadScreen: { ...SESSION, lines: CLAMPED },
   LocalShellCreate: { shell_type: optNul(str(32)), working_directory: optNul(str(4_096)) },
-  CommandExecute: { entry_id: ID, timeout_ms: optNul(num(0, 3_600_000)), vault: VAULT },
+  CommandExecute: { entry_id: ID, timeout_ms: optNul(TIMER_MS), vault: VAULT },
 };
 
 const CONNECTIONS: Record<string, Shape> = {
@@ -123,7 +132,7 @@ const CONNECTIONS: Record<string, Shape> = {
     connection_type: str(32, { nonEmpty: true }),
     host: optNul(str(1_024)),
     port: optNul(int(0, 65_535)),
-    credential_id: optNul(ID),
+    credential_id: OPT_ID,
     username: optNul(NAME),
     password: optNul(TEXT),
     private_key: optNul(TEXT),
@@ -172,9 +181,9 @@ const ENTRIES: Record<string, Shape> = {
   EntryGetInfo: { id: ID, include_notes: optNul(bool), vault: VAULT },
   EntryGetDocument: { id: ID, vault: VAULT },
   EntryUpdateNotes: { id: ID, notes: LONG_TEXT, vault: VAULT },
-  EntryList: { entry_type: optNul(str(64)), folder_id: optNul(ID), tags: optNul(TAGS), limit: optNul(int(0, 100_000)), vault: VAULT },
+  EntryList: { entry_type: optNul(str(64)), folder_id: OPT_ID, tags: optNul(TAGS), limit: optNul(int(0, 100_000)), vault: VAULT },
   EntrySearch: { query: TEXT, entry_type: optNul(str(64)), limit: optNul(int(0, 100_000)), vault: VAULT },
-  DocumentCreate: { name: NAME, content: LONG_TEXT, folder_id: optNul(ID), tags: optNul(TAGS), vault: VAULT },
+  DocumentCreate: { name: NAME, content: LONG_TEXT, folder_id: OPT_ID, tags: optNul(TAGS), vault: VAULT },
   DocumentUpdate: { id: ID, content: LONG_TEXT, name: optNul(NAME), vault: VAULT },
 };
 
@@ -260,7 +269,7 @@ function misfit(field: Field, value: unknown): string | null {
     case 'string':
       if (typeof value !== 'string') return 'must be text';
       if (value.length > field.max) return `is longer than ${field.max} characters`;
-      if (field.nonEmpty && value.trim() === '') return 'may not be empty';
+      if (field.nonEmpty && value === '') return 'may not be empty';
       if (field.oneOf && !field.oneOf.includes(value)) return `must be one of: ${field.oneOf.join(', ')}`;
       return null;
     case 'number':

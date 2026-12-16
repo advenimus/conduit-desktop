@@ -10,6 +10,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { COORDINATE, ID, IMAGE_FORMATS, IMAGE_QUALITY, KEY, KEY_ACTIONS, MODIFIERS, MOUSE_BUTTONS, PIXELS } from './limits.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
 import { TYPING_VAULT_PARAM } from './vault-param.js';
 
@@ -40,7 +41,7 @@ export function websiteScreenshotDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         full_page: {
           type: 'boolean',
           description: 'Capture full page including scrollable area (default: false)',
@@ -48,16 +49,19 @@ export function websiteScreenshotDefinition() {
         },
         format: {
           type: 'string',
+          enum: [...IMAGE_FORMATS],
           description: 'Image format: "png" or "jpeg" (default: "jpeg")',
           default: 'jpeg',
         },
         quality: {
-          type: 'number',
+          ...IMAGE_QUALITY,
           description: 'JPEG quality 1-100 (default: 40). Lower values produce smaller images.',
           default: 40,
         },
         max_width: {
-          type: 'number',
+          type: 'integer',
+          minimum: 0,
+          maximum: PIXELS.maximum,
           description: 'Maximum image width in pixels. Images wider than this are downscaled preserving aspect ratio. Default: 1024. Set to 0 to disable resizing.',
           default: 1024,
         },
@@ -110,13 +114,14 @@ export function websiteReadContentDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         selector: {
           type: 'string',
           description: 'CSS selector to extract content from (default: entire page)',
         },
         format: {
           type: 'string',
+          enum: ['text', 'html', 'markdown'],
           description: 'Content format: "text", "html", or "markdown" (default: "text")',
           default: 'text',
         },
@@ -147,10 +152,11 @@ export function websiteNavigateDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         url: { type: 'string', description: 'URL to navigate to' },
         wait_until: {
           type: 'string',
+          enum: ['load', 'domcontentloaded', 'networkidle'],
           description:
             'Wait condition: "load", "domcontentloaded", "networkidle" (default: "load")',
         },
@@ -191,11 +197,12 @@ export function websiteClickDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        x: { type: 'number', description: 'X coordinate in screenshot image space' },
-        y: { type: 'number', description: 'Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        x: { type: 'number', ...COORDINATE, description: 'X coordinate in screenshot image space' },
+        y: { type: 'number', ...COORDINATE, description: 'Y coordinate in screenshot image space' },
         button: {
           type: 'string',
+          enum: [...MOUSE_BUTTONS],
           description: 'Mouse button: "left", "right", or "middle" (default: "left")',
           default: 'left',
         },
@@ -230,7 +237,7 @@ export function websiteTypeDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         text: { type: 'string', description: `Text to type. ${SECRET_REF_INPUT_HELP}` },
         vault: TYPING_VAULT_PARAM,
       },
@@ -256,16 +263,16 @@ export function websiteSendKeyDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        key: { type: 'string', description: 'Key name (e.g., "Enter", "Tab", "Escape", "F1", "a")' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        key: { type: 'string', ...KEY, description: 'Key name (e.g., "Enter", "Tab", "Escape", "F1", "a")' },
         modifiers: {
-          type: 'array',
-          items: { type: 'string' },
+          ...MODIFIERS,
           description: 'Modifiers: "ctrl", "alt", "shift", "meta" (or "cmd")',
           default: [],
         },
         action: {
           type: 'string',
+          enum: [...KEY_ACTIONS],
           description: 'Action: "press", "down", or "up" (default: "press")',
           default: 'press',
         },
@@ -294,9 +301,9 @@ export function websiteMouseMoveDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        x: { type: 'number', description: 'Target X coordinate in screenshot image space' },
-        y: { type: 'number', description: 'Target Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        x: { type: 'number', ...COORDINATE, description: 'Target X coordinate in screenshot image space' },
+        y: { type: 'number', ...COORDINATE, description: 'Target Y coordinate in screenshot image space' },
       },
       required: ['connection_id', 'x', 'y'],
     },
@@ -321,13 +328,14 @@ export function websiteMouseDragDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        from_x: { type: 'number', description: 'Starting X coordinate in screenshot image space' },
-        from_y: { type: 'number', description: 'Starting Y coordinate in screenshot image space' },
-        to_x: { type: 'number', description: 'Ending X coordinate in screenshot image space' },
-        to_y: { type: 'number', description: 'Ending Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        from_x: { type: 'number', ...COORDINATE, description: 'Starting X coordinate in screenshot image space' },
+        from_y: { type: 'number', ...COORDINATE, description: 'Starting Y coordinate in screenshot image space' },
+        to_x: { type: 'number', ...COORDINATE, description: 'Ending X coordinate in screenshot image space' },
+        to_y: { type: 'number', ...COORDINATE, description: 'Ending Y coordinate in screenshot image space' },
         button: {
           type: 'string',
+          enum: [...MOUSE_BUTTONS],
           description: 'Mouse button (default: "left")',
           default: 'left',
         },
@@ -377,11 +385,12 @@ export function websiteMouseScrollDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        x: { type: 'number', description: 'X coordinate in screenshot image space' },
-        y: { type: 'number', description: 'Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        x: { type: 'number', ...COORDINATE, description: 'X coordinate in screenshot image space' },
+        y: { type: 'number', ...COORDINATE, description: 'Y coordinate in screenshot image space' },
         delta: {
           type: 'number',
+          ...COORDINATE,
           description: 'Scroll amount. Positive = scroll up, negative = scroll down.',
         },
       },
@@ -409,7 +418,7 @@ export function websiteGetDimensionsDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
       },
       required: ['connection_id'],
     },
@@ -433,7 +442,7 @@ export function websiteClickElementDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         selector: { type: 'string', description: 'CSS selector of the element to click' },
       },
       required: ['connection_id', 'selector'],
@@ -458,7 +467,7 @@ export function websiteFillInputDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         selector: { type: 'string', description: 'CSS selector of the input element' },
         value: { type: 'string', description: `Value to set on the input. ${SECRET_REF_INPUT_HELP}` },
         vault: TYPING_VAULT_PARAM,
@@ -485,7 +494,7 @@ export function websiteGetElementsDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
       },
       required: ['connection_id'],
     },
@@ -509,7 +518,7 @@ export function websiteExecuteJsDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         code: { type: 'string', description: 'JavaScript code to execute in the page context' },
       },
       required: ['connection_id', 'code'],
@@ -534,7 +543,7 @@ export function websiteListTabsDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
       },
       required: ['connection_id'],
     },
@@ -558,7 +567,7 @@ export function websiteCreateTabDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
         url: { type: 'string', description: 'URL to open in the new tab (optional — opens blank tab if omitted)' },
       },
       required: ['connection_id'],
@@ -585,8 +594,8 @@ export function websiteCloseTabDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        tab_id: { type: 'string', description: 'ID of the tab to close (from website_list_tabs)' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        tab_id: { type: 'string', ...ID, description: 'ID of the tab to close (from website_list_tabs)' },
       },
       required: ['connection_id', 'tab_id'],
     },
@@ -612,8 +621,8 @@ export function websiteSwitchTabDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
-        tab_id: { type: 'string', description: 'ID of the tab to switch to (from website_list_tabs)' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
+        tab_id: { type: 'string', ...ID, description: 'ID of the tab to switch to (from website_list_tabs)' },
       },
       required: ['connection_id', 'tab_id'],
     },
@@ -639,7 +648,7 @@ export function websiteGoBackDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
       },
       required: ['connection_id'],
     },
@@ -664,7 +673,7 @@ export function websiteGoForwardDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
       },
       required: ['connection_id'],
     },
@@ -689,7 +698,7 @@ export function websiteReloadDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the web session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the web session' },
       },
       required: ['connection_id'],
     },

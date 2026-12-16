@@ -5,6 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { ID, TIMER_MS } from './limits.js';
 import { VAULT_PARAM } from './vault-param.js';
 
 // ---------- Tool definitions ----------
@@ -20,11 +21,13 @@ export function commandExecuteDefinition() {
         vault: VAULT_PARAM,
         entry_id: {
           type: 'string',
+          ...ID,
           description: 'UUID of the command entry in the vault',
         },
         timeout_ms: {
           type: 'number',
-          description: 'Maximum time to wait for completion in milliseconds (default: 300000 = 5 minutes)',
+          ...TIMER_MS,
+          description: 'Maximum time to wait for completion in milliseconds (default: 300000 = 5 minutes; at most about 24 days)',
           default: 300000,
         },
       },
