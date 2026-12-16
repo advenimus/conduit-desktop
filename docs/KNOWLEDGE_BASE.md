@@ -146,10 +146,12 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     is a password field (`<input type="password">`) filled with `website_fill_input`, checked by the
     script that fills it, on a page no agent script has run in since it loaded (a WebView2 page
     always asks: Conduit can't check it), and on no page of a site that may hold what an agent's
-    script left there: a service worker or Cache Storage outlives the page and sees the site's later
-    requests. A site an agent ran a script on counts so while a page that ran the script is open and
-    until the desktop app has removed the site's service workers and Cache Storage after it is gone,
-    and every page of it open then or loaded before that counts as a page an agent ran a script in. Everywhere else on its own asset asks, and the question
+    script left there: a service worker or Cache Storage outlives the page, and code it serves runs
+    in the site's later pages. A site an agent ran a script on is held while any page that may run
+    such code is open (the scripted page, the site's pages open then, and those a service worker
+    loaded meanwhile); while held its service worker scripts are refused, and once no such page is
+    left the desktop app removes the site's service workers and Cache Storage. Every page that holds
+    the site counts as a page an agent ran a script in. Everywhere else on its own asset asks, and the question
     says how the agent could read it: a ref in a `terminal_execute` command line (the command's
     output can show it, encoded or not), `terminal_send_keys` (Conduit can't tell whether a remote
     terminal hides what is typed), `rdp_type` or `vnc_type` (a screenshot can show it),
@@ -159,7 +161,9 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
   - After a secret is typed into a page, by an agent or by the desktop app's own autofill, a page
     script, a screenshot or a read of the page's text always asks, saying a secret was typed there,
-    until the tab loads another page. Only one kind of page may stop asking sooner, so a single-page
+    until the tab loads another page. A page script keeps asking until then whatever a check finds:
+    it reaches what the page keeps in memory (a login field it removed but still holds, a copy of the
+    value), which no check can see. For what only sees what the page shows, only one kind of page may stop asking sooner, so a single-page
     app that signs in without a new page stops asking once its login form is gone: one whose every
     secret went in by a fill into a password field (the unasked fill, or the app's autofill into a
     password field of a page no agent ran a script in), done and noted with its field in a world of

@@ -2,15 +2,17 @@
  * What an agent's page script can leave behind in a site. Every web session shares one persistent
  * browser session, and a script on a page of an origin can register a service worker there (from a
  * same-origin script file; a blob or data URL is refused) or write the origin's Cache Storage, which
- * a site's own worker may serve as its pages. Both outlive the page, the tab and a restart, and a
- * worker sees every later request of its origin, a sign-in with a secret Conduit filled included.
+ * the site's own worker may serve as its pages' code. Both outlive the page, the tab and a restart,
+ * and code they serve runs in the site's later pages, where it sees a secret Conduit fills.
  *
- * So an origin an agent ran a script on is "held" while any page of it that ran the script is open;
- * once the last such page is gone its service workers and Cache Storage are removed. The origin is
- * written to a file before the script runs and taken out only once the removal is done, so an origin
- * a crash or a quit left uncleaned is cleaned at the next start. A page of an origin loaded while it
- * was held or being cleaned, or open when it became held, counts as a page an agent ran a script in
- * (no unasked fill, no fill on load, the Autofill button asks).
+ * So an origin is "held" from just before an agent's script runs on a page of it, while any page that
+ * may run code the agent left is open: the scripted page, every page of the origin open then, and
+ * every page of it whose load a service worker handled while it was held. While held, the browser
+ * refuses its service worker scripts (WebSessionManager.refusesWorkerScript). Once the last such page
+ * is gone, the origin's service workers and Cache Storage are removed. The origin is written to a file
+ * before the script runs and taken out only once the removal is done, so an origin a crash or a quit
+ * left uncleaned is held and cleaned at the next start. Every page that holds an origin counts as a
+ * page an agent ran a script in (no unasked fill, no fill on load, the Autofill button asks).
  */
 
 import fs from 'node:fs';

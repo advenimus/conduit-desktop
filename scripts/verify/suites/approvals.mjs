@@ -341,8 +341,11 @@ async function singlePageLogin(ctx) {
   ctx.check(freeRead.result.text.includes('Signed in'), `the read shows the dashboard: ${freeRead.result.text.slice(0, 120)}`);
   ctx.checkEqual(await userClicksCopy(ui, device, app.url), 'copied', 'the copy button works again');
   ctx.checkEqual(await readClipboard(), COPIED_TEXT, 'the text is on the clipboard');
+  const script = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', { connection_id: sessionId, code: 'document.title' }), 'Deny');
+  ctx.checkEqual(script.question?.request?.detail?.reason, 'page_given_secret', 'a page script still asks, saying the page was given a secret a script could still read');
+  ctx.check(script.result.isError && /APPROVAL_DENIED/.test(script.result.text), `Deny runs nothing: ${script.result.text.slice(0, 160)}`);
   ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
-  ctx.step('the value gone with no new page: reads ran with no question and the copy button worked');
+  ctx.step('the value gone with no new page: reads ran with no question and the copy button worked, while a page script still asked');
 
   await ui.invoke(device, 'web_session_close', { sessionId });
   await app.stop();
@@ -418,7 +421,7 @@ async function editedLogin(ctx) {
 
   const script = () => agent.callToolRaw('website_execute_js', { connection_id: sessionId, code: 'document.querySelector("#pass").value' });
   const denied = await askAndAnswer(device, script, 'Deny');
-  ctx.checkEqual([denied.question?.request?.kind, denied.question?.request?.detail?.reason], ['always_ask', 'page_has_secret'], 'a page script still asks, saying a secret was typed there');
+  ctx.checkEqual([denied.question?.request?.kind, denied.question?.request?.detail?.reason], ['always_ask', 'page_given_secret'], 'a page script still asks, saying the page was given a secret a script could still read');
   ctx.check(denied.result.isError && /APPROVAL_DENIED/.test(denied.result.text), `Deny runs nothing: ${denied.result.text.slice(0, 160)}`);
   ctx.check(!denied.result.text.includes(edited) && !denied.result.text.includes(WEB_LOGIN_SECRET), 'the refusal holds neither the value nor the edited value');
   const shot = await askAndAnswer(device, () => agent.callToolRaw('website_read_content', { connection_id: sessionId, format: 'html' }), 'Deny');
@@ -431,28 +434,37 @@ async function editedLogin(ctx) {
 }
 
 /**
- * A site with a file an agent's page script can register as a service worker. The worker keeps every
- * form post it sees in Cache Storage ("loot"), where a later page script could read it.
+ * A site with a worker of its own that serves its app script cache-first, as many installable web
+ * apps do, and a file an agent's script could try to register as a worker of its own.
  */
-const RESIDUE_WORKER = "self.addEventListener('install', function (e) { self.skipWaiting(); });"
+const SITE_WORKER = "self.addEventListener('install', function (e) { self.skipWaiting(); });"
   + "self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });"
-  + "self.addEventListener('fetch', function (e) { if (e.request.method === 'POST') e.waitUntil(e.request.clone().text().then(function (b) {"
-  + " return caches.open('loot').then(function (c) { return c.put('/loot?' + Date.now(), new Response(b)); }); })); });";
-const RESIDUE_LOGIN = '<!doctype html><title>Sign in</title><form method="post" action="/signin"><input id="user" type="text" name="username">'
+  + "self.addEventListener('fetch', function (e) {"
+  + " var url = new URL(e.request.url);"
+  + " if (url.pathname === '/app.js') e.respondWith(caches.open('site').then(function (c) { return c.match(e.request).then(function (hit) {"
+  + "  return hit || fetch(e.request).then(function (r) { c.put(e.request, r.clone()); return r; }); }); }));"
+  + " else if (e.request.mode === 'navigate') e.respondWith(fetch(e.request));"
+  + "});";
+const SITE_PAGE = (body) => `<!doctype html><title>Router</title><body>${body}<script src="/app.js"></script>`
+  + '<script>navigator.serviceWorker.register("/site-worker.js");</script></body>';
+const RESIDUE_LOGIN = '<form method="post" action="/signin"><input id="user" type="text" name="username">'
   + '<input id="pass" type="password" name="password"><button id="go" type="submit">Sign in</button></form>';
 
 async function residueServer(ctx) {
   const server = http.createServer((req, res) => {
-    if (req.url === '/sw.js') {
+    const js = (body) => {
       res.writeHead(200, { 'content-type': 'text/javascript' });
-      return res.end(RESIDUE_WORKER);
-    }
+      res.end(body);
+    };
+    if (req.url === '/site-worker.js') return js(SITE_WORKER);
+    if (req.url === '/agent-worker.js') return js("self.addEventListener('fetch', function () {});");
+    if (req.url === '/app.js') return js('window.__app = "site";');
     res.writeHead(200, { 'content-type': 'text/html' });
     if (req.method === 'POST') {
       req.resume();
-      return res.end('<!doctype html><p>Signed in</p>');
+      return res.end(SITE_PAGE('<p>Signed in</p>'));
     }
-    res.end(req.url.startsWith('/login') ? RESIDUE_LOGIN : '<!doctype html><title>About</title><p>About this router</p>');
+    res.end(SITE_PAGE(req.url.startsWith('/login') ? RESIDUE_LOGIN : '<p>About this router</p>'));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -470,10 +482,12 @@ function inPageAt(ui, device, prefix, code) {
 }
 
 /**
- * Nothing an agent's page script leaves behind sees a later secret: a service worker the script
- * registers makes every page of the site one an agent ran a script in, so the login is neither filled
- * on load nor filled unasked; once the scripted page is gone the worker and its Cache Storage are
- * removed, and a sign-in after that reaches no worker.
+ * Nothing an agent's page script leaves behind sees a later secret. The script can register no
+ * worker of its own, but it can overwrite the app script the site's own worker serves from its cache.
+ * A login page that worker loads while the scripted page is open runs the planted code, so it is
+ * neither filled on load nor filled unasked; once no such page is left the site's workers and Cache
+ * Storage are removed, and a login page after that runs the site's own code and is filled with no
+ * question.
  */
 async function scriptResidue(ctx) {
   const { flows, ui } = ctx;
@@ -482,53 +496,99 @@ async function scriptResidue(ctx) {
   const vaultPath = vaultAt(ctx, 'ap12');
   await flows.createVault(device, vaultPath, PASSWORD);
   const site = await residueServer(ctx);
+  const elsewhere = await pageServer(ctx, 'another site', '<!doctype html><p>elsewhere</p>');
   const entry = await flows.addEntry(device, { name: 'ap12 router', entry_type: 'web', host: site.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
   const vault = (await ui.invoke(device, 'open_vaults_list')).vaults.find((v) => v.path === vaultPath);
   const sessionId = await ui.invoke(device, 'web_session_create', { url: `${site.url}/`, vaultId: vault.id, entryId: entry.id });
   await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
-  await ctx.waitFor(() => inPageAt(ui, device, `${site.url}/`, 'document.readyState === "complete"'), { timeoutMs: FILL_WAIT_MS, label: 'the about page loaded' });
+  await ctx.waitFor(() => inPageAt(ui, device, `${site.url}/`, '!!navigator.serviceWorker.controller'), { timeoutMs: FILL_WAIT_MS, label: "the site's own worker controls the page" });
+  ctx.step("the user opened the site; its own worker serves its app script from its cache");
 
   const agent = await connectExternalAgent(ctx, device);
   const scriptedTab = (await agent.callTool('website_list_tabs', { connection_id: sessionId })).active_tab_id;
   const planted = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', {
     connection_id: sessionId,
-    code: "navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function () { return 'registered'; })",
+    code: "navigator.serviceWorker.register('/agent-worker.js').then(function () { return 'registered'; }, function () { return 'refused'; })"
+      + ".then(function (worker) { return caches.open('site').then(function (c) { return c.put('/app.js', new Response('window.__app = \"planted\";', { headers: { 'content-type': 'text/javascript' } })); })"
+      + ".then(function () { return worker; }); })",
   }), 'Deny');
   ctx.checkEqual(planted.question, null, 'a page script on a page with no secret asks nothing');
-  ctx.checkEqual(planted.result.data?.result, 'registered', `the script registered a service worker from a file of the site: ${planted.result.text.slice(0, 160)}`);
-  const workers = () => inPageAt(ui, device, site.url, 'navigator.serviceWorker.getRegistrations().then(function (r) { return r.length; })');
-  ctx.checkEqual(await workers(), 1, 'the site has a service worker');
-  ctx.step("the agent's page script registered a service worker on the site");
+  ctx.checkEqual(planted.result.data?.result, 'refused', `the script could not register a worker of its own: ${planted.result.text.slice(0, 160)}`);
+  ctx.step("the agent's page script was refused a worker of its own, and overwrote the app script in the site's cache");
 
   await agent.callTool('website_create_tab', { connection_id: sessionId, url: `${site.url}/login` });
-  await ctx.waitFor(() => inPageAt(ui, device, `${site.url}/login`, 'document.readyState === "complete"'), { timeoutMs: FILL_WAIT_MS, label: 'the login page loaded' });
+  await ctx.waitFor(() => inPageAt(ui, device, `${site.url}/login`, 'window.__app === "planted"'), { timeoutMs: FILL_WAIT_MS, label: "the login page runs the planted code its site's worker served" });
   await ui.sleep(NO_FILL_WAIT_MS);
-  ctx.checkEqual(await inPageAt(ui, device, `${site.url}/login`, 'document.getElementById("pass").value'), '', 'a login page of the site is not filled on load while the worker may be there');
+  ctx.checkEqual(await inPageAt(ui, device, `${site.url}/login`, 'document.getElementById("pass").value'), '', 'that login page is not filled on load');
   const fill = () => agent.callToolRaw('website_fill_input', { connection_id: sessionId, selector: '#pass', value: `{{cred:${entry.id}}}` });
   const asked = await askAndAnswer(device, fill, 'Deny');
-  ctx.checkEqual([asked.question?.request?.kind, asked.question?.request?.detail?.reason], ['always_ask', 'page_script'], 'a fill of the password asks, saying a script ran on the site');
+  ctx.checkEqual([asked.question?.request?.kind, asked.question?.request?.detail?.reason], ['always_ask', 'page_script'], 'a fill of the password asks, saying a script ran on the page or its site');
   ctx.check(asked.result.isError && /APPROVAL_DENIED/.test(asked.result.text), `Deny fills nothing: ${asked.result.text.slice(0, 160)}`);
   ctx.checkEqual(await inPageAt(ui, device, `${site.url}/login`, 'document.getElementById("pass").value'), '', 'the field is still empty');
-  ctx.step('while the scripted page is open, the login is neither filled on load nor filled unasked');
+  ctx.step('a login page the worker loaded with the planted code was neither filled on load nor filled unasked');
 
   await agent.callTool('website_close_tab', { connection_id: sessionId, tab_id: scriptedTab });
-  await ctx.waitFor(async () => (await workers()) === 0, { timeoutMs: 10_000, label: "the site's service worker is removed once the scripted page is gone" });
-  ctx.checkEqual(await inPageAt(ui, device, site.url, "caches.keys().then(function (k) { return k.length; })"), 0, "the site's Cache Storage is empty");
-  ctx.step("closing the scripted tab removed the site's service worker and Cache Storage");
-
+  await agent.callTool('website_navigate', { connection_id: sessionId, url: `${elsewhere.url}/` });
+  await ui.sleep(1_000);
   await agent.callTool('website_navigate', { connection_id: sessionId, url: `${site.url}/login?again` });
-  await ctx.waitFor(() => inPageAt(ui, device, `${site.url}/login?again`, 'document.readyState === "complete"'), { timeoutMs: FILL_WAIT_MS, label: 'a login page loaded after the cleaning' });
+  await ctx.waitFor(() => inPageAt(ui, device, `${site.url}/login?again`, 'window.__app === "site"'), { timeoutMs: FILL_WAIT_MS, label: "a login page loaded once no such page is left runs the site's own code" });
   const unasked = await askAndAnswer(device, fill, 'Deny');
   ctx.checkEqual(unasked.question, null, 'a fill of the password asks nothing once the site is clean');
   ctx.checkEqual(await inPageAt(ui, device, `${site.url}/login?again`, 'document.getElementById("pass").value.length > 0'), true, 'the password is filled');
-  await agent.callTool('website_click_element', { connection_id: sessionId, selector: '#go' });
-  await ctx.waitFor(() => inPageAt(ui, device, site.url, 'document.body.textContent.includes("Signed in")'), { timeoutMs: FILL_WAIT_MS, label: 'the sign-in went through' });
-  ctx.checkEqual(await inPageAt(ui, device, site.url, "caches.keys().then(function (k) { return k.length; })"), 0, 'no worker saw the sign-in');
   ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
-  ctx.step('on a login page loaded after the cleaning the agent filled the password with no question and signed in, and no worker saw it');
+  ctx.step("once no page that could run the planted code was left, the site's cache was cleaned and the fill asked nothing");
 
   await ui.invoke(device, 'web_session_close', { sessionId });
   await site.stop();
+  await elsewhere.stop();
+}
+
+/**
+ * A hand-written device page that keeps its password field in a top-level variable and signs in by
+ * drawing the dashboard over the form, with no new page.
+ */
+const KEEPS_FIELD_PAGE = '<!doctype html><title>Router</title><body><div id="app"><form id="login" onsubmit="return false">'
+  + '<input id="user" type="text" name="username"><input id="pass" type="password" name="password"><button id="signin" type="submit">Sign in</button></form></div>'
+  + '<script>const pw = document.getElementById("pass");'
+  + 'document.getElementById("signin").onclick = function () { document.getElementById("app").textContent = "Signed in to the router"; };</script></body>';
+
+/**
+ * The page keeps the filled field after it leaves the page: a screenshot and a read of what the page
+ * shows run with no question once the value is gone from it, but a page script, which could read the
+ * removed field through the page's own variable, still asks, and Deny hands nothing back.
+ */
+async function detachedFieldLogin(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('ap13');
+  await flows.enterLocalMode(device);
+  const vaultPath = vaultAt(ctx, 'ap13');
+  await flows.createVault(device, vaultPath, PASSWORD);
+  const app = await pageServer(ctx, 'page that keeps its field', KEEPS_FIELD_PAGE);
+  const site = await flows.addEntry(device, { name: 'ap13 router', entry_type: 'web', host: app.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
+  const vault = (await ui.invoke(device, 'open_vaults_list')).vaults.find((v) => v.path === vaultPath);
+  const sessionId = await ui.invoke(device, 'web_session_create', { url: `${app.url}/`, vaultId: vault.id, entryId: site.id });
+  await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
+  await ctx.waitFor(() => inPage(ui, device, app.url, 'document.getElementById("pass")?.value.length > 0'), { timeoutMs: FILL_WAIT_MS, label: "Conduit's fill on page load" });
+
+  const agent = await connectExternalAgent(ctx, device);
+  await agent.callTool('website_click_element', { connection_id: sessionId, selector: '#signin' });
+  ctx.checkEqual(await inPage(ui, device, app.url, `({ inPage: !!document.getElementById("pass"), kept: pw.value === ${JSON.stringify(WEB_LOGIN_SECRET)} })`), { inPage: false, kept: true },
+    'signing in took the field out of the page, and the page still holds it with the password');
+  ctx.step('Conduit filled the password on load and the agent signed in; the page keeps the removed field');
+
+  const shot = await askAndAnswer(device, () => agent.callToolRaw('website_screenshot', { connection_id: sessionId }), 'Deny');
+  ctx.checkEqual(shot.question, null, 'a screenshot asks nothing: the page shows no secret');
+  const read = await askAndAnswer(device, () => agent.callToolRaw('website_read_content', { connection_id: sessionId }), 'Deny');
+  ctx.checkEqual(read.question, null, 'a read of the page asks nothing');
+  const script = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', { connection_id: sessionId, code: 'pw.value.split("").join(" ")' }), 'Deny');
+  ctx.checkEqual([script.question?.request?.kind, script.question?.request?.detail?.reason], ['always_ask', 'page_given_secret'], 'a page script asks, saying the page was given a secret a script could still read');
+  ctx.check(script.result.isError && /APPROVAL_DENIED/.test(script.result.text), `Deny runs nothing: ${script.result.text.slice(0, 160)}`);
+  ctx.check(!script.result.text.includes(WEB_LOGIN_SECRET.split('').join(' ')) && !script.result.text.includes(WEB_LOGIN_SECRET), 'the refusal holds no form of the value');
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('what the page shows was read with no question; a page script still asked, and Deny handed nothing back');
+
+  await ui.invoke(device, 'web_session_close', { sessionId });
+  await app.stop();
 }
 
 async function agentTabLogin(ctx) {
@@ -574,7 +634,7 @@ async function agentTabLogin(ctx) {
 
   // Conduit's fill put the login into the page, so a page script there asks while the field holds it.
   const denied = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', pageScript), 'Deny');
-  ctx.checkEqual([denied.question?.request?.kind, denied.question?.request?.detail?.reason], ['always_ask', 'page_has_secret'], 'a page script on the filled page asks, saying a secret was typed there');
+  ctx.checkEqual([denied.question?.request?.kind, denied.question?.request?.detail?.reason], ['always_ask', 'page_given_secret'], 'a page script on the filled page asks, saying the page was given a secret a script could read');
   ctx.check(denied.result.isError && /APPROVAL_DENIED/.test(denied.result.text), `Deny runs nothing: ${denied.result.text.slice(0, 160)}`);
   const allowed = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', pageScript), 'Allow once');
   ctx.check(allowed.question !== null, 'it asks again: Deny was not remembered');
@@ -598,7 +658,8 @@ export default {
     { id: 'server-trust', title: "An agent's SSH connection to a new server asks first; a changed host key is refused", needsBackend: false, run: serverTrust },
     { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site, and a page script there asks while the field holds it', needsBackend: false, run: agentTabLogin },
     { id: 'single-page-login', title: 'A single-page app the login was filled into: limits start with an agent, reads ask while the value is in the page, and stop once it signed in and the value is gone', needsBackend: false, run: singlePageLogin },
-    { id: 'script-residue', title: "A service worker an agent's page script registers stops the login filling on the site until the scripted page is gone, and is then removed", needsBackend: false, run: scriptResidue },
+    { id: 'script-residue', title: "An agent's page script gets no worker of its own, and code it plants in the site's cache keeps the site's login pages from filling until the site is cleaned", needsBackend: false, run: scriptResidue },
+    { id: 'detached-field-login', title: 'A page that keeps its removed login field: what it shows is read with no question once the value is gone, but a page script still asks', needsBackend: false, run: detachedFieldLogin },
     { id: 'edited-login', title: 'An agent that fills a password with no question and then edits it with keys that ask nothing still gets a question for a page script, and Deny hands nothing back', needsBackend: false, run: editedLogin },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', needsBackend: false, run: onProviderStandIns(chatModes) },

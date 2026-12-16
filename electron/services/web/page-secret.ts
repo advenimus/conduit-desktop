@@ -162,6 +162,8 @@ export class PageSecret {
   private nextId = 1;
   /** Agent input that could change text reached the page since it was marked: the mark lasts until a new document. */
   private edited = false;
+  /** A secret was typed into this document, or a fill put one in a field; only a new document ends this. */
+  private wasGiven = false;
   /** Values typed into this tab that the browser may put back into a page the tab returns to. */
   private leftBehind: readonly string[] = [];
   /** A load of another document started and has not ended: what it may put back stays marked. */
@@ -187,6 +189,15 @@ export class PageSecret {
     return this.marked;
   }
 
+  /**
+   * A secret was typed or filled into the page loaded now, whether or not the page still shows it. A
+   * script can reach what the page keeps in memory (a removed field it still holds, a copy of the
+   * value), which no look can, so page scripts go by this and not by `held`.
+   */
+  get given(): boolean {
+    return this.wasGiven || this.records.some((r) => r.how === 'pending');
+  }
+
   /** The values typed into the page now. */
   get typed(): readonly string[] {
     return unique(this.records.map((r) => r.value));
@@ -208,6 +219,7 @@ export class PageSecret {
    * the caller sends them. Returns the ids of the fills, for `settle`.
    */
   mark(values: readonly string[], how: 'fill' | 'keys'): number[] {
+    if (how === 'keys' && values.some((v) => v !== '')) this.wasGiven = true;
     const ids = this.add(values, how === 'fill' ? 'pending' : 'keys');
     return how === 'fill' ? ids : [];
   }
@@ -223,6 +235,7 @@ export class PageSecret {
 
   /** The fills `ids` are done, each as `end` says. */
   settle(ids: readonly number[], end: FillEnd): void {
+    if (end !== 'nothing' && this.records.some((r) => r.how === 'pending' && ids.includes(r.id))) this.wasGiven = true;
     this.records = this.records.map((r) => (r.how === 'pending' && ids.includes(r.id) ? { ...r, how: end } : r));
   }
 
@@ -284,6 +297,7 @@ export class PageSecret {
     this.marked = false;
     this.records = [];
     this.edited = false;
+    this.wasGiven = false;
     this.reached = false;
     this.startOver();
     if (newEntry || !this.markRestorable('restored')) return;

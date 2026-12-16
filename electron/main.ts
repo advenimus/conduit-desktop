@@ -654,6 +654,9 @@ app.whenReady().then(async () => {
   });
   // Sites an agent's page script ran on that a run before could not clean; their pages count as scripted until done.
   void AppState.getInstance().webManager.cleanScriptResidue();
+  electronSession.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    callback(AppState.getInstance().webManager.refusesWorkerScript(details.url, details.requestHeaders) ? { cancel: true } : {});
+  });
   // Before anything acts on what agents may do: only rules the app itself saved are kept.
   await checkAgentRules({
     secureStore: safeStorage,

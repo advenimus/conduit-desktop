@@ -18,10 +18,15 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
 const SECRET = 's3cret pass';
 const LOGIN_FORM = '<form id="login"><input id="user" type="text"><input id="pw" type="password"><button id="go">Sign in</button></form>';
 
-/** A document as the renderer holds it; `type` is how the browser loaded it (0 new, 1 reload, 2 history). */
-function documentAt(url: string, html: string, type: number): JSDOM {
+/**
+ * A document as the renderer holds it; `type` is how the browser loaded it (0 new, 1 reload, 2 history),
+ * `byWorker` whether a service worker handled its load.
+ */
+function documentAt(url: string, html: string, type: number, byWorker = false): JSDOM {
   const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: 'outside-only', url });
   Object.defineProperty(dom.window.performance, 'navigation', { value: { type } });
+  Object.defineProperty(dom.window.performance, 'getEntriesByType', { value: () => [{ workerStart: byWorker ? 12 : 0 }] });
+  Object.defineProperty(dom.window.navigator, 'serviceWorker', { value: { controller: byWorker ? {} : null } });
   return dom;
 }
 
@@ -57,6 +62,8 @@ class FakeWebContents extends EventEmitter {
   checks = 0;
   /** False for a page that answers no script (blocked in a dialog). */
   answers = true;
+  /** A service worker handles the next document's load. */
+  nextByWorker = false;
   executeJavaScript = async (code: string) => {
     this.sent.push([0, code]);
     return this.dom.window.eval(code);
@@ -107,7 +114,8 @@ class FakeWebContents extends EventEmitter {
 
   private show(url: string, html: string, type: number): void {
     this.url = url;
-    this.dom = documentAt(url, html, type);
+    this.dom = documentAt(url, html, type, this.nextByWorker);
+    this.nextByWorker = false;
     this.emit('did-navigate', {}, url);
     this.emit('did-stop-loading');
   }
@@ -199,7 +207,7 @@ describe('what agents did to the page in a tab', () => {
 
     manager.markAgentPage(sessionId, 'scripted');
     manager.markAgentPage(sessionId, 'secret');
-    expect(manager.agentPage(sessionId)).toEqual({ key: first.key, checkable: true, scripted: true, secretTyped: true, secretInAddress: false, anyPageHoldsSecret: true });
+    expect(manager.agentPage(sessionId)).toEqual({ key: first.key, checkable: true, scripted: true, secretTyped: true, secretGiven: false, secretInAddress: false, anyPageHoldsSecret: true });
 
     page.emit('did-navigate-in-page', {}, 'https://portal.example.com/login#step2');
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true, secretTyped: true });
@@ -317,12 +325,14 @@ describe('a single-page app the login was filled into', () => {
   /** The app signs in: the login form leaves the page, the address stays. */
   const signIn = (page: FakeWebContents) => page.inPage(`document.querySelector('#login').remove(); document.body.append('Welcome')`);
 
-  it('stops holding the secret once it signed in with no new page and the value is gone', async () => {
+  it('stops holding the secret once it signed in with no new page and the value is gone, but stays given it until a new page', async () => {
     const { manager, sessionId, page } = await filledLogin();
     signIn(page);
     await manager.beforeAgentRequest(sessionId);
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, anyPageHoldsSecret: false });
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, secretGiven: true, anyPageHoldsSecret: false });
     expect(manager.pageHoldsSecret(page as unknown as { id: number })).toBe(false);
+    page.load('https://portal.example.com/home', '<p>home</p>');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretGiven: false });
   });
 
   it('checks again when the app changes its route', async () => {
@@ -426,12 +436,13 @@ describe('a single-page app the login was filled into', () => {
     expect(holds(manager, sessionId)).toBe(true);
   });
 
-  it('lets a fill that typed nothing end with the rest', async () => {
+  it('lets a fill that typed nothing end with the rest, and counts the page given nothing', async () => {
     const { manager, sessionId } = await openPage();
     manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretGiven: true });
     expect(await manager.fillInput(sessionId, '#user', SECRET, true)).toBe('not_password');
     await manager.beforeAgentRequest(sessionId);
-    expect(holds(manager, sessionId)).toBe(false);
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, secretGiven: false });
   });
 });
 
@@ -576,28 +587,55 @@ describe("what an agent's page script may leave in a site", () => {
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false });
   });
 
-  it("cleans the site once the page is gone; a page of the site loaded before the cleaning is done still counts, one after it does not", async () => {
+  it('cleans the site once the page is gone, and lets go of a page of the site loaded meanwhile that no service worker loaded', async () => {
+    const { residue, cleared, file } = testResidue();
+    const { manager, sessionId, page } = await openPage(residue);
+    manager.markAgentPage(sessionId, 'scripted');
+    page.load(`${SITE}/login`);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+    await settled();
+    await settled();
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false });
+    expect(cleared).toEqual([SITE, SITE]);
+    expect(onFile(file)).toEqual([]);
+    expect(residue.held(SITE)).toBe(false);
+  });
+
+  it('keeps a page of the site a service worker loaded while the site was held, and cleans the site only once that page is gone too', async () => {
     let finish!: () => void;
     const { residue, cleared, file } = testResidue(() => new Promise<void>((resolve) => {
       finish = resolve;
     }));
     const { manager, sessionId, page } = await openPage(residue);
     manager.markAgentPage(sessionId, 'scripted');
-    page.emit('did-start-navigation', { url: `${SITE}/login`, isMainFrame: true, isSameDocument: false });
+    page.nextByWorker = true;
     page.load(`${SITE}/login`);
-    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
-
-    // A load that starts while the site is cleaned and lands after: the site's worker could have answered it.
-    page.emit('did-start-navigation', { url: `${SITE}/next`, isMainFrame: true, isSameDocument: false });
     finish();
     await settled();
-    expect(cleared).toEqual([SITE]);
-    expect(onFile(file)).toEqual([]);
-    page.emit('did-navigate', {}, `${SITE}/next`);
+    await settled();
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+    expect(onFile(file)).toEqual([SITE]);
+    expect(manager.refusesWorkerScript(`${SITE}/sw.js`, { 'Service-Worker': 'script' })).toBe(true);
 
+    page.load('https://elsewhere.example.net/');
+    finish();
+    await settled();
+    expect(cleared).toEqual([SITE, SITE]);
+    expect(onFile(file)).toEqual([]);
     page.load(`${SITE}/login`);
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false });
+  });
+
+  it('refuses service worker scripts of a held site only', async () => {
+    const { residue } = testResidue(() => new Promise<void>(() => undefined));
+    const { manager, sessionId } = await openPage(residue);
+    const worker = { 'Service-Worker': 'script' };
+    expect(manager.refusesWorkerScript(`${SITE}/sw.js`, worker)).toBe(false);
+    manager.markAgentPage(sessionId, 'scripted');
+    expect(manager.refusesWorkerScript(`${SITE}/sw.js`, worker)).toBe(true);
+    expect(manager.refusesWorkerScript(`${SITE}/sw.js`, { 'service-worker': 'script' })).toBe(true);
+    expect(manager.refusesWorkerScript(`${SITE}/app.js`, {})).toBe(false);
+    expect(manager.refusesWorkerScript('https://elsewhere.example.net/sw.js', worker)).toBe(false);
   });
 
   it('cleans the site when the tab closes, and only once no page that ran a script on it is open', async () => {

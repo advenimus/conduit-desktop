@@ -69,6 +69,9 @@ export class WebTab {
    */
   agentScripted = false;
 
+  /** An agent ran a script in the page loaded now (agentScripted may also come from its site). */
+  ranAgentScript = false;
+
   /** The origin the page in the tab ran an agent's script on, held until the page is gone (script-residue.ts). */
   scriptHold: string | null = null;
 
