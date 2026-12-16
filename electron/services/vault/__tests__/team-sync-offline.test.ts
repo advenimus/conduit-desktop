@@ -8,17 +8,12 @@ import { FakeTeamServer } from './team-sync-fake-server.js';
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }));
 
-type RowChange = { kind: 'INSERT' | 'UPDATE' | 'DELETE'; table: string; row: Record<string, unknown> };
-let deliver: ((change: RowChange) => void) | null = null;
-
+// Realtime never delivers here: every server change reaches the vault through a full reconcile.
 vi.mock('../../backend/realtime.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../backend/realtime.js')>();
   return {
     ...actual,
-    watchRows: async (_opts: unknown, _tables: unknown, _eq: unknown, onChange: (c: RowChange) => void) => {
-      deliver = onChange;
-      return { close: async () => undefined };
-    },
+    watchRows: async () => ({ close: async () => undefined }),
   };
 });
 
@@ -61,7 +56,6 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
   vi.useRealTimers();
-  deliver = null;
 });
 
 const hostOnServer = (id: string) => server.get('vault_entries', id)?.host;

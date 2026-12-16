@@ -11,7 +11,6 @@ vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: as
 
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
-const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { SessionRegistry } = await import('../../services/session-record.js');
 const { SessionEnds, followSessionEnds } = await import('../../services/session-ends.js');

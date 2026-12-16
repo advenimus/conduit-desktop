@@ -4,7 +4,6 @@
  * isolates as `\uNNNN`. A command can't then hide or reorder part of itself on screen.
  */
 
-// eslint-disable-next-line no-control-regex
 const HIDING = /[\u0000-\u0008\u000B-\u001F\u007F‪-‮⁦-⁩]/g;
 
 function escapeOf(ch: string): string {

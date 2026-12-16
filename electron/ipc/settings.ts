@@ -233,9 +233,7 @@ function persistLocalBackupMigration(filePath: string, values: Pick<AppSettings,
 }
 
 /** Settings that widen what an agent may do without asking. */
-const AGENT_RULE_KEYS = ['allow_external_agents', 'external_agent_mode', 'trusted_vaults', 'chat_approval_mode'] as const;
-
-type AgentRules = Pick<AppSettings, (typeof AGENT_RULE_KEYS)[number]>;
+type AgentRules = Pick<AppSettings, 'allow_external_agents' | 'external_agent_mode' | 'trusted_vaults' | 'chat_approval_mode'>;
 
 function agentRulesOf(settings: AppSettings): AgentRules {
   return {

@@ -290,7 +290,6 @@ describe('when trust ends by itself', () => {
 
 describe('ending trust', () => {
   const DAY = 24 * 60 * 60 * 1000;
-  const HOUR = 60 * 60 * 1000;
   const home: TrustRecord = { vaultId: 'lin-1', kind: 'personal', path: '/v/home.conduit', grantedAt: NOW, accountId: ACCOUNT, usedAt: null };
   const work: TrustRecord = { vaultId: 'lin-2', kind: 'personal', path: '/v/work.conduit', grantedAt: NOW - 25 * DAY, accountId: ACCOUNT, usedAt: null };
   const team: TrustRecord = { vaultId: 'team-1', kind: 'team', path: null, grantedAt: NOW, accountId: ACCOUNT, usedAt: null };

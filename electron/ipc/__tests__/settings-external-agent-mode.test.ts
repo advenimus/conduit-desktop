@@ -21,7 +21,7 @@ vi.mock('../../services/state.js', () => ({
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
-const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
+const { readSettings, registerSettingsHandlers } = await import('../settings.js');
 registerSettingsHandlers();
 
 const file = () => path.join(dataDir.current, 'settings.json');

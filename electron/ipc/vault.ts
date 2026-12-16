@@ -7,7 +7,6 @@
  */
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { ipcMain, dialog } from 'electron';
 import { requireVaultPathArg } from './vault-unlock.js';
 import { AppState } from '../services/state.js';

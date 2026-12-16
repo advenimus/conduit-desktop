@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Client as AdminClient, Users, TablesDB, Account as AdminAccount, Permission, Role, ID } from 'node-appwrite';
 import { Client, Realtime, Query } from 'appwrite';

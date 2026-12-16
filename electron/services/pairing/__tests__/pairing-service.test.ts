@@ -107,7 +107,11 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
   const service = createPairingService(deps);
   const advance = (ms: number) => {
     clock.now += ms;
-    for (const t of [...timers]) if (t.at <= clock.now) (timers.splice(timers.indexOf(t), 1), t.fn());
+    for (const t of [...timers]) {
+      if (t.at > clock.now) continue;
+      timers.splice(timers.indexOf(t), 1);
+      t.fn();
+    }
   };
   return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, paired, pendingTimers: () => timers.length, last: () => views.at(-1)! };
 }

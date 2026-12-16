@@ -66,7 +66,9 @@ describe('which key a vault key is wrapped to', () => {
 
   it('says a person without a key has not set up team access, without a refusal notice', async () => {
     const { keys, refused } = keysWith({});
-    await expect(keys.keyFor('bob', 'Bob', { kind: 'member' })).rejects.toThrow('Bob has not set up team access yet.');
+    const missing = keys.keyFor('bob', 'Bob', { kind: 'member' });
+    await expect(missing).rejects.toThrow('Bob has not set up team access yet.');
+    await expect(missing).rejects.not.toBeInstanceOf(IdentityKeyRefusedError);
     expect(refused).not.toHaveBeenCalled();
     expect(await keys.status('bob')).toEqual({ userId: 'bob', state: 'none', fingerprint: null });
   });
@@ -74,10 +76,13 @@ describe('which key a vault key is wrapped to', () => {
   it('pins a member key on first use and keeps it', async () => {
     const bob = generateIdentityKeyPair().publicDer;
     const listed = { bob: [bob] };
-    const { keys } = keysWith(listed);
+    const { keys, refused } = keysWith(listed);
     expect(await keys.status('bob')).toEqual({ userId: 'bob', state: 'new', fingerprint: identityFingerprint(bob) });
     expect(await keys.keyFor('bob', 'Bob', { kind: 'member' })).toEqual(bob);
     listed.bob = [generateIdentityKeyPair().publicDer];
-    await expect(keys.keyFor('bob', 'Bob', { kind: 'member' })).rejects.toThrow("Bob's identity key changed");
+    const changed = keys.keyFor('bob', 'Bob', { kind: 'member' });
+    await expect(changed).rejects.toBeInstanceOf(IdentityKeyRefusedError);
+    await expect(changed).rejects.toThrow("Bob's identity key changed");
+    expect(refused).toHaveBeenCalledWith(expect.stringContaining("Bob's identity key changed"));
   });
 });

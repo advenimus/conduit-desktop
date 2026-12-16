@@ -23,7 +23,7 @@
     "build:linux": "cross-env CONDUIT_ENV=production npm run build && electron-builder --linux",
     "preview": "vite preview",
     "test": "vitest",
-    "lint": "eslint src scripts",
+    "lint": "eslint src scripts electron relay appwrite mcp/src",
     "icons:generate": "node scripts/icons/generate-icon-packs.mjs",
     "stamp:electron": "node scripts/stamp-electron-dev.cjs",
     "verify": "node scripts/verify/run.mjs",

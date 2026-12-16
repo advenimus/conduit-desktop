@@ -855,17 +855,18 @@ export class TeamSyncService {
       }
 
       // Merge entries, parents before the entries that point at them (the local parent_entry_id is a foreign key).
-      for (const ce of parentsFirst<Record<string, any>>(cloudEntries ?? [])) {
+      for (const ce of parentsFirst<Record<string, unknown>>(cloudEntries ?? [])) {
         if (this.destroyed || !this.vault) break;
+        const id = ce.id as string;
         try {
-          this.applyEntryRow(ce, seen.get('entry', ce.id));
+          this.applyEntryRow(ce, seen.get('entry', id));
         } catch (err) {
           // Log each failing entry only once per app session
-          if (!decryptFailedEntries.has(ce.id)) {
-            decryptFailedEntries.add(ce.id);
+          if (!decryptFailedEntries.has(id)) {
+            decryptFailedEntries.add(id);
             const isSqlite = err instanceof Error && err.message.includes('SQLITE');
             const label = isSqlite ? 'schema error' : 'decrypt failure (stale VEK?)';
-            console.warn(`[team-sync] Skipping entry ${ce.id} — ${label}:`, err);
+            console.warn(`[team-sync] Skipping entry ${id} — ${label}:`, err);
           }
         }
       }
