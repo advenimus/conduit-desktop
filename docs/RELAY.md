@@ -93,11 +93,19 @@ Text messages are control messages, JSON:
 | Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh came less than `RELAY_REFRESH_INTERVAL_MS` after the last, so it was not checked; send it again after that long |
 | Client | `{"type":"refresh","token":"<relay token>"}` | A fresh relay token for the same link; must arrive before `expiresAt` |
 
-Any other text message closes the link with `1008`.
+Any other text message closes the link with `1008`. So does sending text messages faster than a
+client ever needs to: each socket may send 3 at once, then one per `RELAY_REFRESH_INTERVAL_MS` (at
+least one a second). A client that refreshes as below never comes near it.
+
+A control message the relay would send to a socket that already has `RELAY_BACKPRESSURE_BYTES` or
+more queued and unread is not sent: the socket is closed with `1013` instead. Control messages have
+no sender the relay could pause, so this is what keeps a socket that never reads from growing the
+relay's memory with replies.
 
 Close codes: `1000` a lookup's time is over or its host left, `4401` token ran out or refused, `4403` plan without pairing, `4404` link removed,
-`4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
-control message or too many pings, `1009` frame too big.
+`4409` replaced by a newer socket, `1011` the relay failed on a message, `1012` relay restarting,
+`1013` reader too slow, `1008` unknown control message, too many control messages or too many
+pings, `1009` frame too big.
 
 `4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing was
 removed: the phone shows its "removed" screen once and drops that host (`docs/PAIRING.md`, "Removing a
@@ -112,8 +120,11 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   less than four minutes are left.
 - Stop on `404`, `4404` and `4409`. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
   so a renewed plan brings the link back.
-- The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
-  ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+- The relay pings every `RELAY_PING_MS` with a fresh random payload and ends a socket that has not
+  answered the last ping by the next one. Only a pong that echoes that payload counts (RFC 6455 asks
+  every client to echo it; `ws` and Apple's `URLSessionWebSocketTask` do), so a client that never
+  reads cannot stay on by sending pongs it was not asked for. A client that hears no ping for well
+  over that (the desktop uses 75 s) takes the link as dead and dials again.
 - The relay answers a client's own ping only while its send queue to that client is under
   `RELAY_BACKPRESSURE_BYTES`; a client that sends more than 3 pings in a row while past it is closed
   with `1008`. The desktop holds the relay to the same rule (1 MiB), so neither side can grow the

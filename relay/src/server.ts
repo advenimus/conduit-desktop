@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import http, { STATUS_CODES } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Socket } from 'node:net';
@@ -7,15 +8,15 @@ import { LAG_RESOLUTION_MS, lagPastResolutionMs } from './event-loop-lag.ts';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { createGate } from './admission.ts';
 import type { RelayConfig } from './config.ts';
-import { Hub, LOOKUP_LANE, type Member, type Port } from './hub.ts';
-import { CLOSE, closeForRenewal, expiryDelay, parseControl, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
+import { CLOSE_SLOW_READER, Hub, LOOKUP_LANE, type Member, type Port } from './hub.ts';
+import { CLOSE, CONTROL, closeForRenewal, controlRefillMs, expiryDelay, parseControl, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
 import { parseLinkRequest, parseRevokeRequest, requestPath, type LinkRequest } from './link-request.ts';
 import { answerPings } from './pings.ts';
 import { jsonLog, type Log } from './log.ts';
 import { readLookupCredential } from './lookup-credential.ts';
 import type { RelayToken } from './relay-token.ts';
 import { createRevokedLinks } from './revoked-links.ts';
-import { keyedBuckets } from './token-bucket.ts';
+import { keyedBuckets, tokenBucket, type TokenBucket } from './token-bucket.ts';
 
 export const MAX_FRAME_BYTES = 65_544;
 /** The host's frames for a lookup carry one more byte in front, the lane. */
@@ -23,6 +24,7 @@ const MAX_HOST_FRAME_BYTES = MAX_FRAME_BYTES + 1;
 const CLOSE_TOO_BIG = 1009;
 const CLOSE_INTERNAL = 1011;
 const SWEEP_MS = 60_000;
+const PING_TAG_BYTES = 8;
 
 export interface Relay {
   port: number;
@@ -42,15 +44,22 @@ interface Session {
   /** When the relay token the socket last proved itself with was issued (ms); 0 for a lookup. */
   issuedAt: number;
   expiresAt: number;
+  /** Whether the socket answered the last ping: a pong that echoes `pingTag`, which only a reader can see. */
   alive: boolean;
+  pingTag: Buffer | null;
   lastRefreshAt: number;
+  /** Text messages the socket may still send now. */
+  controls: TokenBucket;
   expiryTimer?: NodeJS.Timeout;
 }
 
-function wsPort(ws: WebSocket): Port {
+function wsPort(ws: WebSocket, limitBytes: number): Port {
   return {
     send(data) {
-      if (ws.readyState === ws.OPEN) ws.send(data, { binary: typeof data !== 'string' });
+      if (ws.readyState !== ws.OPEN) return;
+      // A control message has no sender to pause, so a socket too far behind to take one is closed.
+      if (typeof data === 'string' && ws.bufferedAmount >= limitBytes) return ws.close(CLOSE_SLOW_READER, 'reader too slow');
+      ws.send(data, { binary: typeof data !== 'string' });
     },
     get buffered() {
       return ws.bufferedAmount;
@@ -123,6 +132,24 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     if (s.ws.readyState === s.ws.OPEN) s.ws.close(code, reason);
   };
 
+  const newSession = (member: Member, ws: WebSocket, issuedAt: number, expiresAt: number): Session => ({
+    member,
+    ws,
+    issuedAt,
+    expiresAt,
+    alive: true,
+    pingTag: null,
+    lastRefreshAt: -Infinity,
+    controls: tokenBucket(CONTROL.burst, controlRefillMs(config.refreshIntervalMs), now),
+  });
+
+  const watchLiveness = (s: Session) => {
+    s.ws.on('pong', (data) => {
+      if (s.pingTag?.equals(data)) s.alive = true;
+    });
+    answerPings(s.ws, config.backpressureBytes);
+  };
+
   /** One message or request that throws ends only itself: the relay logs it and serves everyone else. */
   const contained = (event: string, run: () => void, fail: () => void) => {
     try {
@@ -144,7 +171,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   /** A fresh token, checked by the admission rules: it moves the expiry, and one the rules refuse ends the link. */
   const refresh = (s: Session, raw: string) => {
     const wait = refreshWait(s.lastRefreshAt, config.refreshIntervalMs, now());
-    if (wait > 0) return s.ws.send(JSON.stringify({ type: 'busy', retryAfterMs: wait }));
+    if (wait > 0) return s.member.port.send(JSON.stringify({ type: 'busy', retryAfterMs: wait }));
     s.lastRefreshAt = now();
     const renewal = gate.refresh(s.member, raw);
     if (!renewal.ok) {
@@ -155,23 +182,24 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     s.issuedAt = renewal.token.issuedAt;
     s.expiresAt = sessionEnd(renewal.token);
     scheduleExpiry(s);
-    s.ws.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
+    s.member.port.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
   };
 
   const onControl = (s: Session, data: Buffer) => {
     const msg = parseControl(data);
     if (msg === null) return closeSession(s, CLOSE.policy, 'unknown control message');
+    if (!s.controls.take()) return closeSession(s, CLOSE.policy, 'too many control messages');
     refresh(s, msg.token);
   };
 
   const onOpen = (ws: WebSocket, req: LinkRequest, token: RelayToken) => {
-    const member: Member = { userId: token.userId, hostId: req.hostId, linkId: req.linkId, role: req.role, port: wsPort(ws) };
-    const s: Session = { member, ws, issuedAt: token.issuedAt, expiresAt: sessionEnd(token), alive: true, lastRefreshAt: -Infinity };
+    const member: Member = { userId: token.userId, hostId: req.hostId, linkId: req.linkId, role: req.role, port: wsPort(ws, config.backpressureBytes) };
+    const s = newSession(member, ws, token.issuedAt, sessionEnd(token));
     sessions.set(member, s);
-    ws.on('pong', () => (s.alive = true));
-    answerPings(ws, config.backpressureBytes);
+    watchLiveness(s);
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
+      if (ws.readyState !== ws.OPEN) return;
       const bytes = data as Buffer;
       contained(
         'message-failed',
@@ -190,7 +218,7 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       hub.leave(member);
       log('link-closed', { code, role: member.role });
     });
-    ws.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
+    member.port.send(JSON.stringify({ type: 'session', expiresAt: s.expiresAt }));
     hub.join(member);
     scheduleExpiry(s);
   };
@@ -210,14 +238,14 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
   };
 
   const onLookup = (ws: WebSocket, req: LinkRequest, userId: string) => {
-    const member: Member = { userId, hostId: req.hostId, linkId: req.linkId, role: 'lookup', port: wsPort(ws) };
+    const member: Member = { userId, hostId: req.hostId, linkId: req.linkId, role: 'lookup', port: wsPort(ws, config.backpressureBytes) };
     if (!hub.hostOn(member)) return ws.close(1000, 'host left');
-    const s: Session = { member, ws, issuedAt: 0, expiresAt: now() + config.lookupMaxMs, alive: true, lastRefreshAt: -Infinity };
+    const s = newSession(member, ws, 0, now() + config.lookupMaxMs);
     sessions.set(member, s);
-    ws.on('pong', () => (s.alive = true));
-    answerPings(ws, config.backpressureBytes);
+    watchLiveness(s);
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
+      if (ws.readyState !== ws.OPEN) return;
       const bytes = data as Buffer;
       contained(
         'message-failed',
@@ -328,7 +356,8 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
         continue;
       }
       s.alive = false;
-      s.ws.ping();
+      s.pingTag = randomBytes(PING_TAG_BYTES);
+      s.ws.ping(s.pingTag);
     }
   }, config.pingMs);
   const sweeper = setInterval(() => {
