@@ -46,7 +46,8 @@ const fakes = await vi.hoisted(async () => {
     }
   }
 
-  const state = { nextFile: '/bin/zsh', lastPty: null as FakePty | null, lastOpts: null as unknown };
+  /** `ignoresHangup`: the next program keeps running when its terminal is killed. */
+  const state = { nextFile: '/bin/zsh', lastPty: null as FakePty | null, lastOpts: null as unknown, ignoresHangup: false };
   return { FakePty, FakeSshSession, state };
 });
 
@@ -57,12 +58,14 @@ vi.mock('../pty.js', () => ({
     const pty = new fakes.FakePty();
     fakes.state.lastOpts = opts;
     fakes.state.lastPty = pty;
-    return { pty, file: opts.command ?? fakes.state.nextFile, kill: () => pty.exit(0) };
+    const runsOn = fakes.state.ignoresHangup;
+    fakes.state.ignoresHangup = false;
+    return { pty, file: opts.command ?? fakes.state.nextFile, kill: () => (runsOn ? undefined : pty.exit(0)) };
   },
 }));
 vi.mock('../../ssh/client.js', () => ({ SshSession: fakes.FakeSshSession }));
 
-const { TerminalManager } = await import('../manager.js');
+const { TerminalManager, AGENT_TERMINALS_CLOSED } = await import('../manager.js');
 const { AGENT_ACTIVE_WINDOW_MS } = await import('../terminal-chats.js');
 type Manager = InstanceType<typeof TerminalManager>;
 type FakePtyT = InstanceType<typeof fakes.FakePty>;
@@ -297,6 +300,29 @@ describe('TerminalManager session ends', () => {
     expect(manager.listSessions()).toEqual([shell]);
     expect(manager.isAgentTerminal(agent)).toBe(false);
     expect(manager.terminalChats()).toEqual([]);
+  });
+
+  it('starts no agent terminal asked for before every agent terminal was closed (the account ended while it was starting)', () => {
+    const startedIn = manager.agentTerminalsEpoch;
+    manager.closeAgentTerminals();
+    const released: string[] = [];
+    expect(() => manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude', startedIn, onExit: () => released.push('token') })).toThrow(AGENT_TERMINALS_CLOSED);
+    expect(manager.listSessions()).toEqual([]);
+    expect(manager.terminalChats()).toEqual([]);
+    const later = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude', startedIn: manager.agentTerminalsEpoch });
+    expect(manager.isAgentTerminal(later)).toBe(true);
+  });
+
+  it("ends an agent terminal's token when the terminal closes, even while its program runs on, and only once", () => {
+    const released: string[] = [];
+    fakes.state.ignoresHangup = true;
+    const agent = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude', onExit: () => released.push('token') });
+    const program = fakes.state.lastPty!;
+    manager.closeAgentTerminals();
+    expect(released).toEqual(['token']);
+    program.exit(0);
+    expect(released).toEqual(['token']);
+    expect(manager.isAgentTerminal(agent)).toBe(false);
   });
 
   it('reports an SSH session whose connection drops', async () => {
