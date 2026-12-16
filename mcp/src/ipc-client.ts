@@ -15,6 +15,7 @@ import { mayAskBeforeTyping } from './secret-typing-wait.js';
 import { vaultArg } from './tools/vault-param.js';
 import { readAgentLink } from './agent-link/read-link.js';
 import { helloLine, helperProof, newChallenge, readAnswer } from './agent-link/link-proof.js';
+import { LineReader } from './agent-link/line-reader.js';
 
 // ---------- IPC Protocol Types ----------
 
@@ -248,7 +249,7 @@ export class ConduitClient {
       socket.on('close', () => cancelled?.removeEventListener('abort', onCancel));
       // Decode as a stream so multi-byte characters split across chunks stay intact.
       socket.setEncoding('utf8');
-      let responseData = '';
+      const reader = new LineReader();
 
       // Nothing but the challenge goes out until the app proves it holds this user's link key.
       socket.on('connect', () => socket.write(helloLine(challenge)));
@@ -261,11 +262,7 @@ export class ConduitClient {
       };
 
       socket.on('data', (chunk) => {
-        responseData += chunk.toString();
-        let newlineIdx: number;
-        while ((newlineIdx = responseData.indexOf('\n')) !== -1) {
-          const line = responseData.slice(0, newlineIdx);
-          responseData = responseData.slice(newlineIdx + 1);
+        for (const line of reader.push(chunk.toString())) {
           if (!linked) {
             const appChallenge = readAnswer(link.key, challenge, line);
             if (appChallenge === null) {
