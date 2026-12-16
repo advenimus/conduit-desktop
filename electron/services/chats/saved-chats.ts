@@ -4,7 +4,8 @@
  * the way the agent activity log is kept. Lines are only ever added, so a crash loses at most the
  * line being written; a line cut short is skipped when the chat is read and never joins the next one.
  * When the key cannot be used, chats are kept in memory until the app quits and nothing on disk is
- * touched. Nothing here leaves this computer. Screenshots are kept in files of their own beside the
+ * touched. A write that fails keeps that chat's events in memory, and they are written ahead of the
+ * next event saved. Nothing here leaves this computer. Screenshots are kept in files of their own beside the
  * chat (chat-screenshots.ts) and dropped after 30 days.
  */
 
@@ -150,7 +151,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const marksFile = (chatId: string) => path.join(deps.dir(), `${chatId}${MARKS_EXT}`);
   const exists = (file: string) => fs.existsSync(file);
   const headers = new Map<string, SavedChatHeader>();
-  /** Events not on disk: the key cannot be used, or a write failed. */
+  /** Events not on disk: the key cannot be used, or a write failed and they wait for the next write. */
   const held = new Map<string, Held[]>();
   /** Chat files whose end was checked this run, so a line cut short by a crash stays on a line of its own. */
   const tailChecked = new Set<string>();
@@ -190,12 +191,13 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     warnings: {
       keyNotOpened: `${LOG} the saved chats key could not be opened; the chats are kept`,
       notOpened: `${LOG} saved chats could not be opened; chats are kept until the app quits`,
+      keyNotMade: `${LOG} could not make the saved chats key; chats are kept until the app quits`,
     },
   });
   const key = () => savedKey.current();
   const ready = (): Promise<SavedChatsStatus> => savedKey.status();
 
-  const sealed = (chatId: string, line: ChatLine) => `${sealLine(key() as Buffer, aadOf(chatId), JSON.stringify(line))}\n`;
+  const sealed = (sealWith: Buffer, chatId: string, line: ChatLine) => `${sealLine(sealWith, aadOf(chatId), JSON.stringify(line))}\n`;
 
   const endTail = (file: string): void => {
     const size = fs.statSync(file).size;
@@ -210,14 +212,13 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if (last[0] !== 0x0a) fs.appendFileSync(file, '\n');
   };
 
-  const writeEvents = async (header: SavedChatHeader, events: readonly Held[]): Promise<void> => {
-    const open = await savedKey.forWrite();
+  const writeEvents = (sealWith: Buffer, header: SavedChatHeader, events: readonly Held[]): void => {
     const file = chatFile(header.chatId);
     const lines = events
-      .map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event: shots.store(open, header.chatId, event, at) }))
+      .map(({ at, event }) => sealed(sealWith, header.chatId, { k: 'e', at, event: shots.store(sealWith, header.chatId, event, at) }))
       .join('');
     if (!exists(file)) {
-      fs.appendFileSync(file, sealed(header.chatId, { k: 'h', header }) + lines, { mode: FILE_MODE });
+      fs.appendFileSync(file, sealed(sealWith, header.chatId, { k: 'h', header }) + lines, { mode: FILE_MODE });
     } else {
       if (!tailChecked.has(header.chatId)) endTail(file);
       fs.appendFileSync(file, lines, { mode: FILE_MODE });
@@ -229,6 +230,39 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     held.set(chatId, [...(held.get(chatId) ?? []), entry]);
   };
 
+  /**
+   * Writes the chat's events a failed write left in memory, then these; on a failure all of them wait
+   * for the next write. A key that cannot be made means nothing can be saved: chats stay in memory.
+   */
+  const write = async (header: SavedChatHeader, entries: readonly Held[]): Promise<boolean> => {
+    const chatId = header.chatId;
+    const waiting = held.get(chatId) ?? [];
+    const open = await savedKey.forWrite();
+    if (open === null) {
+      held.set(chatId, [...waiting, ...entries]);
+      return false;
+    }
+    try {
+      writeEvents(open, header, [...waiting, ...entries]);
+      held.delete(chatId);
+      return true;
+    } catch (err) {
+      console.warn(`${LOG} could not save a chat; its events are written with the next one saved`, { name: errName(err) });
+      // The failed write may have left a line cut short; the next one starts on a line of its own.
+      tailChecked.delete(chatId);
+      held.set(chatId, [...waiting, ...entries]);
+      return false;
+    }
+  };
+
+  /** Writes what failed writes left in memory, oldest chat first; stops at the first that fails again. */
+  const writeWaiting = async (): Promise<void> => {
+    if ((await ready()) !== 'saved') return;
+    for (const chatId of [...held.keys()]) {
+      if (!(await write(headers.get(chatId) as SavedChatHeader, []))) return;
+    }
+  };
+
   const append = async (chatId: string, event: ChatEvent): Promise<void> => {
     const header = headers.get(chatId);
     if (!header) {
@@ -237,12 +271,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     }
     const entry = { at: deps.now(), event };
     if ((await ready()) !== 'saved') return hold(chatId, entry);
-    try {
-      await writeEvents(header, [entry]);
-    } catch (err) {
-      savedKey.writeFailed(err, `${LOG} could not save a chat; chats are kept until the app quits`);
-      hold(chatId, entry);
-    }
+    if (await write(header, [entry])) await writeWaiting();
   };
 
   const readDisk = (chatId: string, pictures: boolean): SavedChat | null => {
@@ -438,14 +467,9 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     const kept = [...held];
     held.clear();
     for (const [chatId, events] of kept) {
-      try {
-        await writeEvents(headers.get(chatId) as SavedChatHeader, events);
-        const set = marks.get(chatId);
-        if (set) writeMarks(chatId, set);
-      } catch (err) {
-        savedKey.writeFailed(err, `${LOG} could not save a chat; chats are kept until the app quits`);
-        held.set(chatId, events);
-      }
+      if (!(await write(headers.get(chatId) as SavedChatHeader, events))) continue;
+      const set = marks.get(chatId);
+      if (set) writeMarks(chatId, set);
     }
   };
 

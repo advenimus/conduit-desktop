@@ -1,4 +1,4 @@
-// What a new chat starts on, as Settings > AI > New chats keeps it. Pure: no Node or DOM imports, so both sides share it.
+// What a new chat starts on, as Settings > Chats and agents > New chats keeps it. Pure: no Node or DOM imports, so both sides share it.
 //
 // The provider is the one the last chat shown used unless one is set. Each provider keeps a model (null:
 // the provider's own default) and an effort per model, so picking Opus in a new chat brings Opus's effort.

@@ -22,7 +22,7 @@ async function openSession(ctx, relay, user, kept) {
   return session;
 }
 
-/** The rows Settings, Paired phones shows: each phone's id, the list it is in and its text. */
+/** The rows Settings, Phone shows: each phone's id, the list it is in and its text. */
 function remoteRows(device) {
   return withTimeout(
     device.page.evaluate(() =>

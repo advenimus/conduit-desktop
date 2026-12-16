@@ -7,7 +7,8 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 const { useEntryStore } = await import("../../../stores/entryStore");
-const { useArticleTabsStore } = await import("../../../stores/articleTabsStore");
+const { useVaultStore } = await import("../../../stores/vaultStore");
+const { useArticleTabsStore, articleTabKey } = await import("../../../stores/articleTabsStore");
 const { useSessionStore } = await import("../../../stores/sessionStore");
 const { default: DashboardSubTabs } = await import("../DashboardSubTabs");
 
@@ -19,9 +20,29 @@ const article = (id: string, name: string) => ({
   config: { content: `body of ${name}`, kb: { v: 1, scope: "asset", kind: "procedure", summary: "", pinned: false, status: "active", author: { kind: "user" } } },
 });
 
+const WORK = "L-work";
+const LAB = "L-lab";
+const tab = (articleId: string, vaultId = WORK) => ({ vaultId, articleId });
+const key = (articleId: string, vaultId = WORK) => articleTabKey(tab(articleId, vaultId));
+const workLists = () => ({ entries: [], hiddenEntries: [article("k1", "Restart"), article("k2", "Backups")] as never[], folders: [] });
+const labLists = () => ({ entries: [], hiddenEntries: [article("k9", "Lab notes")] as never[], folders: [] });
+
+/** Puts `front` in front, as activating a vault does: its lists become the top-level ones, the other's go to byVault. */
+function inFront(front: string) {
+  const [shown, other] = front === WORK ? [workLists(), { [LAB]: labLists() }] : [labLists(), { [WORK]: workLists() }];
+  useEntryStore.setState({ ...shown, byVault: other, shownVaultId: front });
+  useVaultStore.setState({ activeVaultId: front });
+}
+
 beforeEach(() => {
   act(() => {
-    useEntryStore.setState({ entries: [], hiddenEntries: [article("k1", "Restart"), article("k2", "Backups")] as never[], folders: [] });
+    useVaultStore.setState({
+      openVaults: [
+        { id: WORK, kind: "personal", name: null, teamId: null, path: "/v/Work.conduit", displayName: "Work", unlocked: true, lockedReason: null },
+        { id: LAB, kind: "personal", name: null, teamId: null, path: "/v/Lab.conduit", displayName: "Lab", unlocked: true, lockedReason: null },
+      ],
+    } as never);
+    inFront(WORK);
     useSessionStore.setState({ sessions: [{ id: HOST, type: "dashboard", title: "web (Info)", status: "connected", entryId: "a1" }] } as never);
     useArticleTabsStore.setState({ byHost: {} });
   });
@@ -43,8 +64,8 @@ describe("DashboardSubTabs", () => {
 
   it("switches between the dashboard and open articles, and closes them like browser tabs", () => {
     act(() => {
-      useArticleTabsStore.getState().openTab(HOST, "k1");
-      useArticleTabsStore.getState().openTab(HOST, "k2");
+      useArticleTabsStore.getState().openTab(HOST, tab("k1"));
+      useArticleTabsStore.getState().openTab(HOST, tab("k2"));
     });
     ui();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Info", "Restart", "Backups"]);
@@ -56,22 +77,64 @@ describe("DashboardSubTabs", () => {
     expect(screen.getByText("body of Restart")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Close Restart" }));
-    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: ["k2"], active: "k2" });
+    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: [tab("k2")], active: key("k2") });
     fireEvent.click(screen.getByRole("button", { name: "Close Backups" }));
     expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: [], active: null });
     expect(screen.queryByRole("tablist", { name: "Open articles" })).not.toBeInTheDocument();
   });
 
   it("forgets a closed dashboard tab's articles", () => {
-    act(() => useArticleTabsStore.getState().openTab(HOST, "k1"));
+    act(() => useArticleTabsStore.getState().openTab(HOST, tab("k1")));
     act(() => useSessionStore.setState({ sessions: [] } as never));
     expect(useArticleTabsStore.getState().byHost[HOST]).toBeUndefined();
   });
 
+  it("keeps an article open with its unsaved draft while another vault is in front, and its tab says so truly", () => {
+    act(() => useArticleTabsStore.getState().openTab(HOST, tab("k1")));
+    ui();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Article text" }), { target: { value: "draft kept across vaults" } });
+
+    act(() => inFront(LAB));
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Info", "Restart"]);
+    expect(screen.getByLabelText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByText("Restart is in Work")).toBeInTheDocument();
+    expect(screen.getByText("Your unsaved changes are kept")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Article text" })).toBeNull();
+
+    act(() => inFront(WORK));
+    expect(screen.getByRole("textbox", { name: "Article text" })).toHaveValue("draft kept across vaults");
+  });
+
+  it("brings the article's vault to front from the article's tab", async () => {
+    const activateVault = vi.fn(async (id: string) => inFront(id));
+    act(() => {
+      useVaultStore.setState({ activateVault } as never);
+      useArticleTabsStore.getState().openTab(HOST, tab("k1"));
+      inFront(LAB);
+    });
+    ui();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to Work" }));
+    expect(activateVault).toHaveBeenCalledWith(WORK);
+    expect(await screen.findByText("body of Restart")).toBeInTheDocument();
+  });
+
+  it("tells apart the same article id open from two vaults", () => {
+    act(() => {
+      useEntryStore.setState({ byVault: { [LAB]: { entries: [], hiddenEntries: [article("k1", "Restart (copy)")] as never[], folders: [] } } });
+      useArticleTabsStore.getState().openTab(HOST, tab("k1"));
+      useArticleTabsStore.getState().openTab(HOST, tab("k1", LAB));
+    });
+    ui();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Info", "Restart", "Restart (copy)"]);
+    fireEvent.click(screen.getByRole("button", { name: "Close Restart (copy)" }));
+    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: [tab("k1")], active: key("k1") });
+  });
+
   it("keeps an article's unsaved draft with that article when a tab before it closes", () => {
     act(() => {
-      useArticleTabsStore.getState().openTab(HOST, "k1");
-      useArticleTabsStore.getState().openTab(HOST, "k2");
+      useArticleTabsStore.getState().openTab(HOST, tab("k1"));
+      useArticleTabsStore.getState().openTab(HOST, tab("k2"));
     });
     ui();
     fireEvent.click(screen.getByText("Restart"));
@@ -81,7 +144,7 @@ describe("DashboardSubTabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close Restart" }));
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
 
-    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: ["k2"], active: "k2" });
+    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: [tab("k2")], active: key("k2") });
     expect(screen.queryByRole("textbox", { name: "Article text" })).toBeNull();
     expect(document.body.textContent).not.toContain("fake-draft-for-restart");
     expect(document.body.textContent).not.toContain("fake-secret");

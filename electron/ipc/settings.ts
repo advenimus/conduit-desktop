@@ -144,7 +144,7 @@ export interface AppSettings {
   name_chats_automatically: boolean;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
   chat_approval_mode?: ApprovalMode;
-  // What a new chat starts on (Settings > AI > New chats); unset values start a chat on the provider's defaults
+  // What a new chat starts on (Settings > Chats and agents > New chats); unset values start a chat on the provider's defaults
   chat_defaults: ChatDefaults;
   // Trusted vaults on this computer; non-secret records changed only through vault_trust_grant and vault_trust_remove
   trusted_vaults: TrustRecord[];

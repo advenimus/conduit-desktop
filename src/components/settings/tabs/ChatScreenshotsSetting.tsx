@@ -50,12 +50,12 @@ export default function ChatScreenshotsSetting() {
           </Button>
         </span>
       }
-      description="Kept encrypted for 30 days."
+      description="Conduit keeps its copy encrypted for 30 days. Claude Code and Codex keep the screenshots in their own chat history, which Conduit leaves alone."
     >
       {confirming && (
         <ConfirmDialog
           title="Delete saved screenshots?"
-          message="Every screenshot saved in your chats on this computer is deleted. The chats stay."
+          message="Conduit's copy of every screenshot in your chats on this computer is deleted. The chats stay. Claude Code and Codex keep the screenshots in their own chat history."
           confirmLabel="Delete"
           variant="danger"
           onConfirm={() => void deleteAll()}

@@ -44,17 +44,24 @@ export function createScheduledChatsStore(deps: ScheduledChatsStoreDeps): Schedu
     warnings: {
       keyNotOpened: `${LOG} the scheduled chats key could not be opened; they are kept`,
       notOpened: `${LOG} scheduled chats could not be saved; they are kept until the app quits`,
+      keyNotMade: `${LOG} could not make the scheduled chats key; they are kept until the app quits`,
     },
   });
-  /** What is not on disk: the store cannot be used, the saved file does not open, or a write failed. */
+  /** What is not on disk: the store cannot be used, the saved file does not open, or a write failed and waits for the next save. */
   let memory: readonly unknown[] | null = null;
 
   const write = async (chats: readonly unknown[]): Promise<void> => {
+    const open = await key.forWrite();
+    if (open === null) {
+      memory = structuredClone([...chats]);
+      return;
+    }
     try {
-      writeAtomic(chatsFile(), `${sealLine(await key.forWrite(), AAD, JSON.stringify(chats))}\n`);
+      writeAtomic(chatsFile(), `${sealLine(open, AAD, JSON.stringify(chats))}\n`);
       memory = null;
     } catch (err) {
-      key.writeFailed(err, `${LOG} scheduled chats could not be saved; they are kept until the app quits`);
+      // The file is written whole each time, so the next save writes these too.
+      console.warn(`${LOG} scheduled chats could not be saved; they are written with the next save`, { name: err instanceof Error ? err.name : 'Error' });
       memory = structuredClone([...chats]);
     }
   };

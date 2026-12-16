@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
 import { RelayLink, type RelayLinkState } from '../../../electron/services/relay/relay-link.ts';
+import { mintFrom } from './desktop-tokens.ts';
 import { openRelaySocket } from '../../../electron/services/relay/relay-socket.ts';
 import { readConfig } from '../config.ts';
 import { silentLog } from '../log.ts';
@@ -36,7 +37,7 @@ describe("the desktop's relay link against the real relay", () => {
       const states: RelayLinkState[] = [];
       const relayLink = new RelayLink({
         url: `ws://127.0.0.1:${port}/v1/relay/link?host=${host}&link=${link}&role=${role}`,
-        getToken: async () => issuer.token(user, link),
+        getToken: () => mintFrom(issuer, user)(link),
         openSocket: openRelaySocket,
         onFrame: (f) => void frames.push(f),
         onState: (s) => void states.push(s),

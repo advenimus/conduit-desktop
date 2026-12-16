@@ -64,6 +64,8 @@ mac:
   # committed so the macos-14 release runner does not.
   icon: build/icons/icon.icns
   darkModeSupport: true
+  # The agent helper is built on a Node release that needs macOS 13.5; below it chats and agents get no tools.
+  minimumSystemVersion: "13.5"
   # All modern Macs are Apple Silicon — build arm64 only. CI also passes
   # --mac --arm64; pinning here keeps local `npm run build:mac` arm64 even on a
   # Rosetta-capable host.

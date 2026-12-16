@@ -55,7 +55,7 @@ describe('the relay follows the relay token for as long as a link is open', () =
     await h.nextControl('session');
     h.socket.send(refresh(issuer.token(user, link)));
     await h.nextControl('session');
-    for (let i = 0; i < 5; i++) h.socket.send(refresh('not a token'));
+    h.socket.send(refresh('not a token'));
     const busy = await h.nextControl('busy');
     expect(busy.retryAfterMs as number).toBeGreaterThan(0);
     expect(busy.retryAfterMs as number).toBeLessThanOrEqual(500);

@@ -17,7 +17,7 @@ const open = (more: Partial<SealedStoreKeyOptions> = {}) =>
     storeUsable: async () => true,
     keyFile,
     hasSaved: () => fs.existsSync(dataFile()),
-    warnings: { keyNotOpened: 'key not opened', notOpened: 'not opened' },
+    warnings: { keyNotOpened: 'key not opened', notOpened: 'not opened', keyNotMade: 'key not made' },
     ...more,
   });
 
@@ -90,13 +90,13 @@ describe('a sealed store key', () => {
     expect(await store.status()).toBe('saved');
   });
 
-  it('keeps everything in memory after a failed write, keeping the key so what is saved still reads', async () => {
+  it('is not_saved, with no key, when a new key cannot be made', async () => {
+    secureStore.encryptFails = true;
     const store = open();
-    await store.status();
-    const key = await store.forWrite();
-    store.writeFailed(new Error('disk full'), 'write failed');
+    expect(await store.status()).toBe('saved');
+    expect(await store.forWrite()).toBeNull();
     expect(await store.status()).toBe('not_saved');
-    expect(store.current()).toEqual(key);
-    expect(console.warn).toHaveBeenCalledWith('write failed', { name: 'Error' });
+    expect(store.current()).toBeNull();
+    expect(console.warn).toHaveBeenCalledWith('key not made', { name: 'Error' });
   });
 });

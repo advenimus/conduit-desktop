@@ -34,18 +34,22 @@ export interface SealedStoreKeyOptions {
     readonly keyNotOpened: string;
     /** When the store cannot be opened at all. */
     readonly notOpened: string;
+    /** When a new key cannot be made, so nothing can be saved this run. */
+    readonly keyNotMade: string;
   };
 }
 
 export interface SealedStoreKey {
   /** Opens the key on first call; the same status after, until a write fails or the user starts over. */
   status(): Promise<SealedStoreStatus>;
-  /** The open key, kept after a failed write so what is saved still reads; null while none is open. */
+  /** The open key; null while none is open. */
   current(): Buffer | null;
-  /** The key to write with, made and saved on first write. Only while `saved`. */
-  forWrite(): Promise<Buffer>;
-  /** A write failed: logs `message` and keeps everything in memory until the app quits. */
-  writeFailed(err: unknown, message: string): void;
+  /**
+   * The key to write with, made and saved on first write. Only while `saved`. Null when a new key
+   * cannot be made: the store is then `not_saved` and keeps everything in memory until the app quits.
+   * A write that fails with a key in hand changes nothing here; the store keeps what it could not write.
+   */
+  forWrite(): Promise<Buffer | null>;
   /**
    * Only while `unreadable`: removes the saved data with `removeSaved`, then the key, and opens as
    * `saved` again; the next write makes a new key. False when the status was not `unreadable`.
@@ -84,12 +88,15 @@ export function sealedStoreKey(options: SealedStoreKeyOptions): SealedStoreKey {
     current: () => key,
     forWrite: async () => {
       if (state !== 'saved') throw new Error(`The store is ${state ?? 'not open'}; nothing is written.`);
-      key ??= await createLocalKey(options.secureStore, options.keyFile());
-      return key;
-    },
-    writeFailed: (err, message) => {
-      console.warn(message, { name: errName(err) });
-      state = 'not_saved';
+      if (key) return key;
+      try {
+        key = await createLocalKey(options.secureStore, options.keyFile());
+        return key;
+      } catch (err) {
+        console.warn(options.warnings.keyNotMade, { name: errName(err) });
+        state = 'not_saved';
+        return null;
+      }
     },
     startOver: async (removeSaved) => {
       if ((await status()) !== 'unreadable') return false;

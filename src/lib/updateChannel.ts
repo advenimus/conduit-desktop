@@ -1,7 +1,7 @@
 import type { ReleaseEntry } from "../types/whats-new";
-import { isPrereleaseVersion } from "../../electron/services/update-channel";
+import { isPrereleaseVersion, releasesUpTo } from "../../electron/services/update-channel";
 
-export { isPrereleaseVersion };
+export { isPrereleaseVersion, releasesUpTo };
 
 /** What `updater_get_channel` returns. */
 export interface UpdateChannelInfo {

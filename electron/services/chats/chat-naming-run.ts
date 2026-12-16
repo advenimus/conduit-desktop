@@ -5,6 +5,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import readline from 'node:readline';
 import type { NamingStep } from './chat-naming-commands.js';
+import { stopProgram } from '../ai/providers/stop-program.js';
 
 /** More than any title reply; a program that prints more is stopped. */
 const OUTPUT_MAX = 1024 * 1024;
@@ -54,7 +55,7 @@ export function runOneShot({ executable, args, env, cwd, input, timeoutMs, read 
     const stop = (error: Error) => {
       settle(() => reject(error));
       child.stdout.destroy();
-      child.kill();
+      stopProgram(child);
     };
     const timer = setTimeout(() => stop(new OneShotError(`it ran past ${timeoutMs} ms`)), timeoutMs);
     readline.createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
-import { useVaultStore } from "../../../stores/vaultStore";
+import { bringVaultToFront } from "../../../lib/vaultFront";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { ListRow, StatusText } from "../../ui";
@@ -12,7 +12,7 @@ import { useAiActivityFeed } from "./homeFeeds";
 import { selectSessions } from "./storeSelectors";
 
 async function openEntryInfo(entryId: string, vaultId: string): Promise<void> {
-  if (useVaultStore.getState().activeVaultId !== vaultId) await useVaultStore.getState().activateVault(vaultId);
+  await bringVaultToFront(vaultId);
   openDashboardForEntry(entryId);
 }
 

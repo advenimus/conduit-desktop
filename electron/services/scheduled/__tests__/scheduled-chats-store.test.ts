@@ -126,6 +126,27 @@ describe('the scheduled chats store', () => {
     expect(await open().load()).toEqual([chat]);
   });
 
+  it('a failed write keeps the changes and saving goes on: the next save writes them', async () => {
+    const store = open();
+    await store.save([chat]);
+    fs.mkdirSync(path.join(dir, 'scheduled-chats.tmp'));
+    await store.save([{ ...chat, name: 'Changed' }]);
+    expect(await store.status()).toBe('saved');
+    expect(await store.load()).toEqual([{ ...chat, name: 'Changed' }]);
+    fs.rmdirSync(path.join(dir, 'scheduled-chats.tmp'));
+    await store.save([{ ...chat, name: 'Changed again' }]);
+    expect(await open().load()).toEqual([{ ...chat, name: 'Changed again' }]);
+  });
+
+  it('keeps them in memory until quit when a key cannot be made', async () => {
+    secureStore.encryptFails = true;
+    const store = open();
+    await store.save([chat]);
+    expect(await store.status()).toBe('not_saved');
+    expect(await store.load()).toEqual([chat]);
+    expect(files()).toEqual([]);
+  });
+
   it('says not_saved when the OS secure store cannot be used', async () => {
     usable = false;
     expect(await open().status()).toBe('not_saved');

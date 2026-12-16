@@ -223,9 +223,9 @@ Download the latest release from [GitHub Releases](https://github.com/advenimus/
 
 Want new features early? Install the newest pre-release from [GitHub Releases](https://github.com/advenimus/conduit-desktop/releases), or turn on **Get beta updates** in Settings > General. See [the beta channel](docs/BETA_CHANNEL.md).
 
-- **macOS** — `.dmg`, Apple Silicon and Intel
-- **Windows** — `.exe`, Windows 10/11 (x64 and ARM64)
-- **Linux** — `.AppImage` or `.deb`, x64 and ARM64
+- **macOS** — `.dmg`, Apple Silicon, macOS 13.5 or later
+- **Windows** — `.exe`, Windows 10/11 (x64)
+- **Linux** — `.AppImage` or `.deb`, x64
 
 ---
 

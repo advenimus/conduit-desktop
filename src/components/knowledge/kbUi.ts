@@ -6,6 +6,9 @@ import { focusSession } from "../../lib/focusSession";
 import { useArticleTabsStore } from "../../stores/articleTabsStore";
 import { openDashboardForEntry, openFolderView, openKnowledgeView } from "../../lib/openDashboard";
 import { KNOWLEDGE_SESSION_ID, entryInfoSessionId, folderViewSessionId } from "../../lib/dashboardSessions";
+import { bringVaultToFront } from "../../lib/vaultFront";
+import { errorText } from "../../lib/errorText";
+import { toast } from "../common/Toast";
 
 export const KIND_META: Readonly<Record<KbKind, { label: string; plural: string; icon: SemanticIconName }>> = {
   overview: { label: "Overview", plural: "Overview", icon: "infoCircle" },
@@ -80,11 +83,24 @@ function ownerHost(entry: EntryMeta): string {
   return KNOWLEDGE_SESSION_ID;
 }
 
-/** Opens an article as a sub-tab of `host` (the dashboard tab it was opened from), or of its owner's tab. */
-export function openArticle(id: string, host?: string): void {
-  const entry = useEntryStore.getState().hiddenEntries.find((e) => e.id === id);
-  if (!entry) return;
+/**
+ * Opens an article as a sub-tab of `host` (the dashboard tab it was opened from), or of its owner's tab.
+ * `vaultId` names the article's vault when it may not be the one in front; it comes to front first.
+ */
+export async function openArticle(id: string, host?: string, vaultId?: string): Promise<void> {
+  try {
+    await bringVaultToFront(vaultId);
+  } catch (err) {
+    toast.error("Couldn't open the article", errorText(err, "Its vault could not be shown."));
+    return;
+  }
+  const { hiddenEntries, shownVaultId } = useEntryStore.getState();
+  const entry = hiddenEntries.find((e) => e.id === id);
+  if (!entry) {
+    toast.error("Couldn't open the article", "It is not in the vault any more.");
+    return;
+  }
   const target = host ?? ownerHost(entry);
-  useArticleTabsStore.getState().openTab(target, id);
+  useArticleTabsStore.getState().openTab(target, { vaultId: shownVaultId, articleId: id });
   focusSession(target);
 }

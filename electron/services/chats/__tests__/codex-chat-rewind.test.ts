@@ -13,6 +13,7 @@ import { ChatHost } from '../chat-host.js';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import { resumePoint } from '../chat-record.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { replyEnded } from '../../ai/codex/__tests__/codex-reply.js';
 
 interface CodexStandIn {
   executable: string;
@@ -72,6 +73,12 @@ function codexHost(s: CodexStandIn) {
   return { host, chats, events, ids, replies };
 }
 
+/** Sends a message and waits for its reply to end. */
+async function say(host: ChatHost, chatId: string, text: string): Promise<void> {
+  await host.send(chatId, text);
+  await replyEnded(() => host.isRunning(chatId));
+}
+
 const requests = (s: CodexStandIn, method: string) => s.state().log.filter((e) => e.kind === 'client' && e.method === method);
 
 describe('rewinding a Codex chat', () => {
@@ -79,8 +86,8 @@ describe('rewinding a Codex chat', () => {
     const s = standIn(['resume-part1', 'fork-rewind']);
     const { host, events, ids, replies } = codexHost(s);
     const chatId = host.start('codex');
-    await host.send(chatId, 'SAY first answer');
-    await host.send(chatId, 'SAY second answer');
+    await say(host, chatId, 'SAY first answer');
+    await say(host, chatId, 'SAY second answer');
 
     await host.rewind(chatId, ids()[1], { closeSessions: false });
     const [fork] = requests(s, 'thread/fork');
@@ -91,7 +98,7 @@ describe('rewinding a Codex chat', () => {
       { type: 'conversation', id: FORK, model: null },
     ]);
 
-    await host.send(chatId, 'SAY answer on the rewound branch');
+    await say(host, chatId, 'SAY answer on the rewound branch');
     expect(requests(s, 'turn/start').at(-1)?.params.threadId).toBe(FORK);
     expect(replies()).toEqual(['first answer', 'second answer', 'answer on the rewound branch']);
     expect(resumePoint(events())).toEqual({ conversationId: FORK, model: null });
@@ -102,15 +109,15 @@ describe('rewinding a Codex chat', () => {
     const s = standIn(['resume-part1', 'fork-rewind', 'resume-part2']);
     const { host, events, ids, replies } = codexHost(s);
     const chatId = host.start('codex');
-    await host.send(chatId, 'SAY first answer');
-    await host.send(chatId, 'SAY second answer');
+    await say(host, chatId, 'SAY first answer');
+    await say(host, chatId, 'SAY second answer');
     await host.rewind(chatId, ids()[1], { closeSessions: false });
-    await host.send(chatId, 'SAY answer on the rewound branch');
+    await say(host, chatId, 'SAY answer on the rewound branch');
 
     await host.switchBack(chatId, '00000000-0000-4000-8000-000000000002');
     expect(requests(s, 'thread/resume').map((r) => r.params.threadId)).toEqual([ORIGINAL]);
     expect(events().at(-1)).toEqual({ type: 'switched_back', id: '00000000-0000-4000-8000-000000000002', at: 7 });
-    await host.send(chatId, 'SAY third answer after resume');
+    await say(host, chatId, 'SAY third answer after resume');
     expect(requests(s, 'turn/start').at(-1)?.params.threadId).toBe(ORIGINAL);
     expect(requests(s, 'thread/fork')).toHaveLength(1);
     expect(replies().at(-1)).toBe('third answer after resume');
@@ -122,11 +129,11 @@ describe('rewinding a Codex chat', () => {
     const s = standIn(['stream-reply', 'stream-reply']);
     const { host, events, ids } = codexHost(s);
     const chatId = host.start('codex');
-    await host.send(chatId, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
+    await say(host, chatId, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
     await host.rewind(chatId, ids()[0], { closeSessions: false });
     expect(events().at(-1)?.type).toBe('rewound');
     expect(resumePoint(events())).toBeNull();
-    await host.send(chatId, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
+    await say(host, chatId, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
     expect(requests(s, 'thread/start')).toHaveLength(2);
     expect(requests(s, 'thread/fork')).toEqual([]);
     expect(s.state().diverged).toBeNull();
@@ -138,18 +145,18 @@ describe('rewinding a Codex chat that continued after a restart', () => {
     const s = standIn(['resume-part1', 'resume-part2', 'fork-rewind']);
     const before = codexHost(s);
     const chatId = before.host.start('codex');
-    await before.host.send(chatId, 'SAY first answer');
-    await before.host.send(chatId, 'SAY second answer');
+    await say(before.host, chatId, 'SAY first answer');
+    await say(before.host, chatId, 'SAY second answer');
     const saved = before.events();
     before.host.closeAll();
     await before.chats.dispose();
 
     const after = codexHost(s);
     await after.host.resume(chatId, 'codex', resumePoint(saved)!, saved);
-    await after.host.send(chatId, 'SAY third answer after resume');
+    await say(after.host, chatId, 'SAY third answer after resume');
     await after.host.rewind(chatId, before.ids()[1], { closeSessions: false });
     expect(requests(s, 'thread/fork')[0].params).toMatchObject({ threadId: ORIGINAL, lastTurnId: FIRST_TURN });
-    await after.host.send(chatId, 'SAY answer on the rewound branch');
+    await say(after.host, chatId, 'SAY answer on the rewound branch');
     expect(after.replies().at(-1)).toBe('answer on the rewound branch');
     expect(s.state().diverged).toBeNull();
   });
@@ -158,8 +165,8 @@ describe('rewinding a Codex chat that continued after a restart', () => {
     const s = standIn(['resume-part1', 'resume-part2']);
     const before = codexHost(s);
     const chatId = before.host.start('codex');
-    await before.host.send(chatId, 'SAY first answer');
-    await before.host.send(chatId, 'SAY second answer');
+    await say(before.host, chatId, 'SAY first answer');
+    await say(before.host, chatId, 'SAY second answer');
     const extra: ChatEvent = { type: 'user_message', id: 'never-reached-codex', text: 'lost' };
     const saved: ChatEvent[] = [...before.events(), extra, { type: 'turn_ended', outcome: 'error', message: 'Codex could not start the reply.' }];
     before.host.closeAll();
@@ -170,7 +177,7 @@ describe('rewinding a Codex chat that continued after a restart', () => {
     await expect(after.host.rewind(chatId, before.ids()[1], { closeSessions: false })).rejects.toThrow(
       'Codex could not go back to that message. The chat is as it was.',
     );
-    await after.host.send(chatId, 'SAY third answer after resume');
+    await say(after.host, chatId, 'SAY third answer after resume');
     expect(after.replies().at(-1)).toBe('third answer after resume');
     expect(requests(s, 'thread/fork')).toEqual([]);
     expect(s.state().diverged).toBeNull();

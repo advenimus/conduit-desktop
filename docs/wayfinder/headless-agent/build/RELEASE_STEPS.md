@@ -163,7 +163,7 @@ Do these in order. Nothing here touches the public repo.
   2. A team admin can switch Agent trust in Settings, Team. A member sees it read only.
   3. Credential link: on the desktop, link a team entry to a credential in the same team vault. It syncs to a second device with the credential intact. (The server now refuses a link to a credential in another vault, error 23503. Unit tests cover the refusal. This is the only check on the real server.)
   4. Index: the Conduit Desktop project's `transactionLogs` collection still has the index named `_cw_transaction_id_order` (`{transactionInternalId:1, _id:1}`). Ask the lead for the one-line check. Do it again after every Appwrite upgrade.
-  5. Load: run `uptime` on the server. Load should be well under the 8 cores. Today the database is the busy part, and the relay adds a session check to it for every phone connect.
+  5. Load: run `uptime` on the server. Load should be well under the 8 cores. The database is the busy part. The relay adds nothing to it: it checks only the signed relay tokens the `api` hands out (`relay_token`), so the database sees one token request per link every few minutes, not a check per phone connect.
 - Works when: all five pass. If 1 fails with "refused" for Pro, go back to step 6.
 - Source: [OVERNIGHT-2026-12-03.md](OVERNIGHT-2026-12-03.md) "Before any release"; [findings/prod-database-load-2026-12-07.md](findings/prod-database-load-2026-12-07.md) line 30; [findings/084-lean-relay-check.md](findings/084-lean-relay-check.md) "Production server".
 - Gap: the sources give no written script for check 3 on production, or for the index check. The steps above are my reading of them.
@@ -182,22 +182,28 @@ Do these in order. Nothing here touches the public repo.
 ### 10. Full-size load run on a test relay
 
 - Needs: 9. Runs with: 7, 8, 11.
-- Do: on a server sized like production (8 cores, shared), start a **second** relay from the same image with the same limits. Never aim this at the production relay or the production project. Give it a test project name and a backend address that points at the load machine. Then, from the desktop repo:
-  ```
-  node relay/scripts/load.ts --relay-url wss://<test relay>/v1/relay --fake-listen 0.0.0.0:9000 --pairs 1000 --duration 30m
-  ```
-  Set `RELAY_MAX_SOCKETS=4000` and `RELAY_MAX_SOCKETS_PER_USER=40` on the test relay (at least 2 x pairs + 200, and 2 x pairs-per-user + 4). If the certificate is from a private authority, set `NODE_EXTRA_CA_CERTS=/path/ca.pem` for the script. While it runs, watch `docker stats` on the server for CPU.
-- Also check: whether the production function executor has a 128 MB PHP memory limit. On the local stack it ran out at that size and took the server down during a reconnect storm. The relay's own limits (8 backend calls at once) are what stopped that, but production is not checked.
+- Do: on a server sized like production (8 cores, shared), start a **second** relay from the same image with the same limits. Never aim this at the production relay, and never give it production's key.
+  1. Make a test-only token key on the load machine:
+     ```
+     node -e "const {generateKeyPairSync}=require('node:crypto');console.log(generateKeyPairSync('ed25519').privateKey.export({format:'der',type:'pkcs8'}).toString('base64'))"
+     ```
+  2. Start the load from the desktop repo. It checks the relay's health first, prints the `RELAY_TOKEN_PUBLIC_KEY` for that key and stops when the relay does not answer:
+     ```
+     node relay/scripts/load.ts --relay-url wss://<test relay>/v1/relay --token-key <test key> --pairs 1000 --duration 30m
+     ```
+  3. Start (or restart) the test relay with that `RELAY_TOKEN_PUBLIC_KEY`, `RELAY_MAX_SOCKETS=4000` and `RELAY_MAX_SOCKETS_PER_USER=40` (at least 2 x pairs + 200, and 2 x pairs-per-user + 4), and `RELAY_UPGRADE_BURST=100000` with `RELAY_UPGRADE_REFILL_MS=1` (all the script's sockets come from one address), then run step 2 again.
+  If the certificate is from a private authority, set `NODE_EXTRA_CA_CERTS=/path/ca.pem` for the script. While it runs, watch `docker stats` on the server for CPU: the script reads only the relay's memory.
+- Also check: whether the production function executor has a 128 MB PHP memory limit. On the local stack it ran out at that size during a reconnect storm, back when the relay checked sessions with the backend. The relay no longer calls the backend, but every link now asks the `api` for its tokens (`relay_token`), which runs on that executor, and production is not checked.
 - Works when: no lost frames, no socket errors, relay memory under 256 MB, relay CPU under half a core (50 percent). The script checks the relay's health first and stops if it does not answer.
-- Clean up: stop the load script (it opens a fake backend; use it only on a private network), then remove the test relay and its container.
+- Clean up: stop the load script, then remove the test relay and its container, and throw away the test key.
 - Source: [docs/RELAY.md](../../../RELAY.md) "Load script" and "Aiming at a relay that is already running"; [findings/084-lean-relay-check.md](findings/084-lean-relay-check.md) "Still open"; [issues/101-phone-phase-final-integration-check.md](issues/101-phone-phase-final-integration-check.md).
-- Gap: this run uses a fake backend, so it does not test the real Appwrite session checks. The old script for that (`authbench.mjs`) was never saved in the repo. Ask the lead if you want it rebuilt.
+- The relay makes no backend calls, so this run covers all of its work. The `api` side of links (`relay_token` every few minutes per link) is covered by step 8, item 5.
 
 ### 11. Deploy the production relay
 
 - Needs: 5, 7, 9. Run 10 first if you can, so you know the size is right. Runs with: 8.
 - Do: run the image as one more container beside the backend, behind the existing proxy.
-  - Settings (names only, the full list is in `docs/RELAY.md` "Settings"): `APPWRITE_ENDPOINT` (the backend address the container can reach), `APPWRITE_PROJECT_ID`, `RELAY_LOOKUP_PUBLIC_KEY` and `RELAY_TOKEN_PUBLIC_KEY` (the two public halves from step 5; the relay refuses phones and computers without a pass signed by the relay key), `RELAY_TRUSTED_PROXIES` (the address or range the proxy reaches the container from, for example the proxy network's subnet; without it every client counts as the proxy's address and all users share one upgrade allowance). Limits: half a core, 256 MB.
+  - Settings (names only, the full list is in `docs/RELAY.md` "Settings"; the relay reads only `RELAY_*` variables and calls no backend): `RELAY_LOOKUP_PUBLIC_KEY` and `RELAY_TOKEN_PUBLIC_KEY` (the two public halves from step 5; the relay refuses phones and computers without a pass signed by the relay key), `RELAY_TRUSTED_PROXIES` (the address or range the proxy reaches the container from, for example the proxy network's subnet; without it every client counts as the proxy's address and all users share one upgrade allowance). Limits: half a core, 256 MB.
   - Proxy: route the path `/v1/relay` to port 8080 of the container. The local stack's route is in `docs/RELAY.md` for a pattern. The production proxy and monitoring settings are kept outside this repo.
   - Monitoring: a health check on `/v1/relay/health` through the proxy, and an uptime alert that emails you, like the existing `/v1/health/version` alert.
 - Deploy this together with step 7's relay variable: a relay with the token key and an `api` without the signing key (or the other way round) refuses every link.
@@ -399,7 +405,7 @@ The plan is private because the repo is public and the plan describes the secret
 
 - Needs: 25 and 26. 
 - Do:
-  1. Watch the relay uptime alert and the relay logs for the first day (many `4401` closes in a row means session checks are failing).
+  1. Watch the relay uptime alert and the relay logs for the first day. Many `4401` closes in a row mean relay tokens run out or are refused: check that the relay's `RELAY_TOKEN_PUBLIC_KEY` is the public half of the `api`'s `CONDUIT_RELAY_SIGNING_KEY`, and that `relay_token` answers.
   2. Remove what you made for testing: the test relay, any test accounts on production, and the `/tmp/conduit-soak-app` copy.
   3. Repeat the index check (step 8, item 4) after the next Appwrite upgrade.
   4. Move the finished rows in [TESTING.md](TESTING.md) to "Done since" with the date and where each ran.

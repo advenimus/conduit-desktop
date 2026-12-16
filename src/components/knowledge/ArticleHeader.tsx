@@ -14,7 +14,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useArticleTabsStore } from "../../stores/articleTabsStore";
 
 /** The strip above a knowledge article: where it belongs, its kind, verification, history and review. */
-export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbMeta }) {
+export default function ArticleHeader({ entry, kb, vaultId }: { entry: EntryMeta; kb: KbMeta; vaultId: string | null }) {
   const owner = useEntryStore((s) => (entry.parent_entry_id ? s.entries.find((e) => e.id === entry.parent_entry_id) : undefined));
   const folder = useEntryStore((s) => (entry.folder_id ? s.folders.find((f) => f.id === entry.folder_id) : undefined));
   const [dialog, setDialog] = useState<"history" | "review" | "delete" | null>(null);
@@ -30,7 +30,7 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
     setDialog(null);
     if ((await kbCall("kb_delete", { id: entry.id }, "Couldn't delete the article")) !== null) {
       useSessionStore.getState().removeSession(entry.id);
-      useArticleTabsStore.getState().closeEverywhere(entry.id);
+      useArticleTabsStore.getState().closeEverywhere({ vaultId, articleId: entry.id });
       toast.success("Article deleted");
     }
   };

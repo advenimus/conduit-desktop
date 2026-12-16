@@ -27,13 +27,13 @@ function setup() {
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
-    setApprovalMode: vi.fn(),
-    setReach: vi.fn((chatId: string, reach: VaultReach) => {
+    setApprovalMode: vi.fn(async () => {}),
+    setReach: vi.fn(async (chatId: string, reach: VaultReach) => {
       reaches.set(chatId, reach);
     }),
     isOpen: vi.fn(() => true),
     isRunning: vi.fn(() => false),
-    rewindPlan: vi.fn(() => null),
+    rewindPlan: vi.fn(async () => null),
     rewind: vi.fn(async () => {}),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[]) => {}),
