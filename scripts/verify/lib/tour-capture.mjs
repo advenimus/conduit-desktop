@@ -150,13 +150,24 @@ export function clearOfText(region, rows, box, { width = TOUR_WIDTH, height = TO
 
 // Taller than a line of the largest title: a text area, a picture or a terminal, which an edge may cut.
 const ROW_MAX_PX = 40;
+// The longest a region waits for the page to come to rest before it measures the rows.
+const SETTLE_MAX_MS = 1500;
 
 /**
  * The boxes (CSS px) of what a crop edge must not cut in the page: every visible line of text, each icon and
  * each field, as much of each as its scrolling ancestors show.
  */
 export function textRows(page) {
-  return page.evaluate((rowMax) => {
+  return page.evaluate(async ({ rowMax, settleMs }) => {
+    // Measure the page as it comes to rest: a dialog still growing in or a picture still loading moves the rows.
+    const settled = Promise.all([
+      ...[...document.images].filter((img) => !img.complete).map((img) => img.decode().catch(() => undefined)),
+      ...document.getAnimations()
+        .filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))
+        .map((a) => a.finished.catch(() => undefined)),
+    ]);
+    await Promise.race([settled, new Promise((done) => setTimeout(done, settleMs))]);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const clip = (el, r) => {
       let { left, top, right, bottom } = r;
@@ -189,7 +200,7 @@ export function textRows(page) {
       if (box) rows.push(box);
     }
     return rows;
-  }, ROW_MAX_PX);
+  }, { rowMax: ROW_MAX_PX, settleMs: SETTLE_MAX_MS });
 }
 
 /** The smallest box holding every box of `boxes`. */
