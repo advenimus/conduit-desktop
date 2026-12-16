@@ -2,9 +2,8 @@
 // window, taken by Chromium's screencast while a scene drives the app with the real pointer and keyboard
 // at a person's pace. Popup menus and toasts are child windows, so their own frames are laid over the main
 // window at their place on screen. Each frame is cropped to the region the step talks about, found from the
-// bounds of a real element, at 1:1 or 1.5:1 so the text in it reads at the tour's column width, with its edges
-// between rows of text, never through one. A page has
-// no pointer and none is drawn: every pixel of the clip comes from the app.
+// bounds of a real element, at 1:1 or 1.5:1 so the text in it reads at the tour's column width, its edges moved
+// to fall between rows of text. A page has no pointer and none is drawn: every pixel of the clip comes from the app.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -106,48 +105,58 @@ export function insetRegion(box, inset, place = {}) {
   return r;
 }
 
-const crosses = (row, edge) => row.start + 0.5 < edge && edge < row.end - 0.5;
+/** How much of `row` ({start, end}) an edge at `edge` slices off: the smaller part, 0 when the edge passes clear of it. */
+const sliced = (row, edge) => (row.start < edge && edge < row.end ? Math.min(edge - row.start, row.end - edge) : 0);
 
 /**
- * Where a span of `size` (one axis of a region) sits nearest `at`, inside [0, limit], holding `need` (the
- * target's span) when it fits, with no row in `rows` ({start, end}) cut by either of its edges; null when no
- * place within `size` / 2 of `at` does.
+ * Where a span of `size` (one axis of a region) sits within `size` / 2 of `at`, inside [0, limit], holding `need`
+ * (the target's span) when it fits: where its two edges slice the least off the rows in `rows` ({start, end}),
+ * nearest `at` among equals. A slice under half a pixel counts as none.
  */
 function clearSpan(at, size, limit, need, rows) {
   const holds = need.end - need.start <= size;
-  const ok = (p) => p >= 0 && p + size <= limit
-    && (!holds || (p <= need.start && p + size >= need.end))
-    && !rows.some((r) => crosses(r, p) || crosses(r, p + size));
+  const fits = (p) => p >= 0 && p + size <= limit && (!holds || (p <= need.start && p + size >= need.end));
+  const cut = (p) => rows.reduce((sum, r) => {
+    const s = sliced(r, p) + sliced(r, p + size);
+    return s < 0.5 ? sum : sum + s;
+  }, 0);
+  let best = null;
   for (let d = 0; d <= size / 2; d++) {
-    if (ok(at - d)) return at - d;
-    if (ok(at + d)) return at + d;
+    for (const p of d === 0 ? [at] : [at - d, at + d]) {
+      if (!fits(p)) continue;
+      const c = cut(p);
+      if (best === null || c < best.cut) best = { p, cut: c };
+      if (c === 0) return p;
+    }
   }
-  return null;
+  return best === null ? Math.min(Math.max(0, at), limit - size) : best.p;
 }
 
 /**
- * `region` moved the least so neither of its edges cuts a row of the app (`rows`: boxes of text lines, icons
- * and fields, from textRows) while it still holds `box`: a crop edge falls between rows, never through one.
- * Throws when no place within half a region does, so a scene picks another framing.
+ * `region` moved the least it must so its edges cut no row of the app (`rows`: boxes of text lines, icons and
+ * fields, from textRows) while it still holds `box`: a crop edge falls between rows, not through one. Where
+ * every nearby place cuts some row (lines packed edge to edge, as in a terminal), it takes the one that slices
+ * off the least.
  */
 export function clearOfText(region, rows, box, { width = TOUR_WIDTH, height = TOUR_HEIGHT } = {}) {
   const across = (r, from, to) => r.x < to && r.x + r.w > from;
   const down = (r, from, to) => r.y < to && r.y + r.h > from;
   const yRows = rows.filter((r) => across(r, region.x, region.x + region.w)).map((r) => ({ start: r.y, end: r.y + r.h }));
   const y = clearSpan(Math.round(region.y), region.h, height, { start: box.y, end: box.y + box.h }, yRows);
-  if (y === null) throw new Error(`tour: no ${region.w}x${region.h} region near y ${Math.round(region.y)} holds the target with no text cut at its top or bottom edge`);
   const xRows = rows.filter((r) => down(r, y, y + region.h)).map((r) => ({ start: r.x, end: r.x + r.w }));
   const x = clearSpan(Math.round(region.x), region.w, width, { start: box.x, end: box.x + box.w }, xRows);
-  if (x === null) throw new Error(`tour: no ${region.w}x${region.h} region near x ${Math.round(region.x)} holds the target with no text cut at its sides`);
   return { ...region, x, y };
 }
+
+// Taller than a line of the largest title: a text area, a picture or a terminal, which an edge may cut.
+const ROW_MAX_PX = 40;
 
 /**
  * The boxes (CSS px) of what a crop edge must not cut in the page: every visible line of text, each icon and
  * each field, as much of each as its scrolling ancestors show.
  */
 export function textRows(page) {
-  return page.evaluate(() => {
+  return page.evaluate((rowMax) => {
     const shown = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const clip = (el, r) => {
       let { left, top, right, bottom } = r;
@@ -160,7 +169,7 @@ export function textRows(page) {
         right = Math.min(right, c.right);
         bottom = Math.min(bottom, c.bottom);
       }
-      return right - left > 0.5 && bottom - top > 0.5 ? { x: left, y: top, w: right - left, h: bottom - top } : null;
+      return right - left > 0.5 && bottom - top > 0.5 && bottom - top <= rowMax ? { x: left, y: top, w: right - left, h: bottom - top } : null;
     };
     const rows = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -180,7 +189,7 @@ export function textRows(page) {
       if (box) rows.push(box);
     }
     return rows;
-  });
+  }, ROW_MAX_PX);
 }
 
 /** The smallest box holding every box of `boxes`. */

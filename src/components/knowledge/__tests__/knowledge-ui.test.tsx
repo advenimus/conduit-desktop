@@ -151,12 +151,14 @@ describe("VaultKnowledgeView", () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("keeps the search and the four filters on one row", () => {
+  it("keeps the search and the four filters on one row; in a narrow pane the filters shrink and the search keeps 160", () => {
     render(<VaultKnowledgeView />);
-    const row = screen.getByLabelText("Search knowledge").closest("span")!.parentElement as HTMLElement;
+    const search = screen.getByLabelText("Search knowledge").closest("span")!;
+    const row = search.parentElement as HTMLElement;
     expect(row.className).not.toContain("flex-wrap");
+    expect(search.className).toContain("min-w-40");
     for (const name of ["Kind", "Where", "Edited by", "State"]) {
-      expect(screen.getByLabelText(name).parentElement?.className).toContain("w-40");
+      expect(screen.getByLabelText(name).parentElement?.className).toContain("flex-[0_1_10rem]");
     }
   });
 

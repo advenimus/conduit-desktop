@@ -83,8 +83,16 @@ describe('tour clip regions', () => {
     expect(clearOfText(zoomed, [word, away], { x: 400, y: 150, w: 40, h: 20 })).toEqual({ x: 230, y: 60, w: 480, h: 240 });
   });
 
-  it('refuses when no nearby place keeps both edges clear of text', () => {
-    const dense = Array.from({ length: 64 }, (_, i) => ({ x: 0, y: i * 10 - 2, w: 720, h: 14 }));
-    expect(() => clearOfText({ x: 0, y: 100, w: 720, h: 360 }, dense, { x: 0, y: 200, w: 10, h: 10 })).toThrow(/no text cut/);
+  it('where every nearby place cuts a row, takes the one that slices off the least', () => {
+    // Terminal lines packed edge to edge every 16px, under rows 20px tall every 30px: no place clears both.
+    const rows = [
+      ...Array.from({ length: 40 }, (_, i) => ({ x: 0, y: i * 16, w: 360, h: 16 })),
+      ...Array.from({ length: 21 }, (_, i) => ({ x: 360, y: 10 + i * 30, w: 360, h: 20 })),
+    ];
+    const r = clearOfText({ x: 0, y: 100, w: 720, h: 360 }, rows, { x: 0, y: 200, w: 10, h: 10 });
+    const slice = (edge: number) => rows.reduce((n, row) => n + (row.y < edge && edge < row.y + row.h ? Math.min(edge - row.y, row.y + row.h - edge) : 0), 0);
+    const near = Array.from({ length: 361 }, (_, i) => 100 - 180 + i).filter((p) => p >= 0 && p + 360 <= TOUR_HEIGHT && p <= 200 && p + 360 >= 210);
+    const least = Math.min(...near.map((p) => slice(p) + slice(p + 360)));
+    expect(slice(r.y) + slice(r.y + 360)).toBe(least);
   });
 });
