@@ -1,9 +1,9 @@
 diff --git a/node_modules/ssh2/lib/protocol/dh.js b/node_modules/ssh2/lib/protocol/dh.js
 new file mode 100644
-index 0000000..4d80b25
+index 0000000..d0c04b4
 --- /dev/null
 +++ b/node_modules/ssh2/lib/protocol/dh.js
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,271 @@
 +'use strict';
 +
 +// Conduit patch: finite-field Diffie-Hellman for the key exchange, done in BigInt. Building a
@@ -230,6 +230,10 @@ index 0000000..4d80b25
 +  return new BigIntDH(prime, generator, GEX_PRIVATE_BITS);
 +}
 +
++// Miller-Rabin rounds for a number the server chose. The default count is sized for random
++// candidates (under BoringSSL, a few rounds for large numbers), not for one picked to pass.
++const PRIME_CHECKS = 64;
++
 +// Servers reuse a few groups (OpenSSH's moduli file), so a rekey does not wait for the check again.
 +const SAFE_PRIMES_KEPT = 32;
 +const safePrimes = new Set();
@@ -266,8 +270,8 @@ index 0000000..4d80b25
 +      callback(null);
 +    }
 +  };
-+  checkPrime(toBuf(p, Math.ceil(bits / 8)), done);
-+  checkPrime(toBuf((p - 1n) >> 1n, Math.ceil((bits - 1) / 8)), done);
++  checkPrime(toBuf(p, Math.ceil(bits / 8)), { checks: PRIME_CHECKS }, done);
++  checkPrime(toBuf((p - 1n) >> 1n, Math.ceil((bits - 1) / 8)), { checks: PRIME_CHECKS }, done);
 +}
 +
 +module.exports = { createGroupDH, createGexDH, checkGexGroup, GROUPS };

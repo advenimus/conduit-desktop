@@ -130,10 +130,10 @@ index 4bd4eab..5e3a974 100644
              this.#pending = { n, consume: false, resolve, reject };
          });
 diff --git a/node_modules/rfb2/dist/security/dh.js b/node_modules/rfb2/dist/security/dh.js
-index b34ad09..ad3d5df 100644
+index b34ad09..00d5461 100644
 --- a/node_modules/rfb2/dist/security/dh.js
 +++ b/node_modules/rfb2/dist/security/dh.js
-@@ -10,10 +10,157 @@ function padded(text, size) {
+@@ -10,10 +10,163 @@ function padded(text, size) {
      out[bytes.length] = 0;
      return out;
  }
@@ -146,10 +146,6 @@ index b34ad09..ad3d5df 100644
 + * is. Building a Node DiffieHellman would check the prime for seconds in the main process instead.
 + */
 +const KNOWN_PRIMES = new Set([
-+    // RFC 2409 group 1, 768 bits
-+    'FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74' +
-+    '020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437' +
-+    '4FE1356D6D51C245E485B576625E7EC6F44C42E9A63A3620FFFFFFFFFFFFFFFF',
 +    // RFC 2409 group 2, 1024 bits
 +    'FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74' +
 +    '020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437' +
@@ -260,29 +256,39 @@ index b34ad09..ad3d5df 100644
 +    '4009438B481C6CD7889A002ED5EE382BC9190DA6FC026E479558E4475677E9AA' +
 +    '9E3050E2765694DFC81F56E880B96E7160C980DD98EDD3DFFFFFFFFFFFFFFFFF',
 +].map((hex) => hex.toLowerCase()));
-+/** Smaller primes give no real protection; old macOS sends 1024 bits, current macOS 4096. */
-+const MIN_PRIME_BITS = 512;
++/**
++ * Anyone only listening can solve the discrete log of a smaller group and read the password.
++ * Old macOS sends 1024 bits, current macOS 4096.
++ */
++const MIN_PRIME_BITS = 1024;
 +/** An unknown prime is tested on the thread pool; 8192 bits (the most a key length allows) takes a few seconds. */
 +const PRIME_CHECK_MS = 10_000;
++/**
++ * Miller-Rabin rounds for a prime the server chose. The default count is sized for random
++ * candidates (under BoringSSL, a few rounds for large numbers), not for one picked to pass.
++ */
++const PRIME_CHECKS = 64;
 +/** 512-bit private exponents: well over twice the strength of any group up to 8192 bits, and fast in BigInt arithmetic. */
 +const ARD_PRIVATE_BITS = 512;
 +/** Unknown primes that passed, so a server's next login does not wait for the test again. */
 +const checkedPrimes = new Set();
 +const CHECKED_PRIMES_KEPT = 32;
 +/**
-+ * A prime the server chose: a standard group passes at once; any other must be odd, at least
-+ * MIN_PRIME_BITS, and pass a Miller-Rabin test run off the main thread within PRIME_CHECK_MS.
++ * A prime the server chose: at least MIN_PRIME_BITS; then a standard group passes at once, and any
++ * other must be odd and pass PRIME_CHECKS Miller-Rabin rounds run off the main thread within PRIME_CHECK_MS.
 + */
 +async function checkPrimeFromServer(p) {
++    const bits = p.toString(2).length;
++    if (bits < MIN_PRIME_BITS)
++        throw protocolError(`ARD: the server's login is too weak to use safely (a ${bits}-bit Diffie-Hellman group)`);
 +    const hex = p.toString(16);
 +    if (KNOWN_PRIMES.has(hex) || checkedPrimes.has(hex))
 +        return;
-+    const bits = p.toString(2).length;
-+    if (bits < MIN_PRIME_BITS || (p & 1n) === 0n)
-+        throw protocolError(`ARD: a ${bits}-bit Diffie-Hellman prime`);
++    if ((p & 1n) === 0n)
++        throw protocolError('ARD: the Diffie-Hellman prime is not prime');
 +    let timer;
 +    const isPrime = await Promise.race([
-+        new Promise((resolve, reject) => crypto.checkPrime(p, (err, result) => (err ? reject(err) : resolve(result)))),
++        new Promise((resolve, reject) => crypto.checkPrime(p, { checks: PRIME_CHECKS }, (err, result) => (err ? reject(err) : resolve(result)))),
 +        new Promise((_, reject) => {
 +            timer = setTimeout(() => reject(protocolError('ARD: testing the Diffie-Hellman prime took too long')), PRIME_CHECK_MS);
 +        }),
@@ -295,7 +301,7 @@ index b34ad09..ad3d5df 100644
  }
  /**
   * Apple Remote Desktop authentication (RFB "Diffie-Hellman Authentication", type 30), what macOS
-@@ -22,16 +169,21 @@ function leftPad(b, size) {
+@@ -22,16 +175,21 @@ function leftPad(b, size) {
   */
  export async function ardAuth(ctx) {
      const head = await ctx.reader.read(4);
@@ -323,7 +329,7 @@ index b34ad09..ad3d5df 100644
      const key = crypto.createHash('md5').update(secret).digest();
      const cipher = crypto.createCipheriv('aes-128-ecb', key, null);
      cipher.setAutoPadding(false);
-@@ -40,6 +192,11 @@ export async function ardAuth(ctx) {
+@@ -40,6 +198,11 @@ export async function ardAuth(ctx) {
      ctx.write(Buffer.concat([encrypted, clientPublic]));
      return {};
  }
@@ -335,7 +341,7 @@ index b34ad09..ad3d5df 100644
  const modPow = (base, exp, mod) => {
      let result = 1n;
      base %= mod;
-@@ -52,7 +209,8 @@ const modPow = (base, exp, mod) => {
+@@ -52,7 +215,8 @@ const modPow = (base, exp, mod) => {
      return result;
  };
  const toBigInt = (b) => BigInt(`0x${b.toString('hex') || '0'}`);

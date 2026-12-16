@@ -117,8 +117,9 @@ describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
 
   const nodePrime = (name: string) => BigInt(`0x${crypto.getDiffieHellman(name).getPrime('hex')}`);
 
-  // The RFC 2409 and RFC 3526 groups, as Node has them: known safe primes, used without a test.
-  it.each(['modp1', 'modp2', 'modp5', 'modp14', 'modp15', 'modp16', 'modp17', 'modp18'])(
+  // The RFC 2409 and RFC 3526 groups of 1024 bits and more, as Node has them: known safe primes,
+  // used without a test. Old macOS sends the 1024-bit one.
+  it.each(['modp2', 'modp5', 'modp14', 'modp15', 'modp16', 'modp17', 'modp18'])(
     'logs in over the standard group %s without testing the prime',
     async (name) => {
       const checkPrime = vi.spyOn(crypto, 'checkPrime');
@@ -133,26 +134,38 @@ describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
     },
   );
 
-  it('logs in over another prime once it passes a primality test, run off the main thread', async () => {
-    const ardPrime = await new Promise<bigint>((resolve, reject) =>
-      crypto.generatePrime(2048, { bigint: true }, (err, prime) => (err ? reject(err) : resolve(prime))),
-    );
-    const checkPrime = vi.spyOn(crypto, 'checkPrime');
-    try {
-      const server = await serve({ offers: [30], ...USER, ardPrime });
-      const block = await longestBlock(() => open(server, USER));
-      expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
-      expect(checkPrime).toHaveBeenCalledTimes(1);
-      expect(block).toBeLessThan(500);
-    } finally {
-      checkPrime.mockRestore();
-    }
-  });
+  // The server picks the prime, so it gets the round count for adversarial input, not the default
+  // sized for random candidates (a few rounds under Electron's BoringSSL).
+  it.each([1024, 2048])(
+    'logs in over another %i-bit prime once it passes 64 Miller-Rabin rounds, run off the main thread',
+    async (bits) => {
+      const ardPrime = await new Promise<bigint>((resolve, reject) =>
+        crypto.generatePrime(bits, { bigint: true }, (err, prime) => (err ? reject(err) : resolve(prime))),
+      );
+      const checkPrime = vi.spyOn(crypto, 'checkPrime');
+      try {
+        const server = await serve({ offers: [30], ...USER, ardPrime });
+        const block = await longestBlock(() => open(server, USER));
+        expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
+        expect(checkPrime).toHaveBeenCalledTimes(1);
+        expect(checkPrime).toHaveBeenCalledWith(ardPrime, { checks: 64 }, expect.any(Function));
+        expect(block).toBeLessThan(500);
+      } finally {
+        checkPrime.mockRestore();
+      }
+    },
+  );
+
+  const tooWeak = (bits: number) =>
+    `ARD: the server's login is too weak to use safely (a ${bits}-bit Diffie-Hellman group)`;
 
   it.each([
     ['a composite number', nodePrime('modp2') * nodePrime('modp2'), 'ARD: the Diffie-Hellman prime is not prime'],
-    ['a prime under 512 bits', crypto.generatePrimeSync(384, { bigint: true }), 'ARD: a 384-bit Diffie-Hellman prime'],
-    ['an even number', nodePrime('modp14') + 1n, 'ARD: a 2048-bit Diffie-Hellman prime'],
+    ['an even number', nodePrime('modp14') + 1n, 'ARD: the Diffie-Hellman prime is not prime'],
+    // Someone only listening can solve these and read the password.
+    ['the 768-bit RFC 2409 group', nodePrime('modp1'), tooWeak(768)],
+    ['a prime under 1024 bits', crypto.generatePrimeSync(1016, { bigint: true }), tooWeak(1016)],
+    ['a prime under 512 bits', crypto.generatePrimeSync(384, { bigint: true }), tooWeak(384)],
   ])('refuses %s and sends nothing', async (_name, ardPrime, reason) => {
     const server = await serve({ offers: [30], ...USER, ardPrime });
 
