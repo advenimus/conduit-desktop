@@ -638,7 +638,7 @@ bring their own agent subscription.
 - `vault_max_open_devices`: how many devices can have a personal vault open at once (Free = 1, Pro/Team = -1 unlimited). Team members get -1 server-side
 - `personal_sync`: `on` or `paused`. Server kill switch for the personal sync engine; `paused` stops merging and publishing and keeps every edit on the device
 - `shared_vaults`: multi-user shared vaults (Team only)
-- `scheduled_chats_enabled`: scheduled chats run on a timer (Pro + Team; team members always). The desktop asks `scheduled_runs_allowed` before each run; a refused run waits as "needs Pro or Team" and the scheduled chat is kept
+- `scheduled_chats_enabled`: scheduled chats run on a timer (Pro + Team; team members always). The desktop asks `scheduled_runs_allowed` before runs start, and a due run that waits keeps the answer for five minutes (Run now always asks); a refused run waits as "needs Pro or Team" and the scheduled chat is kept
 - `pairing_enabled`: phones paired to a desktop reach it through the relay (Pro + Team; team members always). The relay checks it on every connect and again while a link is open, and the desktop asks `pairing_allowed` before it serves a phone; pairings are kept when a plan lapses and work again on renewal
 - `is_team_member`: team membership flag (UI/team vault logic only)
 - Cached tier capabilities for offline mode
