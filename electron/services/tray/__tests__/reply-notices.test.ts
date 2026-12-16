@@ -123,12 +123,12 @@ describe('"Your agent replied"', () => {
     expect(shown[0].spec.body).toBe('Fix the backup job');
   });
 
-  it('cleans the chat name and keeps a long one short', async () => {
-    const { notices, feed, shown, settle } = setup({ chatName: async () => `use key ${'x'.repeat(100)}`, clean: (t) => t.replace('key', '[secret]') });
+  it('cleans the chat name and keeps a long one short, cut on a word', async () => {
+    const { notices, feed, shown, settle } = setup({ chatName: async () => `use key on ${'x'.repeat(100)}`, clean: (t) => t.replace('key', '[secret]') });
     notices.sentFromHere(CHAT);
     feed(CHAT, asked(), said('Ok.'), ended);
     await settle();
-    expect(shown[0].spec.body.startsWith('use [secret] ')).toBe(true);
+    expect(shown[0].spec.body.startsWith('use [secret] on…')).toBe(true);
     expect(shown[0].spec.body.length).toBeLessThan(80);
   });
 

@@ -1,7 +1,7 @@
 // The reply of the small model that names a chat, as a title: untrusted text cut down to one short
 // line, with the rules a title taken from the first message follows (no closing punctuation).
 
-import { bareTitle } from './chat-name.js';
+import { bareTitle, cutAtWord } from './chat-name.js';
 
 /** Longest title a small model's reply becomes; it is cut on a word boundary. */
 export const NAMED_TITLE_MAX = 60;
@@ -34,16 +34,10 @@ function stripped(text: string): string {
   }
 }
 
-function cut(text: string): string {
-  if (text.length <= NAMED_TITLE_MAX) return text;
-  const space = text.slice(0, NAMED_TITLE_MAX + 1).lastIndexOf(' ');
-  return bareTitle(space > 0 ? text.slice(0, space) : text.slice(0, NAMED_TITLE_MAX));
-}
-
 /** The title in a small model's reply; null when there is none to use, so the chat keeps its first-message title. */
 export function cleanTitle(reply: string): string | null {
   const line = reply.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== '') ?? '';
   const text = stripped(line.replace(/\s+/g, ' ').replace(HIDDEN_CHARACTERS, '').trim());
   if (!HAS_WORD.test(text) || REFUSAL.test(text.replace(/’/g, "'"))) return null;
-  return cut(text);
+  return cutAtWord(text, NAMED_TITLE_MAX);
 }
