@@ -109,8 +109,9 @@ export class WebSessionManager implements EndsSessions {
    *  Updated when switching/closing tabs. All existing code that does
    *  wv2Sessions.get(sessionId) automatically gets the active tab's session. */
   private wv2Sessions = new Map<string, WebView2Session>();
-  /** WebView2 sessions a secret was typed into (see agentPage). */
+  /** WebView2 sessions a secret was typed into, and those an agent ran a script in (see agentPage). */
   private wv2SecretTyped = new Set<string>();
+  private wv2Scripted = new Set<string>();
   /** Per-tab WebView2 sessions — maps tabId to its own WebView2Session.
    *  Each tab in a WebView2 session gets its own helper process. */
   private wv2TabMap = new Map<string, WebView2Session>();
@@ -410,6 +411,7 @@ export class WebSessionManager implements EndsSessions {
 
     // WebView2 cleanup — close ALL tab helper processes for this session
     this.wv2SecretTyped.delete(sessionId);
+    this.wv2Scripted.delete(sessionId);
     if (this.wv2Sessions.has(sessionId)) {
       this.wv2Sessions.delete(sessionId);
       // Remove move/resize listener from the window it was added to
@@ -1061,16 +1063,40 @@ export class WebSessionManager implements EndsSessions {
     return autofill.clickElement(wv2, tab, sessionId, selector);
   }
 
-  /** Fill the active tab with an asset's login; `site` is the address saved on the asset. */
+  /**
+   * Fill the active tab with an asset's login; `site` is the address saved on the asset. A page an
+   * agent ran a script in could pass the login on, so it is filled only after `confirmScripted`
+   * says yes, asked once per page and before anything is typed.
+   */
   async executeAutofill(
     sessionId: string, username: string | null, password: string | null,
     config: AutofillConfig, site: string | null,
+    confirmScripted: () => Promise<boolean>,
   ): Promise<autofill.AutofillResult> {
     const wv2 = this.wv2Sessions.get(sessionId);
     const active = this.getActiveTabOrThrow(sessionId);
     const page = () => (wv2 ? wv2.currentUrl : this.pageOf(active));
-    const mayFill = () => mayFillLogin({ agentDriven: active.agentDriven, page: page() }, site);
-    return autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, this.markedFill(sessionId, wv2 ? null : active, password, mayFill));
+    const scripted = () => (wv2
+      ? { key: `${sessionId}#wv2`, scripted: this.wv2Scripted.has(sessionId) }
+      : { key: `${active.id}#${active.page}`, scripted: active.agentScripted });
+    let allowed: string | null = null;
+    let declined = false;
+    const userAllows = async (): Promise<boolean> => {
+      const before = scripted();
+      if (!before.scripted || before.key === allowed) return true;
+      if (!(await confirmScripted())) {
+        declined = true;
+        return false;
+      }
+      // The page may have changed while the user was asked: the answer was about the page they saw.
+      if (scripted().key !== before.key) return userAllows();
+      allowed = before.key;
+      return true;
+    };
+    const onSite = () => mayFillLogin({ agentDriven: active.agentDriven, page: page() }, site);
+    const mayFill = async () => onSite() && (await userAllows()) && onSite();
+    const result = await autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, this.markedFill(sessionId, wv2 ? null : active, password, mayFill));
+    return declined ? { ...result, phase: 'declined', error: 'The user chose not to fill a page an agent ran a script in' } : result;
   }
 
   /**
@@ -1094,7 +1120,7 @@ export class WebSessionManager implements EndsSessions {
   ): Promise<autofill.AutofillResult> {
     const tab = this.getSession(sessionId).getTab(tabId);
     if (!tab) return { success: false, phase: 'error', fieldsFilled: [], error: `Tab not found: ${tabId}` };
-    // A page an agent ran a script in could pass the login on; the user can still fill it with a click.
+    // A page an agent ran a script in could pass the login on; the Autofill button asks first.
     const mayFill = async () => (await mayAutoFillLogin(() => ({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }), rule, appLoginPatternMatcher())) && !tab.agentScripted;
     return autofill.executeAutofill(undefined, tab, sessionId, username, password, config, this.markedFill(sessionId, tab, password, mayFill));
   }
@@ -1177,11 +1203,11 @@ export class WebSessionManager implements EndsSessions {
   /**
    * The page in the active tab as the secret guard sees it; null when there is none. Read and marked
    * in the same turn the request is handed to the page. A WebView2 session can't tell one page from
-   * the next, so a secret typed into it marks the whole session until it closes.
+   * the next, so a secret typed or a script run in it marks the whole session until it closes.
    */
   agentPage(sessionId: string): AgentPage | null {
     if (this.wv2Sessions.has(sessionId)) {
-      return { key: `${sessionId}#wv2`, checkable: false, scripted: false, secretTyped: this.wv2SecretTyped.has(sessionId), secretInAddress: false };
+      return { key: `${sessionId}#wv2`, checkable: false, scripted: this.wv2Scripted.has(sessionId), secretTyped: this.wv2SecretTyped.has(sessionId), secretInAddress: false };
     }
     const session = this.getSession(sessionId);
     const tab = session.getActiveTab();
@@ -1198,7 +1224,7 @@ export class WebSessionManager implements EndsSessions {
   /** `values`: the secret values typed, for a 'secret' mark. */
   markAgentPage(sessionId: string, mark: 'scripted' | 'secret', values: readonly string[] = []): void {
     if (this.wv2Sessions.has(sessionId)) {
-      if (mark === 'secret') this.wv2SecretTyped.add(sessionId);
+      (mark === 'secret' ? this.wv2SecretTyped : this.wv2Scripted).add(sessionId);
       return;
     }
     const tab = this.getSession(sessionId).getActiveTab();

@@ -164,7 +164,7 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     click, typed characters, caret keys, scrolling and moving the pointer do not ask. On the next page those reads, and reads of its address, title,
     tabs and elements, also ask when its address or title holds a value typed into the page before
     it, as typed or percent- or form-encoded. Autofill on page load skips a page an agent ran a
-    script in; the user's Autofill button still fills it.
+    script in; the user's Autofill button asks the user first and fills it only on Fill.
   - The asset must also match its destination pin on this device. A pin is an HMAC-SHA256, under a
     key derived (HKDF) from the vault key, over the entry's type, address, port, the credential it
     resolves to and that credential's address, and for an embedded secret the entry that owns it.
