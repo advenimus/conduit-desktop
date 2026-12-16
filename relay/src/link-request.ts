@@ -18,19 +18,28 @@ function bearer(authorization: string | string[] | undefined): string | null {
   return BEARER_TOKEN.exec(authorization)?.[1] ?? null;
 }
 
+/** A request target as a URL; null when it is not one (`//` alone, for one, has no host to read). */
+function readUrl(rawUrl: string | undefined): URL | null {
+  try {
+    return new URL(rawUrl ?? '/', 'http://relay.invalid');
+  } catch {
+    return null;
+  }
+}
+
+/** The path of a request target; null when the target is not a URL. */
+export function requestPath(rawUrl: string | undefined): string | null {
+  return readUrl(rawUrl)?.pathname ?? null;
+}
+
 /**
  * Reads a link upgrade: `<base>/link?host=<uuid>&link=<uuid>&role=host|remote|lookup` with the
  * relay token, or for a lookup its credential, as `Authorization: Bearer <token>`. Null when the path
  * or the ids are not a link request. Ids are lowercase uuids, as the backend stores them.
  */
 export function parseLinkRequest(rawUrl: string, authorization: string | string[] | undefined, basePath: string): LinkRequest | null {
-  let url: URL;
-  try {
-    url = new URL(rawUrl, 'http://relay.invalid');
-  } catch {
-    return null;
-  }
-  if (url.pathname !== `${basePath}/link`) return null;
+  const url = readUrl(rawUrl);
+  if (url === null || url.pathname !== `${basePath}/link`) return null;
   const hostId = String(url.searchParams.get('host'));
   const linkId = String(url.searchParams.get('link'));
   const role = url.searchParams.get('role');
@@ -50,13 +59,8 @@ export interface RevokeRequest {
  */
 export function parseRevokeRequest(method: string | undefined, rawUrl: string, authorization: string | string[] | undefined, basePath: string): RevokeRequest | null {
   if (method !== 'POST') return null;
-  let url: URL;
-  try {
-    url = new URL(rawUrl, 'http://relay.invalid');
-  } catch {
-    return null;
-  }
-  if (url.pathname !== `${basePath}/revoke`) return null;
+  const url = readUrl(rawUrl);
+  if (url === null || url.pathname !== `${basePath}/revoke`) return null;
   const linkId = String(url.searchParams.get('link'));
   if (!UUID.test(linkId)) return null;
   return { linkId, token: bearer(authorization) };

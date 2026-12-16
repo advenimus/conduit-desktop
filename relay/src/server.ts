@@ -9,7 +9,7 @@ import { createGate } from './admission.ts';
 import type { RelayConfig } from './config.ts';
 import { Hub, LOOKUP_LANE, type Member, type Port } from './hub.ts';
 import { CLOSE, closeForRenewal, expiryDelay, parseControl, refreshWait, refusalRetry, REVOKE, revokeStatus } from './link-policy.ts';
-import { parseLinkRequest, parseRevokeRequest, type LinkRequest } from './link-request.ts';
+import { parseLinkRequest, parseRevokeRequest, requestPath, type LinkRequest } from './link-request.ts';
 import { answerPings } from './pings.ts';
 import { jsonLog, type Log } from './log.ts';
 import { readLookupCredential } from './lookup-credential.ts';
@@ -21,6 +21,7 @@ export const MAX_FRAME_BYTES = 65_544;
 /** The host's frames for a lookup carry one more byte in front, the lane. */
 const MAX_HOST_FRAME_BYTES = MAX_FRAME_BYTES + 1;
 const CLOSE_TOO_BIG = 1009;
+const CLOSE_INTERNAL = 1011;
 const SWEEP_MS = 60_000;
 
 export interface Relay {
@@ -122,6 +123,16 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     if (s.ws.readyState === s.ws.OPEN) s.ws.close(code, reason);
   };
 
+  /** One message or request that throws ends only itself: the relay logs it and serves everyone else. */
+  const contained = (event: string, run: () => void, fail: () => void) => {
+    try {
+      run();
+    } catch (err) {
+      log(event, { error: err instanceof Error ? err.name : 'Error' });
+      fail();
+    }
+  };
+
   /** A link holds on one token until it expires, or for `sessionMaxMs`, whichever is sooner. */
   const sessionEnd = (token: RelayToken) => Math.min(token.expiresAt, now() + config.sessionMaxMs);
 
@@ -162,10 +173,16 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;
-      if (!isBinary) return onControl(s, bytes);
-      const limit = member.role === 'host' && bytes[0] === LOOKUP_LANE ? MAX_HOST_FRAME_BYTES : MAX_FRAME_BYTES;
-      if (bytes.length > limit) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
-      forward(member, bytes);
+      contained(
+        'message-failed',
+        () => {
+          if (!isBinary) return onControl(s, bytes);
+          const limit = member.role === 'host' && bytes[0] === LOOKUP_LANE ? MAX_HOST_FRAME_BYTES : MAX_FRAME_BYTES;
+          if (bytes.length > limit) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
+          forward(member, bytes);
+        },
+        () => closeSession(s, CLOSE_INTERNAL, 'relay error'),
+      );
     });
     ws.on('close', (code) => {
       sessions.delete(member);
@@ -202,9 +219,15 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     ws.on('error', () => ws.terminate());
     ws.on('message', (data, isBinary) => {
       const bytes = data as Buffer;
-      if (!isBinary) return closeSession(s, CLOSE.policy, 'unknown control message');
-      if (bytes.length > MAX_FRAME_BYTES) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
-      forward(member, bytes);
+      contained(
+        'message-failed',
+        () => {
+          if (!isBinary) return closeSession(s, CLOSE.policy, 'unknown control message');
+          if (bytes.length > MAX_FRAME_BYTES) return closeSession(s, CLOSE_TOO_BIG, 'frame too big');
+          forward(member, bytes);
+        },
+        () => closeSession(s, CLOSE_INTERNAL, 'relay error'),
+      );
     });
     ws.on('close', (code) => {
       sessions.delete(member);
@@ -256,16 +279,18 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
     answer(res, status, refusalRetry(status, config.retryAfterSeconds));
   };
 
-  const server = http.createServer((req, res) => {
-    const path = new URL(req.url ?? '/', 'http://relay.invalid').pathname;
+  const route = (req: http.IncomingMessage, res: http.ServerResponse) => {
+    const path = requestPath(req.url);
+    if (path === null) return answer(res, 400);
     if (req.method === 'GET' && path === `${config.basePath}/health`) return health(res);
     const revokeReq = parseRevokeRequest(req.method, req.url ?? '/', req.headers.authorization, config.basePath);
     if (revokeReq) return revoke(req, res, revokeReq.linkId, revokeReq.token);
     res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not found"}');
-  });
+  };
 
-  server.on('upgrade', (req, socket, head) => {
-    socket.on('error', () => socket.destroy());
+  const server = http.createServer((req, res) => contained('request-failed', () => route(req, res), () => answer(res, 500)));
+
+  const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     const parsed = parseLinkRequest(req.url ?? '', req.headers.authorization, config.basePath);
     if (parsed === null) return refuse(socket, 404);
     const from = clientAddress(req.socket.remoteAddress, headerValue(req.headers['x-forwarded-for']), config.trustedProxies);
@@ -289,6 +314,11 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
       return refuse(socket, admission.status, refusalRetry(admission.status, config.retryAfterSeconds));
     }
     wss.handleUpgrade(req, socket, head, (ws) => onOpen(ws, parsed, admission.token));
+  };
+
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => socket.destroy());
+    contained('upgrade-failed', () => upgrade(req, socket, head), () => socket.destroy());
   });
 
   const heartbeat = setInterval(() => {
@@ -311,8 +341,13 @@ export async function startRelay(config: RelayConfig, deps: RelayDeps = {}): Pro
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(config.port, config.host, () => resolve());
+    server.listen(config.port, config.host, () => {
+      server.off('error', reject);
+      resolve();
+    });
   });
+  // Once listening, an error the server itself raises (running out of file handles on accept, say) costs that one connection.
+  server.on('error', (err: NodeJS.ErrnoException) => log('server-error', { code: err.code ?? 'error' }));
   const port = (server.address() as { port: number }).port;
   log('listening', { port });
 

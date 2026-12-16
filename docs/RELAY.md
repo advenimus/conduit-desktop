@@ -215,7 +215,13 @@ device on a stalled network cannot grow the relay's memory. A reader still behin
 ## Health and stopping
 
 `GET /v1/relay/health` answers `200` with `{status, sockets, links, rssMiB, eventLoopP99Ms}`, and
-`503` while stopping or when the event loop lags past `RELAY_UNHEALTHY_LAG_MS`.
+`503` while stopping or when the event loop lags past `RELAY_UNHEALTHY_LAG_MS`. A request whose target
+is not a URL (`GET //`, say) gets `400`; an upgrade like it gets `404`.
+
+No one request or socket can stop the relay: a request or message the relay fails on is logged
+(`request-failed`, `upgrade-failed`, `message-failed`, with the error's name only) and ends only
+itself, with `500`, a dropped connection or close `1011`. An error of the listening server itself
+(running out of file handles, say) is logged as `server-error` and costs only that connection.
 
 On `SIGTERM` or `SIGINT` the relay stops accepting links, then closes the open ones with `1012`
 spread over `RELAY_SHUTDOWN_SPREAD_MS` so clients do not all come back in the same second.
