@@ -6,6 +6,7 @@ import { HostLink, type RemoteActionEntry } from '../host-link.js';
 import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChats, type RemoteChatWatch } from '../remote-chats.js';
 import { signApproval } from '../approval-signature.js';
 import { APPROVAL, LINK_ID, pairedLink, RemotePhone } from './remote-phone.js';
+import { PHONE_MESSAGE_MAX_BYTES } from '../remote-wire.js';
 
 const NO_SCHEDULED = { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() };
 const SETTINGS = { chatId: 'c1', provider: 'claude', ended: false, busy: false, approvalMode: 'ask' };
@@ -75,6 +76,17 @@ describe("the host's side of a paired phone's chat link", () => {
     const start = { provider: 'claude', approvalMode: 'ask_for_changes', reach: ['v1'] };
     expect(await w.ask('chat.start', { ...start, text: 'go' }, 'n')).toEqual([{ v: 1, re: 'n', ok: true, result: { chatId: 'new-chat' } }]);
     expect(w.chats.start).toHaveBeenCalledWith(start, 'go');
+  });
+
+  it('answers that an answer is too large for a phone rather than send it, and the link goes on', async () => {
+    const w = world();
+    await w.connect();
+    const huge = { type: 'notice', text: 'x'.repeat(PHONE_MESSAGE_MAX_BYTES) };
+    w.chats.read.mockResolvedValueOnce({ ...PAGE, events: [huge] });
+    expect(await w.ask('chat.read', { chatId: 'c1' }, 'big')).toEqual([
+      { v: 1, re: 'big', ok: false, error: { code: 'failed', message: 'This is too large to send to a phone. Open it on the computer.' } },
+    ]);
+    expect(await w.ask('chat.read', { chatId: 'c1' }, 'next')).toEqual([{ v: 1, re: 'next', ok: true, result: PAGE }]);
   });
 
   it("reads a chat's settings and hands each change to the chats, once per id, logged under its own name", async () => {

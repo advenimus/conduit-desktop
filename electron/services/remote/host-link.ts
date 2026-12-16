@@ -21,6 +21,7 @@ import { ApprovalOffers, type RemoteAnswer } from './remote-approvals.js';
 import type { ChatActionRequest, MemoryRequest, RewindAndPictureRequest, ScheduledRequest } from './remote-request.js';
 import type { RemoteScheduled } from './remote-scheduled.js';
 import { PICTURE_WATCH_MAX, SessionPictures } from './session-pictures.js';
+import { PHONE_MESSAGE_MAX_BYTES } from './remote-wire.js';
 
 /** The largest message, joined from parts, a phone may send: a long message to an agent fits with room. */
 export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
@@ -107,6 +108,12 @@ class Refused extends Error {
 
 const ok = (id: string, result: unknown): Reply => ({ v: REMOTE_PROTOCOL, re: id, ok: true, result });
 const failed = (id: string, error: RemoteError): Reply => ({ v: REMOTE_PROTOCOL, re: id, ok: false, error });
+const TOO_LARGE: RemoteError = { code: 'failed', message: 'This is too large to send to a phone. Open it on the computer.' };
+
+/** The reply as sent: one larger than a phone takes would end the session, so it is refused instead. */
+function sendable(reply: Reply): Reply {
+  return Buffer.byteLength(JSON.stringify(reply), 'utf8') <= PHONE_MESSAGE_MAX_BYTES ? reply : failed(reply.re, TOO_LARGE);
+}
 
 /** What went wrong, in words fit for the phone: the chat's own message, never a system error's. */
 function errorOf(err: unknown): RemoteError {
@@ -215,13 +222,13 @@ export class HostLink {
     const key = `${request.t}\u0000${request.id}`;
     const known = ACTS_ONCE.has(request.t) ? this.remembered.get(key) : undefined;
     if (known) {
-      this.push((await known).reply, generation);
+      this.push(sendable((await known).reply), generation);
       return;
     }
     const running = this.outcome(request, generation);
     if (ACTS_ONCE.has(request.t)) this.remember(key, running);
     const outcome = await running;
-    const reply = outcome.reply;
+    const reply = sendable(outcome.reply);
     this.record(request.t, outcome.chatId, resultOf(reply), reply.ok ? null : reply.error.code.toUpperCase(), at, outcome.answer);
     this.push(reply, generation);
     if (generation === this.generation) outcome.after?.();

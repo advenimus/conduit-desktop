@@ -8,6 +8,8 @@ import type { Question } from '../../services/approval-queue.js';
 import type { RewindPlan } from '../../services/chats/rewind-plan.js';
 import type { HostUnlockState } from '../../services/remote/host-state.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../../services/chats/chat-defaults.js';
+import { CUT_MARKER, PAGE_EVENTS_MAX_BYTES } from '../../services/remote/phone-sized.js';
+import { PHONE_MESSAGE_MAX_BYTES } from '../../services/remote/remote-wire.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
@@ -271,6 +273,29 @@ describe('the chats a paired phone reaches', () => {
     expect((await s.remote.read(MINE, 4, 3)).events).toEqual([said('m1'), said('m2'), said('m3')]);
     expect(await s.remote.read(MINE, 1, 50)).toMatchObject({ from: 0, events: [said('m0')] });
     expect(await s.remote.read(MINE, 99, 2)).toMatchObject({ from: 4, total: 6 });
+  });
+
+  it('ends a page where its events would pass what one message to a phone holds, and cuts an event too large alone, saying so', async () => {
+    const s = setup();
+    const third = PAGE_EVENTS_MAX_BYTES / 3;
+    const big = (text: string) => said(text.repeat(third));
+    const huge = { type: 'tool_result', id: 't1', output: 'z'.repeat(PHONE_MESSAGE_MAX_BYTES), isError: false } as ChatEvent;
+    await savedChat(s.saved, MINE, [said('m0'), big('a'), big('b'), big('c'), huge]);
+
+    const newest = await s.remote.read(MINE, null, 50);
+    expect(newest).toMatchObject({ total: 5, from: 4 });
+    const cut = newest.events[0] as { output: string };
+    expect(cut.output.endsWith(CUT_MARKER)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(newest))).toBeLessThan(PHONE_MESSAGE_MAX_BYTES);
+
+    const before = await s.remote.read(MINE, 4, 50);
+    expect(before.from).toBe(2);
+    expect(before.events).toEqual([big('b'), big('c')]);
+    expect((await s.remote.read(MINE, 2, 50)).events).toEqual([said('m0'), big('a')]);
+
+    const watch = await s.remote.watch(MINE);
+    expect((watch.events[4] as { output: string }).output.endsWith(CUT_MARKER)).toBe(true);
+    watch.stop();
   });
 
   it('does not read, send to or watch a chat of another account, or one that is not there', async () => {
