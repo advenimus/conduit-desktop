@@ -130,6 +130,12 @@ interface ChatState {
   forget: (chatId: string) => void;
   /** Shows the signed-in account's newest saved chat, unless a chat was started meanwhile. */
   loadSaved: () => Promise<void>;
+  /** The account whose newest saved chat was shown; undefined before any was. */
+  savedFor: string | null | undefined;
+  /** Shows the account's newest saved chat once, when the account is new to this window; a pane drawn again keeps the chat it showed. */
+  loadSavedFor: (userId: string | null) => Promise<void>;
+  /** What the user typed in the message box and did not send, by chat ("new" for a new chat). */
+  composerDrafts: Record<string, string>;
   /** Deletes saved chats no key opens, so new chats are saved again. */
   startOverSaved: () => Promise<void>;
   /**
@@ -197,6 +203,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   lastMode: null,
   refill: null,
   providerCarried: false,
+  savedFor: undefined,
+  composerDrafts: {},
   fillDraft: (text) => set((s) => ({ refill: { text, key: (s.refill?.key ?? 0) + 1 } })),
 
   rewindPlan: async (messageId) => {
@@ -428,12 +436,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return;
     const chat = latest.chat;
     if (!chat) {
-      set({ chatId: null, transcript: freshTranscript(nextProvider(get().transcript.provider), get().lastMode), sendError: null, paused: null });
+      set((s) => ({ parked: parkShown(s), chatId: null, transcript: freshTranscript(nextProvider(s.transcript.provider), s.lastMode), sendError: null, paused: null, draft: s.chatId === null ? s.draft : s.draft + 1 }));
+      return;
+    }
+    // The newest chat is already held here, as it is now; the file would be behind it.
+    if (now.chatId === chat.chatId) return;
+    const held = now.parked[chat.chatId];
+    if (held) {
+      set((s) => ({ parked: without(parkShown(s), chat.chatId), chatId: chat.chatId, ...held, paused: null, draft: s.draft + 1 }));
       return;
     }
     const transcript = savedTranscript(chat);
-    set({ chatId: chat.chatId, transcript, sendError: null, paused: savedPause(chat, transcript) });
+    set((s) => ({ parked: parkShown(s), chatId: chat.chatId, transcript, sendError: null, paused: savedPause(chat, transcript), draft: s.chatId === null ? s.draft : s.draft + 1 }));
     replayNewer(read, chat);
+  },
+
+  loadSavedFor: async (userId) => {
+    if (get().savedFor === userId) return;
+    set({ savedFor: userId });
+    await get().loadSaved();
   },
 
   startOverSaved: async () => {
@@ -633,6 +654,12 @@ export async function startChatAbout(target: AssetTarget): Promise<void> {
     transcript: { ...s.transcript, reach: { kind: "chosen", vaults: [{ id: target.vault.id, name: target.vault.name }] } },
   }));
 }
+
+/** The message box's unsent text by chat, kept in the store so it outlasts the pane being drawn again. */
+export const chatDrafts = {
+  get: (key: string): string | undefined => useChatStore.getState().composerDrafts[key],
+  set: (key: string, text: string): void => useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } })),
+};
 
 /** Feeds the store from the main process; call once while the chat pane is mounted. */
 export function listenForChatEvents(): UnlistenFn {

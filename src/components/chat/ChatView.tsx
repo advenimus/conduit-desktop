@@ -3,7 +3,7 @@ import type { Question } from "../ai/ApprovalQuestionBody";
 import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
-import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { chatDrafts, listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
@@ -124,7 +124,7 @@ export default function ChatView() {
   const stop = useChatStore((s) => s.stop);
   const newChat = useChatStore((s) => s.newChat);
   const chooseProvider = useChatStore((s) => s.chooseProvider);
-  const loadSaved = useChatStore((s) => s.loadSaved);
+  const loadSavedFor = useChatStore((s) => s.loadSavedFor);
   // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
@@ -163,8 +163,8 @@ export default function ChatView() {
   const questions = useChatQuestions(chatId);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    void loadSaved();
-  }, [loadSaved, userId]);
+    void loadSavedFor(userId);
+  }, [loadSavedFor, userId]);
 
   const startInTerminal = () => startTerminal(transcript.provider);
   /** A model of the other provider, offered only before the chat starts: the new chat switches to it. */
@@ -340,6 +340,7 @@ export default function ChatView() {
       )}
       <ChatComposer
         draftKey={chatId ?? "new"}
+        drafts={chatDrafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}
         ended={transcript.ended && paused === null}
