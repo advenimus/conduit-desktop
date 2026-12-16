@@ -1,11 +1,13 @@
 /**
  * Replaces vault secret values found in text an agent is about to read (terminal screens, command
- * output, page content) with a ref or a placeholder. Best effort: it cannot see screenshots, and an
- * agent that encodes a value on purpose gets past it. It stops accidents, not a hostile agent.
+ * output, page content) with a ref or a placeholder, as typed or percent- or form-encoded. Best
+ * effort: it cannot see screenshots, and an agent that encodes a value on purpose gets past it. It
+ * stops accidents, not a hostile agent; the secret typing rule is what keeps secrets from agents.
  */
 
 import { readEmbedded } from '../knowledge/kb-model.js';
 import { formatSecretRef } from './secret-refs.js';
+import { encodedVariants } from './secret-variants.js';
 
 export const MIN_SCRUB_LENGTH = 6;
 
@@ -59,7 +61,9 @@ export class SecretScrubber {
       }
       const replacement = replacementFor(entry);
       for (const value of [full.password, full.private_key]) {
-        if (value && value.length >= MIN_SCRUB_LENGTH) needles.push({ value, replacement });
+        if (!value || value.length < MIN_SCRUB_LENGTH) continue;
+        // An address the agent reads can carry the value encoded (a form sent with GET).
+        for (const variant of encodedVariants(value)) needles.push({ value: variant, replacement });
       }
     }
     // Longest first, so a secret that contains another is replaced whole.
