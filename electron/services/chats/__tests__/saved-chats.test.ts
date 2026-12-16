@@ -726,7 +726,7 @@ describe('the saved chats store', () => {
       await store.startOver();
       expect(await store.status()).toBe('not_saved');
       expect((await store.read(OTHER_CHAT, OWNER))?.events).toEqual([reply]);
-      expect(console.warn).toHaveBeenCalledWith('[chats] could not make the saved chats key; chats are kept until the app quits', { name: 'Error' });
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
     });
 
     it('does not start over while the saved chats can be read', async () => {
