@@ -1,12 +1,23 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import type { Settings } from "../SettingsHelpers";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("../../../lib/electron", () => ({ invoke }));
 
 const page = vi.hoisted(() => (name: string) => ({
-  default: ({ vault }: { vault: { name: string } | null }) => <p data-testid={`${name}-page`}>{vault ? `${name} of ${vault.name}` : `${name} of none`}</p>,
+  default: function Page({ vault }: { vault: { name: string } | null }) {
+    // Stands in for a row's own state, such as Quick Unlock's last error.
+    const [note, setNote] = useState<string | null>(null);
+    return (
+      <>
+        <p data-testid={`${name}-page`}>{vault ? `${name} of ${vault.name}` : `${name} of none`}</p>
+        <button onClick={() => setNote(`error on ${vault?.name}`)}>{`fail ${name}`}</button>
+        {note && <p data-testid={`${name}-note`}>{note}</p>}
+      </>
+    );
+  },
 }));
 vi.mock("../tabs/SecurityTab", () => page("security"));
 vi.mock("../tabs/BackupTab", () => page("backup"));
@@ -101,6 +112,15 @@ describe("Settings pages that act on one vault show the vault picker", () => {
     fireEvent.click(screen.getByText("nav sync"));
     expect(picker()!.value).toBe("L-home");
     expect(screen.getByTestId("sync-page").textContent).toBe("sync of Home");
+  });
+
+  it.each(["security", "backup", "sync"])("%s starts fresh for each vault picked: no row keeps the last vault's state", async (tab) => {
+    await renderOn(tab);
+    fireEvent.click(screen.getByText(`fail ${tab}`));
+    expect(screen.getByTestId(`${tab}-note`).textContent).toBe("error on Work");
+    fireEvent.change(picker()!, { target: { value: "L-home" } });
+    expect(screen.getByTestId(`${tab}-page`).textContent).toBe(`${tab} of Home`);
+    expect(screen.queryByTestId(`${tab}-note`)).toBeNull();
   });
 
   it("with no vault open, says so instead of a picker", async () => {
