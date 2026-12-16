@@ -161,7 +161,9 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     Delete, Escape, Space, the arrows, Home, End, Page Up and Page Down, a click that is not a single
     left click (a double click selects, a right click opens the context menu), and every drag. A
     selection is the clipboard on Linux, so input that selects counts as copying. A single left
-    click, typed characters, caret keys, scrolling and moving the pointer do not ask. On the next page those reads, and reads of its address, title,
+    click, typed characters, caret keys, scrolling and moving the pointer do not ask. The page
+    itself can't put the secret on the clipboard either: a copy or cut whose text holds a value
+    typed there is cancelled, and the page may not use the clipboard write API, until it is replaced. On the next page those reads, and reads of its address, title,
     tabs and elements, also ask when its address or title holds a value typed into the page before
     it, as typed or percent- or form-encoded. Autofill on page load skips a page an agent ran a
     script in; the user's Autofill button asks the user first and fills it only on Fill.

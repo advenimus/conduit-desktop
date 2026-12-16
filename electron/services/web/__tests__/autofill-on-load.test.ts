@@ -22,6 +22,7 @@ class FakeWebContents extends EventEmitter {
     this.openHandler = fn;
   };
   openHandler: ((details: { url: string; disposition: string }) => unknown) | null = null;
+  executeJavaScriptInIsolatedWorld = async () => undefined;
   getURL = () => this.url;
   loadURL = async (url: string) => {
     this.url = url;
