@@ -5,17 +5,14 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import readline from 'node:readline';
 import { CODEX_CLIENT_INFO } from '../codex/codex-app-server.js';
+import { programCommand } from './program-command.js';
 const ACCOUNT_READ_ID = 2;
 
 /** The `account/read` result, or null when Codex did not answer in time or answered with an error. */
 export function readCodexAccount(executable: string, env: Record<string, string>, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve) => {
-    const child = spawn(executable, ['app-server'], {
-      env,
-      cwd: os.tmpdir(),
-      stdio: ['pipe', 'pipe', 'ignore'],
-      shell: process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd'),
-    });
+    const command = programCommand(executable, ['app-server']);
+    const child = spawn(command.file, command.args, { env, cwd: os.tmpdir(), stdio: ['pipe', 'pipe', 'ignore'], shell: command.shell, windowsHide: true });
     let settled = false;
     const finish = (value: unknown) => {
       if (settled) return;

@@ -5,6 +5,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import readline from 'node:readline';
 import type { NamingStep } from './chat-naming-commands.js';
+import { programCommand } from '../ai/providers/program-command.js';
 
 /** More than any title reply; a program that prints more is stopped. */
 const OUTPUT_MAX = 1024 * 1024;
@@ -30,11 +31,9 @@ export class NamingStopped extends Error {
   override readonly name = 'NamingStopped';
 }
 
-/** An npm-installed program on Windows is a .cmd file, which runs through the shell, so each argument is quoted for it. */
 export function spawnProgram(executable: string, args: readonly string[], env: Record<string, string>, cwd: string): ChildProcessWithoutNullStreams {
-  const shell = process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd');
-  const quoted = shell ? args.map((a) => `"${a.replace(/"/g, '""')}"`) : [...args];
-  return spawn(shell ? `"${executable}"` : executable, quoted, { env, cwd, shell, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }) as unknown as ChildProcessWithoutNullStreams;
+  const command = programCommand(executable, args);
+  return spawn(command.file, command.args, { env, cwd, shell: command.shell, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }) as unknown as ChildProcessWithoutNullStreams;
 }
 
 /** The reply text when the program exits with 0 having given one; rejects when it fails, tries a tool, prints too much or runs past the limit. */
