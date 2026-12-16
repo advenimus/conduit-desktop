@@ -2,6 +2,7 @@ import type { WebAutofillConfig, WebGlobalDefaults } from "../../../types/entry"
 import DefaultableCheckbox from "../DefaultableCheckbox";
 import Field from "../Field";
 import { Checkbox, InlineCode, TextInput } from "../../ui";
+import { loginPatternProblem } from "../../../../electron/services/web/login-pattern";
 
 interface AutofillTabProps {
   config: Partial<WebAutofillConfig>;
@@ -33,6 +34,7 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
           <Field
             label="Login URL pattern"
             description="Autofill works only on pages whose URL matches this regular expression. Leave empty for any page."
+            error={loginPatternProblem(config.loginUrlPattern)}
           >
             <TextInput
               value={config.loginUrlPattern ?? ""}

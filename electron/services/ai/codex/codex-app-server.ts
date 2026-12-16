@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { answerServerRequest, type ServerRequestReply } from './codex-server-requests.js';
 import { chatSettings, CodexSettingsError, settingsProblems, type ConduitServer } from './codex-chat-settings.js';
 import { CodexRpc, CodexRpcError } from './codex-rpc.js';
+import { programCommand } from '../providers/program-command.js';
 import { withDetails } from '../../chats/error-detail.js';
 import { signedOutChatMessage } from '../providers/provider-help.js';
 import { codexSignInFromAccount } from '../providers/sign-in.js';
@@ -82,12 +83,8 @@ export class CodexAppServer {
   private markStopped!: () => void;
 
   private constructor(executable: string, env: Record<string, string>, cwd: string) {
-    const child = spawn(executable, ['app-server'], {
-      env,
-      cwd,
-      stdio: ['pipe', 'pipe', 'ignore'],
-      shell: process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd'),
-    });
+    const command = programCommand(executable, ['app-server']);
+    const child = spawn(command.file, command.args, { env, cwd, stdio: ['pipe', 'pipe', 'ignore'], shell: command.shell, windowsHide: true });
     this.stopped = new Promise((resolve) => {
       this.markStopped = resolve;
     });

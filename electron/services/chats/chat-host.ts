@@ -7,7 +7,8 @@ import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsEffort, type ChatEffort } from './chat-effort.js';
 import { rewindPlan, type RewindPlan } from './rewind-plan.js';
 import { shownMessageIndex } from './chat-rewind.js';
-import { chatLines, type ChatLines } from './chat-lines.js';
+import { applyLineEvent, chatLines, NO_LINES, type ChatLines } from './chat-lines.js';
+import { usableConversation } from './chat-record.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
 import { pausedChat, type PausedChat, type PausedQuestion } from './chat-pause.js';
@@ -21,14 +22,15 @@ import type { ChatReaches } from './chat-reach.js';
 import { VAULT_PAUSE_LABEL, vaultPauseNote } from './vault-pause-note.js';
 import { memoryBlock, type BlockMemories } from '../memory/memory-block.js';
 import { MEMORY_OFF_LINE, savedMemoryOff } from '../memory/memory-off.js';
+import { withoutPictures } from './chat-screenshots.js';
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
   /**
-   * Sends the user's message; rejects with a message for the user when the chat cannot take it. It may
-   * settle when the provider took the message (Claude) or when the reply ended (Codex); the reply
-   * itself arrives as events either way. `ownWords` is what the user typed, without any context
-   * Conduit put ahead of it.
+   * Sends the user's message; rejects with a message for the user when the chat cannot take it. It
+   * settles once the provider took the message, never waiting for the reply, which arrives as events
+   * and can wait on the user for as long as it takes. `ownWords` is what the user typed, without any
+   * context Conduit put ahead of it.
    */
   send(text: string, ownWords?: string): Promise<void>;
   /** Stops the running reply, if any. */
@@ -74,12 +76,20 @@ export interface ChatHostOptions {
   memories?(chatId: string): BlockMemories;
   /** Whether this computer's "Use memory" switch is on; absent: on. Read when the first message goes out. */
   memoryOn?(): boolean;
+  /**
+   * A quiet chat's saved record, read to open it again for its next message or change; rejects with a
+   * message for the user when it cannot be read. Absent: a quiet chat keeps everything here.
+   */
+  reopen?(chatId: string): Promise<{ point: ProviderChatResume; saved: readonly ChatEvent[] }>;
 }
 
 /** Why a vault lock pauses a chat, as its 'paused' event records it. */
 export type VaultLockPause = Omit<Extract<ChatEvent, { type: 'paused' }>, 'type' | 'reason'>;
 
-/** How long a chat waits with no reply running before its provider process stops. */
+/**
+ * How long a chat waits with no reply running before its provider process stops; with `reopen`, the
+ * chat then holds nothing here until its next message or change opens it again from its saved record.
+ */
 export const CHAT_IDLE_STOP_MS = 10 * 60_000;
 
 const CARRYING_ON = 'Answer the question in this chat first. The chat carries on once you do.';
@@ -174,6 +184,12 @@ export class ChatHost {
   private readonly stopping = new Set<string>();
   /** The chats started with memory off; the choice is the chat's for as long as it is open. */
   private readonly memoryOffChats = new Set<string>();
+  /** Each open chat's lines as its events show them, so it goes quiet only when its record can open it again. */
+  private readonly lines = new Map<string, ChatLines>();
+  /** Open chats gone quiet, by provider: nothing else of them is held until they are opened again. */
+  private readonly quiet = new Map<string, ChatProvider>();
+  /** Quiet chats being opened again from their saved record. */
+  private readonly waking = new Map<string, Promise<void>>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -210,7 +226,7 @@ export class ChatHost {
     this.resuming.set(chatId, state);
     let paused: PausedChat | null = null;
     try {
-      const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved));
+      const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved.map(withoutPictures)), chatLines(saved));
       const rules = savedRules(saved);
       this.rules?.begin(chatId, rules.mode ?? 'ask', emit, rules.passes);
       this.options.reaches?.begin(chatId, savedReach(saved));
@@ -273,10 +289,43 @@ export class ChatHost {
     if (!chat?.suspend) return;
     const timer = setTimeout(() => {
       this.idle.delete(chatId);
-      if (this.chats.get(chatId) === chat && !chat.running && !this.carrying.has(chatId)) chat.suspend!();
+      if (this.chats.get(chatId) !== chat || chat.running || this.carrying.has(chatId)) return;
+      chat.suspend!();
+      // A chat whose line names no conversation could not be opened again from its record: it stays.
+      const lines = this.lines.get(chatId);
+      if (this.options.reopen && lines && usableConversation(lines.current)) this.quieten(chatId);
     }, CHAT_IDLE_STOP_MS);
     timer.unref?.();
     this.idle.set(chatId, timer);
+  }
+
+  /** Lets go of everything a chat with no process holds, keeping only that it is open and on which provider. */
+  private quieten(chatId: string): void {
+    const provider = this.providers.get(chatId)!;
+    this.forget(chatId);
+    this.quiet.set(chatId, provider);
+  }
+
+  /** Opens a quiet chat again from its saved record, once however many ask at the same time. */
+  private wake(chatId: string): Promise<void> {
+    const known = this.waking.get(chatId);
+    if (known) return known;
+    const provider = this.quiet.get(chatId);
+    if (provider === undefined || !this.options.reopen) return Promise.resolve();
+    const reopen = this.options.reopen;
+    const waking = (async () => {
+      const { point, saved } = await reopen(chatId);
+      if (!this.quiet.has(chatId)) throw new Error('This chat was closed.');
+      await this.resume(chatId, provider, point, saved);
+    })().finally(() => this.waking.delete(chatId));
+    this.waking.set(chatId, waking);
+    return waking;
+  }
+
+  /** The open chat's provider chat, opening a quiet chat again first. */
+  private async awake(chatId: string): Promise<ProviderChat> {
+    await this.wake(chatId);
+    return this.open(chatId);
   }
 
   private stillBusy(chatId: string): void {
@@ -293,7 +342,7 @@ export class ChatHost {
     if (options.context) this.contexts.set(chatId, options.context);
     this.firstMessages.set(chatId, { context: options.context ?? null, memories: null, sent: null });
     this.providers.set(chatId, provider);
-    const publish = this.emitter(chatId, newTranscript(provider));
+    const publish = this.emitter(chatId, newTranscript(provider), NO_LINES);
     // The starting mode is recorded with the chat's first event, so a chat that never says anything is never
     // saved, nor is one closed before it did (its first message could not start it).
     const waiting: ChatEvent[] = [];
@@ -335,33 +384,33 @@ export class ChatHost {
   }
 
   /**
-   * The chat could not take its first message (its provider did not start): it ends with the reason
-   * and closes, so it is saved and shown as a failed chat instead of vanishing. False when not open here.
+   * The chat could not take its first message (its provider did not start): it ends with the reason,
+   * which closes it, so it is saved and shown as a failed chat instead of vanishing. False when not open here.
    */
   fail(chatId: string, message: string): boolean {
     const emit = this.providerEmits.get(chatId) ?? this.emitters.get(chatId);
     if (!this.chats.has(chatId) || !emit) return false;
     emit({ type: 'ended', message });
-    this.close(chatId);
     return true;
   }
 
   /** Waiting questions stay waiting; the new mode decides the calls after it. */
-  setApprovalMode(chatId: string, mode: ApprovalMode): void {
-    this.open(chatId);
+  async setApprovalMode(chatId: string, mode: ApprovalMode): Promise<void> {
+    await this.awake(chatId);
     this.rules?.setMode(chatId, mode);
   }
 
   /** The chat's next requests reach only these vaults; a request already running keeps the vault it chose. */
-  setReach(chatId: string, reach: VaultReach): void {
-    this.open(chatId);
+  async setReach(chatId: string, reach: VaultReach): Promise<void> {
+    await this.awake(chatId);
     this.options.reaches?.set(chatId, reach);
     this.reachRecorders.get(chatId)?.({ type: 'vault_reach', reach });
   }
 
   /** The chat's emit: what it shows is folded into its transcript, then published, unless held for a marker. */
-  private emitter(chatId: string, transcript: ChatTranscript): (event: ChatEvent) => void {
+  private emitter(chatId: string, transcript: ChatTranscript, lines: ChatLines): (event: ChatEvent) => void {
     this.transcripts.set(chatId, transcript);
+    this.lines.set(chatId, lines);
     const emit = (event: ChatEvent) => {
       const held = this.held.get(chatId);
       if (held) {
@@ -376,10 +425,15 @@ export class ChatHost {
       }
       const shown = this.shown(chatId, event);
       const current = this.transcripts.get(chatId);
-      if (current) this.transcripts.set(chatId, applyChatEvent(current, shown));
+      // The host reads its transcript for rewinds and names, never for pictures.
+      if (current) this.transcripts.set(chatId, applyChatEvent(current, withoutPictures(shown)));
+      const kept = this.lines.get(chatId);
+      if (kept) this.lines.set(chatId, applyLineEvent(kept, shown));
       if (event.type === 'user_message') this.stillBusy(chatId);
       if (event.type === 'turn_ended') this.idleFrom(chatId);
       this.publish({ chatId, event: shown });
+      // A provider that ended takes no more messages: the chat closes here, so Continue opens it again.
+      if (event.type === 'ended' && this.emitters.get(chatId) === emit && this.chats.has(chatId)) this.close(chatId);
     };
     this.emitters.set(chatId, emit);
     return emit;
@@ -401,8 +455,9 @@ export class ChatHost {
     }
   }
 
+  /** The chat takes messages here: running, waiting for one, or quiet and opened again by its next one. */
   isOpen(chatId: string): boolean {
-    return this.chats.has(chatId);
+    return this.chats.has(chatId) || this.quiet.has(chatId) || this.waking.has(chatId);
   }
 
   /** A reply is in flight in this chat. */
@@ -425,9 +480,9 @@ export class ChatHost {
       });
   }
 
-  /** The chats open here. */
+  /** The chats open here, quiet ones included. */
   openChats(): string[] {
-    return [...this.chats.keys()];
+    return [...this.chats.keys(), ...[...this.quiet.keys()].filter((chatId) => !this.chats.has(chatId))];
   }
 
   /**
@@ -435,6 +490,11 @@ export class ChatHost {
    * its questions taken down. Continue opens it again. False when the chat is not open here.
    */
   pause(chatId: string, why: VaultLockPause): boolean {
+    if (this.quiet.has(chatId) && !this.waking.has(chatId)) {
+      this.quiet.delete(chatId);
+      this.publish({ chatId, event: { type: 'paused', reason: 'vault_locked', ...why } });
+      return true;
+    }
     const emit = this.emitters.get(chatId);
     if (!this.chats.has(chatId) || !emit) return false;
     emit({ type: 'paused', reason: 'vault_locked', ...why });
@@ -465,24 +525,26 @@ export class ChatHost {
 
   /** The provider a chat started on; it never changes. */
   providerOf(chatId: string): ChatProvider {
+    const quiet = this.quiet.get(chatId);
+    if (quiet !== undefined) return quiet;
     this.open(chatId);
     return this.providers.get(chatId)!;
   }
 
   async setModel(chatId: string, model: string): Promise<void> {
-    const chat = this.open(chatId);
+    const chat = await this.awake(chatId);
     if (!chat.setModel) throw new Error(NO_MODEL_CHANGE);
     await chat.setModel(model);
   }
 
   async setEffort(chatId: string, effort: ChatEffort | null): Promise<void> {
-    const chat = this.open(chatId);
+    const chat = await this.awake(chatId);
     if (!chat.setEffort) throw new Error(keepsEffort(this.providerOf(chatId)));
     await chat.setEffort(effort);
   }
 
   async send(chatId: string, text: string): Promise<void> {
-    const chat = this.open(chatId);
+    const chat = await this.awake(chatId);
     if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     const first = this.firstMessages.get(chatId);
     if (!first) return chat.send(text, text);
@@ -537,8 +599,8 @@ export class ChatHost {
   }
 
   /** What rewinding to before the message would change; null when the message is not shown. */
-  rewindPlan(chatId: string, messageId: string): RewindPlan | null {
-    this.open(chatId);
+  async rewindPlan(chatId: string, messageId: string): Promise<RewindPlan | null> {
+    await this.awake(chatId);
     const transcript = this.transcripts.get(chatId);
     return transcript ? rewindPlan(transcript, messageId) : null;
   }
@@ -549,6 +611,7 @@ export class ChatHost {
    * after that point close.
    */
   async rewind(chatId: string, messageId: string, { closeSessions }: { closeSessions: boolean }): Promise<void> {
+    await this.wake(chatId);
     const chat = this.rewindable(chatId);
     const transcript = this.transcripts.get(chatId);
     const plan = transcript && rewindPlan(transcript, messageId);
@@ -562,6 +625,7 @@ export class ChatHost {
 
   /** Shows the hidden part again and the agent remembers it; what followed its marker becomes the hidden part. */
   async switchBack(chatId: string, part: string): Promise<void> {
+    await this.wake(chatId);
     const chat = this.rewindable(chatId);
     const shown = this.transcripts.get(chatId)?.messages.some((m) => m.role === 'part' && m.id === part) ?? false;
     if (!shown) throw new Error('That hidden part is not in the chat any more.');
@@ -578,6 +642,7 @@ export class ChatHost {
 
   /** Stops the chat's running reply: it ends as done with a short note, and the chat takes the next message. */
   async interrupt(chatId: string): Promise<void> {
+    if (this.quiet.has(chatId) && !this.waking.has(chatId)) return;
     const chat = this.open(chatId);
     if (chat.running) this.stopping.add(chatId);
     try {
@@ -595,6 +660,8 @@ export class ChatHost {
   }
 
   close(chatId: string): void {
+    // A quiet chat holds nothing here; one opening again closes once open, as a chat resuming does.
+    if (this.quiet.delete(chatId) && !this.chats.has(chatId) && !this.resuming.has(chatId)) return;
     const chat = this.chats.get(chatId);
     const resuming = this.resuming.get(chatId);
     if (resuming) resuming.closed = true;
@@ -610,6 +677,7 @@ export class ChatHost {
     this.firstMessages.delete(chatId);
     this.providers.delete(chatId);
     this.transcripts.delete(chatId);
+    this.lines.delete(chatId);
     this.emitters.delete(chatId);
     this.contexts.delete(chatId);
     this.held.delete(chatId);
@@ -627,7 +695,7 @@ export class ChatHost {
   }
 
   closeAll(): void {
-    for (const chatId of [...this.chats.keys(), ...this.resuming.keys()]) this.close(chatId);
+    for (const chatId of [...this.chats.keys(), ...this.resuming.keys(), ...this.quiet.keys()]) this.close(chatId);
   }
 
   runningTurns(): number {

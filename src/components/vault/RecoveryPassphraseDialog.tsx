@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "../common/Toast";
 import { Button, Checkbox, Dialog } from "../ui";
+import { copySecret } from "../../lib/copySecret";
 
 interface RecoveryPassphraseDialogProps {
   passphrase: string;
@@ -22,7 +23,7 @@ export default function RecoveryPassphraseDialog({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(passphrase);
+      await copySecret(passphrase);
     } catch (err) {
       console.error("[vault] Failed to copy the recovery passphrase:", err);
       toast.error("Could not copy the passphrase", "Write it down instead.");

@@ -232,9 +232,38 @@ function persistLocalBackupMigration(filePath: string, values: Pick<AppSettings,
   }
 }
 
-/** Read settings from disk (sync). Returns defaults if file doesn't exist. */
+/** Settings that widen what an agent may do without asking. */
+const AGENT_RULE_KEYS = ['allow_external_agents', 'external_agent_mode', 'trusted_vaults', 'chat_approval_mode'] as const;
+
+type AgentRules = Pick<AppSettings, (typeof AGENT_RULE_KEYS)[number]>;
+
+function agentRulesOf(settings: AppSettings): AgentRules {
+  return {
+    allow_external_agents: settings.allow_external_agents === true,
+    external_agent_mode: savedExternalAgentMode(settings.external_agent_mode),
+    trusted_vaults: parseTrustRecords(settings.trusted_vaults),
+    chat_approval_mode: settings.chat_approval_mode,
+  };
+}
+
+/**
+ * The agent rules as the app last read them at start or saved them itself. The file is read for them
+ * once: another program that writes the file while Conduit runs does not change what agents may do.
+ */
+let heldRules: { readonly file: string; readonly rules: AgentRules } | null = null;
+
+function withHeldRules(filePath: string, settings: AppSettings): AppSettings {
+  if (heldRules?.file !== filePath) heldRules = { file: filePath, rules: agentRulesOf(settings) };
+  return { ...settings, ...heldRules.rules };
+}
+
+/** Read settings from disk (sync). Returns defaults if file doesn't exist. The agent rules come from memory once loaded. */
 export function readSettings(): AppSettings {
   const filePath = settingsPath();
+  return withHeldRules(filePath, readSettingsFile(filePath));
+}
+
+function readSettingsFile(filePath: string): AppSettings {
   if (!fs.existsSync(filePath)) {
     return { ...defaultSettings };
   }
@@ -312,10 +341,11 @@ export function readSettings(): AppSettings {
   }
 }
 
-/** Write settings to disk (sync). */
+/** Write settings to disk (sync). The app's own writes are the only way the agent rules change. */
 export function writeSettings(settings: AppSettings): void {
   const filePath = settingsPath();
   fs.writeFileSync(filePath, JSON.stringify(settings, null, 2), 'utf-8');
+  heldRules = { file: filePath, rules: agentRulesOf(settings) };
 }
 
 /** Update recent_vaults and last_vault_path after opening/creating a vault. */
@@ -331,10 +361,11 @@ export function updateRecentVaults(vaultPath: string): void {
 }
 
 async function recentVaultDeps(): Promise<RecentVaultDeps<AppSettings>> {
-  const [{ removeBiometricForPath }, { getBiometricService }, { getAutoUnlockStore }] = await Promise.all([
+  const [{ removeBiometricForPath }, { getBiometricService }, { getAutoUnlockStore }, { endTrustOfRemoved }] = await Promise.all([
     import('./biometric-lineage.js'),
     import('../services/vault/biometric.js'),
     import('../services/vault/auto-unlock-electron.js'),
+    import('./vault-trust.js'),
   ]);
   return {
     read: readSettings,
@@ -342,6 +373,7 @@ async function recentVaultDeps(): Promise<RecentVaultDeps<AppSettings>> {
     removeBiometric: (vaultPath) => removeBiometricForPath(AppState.getInstance(), vaultPath),
     removeAllBiometric: () => getBiometricService().removeAll(),
     forgetAutoUnlockExcept: (keep) => getAutoUnlockStore().removeAllExcept(keep),
+    endTrust: (vaultPath) => endTrustOfRemoved(AppState.getInstance(), { kind: 'personal', path: vaultPath }),
   };
 }
 

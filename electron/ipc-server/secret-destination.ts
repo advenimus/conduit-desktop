@@ -8,7 +8,8 @@ import { readEmbedded } from '../services/knowledge/kb-model.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import type { SessionRecord, SessionVault } from '../services/session-record.js';
 import { sameVault } from '../services/vault-lock-scope.js';
-import type { AssetFacts, Destination, SecretOwnership } from '../services/secrets/secret-typing-rule.js';
+import type { AssetFacts, Destination, SecretOwnership, ShownReason } from '../services/secrets/secret-typing-rule.js';
+import type { AgentPage } from '../services/web/manager.js';
 
 /** The vault whose secrets the request types: a session's asset counts only when it is in that vault. */
 export interface SecretVaultScope {
@@ -29,6 +30,8 @@ export interface DestinationState {
     getUrl(sessionId: string): string;
     /** The address of the frame that typed text goes into; null when no frame has focus. */
     getFocusedFrameUrl(sessionId: string): string | null;
+    /** What agents did to the page in front; null when Conduit can't tell one page from the next. */
+    agentPage(sessionId: string): AgentPage | null;
   };
   readonly destinationPins: Pick<DestinationPins, 'matches'>;
 }
@@ -42,6 +45,24 @@ export const TYPING_SESSION_FIELD: Readonly<Record<string, string>> = {
   WebSessionType: 'session_id',
   WebSessionFillInput: 'session_id',
 };
+
+/**
+ * How the agent could read back what each typing request types. Only a field fill can land where
+ * it does not show: a password field (the fill checks it) of a page no agent script ran in.
+ */
+const SHOWN_BY: Readonly<Record<string, ShownReason>> = {
+  TerminalExecute: 'command',
+  TerminalSendKeys: 'terminal',
+  RdpType: 'screen',
+  VncType: 'screen',
+  WebSessionType: 'field',
+};
+
+function shownBy(type: string, page: AgentPage | null): ShownReason | null {
+  if (type !== 'WebSessionFillInput') return SHOWN_BY[type] ?? 'field';
+  if (page === null || !page.checkable) return 'field';
+  return page.scripted ? 'page_script' : null;
+}
 
 /**
  * Which document of a web session the text goes into: typing goes to the focused frame, filling a
@@ -90,8 +111,8 @@ function assetOf(record: SessionRecord, secrets: SecretVaultScope, pins: Destina
   }
 }
 
-function view(destination: Destination, label: DestinationLabel | null): DestinationView {
-  return { destination, label, key: JSON.stringify([destination, label]) };
+function view(destination: Destination, label: DestinationLabel | null, pageKey: string | null = null): DestinationView {
+  return { destination, label, key: JSON.stringify([destination, label, pageKey]) };
 }
 
 const UNKNOWN = view({ kind: 'unknown' }, null);
@@ -120,16 +141,19 @@ export function destinationOf(
   if (!sessionId || !record) return UNKNOWN;
   const web = record.connection_type === 'web';
   let page: string | null = null;
+  let agentPage: AgentPage | null = null;
   if (web) {
     try {
       page = WEB_DOCUMENT[request.type] === 'top' ? state.webManager.getUrl(sessionId) : state.webManager.getFocusedFrameUrl(sessionId);
+      agentPage = state.webManager.agentPage(sessionId);
     } catch {
       return UNKNOWN;
     }
   }
   return view(
-    { kind: 'session', asset: assetOf(record, secrets, state.destinationPins), page, web },
+    { kind: 'session', asset: assetOf(record, secrets, state.destinationPins), page, web, shows: shownBy(request.type, agentPage) },
     { kind: 'session', name: record.name, connection_type: record.connection_type, address: page ?? record.host },
+    agentPage?.key ?? null,
   );
 }
 

@@ -61,6 +61,22 @@ describe("saved chat screenshots in Settings", () => {
     expect(agent.role === "agent" && agent.blocks[0].kind === "tool" && agent.blocks[0].images).toEqual([{ kind: "removed", reason: "gone" }]);
   });
 
+  it("shows the screenshots as removed in running chats out of sight too", async () => {
+    const withPicture = applyChatEvents(newTranscript("claude"), [
+      { type: "tool_call", id: "t-1", name: "rdp_screenshot", input: {} },
+      { type: "tool_result", id: "t-1", output: "", isError: false, images: [{ kind: "image", mediaType: "image/png", data: "AAAA" }] },
+    ]);
+    useChatStore.setState({ chatId: "shown", transcript: withPicture, parked: { other: { transcript: withPicture, pending: null, sendError: null } } });
+    render(<ChatScreenshotsSetting />);
+    await screen.findByText("3 screenshots saved");
+    fireEvent.click(screen.getByRole("button", { name: "Delete screenshots now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Deleted 3 screenshots"));
+    await useChatStore.getState().openChat("other");
+    const agent = useChatStore.getState().transcript.messages[0];
+    expect(agent.role === "agent" && agent.blocks[0].kind === "tool" && agent.blocks[0].images).toEqual([{ kind: "removed", reason: "gone" }]);
+  });
+
   it("says when the screenshots could not be deleted", async () => {
     invoke.mockImplementation(async (cmd: string) => {
       if (cmd === "chat_screenshots_delete") throw new Error("disk");

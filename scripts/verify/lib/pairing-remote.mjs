@@ -19,7 +19,7 @@ import {
   parseLinkMessage,
   phoneHello,
 } from '../../../electron/services/pairing/pairing-protocol.ts';
-import { encodeMessage, MessageJoiner } from '../../../electron/services/remote/remote-wire.ts';
+import { encodeMessage, MessageJoiner, PHONE_MESSAGE_MAX_BYTES } from '../../../electron/services/remote/remote-wire.ts';
 import { signApproval } from '../../../electron/services/remote/approval-signature.ts';
 import { relayToken } from './backend.mjs';
 
@@ -250,7 +250,7 @@ export async function openLinkSession(relayUrl, { token, kept, peerTimeoutMs = P
   remote.send(handshakeFrame(FRAME_HANDSHAKE_ONE, hs.writeMessage()));
   hs.readMessage(parseFrame(await remote.nextFrame({ timeoutMs: REPLY_TIMEOUT_MS })).body);
   const transport = hs.split();
-  const joiner = new MessageJoiner(16 * 1024 * 1024);
+  const joiner = new MessageJoiner(PHONE_MESSAGE_MAX_BYTES);
   const waiting = new Map();
   const pushes = [];
   const received = [];

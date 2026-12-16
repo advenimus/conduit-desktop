@@ -203,17 +203,24 @@ export function webMouseScroll(
 //  Fill input (CSS selector)
 // ──────────────────────────────────────────────────────────────
 
+/** Whether a field was filled; 'not_password' when only a password field may be and this is not one. */
+export type FillOutcome = boolean | 'not_password';
+
+const PASSWORD_CHECK = `if(onlyPassword&&!(el instanceof HTMLInputElement&&el.type==='password'))return 'not_password';`;
+
 export async function webFillInput(
   wv2: WebView2Session | undefined,
   view: WebContentsView | undefined,
   selector: string,
   value: string,
-): Promise<boolean> {
+  passwordFieldOnly = false,
+): Promise<FillOutcome> {
+  const onlyPassword = passwordFieldOnly ? 'true' : 'false';
   if (wv2) {
     const result = await wv2.executeScript(
-      `(function(){var el=document.querySelector(${JSON.stringify(selector)});if(!el)return false;var v=${JSON.stringify(value)};var s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')||Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');if(s&&s.set){s.set.call(el,v)}else{el.value=v}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`,
+      `(function(){var onlyPassword=${onlyPassword};var el=document.querySelector(${JSON.stringify(selector)});if(!el)return false;${PASSWORD_CHECK}var v=${JSON.stringify(value)};var s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')||Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');if(s&&s.set){s.set.call(el,v)}else{el.value=v}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`,
     );
-    return result as boolean;
+    return result as FillOutcome;
   }
 
   if (!view) throw new Error('No webview available');
@@ -222,8 +229,10 @@ export async function webFillInput(
   const escapedValue = value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
   const result = await view.webContents.executeJavaScript(`(function() {
+    var onlyPassword = ${onlyPassword};
     var el = document.querySelector('${escaped}');
     if (!el) return false;
+    ${PASSWORD_CHECK}
     var nativeSetter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype, 'value'
     ) || Object.getOwnPropertyDescriptor(
@@ -239,7 +248,7 @@ export async function webFillInput(
     return true;
   })()`);
 
-  return result as boolean;
+  return result as FillOutcome;
 }
 
 // ──────────────────────────────────────────────────────────────

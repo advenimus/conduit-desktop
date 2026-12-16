@@ -17,7 +17,7 @@ export default function ChatTab({ visible = true }: { visible?: boolean }) {
 
   return (
     <ChatSessionsLayout chatId={shownTerminal === null ? openChatId : null} visible={visible}>
-      <ChatView />
+      <ChatView visible={visible} />
       {terminalChats.map((chat) => (
         <TerminalChatView
           key={chat.id}

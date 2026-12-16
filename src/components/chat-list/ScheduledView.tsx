@@ -4,6 +4,7 @@ import { Button, Callout, EmptyState, IconButton, cx } from "../ui";
 import { toast } from "../common/Toast";
 import SeePlansLink from "../upgrade/SeePlansLink";
 import ScheduledChatCard from "./ScheduledChatCard";
+import ScheduledSavingNotice from "./ScheduledSavingNotice";
 import { scheduledRuns } from "../../lib/scheduledRuns";
 import { waitingChatIds } from "../../lib/needsYou";
 import { useScheduledChatsStore, type ScheduledChat } from "../../stores/scheduledChatsStore";
@@ -116,6 +117,7 @@ export default function ScheduledView({ id, open, onClose, onExited, openRun }: 
         </Button>
       </div>
       {items.some((chat) => chat.waiting?.on === "plan") && <PlanLine />}
+      <ScheduledSavingNotice />
       {items.length === 0 ? (
         <EmptyState compact title={runsOnPlan ? "No scheduled chats yet" : "Scheduled chats run on Pro and Team"} className="px-3 pt-3" data-cv-scheduled-empty="" />
       ) : (

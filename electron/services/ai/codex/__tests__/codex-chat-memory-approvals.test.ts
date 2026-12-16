@@ -24,6 +24,7 @@ const { ConduitVault } = await import('../../../vault/vault.js');
 const { CodexChats } = await import('../codex-chats.js');
 import type { Answer, Question } from '../../../approval-queue.js';
 import type { ChatEvent } from '../../../chats/chat-events.js';
+import { replyEnded } from './codex-reply.js';
 
 interface CodexStandIn {
   executable: string;
@@ -84,7 +85,7 @@ function setUp() {
 }
 
 /** Sends a message; when `answer` is given, waits for its question and answers it. Returns the question. */
-async function turn(chat: { send(text: string): Promise<void> }, queue: InstanceType<typeof ApprovalQueue>, text: string, answer?: Answer): Promise<Question | null> {
+async function turn(chat: { send(text: string): Promise<void>; readonly running: boolean }, queue: InstanceType<typeof ApprovalQueue>, text: string, answer?: Answer): Promise<Question | null> {
   const sent = chat.send(text);
   let asked: Question | null = null;
   if (answer) {
@@ -93,6 +94,7 @@ async function turn(chat: { send(text: string): Promise<void> }, queue: Instance
     queue.answer(asked.request_id, answer);
   }
   await sent;
+  await replyEnded(() => chat.running);
   expect(queue.listPending()).toEqual([]);
   return asked;
 }

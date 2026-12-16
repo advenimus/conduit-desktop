@@ -13,6 +13,7 @@ import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
 import { readEffort, readLevel, type ChatEffort } from '../services/chats/chat-effort.js';
 import { startingChoice, type ChatDefaults } from '../services/chats/chat-defaults.js';
 import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
+import type { ChatRecorder } from '../services/chats/chat-recorder.js';
 import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';
 import { createChatSearch, type ChatSearch } from '../services/chats/chat-search.js';
@@ -20,7 +21,7 @@ import { chatListChanged } from '../services/chats/chat-list-changes.js';
 import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete.js';
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
-import { resumePoint } from '../services/chats/chat-record.js';
+import { CHAT_NOT_FOUND, savedResume } from '../services/chats/saved-resume.js';
 import { chosenReach, type VaultReach } from '../services/chats/vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
 import { vaultNameOf } from '../services/vault-name.js';
@@ -35,6 +36,8 @@ import type { IpcRegistrar } from './sync-errors.js';
 export interface ChatIpcDeps {
   host: Pick<ChatHost, 'start' | 'send' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
+  /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
+  recorder?: Pick<ChatRecorder, 'unsaved'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
   search: ChatSearch;
@@ -102,6 +105,8 @@ export interface LatestSavedChat {
     skipped: number;
     /** Still running in this app; false for a chat saved before a restart or closed since. */
     live: boolean;
+    /** The number of the chat's last event the read holds; the window's events after it are newer. */
+    seq: number;
   } | null;
 }
 
@@ -212,7 +217,7 @@ function queryOf(raw: unknown): string {
   return query;
 }
 
-const NOT_FOUND = 'This chat was not found.';
+const NOT_FOUND = CHAT_NOT_FOUND;
 /** Longer than any id Conduit gives a message or a hidden part. */
 const ID_LIMIT = 100;
 
@@ -238,21 +243,26 @@ function textOf(raw: unknown): string {
   return text;
 }
 
-function openedChat(deps: ChatIpcDeps, saved: SavedChat | null): LatestSavedChat['chat'] {
+/** A saved chat as the window opens it: one running here holds its streaming text too, up to the event `seq` names. */
+async function openedChat(deps: ChatIpcDeps, chatId: string, viewer: string | null): Promise<LatestSavedChat['chat']> {
+  const { seq, streaming } = deps.recorder?.unsaved(chatId) ?? { seq: 0, streaming: null };
+  // Asked of the store in the same turn, so it reads the saved events up to seq and none after.
+  const saved = await deps.saved.read(chatId, viewer);
   return saved && {
     chatId: saved.header.chatId,
     provider: saved.header.provider,
-    events: saved.events,
+    events: streaming === null ? saved.events : [...saved.events, streaming],
     skipped: saved.skipped,
     live: deps.host.isOpen(saved.header.chatId),
+    seq,
   };
 }
 
 async function latestSavedChat(deps: ChatIpcDeps): Promise<LatestSavedChat> {
   const viewer = deps.viewerId();
   const { chats, damaged } = await deps.saved.list(viewer);
-  const newest = chats[0] ? await deps.saved.read(chats[0].header.chatId, viewer) : null;
-  return { status: await deps.saved.status(), damaged, chat: openedChat(deps, newest) };
+  const newest = chats[0] ? await openedChat(deps, chats[0].header.chatId, viewer) : null;
+  return { status: await deps.saved.status(), damaged, chat: newest };
 }
 
 /** The viewer's chats, after removing those the auto-delete setting says are too old. */
@@ -325,12 +335,8 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
 export async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const text = field(raw, 'text') === undefined ? null : textOf(raw);
-  const saved = await deps.saved.read(chatId, deps.viewerId());
-  if (!saved) throw new Error(NOT_FOUND);
-  const point = resumePoint(saved.events);
-  if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
-  deps.saved.begin(saved.header);
-  await deps.host.resume(chatId, saved.header.provider, point, saved.events, text);
+  const { provider, point, saved } = await savedResume(deps.saved, chatId, deps.viewerId());
+  await deps.host.resume(chatId, provider, point, saved, text);
 }
 
 /**
@@ -361,16 +367,16 @@ export function withChatDefaults(deps: ChatIpcDeps, raw: Record<string, unknown>
 }
 
 /** Changes which vaults an open chat can reach, as its "Can reach" picker does. */
-export function setChatReach(deps: ChatIpcDeps, raw: unknown): void {
+export async function setChatReach(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
-  deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
+  await deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
 }
 
 /** Changes an open chat's approval mode, as its mode pill does; the mode becomes the one used last. */
-export function setChatApprovalMode(deps: ChatIpcDeps, raw: unknown): void {
+export async function setChatApprovalMode(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const mode = approvalModeOf(raw, 'mode');
-  deps.host.setApprovalMode(chatId, mode);
+  await deps.host.setApprovalMode(chatId, mode);
   deps.rememberApprovalMode(mode);
 }
 
@@ -398,8 +404,8 @@ export async function stopChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
 }
 
 /** What rewinding an open chat to before the user's message would change, for the confirm step. */
-export function chatRewindPlan(deps: ChatIpcDeps, raw: unknown): RewindPlan {
-  const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
+export async function chatRewindPlan(deps: ChatIpcDeps, raw: unknown): Promise<RewindPlan> {
+  const plan = await deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
   if (!plan) throw new Error('That message is not in the chat any more.');
   return plan;
 }
@@ -431,6 +437,7 @@ export function appChatDeps(): ChatIpcDeps {
   return {
     host: state.chatHost,
     saved,
+    recorder: state.chatRecorder,
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
     search: createChatSearch(saved),
     autoDeleteDays: () => autoDeleteDays(readSettings().chat_auto_delete_days),
@@ -485,7 +492,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
     await deps.saved.startOver();
   });
   ipc.handle('chat_list', async () => listChats(deps));
-  ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: openedChat(deps, await deps.saved.read(chatIdOf(raw), deps.viewerId())) }));
+  ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: await openedChat(deps, chatIdOf(raw), deps.viewerId()) }));
   ipc.handle('chat_mark', async (_e, raw) => {
     const marks = await markChat(deps, raw);
     deps.listChanged?.();

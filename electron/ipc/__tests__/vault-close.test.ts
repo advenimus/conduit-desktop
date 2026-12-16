@@ -34,6 +34,9 @@ vi.mock('../settings.js', () => ({
     return recent;
   },
 }));
+vi.mock('../vault-trust.js', () => ({
+  endTrustOfRemoved: (_s: unknown, left: { kind: string; teamVaultId?: string }) => calls.push(`trust-ends:${left.teamVaultId}`),
+}));
 vi.mock('../../services/state.js', () => ({
   AppState: {
     getInstance: () => ({
@@ -77,6 +80,11 @@ describe('vault_remove_from_list and vault_reveal_file', () => {
   it('removes an open personal vault after closing it', async () => {
     expect(await call('vault_remove_from_list', { vaultId: 'L1', path: '/v/Work.conduit' })).toEqual({ recentVaults: ['/v/Home.conduit'], hiddenTeamVaults: null });
     expect(calls).toEqual(['lock:L1', 'startup:/v/Work.conduit', 'recent:/v/Work.conduit']);
+  });
+
+  it('ends a team vault\'s trust before hiding it', async () => {
+    await call('vault_remove_from_list', { vaultId: 'tv-1', teamVaultId: 'tv-1' });
+    expect(calls.slice(-2)).toEqual(['trust-ends:tv-1', 'hide:tv-1']);
   });
 
   it('shows only a file Conduit lists or holds', async () => {

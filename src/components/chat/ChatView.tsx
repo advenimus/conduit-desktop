@@ -3,7 +3,7 @@ import type { Question } from "../ai/ApprovalQuestionBody";
 import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
-import { listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { chatDrafts, listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
@@ -46,6 +46,12 @@ function unlockPausedVault(vault: PausedVault): Promise<void> {
 import { PROVIDER_NAMES } from "./ModelMenu";
 import ChatHeaderMenu from "./ChatHeaderMenu";
 import type { ChatListEntry } from "../../lib/chatGroups";
+
+function sameRows(a: ReadonlyMap<string, Question>, b: ReadonlyMap<string, Question>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [row, q] of a) if (b.get(row) !== q) return false;
+  return true;
+}
 
 /** The one live mark while a reply is being written. */
 function WorkingSpinner({ className }: { className?: string }) {
@@ -112,8 +118,11 @@ function Header({ transcript, open, title, titleMade, chatId, busy, needsYou, pa
   );
 }
 
-/** The chat in the pinned Chat tab: the conversation with the agent, streaming as it comes. */
-export default function ChatView() {
+/**
+ * The chat in the pinned Chat tab: the conversation with the agent, streaming as it comes. `visible`:
+ * the tab is shown; a newest-chat load that got no answer is asked again when it is shown again.
+ */
+export default function ChatView({ visible = true }: { visible?: boolean }) {
   const chatId = useChatStore((s) => s.chatId);
   // Message ids repeat from chat to chat (m0, m1...), so the messages are drawn afresh for each chat shown.
   const shownChat = useChatStore((s) => s.draft);
@@ -124,7 +133,7 @@ export default function ChatView() {
   const stop = useChatStore((s) => s.stop);
   const newChat = useChatStore((s) => s.newChat);
   const chooseProvider = useChatStore((s) => s.chooseProvider);
-  const loadSaved = useChatStore((s) => s.loadSaved);
+  const loadSavedFor = useChatStore((s) => s.loadSavedFor);
   // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const chooseModel = useChatStore((s) => s.chooseModel);
@@ -163,8 +172,8 @@ export default function ChatView() {
   const questions = useChatQuestions(chatId);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    void loadSaved();
-  }, [loadSaved, userId]);
+    void loadSavedFor(userId);
+  }, [loadSavedFor, userId, visible]);
 
   const startInTerminal = () => startTerminal(transcript.provider);
   /** A model of the other provider, offered only before the chat starts: the new chat switches to it. */
@@ -224,6 +233,8 @@ export default function ChatView() {
   const shownTranscript: ChatTranscript =
     paused?.lock && lastMessage?.role === "note" && lastMessage.tone === "info" ? { ...transcript, messages: transcript.messages.slice(0, -1) } : transcript;
   // A question opens on its tool call row when the chat shows that row; any other waits as a card at the end.
+  // The rows' map is kept while they stay the same, so a streamed part does not draw every reply again.
+  const shownRows = useRef<ReadonlyMap<string, Question>>(new Map());
   const { onRows, unrowed } = useMemo(() => {
     const rows = new Map<string, Question>();
     const rest: Question[] = [];
@@ -232,42 +243,57 @@ export default function ChatView() {
       if (row !== null && !rows.has(row)) rows.set(row, q);
       else rest.push(q);
     }
-    return { onRows: rows, unrowed: rest };
+    if (!sameRows(rows, shownRows.current)) shownRows.current = rows;
+    return { onRows: shownRows.current, unrowed: rest };
   }, [questions, shownTranscript.messages]);
   const cards = unrowed.length > 0 ? unrowed.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; one that ended keeps Rewind in the menu, off, with the reason.
-  const actions: ChatRewindActions | undefined =
-    chatId !== null
-      ? {
-          busy,
-          ended: transcript.ended,
-          onRewind: (messageId, text) => setRewinding({ chatId, messageId, text }),
-          onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
-        }
-      : undefined;
+  // The message rows are memoized, so what they are handed stays the same object while it means the same.
+  const ended = transcript.ended;
+  const actions = useMemo<ChatRewindActions | undefined>(
+    () =>
+      chatId !== null
+        ? {
+            busy,
+            ended,
+            onRewind: (messageId, text) => setRewinding({ chatId, messageId, text }),
+            onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
+          }
+        : undefined,
+    [chatId, busy, ended, switchBack],
+  );
 
   // Undo is the user's own action on their vault, so it works in a saved chat that ended, too.
-  const undoMemory =
-    chatId !== null
-      ? (note: string) =>
-          void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", errorText(err, "Conduit could not do it.")))
-      : undefined;
+  const undoMemory = useMemo(
+    () =>
+      chatId !== null
+        ? (note: string) =>
+            void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", errorText(err, "Conduit could not do it.")))
+        : undefined,
+    [chatId],
+  );
 
-  const keepMemory =
-    chatId !== null
-      ? (note: string) =>
-          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", errorText(err, "Conduit could not do it.")))
-      : undefined;
+  const keepMemory = useMemo(
+    () =>
+      chatId !== null
+        ? (note: string) =>
+            void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", errorText(err, "Conduit could not do it.")))
+        : undefined,
+    [chatId],
+  );
 
   // The card offering a personal vault for memories: the user's own answer, so it works in a saved chat too.
-  const memoryOffer: MemoryOfferActions | undefined =
-    chatId !== null
-      ? {
-          onCreate: (offerId) => void startNewVault({ name: HOME_OFFER_NAME, memoryOffer: { chatId, offerId } }),
-          onDecline: (offerId) =>
-            void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", errorText(err, "Conduit could not do it."))),
-        }
-      : undefined;
+  const memoryOffer = useMemo<MemoryOfferActions | undefined>(
+    () =>
+      chatId !== null
+        ? {
+            onCreate: (offerId) => void startNewVault({ name: HOME_OFFER_NAME, memoryOffer: { chatId, offerId } }),
+            onDecline: (offerId) =>
+              void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", errorText(err, "Conduit could not do it."))),
+          }
+        : undefined,
+    [chatId],
+  );
 
   return (
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
@@ -308,7 +334,7 @@ export default function ChatView() {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages key={shownChat} chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void continueChat() : undefined} />
+          <ChatMessages key={shownChat} chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
         )}
       </div>
       {!empty && <ChatJumpButton scroller={scroller} questions={questions} chatKey={chatId ?? "new"} />}
@@ -323,7 +349,7 @@ export default function ChatView() {
       )}
       {canContinue && !endsOnError(shownTranscript.messages) && (
         <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-2">
-          <Button size="sm" icon="playerPlay" onClick={() => void continueChat()}>
+          <Button size="sm" icon="playerPlay" onClick={() => void carryOn()} loading={continuing}>
             Continue
           </Button>
         </div>
@@ -340,6 +366,7 @@ export default function ChatView() {
       )}
       <ChatComposer
         draftKey={chatId ?? "new"}
+        drafts={chatDrafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}
         ended={transcript.ended && paused === null}

@@ -95,6 +95,34 @@ afterEach(() => {
   fs.rmSync(dataDir.current, { recursive: true, force: true });
 });
 
+describe('a vault leaving the list', () => {
+  const file = () => path.join(dataDir.current, 'home.conduit');
+
+  it('is no longer trusted once removed from the recent list, in the same step, and the window is told', async () => {
+    personal('lin-2', path.join(dataDir.current, 'work.conduit'));
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    await call('vault_trust_grant', { vaultId: 'lin-2', password: PASSWORD });
+    writeSettings({ ...readSettings(), recent_vaults: [file(), path.join(dataDir.current, 'work.conduit')] });
+    sent.length = 0;
+    await call('settings_remove_recent_vault', { vaultPath: file() });
+    expect(isVaultTrusted('lin-1')).toBe(false);
+    expect(isVaultTrusted('lin-2')).toBe(true);
+    expect(readSettings().trusted_vaults.map((r) => r.vaultId)).toEqual(['lin-2']);
+    expect(readSettings().recent_vaults).toEqual([path.join(dataDir.current, 'work.conduit')]);
+    expect(sent.filter((s) => s.channel === VAULT_TRUST_CHANGED_EVENT).at(-1)?.payload).toEqual([expect.objectContaining({ vaultId: 'lin-2' })]);
+    expect(sent.some((s) => s.channel === VAULT_TRUST_ENDED_EVENT)).toBe(false);
+  });
+
+  it('ends trust of every personal vault when the recent list is cleared; a team vault keeps it', async () => {
+    team('tv-1');
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    await call('vault_trust_grant', { vaultId: 'tv-1' });
+    writeSettings({ ...readSettings(), recent_vaults: [file()] });
+    await call('settings_clear_recent_vaults');
+    expect(readSettings().trusted_vaults.map((r) => r.vaultId)).toEqual(['tv-1']);
+  });
+});
+
 describe('granting trust on this computer', () => {
   it('writes nothing new to disk: only the settings file gains the vault record, with no secret in it', async () => {
     const before = snapshot();

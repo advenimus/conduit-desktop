@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CopyIcon, EyeIcon, EyeOffIcon } from "../../lib/icons";
 import { toast } from "../common/Toast";
+import { copySecret } from "../../lib/copySecret";
 
 interface SecretSpanProps {
   secret: string;
@@ -13,7 +14,7 @@ export default function SecretSpan({ secret }: SecretSpanProps) {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(secret);
+      await copySecret(secret);
       toast.success("Secret copied");
     } catch {
       toast.error("Failed to copy secret");
