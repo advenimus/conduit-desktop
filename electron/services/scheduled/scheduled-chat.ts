@@ -4,7 +4,7 @@
 import type { ChatProvider } from '../chats/chat-events.js';
 import { isChatId } from '../chats/chat-record.js';
 import { readEffort, usableEffort } from '../chats/chat-effort.js';
-import { chosenReach, readReach, type VaultReach } from '../chats/vault-reach.js';
+import { chosenReach, readReach } from '../chats/vault-reach.js';
 import { savedMode, type ApprovalMode } from '../ai/approval-mode.js';
 import { readTiming, type ScheduleTiming } from './schedule-timing.js';
 import type { ScheduledChat, ScheduledChatSetup } from './scheduled-view.js';
