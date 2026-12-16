@@ -93,11 +93,19 @@ Text messages are control messages, JSON:
 | Relay | `{"type":"busy","retryAfterMs":<ms>}` | A refresh came less than `RELAY_REFRESH_INTERVAL_MS` after the last, so it was not checked; send it again after that long |
 | Client | `{"type":"refresh","token":"<relay token>"}` | A fresh relay token for the same link; must arrive before `expiresAt` |
 
-Any other text message closes the link with `1008`.
+Any other text message closes the link with `1008`. So does sending text messages faster than a
+client ever needs to: each socket may send 3 at once, then one per `RELAY_REFRESH_INTERVAL_MS` (at
+least one a second). A client that refreshes as below never comes near it.
+
+A control message the relay would send to a socket that already has `RELAY_BACKPRESSURE_BYTES` or
+more queued and unread is not sent: the socket is closed with `1013` instead. Control messages have
+no sender the relay could pause, so this is what keeps a socket that never reads from growing the
+relay's memory with replies.
 
 Close codes: `1000` a lookup's time is over or its host left, `4401` token ran out or refused, `4403` plan without pairing, `4404` link removed,
-`4409` replaced by a newer socket, `1012` relay restarting, `1013` reader too slow, `1008` unknown
-control message or too many pings, `1009` frame too big.
+`4409` replaced by a newer socket, `1011` the relay failed on a message, `1012` relay restarting,
+`1013` reader too slow, `1008` unknown control message, too many control messages or too many
+pings, `1009` frame too big.
 
 `4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing was
 removed: the phone shows its "removed" screen once and drops that host (`docs/PAIRING.md`, "Removing a
@@ -106,14 +114,33 @@ phone").
 Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference):
 
 - Reconnect after any drop with full-jitter backoff: a random wait up to a ceiling that doubles from
-  0.5 s to 30 s. Wait out `Retry-After` first. Never retry at a fixed interval.
+  0.5 s to 30 s. Wait out `Retry-After` first. Never retry at a fixed interval. The ceiling starts
+  again from 0.5 s only after a socket stayed open for 60 s, not when it merely opened, so a relay
+  that accepts and drops at once still meets the full backoff.
 - Mint a relay token for each join; never retry with a refused one.
 - Send a fresh relay token over the open link two minutes before `expiresAt`, or halfway to it when
   less than four minutes are left.
+- Token budget, the same on every client: what the relay sends never decides how often a device asks
+  the server for a relay token (`relay_token`).
+  - Each side of each link mints at most 4 tokens at once, then one per 30 s (a token bucket: 4
+    tokens, one back every 30 s). A join or refresh that finds it empty waits for the next one.
+  - A refresh is never sent sooner than 10 s or later than 3 minutes after it is set. `session` and
+    `busy` set it (`busy` with its `retryAfterMs`); a value that is missing, not a finite number, or
+    out of range is held to those bounds (3 minutes when there is none).
+  - From the moment a socket opens until it closes, one refresh is always pending: opening sets one
+    at 3 minutes, and sending one sets the next at 3 minutes. A `session` or `busy` may bring the
+    pending refresh sooner, never later.
+- Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
+  when its `links` does not list the link, treat it exactly as `4404`: close the link, never dial it
+  again, and handle the removal (`docs/PAIRING.md`, "Removing a phone"). Together with the bullets
+  above, a removed link is closed within about 3 minutes by the device itself, whatever the relay does.
 - Stop on `404`, `4404` and `4409`. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
   so a renewed plan brings the link back.
-- The relay pings every `RELAY_PING_MS` and ends a socket that missed a pong. A client that hears no
-  ping for well over that (the desktop uses 75 s) takes the link as dead and dials again.
+- The relay pings every `RELAY_PING_MS` with a fresh random payload and ends a socket that has not
+  answered the last ping by the next one. Only a pong that echoes that payload counts (RFC 6455 asks
+  every client to echo it; `ws` and Apple's `URLSessionWebSocketTask` do), so a client that never
+  reads cannot stay on by sending pongs it was not asked for. A client that hears no ping for well
+  over that (the desktop uses 75 s) takes the link as dead and dials again.
 - The relay answers a client's own ping only while its send queue to that client is under
   `RELAY_BACKPRESSURE_BYTES`; a client that sends more than 3 pings in a row while past it is closed
   with `1008`. The desktop holds the relay to the same rule (1 MiB), so neither side can grow the
@@ -215,7 +242,13 @@ device on a stalled network cannot grow the relay's memory. A reader still behin
 ## Health and stopping
 
 `GET /v1/relay/health` answers `200` with `{status, sockets, links, rssMiB, eventLoopP99Ms}`, and
-`503` while stopping or when the event loop lags past `RELAY_UNHEALTHY_LAG_MS`.
+`503` while stopping or when the event loop lags past `RELAY_UNHEALTHY_LAG_MS`. A request whose target
+is not a URL (`GET //`, say) gets `400`; an upgrade like it gets `404`.
+
+No one request or socket can stop the relay: a request or message the relay fails on is logged
+(`request-failed`, `upgrade-failed`, `message-failed`, with the error's name only) and ends only
+itself, with `500`, a dropped connection or close `1011`. An error of the listening server itself
+(running out of file handles, say) is logged as `server-error` and costs only that connection.
 
 On `SIGTERM` or `SIGINT` the relay stops accepting links, then closes the open ones with `1012`
 spread over `RELAY_SHUTDOWN_SPREAD_MS` so clients do not all come back in the same second.

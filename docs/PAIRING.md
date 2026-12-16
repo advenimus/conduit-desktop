@@ -163,8 +163,10 @@ question) with a key it makes for this pairing alone, after the user says the co
 Every session after pairing is a new handshake of the same protocol, with the link prologue, the
 link secret as psk, and empty payloads. The host answers only the phone key it paired with; anything
 else (another key, the wrong secret, a removed link) gets no answer. Requests then travel only in
-transport messages. Requests repeated after a reconnect need their own ids, because the sequence
-counter starts again with each session. The requests, answers and pushes of a session are in
+transport messages. A request sent again after a reconnect keeps its id: the sequence counter starts
+again with each session, but the host remembers the ids it acted on across sessions, so a message,
+new chat or answer sent again under the same id is answered as before and not acted on twice
+(`docs/REMOTE_LINK.md`, "Sent again after a drop"). The requests, answers and pushes of a session are in
 `docs/REMOTE_LINK.md`.
 
 ## Removing a phone
@@ -178,12 +180,16 @@ account. Removal is for good: to use the phone again it is paired again, with fr
 2. Right after, the same device mints a relay token for that link and asks the relay to cut it now:
    `POST <relay http>/revoke?link=<link id>` with that token (`docs/RELAY.md`, "Cutting a removed
    link at once"). The token no longer lists the link, so the relay closes both sides with `4404`.
-3. The host: its socket on the link is closed with `4404`, so it asks the server for the status of
-   its kept links, and drops each one the server says is `removed` (or no longer has), with its sealed
-   keys, before it opens any link. It does the same check whenever it brings its links up to date: at
-   start, at sign-in, after pairing. A host that was off when the phone was removed drops it before
-   it ever opens the link again. It never drops a link on the relay's word alone, and keeps every
-   link when the server cannot be asked (the relay still refuses a removed link).
+3. The host learns it from the server: every relay token it mints for the link, to join and to
+   refresh (at least every three minutes while the link is open, on its own clock, whatever the relay
+   sends), says whether the link is live. A token that no longer lists it, or the relay closing the
+   link with `4404`, stops the link at once; the host then asks the server for the status of its kept
+   links, and drops each one the server says is `removed` (or no longer has), with its sealed keys.
+   It does the same check whenever it brings its links up to date: at start, at sign-in, after
+   pairing. A host that was off when the phone was removed drops it before it ever opens the link
+   again. So revocation never rests on the relay: a relay that keeps forwarding for a removed phone
+   loses it at the host's next refresh. The host never drops keys on the relay's word alone, and
+   keeps every link's keys when the server cannot be asked (the link stays stopped for that run).
 4. The phone: a `4404` close on its open link, or a `404` answer when it joins the link of a pairing
    it kept for the signed-in account, means the pairing was removed. It shows a "removed" screen for that host once (the host's
    name, that this phone can no longer reach its chats, and that pairing again brings it back), then

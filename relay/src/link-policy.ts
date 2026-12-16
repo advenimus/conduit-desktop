@@ -17,6 +17,16 @@ export const CLOSE = {
  */
 export const REVOKE = { burst: 10, refillMs: 3_000, rememberMs: 15 * 60_000, max: 100_000 } as const;
 
+/**
+ * Text messages one socket may send: a burst, then one per refresh interval (at least `minRefillMs`).
+ * A client sends one refresh per interval, so only a flood runs out, and is closed with 1008.
+ */
+export const CONTROL = { burst: 3, minRefillMs: 1_000 } as const;
+
+export function controlRefillMs(refreshIntervalMs: number): number {
+  return Math.max(CONTROL.minRefillMs, refreshIntervalMs);
+}
+
 /** The HTTP answer to a revoke: 204 cut, 409 the link is still live so nothing was cut, else the refusal. */
 export function revokeStatus(r: Revocation): number {
   if (!r.ok) return r.status;

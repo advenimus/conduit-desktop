@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RelayLink, type RelayLinkState, type RelaySocketEvents } from '../relay-link.js';
+import type { RelayGrant } from '../relay-token.js';
 
 interface FakeSocket {
   url: string;
@@ -10,7 +11,7 @@ interface FakeSocket {
   closedWith: number | null;
 }
 
-function harness(opts: { tokens?: (string | null)[]; random?: () => number; silenceMs?: number } = {}) {
+function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; silenceMs?: number } = {}) {
   const sockets: FakeSocket[] = [];
   let tokenAsks = 0;
   const tokens = [...(opts.tokens ?? [])];
@@ -24,7 +25,7 @@ function harness(opts: { tokens?: (string | null)[]; random?: () => number; sile
       tokenAsks += 1;
       if (tokens.length > 0) return tokens.shift()!;
       minted += 1;
-      return `token-${minted}`;
+      return { token: `token-${minted}`, live: true };
     },
     openSocket: (url, headers, events) => {
       const s: FakeSocket = { url, headers, events, sent: [], closedWith: null };
@@ -95,9 +96,29 @@ describe('the desktop side of a relay link', () => {
 
     h.latest().events.onOpen();
     expect(h.link.state).toBe('open');
+    await vi.advanceTimersByTimeAsync(60_000);
     h.latest().events.onClose(1012);
     await vi.advanceTimersByTimeAsync(500);
     expect(h.sockets).toHaveLength(4);
+  });
+
+  it('backs off from the start again only after a link stayed open a minute, so a relay that opens and drops at once cannot speed it up', async () => {
+    const h = harness();
+    h.link.start();
+    await flush();
+    const waits: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      h.latest().events.onOpen();
+      h.latest().events.onClose(1000);
+      const before = h.sockets.length;
+      let waited = 0;
+      while (h.sockets.length === before) {
+        await vi.advanceTimersByTimeAsync(100);
+        waited += 100;
+      }
+      waits.push(waited);
+    }
+    expect(waits).toEqual([500, 1_000, 2_000]);
   });
 
   it('spreads reconnects with full jitter and never waits past the cap', async () => {
@@ -127,11 +148,11 @@ describe('the desktop side of a relay link', () => {
     expect(h.latest().headers.authorization).toBe('Bearer token-2');
     h.latest().events.onOpen();
     h.latest().events.onClose(4401);
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(h.latest().headers.authorization).toBe('Bearer token-3');
     h.latest().events.onOpen();
     h.latest().events.onClose(1006);
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(h.latest().headers.authorization).toBe('Bearer token-4');
   });
 
@@ -165,8 +186,8 @@ describe('the desktop side of a relay link', () => {
     h.link.start();
     await flush();
     h.latest().events.onOpen();
-    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'session', expiresAt: Date.now() + 6_000 })), false);
-    await vi.advanceTimersByTimeAsync(2_999);
+    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'session', expiresAt: Date.now() + 40_000 })), false);
+    await vi.advanceTimersByTimeAsync(19_999);
     expect(h.latest().sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
@@ -177,9 +198,111 @@ describe('the desktop side of a relay link', () => {
     h.link.start();
     await flush();
     h.latest().events.onOpen();
-    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy', retryAfterMs: 5_000 })), false);
-    await vi.advanceTimersByTimeAsync(5_000);
+    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy', retryAfterMs: 12_000 })), false);
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(h.latest().sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
     expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
+  });
+
+  it('never refreshes sooner than 10 s or later than 3 minutes, whatever the relay asks', async () => {
+    const h = harness({ silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy', retryAfterMs: 0 })), false);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(h.asks()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.asks()).toBe(2);
+    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'session', expiresAt: Number.MAX_SAFE_INTEGER })), false);
+    await vi.advanceTimersByTimeAsync(3 * 60_000 - 1);
+    expect(h.asks()).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.asks()).toBe(3);
+  });
+
+  it('refreshes on its own clock while open, even when the relay never says when', async () => {
+    const h = harness({ silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.latest().sent).toHaveLength(2);
+  });
+
+  it('lets nothing the relay says put off the next refresh', async () => {
+    const h = harness({ silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    for (let t = 0; t < 180; t++) {
+      h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'session', expiresAt: Date.now() + 10 * 60_000 })), false);
+      h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy', retryAfterMs: 10 * 60_000 })), false);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
+  });
+
+  it('mints at most 4 tokens at once and then one each 30 s, however the relay answers', async () => {
+    const dropping = harness({ random: () => 0 });
+    dropping.link.start();
+    await flush();
+    const busy = harness({ random: () => 0, silenceMs: 3_600_000 });
+    busy.link.start();
+    await flush();
+    busy.latest().events.onOpen();
+    for (let t = 0; t < 300; t++) {
+      const s = dropping.latest();
+      if (s.closedWith === null) {
+        s.closedWith = 1000;
+        s.events.onOpen();
+        s.events.onClose(1000);
+      }
+      busy.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy', retryAfterMs: 0 })), false);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(dropping.asks()).toBeLessThanOrEqual(4 + 10);
+    expect(busy.asks()).toBeLessThanOrEqual(4 + 10);
+    expect(busy.asks()).toBeGreaterThan(5);
+  });
+
+  it('stops for good, closing the link, once a token it mints no longer lists the link', async () => {
+    const onJoin = harness({ tokens: [{ token: 'gone', live: false }] });
+    onJoin.link.start();
+    await flush();
+    expect(onJoin.sockets).toHaveLength(0);
+    expect(onJoin.link.state).toBe('stopped');
+    expect(onJoin.states.at(-1)).toBe('stopped');
+
+    const onRefresh = harness({ silenceMs: 3_600_000 });
+    const details: (string | undefined)[] = [];
+    const link = new RelayLink({
+      url: 'ws://relay.test/v1/relay/link?host=h&link=l&role=host',
+      getToken: async () => (details.length === 0 ? { token: 'first', live: true } : { token: 'later', live: false }),
+      openSocket: (url, headers, events) => {
+        const s = { url, headers, events, sent: [] as (Uint8Array | string)[], closedWith: null as number | null };
+        onRefresh.sockets.push(s);
+        return { send: (d) => void s.sent.push(d), close: (code) => void (s.closedWith = code ?? 1000), terminate: () => void (s.closedWith = 1006) };
+      },
+      onFrame: () => {},
+      onState: (state, detail) => {
+        if (state === 'open') details.push('open');
+        if (state === 'stopped') details.push(detail);
+      },
+      silenceMs: 3_600_000,
+    });
+    link.start();
+    await flush();
+    onRefresh.latest().events.onOpen();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(onRefresh.latest().sent).toEqual([]);
+    expect(onRefresh.latest().closedWith).toBe(1000);
+    expect(details).toEqual(['open', 'link']);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(onRefresh.sockets).toHaveLength(1);
   });
 
   it('waits while it has no relay token (signed out, or the server could not give one) and tries again later', async () => {
