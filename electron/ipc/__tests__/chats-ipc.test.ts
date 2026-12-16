@@ -14,6 +14,7 @@ const { registerChatHandlers } = await import('../chats.js');
 const { createSavedChats } = await import('../../services/chats/saved-chats.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
+const { chatRecorder } = await import('../../services/chats/chat-recorder.js');
 
 const OLDER = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
 const NEWER = '7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10';
@@ -52,11 +53,13 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
   const sessions = { end: vi.fn(async (_chatId: string, _close: boolean) => {}) };
   const lastMode = { value: undefined as unknown };
   const listChanged = vi.fn();
+  const recorder = chatRecorder({ store: () => saved, ownerId: () => viewer.id, scrub: () => scrub.fn, now: () => NOW });
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
       host,
       saved,
+      recorder,
       viewerId: () => viewer.id,
       search: createChatSearch(saved),
       autoDeleteDays: () => settings.autoDeleteDays,
@@ -72,7 +75,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     },
     ipc,
   );
-  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions, lastMode, listChanged };
+  return { host, ipc, saved, viewer, dir, secureStore, settings, scrub, removeWorkFolder, sessions, lastMode, listChanged, recorder };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, text: string, ownerId: string | null = 'user-1') {
@@ -150,6 +153,7 @@ describe('chat IPC', () => {
         events: [{ type: 'user_message', text: 'newer' }, { type: 'turn_ended', outcome: 'done' }],
         skipped: 0,
         live: true,
+        seq: 0,
       },
     });
     fs.utimesSync(path.join(dir, `${OLDER}.chat`), new Date(3000), new Date(3000));
@@ -405,6 +409,32 @@ describe('the chat list over IPC', () => {
       chat: { chatId: OLDER, provider: 'codex', events: [{ type: 'user_message', text: 'older' }, { type: 'turn_ended', outcome: 'done' }], skipped: 0, live: false },
     });
     expect(await ipc.invoke('chat_saved_read', { chatId: OTHER })).toEqual({ chat: null });
+  });
+
+  it('opens a chat running here with the reply text still streaming, and says the number of the last event it holds', async () => {
+    const { ipc, recorder } = setup();
+    recorder.started(NEWER, 'claude');
+    const events = [
+      { type: 'user_message', text: 'check the backups' },
+      { type: 'text_delta', text: 'All four ' },
+      { type: 'text_delta', text: 'passed' },
+    ] as const;
+    for (const event of events) recorder.record({ chatId: NEWER, event });
+    const read = ipc.invoke('chat_saved_read', { chatId: NEWER });
+    // Recorded once the read was asked for: newer than the read, so not in it.
+    recorder.record({ chatId: NEWER, event: { type: 'text_delta', text: ' last night.' } });
+    recorder.record({ chatId: NEWER, event: { type: 'turn_ended', outcome: 'done' } });
+    expect(await read).toEqual({
+      chat: {
+        chatId: NEWER,
+        provider: 'claude',
+        events: [{ type: 'user_message', text: 'check the backups' }, { type: 'text_delta', text: 'All four passed' }],
+        skipped: 0,
+        live: true,
+        seq: 3,
+      },
+    });
+    expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ chat: { chatId: NEWER, seq: 5, events: [{}, { text: 'All four passed last night.' }, { type: 'turn_ended' }] } });
   });
 
   it('pins, archives and names a chat; the name is scrubbed of secrets and checked', async () => {

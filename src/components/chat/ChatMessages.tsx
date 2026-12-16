@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactNode } from "react";
+import { Fragment, memo, useRef, type ReactNode } from "react";
 import { Button, InlineNote, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
@@ -40,7 +40,8 @@ const NO_QUESTIONS: RowQuestions = new Map();
 const ROW_GUTTER = "*:pr-7";
 const NESTED_ROW_GUTTER = "*:-mr-7 *:pr-7";
 
-function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
+// The message rows are memoized: a streamed part changes only the last message, and the rows before it keep their props.
+const AgentMessage = memo(function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
   const body = (
     <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
       {blocks.map((block, i) => {
@@ -68,7 +69,7 @@ function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks:
       {body}
     </MessageMenu>
   );
-}
+});
 
 /** The chat ended on an error, so Continue belongs on that error's line rather than over the message box. */
 export function endsOnError(messages: readonly ChatMessage[]): boolean {
@@ -76,17 +77,17 @@ export function endsOnError(messages: readonly ChatMessage[]): boolean {
   return last?.role === "note" && last.tone === "error";
 }
 
-function ContinueButton({ onContinue }: { onContinue: () => void }) {
+function ContinueButton({ onContinue, continuing }: { onContinue: () => void; continuing: boolean }) {
   return (
     <span data-cv-chat-continue="" className="flex">
-      <Button size="sm" icon="playerPlay" onClick={onContinue}>
+      <Button size="sm" icon="playerPlay" onClick={onContinue} loading={continuing}>
         Continue
       </Button>
     </span>
   );
 }
 
-function Note({ message, onContinue }: { message: Extract<ChatMessage, { role: "note" }>; onContinue?: () => void }) {
+const Note = memo(function Note({ message, onContinue, continuing = false }: { message: Extract<ChatMessage, { role: "note" }>; onContinue?: () => void; continuing?: boolean }) {
   const error = message.tone === "error";
   return (
     <div data-cv-chat-note={message.tone} className="flex flex-col">
@@ -94,7 +95,7 @@ function Note({ message, onContinue }: { message: Extract<ChatMessage, { role: "
         icon={error ? "alertCircle" : "infoCircle"}
         tone={error ? "danger" : "neutral"}
         emphasis={error ? "strong" : "muted"}
-        action={onContinue && <ContinueButton onContinue={onContinue} />}
+        action={onContinue && <ContinueButton onContinue={onContinue} continuing={continuing} />}
       >
         <WithCode text={message.text} />
       </InlineNote>
@@ -105,21 +106,15 @@ function Note({ message, onContinue }: { message: Extract<ChatMessage, { role: "
       )}
     </div>
   );
+});
+
+function rewindItem(actions: ChatRewindActions, messageId: string, text: string): MessageMenuItem {
+  const disabledReason = actions.ended ? REWIND_ENDED : actions.busy ? REWIND_WAIT : undefined;
+  return { id: "rewind", label: "Rewind to here", icon: "rewind", onSelect: () => actions.onRewind(messageId, text), disabledReason };
 }
 
-function rewindItem(rewind: UserRewind): MessageMenuItem {
-  const disabledReason = rewind.ended ? REWIND_ENDED : rewind.busy ? REWIND_WAIT : undefined;
-  return { id: "rewind", label: "Rewind to here", icon: "rewind", onSelect: rewind.onRewind, disabledReason };
-}
-
-interface UserRewind {
-  busy: boolean;
-  ended: boolean;
-  onRewind: () => void;
-}
-
-/** `menu` is absent for a message still on its way to the chat. */
-function UserMessage({ text, context, rewind, menu = false }: { text: string; context?: string; rewind?: UserRewind; menu?: boolean }) {
+/** `menu` is absent for a message still on its way to the chat; Rewind needs the chat's `actions` and the message's id. */
+const UserMessage = memo(function UserMessage({ text, context, messageId, actions, menu = false }: { text: string; context?: string; messageId?: string; actions?: ChatRewindActions; menu?: boolean }) {
   const said = (
     <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg bg-hover px-3 py-2 text-body text-ink">
       {text}
@@ -141,7 +136,7 @@ function UserMessage({ text, context, rewind, menu = false }: { text: string; co
   }
   const items: MessageMenuItem[] = [
     { id: "copy", label: "Copy", icon: "copy", onSelect: () => void copyToClipboard(text, "Message copied", "Could not copy the message") },
-    ...(rewind ? [rewindItem(rewind)] : []),
+    ...(actions && messageId ? [rewindItem(actions, messageId, text)] : []),
   ];
   return (
     <MessageMenu label="Message actions" items={items} align="end" className={layout}>
@@ -149,7 +144,7 @@ function UserMessage({ text, context, rewind, menu = false }: { text: string; co
       {said}
     </MessageMenu>
   );
-}
+});
 
 interface ListProps {
   messages: readonly ChatMessage[];
@@ -169,20 +164,21 @@ interface ListProps {
   waiting?: RowQuestions;
   /** Continue an ended chat, shown on its closing error line. */
   onContinue?: () => void;
+  /** The chat is being continued, so Continue waits. */
+  continuing?: boolean;
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue }: ListProps) {
+function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue, continuing }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
       {messages.map((message) => {
-        if (message.role === "user") {
-          const { messageId } = message;
-          const rewind = actions && messageId ? { busy: actions.busy, ended: actions.ended === true, onRewind: () => actions.onRewind(messageId, message.text) } : undefined;
-          return <UserMessage key={message.id} text={message.text} context={message.context} rewind={rewind} menu />;
+        if (message.role === "user") return <UserMessage key={message.id} text={message.text} context={message.context} messageId={message.messageId} actions={actions} menu />;
+        if (message.role === "note") {
+          const closing = message === last && endsOnError(messages);
+          return <Note key={message.id} message={message} onContinue={closing ? onContinue : undefined} continuing={closing && continuing === true} />;
         }
-        if (message.role === "note") return <Note key={message.id} message={message} onContinue={message === last && endsOnError(messages) ? onContinue : undefined} />;
         if (message.role === "receipt") return <ChatReceipt key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
         if (message.role === "memory") return <MemoryNote key={message.id} message={message} onUndo={onUndoMemory} onKeep={onKeepMemory} />;
@@ -217,6 +213,7 @@ export default function ChatMessages({
   memoryOffer,
   waiting,
   onContinue,
+  continuing,
 }: {
   /** Names the chat shown; a different one starts at the bottom again. */
   chatKey?: string;
@@ -230,6 +227,8 @@ export default function ChatMessages({
   waiting?: RowQuestions;
   /** Continue an ended chat whose last line is an error. */
   onContinue?: () => void;
+  /** The chat is being continued, so Continue waits. */
+  continuing?: boolean;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
@@ -240,7 +239,7 @@ export default function ChatMessages({
 
   return (
     <div data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select", ROW_GUTTER)}>
-      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} />
+      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} continuing={continuing} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}
       {canRewind && !rewound && <RewindTip />}

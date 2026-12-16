@@ -38,46 +38,57 @@ export function useAgentActivity(query: ActivityQuery): AgentActivityState {
   const [items, setItems] = useState<readonly ActivityRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // A read of the newest page gives way to a later one. An older page gives way only to a list read
+  // afresh in place of the one it continues, so the newest page merged in meanwhile never drops it.
   const latest = useRef(0);
+  const shownList = useRef(0);
   const key = JSON.stringify(query);
   const unlocked = useUnlockedVaults();
 
   const fetchPage = useCallback(
-    async (offset: number, place: (page: readonly ActivityRecord[]) => void) => {
-      const mine = ++latest.current;
+    async (offset: number, current: () => boolean, place: (page: readonly ActivityRecord[]) => void) => {
       try {
         const response = await invoke<AgentActivityResponse>("agent_activity_list", { ...JSON.parse(key), offset, limit: ACTIVITY_PAGE });
-        if (mine !== latest.current) return;
+        if (!current()) return;
         setData(response);
         place(response.page.items);
         setError(null);
       } catch (err) {
-        if (mine !== latest.current) return;
+        if (!current()) return;
         console.error("[agent-activity] could not load", err);
         setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        if (mine === latest.current) setLoading(false);
       }
     },
     [key],
   );
 
+  const fetchNewest = useCallback(
+    async (place: (page: readonly ActivityRecord[]) => void) => {
+      const mine = ++latest.current;
+      await fetchPage(0, () => mine === latest.current, place);
+      if (mine === latest.current) setLoading(false);
+    },
+    [fetchPage],
+  );
+
   const reload = useCallback(() => {
+    shownList.current += 1;
     setLoading(true);
-    void fetchPage(0, (page) => setItems(page));
-  }, [fetchPage]);
+    void fetchNewest((page) => setItems(page));
+  }, [fetchNewest]);
 
   useEffect(() => {
     setItems([]);
     reload();
   }, [reload, unlocked]);
 
-  useEffect(() => listenSync(ACTIVITY_CHANGED_EVENT, () => void fetchPage(0, (page) => setItems((shown) => mergeNewest(page, shown)))), [fetchPage]);
+  useEffect(() => listenSync(ACTIVITY_CHANGED_EVENT, () => void fetchNewest((page) => setItems((shown) => mergeNewest(page, shown)))), [fetchNewest]);
 
   const count = useRef(0);
   count.current = items.length;
   const showOlder = useCallback(() => {
-    void fetchPage(count.current, (page) => setItems((shown) => [...shown, ...page.filter((r) => !shown.some((s) => s.id === r.id))]));
+    const list = shownList.current;
+    void fetchPage(count.current, () => list === shownList.current, (page) => setItems((shown) => [...shown, ...page.filter((r) => !shown.some((s) => s.id === r.id))]));
   }, [fetchPage]);
 
   return { data, items, loading, error, hasMore: data !== null && items.length < data.page.total, showOlder, reload };

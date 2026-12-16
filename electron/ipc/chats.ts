@@ -13,6 +13,7 @@ import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
 import { readEffort, readLevel, type ChatEffort } from '../services/chats/chat-effort.js';
 import { startingChoice, type ChatDefaults } from '../services/chats/chat-defaults.js';
 import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
+import type { ChatRecorder } from '../services/chats/chat-recorder.js';
 import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';
 import { createChatSearch, type ChatSearch } from '../services/chats/chat-search.js';
@@ -35,6 +36,8 @@ import type { IpcRegistrar } from './sync-errors.js';
 export interface ChatIpcDeps {
   host: Pick<ChatHost, 'start' | 'send' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
+  /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
+  recorder?: Pick<ChatRecorder, 'unsaved'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
   search: ChatSearch;
@@ -102,6 +105,8 @@ export interface LatestSavedChat {
     skipped: number;
     /** Still running in this app; false for a chat saved before a restart or closed since. */
     live: boolean;
+    /** The number of the chat's last event the read holds; the window's events after it are newer. */
+    seq: number;
   } | null;
 }
 
@@ -238,21 +243,26 @@ function textOf(raw: unknown): string {
   return text;
 }
 
-function openedChat(deps: ChatIpcDeps, saved: SavedChat | null): LatestSavedChat['chat'] {
+/** A saved chat as the window opens it: one running here holds its streaming text too, up to the event `seq` names. */
+async function openedChat(deps: ChatIpcDeps, chatId: string, viewer: string | null): Promise<LatestSavedChat['chat']> {
+  const { seq, streaming } = deps.recorder?.unsaved(chatId) ?? { seq: 0, streaming: null };
+  // Asked of the store in the same turn, so it reads the saved events up to seq and none after.
+  const saved = await deps.saved.read(chatId, viewer);
   return saved && {
     chatId: saved.header.chatId,
     provider: saved.header.provider,
-    events: saved.events,
+    events: streaming === null ? saved.events : [...saved.events, streaming],
     skipped: saved.skipped,
     live: deps.host.isOpen(saved.header.chatId),
+    seq,
   };
 }
 
 async function latestSavedChat(deps: ChatIpcDeps): Promise<LatestSavedChat> {
   const viewer = deps.viewerId();
   const { chats, damaged } = await deps.saved.list(viewer);
-  const newest = chats[0] ? await deps.saved.read(chats[0].header.chatId, viewer) : null;
-  return { status: await deps.saved.status(), damaged, chat: openedChat(deps, newest) };
+  const newest = chats[0] ? await openedChat(deps, chats[0].header.chatId, viewer) : null;
+  return { status: await deps.saved.status(), damaged, chat: newest };
 }
 
 /** The viewer's chats, after removing those the auto-delete setting says are too old. */
@@ -431,6 +441,7 @@ export function appChatDeps(): ChatIpcDeps {
   return {
     host: state.chatHost,
     saved,
+    recorder: state.chatRecorder,
     viewerId: () => state.authService.getAuthState().user?.id ?? null,
     search: createChatSearch(saved),
     autoDeleteDays: () => autoDeleteDays(readSettings().chat_auto_delete_days),
@@ -485,7 +496,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
     await deps.saved.startOver();
   });
   ipc.handle('chat_list', async () => listChats(deps));
-  ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: openedChat(deps, await deps.saved.read(chatIdOf(raw), deps.viewerId())) }));
+  ipc.handle('chat_saved_read', async (_e, raw) => ({ chat: await openedChat(deps, chatIdOf(raw), deps.viewerId()) }));
   ipc.handle('chat_mark', async (_e, raw) => {
     const marks = await markChat(deps, raw);
     deps.listChanged?.();

@@ -4,9 +4,17 @@ import { splitDetails } from "../../lib/errorDetail";
 import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 
+/** Where the box keeps each chat's unsent text, so it outlasts the box being drawn again. */
+export interface DraftShelf {
+  get(key: string): string | undefined;
+  set(key: string, text: string): void;
+}
+
 interface Props {
   /** Names the chat the box belongs to; each key keeps its own draft while another shows. */
   draftKey: string;
+  /** Defaults to the box's own shelf, which goes with it. */
+  drafts?: DraftShelf;
   placeholder: string;
   /** The box and Send are off: a reply is coming, the message is on its way, or the chat ended. */
   busy: boolean;
@@ -28,10 +36,11 @@ interface Props {
   status?: ReactNode;
 }
 
-export default function ChatComposer({ draftKey, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, onStop, refill, controls, status }: Props) {
-  const [text, setText] = useState("");
+export default function ChatComposer({ draftKey, drafts: shelf, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, onStop, refill, controls, status }: Props) {
+  const [ownShelf] = useState<DraftShelf>(() => new Map<string, string>());
+  const drafts = shelf ?? ownShelf;
+  const [text, setText] = useState(() => drafts.get(draftKey) ?? "");
   const [shownKey, setShownKey] = useState(draftKey);
-  const [drafts] = useState(() => new Map<string, string>());
   const keyRef = useRef(draftKey);
   keyRef.current = draftKey;
   if (shownKey !== draftKey) {
@@ -39,6 +48,18 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
     setShownKey(draftKey);
     setText(drafts.get(draftKey) ?? "");
   }
+  const textRef = useRef(text);
+  textRef.current = text;
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      draftsRef.current.set(keyRef.current, textRef.current);
+    };
+  }, []);
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
   const applied = useRef(refill?.key);
@@ -54,8 +75,8 @@ export default function ChatComposer({ draftKey, placeholder, busy, ended, ended
 
   // A failed send puts the message back only where the box is still empty, so newer typing is never overwritten.
   const restore = (from: string, message: string) => {
-    if (keyRef.current === from) setText((now) => (now === "" ? message : now));
-    else if ((drafts.get(from) ?? "") === "") drafts.set(from, message);
+    if (mounted.current && keyRef.current === from) setText((now) => (now === "" ? message : now));
+    else if ((draftsRef.current.get(from) ?? "") === "") draftsRef.current.set(from, message);
   };
 
   const send = async () => {
