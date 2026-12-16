@@ -56,11 +56,11 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
-    setApprovalMode: vi.fn(),
-    setReach: vi.fn(),
+    setApprovalMode: vi.fn(async () => {}),
+    setReach: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === RUNNING || id === 'new-chat'),
     isRunning: vi.fn((id: string) => id === RUNNING),
-    rewindPlan: vi.fn((_chatId: string, _messageId: string): RewindPlan | null => null),
+    rewindPlan: vi.fn(async (_chatId: string, _messageId: string): Promise<RewindPlan | null> => null),
     rewind: vi.fn(async (_chatId: string, _messageId: string, _options: unknown) => {}),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
@@ -556,7 +556,7 @@ describe('rewinding a chat from a paired phone', () => {
   it("shows what a rewind would change as the desktop's confirm step, scrubbed, naming only the sessions still open", async () => {
     const s = setup();
     await savedChat(s.saved, RUNNING, [said('one')]);
-    s.host.rewindPlan.mockReturnValueOnce({
+    s.host.rewindPlan.mockResolvedValueOnce({
       text: 'deploy with hunter2',
       messages: 2,
       staysDone: [

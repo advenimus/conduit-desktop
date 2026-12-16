@@ -301,14 +301,14 @@ describe('the approval mode of a chat', () => {
     const { h, rules, published } = withRules();
     const id = h.start('claude', { approvalMode: 'ask' });
     await h.send(id, 'hello');
-    h.setApprovalMode(id, 'ask_for_changes');
+    await h.setApprovalMode(id, 'ask_for_changes');
     expect(rules.modeOf(id)).toBe('ask_for_changes');
     expect(published.at(-1)).toEqual({ chatId: id, event: { type: 'approval_mode', mode: 'ask_for_changes' } });
   });
 
-  it('cannot change the mode of a chat that is not open', () => {
+  it('cannot change the mode of a chat that is not open', async () => {
     const { h } = withRules();
-    expect(() => h.setApprovalMode('chat-9', 'full_auto')).toThrow('This chat is not open.');
+    await expect(h.setApprovalMode('chat-9', 'full_auto')).rejects.toThrow('This chat is not open.');
   });
 
   it('carries on a saved chat in the mode it recorded, with its This asset answers', async () => {

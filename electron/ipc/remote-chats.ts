@@ -464,7 +464,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async rewindPlan(chatId, messageId) {
       await visible(chatId);
-      const plan = chatRewindPlan(chat, { chatId, messageId });
+      const plan = await chatRewindPlan(chat, { chatId, messageId });
       const clean = remoteText(chat.scrub());
       const text = (value: string | null) => (value === null ? null : clean(value));
       return {

@@ -1,5 +1,7 @@
 // @vitest-environment node
-// A chat's life in the host: a chat whose provider ended closes, so Continue opens it again.
+// A chat's life in the host: a chat whose provider ended closes, so Continue opens it again; a chat
+// quiet past the idle time holds nothing here but stays open, and its next message or change opens
+// it again from its saved record.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_IDLE_STOP_MS, ChatHost, type ChatHostOptions, type ProviderChat, type ProviderChatResume } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
@@ -135,5 +137,125 @@ describe('a chat whose provider ended', () => {
     expect(t.h.isOpen(chatId)).toBe(true);
     await t.h.send(chatId, 'Still here');
     expect(t.resumed[0].sent).toEqual(['Still here']);
+  });
+});
+
+describe('a chat quiet past the idle time', () => {
+  it('stops its provider and holds nothing here, yet stays open', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(t.made[0].suspended).toBe(1);
+    expect(t.h.isOpen(chatId)).toBe(true);
+    expect(t.h.isRunning(chatId)).toBe(false);
+    expect(t.h.openChats()).toEqual([chatId]);
+    expect(t.h.providerOf(chatId)).toBe('claude');
+    expect(t.ended).toEqual([chatId]);
+    expect(t.reads).toEqual([]);
+  });
+
+  it('opens again from its saved record for its next message, which it takes as usual', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    await t.h.send(chatId, 'And the logs');
+    expect(t.reads).toEqual([chatId]);
+    expect(t.resumed).toHaveLength(1);
+    expect(t.resumed[0].sent).toEqual(['And the logs']);
+    expect(t.h.isRunning(chatId)).toBe(true);
+    expect(await t.h.rewindPlan(chatId, 'm-1')).toMatchObject({ text: 'Check the backups', messages: 2 });
+  });
+
+  it('opens again for a change of model or mode, and the mode it had stays', async () => {
+    const t = setUp();
+    const chatId = t.h.start('claude', { approvalMode: 'full_auto' });
+    await t.h.send(chatId, 'Check the backups');
+    t.made[0].finishTurn();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    await t.h.setModel(chatId, 'opus');
+    expect(t.resumed[0].models).toEqual(['opus']);
+    expect(t.rules.modeOf(chatId)).toBe('full_auto');
+    await t.h.setApprovalMode(chatId, 'ask');
+    expect(t.rules.modeOf(chatId)).toBe('ask');
+    expect(t.reads).toEqual([chatId]);
+  });
+
+  it('opens once when several ask at the same time', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    const release = t.holdReads();
+    const changed = t.h.setModel(chatId, 'opus');
+    const sent = t.h.send(chatId, 'And the logs');
+    expect(t.h.isOpen(chatId)).toBe(true);
+    release();
+    await Promise.all([changed, sent]);
+    expect(t.reads).toEqual([chatId]);
+    expect(t.resumed).toHaveLength(1);
+    expect(t.resumed[0].models).toEqual(['opus']);
+    expect(t.resumed[0].sent).toEqual(['And the logs']);
+  });
+
+  it('goes quiet again after its next reply', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    await t.h.send(chatId, 'And the logs');
+    t.resumed[0].finishTurn();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(t.resumed[0].suspended).toBe(1);
+    await t.h.send(chatId, 'And the disks');
+    expect(t.resumed).toHaveLength(2);
+    expect(t.reads).toEqual([chatId, chatId]);
+  });
+
+  it('closes at once, and one closed while it opens again stays closed', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    t.h.close(chatId);
+    expect(t.h.isOpen(chatId)).toBe(false);
+    await expect(t.h.send(chatId, 'Hello')).rejects.toThrow('This chat is not open.');
+    expect(t.reads).toEqual([]);
+
+    const u = setUp();
+    const other = await replied(u);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    const release = u.holdReads();
+    const sent = u.h.send(other, 'Hello');
+    u.h.close(other);
+    release();
+    await expect(sent).rejects.toThrow('This chat was closed.');
+    expect(u.h.isOpen(other)).toBe(false);
+    expect(u.resumed).toEqual([]);
+  });
+
+  it('pauses on a vault lock without opening again, and waits for Continue', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    const why = { vault: { id: 'v1', name: 'Work', kind: 'personal' as const, path: null }, cause: 'locked' as const, closed: [{ id: 's1', name: 'web-01' }] };
+    expect(t.h.pause(chatId, why)).toBe(true);
+    expect(t.published.at(-1)).toEqual({ chatId, event: { type: 'paused', reason: 'vault_locked', ...why } });
+    expect(t.h.isOpen(chatId)).toBe(false);
+    expect(t.reads).toEqual([]);
+  });
+
+  it('has nothing to stop, so Stop opens nothing', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    await t.h.interrupt(chatId);
+    expect(t.reads).toEqual([]);
+  });
+
+  it('keeps everything here when the host cannot read saved chats', async () => {
+    const t = setUp({ reopen: false });
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(t.made[0].suspended).toBe(1);
+    expect(t.ended).toEqual([]);
+    await t.h.send(chatId, 'And the logs');
+    expect(t.made[0].sent).toEqual(['Check the backups', 'And the logs']);
   });
 });
