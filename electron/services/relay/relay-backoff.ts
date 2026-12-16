@@ -12,7 +12,8 @@ export const REFRESH_CEILING_MS = 3 * 60_000;
  * How long a link keeps serving after the server last said it is live, while the server gives no
  * answer: one relay token's life (`RELAY_TOKEN_SECONDS` on the server). An honest relay drops a link
  * whose token ran out by then anyway, so this gives up nothing a working relay allows, and a relay
- * that keeps forwarding cannot stretch it. Refreshes go out at most every 3 minutes, and a failed one
+ * that keeps forwarding cannot stretch it. Time asleep is not counted, so a wake closes an open link
+ * until a fresh live answer (relay-link.ts `resumed`). Refreshes go out at most every 3 minutes, and a failed one
  * is tried again from 10 s (within the token budget), so a short outage never ends a link.
  */
 export const LIVE_ANSWER_GRACE_MS = 5 * 60_000;

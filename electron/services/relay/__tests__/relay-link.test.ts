@@ -13,6 +13,7 @@ interface FakeSocket {
 }
 
 function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; silenceMs?: number; serverDown?: () => boolean } = {}) {
+  const wakes = new Set<() => void>();
   const sockets: FakeSocket[] = [];
   let tokenAsks = 0;
   const tokens = [...(opts.tokens ?? [])];
@@ -43,9 +44,15 @@ function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; 
     onState: (s) => void states.push(s),
     random: opts.random ?? (() => 1),
     ...(opts.silenceMs === undefined ? {} : { silenceMs: opts.silenceMs }),
+    onResume: (listener) => {
+      wakes.add(listener);
+      return () => wakes.delete(listener);
+    },
   });
   const latest = () => sockets[sockets.length - 1]!;
-  return { link, sockets, asks: () => tokenAsks, frames, peers, states, latest };
+  /** The computer wakes, as Electron's powerMonitor says. */
+  const wake = () => wakes.forEach((listener) => listener());
+  return { link, sockets, asks: () => tokenAsks, frames, peers, states, latest, wake, wakes };
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -368,6 +375,45 @@ describe('the desktop side of a relay link', () => {
     await vi.advanceTimersByTimeAsync(LIVE_ANSWER_GRACE_MS);
     expect(h.latest().closedWith).toBeNull();
     expect(h.sockets).toHaveLength(1);
+    h.link.stop();
+  });
+
+  it('after a wake serves nothing until the server says again that the link is live', async () => {
+    const server = { down: false };
+    const h = harness({ serverDown: () => server.down, silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    const before = h.latest();
+    before.events.onOpen();
+    const asked = h.asks();
+    server.down = true;
+    h.wake();
+    expect(before.closedWith).toBe(1000);
+    expect(h.link.state).toBe('waiting');
+    before.events.onMessage(Buffer.from([1]), true);
+    expect(h.frames).toEqual([]);
+    expect(h.link.send(new Uint8Array([2]))).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(h.asks()).toBeGreaterThan(asked);
+    expect(h.sockets).toHaveLength(1);
+    server.down = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.sockets).toHaveLength(2);
+    h.latest().events.onOpen();
+    h.latest().events.onMessage(Buffer.from([3]), true);
+    expect(h.frames).toEqual([Buffer.from([3])]);
+    h.link.stop();
+    expect(h.wakes.size).toBe(0);
+  });
+
+  it('a wake leaves a link that is not open as it is', async () => {
+    const h = harness({ tokens: [null] });
+    h.link.start();
+    await flush();
+    h.wake();
+    expect(h.sockets).toHaveLength(0);
+    expect(h.link.state).toBe('waiting');
     h.link.stop();
   });
 
