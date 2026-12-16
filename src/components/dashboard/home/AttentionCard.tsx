@@ -8,6 +8,7 @@ import { dashboardApi } from "../../../lib/dashboardApi";
 import { invoke } from "../../../lib/electron";
 import { AlertTriangleIcon } from "../../../lib/icons";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
+import { bringVaultToFront } from "../../../lib/vaultFront";
 import { useAuthStore } from "../../../stores/authStore";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useTierStore } from "../../../stores/tierStore";
@@ -56,7 +57,7 @@ function useVaultFacts(homeVaults: readonly HomeVault[], withAges: boolean): Rea
 
 /** The entry's vault comes to front, then its info tab opens. */
 async function openHomeEntryInfo(entryId: string, vaultId: string | undefined): Promise<void> {
-  if (vaultId !== undefined && useVaultStore.getState().activeVaultId !== vaultId) await useVaultStore.getState().activateVault(vaultId);
+  await bringVaultToFront(vaultId);
   openDashboardForEntry(entryId);
 }
 

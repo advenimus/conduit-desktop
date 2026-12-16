@@ -6,7 +6,7 @@ import { openDashboardForEntry } from "../../../lib/openDashboard";
 import type { ReactNode } from "react";
 import { IconButton } from "../../ui";
 import { copyEntryPassword } from "../../../lib/entryLogin";
-import { useVaultStore } from "../../../stores/vaultStore";
+import { bringVaultToFront } from "../../../lib/vaultFront";
 
 export const TYPE_LABELS: Readonly<Record<EntryType | "folder", string>> = {
   ssh: "SSH",
@@ -55,14 +55,9 @@ export function countConnections(entries: readonly EntryMeta[]): number {
   return entries.filter((e) => e.entry_type !== "credential" && e.entry_type !== "document").length;
 }
 
-/** The entry's vault comes to front first, as a click in its tree would, so its info tab and open both use it. */
-async function frontFor(vaultId: string | undefined): Promise<void> {
-  if (vaultId !== undefined && useVaultStore.getState().activeVaultId !== vaultId) await useVaultStore.getState().activateVault(vaultId);
-}
-
 /** The Home open rule: a credential shows its info tab, anything else opens (locked entries toast in openEntry). */
 export async function openHomeEntry(entry: Pick<EntryMeta, "id" | "entry_type">, vaultId?: string): Promise<void> {
-  await frontFor(vaultId);
+  await bringVaultToFront(vaultId);
   if (entry.entry_type === "credential") {
     openDashboardForEntry(entry.id);
     return;
@@ -76,7 +71,7 @@ export function EntryRowActions({ entryId, vaultId }: { entryId: string; vaultId
   return (
     <>
       {!locked && <IconButton size="sm" icon="key" label="Copy password" onClick={() => void copyEntryPassword(entryId, vaultId)} />}
-      <IconButton size="sm" icon="infoCircle" label="View info" onClick={() => void frontFor(vaultId).then(() => openDashboardForEntry(entryId))} />
+      <IconButton size="sm" icon="infoCircle" label="View info" onClick={() => void bringVaultToFront(vaultId).then(() => openDashboardForEntry(entryId))} />
     </>
   );
 }
