@@ -38,6 +38,7 @@ import { newHistoryEntry, type FillEnd } from './page-secret.js';
 import { ScriptResidue, webOrigin } from './script-residue.js';
 import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { getDataDir } from '../env-config.js';
+import { inCheckedDocument } from './page-document.js';
 
 const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
 
@@ -141,6 +142,13 @@ type AutofillConfig = { usernameSelector?: string; passwordSelector?: string; su
 const MAX_TABS_PER_SESSION = 12;
 
 const PREVIEW_JPEG_QUALITY = 60;
+
+/**
+ * How long website_navigate waits for the page before it answers anyway: less than the agent
+ * helper waits for any answer (mcp/src/ipc-client.ts), so a slow page answers as navigated, not
+ * as a timed-out request. A page script then waits for the page or refuses (page-document.ts).
+ */
+export const NAVIGATION_WAIT_MS = 25_000;
 
 export class WebSessionManager implements EndsSessions {
   private sessions = new Map<string, WebSession>();
@@ -726,8 +734,8 @@ export class WebSessionManager implements EndsSessions {
    * - `"domcontentloaded"`: after the `dom-ready` event.
    * - `"networkidle"`: after `did-stop-loading` plus a brief idle settle.
    *
-   * WebView2 sessions don't expose lifecycle events through the helper pipe,
-   * so all three modes degrade to a fixed short delay there.
+   * WebView2 sessions resolve when the helper says this navigation ended, whatever the mode. Either
+   * way it resolves after NAVIGATION_WAIT_MS at the latest.
    */
   async navigate(
     sessionId: string,
@@ -737,14 +745,21 @@ export class WebSessionManager implements EndsSessions {
     assertWebPageAddress(url);
     this.noteDriver(sessionId);
 
-    // WebView2: lifecycle events aren't forwarded over the helper pipe — best-effort delay.
+    // WebView2: until the helper says the navigation finished, page scripts are refused (inShownDocument).
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) {
-      wv2.navigate(url);
-      await new Promise((r) => setTimeout(r, 500));
-      return;
-    }
+    if (wv2) return wv2.navigateAndWait(url, NAVIGATION_WAIT_MS);
 
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => { timer = setTimeout(resolve, NAVIGATION_WAIT_MS); });
+    try {
+      await Promise.race([this.load(sessionId, url, waitUntil), waited]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Loads `url` in the active tab and waits as `waitUntil` says. */
+  private async load(sessionId: string, url: string, waitUntil: 'load' | 'domcontentloaded' | 'networkidle'): Promise<void> {
     const session = this.getSession(sessionId);
     const tab = session.getActiveTab();
     if (!tab?.view) {
@@ -1088,8 +1103,8 @@ export class WebSessionManager implements EndsSessions {
   /** Read content from the active tab by executing JavaScript. */
   async readContent(sessionId: string, selector?: string, format?: string): Promise<string> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return interaction.webReadContent(wv2, tab?.view ?? undefined, selector, format);
+    if (wv2) return interaction.webReadContent(wv2.inShownDocument(), undefined, selector, format);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webReadContent(undefined, view, selector, format));
   }
 
   /** Get the current URL of the active tab. */
@@ -1175,8 +1190,9 @@ export class WebSessionManager implements EndsSessions {
   async clickElement(sessionId: string, selector: string): Promise<boolean> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return autofill.clickElement(wv2, tab, sessionId, selector);
+    if (wv2) return autofill.clickElement(wv2.inShownDocument(), undefined, sessionId, selector);
+    const tab = this.getActiveTabOrThrow(sessionId);
+    return this.inPage(tab, () => autofill.clickElement(undefined, tab, sessionId, selector));
   }
 
   /**
@@ -1285,7 +1301,8 @@ export class WebSessionManager implements EndsSessions {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webTypeText(wv2, view, text);
+    // WebView2 types by a page script, which must reach only the page the text was checked for.
+    return interaction.webTypeText(wv2?.inShownDocument(), view, text);
   }
 
   sendKey(sessionId: string, key: string, modifiers: string[] = [], action: 'press' | 'down' | 'up' = 'press'): void {
@@ -1330,7 +1347,9 @@ export class WebSessionManager implements EndsSessions {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const tab = wv2 ? null : this.getActiveTabOrThrow(sessionId);
-    const { outcome, passwordField } = await interaction.webFillInput(wv2, tab?.view ?? undefined, selector, value, passwordFieldOnly);
+    const { outcome, passwordField } = tab === null
+      ? await interaction.webFillInput(wv2!.inShownDocument(), undefined, selector, value, passwordFieldOnly)
+      : await this.inPage(tab, (view) => interaction.webFillInput(undefined, view, selector, value, passwordFieldOnly));
     // Only the fill the secret typing rule allows unasked goes into a password field of a page no agent ran a script in.
     if (tab !== null) tab.secret.filled(value, outcome !== true ? 'nothing' : passwordFieldOnly && passwordField ? 'password' : 'other');
     return outcome;
@@ -1472,15 +1491,25 @@ export class WebSessionManager implements EndsSessions {
 
   async getInteractiveElements(sessionId: string): Promise<unknown> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webGetInteractiveElements(wv2, view);
+    if (wv2) return interaction.webGetInteractiveElements(wv2.inShownDocument(), undefined);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webGetInteractiveElements(undefined, view));
   }
 
   async executeJs(sessionId: string, code: string): Promise<unknown> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
-    const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webExecuteJs(wv2, view, code);
+    if (wv2) return interaction.webExecuteJs(wv2.inShownDocument(), undefined, code);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webExecuteJs(undefined, view, code));
+  }
+
+  /**
+   * Runs a page script of a request the secret guard checked in the page it checked, the one in the
+   * tab now (page-document.ts); the guard hands the request on in the turn it checks it.
+   */
+  private inPage<T>(tab: WebTab, run: (view: WebContentsView) => Promise<T>): Promise<T> {
+    const view = tab.view;
+    if (!view) throw new Error('No webview available');
+    return inCheckedDocument(view.webContents, () => tab.page, () => run(view));
   }
 
   // ──────────────────────────────────────────────────────────────

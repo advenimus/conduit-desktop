@@ -73,6 +73,13 @@ public sealed class PipeMessage
     [JsonPropertyName("can_go_forward")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? CanGoForward { get; set; }
+
+    /// <summary>
+    /// The document a navigation finished on; on execute_script, the only document the script may run in.
+    /// </summary>
+    [JsonPropertyName("document")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Document { get; set; }
 }
 
 /// <summary>

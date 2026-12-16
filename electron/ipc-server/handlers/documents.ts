@@ -52,7 +52,8 @@ function create(payload: Payload, reached: Reached): IpcResponse {
     const { entry, converted } = vault.runNonInteractive(() => createWithSecrets(vault, {
       name,
       entry_type: 'document',
-      folder_id: folder_id ?? undefined,
+      // Empty text names the root, as for a list.
+      folder_id: folder_id || undefined,
       config: { content },
       tags,
     }));

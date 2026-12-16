@@ -34,11 +34,39 @@ describe('the shape of every request the socket takes', () => {
   it('refuses a payload that is not an object, an unknown type, text too long, a choice not offered, and a whole number with a fraction', () => {
     expect(refusal('WebSessionClick', 'x=1')?.code).toBe(INVALID_REQUEST);
     expect(refusal('NotARealRequest', {})).toEqual({ code: INVALID_REQUEST, message: 'This request type is not known. Nothing was done.' });
-    expect(refusal('WebSessionNavigate', { session_id: 's', url: 'https://a/'.padEnd(20_000, 'a') })?.message).toContain('longer than');
+    expect(refusal('WebSessionClickElement', { session_id: 's', selector: 'a'.repeat(9_000) })?.message).toContain('longer than');
     expect(refusal('WebSessionClick', { session_id: 's', x: 1, y: 1, button: 'left);alert(1' })?.message).toContain('button must be one of');
     expect(refusal('RdpResize', { connection_id: 's', width: 800.5, height: 600 })?.message).toBe('width must be a whole number. Nothing was done.');
     expect(refusal('TerminalSendKeys', { session_id: 's', data: [1, 256] })?.message).toContain('data item 1');
-    expect(refusal('WebSessionClick', { session_id: '  ', x: 1, y: 1 })?.message).toBe('session_id may not be empty. Nothing was done.');
+    expect(refusal('WebSessionClick', { session_id: '', x: 1, y: 1 })?.message).toBe('session_id may not be empty. Nothing was done.');
+  });
+
+  it('takes a space as a key, on every request that sends one', () => {
+    expect(refusal('WebSessionSendKey', { session_id: 's', key: ' ' })).toBeNull();
+    expect(refusal('RdpSendKey', { connection_id: 'c', key: ' ' })).toBeNull();
+    expect(refusal('VncSendKey', { connection_id: 'c', key: ' ' })).toBeNull();
+    expect(refusal('WebSessionSendKey', { session_id: 's', key: '' })?.message).toBe('key may not be empty. Nothing was done.');
+  });
+
+  it('takes a command timeout as long as a timer keeps, and a terminal wait its handler clamps', () => {
+    expect(refusal('CommandExecute', { entry_id: 'e', timeout_ms: 2 * 60 * 60 * 1000 })).toBeNull();
+    expect(refusal('CommandExecute', { entry_id: 'e', timeout_ms: 2_147_483_647 })).toBeNull();
+    expect(refusal('CommandExecute', { entry_id: 'e', timeout_ms: 2_147_483_648 })?.code).toBe(INVALID_REQUEST);
+    expect(refusal('TerminalExecute', { session_id: 's', command: 'ls', timeout_ms: 1e12 })).toBeNull();
+    expect(refusal('TerminalSendKeys', { session_id: 's', data: [3], wait_ms: 1e12, idle_ms: -1 })).toBeNull();
+  });
+
+  it('takes no vault given as null, and an optional id given as empty text for none', () => {
+    expect(refusal('CredentialList', { vault: null })).toBeNull();
+    expect(refusal('ConnectionOpen', { connection_type: 'ssh', host: 'h', credential_id: '' })).toBeNull();
+    expect(refusal('EntryList', { folder_id: '' })).toBeNull();
+  });
+
+  it('takes an address as long as Chromium does, and a JPEG quality only as the encoder takes it', () => {
+    expect(refusal('WebSessionNavigate', { session_id: 's', url: 'https://a/#'.padEnd(100_000, 'a') })).toBeNull();
+    expect(refusal('WebSessionNavigate', { session_id: 's', url: 'https://a/#'.padEnd(2 * 1024 * 1024 + 1, 'a') })?.code).toBe(INVALID_REQUEST);
+    for (const quality of [0, 40.5, 101]) expect([quality, refusal('RdpScreenshot', { connection_id: 'c', quality })?.code]).toEqual([quality, INVALID_REQUEST]);
+    expect(refusal('WebSessionScreenshot', { session_id: 's', quality: 1 })).toBeNull();
   });
 
   it('hands on only the fields the shape names, each as given', () => {

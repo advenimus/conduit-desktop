@@ -1,7 +1,8 @@
 /**
  * Checks a tool call's arguments against the tool's declared input schema before the tool runs: the
  * JSON Schema keywords the tools use (type, enum, required, properties, items, minimum, maximum,
- * minItems, maxItems). Numbers must be finite. A property the schema does not name is left to the
+ * minLength, maxLength, minItems, maxItems). Numbers must be finite. Text length counts UTF-16 units, as
+ * the app's own check does. A property the schema does not name is left to the
  * tool, and an optional property given as null counts as left out. The app checks every request
  * again at its socket (electron/ipc-server/request-shapes.ts); this refuses bad input sooner, with
  * the tool's own argument names.
@@ -15,6 +16,8 @@ export interface InputSchema {
   readonly items?: InputSchema;
   readonly minimum?: number;
   readonly maximum?: number;
+  readonly minLength?: number;
+  readonly maxLength?: number;
   readonly minItems?: number;
   readonly maxItems?: number;
 }
@@ -43,6 +46,12 @@ export function inputProblem(schema: InputSchema, value: unknown, path = 'argume
   if (typeof value === 'number') {
     if (schema.minimum !== undefined && value < schema.minimum) return `${path} must be at least ${schema.minimum}`;
     if (schema.maximum !== undefined && value > schema.maximum) return `${path} must be at most ${schema.maximum}`;
+  }
+  if (typeof value === 'string') {
+    if (schema.minLength !== undefined && value.length < schema.minLength) {
+      return value === '' ? `${path} may not be empty` : `${path} must have at least ${schema.minLength} characters`;
+    }
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) return `${path} must have at most ${schema.maxLength} characters`;
   }
   if (Array.isArray(value)) {
     if (schema.minItems !== undefined && value.length < schema.minItems) return `${path} needs at least ${schema.minItems} items`;

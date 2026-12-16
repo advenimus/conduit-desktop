@@ -5,6 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { ID, TAGS } from './limits.js';
 import { LIST_VAULT_PARAM, VAULT_PARAM } from './vault-param.js';
 
 type VaultArgs = { vault?: unknown };
@@ -67,8 +68,7 @@ export function credentialCreateDefinition() {
         domain: { type: 'string', description: 'Domain (for Windows auth)' },
         private_key: { type: 'string', description: 'SSH private key' },
         tags: {
-          type: 'array',
-          items: { type: 'string' },
+          ...TAGS,
           description: 'Tags for organization',
           default: [],
         },
@@ -163,7 +163,7 @@ export function credentialReadDefinition() {
       type: 'object' as const,
       properties: {
         vault: VAULT_PARAM,
-        credential_id: { type: 'string', description: 'UUID of the credential' },
+        credential_id: { type: 'string', ...ID, description: 'UUID of the credential' },
         reveal: {
           type: 'boolean',
           description: 'Ask the user to show the plain password and private key (default false)',
@@ -223,7 +223,7 @@ export function credentialDeleteDefinition() {
       type: 'object' as const,
       properties: {
         vault: VAULT_PARAM,
-        credential_id: { type: 'string', description: 'UUID of the credential to delete' },
+        credential_id: { type: 'string', ...ID, description: 'UUID of the credential to delete' },
       },
       required: ['credential_id'],
     },

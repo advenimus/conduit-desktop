@@ -5,6 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { ID, SETTING } from './limits.js';
 import { LIST_VAULT_PARAM, VAULT_PARAM } from './vault-param.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
 import { invalidateRdpScale } from './rdp.js';
@@ -87,11 +88,14 @@ export function connectionOpenDefinition() {
         },
         connection_type: {
           type: 'string',
+          enum: ['ssh', 'rdp', 'vnc'],
           description: 'Connection type: ssh, rdp, vnc',
         },
         host: { type: 'string', description: 'Host to connect to' },
         port: {
-          type: 'number',
+          type: 'integer',
+          minimum: 0,
+          maximum: 65_535,
           description: 'Port (default depends on type: SSH=22, RDP=3389, VNC=5900)',
         },
         credential_id: {
@@ -109,12 +113,9 @@ export function connectionOpenDefinition() {
           type: 'string',
           description: `Password for authentication (used with username if credential_id is not provided). ${SECRET_REF_INPUT_HELP}`,
         },
-        name: {
-          type: 'string',
-          description: 'Connection name (optional, will be auto-generated if not provided)',
-        },
         ssh_auth_method: {
           type: 'string',
+          ...SETTING,
           description: 'SSH auth method override: "key" or "password". Used when credential has both an SSH key and a password.',
         },
       },
@@ -132,7 +133,6 @@ export async function connectionOpen(
     credential_id?: string;
     username?: string;
     password?: string;
-    name?: string;
     ssh_auth_method?: string;
     vault?: unknown;
   },
@@ -195,10 +195,12 @@ export function connectionOpenEntryDefinition() {
         vault: VAULT_PARAM,
         entry_id: {
           type: 'string',
+          ...ID,
           description: 'Vault entry ID of the saved ssh/rdp/vnc connection to open',
         },
         ssh_auth_method: {
           type: 'string',
+          ...SETTING,
           description:
             'Optional SSH auth method override: "key" or "password". Used when the entry\'s credential ' +
             'has both an SSH key and a password. Defaults to the entry\'s saved preference.',
@@ -239,7 +241,7 @@ export function connectionCloseDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the connection to close' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the connection to close' },
       },
       required: ['connection_id'],
     },
