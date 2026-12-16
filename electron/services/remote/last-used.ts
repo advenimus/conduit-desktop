@@ -11,6 +11,7 @@ export interface LastUsedNotes {
   forget(linkId: string): void;
 }
 
+/** `now`: a clock that only moves forward (monotonic-clock.ts), since it times only the gap between notes. */
 export function createLastUsedNotes(deps: { now(): number; write(linkId: string): Promise<void> }): LastUsedNotes {
   const askedAt = new Map<string, number>();
   return {

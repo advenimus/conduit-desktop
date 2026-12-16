@@ -126,12 +126,19 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   the server for a relay token (`relay_token`).
   - Each side of each link mints at most 4 tokens at once, then one per 30 s (a token bucket: 4
     tokens, one back every 30 s). A join or refresh that finds it empty waits for the next one.
-  - A refresh is never sent sooner than 10 s or later than 3 minutes after it is set. `session` and
-    `busy` set it (`busy` with its `retryAfterMs`); a value that is missing, not a finite number, or
-    out of range is held to those bounds (3 minutes when there is none).
+  - A refresh is never sent sooner than 10 s or later than 3 minutes after it is set. `session` sets
+    it two minutes before `expiresAt` (halfway to it when less than four minutes are left); `busy` sets it to its
+    `retryAfterMs`, or to 30 s when it names none. A value out of range is held to those bounds, and
+    one that is not a finite number counts as 3 minutes. A 30 s wait after a `busy` with no value
+    keeps the retry well inside the current token's life; 3 minutes could outlast it.
   - From the moment a socket opens until it closes, one refresh is always pending: opening sets one
     at 3 minutes, and sending one sets the next at 3 minutes. A `session` or `busy` may bring the
     pending refresh sooner, never later.
+- Every span a client keeps (reconnect backoff, the 60 s a socket must stay open, the token budget,
+  when the next refresh is due, the no-answer grace below) is timed on a clock that only moves
+  forward (`performance.now()` on the desktop), never on the wall clock, so setting the computer's
+  or phone's clock back or forward neither stalls nor speeds them. Only a timestamp from the relay
+  or the server (`expiresAt`) is read against the wall clock.
 - Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
   when its `links` does not list the link, or `relay_token` answers `P0002` ("no such pairing"),
   treat it exactly as `4404`: close the link, never dial it again, and handle the removal

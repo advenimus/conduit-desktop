@@ -10,6 +10,7 @@ import {
   type TokenBudget,
 } from './relay-backoff.js';
 import type { RelayGrant } from './relay-token.js';
+import { monotonicNow } from '../monotonic-clock.js';
 
 /** What one socket to the relay reports. Exactly one of onRefused or onClose ends it. */
 export interface RelaySocketEvents {
@@ -45,6 +46,8 @@ export interface RelayLinkOptions {
   refreshLeadMs?: number;
   /** With no ping from the relay for this long the link is taken as dead and dialled again. */
   silenceMs?: number;
+  /** A clock that only moves forward, for every span the link keeps (monotonic-clock.ts). */
+  clock?: () => number;
 }
 
 /** Relay tokens live five minutes; a fresh one goes out with two to spare, or halfway when the relay holds a link for less. */
@@ -78,11 +81,14 @@ export class RelayLink {
   private status: RelayLinkState = 'waiting';
   private openedAt: number | null = null;
   private refreshDue = 0;
-  private readonly budget: TokenBudget = tokenBudget(() => Date.now());
+  private readonly clock: () => number;
+  private readonly budget: TokenBudget;
 
   constructor(opts: RelayLinkOptions) {
     this.opts = opts;
     this.random = opts.random ?? Math.random;
+    this.clock = opts.clock ?? monotonicNow;
+    this.budget = tokenBudget(this.clock);
   }
 
   get state(): RelayLinkState {
@@ -143,7 +149,7 @@ export class RelayLink {
     this.socket = this.opts.openSocket(this.opts.url, { authorization: `Bearer ${grant.token}` }, {
       onOpen: () => {
         if (!mine()) return;
-        this.openedAt = Date.now();
+        this.openedAt = this.clock();
         this.setState('open');
         this.armSilence();
         this.scheduleRefresh(REFRESH_CEILING_MS);
@@ -181,7 +187,7 @@ export class RelayLink {
   }
 
   private ended(plan: Ending): void {
-    if (this.openedAt !== null && Date.now() - this.openedAt >= STABLE_OPEN_MS) this.attempt = 0;
+    if (this.openedAt !== null && this.clock() - this.openedAt >= STABLE_OPEN_MS) this.attempt = 0;
     this.openedAt = null;
     this.socket = null;
     this.current += 1;
@@ -216,6 +222,7 @@ export class RelayLink {
     }
     if (msg.type === 'peer') this.opts.onPeer?.(msg.state === 'up');
     else if (msg.type === 'session' && typeof msg.expiresAt === 'number') {
+      // The relay's own timestamp, so it is read against the wall clock; the result is held to the refresh bounds.
       const left = msg.expiresAt - Date.now();
       this.scheduleRefresh(Math.max(left - (this.opts.refreshLeadMs ?? REFRESH_LEAD_MS), left / 2));
     } else if (msg.type === 'busy') {
@@ -246,11 +253,11 @@ export class RelayLink {
    */
   private scheduleRefresh(inMs: number): void {
     const delay = refreshDelay(inMs);
-    if (this.refreshTimer && this.refreshDue <= Date.now() + delay) return;
+    if (this.refreshTimer && this.refreshDue <= this.clock() + delay) return;
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     const id = this.current;
     const current = () => id === this.current && this.status === 'open';
-    this.refreshDue = Date.now() + delay;
+    this.refreshDue = this.clock() + delay;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
       if (!current()) return;

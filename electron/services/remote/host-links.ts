@@ -17,6 +17,7 @@ import { HostLink, type RemoteActionEntry } from './host-link.js';
 import type { RemoteChats } from './remote-chats.js';
 import type { RemoteScheduled } from './remote-scheduled.js';
 import { createPairingGate } from './pairing-gate.js';
+import { monotonicNow } from '../monotonic-clock.js';
 
 export interface RelayEvents {
   onFrame(frame: Buffer): void;
@@ -50,7 +51,10 @@ export interface HostLinksDeps {
   chats: RemoteChats;
   scheduled: RemoteScheduled;
   log(entry: RemoteActionEntry): void;
+  /** Wall time, for the times written in action records and signed offers. */
   now(): number;
+  /** A clock that only moves forward, for spans (monotonic-clock.ts). */
+  clock?(): number;
 }
 
 export interface HostLinks {
@@ -90,9 +94,10 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
   const running = new Map<string, Running>();
   const ended = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
+  const clock = deps.clock ? () => deps.clock!() : monotonicNow;
   const plan = createPairingGate({
     ask: () => deps.pairingAllowed(),
-    now: deps.now,
+    now: clock,
     onLapsed: () => {
       for (const { host } of running.values()) host.stopWatches();
     },
@@ -118,6 +123,7 @@ export function createHostLinks(deps: HostLinksDeps): HostLinks {
         signedIn: () => deps.account() === owner,
         planAllows: () => plan.allows(),
         now: deps.now,
+        clock,
         onUsed: () => deps.used?.(link.linkId),
         wrote: (chatId) => deps.wrote?.(chatId),
         lookup,

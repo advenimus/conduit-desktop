@@ -25,6 +25,7 @@ import type { ChatActionRequest, MemoryRequest, RewindAndPictureRequest, Schedul
 import type { RemoteScheduled } from './remote-scheduled.js';
 import { PICTURE_WATCH_MAX, SessionPictures } from './session-pictures.js';
 import { PHONE_MESSAGE_MAX_BYTES } from './remote-wire.js';
+import { monotonicNow } from '../monotonic-clock.js';
 
 /** The largest message, joined from parts, a phone may send: a long message to an agent fits with room. */
 export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
@@ -81,7 +82,10 @@ export interface HostLinkDeps {
   signedIn(): boolean;
   /** The account's plan includes pairing now; a lapsed plan keeps the pairing but serves nothing. */
   planAllows(): Promise<boolean>;
+  /** Wall time, for the times written in action records and signed offers. */
   now(): number;
+  /** A clock that only moves forward, for spans (monotonic-clock.ts). */
+  clock?(): number;
   /** The phone opened a session or sent a request. */
   onUsed?(): void;
   /** The phone's message reached this chat, or started it. */
@@ -94,6 +98,12 @@ export interface HostLinkDeps {
 }
 
 type Reply = { readonly v: number; readonly re: string; readonly ok: true; readonly result: unknown } | { readonly v: number; readonly re: string; readonly ok: false; readonly error: RemoteError };
+
+/** When a request came: the wall time its record shows, and the forward-only clock its duration is read on. */
+interface Started {
+  readonly at: number;
+  readonly clock: number;
+}
 
 interface Outcome {
   readonly reply: Reply;
@@ -169,10 +179,14 @@ export class HostLink {
   /** The last request still being served in each lane (laneOf). */
   private readonly lanes = new Map<string, Promise<void>>();
 
+  private readonly clock: () => number;
+
   constructor(private readonly link: LinkRecord, private readonly deps: HostLinkDeps) {
+    this.clock = deps.clock ? () => deps.clock!() : monotonicNow;
     this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES);
     this.offers = new ApprovalOffers({
       now: () => deps.now(),
+      clock: () => this.clock(),
       newId: () => randomBytes(OFFER_ID_BYTES).toString('base64url'),
       newNonce: () => randomBytes(OFFER_NONCE_BYTES).toString('base64url'),
       linkId: link.linkId,
@@ -234,7 +248,7 @@ export class HostLink {
 
   private async serve(message: Record<string, unknown>, generation: number): Promise<void> {
     const parsed = parseRemoteRequest(message);
-    const at = this.deps.now();
+    const at: Started = { at: this.deps.now(), clock: this.clock() };
     if (!parsed.ok) {
       const name = typeof message.t === 'string' && LOGGED_NAME_RE.test(message.t) ? message.t : 'unknown';
       this.record(name, null, 'refused', parsed.error.code.toUpperCase(), at);
@@ -252,7 +266,7 @@ export class HostLink {
     return served;
   }
 
-  private async serveRequest(request: RemoteRequest, generation: number, at: number): Promise<void> {
+  private async serveRequest(request: RemoteRequest, generation: number, at: Started): Promise<void> {
     const key = `${request.t}\u0000${request.id}`;
     const known = ACTS_ONCE.has(request.t) ? this.remembered.get(key) : undefined;
     if (known) {
@@ -273,9 +287,9 @@ export class HostLink {
     if (this.remembered.size > REMEMBERED_MAX) this.remembered.delete(this.remembered.keys().next().value as string);
   }
 
-  private record(request: string, chatId: string | null, result: RemoteActionEntry['result'], errorCode: string | null, at: number, answer?: Choice): void {
+  private record(request: string, chatId: string | null, result: RemoteActionEntry['result'], errorCode: string | null, started: Started, answer?: Choice): void {
     try {
-      const entry = { remoteName: this.link.remoteName, request, chatId, result, errorCode, at, durationMs: this.deps.now() - at };
+      const entry = { remoteName: this.link.remoteName, request, chatId, result, errorCode, at: started.at, durationMs: this.clock() - started.clock };
       this.deps.log(answer === undefined ? entry : { ...entry, answer });
     } catch (err) {
       console.warn('[remote] could not write an action record', { name: err instanceof Error ? err.name : 'Error' });

@@ -10,6 +10,7 @@ import { createHmac } from 'node:crypto';
 import type { Answer, Question, QuestionKind } from '../approval-queue.js';
 import { verifyApproval } from './approval-signature.js';
 import type { RemoteError } from './remote-request.js';
+import { monotonicNow } from '../monotonic-clock.js';
 
 export const NORMAL_OFFER_MS = 10 * 60_000;
 export const ALWAYS_ASK_OFFER_MS = 2 * 60_000;
@@ -45,6 +46,8 @@ export type OfferCheck = { readonly ok: true; readonly chatId: string | null; /*
 
 interface Kept extends OfferedQuestion {
   readonly expiresAt: number;
+  /** When the offer ends here, on the forward-only clock. */
+  readonly endsAt: number;
   readonly nonce: string;
 }
 
@@ -62,7 +65,10 @@ const NOT_VERIFIED: RemoteError = { code: 'not_verified', message: 'Confirm it i
 const PAIR_AGAIN: RemoteError = { code: 'not_verified', message: 'Pair again to approve this from your phone.' };
 
 export interface ApprovalOffersDeps {
+  /** Wall time: the `expiresAt` the phone signs. */
   now(): number;
+  /** A clock that only moves forward, for how long an offer is kept (monotonic-clock.ts). */
+  clock?(): number;
   newId(): string;
   newNonce(): string;
   readonly linkId: string;
@@ -72,27 +78,30 @@ export interface ApprovalOffersDeps {
 
 export class ApprovalOffers {
   private readonly kept = new Map<string, Kept>();
+  private readonly clock: () => number;
 
-  constructor(private readonly deps: ApprovalOffersDeps) {}
+  constructor(private readonly deps: ApprovalOffersDeps) {
+    this.clock = deps.clock ? () => deps.clock!() : monotonicNow;
+  }
 
   get size(): number {
     return this.kept.size;
   }
 
   offer(question: OfferedQuestion): ApprovalOffer {
-    const now = this.deps.now();
-    for (const [id, kept] of this.kept) if (kept.expiresAt <= now) this.kept.delete(id);
+    const now = this.clock();
+    for (const [id, kept] of this.kept) if (kept.endsAt <= now) this.kept.delete(id);
     const life = question.kind === 'always_ask' ? ALWAYS_ASK_OFFER_MS : NORMAL_OFFER_MS;
     const id = this.deps.newId();
-    const offered = { expiresAt: now + life, nonce: this.deps.newNonce() };
-    this.kept.set(id, { ...question, ...offered });
+    const offered = { expiresAt: this.deps.now() + life, nonce: this.deps.newNonce() };
+    this.kept.set(id, { ...question, ...offered, endsAt: now + life });
     if (this.kept.size > OFFERS_MAX) this.kept.delete(this.kept.keys().next().value as string);
     return { id, expiresInMs: life, ...offered };
   }
 
   check(reply: RemoteAnswer): OfferCheck {
     const kept = this.kept.get(reply.offer);
-    if (!kept || kept.expiresAt <= this.deps.now()) return { ok: false, error: EXPIRED };
+    if (!kept || kept.endsAt <= this.clock()) return { ok: false, error: EXPIRED };
     if (kept.requestId !== reply.requestId || kept.call !== reply.call) return { ok: false, error: NOT_THIS };
     const signs = kept.kind === 'always_ask' && reply.answer.choice !== 'deny';
     if (signs) {

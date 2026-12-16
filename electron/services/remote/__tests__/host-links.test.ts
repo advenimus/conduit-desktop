@@ -66,7 +66,8 @@ function world() {
   const dropped: string[][] = [];
   const plan = { allowed: true, asked: 0 };
   const wrote: string[] = [];
-  const clock = { now: 1 };
+  /** `now` moves forward only; `wallBack` is how far the computer's clock was set back. */
+  const clock = { now: 1, wallBack: 0 };
   const deps: HostLinksDeps = {
     pairingAllowed: async () => {
       plan.asked += 1;
@@ -124,7 +125,8 @@ function world() {
     chats,
     scheduled: { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() },
     log: (entry) => logged.push(entry),
-    now: () => clock.now,
+    now: () => clock.now - clock.wallBack,
+    clock: () => clock.now,
   };
   const links = createHostLinks(deps);
   const running = () => relays.filter((r) => r.started && !r.stopped).map((r) => r.linkId).sort();
@@ -537,6 +539,17 @@ describe("the account's plan on the host's links", () => {
     w.state.account = null;
     await w.links.sync();
     expect(w.links.hostIds()).toEqual([]);
+  });
+
+  it("asks the plan again after a minute on its own clock, though the computer's clock was set back", async () => {
+    const w = world();
+    await w.links.sync();
+    const c = await w.connect();
+    await w.ask(c);
+    w.clock.wallBack = 60 * MINUTE;
+    w.clock.now += MINUTE;
+    await w.ask(c);
+    expect(w.plan.asked).toBe(2);
   });
 
   it('asks the plan at most once a minute for all its links', async () => {
