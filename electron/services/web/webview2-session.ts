@@ -8,7 +8,7 @@
  * Protocol (newline-delimited JSON over named pipe):
  *   Client → Helper:  { type: "navigate", url: "..." }
  *   Helper → Client:  { type: "ready" }
- *                     { type: "navigation_completed", url: "...", is_success: true, document: 3 }
+ *                     { type: "navigation_completed", url: "...", is_success: true, document: 3, id: "<navigate id>" }
  *                     { type: "title_changed", title: "..." }
  *                     { type: "new_window", url: "..." }
  *                     { type: "script_result", id: "...", result: ... }
@@ -74,6 +74,8 @@ export class WebView2Session extends EventEmitter {
   private pipe: Socket | null = null;
   private pipeName: string;
   private pendingRequests = new Map<string, PendingRequest>();
+  /** Navigate requests waiting for their navigation to end, by request id. */
+  private navigations = new Map<string, () => void>();
   private _closed = false;
 
   constructor(sessionId: string) {
@@ -160,6 +162,26 @@ export class WebView2Session extends EventEmitter {
   /** Navigate to a new URL */
   navigate(url: string): void {
     this.sendMessage({ type: 'navigate', url });
+  }
+
+  /**
+   * Navigates and resolves once the helper says this navigation ended (loaded, failed, or turned
+   * out to be within the page), or after `waitMs`, whichever comes first. The end of a navigation
+   * started before this one does not count.
+   */
+  navigateAndWait(url: string, waitMs: number): Promise<void> {
+    const id = randomUUID();
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.navigations.delete(id);
+        resolve();
+      }, waitMs);
+      this.navigations.set(id, () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      this.sendMessage({ type: 'navigate', url, id });
+    });
   }
 
   /** Store relative bounds and send screen-absolute coordinates to the helper.
@@ -382,6 +404,11 @@ export class WebView2Session extends EventEmitter {
           canGoBack: (message.can_go_back as boolean) ?? false,
           canGoForward: (message.can_go_forward as boolean) ?? false,
         });
+        if (typeof message.id === 'string') {
+          const ended = this.navigations.get(message.id);
+          this.navigations.delete(message.id);
+          ended?.();
+        }
         break;
 
       case 'title_changed':
