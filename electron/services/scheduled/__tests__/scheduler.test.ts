@@ -232,8 +232,13 @@ describe('runs on a timer', () => {
 
   it('has no cap on how many scheduled chats run', async () => {
     const w = world();
+    const first = await running(w);
+    await first.create(setup());
+    first.stop();
+    // Saved together rather than made one at a time: each one made checks every one before it.
+    const [made] = w.saved() as Array<Record<string, unknown>>;
+    w.setSaved(Array.from({ length: 300 }, (_, i) => ({ ...made, id: `${String(i).padStart(8, '0')}-1111-4222-8333-444455556666`, name: `Check ${i}` })));
     const scheduler = await running(w);
-    for (let i = 0; i < 300; i += 1) await scheduler.create(setup({ name: `Check ${i}` }));
     expect(scheduler.list()).toHaveLength(300);
     await pass(HOUR);
     expect(w.started).toHaveLength(300);

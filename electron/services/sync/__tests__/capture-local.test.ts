@@ -26,6 +26,7 @@ import {
   type TestCtx,
   type VaultFixture,
 } from './capture-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const EDIT_MS = 5_000;
 const local = (ms: number, interactive = false) => ({ kind: 'local', dot: dot(DEV_A, ms), interactive }) as const;
@@ -354,7 +355,7 @@ describe('performance (spec 13.3)', () => {
     const res = captureFullPass(input, local(EDIT_MS), ctx);
     const elapsed = performance.now() - t0;
     expect(res.state).toBe(state);
-    expect(elapsed).toBeLessThan(300);
+    expectWithinBudget(elapsed, 300);
   });
 
   it('compares 5,000 rows register by register (raw_hash cache cold) in a bounded time', () => {
@@ -375,7 +376,7 @@ describe('performance (spec 13.3)', () => {
     const res = captureFullPass({ state, content, cache: cold, implicit: implicitFor(ctx) }, local(EDIT_MS), ctx);
     const coldMs = performance.now() - t1;
     expect(res.state).toBe(state);
-    expect(insertMs).toBeLessThan(1_000);
-    expect(coldMs).toBeLessThan(1_000);
+    expectWithinBudget(insertMs, 1_000);
+    expectWithinBudget(coldMs, 1_000);
   });
 });

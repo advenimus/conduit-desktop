@@ -26,6 +26,7 @@ import {
   type RowSpec,
   type TempVault,
 } from './materialize-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const EPOCH: EpochRecord = { epochId: 'e'.repeat(32), parent: null, salt: 'S1', verification: 'V1', createdMs: 0 };
 const MCTX: MaterializeContext = { implicit, currentEpoch: EPOCH };
@@ -196,7 +197,7 @@ describe('performance (spec 13.3)', () => {
     expect(first.plan.upsertEntries).toHaveLength(PERF_ENTRIES);
     expect(second.changedRows).toEqual([]);
     console.info(`[perf] materialize ${PERF_ENTRIES} entries: insert ${insertMs.toFixed(1)} ms, steady ${steadyMs.toFixed(1)} ms`);
-    expect(insertMs).toBeLessThan(PERF_BUDGET_MS * PERF_SLACK);
-    expect(steadyMs).toBeLessThan(PERF_BUDGET_MS * PERF_SLACK);
+    expectWithinBudget(insertMs, PERF_BUDGET_MS * PERF_SLACK);
+    expectWithinBudget(steadyMs, PERF_BUDGET_MS * PERF_SLACK);
   });
 });

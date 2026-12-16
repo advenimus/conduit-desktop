@@ -39,7 +39,7 @@
     "verify:data": "node scripts/verify/run.mjs backup copies lifecycle password resilience",
     "test:server": "cd appwrite && npm test",
     "test:relay": "cd relay && npm test",
-    "test:perf": "cross-env CONDUIT_PERF=1 vitest run electron/services/sync/__tests__/state-store-perf.test.ts",
+    "test:perf": "cross-env CONDUIT_PERF=1 vitest run electron/services/sync --no-file-parallelism -t \"budget|quickly|in reasonable time|in a bounded time\"",
     "test:mutation": "stryker run stryker/security.config.mjs",
     "test:mutation:report": "stryker run stryker/report.config.mjs",
     "postinstall": "patch-package && node -e \"require('fs').rmSync('node_modules/.vite',{recursive:true,force:true})\" && install-electron && npx @electron/rebuild --only better-sqlite3,node-pty,koffi,sharp && node scripts/stamp-electron-dev.cjs",

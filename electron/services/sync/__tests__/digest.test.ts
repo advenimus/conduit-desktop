@@ -19,6 +19,7 @@ import {
   type SyncState,
   type Tbl,
 } from '../types.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const hex = (n: number): string => n.toString(16).padStart(32, '0');
 
@@ -162,7 +163,7 @@ describe('canonicalDump and digestState', () => {
     const d = digestState(s);
     const elapsed = performance.now() - t0;
     expect(d).toMatch(/^[0-9a-f]{64}$/);
-    expect(elapsed).toBeLessThan(300);
+    expectWithinBudget(elapsed, 300);
   });
 });
 
@@ -263,7 +264,7 @@ describe('covers (5.7)', () => {
     const copy = bigState(5000);
     const t0 = performance.now();
     expect(covers(s, copy)).toBe(true);
-    expect(performance.now() - t0).toBeLessThan(300);
+    expectWithinBudget(performance.now() - t0, 300);
   });
 
   it('is reflexive and holds between rebuilt copies of random states (property)', () => {

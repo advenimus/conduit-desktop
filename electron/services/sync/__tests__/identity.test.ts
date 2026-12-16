@@ -25,6 +25,7 @@ import { vvCovers } from '../sibling.js';
 import { StateBuilder, emptyState, getRegister, getRow, makeRegister } from '../state-view.js';
 import { SyncCoreError, TBL } from '../types.js';
 import type { AppDot, DevRecord, Grave, Hlc, Pmem, RegKey, Sibling, SyncState } from '../types.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const sha = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
 const V = 'cd'.repeat(16);
@@ -406,6 +407,6 @@ describe('performance (13.3)', () => {
     const res = detectDevCollision(s, w, OWN);
     const elapsed = performance.now() - t0;
     expect(res.collided).toBe(false);
-    expect(elapsed).toBeLessThan(BUDGET_MS);
+    expectWithinBudget(elapsed, BUDGET_MS);
   });
 });
