@@ -14,7 +14,8 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 const HEADER_TITLE = `${CHAT} [data-cv-chat-header] [data-cv-chat-title]`;
 const LIST = '[data-cv-chat-list]';
-const APPLE = 'Remember the word APPLE. Reply ok.';
+// Long enough that its title is cut short in the list row, as most first messages are.
+const APPLE = 'Remember the word APPLE for the rest of this chat, then reply ok.';
 const BANANA = 'Remember the word BANANA. Reply ok.';
 const CODEX_PROMPT = 'SAY slow150 Hello from the stand-in model, streamed in parts.';
 const OWN_NAME = 'My fruit chat';
@@ -92,6 +93,29 @@ function playReveals(device) {
   });
 }
 
+/**
+ * What goes wrong in the layout while titles reveal: a box around a title that scrolls sideways (the list
+ * showing a scrollbar), or a word that is not inline (the ellipsis then cuts after a whole word, not where
+ * the settled title cuts).
+ */
+function revealLayout(device) {
+  return device.page.evaluate(() => {
+    const problems = [];
+    for (const el of document.querySelectorAll('[data-cv-title-reveal]')) {
+      const where = el.closest('[data-cv-chat-header]') ? 'header' : 'row';
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const { overflowX } = getComputedStyle(a);
+        if ((overflowX === 'auto' || overflowX === 'scroll') && a.scrollWidth > a.clientWidth) problems.push(`${where}: a scroller ${a.scrollWidth - a.clientWidth}px too wide`);
+      }
+      for (const word of el.querySelectorAll('.animate-title-in')) {
+        const { display } = getComputedStyle(word);
+        if (display !== 'inline') problems.push(`${where}: a word is ${display}`);
+      }
+    }
+    return problems;
+  });
+}
+
 async function waitForPhase(ctx, device, phase, count) {
   await ctx.ui.waitFor(async () => (await reveals(device)).filter((r) => r.phase === phase).length >= count, { label: `${count} titles at the reveal's "${phase}" step` });
 }
@@ -123,11 +147,13 @@ async function claudeChatNamed(ctx, device, standIns) {
   standIns.claude.releaseName();
   await waitForPhase(ctx, device, 'out', 2);
   await seekReveals(device, FADE_FRAME_MS);
+  ctx.checkEqual(await revealLayout(device), [], 'while the old title fades, nothing around the row or the header scrolls sideways');
   await ctx.shot(device, 'chat-title-reveal-1-fade');
   await playReveals(device);
   await waitForPhase(ctx, device, 'in', 2);
   for (const [i, ms] of WORD_FRAMES_MS.entries()) {
     await seekReveals(device, ms);
+    ctx.checkEqual(await revealLayout(device), [], `${ms} ms into the words, nothing scrolls sideways and every word is inline`);
     await ctx.shot(device, `chat-title-reveal-${i + 2}-words`);
   }
   await holdReveals(device, false);

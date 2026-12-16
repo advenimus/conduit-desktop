@@ -235,13 +235,15 @@ export default function ChatMessages({
   useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
+  // A chat rewound or switched back (here or on a paired phone) shows its marker; the tip would only repeat it.
+  const rewound = transcript.messages.some((m) => m.role === "part");
 
   return (
     <div data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select", ROW_GUTTER)}>
       <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}
-      {canRewind && <RewindTip />}
+      {canRewind && !rewound && <RewindTip />}
       <div ref={end} />
     </div>
   );

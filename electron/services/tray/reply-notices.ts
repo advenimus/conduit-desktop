@@ -5,6 +5,7 @@
 // secrets; names are cleaned the same way. A click opens the chat.
 
 import type { ChatEvent } from '../chats/chat-events.js';
+import { cutAtWord } from '../chats/chat-name.js';
 import type { NoticeHandlers, NoticeSpec } from './question-notices.js';
 import type { TrayOpen } from './tray-status.js';
 
@@ -63,7 +64,7 @@ function boundedMap<V>(): { set(key: string, value: V): void; get(key: string): 
   };
 }
 
-const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max).trimEnd()}…` : text);
+const cut = (text: string, max: number): string => (text.length > max ? `${cutAtWord(text, max)}…` : text);
 
 /** The start of a reply as plain words: markdown marks and line breaks removed, cut short. */
 export function replyStart(markdown: string): string {

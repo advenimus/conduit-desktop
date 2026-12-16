@@ -35,7 +35,7 @@ import type { PaneEdges } from "./LayoutRenderer";
 import SessionStatusDot from "../sessions/SessionStatusDot";
 import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
 import { useOverflowFade } from "./useOverflowFade";
-import { revealOffset } from "./tabReveal";
+import { peekingAtStart, revealOffset } from "./tabReveal";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -175,19 +175,29 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   }, []);
 
   // A row whose tabs reach their minimum scrolls. A resize or a tab coming or going keeps the old offset,
-  // so the row settles again then: the active tab whole and no tab cut at the row's start.
+  // so the row settles again then: the active tab whole and no tab cut at the row's start. A tab the start
+  // edge leaves mostly hidden is marked (data-cv-tab-peek): a cue, with no close button to hit.
   const tabCount = paneSessionIds.length;
   useEffect(() => {
     const row = tabsRef.current;
     if (!row || !paneActiveSessionId) return;
-    const reveal = () => {
+    const measure = () => {
       const tabs = [...row.querySelectorAll<HTMLElement>("[data-cv-tab]")];
-      const active = tabs.findIndex((t) => t.dataset.cvTab === paneActiveSessionId);
       const origin = row.getBoundingClientRect().left - row.scrollLeft;
       const spans = tabs.map((t) => {
         const r = t.getBoundingClientRect();
         return { start: r.left - origin, end: r.right - origin };
       });
+      return { tabs, spans };
+    };
+    const markPeeks = () => {
+      const { tabs, spans } = measure();
+      const peeking = peekingAtStart(spans, row.scrollLeft);
+      tabs.forEach((t, i) => t.toggleAttribute("data-cv-tab-peek", peeking[i]));
+    };
+    const reveal = () => {
+      const { tabs, spans } = measure();
+      const active = tabs.findIndex((t) => t.dataset.cvTab === paneActiveSessionId);
       const end = row.querySelector<HTMLElement>("[data-cv-tabs-end]");
       const added = end?.offsetWidth ?? 0;
       const rest = revealOffset(spans, active, {
@@ -198,11 +208,16 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       });
       if (end) end.style.width = `${rest.extra}px`;
       row.scrollLeft = rest.offset;
+      markPeeks();
     };
     reveal();
     const resized = new ResizeObserver(reveal);
     resized.observe(row);
-    return () => resized.disconnect();
+    row.addEventListener("scroll", markPeeks, { passive: true });
+    return () => {
+      resized.disconnect();
+      row.removeEventListener("scroll", markPeeks);
+    };
   }, [paneActiveSessionId, tabCount]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {

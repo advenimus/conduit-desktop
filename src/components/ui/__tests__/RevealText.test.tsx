@@ -49,6 +49,8 @@ describe("RevealText", () => {
     expect(delays).toEqual([...delays].sort((a, b) => a - b));
     expect(delays[0]).toBe(0);
     expect(delays[delays.length - 1]).toBeLessThanOrEqual(120);
+    expect(el.classList.contains("animate-title-wipe")).toBe(true);
+    expect(el.style.animationDuration).toBe(`calc(var(--c-motion-close) + ${delays[delays.length - 1]}ms)`);
 
     animationEnd(words[0]);
     expect(el.getAttribute("data-cv-title-reveal")).toBe("in");
@@ -56,7 +58,19 @@ describe("RevealText", () => {
     expect(el.hasAttribute("data-cv-title-reveal")).toBe(false);
     expect(el.children).toHaveLength(0);
     expect(el.className).toBe("");
+    expect(el.style.animationDuration).toBe("");
     expect(el.textContent).toBe("Backup failure on db-01");
+  });
+
+  it("holds the screen-reader copy of the new text in the playing box, which is positioned so it clips that copy", () => {
+    reducedMotion(false);
+    const { container, rerender } = render(shown("Check the disk on db-01 and clean up old logs if it is nearly full", false));
+    rerender(shown("Named Check disk space", true));
+    const el = title(container);
+    const copy = el.querySelector(".sr-only") as HTMLElement;
+    expect(copy.parentElement).toBe(el);
+    expect(el.classList.contains("relative")).toBe(true);
+    expect(el.classList.contains("truncate")).toBe(true);
   });
 
   it("swaps at once for a change that was not made automatically, such as a rename", () => {

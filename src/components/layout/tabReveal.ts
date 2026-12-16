@@ -42,3 +42,12 @@ export function revealOffset(spans: readonly TabSpan[], active: number, row: Row
   }
   return { offset: Math.min(Math.max(0, span.start - row.inset), row.max), extra: 0 };
 }
+
+/**
+ * Which tabs the row's start edge leaves mostly hidden at `scrollLeft` (less than half showing), as the
+ * START_PEEK_PX tail a resting row shows is. Such a tab is a cue that more tabs lie that way, not a target:
+ * its tail would otherwise be a lone close button for a tab whose name is out of sight.
+ */
+export function peekingAtStart(spans: readonly TabSpan[], scrollLeft: number): boolean[] {
+  return spans.map((s) => s.start < scrollLeft && s.end > scrollLeft && s.end - scrollLeft < (s.end - s.start) / 2);
+}

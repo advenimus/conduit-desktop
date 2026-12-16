@@ -54,7 +54,8 @@ describe("pane tab bars (spec 3.4)", () => {
     expect(declsOf(".cv-tab .cv-tab-close")).toEqual({ color: "var(--c-tab-fg)" });
     expect(declsOf(".cv-tab[data-active] .cv-tab-close")).toEqual({ color: "var(--c-tab-fg-active)" });
     expect(declsOf(".cv-tab:hover .cv-tab-close")).toEqual({ color: "var(--c-tab-fg-active)" });
-    expect(tabs).not.toMatch(/opacity:\s*0\b|visibility:\s*hidden|display:\s*none/);
+    // The one exception: a tab mostly hidden past the row's start (below).
+    expect(tabs.replace(/\.cv-tab\[data-cv-tab-peek\] \.cv-tab-close \{ visibility: hidden; \}/, "")).not.toMatch(/opacity:\s*0\b|visibility:\s*hidden|display:\s*none/);
   });
 
   it("drops the card and editor action rules", () => {
@@ -129,5 +130,33 @@ describe("unified title bar (macOS)", () => {
   it("matches the 38px bar the window buttons are centered in", () => {
     expect(readRepoFile("electron", "window-title-bar.ts")).toContain("{ x: 14, y: 12 }");
     expect(readRepoFile("src", "styles", "tokens.css")).toContain("--c-tabstrip-h: 38px;");
+  });
+});
+
+describe("the chat title reveal", () => {
+  it("brings the words in by opacity alone, inline, so the line cuts to its ellipsis as the settled title does", () => {
+    expect(declsOf(".animate-title-in")).not.toHaveProperty("display");
+    const moved = new Set<string>();
+    root.walkAtRules("keyframes", (rule) => {
+      if (rule.params !== "cv-title-in") return;
+      rule.walkDecls((d) => void moved.add(d.prop));
+    });
+    expect([...moved]).toEqual(["opacity"]);
+  });
+
+  it("uncovers the line left to right with a soft edge, so a cut title's ellipsis comes with the last words", () => {
+    expect(declsOf(".animate-title-wipe")).toMatchObject({
+      "mask-image": "linear-gradient(to right, #000 33.33%, transparent 66.67%)",
+      "mask-size": "300% 100%",
+      "mask-repeat": "no-repeat",
+    });
+  });
+});
+
+describe("a tab mostly hidden past the row's start", () => {
+  it("is no target, hides its close button and shows its surface faintly under the fade", () => {
+    expect(declsOf(".cv-tab[data-cv-tab-peek]")).toEqual({ "pointer-events": "none" });
+    expect(declsOf(".cv-tab[data-cv-tab-peek] .cv-tab-close")).toEqual({ visibility: "hidden" });
+    expect(declsOf(".cv-tab[data-cv-tab-peek] > .cv-tab-fill")).toEqual({ background: "var(--c-tab-hover-bg)" });
   });
 });

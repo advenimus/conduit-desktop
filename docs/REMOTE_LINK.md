@@ -403,7 +403,7 @@ The header and banner part, read as the desktop's chat pane reads them (older ho
 - `memory`: `off_chat` (the chat was started with memory off and runs on the host), `off_settings`
   (Settings, Memory turns memory off for every chat) or `on`. The header shows "Memory off" for
   either off value.
-- `title`: the chat list's title (the user's name for it, else the name a small model made from its first message, else the first line of its first message without its closing punctuation, cut at 80 characters with "…"), or `Chat`.
+- `title`: the chat list's title (the user's name for it, else the name a small model made from its first message, else the first line of its first message without its closing punctuation), or `Chat`. A first line longer than 80 UTF-16 units is cut on a word: at its last whitespace within the first 81 units (so a word that ends at 80 stays whole), or at 80 when one word runs past that (never inside a surrogate pair); closing punctuation and spaces left at the cut are dropped and "…" follows. The rule is `messageTitle` in `electron/services/chats/chat-name.ts`, with vectors shared with the phone in `electron/services/chats/__vectors__/chat-titles.json`.
 - `modes`: as `host.info`'s.
 - `paused`: the paused banner's title and lines, built by the desktop banner's own word module
   (`electron/services/chats/paused-words.ts`), or null. `vault` names the vault a lock paused the chat

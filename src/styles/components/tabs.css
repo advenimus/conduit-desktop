@@ -28,6 +28,11 @@
   .cv-tab[data-drop-target]::before { content: ""; position: absolute; left: -3px; top: 4px; bottom: 4px; width: 2px;
     border-radius: 1px; background: var(--c-accent); z-index: 2; }
   .cv-tab[data-dragging] { opacity: .5; }
+  /* A tab mostly hidden past the row's start is a cue, not a target: its tail would be a lone close for a tab
+     whose name is out of sight, so the close goes and its surface shows faintly under the start fade (D-3 note). */
+  .cv-tab[data-cv-tab-peek] { pointer-events: none; }
+  .cv-tab[data-cv-tab-peek] .cv-tab-close { visibility: hidden; }
+  .cv-tab[data-cv-tab-peek] > .cv-tab-fill { background: var(--c-tab-hover-bg); }
   /* Empty room after the last tab, sized by the row so it can rest with no tab cut at its start; cancels the row gap at width 0. */
   .cv-tabs-end { flex: none; align-self: stretch; margin-left: -4px; }
 }

@@ -187,6 +187,11 @@ describe("the one-time rewind tip", () => {
     expect(screen.queryByText(REWIND_TIP)).toBeNull();
   });
 
+  it("stays away in a chat already rewound, whose marker says it", () => {
+    show([...TURN, { type: "user_message", id: "u2", text: "And the backup box?" }, { type: "rewound", id: "part-1", messageId: "u2", at: 0 }], actions());
+    expect(screen.queryByText(REWIND_TIP)).toBeNull();
+  });
+
   it("stays away until the chat has a message of yours", () => {
     show([], actions());
     expect(screen.queryByText(REWIND_TIP)).toBeNull();

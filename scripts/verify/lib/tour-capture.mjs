@@ -199,6 +199,22 @@ export function textRows(page) {
       const box = clip(el, el.getBoundingClientRect());
       if (box) rows.push(box);
     }
+    // A text area taller than a row (the chat's message box) still holds lines of text, its placeholder
+    // included, which no text node shows: each line inside it is a row of its own.
+    for (const el of document.querySelectorAll('textarea')) {
+      if (!shown(el) || (el.value === '' && !el.placeholder)) continue;
+      const style = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+      const top = r.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop) - el.scrollTop;
+      const lines = Math.max(1, el.value.split('\n').length);
+      for (let i = 0; i < lines; i++) {
+        const y = top + i * line;
+        if (y + line <= r.top || y >= r.bottom) continue;
+        const box = clip(el, { left: r.left, right: r.right, top: Math.max(y, r.top), bottom: Math.min(y + line, r.bottom) });
+        if (box) rows.push(box);
+      }
+    }
     return rows;
   }, { rowMax: ROW_MAX_PX, settleMs: SETTLE_MAX_MS });
 }
