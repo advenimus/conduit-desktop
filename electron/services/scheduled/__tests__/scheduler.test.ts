@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Scheduler, type SchedulerDeps } from '../scheduler.js';
+import { PLAN_KEEP_MS, Scheduler, type SchedulerDeps } from '../scheduler.js';
 import type { ScheduledChatSetup } from '../scheduled-chat.js';
 import type { ChatStartOptions } from '../../chats/chat-host.js';
 import type { ChatProvider } from '../../chats/chat-events.js';
@@ -644,7 +644,7 @@ describe('the paid plan', () => {
     expect(w.started).toEqual([]);
     expect(scheduler.list().map((c) => [c.id, c.waiting])).toEqual([[id, { on: 'plan' }]]);
     w.plan.paid = true;
-    await pass(MINUTE);
+    await pass(PLAN_KEEP_MS);
     expect(w.started.map((s) => s.options.run)).toEqual([{ scheduleId: id, due: at(2026, 12, 5, 9), late: true }]);
     expect(scheduler.list()[0].waiting).toBeNull();
     scheduler.stop();
@@ -660,7 +660,7 @@ describe('the paid plan', () => {
     expect(scheduler.list()[0].waiting).toEqual({ on: 'plan' });
     expect(w.unlock).toEqual([]);
     w.plan.paid = true;
-    await pass(MINUTE);
+    await pass(PLAN_KEEP_MS);
     expect(scheduler.list()[0].waiting).toEqual({ on: 'vaults', vaults: [HOME] });
     expect(w.unlock).toEqual([`waits ${id.slice(0, 8)} Backup check {"on":"vaults","vaults":[{"id":"v-home","name":"Home"}]}`]);
     scheduler.stop();
@@ -677,7 +677,7 @@ describe('the paid plan', () => {
     expect(w.started).toHaveLength(1);
     expect(scheduler.list()).toHaveLength(1);
     w.plan.paid = true;
-    await pass(MINUTE);
+    await pass(PLAN_KEEP_MS);
     expect(w.started).toHaveLength(2);
     scheduler.stop();
   });
@@ -723,6 +723,42 @@ describe('the paid plan', () => {
     await pass(DAY);
     expect(w.plan.asked).toBe(1);
     expect(scheduler.list()[0].waiting?.on).toBe('previous_run');
+    scheduler.stop();
+  });
+
+  it('asks the plan for a run waiting on an unlock only now and then, not at every check or chat event', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(HOUR);
+    expect(w.plan.asked).toBe(1);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'vaults', vaults: [HOME] });
+    for (let i = 0; i < 10; i++) await scheduler.check();
+    await pass(PLAN_KEEP_MS - MINUTE);
+    expect(w.plan.asked).toBe(1);
+    await pass(MINUTE);
+    expect(w.plan.asked).toBe(2);
+    w.open.add('v-home');
+    await scheduler.check();
+    expect(w.plan.asked).toBe(2);
+    expect(w.started).toHaveLength(1);
+    scheduler.stop();
+  });
+
+  it('asks the plan afresh for Run now', async () => {
+    const w = world();
+    w.plan.paid = false;
+    w.open.clear();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    await pass(HOUR);
+    expect(w.plan.asked).toBe(1);
+    w.plan.paid = true;
+    w.open.add('v-home');
+    await scheduler.runNow(id);
+    expect(w.plan.asked).toBe(2);
+    expect(w.started).toHaveLength(1);
     scheduler.stop();
   });
 

@@ -21,7 +21,7 @@ import { chatListChanged } from '../services/chats/chat-list-changes.js';
 import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete.js';
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
-import { resumePoint } from '../services/chats/chat-record.js';
+import { CHAT_NOT_FOUND, savedResume } from '../services/chats/saved-resume.js';
 import { chosenReach, type VaultReach } from '../services/chats/vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
 import { vaultNameOf } from '../services/vault-name.js';
@@ -217,7 +217,7 @@ function queryOf(raw: unknown): string {
   return query;
 }
 
-const NOT_FOUND = 'This chat was not found.';
+const NOT_FOUND = CHAT_NOT_FOUND;
 /** Longer than any id Conduit gives a message or a hidden part. */
 const ID_LIMIT = 100;
 
@@ -335,12 +335,8 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
 export async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const text = field(raw, 'text') === undefined ? null : textOf(raw);
-  const saved = await deps.saved.read(chatId, deps.viewerId());
-  if (!saved) throw new Error(NOT_FOUND);
-  const point = resumePoint(saved.events);
-  if (!point) throw new Error('This chat cannot continue. Start a new chat to carry on.');
-  deps.saved.begin(saved.header);
-  await deps.host.resume(chatId, saved.header.provider, point, saved.events, text);
+  const { provider, point, saved } = await savedResume(deps.saved, chatId, deps.viewerId());
+  await deps.host.resume(chatId, provider, point, saved, text);
 }
 
 /**
@@ -371,16 +367,16 @@ export function withChatDefaults(deps: ChatIpcDeps, raw: Record<string, unknown>
 }
 
 /** Changes which vaults an open chat can reach, as its "Can reach" picker does. */
-export function setChatReach(deps: ChatIpcDeps, raw: unknown): void {
+export async function setChatReach(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
-  deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
+  await deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
 }
 
 /** Changes an open chat's approval mode, as its mode pill does; the mode becomes the one used last. */
-export function setChatApprovalMode(deps: ChatIpcDeps, raw: unknown): void {
+export async function setChatApprovalMode(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const mode = approvalModeOf(raw, 'mode');
-  deps.host.setApprovalMode(chatId, mode);
+  await deps.host.setApprovalMode(chatId, mode);
   deps.rememberApprovalMode(mode);
 }
 
@@ -408,8 +404,8 @@ export async function stopChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
 }
 
 /** What rewinding an open chat to before the user's message would change, for the confirm step. */
-export function chatRewindPlan(deps: ChatIpcDeps, raw: unknown): RewindPlan {
-  const plan = deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
+export async function chatRewindPlan(deps: ChatIpcDeps, raw: unknown): Promise<RewindPlan> {
+  const plan = await deps.host.rewindPlan(chatIdOf(raw), messageIdOf(raw));
   if (!plan) throw new Error('That message is not in the chat any more.');
   return plan;
 }

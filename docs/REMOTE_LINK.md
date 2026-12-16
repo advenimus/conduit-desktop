@@ -373,13 +373,20 @@ Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `as
 `host.info`; default every open vault, including vaults opened later), optional `model` (a row's
 `value` from `host.info` `models`; `null` is the provider's Default), optional `effort` (a level the
 model takes, or `null` for the default), optional `memoryOff` (true: the chat neither reads nor saves memories, as the desktop's "Don't use
-memory"), and `text`, the first message. These are checked as the desktop's New chat checks them; any other argument
+memory"), optional `startId` (the phone's own id for this new chat, in the request id's form, made once
+per New chat sheet; see below), and `text`, the first message. These are checked as the desktop's New chat checks them; any other argument
 is ignored. Without `model` (and `effort`) the chat runs on the model and effort the host sets for new
 chats on that provider (Settings, Chats and agents, New chats; the provider's own defaults when none are set).
 A chat keeps its provider for life, so there is no going on from one chat in a new one: a start that
 names `continueFrom` (older phones sent it) is refused with `bad_request` "A chat keeps its provider.
 Start a new chat instead." rather than started without what it asked for. The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the
-first message was taken; when it could not be sent the new chat is closed and the answer says why.
+first message was taken (for both providers, never once the reply ended); when it could not be sent the new chat is closed and the answer says why.
+
+A start that names a `startId` the host has seen for the account starts nothing: it gets the answer of
+the start that first named it, waiting for it when that one is still starting. So a phone that gave up
+waiting and sends the same New chat again, under a new request id, gets the chat it already started. A
+start that failed started nothing, and its `startId` may start again. The host remembers the last 200
+start ids while it runs. A host that does not know `startId` ignores it and starts a new chat each time.
 
 ### `question.get`
 

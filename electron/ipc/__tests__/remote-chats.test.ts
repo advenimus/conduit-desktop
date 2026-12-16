@@ -56,11 +56,11 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
-    setApprovalMode: vi.fn(),
-    setReach: vi.fn(),
+    setApprovalMode: vi.fn(async () => {}),
+    setReach: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === RUNNING || id === 'new-chat'),
     isRunning: vi.fn((id: string) => id === RUNNING),
-    rewindPlan: vi.fn((_chatId: string, _messageId: string): RewindPlan | null => null),
+    rewindPlan: vi.fn(async (_chatId: string, _messageId: string): Promise<RewindPlan | null> => null),
     rewind: vi.fn(async (_chatId: string, _messageId: string, _options: unknown) => {}),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
@@ -323,6 +323,32 @@ describe('the chats a paired phone reaches', () => {
     expect(s.host.start).not.toHaveBeenCalled();
   });
 
+  it('gives a start sent again with the same start id the chat the first one started, also while it still starts', async () => {
+    const s = setup();
+    let taken = () => {};
+    s.host.send.mockImplementationOnce(() => new Promise<void>((resolve) => (taken = resolve)));
+    const first = s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go');
+    const again = s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go');
+    taken();
+    expect(await first).toEqual({ chatId: 'new-chat' });
+    expect(await again).toEqual({ chatId: 'new-chat' });
+    expect(await s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).toEqual({ chatId: 'new-chat' });
+    expect(s.host.start).toHaveBeenCalledTimes(1);
+    expect(s.host.start).toHaveBeenCalledWith('codex', { approvalMode: 'full_auto' });
+
+    await s.remote.start({ provider: 'codex', startId: 'sheet-2' }, 'go');
+    await s.remote.start({ provider: 'codex' }, 'go');
+    expect(s.host.start).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets a start id whose start failed start again, since it started nothing', async () => {
+    const s = setup();
+    s.host.send.mockRejectedValueOnce(new Error('Codex is not installed on this computer.'));
+    await expect(s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).rejects.toThrow('Codex is not installed on this computer.');
+    expect(await s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).toEqual({ chatId: 'new-chat' });
+    expect(s.host.start).toHaveBeenCalledTimes(2);
+  });
+
   it('closes a new chat whose first message could not be sent', async () => {
     const s = setup();
     s.host.send.mockRejectedValueOnce(new Error('Claude Code is not installed.'));
@@ -530,7 +556,7 @@ describe('rewinding a chat from a paired phone', () => {
   it("shows what a rewind would change as the desktop's confirm step, scrubbed, naming only the sessions still open", async () => {
     const s = setup();
     await savedChat(s.saved, RUNNING, [said('one')]);
-    s.host.rewindPlan.mockReturnValueOnce({
+    s.host.rewindPlan.mockResolvedValueOnce({
       text: 'deploy with hunter2',
       messages: 2,
       staysDone: [

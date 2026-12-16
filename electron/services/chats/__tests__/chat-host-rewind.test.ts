@@ -96,7 +96,7 @@ describe('rewinding a chat', () => {
 
   it('says what the rewind will change before it happens', async () => {
     const { h, chatId } = await threeMessages();
-    expect(h.rewindPlan(chatId, 'msg-2')).toMatchObject({ text: 'open s-2', messages: 2, sessions: ['s-2', 's-3'] });
+    expect(await h.rewindPlan(chatId, 'msg-2')).toMatchObject({ text: 'open s-2', messages: 2, sessions: ['s-2', 's-3'] });
   });
 
   it('keeps the sessions open unless asked, and then closes only those opened after the point', async () => {
@@ -126,7 +126,7 @@ describe('rewinding a chat', () => {
     await expect(h.rewind(chatId, 'msg-2', { closeSessions: true })).rejects.toThrow('Claude could not go back.');
     expect(published).toHaveLength(before);
     expect(closed).toEqual([]);
-    expect(h.rewindPlan(chatId, 'msg-2')).not.toBeNull();
+    expect(await h.rewindPlan(chatId, 'msg-2')).not.toBeNull();
   });
 
   it('tells the chat its context again with the next message after a rewind to before the first message', async () => {
@@ -153,7 +153,7 @@ describe('rewinding a chat', () => {
     await h.switchBack(chatId, 'id-2');
     expect(made[0].switches).toEqual(['id-2']);
     expect(published.at(-1)).toEqual({ chatId, event: { type: 'switched_back', id: 'id-2', at: 42 } });
-    expect(h.rewindPlan(chatId, 'msg-3')).toMatchObject({ text: 'open s-3' });
+    expect(await h.rewindPlan(chatId, 'msg-3')).toMatchObject({ text: 'open s-3' });
   });
 
   it('publishes what the provider said while going back or switching after the marker, so a saved chat reads in order', async () => {
@@ -190,7 +190,7 @@ describe('rewinding a chat that continued after a restart', () => {
     const { h, resumed, published } = host();
     await h.resume('chat-1', 'claude', { conversationId: 'thread-a', model: null }, saved);
     expect(resumed[0].point.lines?.current.messages.map((m) => m.id)).toEqual(['old-1', 'old-2']);
-    expect(h.rewindPlan('chat-1', 'old-2')).toMatchObject({ text: 'two', messages: 1 });
+    expect(await h.rewindPlan('chat-1', 'old-2')).toMatchObject({ text: 'two', messages: 1 });
     await h.rewind('chat-1', 'old-2', { closeSessions: false });
     expect(resumed[0].chat.rewinds).toEqual([['old-2', 'id-1']]);
     expect(published.at(-1)?.event).toEqual({ type: 'rewound', id: 'id-1', messageId: 'old-2', at: 42 });
@@ -209,7 +209,7 @@ describe('the approval rules through a rewind', () => {
     await t.h.send(chatId, 'open s-1');
     await t.h.send(chatId, 'open s-2');
     rules.allowAsset(chatId, { vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' });
-    t.h.setApprovalMode(chatId, 'full_auto');
+    await t.h.setApprovalMode(chatId, 'full_auto');
     return { ...t, rules, chatId };
   }
 

@@ -33,11 +33,11 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
-    setApprovalMode: vi.fn(),
-    setReach: vi.fn(),
+    setApprovalMode: vi.fn(async (_chatId: string, _mode: string) => {}),
+    setReach: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === NEWER),
     isRunning: vi.fn((_id: string) => false),
-    rewindPlan: vi.fn((_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
+    rewindPlan: vi.fn(async (_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
     rewind: vi.fn(async () => {}),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
@@ -311,9 +311,7 @@ describe('the approval mode of chats over IPC', () => {
 
   it('keeps the mode used last when the change is refused', async () => {
     const { host, ipc, lastMode } = setup();
-    host.setApprovalMode.mockImplementation(() => {
-      throw new Error('This chat is not open.');
-    });
+    host.setApprovalMode.mockRejectedValue(new Error('This chat is not open.'));
     await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-9', mode: 'full_auto' })).rejects.toThrow('This chat is not open.');
     expect(lastMode.value).toBeUndefined();
   });

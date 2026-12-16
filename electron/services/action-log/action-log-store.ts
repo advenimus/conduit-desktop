@@ -1,8 +1,9 @@
 /**
  * The agent activity log on this computer: one AES-256-GCM encrypted record per line, under a
  * random key sealed by the OS secure store, the way the app keeps its other local secrets. Records older than KEEP_DAYS are dropped. When the key cannot be used, new
- * records are kept in memory until the app quits and nothing on disk is touched. A line cut short
- * when the app quit mid-write is removed the next time the log opens.
+ * records are kept in memory until the app quits and nothing on disk is touched. A write that fails
+ * keeps its record in memory, written ahead of the next one. A line cut short when the app quit
+ * mid-write is removed the next time the log opens; one a failed write cut short stays a line of its own.
  *
  * Each sealed record also holds a digest of the line before it, so a record taken out of the log or
  * moved shows as a break when the log is read. Dropping old records keeps the lines as written, so a
@@ -129,6 +130,10 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
   let loadedBreaks = 0;
   /** The last line on disk, which the next record links to. */
   let lastLine: string | null = null;
+  /** Records a failed write left in memory, written ahead of the next record. */
+  let unwritten: ActionRecord[] = [];
+  /** A failed write may have cut a line short: the next write starts on a line of its own. */
+  let endChecked = true;
 
   const oldest = () => deps.now() - KEEP_DAYS * DAY_MS;
   const exists = (file: string) => fs.existsSync(file);
@@ -192,10 +197,25 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     memory = [...memory, record].slice(-MEMORY_MAX);
   };
 
-  const writeLine = async (record: ActionRecord): Promise<void> => {
-    key ??= await createKey();
+  const endLine = (): void => {
+    if (endChecked) return;
+    if (exists(logFile()) && fs.statSync(logFile()).size > 0) {
+      const last = Buffer.alloc(1);
+      const fd = fs.openSync(logFile(), 'r');
+      try {
+        fs.readSync(fd, last, 0, 1, fs.statSync(logFile()).size - 1);
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (last[0] !== 0x0a) fs.appendFileSync(logFile(), '\n');
+    }
+    endChecked = true;
+  };
+
+  const writeLine = (sealWith: Buffer, record: ActionRecord): void => {
+    endLine();
     if (loaded === null) readLines();
-    const line = seal(key, record, lastLine);
+    const line = seal(sealWith, record, lastLine);
     fs.appendFileSync(logFile(), `${line}\n`, { mode: FILE_MODE });
     lastLine = line;
     // In place: copying the whole log on every request would cost more than the request.
@@ -204,12 +224,27 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
 
   const append = async (record: ActionRecord): Promise<void> => {
     if ((await ready()) !== 'saved') return keep(record);
-    try {
-      await writeLine(record);
-    } catch (err) {
-      console.warn(`${LOG} could not save to the activity log; activity is kept until the app quits`, { name: errName(err) });
-      state = 'not_saved';
-      keep(record);
+    const pending = [...unwritten, record];
+    unwritten = [];
+    if (key === null) {
+      try {
+        key = await createKey();
+      } catch (err) {
+        console.warn(`${LOG} could not save to the activity log; activity is kept until the app quits`, { name: errName(err) });
+        state = 'not_saved';
+        pending.forEach(keep);
+        return;
+      }
+    }
+    for (const [i, next] of pending.entries()) {
+      try {
+        writeLine(key, next);
+      } catch (err) {
+        console.warn(`${LOG} could not save to the activity log; the record is written with the next one`, { name: errName(err) });
+        endChecked = false;
+        unwritten = pending.slice(i).slice(-MEMORY_MAX);
+        return;
+      }
     }
   };
 
@@ -217,7 +252,7 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     if ((await ready()) === 'saved' && deps.now() - prunedAt >= PRUNE_EVERY_MS) prune();
     if (state !== 'saved') return { records: memory.filter((r) => r.at >= oldest()), skipped: 0, breaks: 0 };
     const { records, skipped } = readLines();
-    return { records, skipped: skipped + dropped, breaks: loadedBreaks };
+    return { records: unwritten.length === 0 ? records : [...records, ...unwritten], skipped: skipped + dropped, breaks: loadedBreaks };
   };
 
   const startOver = async (): Promise<void> => {

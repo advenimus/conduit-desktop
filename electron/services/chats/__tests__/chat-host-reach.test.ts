@@ -68,9 +68,9 @@ describe("a chat's vault reach", () => {
     const { h, reaches, reachEvents } = host();
     const chatId = h.start('claude', { reach: WORK });
     await h.send(chatId, 'hi');
-    h.setReach(chatId, CLINIC);
+    await h.setReach(chatId, CLINIC);
     expect(reaches.of(chatId)).toEqual(CLINIC);
-    h.setReach(chatId, ALL_OPEN_VAULTS);
+    await h.setReach(chatId, ALL_OPEN_VAULTS);
     expect(reaches.of(chatId)).toEqual(ALL_OPEN_VAULTS);
     expect(reachEvents().map((p) => p.event)).toEqual([
       { type: 'vault_reach', reach: WORK },
@@ -82,7 +82,7 @@ describe("a chat's vault reach", () => {
   it('records a change made before the chat said anything after the starting reach', async () => {
     const { h, reachEvents } = host();
     const chatId = h.start('claude', { reach: WORK });
-    h.setReach(chatId, CLINIC);
+    await h.setReach(chatId, CLINIC);
     expect(reachEvents()).toEqual([]);
     await h.send(chatId, 'hi');
     expect(reachEvents().map((p) => p.event)).toEqual([
@@ -91,12 +91,12 @@ describe("a chat's vault reach", () => {
     ]);
   });
 
-  it('is forgotten when the chat closes, and refused for a chat that is not open', () => {
+  it('is forgotten when the chat closes, and refused for a chat that is not open', async () => {
     const { h, reaches } = host();
     const chatId = h.start('claude', { reach: WORK });
     h.close(chatId);
     expect(reaches.of(chatId)).toBeNull();
-    expect(() => h.setReach(chatId, CLINIC)).toThrow('This chat is not open.');
+    await expect(h.setReach(chatId, CLINIC)).rejects.toThrow('This chat is not open.');
     expect(reaches.of(chatId)).toBeNull();
   });
 
@@ -124,15 +124,15 @@ describe("a chat's vault reach", () => {
   it('records a change of a continued chat', async () => {
     const { h, reachEvents } = host();
     await h.resume('chat-saved', 'claude', { conversationId: 'c-1', model: null }, [{ type: 'vault_reach', reach: CLINIC }]);
-    h.setReach('chat-saved', WORK);
+    await h.setReach('chat-saved', WORK);
     expect(reachEvents()).toEqual([{ chatId: 'chat-saved', event: { type: 'vault_reach', reach: WORK } }]);
   });
 
-  it('limits a Codex chat as it limits a Claude chat, at start and later', () => {
+  it('limits a Codex chat as it limits a Claude chat, at start and later', async () => {
     const { h, reaches } = host();
     const chatId = h.start('codex', { reach: WORK });
     expect(reaches.of(chatId)).toEqual(WORK);
-    h.setReach(chatId, CLINIC);
+    await h.setReach(chatId, CLINIC);
     expect(reaches.of(chatId)).toEqual(CLINIC);
   });
 });

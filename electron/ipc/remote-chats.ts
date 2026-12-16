@@ -113,6 +113,9 @@ export interface ChatSessionPictures {
   take(chatId: string, sessionId: string, maxWidth: number): Promise<RemoteSessionPicture | 'gone' | null>;
 }
 
+/** How many phone start ids are remembered, so a New chat sent again gets the chat it started. */
+const STARTS_REMEMBERED = 200;
+
 /** Base64 characters of a saved picture sent to a phone, which takes messages of at least 16 MiB. */
 export const REMOTE_PICTURE_MAX = 12 * 1024 * 1024;
 const NO_PICTURE = 'That picture is not in the chat.';
@@ -266,6 +269,21 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     return chats.find((c) => c.header.chatId === chatId)?.title ?? null;
   }
 
+  /** Each start a phone named with its own id, by account and id: running or done, never failed. */
+  const starts = new Map<string, Promise<{ chatId: string }>>();
+
+  async function startNew({ startId: _id, ...start }: RemoteChatStart, text: string): Promise<{ chatId: string }> {
+    if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
+    const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
+    try {
+      await sendToChat(chat, { chatId, text });
+    } catch (err) {
+      chat.host.close(chatId);
+      throw err;
+    }
+    return { chatId };
+  }
+
   const memory = (): RemoteMemoryAnswers => {
     if (!deps.memory) throw new Error(NO_MEMORY);
     return deps.memory;
@@ -355,16 +373,19 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       if (chat.host.isOpen(chatId)) await stopChat(chat, { chatId });
     },
 
-    async start(start, text) {
-      if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
-      const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
-      try {
-        await sendToChat(chat, { chatId, text });
-      } catch (err) {
-        chat.host.close(chatId);
-        throw err;
-      }
-      return { chatId };
+    start(start, text) {
+      if (start.startId === undefined) return startNew(start, text);
+      const key = JSON.stringify([chat.viewerId(), start.startId]);
+      const known = starts.get(key);
+      if (known) return known;
+      const started = startNew(start, text);
+      starts.set(key, started);
+      if (starts.size > STARTS_REMEMBERED) starts.delete(starts.keys().next().value as string);
+      // A start that failed started nothing, so the same id may try again.
+      started.catch(() => {
+        if (starts.get(key) === started) starts.delete(key);
+      });
+      return started;
     },
 
     async settings(chatId) {
@@ -443,7 +464,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async rewindPlan(chatId, messageId) {
       await visible(chatId);
-      const plan = chatRewindPlan(chat, { chatId, messageId });
+      const plan = await chatRewindPlan(chat, { chatId, messageId });
       const clean = remoteText(chat.scrub());
       const text = (value: string | null) => (value === null ? null : clean(value));
       return {

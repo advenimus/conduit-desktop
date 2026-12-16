@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import readline from 'node:readline';
 import { CODEX_CLIENT_INFO } from '../codex/codex-app-server.js';
+import { stopProgram } from './stop-program.js';
 const ACCOUNT_READ_ID = 2;
 
 /** The `account/read` result, or null when Codex did not answer in time or answered with an error. */
@@ -23,7 +24,7 @@ export function readCodexAccount(executable: string, env: Record<string, string>
       clearTimeout(timer);
       lines.close();
       child.stdin.end();
-      if (child.exitCode === null) child.kill();
+      stopProgram(child);
       resolve(value);
     };
     const timer = setTimeout(() => finish(null), timeoutMs);
