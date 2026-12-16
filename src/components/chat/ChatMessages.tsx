@@ -77,17 +77,17 @@ export function endsOnError(messages: readonly ChatMessage[]): boolean {
   return last?.role === "note" && last.tone === "error";
 }
 
-function ContinueButton({ onContinue }: { onContinue: () => void }) {
+function ContinueButton({ onContinue, continuing }: { onContinue: () => void; continuing: boolean }) {
   return (
     <span data-cv-chat-continue="" className="flex">
-      <Button size="sm" icon="playerPlay" onClick={onContinue}>
+      <Button size="sm" icon="playerPlay" onClick={onContinue} loading={continuing}>
         Continue
       </Button>
     </span>
   );
 }
 
-const Note = memo(function Note({ message, onContinue }: { message: Extract<ChatMessage, { role: "note" }>; onContinue?: () => void }) {
+const Note = memo(function Note({ message, onContinue, continuing = false }: { message: Extract<ChatMessage, { role: "note" }>; onContinue?: () => void; continuing?: boolean }) {
   const error = message.tone === "error";
   return (
     <div data-cv-chat-note={message.tone} className="flex flex-col">
@@ -95,7 +95,7 @@ const Note = memo(function Note({ message, onContinue }: { message: Extract<Chat
         icon={error ? "alertCircle" : "infoCircle"}
         tone={error ? "danger" : "neutral"}
         emphasis={error ? "strong" : "muted"}
-        action={onContinue && <ContinueButton onContinue={onContinue} />}
+        action={onContinue && <ContinueButton onContinue={onContinue} continuing={continuing} />}
       >
         <WithCode text={message.text} />
       </InlineNote>
@@ -164,16 +164,21 @@ interface ListProps {
   waiting?: RowQuestions;
   /** Continue an ended chat, shown on its closing error line. */
   onContinue?: () => void;
+  /** The chat is being continued, so Continue waits. */
+  continuing?: boolean;
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue }: ListProps) {
+function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue, continuing }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
       {messages.map((message) => {
         if (message.role === "user") return <UserMessage key={message.id} text={message.text} context={message.context} messageId={message.messageId} actions={actions} menu />;
-        if (message.role === "note") return <Note key={message.id} message={message} onContinue={message === last && endsOnError(messages) ? onContinue : undefined} />;
+        if (message.role === "note") {
+          const closing = message === last && endsOnError(messages);
+          return <Note key={message.id} message={message} onContinue={closing ? onContinue : undefined} continuing={closing && continuing === true} />;
+        }
         if (message.role === "receipt") return <ChatReceipt key={message.id} message={message} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
         if (message.role === "memory") return <MemoryNote key={message.id} message={message} onUndo={onUndoMemory} onKeep={onKeepMemory} />;
@@ -208,6 +213,7 @@ export default function ChatMessages({
   memoryOffer,
   waiting,
   onContinue,
+  continuing,
 }: {
   /** Names the chat shown; a different one starts at the bottom again. */
   chatKey?: string;
@@ -221,6 +227,8 @@ export default function ChatMessages({
   waiting?: RowQuestions;
   /** Continue an ended chat whose last line is an error. */
   onContinue?: () => void;
+  /** The chat is being continued, so Continue waits. */
+  continuing?: boolean;
 }) {
   const end = useRef<HTMLDivElement>(null);
   useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
@@ -231,7 +239,7 @@ export default function ChatMessages({
 
   return (
     <div data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select", ROW_GUTTER)}>
-      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} />
+      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} continuing={continuing} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}
       {canRewind && !rewound && <RewindTip />}

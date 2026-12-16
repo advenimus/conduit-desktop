@@ -331,7 +331,7 @@ export default function ChatView() {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages key={shownChat} chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void continueChat() : undefined} />
+          <ChatMessages key={shownChat} chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
         )}
       </div>
       {!empty && <ChatJumpButton scroller={scroller} questions={questions} chatKey={chatId ?? "new"} />}
@@ -346,7 +346,7 @@ export default function ChatView() {
       )}
       {canContinue && !endsOnError(shownTranscript.messages) && (
         <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-2">
-          <Button size="sm" icon="playerPlay" onClick={() => void continueChat()}>
+          <Button size="sm" icon="playerPlay" onClick={() => void carryOn()} loading={continuing}>
             Continue
           </Button>
         </div>
