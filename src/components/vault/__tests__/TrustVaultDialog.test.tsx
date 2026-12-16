@@ -119,3 +119,13 @@ describe("the trust dialog for a team vault", () => {
     expect(useTrustStore.getState().trusted).toEqual([]);
   });
 });
+
+describe("the trust dialog asked for another vault", () => {
+  it("does not keep the password typed for the first vault", () => {
+    render(<TrustVaultDialog />);
+    typePassword("fake-typed-master");
+    act(() => useTrustStore.getState().ask({ vaultId: "lin-home", name: "Home", kind: "personal" }));
+    expect((screen.getByLabelText("Master password for Home") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByDisplayValue("fake-typed-master")).toBeNull();
+  });
+});

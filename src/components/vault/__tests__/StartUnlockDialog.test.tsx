@@ -185,3 +185,17 @@ describe("the start unlock prompt on Windows", () => {
     expect(dialog()!.textContent).toContain("Windows Hello didn't work. Type the passwords instead.");
   });
 });
+
+describe("the start unlock prompt when the rows change", () => {
+  it("keeps a typed password with its own vault", () => {
+    const SPARE: StartUnlockVault = { ...OLD, vaultId: "lin-spare", name: "Spare", path: "/v/Spare.conduit" };
+    useStartUnlockStore.setState({ vaults: [OLD, SPARE] });
+    render(<StartUnlockDialog />);
+    fireEvent.change(screen.getByLabelText("Master password for Old servers"), { target: { value: "fake-typed-master" } });
+
+    act(() => useStartUnlockStore.setState({ vaults: [SPARE] }));
+
+    expect((screen.getByLabelText("Master password for Spare") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByDisplayValue("fake-typed-master")).toBeNull();
+  });
+});

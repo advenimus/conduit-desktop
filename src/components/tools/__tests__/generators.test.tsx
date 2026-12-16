@@ -92,6 +92,20 @@ describe("SshKeyGeneratorDialog", () => {
     expect(footer).toEqual(["Regenerate", "Copy install command", "Use private key", "Copy public key and close"]);
   });
 
+  it("hides each new key pair's private key, even after the last one was shown", async () => {
+    render(<SshKeyGeneratorDialog onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Generate key pair" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show" }));
+    expect(screen.getByRole("button", { name: "Hide" })).toBeInTheDocument();
+
+    invoke.mockImplementation(async (channel) => (channel === "ssh_generate_keypair" ? { ...KEY, privateKey: "PRIVATE-2", fingerprint: "SHA256:def" } : null));
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Regenerate" })[0]));
+    await screen.findByText("SHA256:def");
+
+    expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show" })).toBeInTheDocument();
+  });
+
   it("flags mismatched passphrases", () => {
     render(<SshKeyGeneratorDialog onClose={() => {}} />);
     fireEvent.change(screen.getByPlaceholderText("Leave empty for no passphrase"), { target: { value: "a" } });
