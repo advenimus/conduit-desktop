@@ -129,8 +129,8 @@ interface ChatState {
   openChat: (chatId: string) => Promise<void>;
   /** Drops a deleted chat, emptying the pane when it showed. */
   forget: (chatId: string) => void;
-  /** Shows the signed-in account's newest saved chat, unless a chat was started meanwhile. */
-  loadSaved: () => Promise<void>;
+  /** Shows the signed-in account's newest saved chat, unless a chat was started meanwhile; false when main gave no answer. */
+  loadSaved: () => Promise<boolean>;
   /** The account whose newest saved chat was shown; undefined before any was. */
   savedFor: string | null | undefined;
   /** Shows the account's newest saved chat once, when the account is new to this window; a pane drawn again keeps the chat it showed. */
@@ -427,7 +427,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       latest = answer;
     } catch (err) {
       console.warn("[chat] could not load the saved chat", err);
-      return;
+      return false;
     } finally {
       savedReads.delete(read);
     }
@@ -436,28 +436,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // a provider or model picked for the next chat while this loaded.
     const now = get();
     const pickedMeanwhile = now.chatId === null && now.transcript !== before.transcript;
-    if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return;
+    if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return true;
     const chat = latest.chat;
     if (!chat) {
       set((s) => ({ parked: parkShown(s), chatId: null, transcript: freshTranscript(nextProvider(s.transcript.provider), s.lastMode), sendError: null, paused: null, draft: s.chatId === null ? s.draft : s.draft + 1 }));
-      return;
+      return true;
     }
     // The newest chat is already held here, as it is now; the file would be behind it.
-    if (now.chatId === chat.chatId) return;
+    if (now.chatId === chat.chatId) return true;
     const held = now.parked[chat.chatId];
     if (held) {
       set((s) => ({ parked: without(parkShown(s), chat.chatId), chatId: chat.chatId, ...held, paused: null, draft: s.draft + 1 }));
-      return;
+      return true;
     }
     const transcript = savedTranscript(chat);
     set((s) => ({ parked: parkShown(s), chatId: chat.chatId, transcript, sendError: null, paused: savedPause(chat, transcript), draft: s.chatId === null ? s.draft : s.draft + 1 }));
     replayNewer(read, chat);
+    return true;
   },
 
   loadSavedFor: async (userId) => {
     if (get().savedFor === userId) return;
     set({ savedFor: userId });
-    await get().loadSaved();
+    // A load that got no answer is asked again the next time the pane asks for this account.
+    if (!(await get().loadSaved()) && get().savedFor === userId) set({ savedFor: undefined });
   },
 
   startOverSaved: async () => {

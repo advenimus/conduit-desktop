@@ -435,6 +435,17 @@ describe('the chat list over IPC', () => {
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ chat: { chatId: NEWER, seq: 5, events: [{}, { text: 'All four passed last night.' }, { type: 'turn_ended' }] } });
   });
 
+  it('opens a chat running here when chats cannot be saved on this computer, from what is kept until quit', async () => {
+    const { ipc, recorder } = setup({ usable: false });
+    recorder.started(NEWER, 'claude');
+    recorder.record({ chatId: NEWER, event: { type: 'user_message', text: 'check the backups' } });
+    recorder.record({ chatId: NEWER, event: { type: 'text_delta', text: 'Checking' } });
+    expect(await ipc.invoke('chat_saved_read', { chatId: NEWER })).toMatchObject({
+      chat: { chatId: NEWER, live: true, seq: 2, events: [{ type: 'user_message', text: 'check the backups' }, { type: 'text_delta', text: 'Checking' }] },
+    });
+    expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'not_saved', chat: { chatId: NEWER } });
+  });
+
   it('pins, archives and names a chat; the name is scrubbed of secrets and checked', async () => {
     const { ipc, saved, scrub } = setup();
     await savedChat(saved, OLDER, 'older');
