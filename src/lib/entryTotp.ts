@@ -14,7 +14,8 @@ export function readEntryTotp(entryId: string, vaultId?: string | null): Promise
 }
 
 export function useEntryTotp(entryId: string | null, vaultId?: string | null): TotpResult | null {
-  const [shown, setShown] = useState<TotpResult | null>(null);
+  // The code is held with the entry it was read for, so a render for another entry never shows it.
+  const [shown, setShown] = useState<{ entryId: string; result: TotpResult } | null>(null);
 
   useEffect(() => {
     setShown(null);
@@ -29,7 +30,7 @@ export function useEntryTotp(entryId: string | null, vaultId?: string | null): T
         const result = await readEntryTotp(entryId, vaultId);
         if (cancelled) return;
         current = result ? { result, at: Date.now() } : null;
-        setShown(result);
+        setShown(result ? { entryId, result } : null);
       } catch {
         if (!cancelled) setShown(null);
       } finally {
@@ -41,7 +42,7 @@ export function useEntryTotp(entryId: string | null, vaultId?: string | null): T
       if (!current || asking) return;
       const left = current.result.remainingSeconds - Math.floor((Date.now() - current.at) / 1000);
       if (left <= 0) void ask();
-      else setShown({ ...current.result, remainingSeconds: left });
+      else setShown({ entryId, result: { ...current.result, remainingSeconds: left } });
     };
 
     void ask();
@@ -52,5 +53,5 @@ export function useEntryTotp(entryId: string | null, vaultId?: string | null): T
     };
   }, [entryId, vaultId]);
 
-  return shown;
+  return shown !== null && shown.entryId === entryId ? shown.result : null;
 }
