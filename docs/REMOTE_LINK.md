@@ -231,7 +231,7 @@ phone then keeps its own):
 - `blocked`: per provider, the title of the start view's warning when Claude Code or Codex is not
   installed, too old or not signed in (`"Claude Code is not installed"`, `"… needs an update"`,
   `"… is not signed in"`), else null. The phone shows the title with "Fix this at the computer." and
-  Check again, and keeps Send off for that provider. The host runs the same check as Settings, AI,
+  Check again, and keeps Send off for that provider. The host runs the same check as Settings, Chats and agents,
   which runs the programs and can take seconds, so `host.info` never waits for it: it gives the last
   result (nothing blocked before the first check ends) and reads the installs again in the background
   once that result is a minute old; `host.changed` follows when the answer changes. How a program is
@@ -367,7 +367,7 @@ Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `as
 model takes, or `null` for the default), optional `memoryOff` (true: the chat neither reads nor saves memories, as the desktop's "Don't use
 memory"), and `text`, the first message. These are checked as the desktop's New chat checks them; any other argument
 is ignored. Without `model` (and `effort`) the chat runs on the model and effort the host sets for new
-chats on that provider (Settings, AI, New chats; the provider's own defaults when none are set).
+chats on that provider (Settings, Chats and agents, New chats; the provider's own defaults when none are set).
 A chat keeps its provider for life, so there is no going on from one chat in a new one: a start that
 names `continueFrom` (older phones sent it) is refused with `bad_request` "A chat keeps its provider.
 Start a new chat instead." rather than started without what it asked for. The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the

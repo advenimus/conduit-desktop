@@ -1,4 +1,4 @@
-/** A new chat starts on the provider, model and effort set under Settings > AI > New chats; the model button works from the keyboard. */
+/** A new chat starts on the provider, model and effort set under Settings > Chats and agents > New chats; the model button works from the keyboard. */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";

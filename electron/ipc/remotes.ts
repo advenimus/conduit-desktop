@@ -1,5 +1,5 @@
 /**
- * Settings, Remotes: the account's paired phones with when each was last used, and removing one from
+ * Settings, Phone: the account's paired phones with when each was last used, and removing one from
  * here for any host of the account. Removal is checked and recorded by the server; the relay is asked
  * to cut the link at once with a relay token minted after the removal, which no longer lists it.
  */

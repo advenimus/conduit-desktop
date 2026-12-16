@@ -50,7 +50,7 @@ export interface ChatIpcDeps {
   /** The approval mode used last, as saved; undefined before any chat picked one. */
   lastApprovalMode(): unknown;
   rememberApprovalMode(mode: ApprovalMode): void;
-  /** What a new chat starts on when its start names no model or effort, as Settings > AI > New chats keeps it. */
+  /** What a new chat starts on when its start names no model or effort, as Settings > Chats and agents > New chats keeps it. */
   chatDefaults?(): ChatDefaults;
   /** Told when the user writes to a chat from this computer (not the phone); returns a way to take that back if the message did not go. */
   sentFromHere?(chatId: string): () => void;

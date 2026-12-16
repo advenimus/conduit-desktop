@@ -33,7 +33,7 @@ describe("useExternalAgentsNotice", () => {
     expect(title).toBe("External agents are now off");
     expect(opts.message).toBe(
       "Programs outside Conduit, like Claude Code or Codex in your own terminal, can no longer use Conduit's tools. " +
-        "To let them, turn on Allow external agents in Settings, under AI.",
+        "To let them, turn on Allow external agents in Settings, Chats and agents.",
     );
     expect(opts.persistent).toBe(true);
     expect(opts.actions.map((a) => a.label)).toEqual(["Open settings"]);

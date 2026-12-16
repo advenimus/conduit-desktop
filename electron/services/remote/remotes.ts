@@ -1,5 +1,5 @@
 /**
- * The phones paired to the signed-in account, as Settings, Remotes shows them: each with its host
+ * The phones paired to the signed-in account, as Settings, Phone shows them: each with its host
  * and when it was last used, this computer's first. Removing one works for any host of the account:
  * the server ends the pairing, the relay is asked to cut its link at once, and this computer drops
  * the link and its keys if it holds them.

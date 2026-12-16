@@ -1,6 +1,7 @@
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
 import { ActionText } from "./ActionText";
 import { InlineCode, cx } from "../ui";
+import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 const WELL = "rounded-md bg-well px-3 py-2";
 const LABEL = "text-meta text-ink-muted";
@@ -175,7 +176,7 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
       <p className={WHY}>
         {question.kind === "always_ask"
           ? "This action always asks, in every approval mode."
-          : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}
+          : `The external agent approval mode asks before this action. You can change the mode in ${EXTERNAL_AGENTS_PLACE}.`}
       </p>
     </>
   );

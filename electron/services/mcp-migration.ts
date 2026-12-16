@@ -56,11 +56,16 @@ function startsConduitAsNode(entry: StdioMcpServer, argsPath: string): boolean {
   return entry.env?.ELECTRON_RUN_AS_NODE !== undefined && SERVER_SCRIPT_PATTERN.test(argsPath);
 }
 
-function isStaleConduitEntry(entry: StdioMcpServer | undefined): boolean {
+// An AppImage's resources are mounted at a new path on every start and gone after quit, so an entry
+// naming Conduit's helper or server script inside such a mount stops working at the next restart.
+const APPIMAGE_MOUNT_PATTERN = /[/\\]\.mount_[^/\\]+[/\\]resources[/\\](?:agent-helper[/\\]conduit-mcp|mcp[/\\]dist[/\\]index\.(?:js|cjs|mjs))$/;
+
+function isStaleConduitEntry(entry: StdioMcpServer | undefined, helperPath: string): boolean {
   if (!entry) return false;
+  if (typeof entry.command === 'string' && entry.command !== helperPath && APPIMAGE_MOUNT_PATTERN.test(entry.command)) return true;
   const argsPath = entry.args?.[0];
   if (!argsPath || typeof argsPath !== 'string') return false;
-  return CONDUIT_PATH_PATTERN.test(argsPath) || startsConduitAsNode(entry, argsPath);
+  return CONDUIT_PATH_PATTERN.test(argsPath) || startsConduitAsNode(entry, argsPath) || APPIMAGE_MOUNT_PATTERN.test(argsPath);
 }
 
 function buildCanonicalEntry(helperPath: string): StdioMcpServer {
@@ -107,7 +112,7 @@ export function migrateStaleConduitMcpEntries(helperPath: string): number {
   const canonical = buildCanonicalEntry(helperPath);
 
   // User-scope entry
-  if (config.mcpServers && isStaleConduitEntry(config.mcpServers.conduit)) {
+  if (config.mcpServers && isStaleConduitEntry(config.mcpServers.conduit, helperPath)) {
     config.mcpServers.conduit = canonical;
     migrated += 1;
   }
@@ -115,7 +120,7 @@ export function migrateStaleConduitMcpEntries(helperPath: string): number {
   // Project-scope entries
   if (config.projects && typeof config.projects === 'object') {
     for (const project of Object.values(config.projects)) {
-      if (project?.mcpServers && isStaleConduitEntry(project.mcpServers.conduit)) {
+      if (project?.mcpServers && isStaleConduitEntry(project.mcpServers.conduit, helperPath)) {
         project.mcpServers.conduit = canonical;
         migrated += 1;
       }
