@@ -5,7 +5,7 @@
  */
 import crypto from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeVncServer, MACOS_ARD_PRIME, type FakeVncServerOptions, type Rgb } from './fake-vnc-server.js';
+import { FakeVncServer, type FakeVncServerOptions, type Rgb } from './fake-vnc-server.js';
 import { VncConnection } from '../connection.js';
 import type { VncConfig } from '../login.js';
 
