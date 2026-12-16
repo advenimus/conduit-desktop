@@ -371,6 +371,38 @@ describe('the desktop side of a relay link', () => {
     h.link.stop();
   });
 
+  it('serves nothing after a sleep longer than the grace, though its timers did not run while the computer slept', async () => {
+    const server = { down: false };
+    const h = harness({ serverDown: () => server.down, silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    server.down = true;
+    // Asleep for an hour: the computer's clock moved on, the timers and the forward-only clock did not.
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    h.latest().events.onMessage(Buffer.from([1, 2, 3]), true);
+    expect(h.frames).toEqual([]);
+    expect(h.latest().closedWith).toBe(1000);
+    expect(h.link.state).toBe('waiting');
+    expect(h.link.send(new Uint8Array([4]))).toBe(false);
+    h.link.stop();
+  });
+
+  it('refuses to send a frame once the grace ran out on the computer clock', async () => {
+    const server = { down: false };
+    const h = harness({ serverDown: () => server.down, silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    server.down = true;
+    expect(h.link.send(new Uint8Array([1]))).toBe(true);
+    vi.setSystemTime(Date.now() + LIVE_ANSWER_GRACE_MS);
+    expect(h.link.send(new Uint8Array([2]))).toBe(false);
+    expect(h.latest().sent).toEqual([new Uint8Array([1])]);
+    expect(h.latest().closedWith).toBe(1000);
+    h.link.stop();
+  });
+
   it("keeps refreshing on time and minting within its budget when the computer's clock is set back", async () => {
     const h = harness({ silenceMs: 3_600_000 });
     h.link.start();

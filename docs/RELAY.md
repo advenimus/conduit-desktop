@@ -136,9 +136,11 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
     pending refresh sooner, never later.
 - Every span a client keeps (reconnect backoff, the 60 s a socket must stay open, the token budget,
   when the next refresh is due, the no-answer grace below) is timed on a clock that only moves
-  forward (`performance.now()` on the desktop), never on the wall clock, so setting the computer's
-  or phone's clock back or forward neither stalls nor speeds them. Only a timestamp from the relay
-  or the server (`expiresAt`) is read against the wall clock.
+  forward (`performance.now()` on the desktop), never on the wall clock alone, so setting the
+  computer's or phone's clock back neither stalls nor stretches them. That clock and timers stop
+  while the computer sleeps on macOS and Linux, so the no-answer grace is also held to the wall
+  clock: it runs out on whichever clock is further on, and each frame in or out checks it. Only a
+  timestamp from the relay or the server (`expiresAt`) is read against the wall clock alone.
 - Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
   when its `links` does not list the link, or `relay_token` answers `P0002` ("no such pairing"),
   treat it exactly as `4404`: close the link, never dial it again, and handle the removal

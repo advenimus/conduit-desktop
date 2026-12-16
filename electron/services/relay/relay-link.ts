@@ -48,6 +48,8 @@ export interface RelayLinkOptions {
   silenceMs?: number;
   /** A clock that only moves forward, for every span the link keeps (monotonic-clock.ts). */
   clock?: () => number;
+  /** The computer's clock, which keeps running while it sleeps; for the live answer's grace only. */
+  wallClock?: () => number;
 }
 
 /** Relay tokens live five minutes; a fresh one goes out with two to spare, or halfway when the relay holds a link for less. */
@@ -81,13 +83,17 @@ export class RelayLink {
   private status: RelayLinkState = 'waiting';
   private openedAt: number | null = null;
   private refreshDue = 0;
+  /** When the server last said the link is live, on both clocks. */
+  private liveAt: { mono: number; wall: number } | null = null;
   private readonly clock: () => number;
+  private readonly wallClock: () => number;
   private readonly budget: TokenBudget;
 
   constructor(opts: RelayLinkOptions) {
     this.opts = opts;
     this.random = opts.random ?? Math.random;
     this.clock = opts.clock ?? monotonicNow;
+    this.wallClock = opts.wallClock ?? Date.now;
     this.budget = tokenBudget(this.clock);
   }
 
@@ -102,7 +108,7 @@ export class RelayLink {
 
   /** Sends one frame; false when the link is not open. */
   send(frame: Uint8Array): boolean {
-    if (this.status !== 'open' || !this.socket) return false;
+    if (this.status !== 'open' || !this.socket || this.liveAnswerTooOld()) return false;
     this.socket.send(frame);
     return true;
   }
@@ -159,8 +165,8 @@ export class RelayLink {
       },
       onMessage: (data, isBinary) => {
         if (!mine()) return;
-        if (isBinary) this.opts.onFrame(data);
-        else this.onControl(data);
+        if (!isBinary) this.onControl(data);
+        else if (!this.liveAnswerTooOld()) this.opts.onFrame(data);
       },
       onRefused: (status, retryAfterSeconds) => {
         if (mine()) this.ended(this.refusedPlan(status, retryAfterSeconds));
@@ -238,12 +244,28 @@ export class RelayLink {
 
   /** The server said the link is live: it may be served for the grace time from now. */
   private sawLive(): void {
+    this.liveAt = { mono: this.clock(), wall: this.wallClock() };
     if (this.liveTimer) clearTimeout(this.liveTimer);
-    this.liveTimer = setTimeout(() => {
-      this.liveTimer = null;
-      this.socket?.close(1000);
-      this.ended({ detail: 'no-answer' });
-    }, LIVE_ANSWER_GRACE_MS);
+    this.liveTimer = setTimeout(() => this.noAnswer(), LIVE_ANSWER_GRACE_MS);
+  }
+
+  /**
+   * The grace ran out on either clock. Timers and the forward-only clock stop while the computer
+   * sleeps on macOS and Linux, so a frame after a wake is held to the computer's clock too; that one
+   * can be set back, which the forward-only clock covers. An open link past it is closed now.
+   */
+  private liveAnswerTooOld(): boolean {
+    if (this.liveAt === null) return false;
+    const since = Math.max(this.clock() - this.liveAt.mono, this.wallClock() - this.liveAt.wall);
+    if (since < LIVE_ANSWER_GRACE_MS) return false;
+    if (this.status === 'open') this.noAnswer();
+    return true;
+  }
+
+  private noAnswer(): void {
+    this.liveTimer = null;
+    this.socket?.close(1000);
+    this.ended({ detail: 'no-answer' });
   }
 
   /**
