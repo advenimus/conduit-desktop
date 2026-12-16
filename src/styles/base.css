@@ -227,6 +227,15 @@
   }
 }
 
+@keyframes cv-title-wipe {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
 /* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
 @layer utilities {
   .animate-toast-in {
@@ -261,5 +270,12 @@
   }
   .animate-title-in {
     animation: cv-title-in var(--c-motion-close) var(--c-ease-out) both;
+  }
+  /* A soft edge three times narrower than the mask slides from the box's left to its right; the length comes inline. */
+  .animate-title-wipe {
+    mask-image: linear-gradient(to right, #000 33.33%, transparent 66.67%);
+    mask-size: 300% 100%;
+    mask-repeat: no-repeat;
+    animation: cv-title-wipe var(--c-motion-close) linear both;
   }
 }

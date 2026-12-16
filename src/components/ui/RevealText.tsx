@@ -28,10 +28,10 @@ function prefersReducedMotion(): boolean {
 /**
  * Text that changes in place. A change to text made automatically (a chat's generated title) fades the
  * old text out, then brings the new text in word by word; any other change, the first render, and every
- * change under reduced motion swap at once. Only opacity moves and the words stay inline, so the line lays
- * out and cuts to its ellipsis exactly as the plain text does once the reveal ends.
+ * change under reduced motion swap at once. Only opacity and a mask move and the words stay inline, so the
+ * line lays out and cuts to its ellipsis exactly as the plain text does once the reveal ends.
  */
-export function RevealText({ text, reveal, className, onAnimationEnd, ...rest }: RevealTextProps) {
+export function RevealText({ text, reveal, className, style, onAnimationEnd, ...rest }: RevealTextProps) {
   const shown = useRef({ text, reveal });
   const [phase, setPhase] = useState<Phase>({ kind: "still" });
 
@@ -50,10 +50,15 @@ export function RevealText({ text, reveal, className, onAnimationEnd, ...rest }:
 
   const words = text.split(" ");
   const step = words.length > 1 ? Math.min(WORD_STEP_MAX_MS, WORDS_SPREAD_MS / (words.length - 1)) : 0;
+  const delay = (i: number) => Math.round(i * step);
+  // The box uncovers the line left to right as the words come in, ending with the last one, so a cut
+  // title's ellipsis shows with the last words and never alone ahead of them.
+  const wipe = phase.kind === "in" ? { animationDuration: `calc(var(--c-motion-close) + ${delay(words.length - 1)}ms)` } : undefined;
   return (
     <span
       data-cv-title-reveal={phase.kind === "still" ? undefined : phase.kind}
-      className={cx(className, phase.kind !== "still" && PLAYING, phase.kind === "out" && "animate-title-out")}
+      className={cx(className, phase.kind !== "still" && PLAYING, phase.kind === "out" && "animate-title-out", phase.kind === "in" && "animate-title-wipe")}
+      style={wipe ? { ...style, ...wipe } : style}
       onAnimationEnd={ended}
       {...rest}
     >
@@ -68,7 +73,7 @@ export function RevealText({ text, reveal, className, onAnimationEnd, ...rest }:
         words.map((word, i) => (
           <Fragment key={i}>
             {i > 0 && " "}
-            <span className="animate-title-in" style={{ animationDelay: `${Math.round(i * step)}ms` }}>
+            <span className="animate-title-in" style={{ animationDelay: `${delay(i)}ms` }}>
               {word}
             </span>
           </Fragment>

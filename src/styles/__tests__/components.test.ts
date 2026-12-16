@@ -143,6 +143,14 @@ describe("the chat title reveal", () => {
     });
     expect([...moved]).toEqual(["opacity"]);
   });
+
+  it("uncovers the line left to right with a soft edge, so a cut title's ellipsis comes with the last words", () => {
+    expect(declsOf(".animate-title-wipe")).toMatchObject({
+      "mask-image": "linear-gradient(to right, #000 33.33%, transparent 66.67%)",
+      "mask-size": "300% 100%",
+      "mask-repeat": "no-repeat",
+    });
+  });
 });
 
 describe("a tab mostly hidden past the row's start", () => {

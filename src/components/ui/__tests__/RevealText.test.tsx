@@ -49,6 +49,8 @@ describe("RevealText", () => {
     expect(delays).toEqual([...delays].sort((a, b) => a - b));
     expect(delays[0]).toBe(0);
     expect(delays[delays.length - 1]).toBeLessThanOrEqual(120);
+    expect(el.classList.contains("animate-title-wipe")).toBe(true);
+    expect(el.style.animationDuration).toBe(`calc(var(--c-motion-close) + ${delays[delays.length - 1]}ms)`);
 
     animationEnd(words[0]);
     expect(el.getAttribute("data-cv-title-reveal")).toBe("in");
@@ -56,6 +58,7 @@ describe("RevealText", () => {
     expect(el.hasAttribute("data-cv-title-reveal")).toBe(false);
     expect(el.children).toHaveLength(0);
     expect(el.className).toBe("");
+    expect(el.style.animationDuration).toBe("");
     expect(el.textContent).toBe("Backup failure on db-01");
   });
 
