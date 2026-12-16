@@ -35,6 +35,8 @@ import { currentCaller } from '../request-caller.js';
 import { capturePageReliably } from './capture.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { newHistoryEntry, type FillEnd } from './page-secret.js';
+import { ScriptResidue, webOrigin } from './script-residue.js';
+import { getDataDir } from '../env-config.js';
 
 const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
 
@@ -76,6 +78,17 @@ function loginFillEnd(result: autofill.AutofillResult | null, scripted: boolean)
   if (result === null || result.phase === 'error') return 'other';
   if (!result.fieldsFilled.includes('password')) return 'nothing';
   return result.passwordField === true && !scripted ? 'password' : 'other';
+}
+
+/** The file the origins to clean of agent script residue are kept in (script-residue.ts). */
+export const SCRIPT_RESIDUE_FILE = 'agent-script-sites.json';
+
+/** The app's residue record: in its data folder, cleaned in the browser session every web page shares. */
+export function appScriptResidue(): ScriptResidue {
+  return new ScriptResidue({
+    file: () => path.join(getDataDir(), SCRIPT_RESIDUE_FILE),
+    clear: (origin) => electronSession.defaultSession.clearStorageData({ origin, storages: ['serviceworkers', 'cachestorage'] }),
+  });
 }
 
 function hostBoundsOf(bounds: Bounds | null): Bounds {
@@ -155,9 +168,26 @@ export class WebSessionManager implements EndsSessions {
     getMainWindow: () => BrowserWindow | null,
     host: ViewHost,
     private readonly userMayAct: (sessionId: string) => boolean = () => true,
+    private readonly residue: ScriptResidue = appScriptResidue(),
   ) {
     this.getMainWindow = getMainWindow;
     this.host = host;
+    // A worker an agent's script registers can take over the origin's open pages at once.
+    residue.onHeld((origin) => {
+      for (const tab of this.chromiumTabs()) if (webOrigin(this.pageOf(tab) ?? tab.url) === origin) tab.agentScripted = true;
+    });
+  }
+
+  /** At start: removes what agents' page scripts may have left in sites a run before could not clean. Never rejects. */
+  cleanScriptResidue(): Promise<void> {
+    return this.residue.cleanLeftOver();
+  }
+
+  /** The page in the tab no longer holds its origin as one an agent's script ran on. */
+  private releaseScriptHold(tab: WebTab): void {
+    const origin = tab.scriptHold;
+    tab.scriptHold = null;
+    if (origin !== null) this.residue.pageGone(origin);
   }
 
   /** Hears every session that ends: it is closed, or its last page closed itself. */
@@ -1282,6 +1312,12 @@ export class WebSessionManager implements EndsSessions {
    */
   private markTab(sessionId: string, tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[], how: 'fill' | 'keys' = 'keys'): number[] {
     if (mark === 'scripted') {
+      // On file before the script runs, so what it leaves is cleaned even after a crash.
+      const origin = webOrigin(this.pageOf(tab) ?? tab.url);
+      if (tab.scriptHold === null && origin !== null) {
+        this.residue.scripted(origin);
+        tab.scriptHold = origin;
+      }
       tab.agentScripted = true;
       return [];
     }
@@ -1583,6 +1619,7 @@ export class WebSessionManager implements EndsSessions {
     // ── The page closed itself (window.close()) ──
     view.webContents.once('destroyed', () => {
       this.webContentsIdMap.delete(webContentsId);
+      this.releaseScriptHold(tab);
       this.pageClosedItself(session, tab);
     });
 
@@ -1635,7 +1672,10 @@ export class WebSessionManager implements EndsSessions {
     // ── Navigation state tracking ──
     view.webContents.on('did-start-navigation', (details) => {
       if (!details.isMainFrame) return;
-      if (!details.isSameDocument) tab.secret.leaving();
+      if (!details.isSameDocument) {
+        tab.secret.leaving();
+        tab.loadStart = this.residue.mark;
+      }
       tab.isLoading = true;
       tab.url = details.url;
       this.emitNavState(sessionId, tab);
@@ -1649,7 +1689,9 @@ export class WebSessionManager implements EndsSessions {
       const newEntry = newHistoryEntry(tab.historySpot, spot);
       tab.historySpot = spot;
       tab.page += 1;
-      tab.agentScripted = false;
+      this.releaseScriptHold(tab);
+      // A page loaded while its site may hold what an agent's script left counts as one an agent ran a script in.
+      tab.agentScripted = this.residue.heldSince(webOrigin(url), tab.loadStart);
       tab.secret.navigated(newEntry);
       tab.url = url;
       tab.isLoading = false;
@@ -1663,11 +1705,11 @@ export class WebSessionManager implements EndsSessions {
       if (!isMainFrame) tab.historySpot = historySpot();
     });
 
-    view.webContents.on('did-navigate-in-page', (_event, url) => {
+    view.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       tab.historySpot = historySpot();
       // A single-page app changed its route: a login form it took away may no longer hold the secret.
       void tab.secret.recheck();
-      tab.url = url;
+      if (isMainFrame) tab.url = url;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
       tab.canGoForward = view.webContents.navigationHistory.canGoForward();
       this.emitNavState(sessionId, tab);

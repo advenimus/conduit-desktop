@@ -259,7 +259,8 @@ function markPage(state: GuardState, sessionId: string, mark: 'scripted' | 'secr
   try {
     state.webManager.markAgentPage(sessionId, mark, values, how);
     return true;
-  } catch {
+  } catch (err) {
+    console.warn('[secret-guard] could not mark the page in front of a web session', { name: err instanceof Error ? err.name : 'Error' });
     return false;
   }
 }
@@ -438,7 +439,10 @@ async function guardPage(
   const sessionId = sessionOf(request);
   const page = sessionId === null ? null : pageOf(state, sessionId);
   const proceed = () => {
-    if (sessionId !== null && request.type === 'WebSessionExecuteJs') markPage(state, sessionId, 'scripted');
+    // The script's site is noted on file before it runs (script-residue.ts); a script that can't be noted does not run.
+    if (sessionId !== null && request.type === 'WebSessionExecuteJs' && !markPage(state, sessionId, 'scripted')) {
+      return Promise.resolve(errorResponse('WEB_ERROR', 'The page is gone, or Conduit could not note the script. Nothing was run.'));
+    }
     return run(request);
   };
   if (sessionId === null || page === null || !access.reaches(page)) return proceed();

@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,6 +39,9 @@ class FakeWebContents extends EventEmitter {
     length: () => this.entries.length,
   };
   isDestroyed = () => false;
+  close = () => {
+    this.emit('destroyed');
+  };
   setUserAgent = () => undefined;
   setBackgroundThrottling = () => undefined;
   setWindowOpenHandler = () => undefined;
@@ -131,6 +137,7 @@ vi.mock('sharp', () => ({ default: () => ({}) }));
 vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({}) }));
 
 const { WebSessionManager } = await import('../manager.js');
+const { ScriptResidue } = await import('../script-residue.js');
 const { COPY_GUARD_WORLD, copyGuardScript } = await import('../copy-guard.js');
 const { endCheckScript, LOAD_TYPE_SCRIPT, PAGE_LOOK_MS } = await import('../page-secret.js');
 const END_CHECK_START = endCheckScript([], []).slice(0, 40);
@@ -144,9 +151,24 @@ function mainWindow() {
   };
 }
 
-async function openPage() {
+const residueDirs: string[] = [];
+
+/** The record of sites agent scripts ran on, in a folder of the test's own; `cleared` lists the sites cleaned. */
+function testResidue(clear: (origin: string) => Promise<void> = async () => undefined) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-residue-'));
+  residueDirs.push(dir);
+  const cleared: string[] = [];
+  const file = path.join(dir, 'sites.json');
+  const residue = new ScriptResidue({ file: () => file, clear: async (origin) => {
+    await clear(origin);
+    cleared.push(origin);
+  } });
+  return { residue, cleared, file };
+}
+
+async function openPage(residue = testResidue().residue) {
   const win = mainWindow();
-  const manager = new WebSessionManager(() => win as never, { window: () => mainWindow() as never });
+  const manager = new WebSessionManager(() => win as never, { window: () => mainWindow() as never }, undefined, residue);
   const sessionId = manager.createSession('https://portal.example.com/login');
   await manager.createWebview(sessionId, 0, 0, 800, 600);
   const page = views[views.length - 1].webContents;
@@ -161,6 +183,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  for (const dir of residueDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
 /** Lets the checks and sends a step started settle. */
@@ -181,7 +204,7 @@ describe('what agents did to the page in a tab', () => {
     page.emit('did-navigate-in-page', {}, 'https://portal.example.com/login#step2');
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true, secretTyped: true });
 
-    page.load('https://portal.example.com/home');
+    page.load('https://elsewhere.example.net/home');
     const next = manager.agentPage(sessionId)!;
     expect(next).toMatchObject({ scripted: false, secretTyped: false });
     expect(next.key).not.toBe(first.key);
@@ -246,6 +269,14 @@ describe('what agents did to the page in a tab', () => {
     page.load('https://portal.example.com/later');
     expect(manager.agentPage(sessionId)).toMatchObject({ anyPageHoldsSecret: false });
     expect(manager.agentPage(otherSession)).toMatchObject({ anyPageHoldsSecret: false });
+  });
+
+  it("takes the tab's address from its own in-page routes, not a frame's", async () => {
+    const { manager, sessionId, page } = await openPage();
+    page.emit('did-navigate-in-page', {}, 'https://ads.example.org/frame#2', false);
+    expect(manager.getTabList(sessionId).tabs[0].url).toBe('https://portal.example.com/login');
+    page.emit('did-navigate-in-page', {}, 'https://portal.example.com/login#step2', true);
+    expect(manager.getTabList(sessionId).tabs[0].url).toBe('https://portal.example.com/login#step2');
   });
 
   it('carries nothing from a page no secret was typed into', async () => {
@@ -520,5 +551,101 @@ describe('the clipboard while an agent works', () => {
     clip.text = 'order 1234';
     await manager.beforeAgentRequest(sessionId);
     expect(clip.text).toBe('order 1234');
+  });
+});
+
+describe("what an agent's page script may leave in a site", () => {
+  const SITE = 'https://portal.example.com';
+  const onFile = (file: string) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf-8')) : []);
+
+  it('puts the site on file before the script runs, and counts every open page of the site as one an agent ran a script in', async () => {
+    const { residue, file } = testResidue();
+    const { manager, sessionId } = await openPage(residue);
+    const other = manager.createTab(sessionId, `${SITE}/settings`);
+    views[views.length - 1].webContents.load(`${SITE}/settings`);
+    const elsewhere = manager.createTab(sessionId, 'https://elsewhere.example.net/');
+    views[views.length - 1].webContents.load('https://elsewhere.example.net/');
+    const first = manager.getTabList(sessionId).tabs[0].id;
+    manager.switchTab(sessionId, first);
+
+    manager.markAgentPage(sessionId, 'scripted');
+    expect(onFile(file)).toEqual([SITE]);
+    manager.switchTab(sessionId, other);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+    manager.switchTab(sessionId, elsewhere);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false });
+  });
+
+  it("cleans the site once the page is gone; a page of the site loaded before the cleaning is done still counts, one after it does not", async () => {
+    let finish!: () => void;
+    const { residue, cleared, file } = testResidue(() => new Promise<void>((resolve) => {
+      finish = resolve;
+    }));
+    const { manager, sessionId, page } = await openPage(residue);
+    manager.markAgentPage(sessionId, 'scripted');
+    page.emit('did-start-navigation', { url: `${SITE}/login`, isMainFrame: true, isSameDocument: false });
+    page.load(`${SITE}/login`);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+
+    // A load that starts while the site is cleaned and lands after: the site's worker could have answered it.
+    page.emit('did-start-navigation', { url: `${SITE}/next`, isMainFrame: true, isSameDocument: false });
+    finish();
+    await settled();
+    expect(cleared).toEqual([SITE]);
+    expect(onFile(file)).toEqual([]);
+    page.emit('did-navigate', {}, `${SITE}/next`);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+
+    page.load(`${SITE}/login`);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false });
+  });
+
+  it('cleans the site when the tab closes, and only once no page that ran a script on it is open', async () => {
+    const { residue, cleared } = testResidue();
+    const { manager, sessionId } = await openPage(residue);
+    manager.markAgentPage(sessionId, 'scripted');
+    const second = manager.createTab(sessionId, `${SITE}/other`);
+    views[views.length - 1].webContents.load(`${SITE}/other`);
+    manager.switchTab(sessionId, second);
+    manager.markAgentPage(sessionId, 'scripted');
+    const first = manager.getTabList(sessionId).tabs[0].id;
+
+    manager.closeTab(sessionId, first);
+    await settled();
+    expect(cleared).toEqual([]);
+    manager.closeSession(sessionId);
+    await settled();
+    expect(cleared).toEqual([SITE]);
+  });
+
+  it('keeps a site it could not clean held, and cleans it at the next start', async () => {
+    const failing = testResidue(async () => {
+      throw new Error('storage busy');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { manager, sessionId, page } = await openPage(failing.residue);
+    manager.markAgentPage(sessionId, 'scripted');
+    page.load('https://elsewhere.example.net/');
+    await settled();
+    page.load(`${SITE}/login`);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+
+    const cleaned: string[] = [];
+    const nextStart = new ScriptResidue({ file: () => failing.file, clear: async (origin) => void cleaned.push(origin) });
+    expect(nextStart.held(SITE)).toBe(true);
+    await nextStart.cleanLeftOver();
+    expect(cleaned).toEqual([SITE]);
+    expect(nextStart.held(SITE)).toBe(false);
+    expect(onFile(failing.file)).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it('notes no site for a page with no web origin', async () => {
+    const { residue, file } = testResidue();
+    const { manager, sessionId, page } = await openPage(residue);
+    page.load('about:blank', '');
+    manager.markAgentPage(sessionId, 'scripted');
+    expect(onFile(file)).toEqual([]);
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
   });
 });

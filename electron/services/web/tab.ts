@@ -63,8 +63,17 @@ export class WebTab {
   /** The tab's place in its history after the last document or route it loaded; null before the first. */
   historySpot: HistorySpot | null = null;
 
-  /** An agent ran a script in the page: it could pass on whatever is typed into it. */
+  /**
+   * An agent ran a script in the page, or the page loaded while its site may hold what an agent's
+   * script left there (script-residue.ts): it could pass on whatever is typed into it.
+   */
   agentScripted = false;
+
+  /** The origin the page in the tab ran an agent's script on, held until the page is gone (script-residue.ts). */
+  scriptHold: string | null = null;
+
+  /** ScriptResidue's mark when the tab last started to load a document. */
+  loadStart = 0;
 
   /** The secrets typed into the page loaded now, and the one before it. */
   readonly secret = new PageSecret(() => (this.view && !this.view.webContents.isDestroyed() ? this.view.webContents : null));

@@ -145,7 +145,11 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
   - On its own asset it must also go where it does not show back to the agent. The one such place
     is a password field (`<input type="password">`) filled with `website_fill_input`, checked by the
     script that fills it, on a page no agent script has run in since it loaded (a WebView2 page
-    always asks: Conduit can't check it). Everywhere else on its own asset asks, and the question
+    always asks: Conduit can't check it), and on no page of a site that may hold what an agent's
+    script left there: a service worker or Cache Storage outlives the page and sees the site's later
+    requests. A site an agent ran a script on counts so while a page that ran the script is open and
+    until the desktop app has removed the site's service workers and Cache Storage after it is gone,
+    and every page of it open then or loaded before that counts as a page an agent ran a script in. Everywhere else on its own asset asks, and the question
     says how the agent could read it: a ref in a `terminal_execute` command line (the command's
     output can show it, encoded or not), `terminal_send_keys` (Conduit can't tell whether a remote
     terminal hides what is typed), `rdp_type` or `vnc_type` (a screenshot can show it),

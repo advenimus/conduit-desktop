@@ -652,6 +652,8 @@ app.whenReady().then(async () => {
     pageHoldsSecret: (contents) => AppState.getInstance().webManager.pageHoldsSecret(contents as { id: number } | null),
     recheckPage: (contents) => AppState.getInstance().webManager.recheckPage(contents as { id: number } | null),
   });
+  // Sites an agent's page script ran on that a run before could not clean; their pages count as scripted until done.
+  void AppState.getInstance().webManager.cleanScriptResidue();
   // Before anything acts on what agents may do: only rules the app itself saved are kept.
   await checkAgentRules({
     secureStore: safeStorage,

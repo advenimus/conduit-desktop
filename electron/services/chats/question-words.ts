@@ -25,7 +25,7 @@ export const SECRET_REASON_WHY: Readonly<Record<SecretReason, string>> = {
   terminal: "Conduit can't tell if this terminal hides what is typed, so this always asks.",
   screen: 'A screenshot can show text typed on a remote screen, so this always asks.',
   field: 'Only a password field that Conduit fills itself keeps a secret hidden on a page, so this always asks.',
-  page_script: 'The agent ran a script on this page, which could pass on what is typed, so this always asks.',
+  page_script: 'The agent ran a script on this page or its site, which could pass on what is typed, so this always asks.',
   page_has_secret: 'A secret was typed into this page or the one before it, and this could show it to the agent, so this always asks.',
 };
 
