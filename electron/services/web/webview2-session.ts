@@ -21,7 +21,7 @@ import { connect, type Socket } from 'node:net';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { getWebView2BinaryPath } from './engines/factory.js';
-import { LineReader } from '../agent-link/line-reader.js';
+import { readPipeLines } from './helper-pipe-lines.js';
 
 /** Bounds rectangle for the WebView2 control within the host window */
 export interface WebView2Bounds {
@@ -59,7 +59,6 @@ export class WebView2Session extends EventEmitter {
   private process: ChildProcess | null = null;
   private pipe: Socket | null = null;
   private pipeName: string;
-  private reader = new LineReader();
   private pendingRequests = new Map<string, PendingRequest>();
   private _closed = false;
 
@@ -308,9 +307,7 @@ export class WebView2Session extends EventEmitter {
   private setupPipeHandlers(): void {
     if (!this.pipe) return;
 
-    this.pipe.on('data', (data: Buffer) => {
-      this.processLines(this.reader.push(data.toString('utf-8')));
-    });
+    readPipeLines(this.pipe, (line) => this.processLine(line));
 
     this.pipe.on('error', (err) => {
       console.error(`[WebView2] Pipe error for session ${this.sessionId.slice(0, 8)}:`, err);
@@ -323,18 +320,15 @@ export class WebView2Session extends EventEmitter {
     });
   }
 
-  /** Handles each complete newline-delimited JSON message */
-  private processLines(lines: string[]): void {
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line) continue;
-
-      try {
-        const message = JSON.parse(line);
-        this.handleMessage(message);
-      } catch (err) {
-        console.warn(`[WebView2] Failed to parse message: ${line}`, err);
-      }
+  /** Handles one newline-delimited JSON message */
+  private processLine(raw: string): void {
+    const line = raw.trim();
+    if (!line) return;
+    try {
+      const message = JSON.parse(line);
+      this.handleMessage(message);
+    } catch (err) {
+      console.warn(`[WebView2] Failed to parse message: ${line}`, err);
     }
   }
 
@@ -488,7 +482,6 @@ export class WebView2Session extends EventEmitter {
     }
     this.pipe = null;
 
-    this.reader = new LineReader();
 
     // Mark as closed and emit
     if (!this._closed) {
