@@ -74,7 +74,9 @@ goes as parts, in order, with nothing else between them:
 The receiver joins the parts and reads the whole as one message. A part out of order, a part with no
 first part, a whole message between parts, a changed part count, or a message larger than the
 receiver takes ends the session. The host takes messages of up to 1 MiB from a phone; a phone should
-take at least 16 MiB from the host.
+take at least 16 MiB from the host. The phone lets a message in parts larger than it takes go part
+by part instead, and the session goes on: an answer (the host writes `v` and `re` first) fails its own
+request with "The host's answer is too large to show here.", and the request is not sent again.
 
 ### Requests (phone to host)
 
@@ -116,7 +118,10 @@ Answers can come in a different order from the requests.
 `memory.undo`, `memory.keep` and `memory.offer_decline` act once per id. Sent again under the same id, in the same session or a
 later one, they are not acted on twice: the host answers with the first answer (the host remembers
 the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
-again.
+again. The phone sends every request still waiting for its answer again under its id when a session
+opens, including after the app was in the background: leaving the app pauses the link and fails
+nothing, and a request's 30 s time to answer runs only while the link is up. Only signing out or losing the pairing
+fails what is still on its way.
 
 ### Pushes (host to phone)
 
@@ -145,12 +150,12 @@ again.
 ## Pushes to the phone
 
 When the phone is away the host cannot tell it anything over the link, so the server pushes to it
-(APNs). A push only ever shows one of three fixed texts, and names no host, chat or work:
+(APNs). A push only ever shows one of four fixed texts, and names no host, chat or work:
 
 | Push | Text | When the host asks for it (`push_send`) |
 |---|---|---|
 | `needs` | Your agent needs you | A question starts waiting at the host (any chat or an external agent) |
-| `answered` | Your agent needs you, quietly | A question it told is answered, anywhere |
+| `answered` | Your agent's question was answered, quietly (not shown at all where the phone holds Apple's notification filtering entitlement) | A question it told is answered, anywhere |
 | `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
 | `done` | Your agent is done | A scheduled chat's run finishes its reply (once per run; later turns in that chat push like any chat's) |
 
@@ -176,7 +181,8 @@ On the phone:
 - **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
   `answered` push it removes that question's other notifications, and every earlier `answered` one.
   Where the build holds Apple's notification filtering entitlement it shows the `answered` push not
-  at all; without it the push replaces the question's notification quietly, in place.
+  at all; without it the push replaces the question's notification quietly, in place, as "Your agent's
+  question was answered".
 - **Press and hold** on a question's notification fetches it from the host the push came from, afresh
   each time, as a lookup (`docs/RELAY.md`, Lookups) with that pairing's lookup credential:
   `question.get`, which on a lookup session answers the question without its `call` or `offer`, so a
@@ -195,6 +201,12 @@ On the phone:
   reply or a finished run.
 - Before the phone's first unlock after a restart the extensions cannot read the pairing keys, so a
   push shows its text and fetches nothing.
+- **Only the signed-in account**: the extensions act only for the account signed in on the app. Press
+  and hold asks no other account's host, and a push for no pairing of that account never sets the
+  app icon's count (with the filtering entitlement it shows nothing).
+- **Signing out**, while its session still works, the phone calls `pairing_push_register` with a null
+  token for each of the account's pairings. Then, and whenever the session ends elsewhere, it drops
+  every lookup credential, every delivered notification and the app icon's count.
 
 `pairing_push_register(p_id, p_device_token, p_kinds)`: the phone's own session, for each of its
 active pairings, at sign-in, after pairing and when its notification settings change. `p_device_token`
