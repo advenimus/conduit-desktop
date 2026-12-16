@@ -9,6 +9,7 @@ import { AppState } from '../services/state.js';
 import { lockOneVault } from './vault-locks.js';
 import { forgetLastTeamVault, hideTeamVault, readSettings, removeRecentVaultFromSettings } from './settings.js';
 import { stopOpeningAtStart } from './startup-vault.js';
+import { endTrustOfRemoved } from './vault-trust.js';
 import { closeVault, parseRemoveRequest, removeFromList, revealVaultFile, type CloseVaultDeps, type RemoveFromListDeps, type RevealFileDeps } from './vault-close-rules.js';
 
 const VAULT_ID_REQUIRED_MESSAGE = 'Choose an open vault.';
@@ -28,7 +29,12 @@ function closeDeps(state: AppState): CloseVaultDeps {
 }
 
 function removeDeps(state: AppState): RemoveFromListDeps {
-  return { ...closeDeps(state), removeRecent: removeRecentVaultFromSettings, hideTeamVault };
+  return {
+    ...closeDeps(state),
+    removeRecent: removeRecentVaultFromSettings,
+    hideTeamVault,
+    endTeamTrust: (teamVaultId) => endTrustOfRemoved(state, { kind: 'team', teamVaultId }),
+  };
 }
 
 function revealDeps(state: AppState): RevealFileDeps {

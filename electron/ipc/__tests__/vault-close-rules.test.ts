@@ -7,7 +7,7 @@ import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } f
 const WORK = '/v/Work.conduit';
 const HOME = '/v/Home.conduit';
 
-function setup(opts: { lockFails?: boolean; open?: Record<string, { kind: 'personal' | 'team'; path: string | null }> } = {}) {
+function setup(opts: { lockFails?: boolean; trustFails?: boolean; open?: Record<string, { kind: 'personal' | 'team'; path: string | null }> } = {}) {
   const calls: string[] = [];
   const open = opts.open ?? { L1: { kind: 'personal' as const, path: WORK }, 'tv-1': { kind: 'team' as const, path: null } };
   const startup: { list: StartupItem[] | null } = {
@@ -36,6 +36,10 @@ function setup(opts: { lockFails?: boolean; open?: Record<string, { kind: 'perso
     hideTeamVault: (id) => {
       calls.push(`hide:${id}`);
       return [id];
+    },
+    endTeamTrust: (id) => {
+      calls.push(`trust-ends:${id}`);
+      if (opts.trustFails) throw new Error('settings not written');
     },
   };
   return { deps, calls, startup };
@@ -91,11 +95,17 @@ describe('removeFromList', () => {
     expect(calls).toEqual([`recent:${HOME}`]);
   });
 
-  it('a team vault closes if open, stops opening at start and is hidden on this computer', async () => {
+  it('a team vault closes if open, stops opening at start, is no longer trusted and is hidden on this computer', async () => {
     const { deps, calls } = setup();
     const res = await removeFromList(deps, { vaultId: 'tv-1', path: null, teamVaultId: 'tv-1' });
-    expect(calls).toEqual(['lock:tv-1', 'startup:tv-1', 'last-team:tv-1', 'startup:tv-1', 'last-team:tv-1', 'hide:tv-1']);
+    expect(calls).toEqual(['lock:tv-1', 'startup:tv-1', 'last-team:tv-1', 'startup:tv-1', 'last-team:tv-1', 'trust-ends:tv-1', 'hide:tv-1']);
     expect(res).toEqual({ recentVaults: null, hiddenTeamVaults: ['tv-1'] });
+  });
+
+  it('a team vault whose trust cannot be cleared stays on the list and the removal fails', async () => {
+    const { deps, calls } = setup({ trustFails: true });
+    await expect(removeFromList(deps, { vaultId: null, path: null, teamVaultId: 'tv-9' })).rejects.toThrow('settings not written');
+    expect(calls).not.toContain('hide:tv-9');
   });
 
   it('a locked team row is hidden without a lock', async () => {

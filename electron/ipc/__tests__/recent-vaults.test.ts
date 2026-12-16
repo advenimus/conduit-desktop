@@ -23,7 +23,7 @@ interface Fields {
 const A = '/v/a.conduit';
 const B = '/v/b.conduit';
 
-function harness(initial: Fields, removeBiometric: (p: string) => Promise<void> = async () => undefined) {
+function harness(initial: Fields, removeBiometric: (p: string) => Promise<void> = async () => undefined, endTrust: (p: string | null) => void = () => undefined) {
   let stored = initial;
   const removeAll = vi.fn();
   const forgetAll = vi.fn((_keep: readonly string[]) => 1);
@@ -35,6 +35,7 @@ function harness(initial: Fields, removeBiometric: (p: string) => Promise<void> 
     removeBiometric: vi.fn(removeBiometric),
     removeAllBiometric: removeAll,
     forgetAutoUnlockExcept: forgetAll,
+    endTrust: vi.fn(endTrust),
   };
   return { deps, stored: () => stored, removeAll, forgetAll };
 }
@@ -53,6 +54,23 @@ describe('recent vault removal', () => {
     expect(await removeRecentVault(h.deps, A)).toEqual([B]);
     expect(h.deps.removeBiometric).toHaveBeenCalledWith(A);
     expect(h.stored().recent_vaults).toEqual([B]);
+  });
+
+  it('ends trust of the vault at that file first, and of every personal vault when the list is cleared', async () => {
+    const h = harness({ recent_vaults: [A, B], last_vault_path: B, theme: 'x' });
+    await removeRecentVault(h.deps, A);
+    expect(h.deps.endTrust).toHaveBeenCalledWith(A);
+    clearRecentVaults(h.deps);
+    expect(h.deps.endTrust).toHaveBeenLastCalledWith(null);
+  });
+
+  it('a vault whose trust cannot be cleared stays on the list and the removal fails', async () => {
+    const h = harness({ recent_vaults: [A, B], last_vault_path: A, theme: 'x' }, undefined, () => {
+      throw new Error('settings not written');
+    });
+    await expect(removeRecentVault(h.deps, A)).rejects.toThrow('settings not written');
+    expect(() => clearRecentVaults(h.deps)).toThrow('settings not written');
+    expect(h.stored().recent_vaults).toEqual([A, B]);
   });
 
   it('a failed biometric cleanup never fails the removal', async () => {
