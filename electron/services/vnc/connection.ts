@@ -164,8 +164,10 @@ export class VncConnection {
   }
 
   /**
-   * Always one incremental request in flight: some servers (TigerVNC) answer the first full
-   * request with only the screen size and send pixels after an incremental one.
+   * Each update leads to the next incremental request: some servers (TigerVNC) answer the first
+   * full request with only the screen size and send pixels after an incremental one. One request is
+   * scheduled at a time, so updates the server sends unasked cannot multiply the requests (each of
+   * which lets the server draw the screen a few times more).
    */
   private updated(update: Update): void {
     if (hasPixels(update) && !this.hasPicture) {
@@ -176,6 +178,7 @@ export class VncConnection {
       const areas = changedAreas(update, this.framebuffer.width, this.framebuffer.height);
       if (areas.length > 0) for (const listener of this.screenListeners) listener(areas);
     }
+    if (this.pump !== undefined) return;
     const wait = Math.max(0, this.lastRequest + MIN_UPDATE_INTERVAL_MS - Date.now());
     this.pump = setTimeout(() => this.requestNext(), wait);
   }

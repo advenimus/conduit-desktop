@@ -1,13 +1,22 @@
 diff --git a/node_modules/rfb2/dist/client.js b/node_modules/rfb2/dist/client.js
-index 1ce2eba..da6747d 100644
+index 1ce2eba..7cce089 100644
 --- a/node_modules/rfb2/dist/client.js
 +++ b/node_modules/rfb2/dist/client.js
-@@ -50,6 +50,12 @@ const CLIP = {
+@@ -50,6 +50,21 @@ const CLIP = {
  };
  /** The default `maxClipboardBytes`. */
  const CLIPBOARD_LIMIT = 10 * 1024 * 1024;
 +/** Largest screen accepted, in pixels (several 8K displays side by side); guards allocations driven by the server. */
 +const MAX_SCREEN_PIXELS = 1 << 26;
++/**
++ * How much screen the server may draw for one update request, in screens (a CopyRect and the
++ * pixels it uncovers are two). Each rect can cost a whole-screen decode for a few bytes, so past
++ * this the server is sending work nobody asked for and the connection ends instead.
++ */
++const SCREENS_PER_REQUEST = 4;
++/** A cursor can be up to 1024×1024 whatever the screen size, so the budget is never below that. */
++const MIN_BUDGET_PIXELS = 1 << 20;
++const cursorEncodings = new Set([E.pseudoCursor, E.pseudoXCursor, E.pseudoCursorWithAlpha, E.pseudoVMwareCursor]);
 +function checkScreenSize(width, height) {
 +    if (width * height > MAX_SCREEN_PIXELS)
 +        throw protocolError(`a ${width}×${height} screen is larger than the ${MAX_SCREEN_PIXELS} pixels this client accepts`);
@@ -15,7 +24,23 @@ index 1ce2eba..da6747d 100644
  const handlers = {
      [S.None]: noneAuth,
      [S.VNC]: (ctx) => vncAuth(ctx),
-@@ -497,6 +503,7 @@ export class RfbClient extends EventEmitter {
+@@ -124,6 +139,7 @@ export class RfbClient extends EventEmitter {
+     #closeError = null;
+     #timer;
+     #continuous = false;
++    #drawnSinceRequest = 0;
+     #updateWaiters = [];
+     #resizeWaiters = [];
+     #closeWaiters = [];
+@@ -233,6 +249,7 @@ export class RfbClient extends EventEmitter {
+      * asks for every pixel of the area again.
+      */
+     requestUpdate(incremental = true, x = 0, y = 0, width = this.width - x, height = this.height - y) {
++        this.#drawnSinceRequest = 0;
+         this.#send(msg.framebufferUpdateRequest(Boolean(incremental), x, y, width, height));
+     }
+     /** PointerEvent: the pointer is at `x`, `y` with `buttons` (a `buttons.*` mask) held. */
+@@ -497,6 +514,7 @@ export class RfbClient extends EventEmitter {
          const outcome = await this.#negotiateSecurity(t);
          t.write(Buffer.from([this.#options.shared === false ? 0 : 1]));
          const init = await r.read(24);
@@ -23,7 +48,31 @@ index 1ce2eba..da6747d 100644
          this.width = init.readUInt16BE(0);
          this.height = init.readUInt16BE(2);
          this.serverPixelFormat = readPixelFormat(init, 4);
-@@ -794,6 +801,7 @@ export class RfbClient extends EventEmitter {
+@@ -729,6 +747,8 @@ export class RfbClient extends EventEmitter {
+                 break;
+             if (pixelEncodings.has(header.encoding))
+                 this.#checkBounds(header);
++            if (pixelEncodings.has(header.encoding) || cursorEncodings.has(header.encoding))
++                this.#countDrawn(header);
+             const rect = await this.#decoder.decode(r, header, this.pixelFormat, this.colorMap);
+             if (rect.type === 'copy')
+                 this.#checkBounds({ ...rect, ...rect.src });
+@@ -743,6 +763,14 @@ export class RfbClient extends EventEmitter {
+         if (this.autoUpdate && this.#state === 'connected')
+             this.requestUpdate(true);
+     }
++    #countDrawn(r) {
++        if (this.#continuous)
++            return;
++        this.#drawnSinceRequest += r.width * r.height;
++        const budget = SCREENS_PER_REQUEST * Math.max(this.width * this.height, MIN_BUDGET_PIXELS);
++        if (this.#drawnSinceRequest > budget)
++            throw protocolError(`the server sent more than ${SCREENS_PER_REQUEST} screens of updates for one request`);
++    }
+     #checkBounds(r) {
+         if (r.x + r.width > this.width || r.y + r.height > this.height) {
+             throw protocolError(`a ${r.width}×${r.height} rect at ${r.x},${r.y} is outside the ${this.width}×${this.height} framebuffer`);
+@@ -794,6 +822,7 @@ export class RfbClient extends EventEmitter {
          }
      }
      #resize(width, height, screens) {

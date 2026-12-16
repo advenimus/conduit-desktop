@@ -29,6 +29,23 @@ async function open(server: FakeVncServer, login: Omit<VncConfig, 'host' | 'port
   return connection;
 }
 
+/** The longest the event loop went without running a timer while `work` ran. */
+async function longestBlock(work: () => Promise<unknown>): Promise<number> {
+  let last = performance.now();
+  let longest = 0;
+  const tick = setInterval(() => {
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+  }, 1);
+  try {
+    await work();
+  } finally {
+    clearInterval(tick);
+  }
+  return longest;
+}
+
 /** The colour of the top-left pixel, once there is a picture. */
 async function pictureColour(connection: VncConnection): Promise<Rgb> {
   let colour: Rgb | null = null;
@@ -88,23 +105,6 @@ describe('VNC connection in the main process', () => {
 describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
   const USER = { username: 'ana', password: 'pw' };
 
-  /** The longest the event loop went without running a timer while `work` ran. */
-  async function longestBlock(work: () => Promise<unknown>): Promise<number> {
-    let last = performance.now();
-    let longest = 0;
-    const tick = setInterval(() => {
-      const now = performance.now();
-      longest = Math.max(longest, now - last);
-      last = now;
-    }, 1);
-    try {
-      await work();
-    } finally {
-      clearInterval(tick);
-    }
-    return longest;
-  }
-
   // Checking a server-chosen 4096-bit prime took seconds of blocking work in the main process.
   it('logs in without holding up the main process', async () => {
     const server = await serve({ offers: [30], ...USER });
@@ -151,6 +151,19 @@ describe('a VNC connection keeps its picture current', () => {
     await vi.waitFor(() => expect(connection.frame()!.rgba.subarray(0, 3)).toEqual(Buffer.from([0x10, 0x20, 0x30])));
   });
 
+  it('a full-size screen, redrawn whole for every request, stays connected', async () => {
+    const server = await serve({ offers: [1], width: 1440, height: 900 });
+    const ended: string[] = [];
+    const connection = await open(server, {}, (message) => ended.push(message));
+    await pictureColour(connection);
+
+    for (const colour of [[1, 2, 3], [4, 5, 6], [7, 8, 9]] as const) {
+      server.paint(colour);
+      await vi.waitFor(() => expect(connection.frame()!.rgba.subarray(0, 3)).toEqual(Buffer.from(colour)), { timeout: 5_000 });
+    }
+    expect(ended).toEqual([]);
+  });
+
   it('asks for at most about 30 updates a second while the screen keeps changing', async () => {
     const server = await serve({ offers: [1] });
     const connection = await open(server);
@@ -164,6 +177,21 @@ describe('a VNC connection keeps its picture current', () => {
     const asked = server.requests.length - before;
     expect(asked).toBeGreaterThan(2);
     expect(asked).toBeLessThanOrEqual(12);
+  });
+
+  // A request in flight per answer: updates nobody asked for must not each start another request.
+  it('keeps one request in flight however many updates the server sends unasked', async () => {
+    const server = await serve({ offers: [1], noPixels: true });
+    const connection = await open(server);
+    await vi.waitFor(() => expect(server.requests).toEqual([false, true]));
+    let updates = 0;
+    connection.client.on('update', () => updates++);
+
+    server.sendToAll(Buffer.alloc(4 * 200));
+    await vi.waitFor(() => expect(updates).toBe(200));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    expect(server.requests.length).toBeLessThanOrEqual(3);
   });
 });
 
@@ -207,6 +235,30 @@ describe('a VNC connection ends', () => {
 
     await vi.waitFor(() => expect(ended).toEqual(['The VNC connection failed: a 16384×16384 screen is larger than the 67108864 pixels this client accepts']));
     expect(connection.frame()).toMatchObject({ width: 4, height: 3 });
+  });
+
+  // Each CopyRect is 16 bytes on the wire and a whole-screen copy in the main process.
+  it('when the server sends far more of the screen than Conduit asked for, before it holds up the main process', async () => {
+    const server = await serve({ offers: [1], width: 1920, height: 1080, noPixels: true });
+    const ended: string[] = [];
+    await open(server, {}, (message) => ended.push(message));
+    const copies = 3_000;
+    const update = Buffer.alloc(4 + copies * 16);
+    update.writeUInt16BE(copies, 2);
+    for (let i = 0; i < copies; i++) {
+      update.writeUInt16BE(1920, 4 + i * 16 + 4);
+      update.writeUInt16BE(1079, 4 + i * 16 + 6);
+      update.writeInt32BE(1, 4 + i * 16 + 8);
+      update.writeUInt16BE(1, 4 + i * 16 + 14);
+    }
+
+    const block = await longestBlock(async () => {
+      server.sendToAll(update);
+      await vi.waitFor(() => expect(ended).toHaveLength(1));
+    });
+
+    expect(ended).toEqual(['The VNC connection failed: the server sent more than 4 screens of updates for one request']);
+    expect(block).toBeLessThan(500);
   });
 
   it('not when Conduit closes it', async () => {
