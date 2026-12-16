@@ -6,6 +6,7 @@ import path from 'node:path';
 import { chatNamer, type ChatNamerDeps, type NamingRequest } from '../chat-namer.js';
 import { createSavedChats } from '../saved-chats.js';
 import { WITHHELD } from '../chat-redaction.js';
+import { NamingStopped } from '../chat-naming-run.js';
 import type { ChatEvent } from '../chat-events.js';
 import { fakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
 
@@ -126,6 +127,17 @@ describe('naming a chat after its first message', () => {
     await namer.idle();
     expect(h.saved).toEqual([]);
     expect(console.warn).toHaveBeenCalledWith('[chats] could not name a chat; it keeps its first-message title', { provider: 'codex', name: 'Error' });
+  });
+
+  it('keeps the first-message title, and says why, when the naming run tried to use a tool and was stopped', async () => {
+    const h = harness(new NamingStopped('Codex made a custom_tool_call'));
+    const namer = chatNamer(h.deps);
+    namer.started(CHAT, 'codex');
+    namer.saved(CHAT, first);
+    await namer.idle();
+    expect(h.saved).toEqual([]);
+    expect(h.named).toEqual([]);
+    expect(console.warn).toHaveBeenCalledWith('[chats] a naming run tried to use a tool, so it was stopped; the chat keeps its first-message title', { provider: 'codex', why: 'Codex made a custom_tool_call' });
   });
 
   it('keeps the first-message title when the reply is no title', async () => {

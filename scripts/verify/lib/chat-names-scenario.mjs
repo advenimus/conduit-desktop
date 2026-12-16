@@ -174,7 +174,7 @@ async function userRenameWins(ctx, device, standIns) {
   ctx.check(!(await shown(device)).rows.includes(standInTitle(BANANA)), 'with the user name cleared the chat goes back to its first message: the made name was never kept');
 }
 
-/** A Codex chat is named on Codex's small model, at low effort, by an ephemeral exec run. */
+/** A Codex chat is named on Codex's small model, at low effort, by an ephemeral thread on a naming app-server. */
 async function codexChatNamed(ctx, device, standIns) {
   await ctx.ui.clickText(device, 'New chat', { exact: true, selector: `${LIST} button` });
   await ctx.ui.clickText(device, 'Codex', { exact: true, selector: '[data-cv-chat-provider-choice] button' });
@@ -185,10 +185,12 @@ async function codexChatNamed(ctx, device, standIns) {
   await ctx.ui.waitFor(async () => (await shown(device)).header === standInTitle(CODEX_PROMPT), { label: 'the Codex chat named' });
   const [run] = namingRuns(standIns.codex);
   ctx.checkEqual(run.prompt, CODEX_PROMPT, 'the Codex naming run got the first message exactly');
+  ctx.checkEqual(run.args, ['app-server', '-c', 'default_permissions="conduit_naming"', '-c', 'permissions.conduit_naming.filesystem={":root"="deny"}'], 'Codex named the chat on an app-server of its own whose permission profile denies every path');
+  const thread = standIns.codex.state().log.find((e) => e.kind === 'name-thread')?.params;
   ctx.checkEqual(
-    { exec: run.args[0], model: run.args[run.args.indexOf('--model') + 1], effort: run.args.includes('model_reasoning_effort="low"'), ephemeral: run.args.includes('--ephemeral'), sandbox: run.args[run.args.indexOf('--sandbox') + 1] },
-    { exec: 'exec', model: 'gpt-6-luna', effort: true, ephemeral: true, sandbox: 'read-only' },
-    'Codex named the chat in one ephemeral, read-only exec on its small model at low effort',
+    { model: thread?.model, effort: thread?.config?.model_reasoning_effort, ephemeral: thread?.ephemeral, raw: thread?.experimentalRawEvents, approvals: thread?.approvalPolicy },
+    { model: 'gpt-6-luna', effort: 'low', ephemeral: true, raw: true, approvals: 'never' },
+    'on one ephemeral thread on its small model at low effort, every model item told to the app, asking nothing',
   );
   ctx.checkEqual(standIns.codex.state().log.filter((e) => e.kind === 'launch').length, 1, 'naming used no recorded Codex process: the only app-server is the chat');
 }

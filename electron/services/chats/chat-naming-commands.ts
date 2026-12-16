@@ -1,6 +1,7 @@
-// The one-shot commands that name a chat on the user's own Claude Code or Codex, and how their output
-// is read. Pure, so the arguments can be checked: no tools, no MCP server, nothing saved as a session.
-// The chat's message goes on the program's input, never on its command line.
+// The one-shot runs that name a chat on the user's own Claude Code or Codex, and how their output is
+// read. Pure, so the arguments can be checked: no tools, no MCP server, nothing saved as a session. The
+// chat's message goes on the program's input, never on its command line. Every message of a run is
+// read as it comes, and the first that is a call of any kind stops the run.
 
 import type { ModelChoice } from './chat-events.js';
 import type { ChatEffort } from './chat-effort.js';
@@ -38,7 +39,9 @@ export function claudeNamingArgs(files: NamingFiles): string[] {
   return [
     '-p',
     '--model', CLAUDE_NAMING_MODEL,
-    '--output-format', 'json',
+    // Streamed, so every message the run makes is seen and a tool use stops it before it goes on.
+    '--output-format', 'stream-json',
+    '--verbose',
     '--system-prompt-file', files.instructions,
     '--settings', files.settings,
     '--setting-sources', '',
@@ -48,39 +51,73 @@ export function claudeNamingArgs(files: NamingFiles): string[] {
   ];
 }
 
+/** The permission profile the naming app-server runs under: it may read and write nothing on disk. */
+export const CODEX_NAMING_PROFILE = 'conduit_naming';
+
+/**
+ * `codex app-server` for one naming run. The profile denies every path, so a call the model makes
+ * cannot read or write a file, whatever tools Codex itself keeps on.
+ */
+export function codexNamingLaunchArgs(): string[] {
+  return [
+    'app-server',
+    '-c', `default_permissions="${CODEX_NAMING_PROFILE}"`,
+    '-c', `permissions.${CODEX_NAMING_PROFILE}.filesystem={":root"="deny"}`,
+  ];
+}
+
 export interface CodexNamingSetup {
   /** The empty folder Codex runs in. */
   cwd: string;
-  instructionsFile: string;
   /** null leaves the choice to Codex. */
   model: string | null;
   effort: ChatEffort | null;
+  /** The names of the user's own MCP servers, from config/read, each turned off. */
+  userMcpServers: readonly string[];
 }
 
-/** A chat's tool switches as command-line flags: a feature turned off by name, any other key as a config override. */
-function toolsOffFlags(): string[] {
-  return Object.entries(CODEX_TOOLS_OFF).flatMap(([key, value]) =>
-    key.startsWith('features.') && value === false ? ['--disable', key.slice('features.'.length)] : ['-c', `${key}=${JSON.stringify(value)}`],
-  );
+/** A name that works as one key in a dotted config path. */
+const PLAIN_NAME = /^[A-Za-z0-9_-]+$/;
+
+export class NamingRefused extends Error {
+  override readonly name = 'NamingRefused';
 }
 
-export function codexNamingArgs({ cwd, instructionsFile, model, effort }: CodexNamingSetup): string[] {
-  return [
-    'exec',
-    '--ephemeral',
-    '--ignore-user-config',
-    '--ignore-rules',
-    '--skip-git-repo-check',
-    '--sandbox', 'read-only',
-    '--cd', cwd,
-    ...(model !== null ? ['--model', model] : []),
-    ...toolsOffFlags(),
-    // A JSON string is a TOML string, so a path with backslashes or quotes stays whole.
-    '-c', `model_instructions_file=${JSON.stringify(instructionsFile)}`,
-    ...(effort !== null ? ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`] : []),
-    '--json',
-    '-',
-  ];
+/**
+ * thread/start for a naming run: ephemeral (no history, no session file), every raw model item told
+ * (experimentalRawEvents), no approvals, Conduit's naming instructions in place of Codex's, and the
+ * tool and add-on switches a Codex chat turns off, with the user's own MCP servers off by name.
+ */
+export function codexNamingThread({ cwd, model, effort, userMcpServers }: CodexNamingSetup): Record<string, unknown> {
+  const config: Record<string, unknown> = { ...CODEX_TOOLS_OFF };
+  for (const name of userMcpServers) {
+    if (!PLAIN_NAME.test(name)) throw new NamingRefused('a Codex MCP server of the user cannot be turned off by name');
+    config[`mcp_servers.${name}.enabled`] = false;
+  }
+  if (effort !== null) config.model_reasoning_effort = effort;
+  return {
+    ephemeral: true,
+    experimentalRawEvents: true,
+    cwd,
+    ...(model !== null ? { model } : {}),
+    approvalPolicy: 'never',
+    baseInstructions: NAMING_INSTRUCTIONS,
+    config,
+  };
+}
+
+const record = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+/** What in Codex's answer to the naming thread/start differs from the naming settings; [] when nothing. */
+export function codexNamingThreadProblems(reply: unknown): string[] {
+  const answer = record(reply);
+  const problems: string[] = [];
+  if (record(answer?.activePermissionProfile)?.id !== CODEX_NAMING_PROFILE) problems.push('the naming permission profile is not active');
+  const sandbox = record(answer?.sandbox);
+  if (sandbox?.type !== 'readOnly' || sandbox.networkAccess !== false) problems.push('the sandbox is not read-only and offline');
+  if (answer?.approvalPolicy !== 'never') problems.push('approvals are not off');
+  if (Array.isArray(answer?.instructionSources) && answer.instructionSources.length > 0) problems.push('Codex loaded instruction files of its own');
+  return problems;
 }
 
 /**
@@ -97,7 +134,6 @@ export function codexNamingChoice(offered: readonly ModelChoice[], chatModel: st
   return { model, effort: efforts === undefined || efforts.includes(CODEX_NAMING_EFFORT) ? CODEX_NAMING_EFFORT : null };
 }
 
-const record = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
 function parsed(line: string): Record<string, unknown> | null {
   try {
@@ -107,22 +143,68 @@ function parsed(line: string): Record<string, unknown> | null {
   }
 }
 
-/** The text of Claude Code's JSON result; null for an error or anything else. */
-export function claudeNamingReply(stdout: string): string | null {
-  const result = parsed(stdout.trim());
-  if (result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false) return null;
-  return typeof result.result === 'string' ? result.result : null;
+/**
+ * One step of a naming run, as its output is read: go on, the reply's text, the end, or stop at once
+ * (`why`) because the run tried to use a tool or did not start bare.
+ */
+export type NamingStep =
+  | { readonly kind: 'continue' }
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'done' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'stop'; readonly why: string };
+
+const CONTINUE: NamingStep = { kind: 'continue' };
+const stop = (why: string): NamingStep => ({ kind: 'stop', why });
+
+/** Message parts that carry only words; any other part (a tool use of any kind) stops the run. */
+const CLAUDE_WORD_PARTS = new Set(['text', 'thinking', 'redacted_thinking']);
+
+const isEmptyList = (v: unknown) => Array.isArray(v) && v.length === 0;
+
+/** A line of Claude Code's stream-json output. */
+export function claudeNamingStep(line: string): NamingStep {
+  const event = parsed(line.trim());
+  if (event === null) return CONTINUE;
+  if (event.type === 'system' && event.subtype === 'init') {
+    return isEmptyList(event.tools) && isEmptyList(event.mcp_servers) ? CONTINUE : stop('Claude Code started with tools or an MCP server');
+  }
+  if (event.type === 'user') return stop('Claude Code returned a tool result');
+  if (event.type === 'assistant') {
+    const parts = record(event.message)?.content;
+    if (!Array.isArray(parts)) return CONTINUE;
+    return parts.every((p) => CLAUDE_WORD_PARTS.has(String(record(p)?.type))) ? CONTINUE : stop('Claude Code used a tool');
+  }
+  if (event.type === 'result') {
+    return event.subtype === 'success' && event.is_error === false && typeof event.result === 'string' ? { kind: 'text', text: event.result } : { kind: 'failed' };
+  }
+  return CONTINUE;
 }
 
-/** The last agent message of a Codex turn that completed; null when the turn failed or never ended. */
-export function codexNamingReply(stdout: string): string | null {
-  let text: string | null = null;
-  let completed = false;
-  for (const event of stdout.split('\n').map(parsed)) {
-    const item = record(event?.item);
-    if (event?.type === 'item.completed' && item?.type === 'agent_message' && typeof item.text === 'string') text = item.text;
-    if (event?.type === 'turn.completed') completed = true;
-    if (event?.type === 'turn.failed') return null;
+/** Raw model items that carry only words or the run's own setup; any other item (a call of any kind) stops the run. */
+const CODEX_RAW_WORDS = new Set(['message', 'reasoning', 'additional_tools']);
+const CODEX_ITEMS_WORDS = new Set(['userMessage', 'agentMessage', 'reasoning']);
+
+/** A notification of the naming app-server. */
+export function codexNamingStep(method: string, params: Record<string, unknown>): NamingStep {
+  const item = record(params.item);
+  if (method === 'rawResponseItem/completed') return CODEX_RAW_WORDS.has(String(item?.type)) ? CONTINUE : stop(`Codex made a ${String(item?.type)}`);
+  if (method === 'item/started' || method === 'item/completed') {
+    if (!CODEX_ITEMS_WORDS.has(String(item?.type))) return stop(`Codex started a ${String(item?.type)}`);
+    if (method === 'item/completed' && item?.type === 'agentMessage' && typeof item.text === 'string') return { kind: 'text', text: item.text };
+    return CONTINUE;
   }
-  return completed ? text : null;
+  if (method === 'turn/completed') return record(params.turn)?.status === 'completed' ? { kind: 'done' } : { kind: 'failed' };
+  return CONTINUE;
+}
+
+/** Reads a Claude naming run's lines in order: a reply counts only after Claude Code said it started bare. */
+export function claudeNamingReader(): (line: string) => NamingStep {
+  let started = false;
+  return (line) => {
+    const step = claudeNamingStep(line);
+    if (step.kind === 'continue' && parsed(line.trim())?.subtype === 'init') started = true;
+    if (step.kind === 'text' && !started) return { kind: 'failed' };
+    return step;
+  };
 }

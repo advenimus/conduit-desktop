@@ -42,6 +42,8 @@ export interface StandInOptions {
   name?: string;
   /** Each naming run's reply waits until a releaseName() lets it go, oldest first. */
   holdName?: boolean;
+  /** A naming run makes a call before it answers, as a model a message talked into it would. */
+  nameToolCall?: boolean;
 }
 
 export function createClaudeStandIn(options: StandInOptions): ClaudeStandIn;

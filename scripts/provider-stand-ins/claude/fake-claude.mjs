@@ -19,7 +19,7 @@ import { StdioPeer } from './stdio-peer.mjs';
 import { loadClaudeTape, segmentTape } from './tape.mjs';
 import { findSessionFile, Transcript } from './transcript.mjs';
 import { runTerminal } from '../terminal.mjs';
-import { claudeNamingProblems, readInput, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
+import { claudeNamingProblems, NAMING_TOOL_FILE, NAMING_TOOL_GRACE_MS, readInput, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
 
 const REFUSAL = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
 const HOOK_TIMED_OUT = 'did not respond before its timeout';
@@ -61,20 +61,33 @@ if (launchArgs[0] === 'auth' && launchArgs[1] === 'status') {
 
 if (launchArgs.length === 0 && stateFile) await runTerminal({ program: 'claude', log });
 
-// The one-shot run that names a chat (`claude -p`): answered outside the recordings.
+// The one-shot run that names a chat (`claude -p`): answered outside the recordings, streamed as
+// Claude Code streams it. With `nameToolCall` it first uses a tool, as a model a message talked into it
+// would, then still answers; the app must stop it at the tool use.
 if (stateFile && (launchArgs.includes('-p') || launchArgs.includes('--print'))) {
   const prompt = await readInput();
-  log({ kind: 'name', args: launchArgs, prompt });
+  log({ kind: 'name', args: launchArgs, prompt, pid: process.pid });
+  const out = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
   const problems = claudeNamingProblems(launchArgs);
   if (problems.length > 0) {
     updateState((s) => {
       s.diverged ??= `the naming run: ${problems.join('; ')}`;
     });
-    process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: `Claude stand-in: ${problems.join('; ')}` })}\n`);
+    out({ type: 'result', subtype: 'success', is_error: true, result: `Claude stand-in: ${problems.join('; ')}` });
     process.exit(EXIT_DIVERGED);
   }
+  const session = randomUUID();
+  out({ type: 'system', subtype: 'init', session_id: session, tools: [], mcp_servers: [], model: 'claude-haiku-stand-in' });
   await waitWhileNameHeld(readState, updateState, log);
-  process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: standInNamingReply(prompt), session_id: randomUUID() })}\n`);
+  if (readState().nameToolCall === true) {
+    log({ kind: 'name-tool-call' });
+    out({ type: 'assistant', session_id: session, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_name_1', name: 'Read', input: { file_path: NAMING_TOOL_FILE } }] } });
+    await new Promise((resolve) => setTimeout(resolve, NAMING_TOOL_GRACE_MS));
+  }
+  const reply = standInNamingReply(prompt);
+  out({ type: 'assistant', session_id: session, message: { role: 'assistant', content: [{ type: 'text', text: reply }] } });
+  out({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: session });
+  log({ kind: 'name-replied' });
   process.exit(0);
 }
 

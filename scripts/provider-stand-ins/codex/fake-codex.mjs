@@ -13,7 +13,7 @@ import { writeStateFile } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
 import { configReadAnswer, loadCodexTape, modelListAnswer } from './tape.mjs';
 import { runTerminal } from '../terminal.mjs';
-import { codexNamingProblems, readInput, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
+import { codexNamingProblems, isCodexNamingLaunch, NAMING_TOOL_FILE, NAMING_TOOL_GRACE_MS, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
 
 const EXIT_DIVERGED = 3;
 const HOLD_POLL_MS = 50;
@@ -39,30 +39,8 @@ function updateState(fn) {
 if (stateFile && args.length === 0) {
   await runTerminal({ program: 'codex', log: (entry) => updateState((s) => s.log.push(entry)) });
 }
-// The one-shot run that names a chat (`codex exec`): answered outside the recordings.
-if (stateFile && args[0] === 'exec') {
-  const prompt = await readInput();
-  updateState((s) => s.log.push({ kind: 'name', args, prompt }));
-  const problems = codexNamingProblems(args);
-  if (problems.length > 0) {
-    updateState((s) => {
-      s.diverged ??= `the naming run: ${problems.join('; ')}`;
-    });
-    process.stderr.write(`[codex stand-in] the naming run: ${problems.join('; ')}\n`);
-    process.exit(EXIT_DIVERGED);
-  }
-  await waitWhileNameHeld(readState, updateState, (entry) => updateState((s) => s.log.push(entry)));
-  const events = [
-    { type: 'thread.started', thread_id: '00000000-0000-4000-8000-000000000999' },
-    { type: 'turn.started' },
-    { type: 'item.completed', item: { id: 'item_0', type: 'agent_message', text: standInNamingReply(prompt) } },
-    { type: 'turn.completed', usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } },
-  ];
-  process.stdout.write(events.map((e) => `${JSON.stringify(e)}\n`).join(''));
-  process.exit(0);
-}
 if (!stateFile || args[0] !== 'app-server') {
-  process.stderr.write('[codex stand-in] only `codex app-server`, `codex exec` (naming a chat) and `codex --version` are answered\n');
+  process.stderr.write('[codex stand-in] only `codex app-server` and `codex --version` are answered\n');
   process.exit(2);
 }
 
@@ -152,6 +130,48 @@ async function waitWhileHeld() {
   while (readState().hold === 'reply') await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
 }
 
+/**
+ * An app-server started under the naming permission profile names a chat: it is answered outside the
+ * recordings, with one ephemeral thread and one turn whose reply is built from the message. With
+ * `nameToolCall` the model first makes a call, as a model a message talked into it would, then still
+ * answers; the app must stop the process at the call.
+ */
+async function nameAChat() {
+  const inbox = new Inbox();
+  const log = (entry) => updateState((s) => s.log.push(entry));
+  const note = (method, params) => send({ method, params });
+  for (;;) {
+    const msg = await inbox.next();
+    if (msg === null) process.exit(0);
+    if (msg.id === undefined) continue;
+    if (msg.method === 'initialize') await send({ id: msg.id, result: { userAgent: 'codex-stand-in' } });
+    else if (msg.method === 'thread/start') {
+      log({ kind: 'name-thread', params: msg.params });
+      const problems = codexNamingProblems(args, msg.params);
+      if (problems.length > 0) await diverge(`the naming run: ${problems.join('; ')}`, msg.id);
+      await send({ id: msg.id, result: { thread: { id: NAMING_THREAD }, sandbox: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never', activePermissionProfile: { id: 'conduit_naming', extends: null }, instructionSources: [] } });
+    } else if (msg.method === 'turn/start') {
+      const prompt = (msg.params?.input ?? []).map((i) => i.text ?? '').join('');
+      log({ kind: 'name', args, prompt, pid: process.pid });
+      await send({ id: msg.id, result: { turn: { id: 'naming-turn' } } });
+      await note('item/started', { threadId: NAMING_THREAD, item: { type: 'userMessage', id: 'u1' } });
+      await waitWhileNameHeld(readState, updateState, log);
+      if (readState().nameToolCall === true) {
+        log({ kind: 'name-tool-call' });
+        await note('rawResponseItem/completed', { threadId: NAMING_THREAD, item: { type: 'custom_tool_call', call_id: 'call_name_1', name: 'exec', input: `text(await tools.read_file(${JSON.stringify(NAMING_TOOL_FILE)}))` } });
+        await new Promise((resolve) => setTimeout(resolve, NAMING_TOOL_GRACE_MS));
+      }
+      const reply = standInNamingReply(prompt);
+      await note('rawResponseItem/completed', { threadId: NAMING_THREAD, item: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: reply }] } });
+      await note('item/completed', { threadId: NAMING_THREAD, item: { type: 'agentMessage', id: 'a1', text: reply } });
+      await note('turn/completed', { threadId: NAMING_THREAD, turn: { id: 'naming-turn', status: 'completed' } });
+      log({ kind: 'name-replied' });
+    } else await diverge(`the naming run sent "${msg.method}"`, msg.id);
+  }
+}
+
+const NAMING_THREAD = '00000000-0000-4000-8000-000000000999';
+
 async function main() {
   const state = readState();
   const index = state.position.tape;
@@ -200,4 +220,4 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((err) => diverge(`the stand-in failed: ${err?.stack ?? err}`));
+(isCodexNamingLaunch(args) ? nameAChat() : main()).catch((err) => diverge(`the stand-in failed: ${err?.stack ?? err}`));

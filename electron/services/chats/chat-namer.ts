@@ -6,6 +6,7 @@
 import type { ChatEvent, ChatProvider, ModelChoice } from './chat-events.js';
 import { cleanTitle } from './chat-title.js';
 import { WITHHELD } from './chat-redaction.js';
+import { NamingStopped } from './chat-naming-run.js';
 
 export interface NamingRequest {
   provider: ChatProvider;
@@ -76,6 +77,10 @@ export function chatNamer(deps: ChatNamerDeps): ChatNamer {
         console.info('[chats] the chat had a name of its own before the made one came; the made one is dropped', { provider: request.provider });
       }
     } catch (err) {
+      if (err instanceof NamingStopped) {
+        console.warn('[chats] a naming run tried to use a tool, so it was stopped; the chat keeps its first-message title', { provider: request.provider, why: err.message });
+        return;
+      }
       console.warn('[chats] could not name a chat; it keeps its first-message title', { provider: request.provider, name: errName(err) });
     }
   };

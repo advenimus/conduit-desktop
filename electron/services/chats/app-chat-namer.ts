@@ -11,17 +11,9 @@ import type { Scrub } from '../action-log/action-redaction.js';
 import { appSavedChats, appSavedChatsTap } from './app-saved-chats.js';
 import { chatListChanged } from './chat-list-changes.js';
 import { chatNamer, type ChatNamer, type NamingRequest } from './chat-namer.js';
-import {
-  CLAUDE_NAMING_SETTINGS,
-  claudeNamingArgs,
-  claudeNamingReply,
-  codexNamingArgs,
-  codexNamingChoice,
-  codexNamingReply,
-  NAMING_INSTRUCTIONS,
-  type NamingFiles,
-} from './chat-naming-commands.js';
+import { CLAUDE_NAMING_SETTINGS, claudeNamingArgs, claudeNamingReader, NAMING_INSTRUCTIONS, type NamingFiles } from './chat-naming-commands.js';
 import { runOneShot } from './chat-naming-run.js';
+import { runCodexNaming } from './codex-naming-run.js';
 import { redactChatEvent } from './chat-redaction.js';
 
 /** Where naming runs; nothing is kept there but the run's instructions and settings. */
@@ -46,11 +38,9 @@ async function askProvider(request: NamingRequest): Promise<string | null> {
   const install = await findInstall(request.provider);
   if (install.path === null || !install.chatStart.allowed) return null;
   const folder = namingFolder();
-  const run = (args: string[]) =>
-    runOneShot({ executable: install.path as string, args, env: install.env, cwd: folder.dir, input: request.text, timeoutMs: NAMING_TIMEOUT_MS });
-  if (request.provider === 'claude') return claudeNamingReply(await run(claudeNamingArgs(folder)));
-  const { model, effort } = codexNamingChoice(request.choices, request.model);
-  return codexNamingReply(await run(codexNamingArgs({ cwd: folder.dir, instructionsFile: folder.instructions, model, effort })));
+  const base = { executable: install.path, env: install.env, cwd: folder.dir, timeoutMs: NAMING_TIMEOUT_MS };
+  if (request.provider === 'claude') return runOneShot({ ...base, args: claudeNamingArgs(folder), input: request.text, read: claudeNamingReader() });
+  return runCodexNaming({ ...base, text: request.text, chatModel: request.model, chatChoices: request.choices });
 }
 
 /** The scrub of the open vaults; one that cannot be built makes the title withheld, as it does for saved text. */

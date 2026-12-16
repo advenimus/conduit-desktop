@@ -27,25 +27,41 @@ export function claudeNamingProblems(args) {
   if (flags.get('setting-sources') !== '') problems.push('it loads settings of the user (--setting-sources is not "")');
   if (!flags.has('strict-mcp-config') || flags.has('mcp-config')) problems.push('it may start an MCP server (--strict-mcp-config with no --mcp-config)');
   if (!flags.has('no-session-persistence')) problems.push('it saves a session (no --no-session-persistence)');
-  if (flags.get('output-format') !== 'json') problems.push('it does not answer in JSON');
+  if (flags.get('output-format') !== 'stream-json' || !flags.has('verbose')) problems.push('it does not stream every message it makes (stream-json with --verbose)');
   if (!flags.has('model')) problems.push('it names no model');
   if (args.some((a) => /dangerously|allowed-?tools|resume|continue/i.test(a))) problems.push('it allows tools or opens a session');
   return problems;
 }
 
-/** Why a `codex exec` naming run is not the safe one; [] when it is. */
-export function codexNamingProblems(args) {
+/** The launch of an app-server that names a chat: its own, under the naming permission profile. */
+export const CODEX_NAMING_PROFILE_ARG = 'default_permissions="conduit_naming"';
+
+export function isCodexNamingLaunch(args) {
+  return args[0] === 'app-server' && args.includes(CODEX_NAMING_PROFILE_ARG);
+}
+
+/** Why a naming app-server and its thread/start are not the safe ones; [] when they are. */
+export function codexNamingProblems(args, params) {
   const problems = [];
-  for (const flag of ['--ephemeral', '--ignore-user-config', '--ignore-rules', '--json']) if (!args.includes(flag)) problems.push(`it was started without ${flag}`);
-  const sandbox = args[args.indexOf('--sandbox') + 1];
-  if (sandbox !== 'read-only') problems.push(`its sandbox is ${JSON.stringify(sandbox)}, not read-only`);
-  const disabled = args.flatMap((a, i) => (args[i - 1] === '--disable' ? [a] : []));
-  for (const feature of ['shell_tool', 'unified_exec', 'apps', 'plugins', 'hooks']) if (!disabled.includes(feature)) problems.push(`it leaves ${feature} on`);
-  if (!args.includes('agents.enabled=false')) problems.push('it leaves sub-agents on');
-  if (args.some((a) => /mcp_servers|dangerously|full-auto|workspace-write|--add-dir/.test(a))) problems.push('it may reach an MCP server or write files');
-  if (args.at(-1) !== '-') problems.push('it does not read the message from its input');
+  if (!args.includes('permissions.conduit_naming.filesystem={":root"="deny"}')) problems.push('its permission profile does not deny every path');
+  if (params?.ephemeral !== true) problems.push('its thread is not ephemeral');
+  if (params?.experimentalRawEvents !== true) problems.push('it does not hear every raw model item');
+  if (params?.approvalPolicy !== 'never') problems.push('its thread may ask for approvals');
+  if (params?.sandbox !== undefined) problems.push('it names a sandbox, which sets the permission profile aside');
+  if (typeof params?.baseInstructions !== 'string') problems.push('it keeps Codex\'s own instructions');
+  const config = params?.config ?? {};
+  for (const key of ['features.shell_tool', 'features.unified_exec', 'features.apps', 'features.plugins', 'features.hooks', 'agents.enabled']) {
+    if (config[key] !== false) problems.push(`it leaves ${key} on`);
+  }
+  if (Object.entries(config).some(([k, v]) => k.startsWith('mcp_servers.') && !(k.endsWith('.enabled') && v === false))) problems.push('it may start an MCP server');
   return problems;
 }
+
+/** A naming run that tries a tool, for a test that the app stops it: the call it makes. */
+export const NAMING_TOOL_FILE = '/etc/hosts';
+
+/** How long a naming run that used a tool waits before it answers anyway: long enough for the app to stop it. */
+export const NAMING_TOOL_GRACE_MS = 1_000;
 
 export async function readInput() {
   let text = '';
