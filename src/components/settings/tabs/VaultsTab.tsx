@@ -22,7 +22,7 @@ function TrustedVaults() {
   const teamVaults = useTeamStore((s) => s.teamVaults);
 
   useEffect(() => {
-    void useTrustStore.getState().refresh().catch(() => undefined);
+    void useTrustStore.getState().refresh().catch((err) => console.warn("[trust] could not read the trusted vaults", err));
   }, []);
 
   const stop = async (record: TrustedVault, name: string) => {

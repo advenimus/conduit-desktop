@@ -16,7 +16,9 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    invoke<McpServerLaunch | null>("engine_get_mcp_launch").then(setLaunch).catch(() => {});
+    invoke<McpServerLaunch | null>("engine_get_mcp_launch")
+      .then(setLaunch)
+      .catch((err) => console.warn("[mcp] could not read how the MCP server starts", err));
     invoke<string>("engine_get_socket_path").then(setSocketPath).catch(() => {});
   }, []);
 
