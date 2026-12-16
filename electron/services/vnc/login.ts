@@ -4,7 +4,7 @@
  * fallback, so the list has to be right before connecting.
  */
 
-import { security as S } from 'rfb2';
+import { security as S, type Credentials } from 'rfb2';
 
 export interface VncConfig {
   host: string;
@@ -13,29 +13,45 @@ export interface VncConfig {
   username?: string;
 }
 
+export type VncCredentialName = 'username' | 'password';
+
 /** How long connecting and logging in may take, together. */
 export const VNC_LOGIN_TIMEOUT_MS = 15_000;
 
-/** What rfb2 is given to log in; the socket is opened separately. */
+/**
+ * What rfb2 is given to log in; the socket is opened separately. The credentials are not in it:
+ * each login type asks for the ones it sends (see `vncCredentials`), so Conduit knows what was tried.
+ */
 export interface VncLogin {
-  username?: string;
-  password?: string;
   security: number[];
   shared: true;
   timeout: number;
 }
 
-/** Empty credentials count as none, so a server that wants one is reported as wanting it. */
 export function vncLoginOptions(config: VncConfig): VncLogin {
-  const username = config.username || undefined;
-  const password = config.password || undefined;
   return {
-    ...(username !== undefined ? { username } : {}),
-    ...(password !== undefined ? { password } : {}),
-    security: vncSecurityTypes(username !== undefined),
+    security: vncSecurityTypes(Boolean(config.username)),
     shared: true,
     timeout: VNC_LOGIN_TIMEOUT_MS,
   };
+}
+
+/**
+ * The credentials a login type asks for that the entry holds, and the ones it lacks. Empty
+ * credentials count as none, so a server that wants one is reported as wanting it.
+ */
+export function vncCredentials(
+  config: VncConfig,
+  needs: readonly VncCredentialName[],
+): { given: Credentials; missing: VncCredentialName[] } {
+  const given: Credentials = {};
+  const missing: VncCredentialName[] = [];
+  for (const name of needs) {
+    const value = config[name];
+    if (value) given[name] = value;
+    else missing.push(name);
+  }
+  return { given, missing };
 }
 
 /**

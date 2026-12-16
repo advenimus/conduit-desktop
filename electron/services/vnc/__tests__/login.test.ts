@@ -4,7 +4,7 @@
  * anonymous TLS; the Electron main process cannot, so the list itself is what is checked here.
  */
 import { describe, expect, it } from 'vitest';
-import { vncLoginOptions, vncSecurityTypes } from '../login.js';
+import { vncCredentials, vncLoginOptions, vncSecurityTypes } from '../login.js';
 
 const NONE = 1, VNC = 2, RA2 = 5, RA2NE = 6, TIGHT = 16, ARD = 30, MS_LOGON_II = 113, RA2_256 = 129, RA2NE_256 = 130;
 const PLAIN = 256, TLS_NONE = 257, TLS_VNC = 258, TLS_PLAIN = 259, X509_NONE = 260, X509_VNC = 261, X509_PLAIN = 262;
@@ -28,10 +28,8 @@ describe('VNC login types', () => {
 });
 
 describe('VNC login options', () => {
-  it('logs in with the username and password, shares the screen and gives up after 15 seconds', () => {
+  it('shares the screen and gives up after 15 seconds; the credentials go only to the login type that asks', () => {
     expect(vncLoginOptions({ host: 'mac.test', port: 5900, username: 'ana', password: 'pw' })).toEqual({
-      username: 'ana',
-      password: 'pw',
       security: vncSecurityTypes(true),
       shared: true,
       timeout: 15_000,
@@ -39,13 +37,20 @@ describe('VNC login options', () => {
   });
 
   it('an empty username is no username, so the types that log in a user are tried last', () => {
-    const options = vncLoginOptions({ host: 'h', port: 5900, username: '', password: 'pw' });
-    expect(options).not.toHaveProperty('username');
-    expect(options.security).toEqual(vncSecurityTypes(false));
+    expect(vncLoginOptions({ host: 'h', port: 5900, username: '', password: 'pw' }).security).toEqual(vncSecurityTypes(false));
+  });
+});
+
+describe('VNC login credentials', () => {
+  const entry = { host: 'h', port: 5900, username: 'ana', password: 'pw' };
+
+  it('gives a login type only what it asks for', () => {
+    expect(vncCredentials(entry, ['password'])).toEqual({ given: { password: 'pw' }, missing: [] });
+    expect(vncCredentials(entry, ['username', 'password'])).toEqual({ given: { username: 'ana', password: 'pw' }, missing: [] });
   });
 
-  it('an empty password is no password, so a server that wants one says so instead of refusing it', () => {
-    expect(vncLoginOptions({ host: 'h', port: 5900, password: '' })).not.toHaveProperty('password');
-    expect(vncLoginOptions({ host: 'h', port: 5900 })).toEqual({ security: vncSecurityTypes(false), shared: true, timeout: 15_000 });
+  it('an empty credential is no credential, so a server that wants one is reported as wanting it', () => {
+    expect(vncCredentials({ ...entry, username: '' }, ['username', 'password'])).toEqual({ given: { password: 'pw' }, missing: ['username'] });
+    expect(vncCredentials({ host: 'h', port: 5900, password: '' }, ['password'])).toEqual({ given: {}, missing: ['password'] });
   });
 });

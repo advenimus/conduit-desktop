@@ -155,8 +155,20 @@ describe('a VNC login that fails says why in plain words', () => {
     return open(server, login).then(() => 'logged in', (e: Error) => e.message);
   }
 
-  it('a wrong password', async () => {
+  it('a wrong password, with a login type that sends only the password', async () => {
     expect(await failure({ offers: [2], password: 'right' }, { password: 'wrong' })).toBe(
+      'The VNC server did not accept the login. Check the password.',
+    );
+    expect(await failure({ offers: [129], password: 'right' }, { username: 'ana', password: 'wrong' })).toBe(
+      'The VNC server did not accept the login. Check the password.',
+    );
+  });
+
+  it('a wrong password, with a login type that sends the username too', async () => {
+    expect(await failure({ offers: [30], username: 'ana', password: 'right' }, { username: 'ana', password: 'wrong' })).toBe(
+      'The VNC server did not accept the login. Check the username and password.',
+    );
+    expect(await failure({ offers: [129], password: 'right', rsaAesCredentials: 1 }, { username: 'ana', password: 'wrong' })).toBe(
       'The VNC server did not accept the login. Check the username and password.',
     );
   });

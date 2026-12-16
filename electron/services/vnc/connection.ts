@@ -5,7 +5,7 @@
 
 import net from 'node:net';
 import { Framebuffer, RfbClient, RfbError, type Update } from 'rfb2';
-import { VNC_LOGIN_TIMEOUT_MS, vncLoginOptions, type VncConfig } from './login.js';
+import { VNC_LOGIN_TIMEOUT_MS, vncCredentials, vncLoginOptions, type VncConfig } from './login.js';
 import { vncErrorMessage, type VncErrorContext } from './login-error.js';
 import { changedAreas, type Area } from './frame-areas.js';
 
@@ -90,7 +90,7 @@ export class VncConnection {
     { timeoutMs = VNC_LOGIN_TIMEOUT_MS }: { timeoutMs?: number } = {},
   ): Promise<VncConnection> {
     const deadline = Date.now() + timeoutMs;
-    const context: VncErrorContext = { host: config.host, port: config.port, missing: [] };
+    const context: VncErrorContext = { host: config.host, port: config.port };
     try {
       const socket = await openSocket(config, timeoutMs);
       const client = new RfbClient({
@@ -98,8 +98,10 @@ export class VncConnection {
         stream: socket,
         timeout: Math.max(1, deadline - Date.now()),
         credentials: ({ needs }) => {
-          context.missing = needs;
-          return {};
+          const { given, missing } = vncCredentials(config, needs);
+          context.asked = needs;
+          context.missing = missing;
+          return given;
         },
       });
       const connection = new VncConnection(client, context, onEnded);

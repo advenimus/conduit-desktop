@@ -93,7 +93,7 @@ describe('VNC session login', () => {
   });
 
   it('a session whose login fails is not kept, so it can be opened again under the same id', async () => {
-    await expect(open('screen', 'wrong')).rejects.toThrow('The VNC server did not accept the login. Check the username and password.');
+    await expect(open('screen', 'wrong')).rejects.toThrow('The VNC server did not accept the login. Check the password.');
     expect(manager.get('screen')).toBeUndefined();
     expect(ended).toEqual([]);
 
