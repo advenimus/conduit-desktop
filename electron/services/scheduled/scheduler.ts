@@ -23,7 +23,10 @@ import type { SealedStoreStatus } from '../secure-store/sealed-store.js';
 export type { RunWaiting, ScheduledChatView };
 
 export const CHECK_EVERY_MS = 60_000;
-/** How long the plan's answer stands for due runs, so a run that waits asks the server only now and then. */
+/**
+ * How long a plan that allows runs stands for due runs, so a run that waits asks the server only now
+ * and then. A refusal, or no answer, stands only until the next timed check: a renewed plan runs then.
+ */
 export const PLAN_KEEP_MS = 5 * 60_000;
 
 export interface ScheduledChatsStore {
@@ -285,10 +288,15 @@ export class Scheduler {
     return chat.lastRunChatId !== null && this.deps.host.isWorking(chat.lastRunChatId);
   }
 
+  /** The app learned the plan may have changed (a new tier, another account): the next due run asks it again. */
+  planChanged(): void {
+    this.planKept = null;
+  }
+
   /**
    * Asks the plan and keeps the answer for the waiting rows; an answer that cannot be had refuses. For
-   * due runs an answer stands for a while (one that could not be had, until the next timed check);
-   * Run now always asks.
+   * due runs an allowance stands for a while, a refusal or no answer until the next timed check; Run
+   * now always asks.
    */
   private async askPlan(now: boolean): Promise<boolean> {
     const viewer = this.deps.viewer();
@@ -303,7 +311,7 @@ export class Scheduler {
       console.warn(`${LOG} the plan check failed; runs wait`, { name: err instanceof Error ? err.name : 'Error' });
     }
     this.planRefusedFor = allowed ? undefined : viewer;
-    this.planKept = { viewer, until: this.deps.now() + (answered ? PLAN_KEEP_MS : CHECK_EVERY_MS) };
+    this.planKept = { viewer, until: this.deps.now() + (allowed ? PLAN_KEEP_MS : CHECK_EVERY_MS) };
     return allowed;
   }
 

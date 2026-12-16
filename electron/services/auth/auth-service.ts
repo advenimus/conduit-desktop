@@ -99,6 +99,7 @@ export class AuthService {
   private initPromise: Promise<AuthState> | null = null;
   private hasLoggedNoSession = false;
   private stateChangeCallbacks: Array<(state: AuthState) => void> = [];
+  private planChangeCallbacks: Array<() => void> = [];
   private initialized = false;
   private initializedCallbacks: Array<(state: AuthState) => void> = [];
   private readonly isLocalBackend: boolean;
@@ -337,6 +338,25 @@ export class AuthService {
     this.stateChangeCallbacks.push(cb);
   }
 
+  /** Told when a profile read again holds another tier than the one held before (reloadProfile, refreshSession). */
+  onPlanChanged(cb: () => void): void {
+    this.planChangeCallbacks.push(cb);
+  }
+
+  /** Holds a profile read again for the signed-in user, telling the plan listeners when its tier changed. */
+  private holdProfile(state: AuthState): void {
+    const before = this.currentState.profile?.tier_id ?? null;
+    this.currentState = state;
+    if ((state.profile?.tier_id ?? null) === before) return;
+    for (const cb of this.planChangeCallbacks) {
+      try {
+        cb();
+      } catch (err) {
+        console.error('[auth] Plan change callback error:', err);
+      }
+    }
+  }
+
   /** Data access through the api function, as the signed-in user. */
   getDb(): ConduitDb {
     return this.db;
@@ -409,7 +429,7 @@ export class AuthService {
   }
 
   /**
-   * Reads the profile (plan) again into the auth state, without notifying listeners. Checks that
+   * Reads the profile (plan) again into the auth state, telling only the plan listeners. Checks that
    * must see a plan change (cloud backup, spec 8.2) call this first. A failed read keeps the old profile.
    */
   async reloadProfile(): Promise<UserProfile | null> {
@@ -417,7 +437,7 @@ export class AuthService {
     if (!userId) return null;
     const profile = await this.getUserProfile();
     if (profile === null || profile.id !== userId || this.currentState.user?.id !== userId) return null;
-    this.currentState = { ...this.currentState, profile };
+    this.holdProfile({ ...this.currentState, profile });
     return profile;
   }
 
@@ -429,7 +449,7 @@ export class AuthService {
       const authUser = authUserFrom(user);
       const profile = (await this.fetchProfile(authUser.id)) ?? this.currentState.profile;
       const confirmed = !!authUser.email_confirmed_at;
-      this.currentState = { ...this.currentState, user: authUser, profile, emailConfirmed: confirmed, isAuthenticated: confirmed, authMode: confirmed ? 'authenticated' : this.currentState.authMode };
+      this.holdProfile({ ...this.currentState, user: authUser, profile, emailConfirmed: confirmed, isAuthenticated: confirmed, authMode: confirmed ? 'authenticated' : this.currentState.authMode });
     } catch (err) {
       console.warn('[auth] Failed to refresh session:', err instanceof Error ? err.message : err);
     }

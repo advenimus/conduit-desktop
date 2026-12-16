@@ -1,7 +1,7 @@
 // The app's scheduler: scheduled chats kept in the data folder beside the saved chats, runs started on
 // the app's chat host with the signed-in account's open vaults. It checks again whenever something a
-// waiting run waits on changes: a vault opens, the account changes, a chat stops working, or the
-// computer wakes.
+// waiting run waits on changes: a vault opens, the account or its plan changes, a chat stops working,
+// or the computer wakes.
 
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -18,6 +18,7 @@ import { Scheduler } from './scheduler.js';
 import { appPlanCheck } from './app-plan-check.js';
 import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
 import { outsideWindowUnlockWaits } from '../../ipc/tray.js';
+import type { AuthState } from '../auth/auth-service.js';
 
 export const SCHEDULED_CHATS_DIR = path.join('chats', 'scheduled');
 const LOG = '[scheduled]';
@@ -73,6 +74,11 @@ export function appScheduledDeps(): ScheduledIpcDeps {
   };
 }
 
+/** The account and the tier the app knows it holds: a change of either may change what the plan allows. */
+function planOf(auth: AuthState): string {
+  return JSON.stringify([auth.user?.id ?? null, auth.profile?.tier_id ?? null]);
+}
+
 /** Starts the timer after app 'ready' and checks again whenever a waiting run may start. */
 export function startAppScheduler(): void {
   const state = AppState.getInstance();
@@ -81,7 +87,16 @@ export function startAppScheduler(): void {
     s.check().catch((err) => console.error(`${LOG} the check for due runs failed`, { name: err instanceof Error ? err.name : 'Error' }));
   };
   state.openVaults.onChange(check);
-  state.authService.onStateChange(check);
+  let plan = planOf(state.authService.getAuthState());
+  state.authService.onStateChange((auth) => {
+    if (planOf(auth) !== plan) s.planChanged();
+    plan = planOf(auth);
+    check();
+  });
+  state.authService.onPlanChanged(() => {
+    s.planChanged();
+    check();
+  });
   state.onChatWorkChanged(check);
   powerMonitor.on('resume', check);
   s.start().catch((err) => console.error(`${LOG} the scheduled chats could not be read`, { name: err instanceof Error ? err.name : 'Error' }));

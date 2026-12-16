@@ -770,6 +770,36 @@ describe('the paid plan', () => {
     scheduler.stop();
   });
 
+  it('asks a plan that refused again at the next timed check, so a renewed plan runs within a minute', async () => {
+    const w = world();
+    w.plan.paid = false;
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(HOUR);
+    expect(w.plan.asked).toBe(1);
+    expect(scheduler.list()[0].waiting).toEqual({ on: 'plan' });
+    w.plan.paid = true;
+    await pass(MINUTE);
+    expect(w.plan.asked).toBe(2);
+    expect(w.started).toHaveLength(1);
+    scheduler.stop();
+  });
+
+  it('asks the plan again at the next due run once the app learns the plan may have changed', async () => {
+    const w = world();
+    w.open.clear();
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    await pass(HOUR);
+    expect(w.plan.asked).toBe(1);
+    scheduler.planChanged();
+    await scheduler.check();
+    expect(w.plan.asked).toBe(2);
+    await scheduler.check();
+    expect(w.plan.asked).toBe(2);
+    scheduler.stop();
+  });
+
   it('asks the plan afresh for Run now', async () => {
     const w = world();
     w.plan.paid = false;
