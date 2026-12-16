@@ -114,7 +114,7 @@ describe('what agents did to the page in a tab', () => {
 
     manager.markAgentPage(sessionId, 'scripted');
     manager.markAgentPage(sessionId, 'secret');
-    expect(manager.agentPage(sessionId)).toEqual({ key: first.key, checkable: true, scripted: true, secretTyped: true, secretInAddress: false });
+    expect(manager.agentPage(sessionId)).toEqual({ key: first.key, checkable: true, scripted: true, secretTyped: true, secretInAddress: false, sessionHoldsSecret: true });
 
     page.emit('did-navigate-in-page', {}, 'https://portal.example.com/login#step2');
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true, secretTyped: true });
@@ -155,6 +155,21 @@ describe('what agents did to the page in a tab', () => {
     expect(manager.pageHoldsSecret(null)).toBe(false);
     page.load('https://portal.example.com/home');
     expect(manager.pageHoldsSecret(contents)).toBe(false);
+  });
+
+  it('says the session holds a secret while any of its tabs does, and through the page after the filled one', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', ['s3cret pass']);
+    const filledTab = manager.getTabList(sessionId).activeTabId;
+    const otherTab = manager.createTab(sessionId, 'https://elsewhere.example.net/');
+    manager.switchTab(sessionId, otherTab);
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, sessionHoldsSecret: true });
+
+    manager.switchTab(sessionId, filledTab!);
+    page.load('https://portal.example.com/home');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, sessionHoldsSecret: true });
+    page.load('https://portal.example.com/later');
+    expect(manager.agentPage(sessionId)).toMatchObject({ sessionHoldsSecret: false });
   });
 
   it('carries nothing from a page no secret was typed into', async () => {

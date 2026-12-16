@@ -4,6 +4,7 @@
  *   typing rule allows (secret-typing-rule.ts); anywhere else the user is asked first;
  * - a page a secret was typed into is read (screenshot, page text, page script), or given input that
  *   could copy its text out (page-input.ts), only after the user allows it, until the page is replaced;
+ *   while any page of the session holds one, input that could paste the clipboard asks too;
  * - before a reading request answers, vault secret values in its output become refs.
  * Requests that could hand a value back (page scripts) may not contain refs at all.
  */
@@ -22,7 +23,7 @@ import {
 } from '../services/secrets/secret-typing-rule.js';
 import type { AgentPage } from '../services/web/manager.js';
 import { describeRequest } from './request-detail.js';
-import { inputMayCarryOut } from './page-input.js';
+import { inputMayCarryOut, inputMayPaste } from './page-input.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
@@ -371,18 +372,23 @@ const READ_PAGE: PageAccess = {
 
 const READ_ADDRESS: PageAccess = { ...READ_PAGE, reaches: (page) => page.secretInAddress };
 
-const INPUT_ON_PAGE: PageAccess = {
-  reaches: (page) => page.secretTyped,
-  denied: 'The user did not allow this input on a page a secret was typed into: it could copy the page text.',
-  nothing: 'Nothing was sent to the page.',
-};
+/** Input that could copy a page's text, or paste the clipboard, which may hold a secret of the session. */
+function inputAccess(carriesOut: boolean, pastes: boolean): PageAccess {
+  return {
+    reaches: (page) => (carriesOut && page.secretTyped) || (pastes && page.sessionHoldsSecret),
+    denied: 'The user did not allow this input while a secret is typed into a page of this session: it could copy or paste that secret.',
+    nothing: 'Nothing was sent to the page.',
+  };
+}
 
 /** How a request reaches what a page holds; null for a request that reaches none of it. */
 function pageAccessOf(request: GuardRequest): PageAccess | null {
   if (PAGE_READS.has(request.type)) return READ_PAGE;
   if (ADDRESS_READS.has(request.type)) return READ_ADDRESS;
-  if (inputMayCarryOut(request.type, request.payload ?? {})) return INPUT_ON_PAGE;
-  return null;
+  const payload = request.payload ?? {};
+  const carriesOut = inputMayCarryOut(request.type, payload);
+  const pastes = inputMayPaste(request.type, payload);
+  return carriesOut || pastes ? inputAccess(carriesOut, pastes) : null;
 }
 
 /**
