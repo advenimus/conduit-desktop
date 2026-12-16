@@ -52,6 +52,12 @@ class FakeWebContents extends EventEmitter {
   setWindowOpenHandler = () => undefined;
   getURL = () => this.url;
   getTitle = () => '';
+  /** The page's security origin when its address does not show it (a blob: or about:blank page a page made). */
+  originOf: string | null = null;
+  get mainFrame() {
+    const fromUrl = /^https?:/.test(this.url) ? new URL(this.url).origin : 'null';
+    return { origin: this.originOf ?? fromUrl };
+  }
   loadURL = async (url: string) => {
     this.url = url;
   };
@@ -114,6 +120,7 @@ class FakeWebContents extends EventEmitter {
 
   private show(url: string, html: string, type: number): void {
     this.url = url;
+    this.originOf = null;
     this.dom = documentAt(url, html, type, this.nextByWorker);
     this.nextByWorker = false;
     this.emit('did-navigate', {}, url);
@@ -167,10 +174,12 @@ function testResidue(clear: (origin: string) => Promise<void> = async () => unde
   residueDirs.push(dir);
   const cleared: string[] = [];
   const file = path.join(dir, 'sites.json');
+  // A profile whose record is in place and empty: no site waits to be cleaned.
+  fs.writeFileSync(file, '[]');
   const residue = new ScriptResidue({ file: () => file, clear: async (origin) => {
     await clear(origin);
     cleared.push(origin);
-  } });
+  }, clearAll: async () => void cleared.push('*') });
   return { residue, cleared, file };
 }
 
@@ -669,12 +678,34 @@ describe("what an agent's page script may leave in a site", () => {
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
 
     const cleaned: string[] = [];
-    const nextStart = new ScriptResidue({ file: () => failing.file, clear: async (origin) => void cleaned.push(origin) });
+    const nextStart = new ScriptResidue({ file: () => failing.file, clear: async (origin) => void cleaned.push(origin), clearAll: async () => void cleaned.push('*') });
     expect(nextStart.held(SITE)).toBe(true);
     await nextStart.cleanLeftOver();
     expect(cleaned).toEqual([SITE]);
     expect(nextStart.held(SITE)).toBe(false);
     expect(onFile(failing.file)).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it('holds the site a blob: or about:blank page belongs to, whatever its address says', async () => {
+    const { residue, file } = testResidue(() => new Promise<void>(() => undefined));
+    const { manager, sessionId, page } = await openPage(residue);
+    for (const [url, origin] of [[`blob:${SITE}/0f3c`, SITE], ['about:blank', SITE]] as const) {
+      page.load(url, '<p>made by the page</p>');
+      page.originOf = origin;
+      manager.markAgentPage(sessionId, 'scripted');
+      expect([url, onFile(file)]).toEqual([url, [SITE]]);
+      expect(manager.refusesWorkerScript(`${SITE}/sw.js`, { 'Service-Worker': 'script' })).toBe(true);
+    }
+  });
+
+  it('runs no script on a page whose site it cannot read', async () => {
+    const { residue } = testResidue();
+    const { manager, sessionId, page } = await openPage(residue);
+    Object.defineProperty(page, 'mainFrame', { get: () => undefined });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(() => manager.markAgentPage(sessionId, 'scripted')).toThrow('could not tell which site');
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false });
     vi.restoreAllMocks();
   });
 

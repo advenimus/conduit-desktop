@@ -16,6 +16,7 @@
  */
 
 import fs from 'node:fs';
+import { writeAtomic } from '../secure-store/sealed-lines.js';
 
 const LOG = '[web]';
 
@@ -24,7 +25,12 @@ export interface ResidueDeps {
   file(): string;
   /** Removes the origin's service workers and Cache Storage. */
   clear(origin: string): Promise<void>;
+  /** Removes every origin's service workers and Cache Storage (cookies and site storage stay). */
+  clearAll(): Promise<void>;
 }
+
+/** What the file says: the origins on it, or that it is not there, or can't be read. */
+type OnFile = { readonly origins: readonly string[] } | 'missing' | 'unreadable';
 
 /** The origin of a web page address; null for one with no origin a worker could live in. */
 export function webOrigin(url: string | null | undefined): string | null {
@@ -42,6 +48,11 @@ export class ScriptResidue {
   private readonly open = new Map<string, number>();
   /** Origins on file and not yet cleaned; read from the file on first use. */
   private uncleanSet: Set<string> | null = null;
+  /**
+   * The file was missing or could not be read at start: any origin may hold residue until every
+   * origin's service workers and Cache Storage are removed.
+   */
+  private everyOrigin = false;
   /** Counts cleanings done, so a page whose load started before one can tell it overlapped. */
   private cleanings = 0;
   private readonly cleanedAt = new Map<string, number>();
@@ -50,7 +61,11 @@ export class ScriptResidue {
   constructor(private readonly deps: ResidueDeps) {}
 
   private get unclean(): Set<string> {
-    this.uncleanSet ??= new Set(this.read());
+    if (this.uncleanSet === null) {
+      const onFile = this.read();
+      this.everyOrigin = typeof onFile === 'string';
+      this.uncleanSet = new Set(typeof onFile === 'string' ? [] : onFile.origins);
+    }
     return this.uncleanSet;
   }
 
@@ -61,7 +76,7 @@ export class ScriptResidue {
 
   /** The origin holds what an agent's script may have left, or is being cleaned of it. */
   held(origin: string | null): boolean {
-    return origin !== null && ((this.open.get(origin) ?? 0) > 0 || this.unclean.has(origin));
+    return origin !== null && ((this.open.get(origin) ?? 0) > 0 || this.unclean.has(origin) || this.everyOrigin);
   }
 
   /** The origin is held now, or was cleaned after `mark`: a page whose load started at `mark` may hold residue. */
@@ -80,11 +95,13 @@ export class ScriptResidue {
    */
   scripted(origin: string): void {
     const wasHeld = this.held(origin);
-    this.open.set(origin, (this.open.get(origin) ?? 0) + 1);
     if (!this.unclean.has(origin)) {
-      this.unclean.add(origin);
-      this.save();
+      // On file first: a save that fails throws, and nothing here changes.
+      const next = new Set([...this.unclean, origin]);
+      this.save(next);
+      this.uncleanSet = next;
     }
+    this.open.set(origin, (this.open.get(origin) ?? 0) + 1);
     if (!wasHeld) for (const listener of [...this.listeners]) listener(origin);
   }
 
@@ -99,9 +116,24 @@ export class ScriptResidue {
     void this.clean(origin);
   }
 
-  /** At start: cleans every origin left on file by a run that ended before it could. Never rejects. */
+  /**
+   * At start: cleans every origin left on file by a run that ended before it could. When the file is
+   * missing or can't be read (removed, torn by a crash, or not yet written by this version), which
+   * origins hold residue is not known, so every origin's service workers and Cache Storage are
+   * removed and the file is written again. Never rejects.
+   */
   async cleanLeftOver(): Promise<void> {
-    await Promise.all([...this.unclean].filter((o) => !this.open.has(o)).map((o) => this.clean(o)));
+    const pending = [...this.unclean];
+    if (this.everyOrigin) {
+      try {
+        await this.deps.clearAll();
+        this.save(this.unclean);
+        this.everyOrigin = false;
+      } catch (err) {
+        console.warn(`${LOG} could not remove what agents' page scripts may have left in every site`, { name: err instanceof Error ? err.name : 'Error' });
+      }
+    }
+    await Promise.all(pending.filter((o) => !this.open.has(o)).map((o) => this.clean(o)));
   }
 
   private async clean(origin: string): Promise<void> {
@@ -113,23 +145,38 @@ export class ScriptResidue {
       return;
     }
     if (this.open.has(origin)) return;
+    const next = new Set([...this.unclean].filter((o) => o !== origin));
+    try {
+      this.save(next);
+    } catch (err) {
+      // Still on file: it stays held, and a later start cleans it again.
+      console.warn(`${LOG} could not note a site as cleaned of agent script residue`, { name: err instanceof Error ? err.name : 'Error' });
+      return;
+    }
+    this.uncleanSet = next;
     this.cleanings += 1;
     this.cleanedAt.set(origin, this.cleanings);
-    this.unclean.delete(origin);
-    this.save();
   }
 
-  private read(): string[] {
+  private read(): OnFile {
+    let text: string;
     try {
-      const raw: unknown = JSON.parse(fs.readFileSync(this.deps.file(), 'utf-8'));
-      return Array.isArray(raw) ? raw.filter((o): o is string => typeof o === 'string' && webOrigin(o) === o) : [];
+      text = fs.readFileSync(this.deps.file(), 'utf-8');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`${LOG} could not read the sites to clean of agent script residue`, { name: err instanceof Error ? err.name : 'Error' });
-      return [];
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+      console.warn(`${LOG} could not read the sites to clean of agent script residue`, { name: err instanceof Error ? err.name : 'Error' });
+      return 'unreadable';
+    }
+    try {
+      const raw: unknown = JSON.parse(text);
+      if (!Array.isArray(raw) || raw.some((o) => typeof o !== 'string' || webOrigin(o) !== o)) return 'unreadable';
+      return { origins: raw as string[] };
+    } catch {
+      return 'unreadable';
     }
   }
 
-  private save(): void {
-    fs.writeFileSync(this.deps.file(), JSON.stringify([...this.unclean]));
+  private save(origins: ReadonlySet<string>): void {
+    writeAtomic(this.deps.file(), JSON.stringify([...origins]));
   }
 }

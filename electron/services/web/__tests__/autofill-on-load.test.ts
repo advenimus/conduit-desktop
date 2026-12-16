@@ -50,6 +50,9 @@ class FakeWebContents extends EventEmitter {
     return undefined;
   };
   getURL = () => this.url;
+  get mainFrame() {
+    return { origin: /^https?:/.test(this.url) ? new URL(this.url).origin : 'null' };
+  }
   loadURL = async (url: string) => {
     this.url = url;
   };
@@ -189,8 +192,12 @@ function fakeState() {
     teamVaultManager: { getActiveVaultId: () => null as string | null },
     getMainWindow: () => mainWindow,
     webManager: new WebSessionManager(() => mainWindow as never, { window: () => fakeMainWindow() as never }, undefined, new ScriptResidue({
-      file: ((own) => () => own)(path.join(residueDir, `sites-${++residueFiles}.json`)),
+      file: ((own) => {
+        fs.writeFileSync(own, '[]');
+        return () => own;
+      })(path.join(residueDir, `sites-${++residueFiles}.json`)),
       clear: async () => undefined,
+      clearAll: async () => undefined,
     })),
   };
 }
