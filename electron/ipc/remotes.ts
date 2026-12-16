@@ -28,11 +28,11 @@ export function registerRemotesHandlers(): void {
     },
     rpc: accountRpc,
     revoke: async (linkId) => {
-      const token = await relayToken(linkId);
-      if (token === null) throw Object.assign(new Error('no relay token'), { name: 'NoRelayToken' });
+      const grant = await relayToken(linkId);
+      if (grant === null) throw Object.assign(new Error('no relay token'), { name: 'NoRelayToken' });
       const res = await fetch(relayRevokeUrl(base, linkId), {
         method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
+        headers: { authorization: `Bearer ${grant.token}` },
         signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
       });
       return res.status;

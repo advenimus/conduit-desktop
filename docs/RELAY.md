@@ -114,10 +114,26 @@ phone").
 Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference):
 
 - Reconnect after any drop with full-jitter backoff: a random wait up to a ceiling that doubles from
-  0.5 s to 30 s. Wait out `Retry-After` first. Never retry at a fixed interval.
+  0.5 s to 30 s. Wait out `Retry-After` first. Never retry at a fixed interval. The ceiling starts
+  again from 0.5 s only after a socket stayed open for 60 s, not when it merely opened, so a relay
+  that accepts and drops at once still meets the full backoff.
 - Mint a relay token for each join; never retry with a refused one.
 - Send a fresh relay token over the open link two minutes before `expiresAt`, or halfway to it when
   less than four minutes are left.
+- Token budget, the same on every client: what the relay sends never decides how often a device asks
+  the server for a relay token (`relay_token`).
+  - Each side of each link mints at most 4 tokens at once, then one per 30 s (a token bucket: 4
+    tokens, one back every 30 s). A join or refresh that finds it empty waits for the next one.
+  - A refresh is never sent sooner than 10 s or later than 3 minutes after it is set. `session` and
+    `busy` set it (`busy` with its `retryAfterMs`); a value that is missing, not a finite number, or
+    out of range is held to those bounds (3 minutes when there is none).
+  - From the moment a socket opens until it closes, one refresh is always pending: opening sets one
+    at 3 minutes, and sending one sets the next at 3 minutes. A `session` or `busy` may bring the
+    pending refresh sooner, never later.
+- Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
+  when its `links` does not list the link, treat it exactly as `4404`: close the link, never dial it
+  again, and handle the removal (`docs/PAIRING.md`, "Removing a phone"). Together with the bullets
+  above, a removed link is closed within about 3 minutes by the device itself, whatever the relay does.
 - Stop on `404`, `4404` and `4409`. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,
   so a renewed plan brings the link back.
 - The relay pings every `RELAY_PING_MS` with a fresh random payload and ends a socket that has not

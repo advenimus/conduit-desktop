@@ -36,6 +36,12 @@ written to the host's action log under the phone's name (Settings, Agent activit
   up to 7 days old). With no plan that includes pairing, every request is answered `plan_needed`, and
   the watches of open sessions (chats and session pictures) end. Pairings are kept, and are served again as soon as the plan is
   renewed; nothing is paired again.
+- The host learns of a removal from the server, never only from the relay: every relay token it mints
+  (to join, and to refresh at least every three minutes while the link is open, on its own clock)
+  says whether the link is live. A token that no longer lists the link stops it at once, as `4404`
+  would: the host closes it, asks the server for the pairing's status, and drops the link with its
+  keys when the server says it is `removed` (`docs/PAIRING.md`, "Removing a phone"). So a removed
+  phone loses the host within about three minutes even through a relay that keeps forwarding.
 - When the relay says the link was removed (`404`, `4404`) or another connection of this host took it
   (`4409`), the host stops that link until the app starts again.
 - When the relay drops, the host joins again by itself (`docs/RELAY.md`, reconnect rules).
