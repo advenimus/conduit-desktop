@@ -57,6 +57,25 @@ describe("Conduit's entry in ~/.claude.json", () => {
     }
   });
 
+  it("is rewritten when it names Conduit's helper or server script inside an AppImage mount, which is gone after quit", () => {
+    const stable = '/home/sam/.config/conduit/conduit/agent-helper/conduit-mcp';
+    const stableEntry = { ...THIS_BUILD, command: stable };
+    for (const entry of [
+      { type: 'stdio', command: '/tmp/.mount_ConduiAbC123/resources/agent-helper/conduit-mcp', args: [] },
+      { type: 'stdio', command: 'node', args: ['/tmp/.mount_ConduiXyZ789/resources/mcp/dist/index.js'] },
+    ]) {
+      writeConfig({ mcpServers: { conduit: entry } });
+      expect(migrateStaleConduitMcpEntries(stable)).toBe(1);
+      expect(readConfig().mcpServers.conduit).toEqual(stableEntry);
+    }
+  });
+
+  it('leaves an entry naming the mount alone when that is the path this run gives, so it is not rewritten every start', () => {
+    const mounted = '/tmp/.mount_ConduiAbC123/resources/agent-helper/conduit-mcp';
+    writeConfig({ mcpServers: { conduit: { type: 'stdio', command: mounted, args: [] } } });
+    expect(migrateStaleConduitMcpEntries(mounted)).toBe(0);
+  });
+
   it("is left alone when it runs this build's helper or the user's own Node on the shipped server, and other servers are never touched", () => {
     const mine = { command: 'npx', args: ['some-server'] };
     for (const conduit of [THIS_BUILD, { command: 'node', args: [SCRIPT] }]) {

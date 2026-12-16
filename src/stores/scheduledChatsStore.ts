@@ -9,6 +9,9 @@ import { toast } from "../components/common/Toast";
 
 export type ScheduledChat = ScheduledChatView;
 
+/** saved: kept encrypted on this computer. not_saved: no secure storage here. unreadable: the saved ones can't be opened. */
+export type ScheduledSaving = "saved" | "not_saved" | "unreadable";
+
 /** A scheduled chat's setup as the window sends it: `reach` is "all" or the ids of the chosen vaults. */
 export interface ScheduledChatForm {
   name: string;
@@ -24,7 +27,11 @@ export interface ScheduledChatForm {
 
 interface ScheduledChatsState {
   items: ScheduledChat[];
+  /** null until first listed. */
+  saving: ScheduledSaving | null;
   refresh: () => Promise<void>;
+  /** Only while unreadable: deletes the saved scheduled chats no key opens and saves the ones made since. */
+  startOver: () => Promise<void>;
   create: (form: ScheduledChatForm) => Promise<void>;
   update: (id: string, form: ScheduledChatForm) => Promise<void>;
   setPaused: (id: string, paused: boolean) => Promise<void>;
@@ -53,13 +60,14 @@ function tellUnlockWaits(items: readonly ScheduledChat[]): void {
 /** The signed-in account's scheduled chats as the main process lists them. Changes reject with a message for the user. */
 export const useScheduledChatsStore = create<ScheduledChatsState>((set, get) => ({
   items: [],
+  saving: null,
 
   refresh: async () => {
     const asked = ++refreshes;
     try {
-      const answer = await invoke<{ scheduled?: ScheduledChat[] } | null>("scheduled_list");
+      const answer = await invoke<{ scheduled?: ScheduledChat[]; saving?: ScheduledSaving } | null>("scheduled_list");
       if (asked !== refreshes || !Array.isArray(answer?.scheduled)) return;
-      set({ items: answer.scheduled });
+      set({ items: answer.scheduled, saving: answer.saving ?? null });
       tellUnlockWaits(answer.scheduled);
     } catch (err) {
       console.warn("[scheduled] could not list the scheduled chats", err);
@@ -85,6 +93,11 @@ export const useScheduledChatsStore = create<ScheduledChatsState>((set, get) => 
     const { chatId } = await invoke<{ chatId: string }>("scheduled_run_now", { id });
     await get().refresh();
     return chatId;
+  },
+
+  startOver: async () => {
+    await invoke("scheduled_start_over");
+    await get().refresh();
   },
 
   remove: async (id) => {

@@ -585,6 +585,19 @@ describe('the model of a Claude chat', () => {
     expect(fake.modelsSet).toEqual([]);
   });
 
+  it('waits for the model list of a process that just started, as in a chat opened again from its record', async () => {
+    const fake = fakeQuery({}, CLAUDE_MODELS);
+    let list = (_models: unknown[]) => {};
+    const listed = new Promise<unknown[]>((resolve) => (list = resolve));
+    const query = (args: Parameters<FakeQuery['query']>[0]) => ({ ...(fake.query(args) as object), supportedModels: () => listed });
+    const { chat } = chatWith(fake, { query: query as ClaudeChatDeps['query'] });
+    await chat.open();
+    const changed = chat.setModel('haiku');
+    list(CLAUDE_MODELS);
+    await changed;
+    expect(fake.modelsSet).toEqual(['haiku']);
+  });
+
   it('waits for the chat to start before the model can change', async () => {
     const { chat } = chatWith(fakeQuery({}, CLAUDE_MODELS));
     await expect(chat.setModel('haiku')).rejects.toThrow('The model can change once the chat has started.');

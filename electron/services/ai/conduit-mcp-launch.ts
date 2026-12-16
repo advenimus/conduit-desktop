@@ -27,3 +27,20 @@ export function agentHelperPath(where: AgentHelperLocation): string {
 export function conduitMcpLaunch(helperPath: string): McpServerLaunch {
   return { command: helperPath, args: [], env: {} };
 }
+
+export interface ExternalHelperLocation extends AgentHelperLocation {
+  /** The AppImage file a Linux AppImage build runs from (its APPIMAGE variable); unset otherwise. */
+  appImage: string | undefined;
+  dataDir: string;
+}
+
+/**
+ * Where a running AppImage keeps the helper copy that configs outliving this run name (MCP setup
+ * commands, ~/.claude.json, agent folders): its resources sit in a mount that moves on every start and
+ * is gone after quit. Null everywhere else, where those configs name the helper itself.
+ */
+export function stableHelperCopyPath(where: ExternalHelperLocation): string | null {
+  if (!where.packaged || where.platform !== 'linux' || !where.appImage) return null;
+  return path.join(where.dataDir, 'agent-helper', 'conduit-mcp');
+}
+

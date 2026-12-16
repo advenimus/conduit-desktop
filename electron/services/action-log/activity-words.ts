@@ -48,7 +48,7 @@ export function approvalLabel(approval: RecordedApproval): string {
 export function askedReason(asked: AskedFacts | null): string | null {
   if (!asked) return null;
   if (asked.about === 'reveal') return 'Showing a secret always asks you.';
-  if (asked.about === 'type_secret') return 'Typing a secret outside its own asset always asks you.';
+  if (asked.about === 'type_secret') return 'Typing a secret where an agent could read it always asks you.';
   if (asked.kind === 'always_ask') return 'This action always asks you.';
   return asked.mode ? `The chat's ${MODE_LABELS[asked.mode]} mode asks before this kind of action.` : "Conduit's approval mode asks before this kind of action.";
 }

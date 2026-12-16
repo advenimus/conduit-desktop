@@ -200,6 +200,7 @@ describe("DeviceAuthApprovalDialog", () => {
     expect(title()).toBe("Approve a new device");
     expect(screen.getByText("Chris MacBook Pro")).toBeInTheDocument();
     expect(footer()).toEqual(["Deny", "Approve"]);
+    expect(screen.getByText("No code on the new device? Update Conduit there, or sign in there with your recovery passphrase.")).toBeInTheDocument();
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: false });
   });
 

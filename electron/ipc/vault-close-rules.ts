@@ -40,6 +40,8 @@ export interface RemoveFromListDeps extends CloseVaultDeps {
   removeRecent(vaultPath: string): Promise<string[]>;
   /** Hides the team vault in the panel on this computer; returns every hidden id. */
   hideTeamVault(teamVaultId: string): string[];
+  /** Ends the team vault's trust on this computer; throws when it cannot. */
+  endTeamTrust(teamVaultId: string): void;
 }
 
 export interface RemoveFromListRequest {
@@ -62,12 +64,13 @@ export function parseRemoveRequest(args: unknown): RemoveFromListRequest {
   return { vaultId: textOrNull(a.vaultId), path: textOrNull(a.path), teamVaultId: textOrNull(a.teamVaultId) };
 }
 
-/** The vault closes first when it is open; its file or team data is never deleted. */
+/** The vault closes first when it is open and is no longer trusted; its file or team data is never deleted. */
 export async function removeFromList(deps: RemoveFromListDeps, req: RemoveFromListRequest): Promise<RemoveFromListResult> {
   if (req.teamVaultId !== null) {
     await closeVault(deps, req.teamVaultId);
     deps.stopOpeningAtStart({ kind: 'team', teamVaultId: req.teamVaultId });
     deps.forgetLastTeamVault(req.teamVaultId);
+    deps.endTeamTrust(req.teamVaultId);
     return { recentVaults: null, hiddenTeamVaults: deps.hideTeamVault(req.teamVaultId) };
   }
   if (req.path === null) throw new Error(PATH_REQUIRED_MESSAGE);

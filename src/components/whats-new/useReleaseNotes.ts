@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { ReleaseNotesManifest, ReleaseEntry } from '../../types/whats-new';
 import { errorText } from '../../lib/errorText';
+import { invoke } from '../../lib/electron';
+import { releasesUpTo } from '../../lib/updateChannel';
 import type { ResolvedMode } from '../../lib/appearance/useAppearance';
 
 const PUBLISHED_BASE = 'https://raw.githubusercontent.com/advenimus/conduit-desktop/main/release-notes';
@@ -70,7 +72,8 @@ async function fetchManifest(): Promise<void> {
       console.warn('[whats-new] Invalid manifest format');
       throw new Error('Invalid manifest format');
     }
-    cachedReleases = data.releases.slice(0, 5);
+    const version = await invoke<string>('app_get_version');
+    cachedReleases = releasesUpTo(version, data.releases).slice(0, 5);
     cachedError = null;
     console.log('[whats-new] Loaded', cachedReleases.length, 'releases');
   } catch (err) {

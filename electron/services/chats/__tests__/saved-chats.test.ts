@@ -615,15 +615,47 @@ describe('the saved chats store', () => {
       expect(secureStore.seals).toBe(0);
     });
 
-    it('keeps the chat in memory when a write fails, after what was saved before', async () => {
+    it('keeps the events of a write that failed in memory, after what was saved before, and writes them ahead of the next one', async () => {
       const store = open();
       await saved(store, [hello]);
       fs.chmodSync(chatFile(), 0o400);
       await store.append(CHAT, reply);
-      expect(await store.status()).toBe('not_saved');
+      expect(await store.status()).toBe('saved');
       expect((await store.read(CHAT, OWNER))?.events).toEqual([hello, reply]);
       expect((await store.list(OWNER)).chats.map((c) => c.updatedAt)).toEqual([fs.statSync(chatFile()).mtimeMs]);
-      expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; its events are written with the next one saved', { name: 'Error' });
+
+      fs.chmodSync(chatFile(), 0o600);
+      await store.append(CHAT, done);
+      expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, reply, done], skipped: 0 });
+    });
+
+    it("goes on saving every other chat while one chat's file cannot be written, and writes what waited with the next chat saved", async () => {
+      const store = open();
+      await saved(store, [hello]);
+      fs.chmodSync(chatFile(), 0o400);
+      await store.append(CHAT, reply);
+      await saved(store, [hello], OTHER_CHAT);
+      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello], skipped: 0 });
+
+      fs.chmodSync(chatFile(), 0o600);
+      await store.append(OTHER_CHAT, reply);
+      expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, reply], skipped: 0 });
+      expect(await open().read(OTHER_CHAT, OWNER)).toEqual({ header: header(OTHER_CHAT), events: [hello, reply], skipped: 0 });
+    });
+
+    it('starts the next write on a line of its own after a write cut a line short', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      const write = fs.appendFileSync;
+      const cut = vi.spyOn(fs, 'appendFileSync').mockImplementationOnce((file, data, options) => {
+        write(file, String(data).slice(0, 20), options as fs.WriteFileOptions);
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      });
+      await store.append(CHAT, reply);
+      cut.mockRestore();
+      await store.append(CHAT, done);
+      expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, reply, done], skipped: 1 });
     });
 
     it('does not list a saved chat as working once it ran in this run of the app and kept its events in memory', async () => {
@@ -694,7 +726,7 @@ describe('the saved chats store', () => {
       await store.startOver();
       expect(await store.status()).toBe('not_saved');
       expect((await store.read(OTHER_CHAT, OWNER))?.events).toEqual([reply]);
-      expect(console.warn).toHaveBeenCalledWith('[chats] could not save a chat; chats are kept until the app quits', { name: 'Error' });
+      expect(console.warn).toHaveBeenCalledWith('[chats] could not make the saved chats key; chats are kept until the app quits', { name: 'Error' });
     });
 
     it('does not start over while the saved chats can be read', async () => {

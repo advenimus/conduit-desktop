@@ -270,7 +270,7 @@ async function connectEntry(
   if (entry.entry_type === "document") {
     sessionStore.addSession({
       id: entry.id, type: "document", title: entry.name,
-      status: "connected", entryId: entry.id,
+      status: "connected", entryId: entry.id, vaultId,
     });
     return;
   }

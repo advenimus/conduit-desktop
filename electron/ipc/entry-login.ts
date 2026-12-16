@@ -4,7 +4,8 @@
  * receives the password or key.
  */
 
-import { clipboard, ipcMain } from 'electron';
+import { ipcMain } from 'electron';
+import { secretClipboard } from '../services/secret-clipboard.js';
 import { AppState } from '../services/state.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { ENTRY_TIER_LOCKED_MESSAGE, isEntryTierLockedIn } from '../services/tier-lock.js';
@@ -38,7 +39,7 @@ export function registerEntryLoginHandlers(): void {
   ipcMain.handle('entry_copy_password', async (_e, args: Named<{ id: string }>) => {
     const { password } = entryLogin(state(), args);
     if (password === undefined) return false;
-    clipboard.writeText(password);
+    await secretClipboard().copy(password);
     return true;
   });
 

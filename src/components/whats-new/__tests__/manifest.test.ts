@@ -5,11 +5,24 @@ import type { ReleaseNotesManifest } from "../../../types/whats-new";
 
 const read = (path: string): string => readFileSync(resolve(__dirname, "../../../../", path), "utf8");
 const manifest = JSON.parse(read("release-notes/manifest.json")) as ReleaseNotesManifest;
+// The next release's entry waits here until its tag: released apps show the newest manifest entry whatever its version.
+const held = JSON.parse(read("release-notes/held.json")) as ReleaseNotesManifest;
+const released = (version: string) => !/-/.test(version);
 const appVersion = (JSON.parse(read("package.json")) as { version: string }).version;
 
 describe("release notes manifest", () => {
-  it("leads with the notes for the version this app is building", () => {
-    expect(manifest.releases[0].version).toBe(appVersion.replace(/-.*$/, ""));
+  it("holds the notes for the version this app is building until it is a release, then leads with them", () => {
+    const building = appVersion.replace(/-.*$/, "");
+    if (released(appVersion)) expect(manifest.releases[0].version).toBe(building);
+    else expect([...held.releases, ...manifest.releases].map((r) => r.version)).toContain(building);
+  });
+
+  it("publishes no entry for the release this beta leads to, or any later one", () => {
+    const building = appVersion.replace(/-.*$/, "").split(".").map(Number);
+    const top = manifest.releases[0].version.split(".").map(Number);
+    const order = top[0] - building[0] || top[1] - building[1] || top[2] - building[2];
+    if (released(appVersion)) expect(order).toBeLessThanOrEqual(0);
+    else expect(order).toBeLessThan(0);
   });
 
   it("lists releases newest first with a title, summary and highlights", () => {
@@ -27,10 +40,10 @@ describe("release notes manifest", () => {
   });
 
   it("only points at a demo.gif (and demo-light.gif) that exists when it claims media", () => {
-    for (const r of manifest.releases.filter((x) => x.hasMedia)) {
+    for (const r of [...held.releases, ...manifest.releases].filter((x) => x.hasMedia)) {
       expect(() => readFileSync(resolve(__dirname, "../../../../release-notes", `v${r.version}`, "demo.gif"))).not.toThrow();
     }
-    for (const r of manifest.releases.filter((x) => x.hasLightMedia)) {
+    for (const r of [...held.releases, ...manifest.releases].filter((x) => x.hasLightMedia)) {
       expect(r.hasMedia).toBe(true);
       expect(() => readFileSync(resolve(__dirname, "../../../../release-notes", `v${r.version}`, "demo-light.gif"))).not.toThrow();
     }
@@ -38,7 +51,7 @@ describe("release notes manifest", () => {
 
   it("titles every release in sentence case; only names keep their capitals", () => {
     const NAMES = new Set(["macOS", "MCP", "Conduit", "Mobile", "Linux", "Dock"]);
-    for (const r of manifest.releases) {
+    for (const r of [...held.releases, ...manifest.releases]) {
       const later = r.title.split(/\s+/).slice(1).filter((w) => /^[A-Z]/.test(w) && !NAMES.has(w.replace(/[^A-Za-z]/g, "")));
       expect(later, r.title).toEqual([]);
     }

@@ -31,7 +31,7 @@ function settingsOf(c: SettingsCase) {
 }
 
 describe('the model, effort, mode and reach a phone is offered (vectors shared with the phone)', () => {
-  it.each(vectors.newChat.map((v, i) => [i, v] as const))('New chat offers each provider’s models and efforts as Settings, AI, New chats sets them (%i)', (_i, v) => {
+  it.each(vectors.newChat.map((v, i) => [i, v] as const))('New chat offers each provider’s models and efforts as Settings, Chats and agents, New chats sets them (%i)', (_i, v) => {
     expect(newChatModels(readChatDefaults(v.defaults))).toEqual(v.newChat);
   });
 

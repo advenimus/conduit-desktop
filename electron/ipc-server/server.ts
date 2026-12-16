@@ -52,7 +52,7 @@ import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { lineMax, TOO_LARGE } from './line-limits.js';
 import { webUrlRefusal } from './web-urls.js';
-import { guardSecrets } from './secret-guard.js';
+import { guardSecrets, NOT_PASSWORD_FIELD, PASSWORD_FIELD_ONLY } from './secret-guard.js';
 import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
 import { noteAgentUse } from '../ipc/vault-trust.js';
@@ -700,7 +700,8 @@ async function dispatchRequest(
           session_id: string; selector: string; value: string;
         };
         try {
-          const filled = await state.webManager.fillInput(session_id, selector, value);
+          const filled = await state.webManager.fillInput(session_id, selector, value, request.payload?.[PASSWORD_FIELD_ONLY] === true);
+          if (filled === 'not_password') return errorResponse(NOT_PASSWORD_FIELD, 'The field is not a password field. Nothing was typed.');
           return successResponse({ success: true, filled });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));

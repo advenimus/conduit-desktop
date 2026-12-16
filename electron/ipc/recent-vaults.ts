@@ -3,7 +3,7 @@
  * by vault lineage, with the legacy path key as fallback (spec 5.9), so removing one vault drops
  * both keys; clearing the list drops every stored entry. A personal startup vault that leaves the
  * list stops opening at startup and its saved unlock is forgotten; the other startup vaults keep
- * theirs (docs/AUTO_UNLOCK.md 3.7).
+ * theirs (docs/AUTO_UNLOCK.md 3.7). A vault that leaves the list is no longer trusted.
  */
 
 import type { AppSettings } from './settings.js';
@@ -22,6 +22,8 @@ export interface RecentVaultDeps<S extends RecentFields> {
   removeAllBiometric(): void;
   /** Forgets every saved unlock but those of the given lineages; returns how many it forgot. */
   forgetAutoUnlockExcept(keep: readonly string[]): number;
+  /** Ends trust of the personal vault at this file (null: every personal vault); throws when it cannot. */
+  endTrust(vaultPath: string | null): void;
 }
 
 function isStartupVault(settings: RecentFields, vaultPath: string | null): boolean {
@@ -58,6 +60,8 @@ export function withMovedRecentVault<S extends RecentFields>(settings: S, from: 
 
 /** Returns the new recent list. A failed biometric cleanup is logged and never fails the removal. */
 export async function removeRecentVault<S extends RecentFields>(deps: RecentVaultDeps<S>, vaultPath: string): Promise<string[]> {
+  // Before the read: trust is kept in the same settings, and the write below must not bring it back.
+  deps.endTrust(vaultPath);
   const current = deps.read();
   const wasStartup = isStartupVault(current, vaultPath);
   const next = withStartupCleared(withoutRecentVault(current, vaultPath), vaultPath);
@@ -72,6 +76,7 @@ export async function removeRecentVault<S extends RecentFields>(deps: RecentVaul
 }
 
 export function clearRecentVaults<S extends RecentFields>(deps: RecentVaultDeps<S>): string[] {
+  deps.endTrust(null);
   const next = withStartupCleared({ ...deps.read(), recent_vaults: [], last_vault_path: null }, null);
   deps.write(next);
   forgetAutoUnlock(deps, next);

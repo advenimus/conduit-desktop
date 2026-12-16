@@ -1,5 +1,5 @@
 {
-  "about": "Words the host sends a phone, from the same pure modules as the desktop: approval modes with hints (host.info newChat.modes, chat.settings modes), New chat examples, a question card's title and Why line for given question fields (each question's title and why), and how a failed answer's message splits at the Details marker (note: the message; text and detail: the two parts).",
+  "about": "Words the host sends a phone, from the same pure modules as the desktop: approval modes with hints (host.info newChat.modes, chat.settings modes), New chat examples, a question card's title and Why line for given question fields (each question's title and why; an always-ask question's detail `reason` gives its Why line, and a type_secret `reason` its title, while an unknown reason is ignored), and how a failed answer's message splits at the Details marker (note: the message; text and detail: the two parts).",
   "modes": [
     {
       "value": "ask",
@@ -109,6 +109,48 @@
       },
       "title": "Allow an external agent's action?",
       "why": "This chat is in Ask, so every action needs your OK."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "type_secret",
+        "reason": "command"
+      },
+      "title": "Type a secret where the agent can read it?",
+      "why": "A command's output can show a secret in its command line, so this always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "ask_for_changes",
+      "detail": {
+        "type": "type_secret",
+        "reason": "field"
+      },
+      "title": "Type a secret where the agent can read it?",
+      "why": "Only a password field that Conduit fills itself keeps a secret hidden on a page, so this always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "type_secret",
+        "reason": "some_later_reason"
+      },
+      "title": "Type a secret outside its asset?",
+      "why": "This action always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "website_execute_js",
+        "target": "Portal",
+        "reason": "page_has_secret"
+      },
+      "title": "Run a script in the page on Portal?",
+      "why": "A secret was typed into this page or the one before it, and this could show it to the agent, so this always asks."
     }
   ],
   "details": [

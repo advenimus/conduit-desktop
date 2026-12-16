@@ -1,6 +1,9 @@
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
 import { ActionText } from "./ActionText";
 import { InlineCode, cx } from "../ui";
+import { SECRET_REASON_WHY } from "../../../electron/services/chats/question-words";
+import type { ShownReason } from "../../../electron/services/secrets/shown-reason";
+import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 const WELL = "rounded-md bg-well px-3 py-2";
 const LABEL = "text-meta text-ink-muted";
@@ -27,9 +30,11 @@ export interface SecretInQuestion {
   part: SecretPart;
 }
 
-/** Typing a stored secret somewhere other than the asset it belongs to. */
+/** Typing a stored secret where the agent could read it: off its asset, or on its asset where it shows. */
 export interface TypeSecretDetail {
   type: "type_secret";
+  /** Set when every secret goes to its own asset: how the agent could read it back there. */
+  reason?: ShownReason;
   secrets: SecretInQuestion[];
   destination: { kind: "session" | "new_connection"; name: string; connection_type: string; address: string | null };
 }
@@ -46,6 +51,8 @@ export interface ToolCallDetail {
   summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   schedule?: ScheduleInQuestion;
+  /** Why a call that reads a page always asks: a secret was typed into that page. */
+  reason?: "page_has_secret";
 }
 
 /** A question from the main process's approval queue (electron/services/approval-queue.ts). */
@@ -110,7 +117,8 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
     <>
       <p className="text-ink-secondary">
         <span className="text-ink">{question.agent_name ?? "An AI agent"}</span> wants to type secrets from the
-        vault <span className="text-ink">{question.vault.name}</span> into {where} they do not belong to.
+        vault <span className="text-ink">{question.vault.name}</span>{" "}
+        {detail.reason ? "into their own asset, where it could read them back." : `into ${where} they do not belong to.`}
       </p>
       <div className={cx(WELL, "flex flex-col gap-2")}>
         <div>
@@ -130,8 +138,9 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
         </div>
       </div>
       <p className={WHY}>
-        Secrets are typed without asking only into the asset they belong to. Whoever controls this destination,
-        including the agent, could read what is typed there.
+        {detail.reason
+          ? SECRET_REASON_WHY[detail.reason]
+          : "Secrets are typed without asking only into the asset they belong to. Whoever controls this destination, including the agent, could read what is typed there."}
       </p>
     </>
   );
@@ -173,9 +182,11 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
         </div>
       )}
       <p className={WHY}>
-        {question.kind === "always_ask"
-          ? "This action always asks, in every approval mode."
-          : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}
+        {detail.reason
+          ? SECRET_REASON_WHY[detail.reason]
+          : question.kind === "always_ask"
+            ? "This action always asks, in every approval mode."
+            : `The external agent approval mode asks before this action. You can change the mode in ${EXTERNAL_AGENTS_PLACE}.`}
       </p>
     </>
   );

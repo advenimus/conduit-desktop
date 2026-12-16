@@ -55,7 +55,6 @@ type Params = Record<string, unknown>;
 interface RunningTurn {
   id: string | null;
   stopAsked: boolean;
-  finish: () => void;
 }
 
 export class CodexChat implements ProviderChat {
@@ -88,14 +87,14 @@ export class CodexChat implements ProviderChat {
     return this.turn !== null;
   }
 
-  /** Sends the user's message; settles when the reply has ended. */
+  /**
+   * Sends the user's message; settles once Codex took the turn, as a Claude chat's send settles once
+   * its process took the message. The reply comes as events, ending with `turn_ended`.
+   */
   async send(text: string): Promise<void> {
     if (this.ended) throw new Error('This chat has ended. Start a new chat to carry on.');
     if (this.turn) throw new Error('A reply is still running in this chat.');
-    const turn: RunningTurn = { id: null, stopAsked: false, finish: () => {} };
-    const finished = new Promise<void>((resolve) => {
-      turn.finish = resolve;
-    });
+    const turn: RunningTurn = { id: null, stopAsked: false };
     this.turn = turn;
     const id = randomUUID();
     this.emit({ type: 'user_message', text, id });
@@ -110,7 +109,6 @@ export class CodexChat implements ProviderChat {
         this.finishTurn();
       }
     }
-    await finished;
   }
 
   /** Changes the effort for the next replies; null is Codex's default for Conduit's chats, medium. */
@@ -163,9 +161,7 @@ export class CodexChat implements ProviderChat {
   }
 
   private finishTurn(): void {
-    const turn = this.turn;
     this.turn = null;
-    turn?.finish();
   }
 
   private end(message: string): void {

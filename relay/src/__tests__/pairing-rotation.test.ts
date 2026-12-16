@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RelayLink } from '../../../electron/services/relay/relay-link.ts';
+import { mintFrom } from './desktop-tokens.ts';
 import { openRelaySocket } from '../../../electron/services/relay/relay-socket.ts';
 import { createPairingService, type PairingServiceDeps, type PairingWindowView, type RpcResult } from '../../../electron/services/pairing/pairing-service.ts';
 import { Phone } from '../../../electron/services/pairing/__tests__/phone.ts';
@@ -52,7 +53,7 @@ async function computer() {
     openLink: ({ hostId: host, linkId, onFrame, onState }) =>
       new RelayLink({
         url: `${base}/link?host=${host}&link=${linkId}&role=host`,
-        getToken: async () => issuer.token(user, linkId),
+        getToken: () => mintFrom(issuer, user)(linkId),
         openSocket: openRelaySocket,
         onFrame,
         onState,

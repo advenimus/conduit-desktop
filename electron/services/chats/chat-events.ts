@@ -173,6 +173,8 @@ export interface QuestionToolDetail {
 export interface ChatEventEnvelope {
   chatId: string;
   event: ChatEvent;
+  /** The event's number in its chat, counted over this run of the app, as the window is sent it. */
+  seq?: number;
 }
 
 export type AgentBlock =

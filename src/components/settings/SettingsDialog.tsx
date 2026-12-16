@@ -200,7 +200,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
       case "vaults":
         return <VaultsTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "security":
-        return <SecurityTab vault={vault} />;
+        return <SecurityTab key={vault?.id} vault={vault} />;
       case "sessions/terminal":
         return <SessionTerminalTab settings={settings} setSettings={setSettings} onClose={onClose} />;
       case "sessions/ssh":
@@ -214,9 +214,9 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
       case "memory":
         return <MemoryTab />;
       case "backup":
-        return <BackupTab vault={vault} />;
+        return <BackupTab key={vault?.id} vault={vault} />;
       case "sync":
-        return <SyncTab vault={vault} />;
+        return <SyncTab key={vault?.id} vault={vault} />;
       case "remotes":
         return <PhoneTab onClose={onClose} />;
       case "team":

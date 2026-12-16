@@ -23,7 +23,7 @@ function pick(provider: string, selector: string) {
   fireEvent.click(document.querySelector(selector)!);
 }
 
-describe("Settings > AI > New chats", () => {
+describe("Settings > Chats and agents > New chats", () => {
   it("starts on the last chat's provider and each provider's own default", () => {
     render(<Harness />);
     expect((screen.getByRole("combobox", { name: "Provider for new chats" }) as HTMLSelectElement).value).toBe("");

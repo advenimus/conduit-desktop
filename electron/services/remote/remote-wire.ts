@@ -10,6 +10,8 @@ import crypto from 'node:crypto';
 
 /** The most one transport frame carries (link-frame.ts MAX_FRAME_PLAINTEXT). */
 const FRAME_PLAINTEXT = 65_519;
+/** The largest message, joined from parts, a phone takes: everything the host sends one stays under it. */
+export const PHONE_MESSAGE_MAX_BYTES = 16 * 1024 * 1024;
 /** Raw bytes per part; as base64 inside its part message it stays under one frame. */
 export const PART_DATA_BYTES = 48_000;
 const PART = 'part';

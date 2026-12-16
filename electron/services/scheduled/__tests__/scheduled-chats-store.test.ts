@@ -79,9 +79,76 @@ describe('the scheduled chats store', () => {
     expect(await store.load()).toEqual([{ ...chat, name: 'Changed' }]);
   });
 
-  it('reads a damaged file as no scheduled chats', async () => {
+  it('never writes over a saved file whose key is gone, keeping changes in memory until the user starts over', async () => {
+    await open().save([chat]);
+    fs.rmSync(path.join(dir, 'scheduled.key'));
+    const before = fs.readFileSync(path.join(dir, 'scheduled-chats'));
+    const store = open();
+    expect(await store.status()).toBe('unreadable');
+    expect(await store.load()).toEqual([]);
+    await store.save([{ ...chat, name: 'Changed' }]);
+    expect(fs.readFileSync(path.join(dir, 'scheduled-chats'))).toEqual(before);
+    expect(files()).toEqual(['scheduled-chats']);
+    expect(await store.load()).toEqual([{ ...chat, name: 'Changed' }]);
+  });
+
+  it('never writes over a damaged file, keeping changes in memory until the user starts over', async () => {
     await open().save([chat]);
     fs.writeFileSync(path.join(dir, 'scheduled-chats'), 'not sealed');
+    const store = open();
+    expect(await store.status()).toBe('unreadable');
+    expect(await store.load()).toEqual([]);
+    await store.save([{ ...chat, name: 'Changed' }]);
+    expect(fs.readFileSync(path.join(dir, 'scheduled-chats'), 'utf8')).toBe('not sealed');
     expect(await open().load()).toEqual([]);
+  });
+
+  it('treats a sealed file that is not a list as damaged', async () => {
+    await open().save([chat]);
+    await open().save({ not: 'a list' } as unknown as ScheduledChat[]);
+    expect(await open().status()).toBe('unreadable');
+  });
+
+  it('starts over only when unreadable: the old file goes and what is in memory is saved under a new key', async () => {
+    await open().save([chat]);
+    fs.writeFileSync(path.join(dir, 'scheduled-chats'), 'not sealed');
+    const store = open();
+    await store.save([{ ...chat, name: 'Changed' }]);
+    await store.startOver();
+    expect(await store.status()).toBe('saved');
+    expect(await open().load()).toEqual([{ ...chat, name: 'Changed' }]);
+  });
+
+  it('does nothing on start over while the saved file reads', async () => {
+    await open().save([chat]);
+    const store = open();
+    await store.startOver();
+    expect(await open().load()).toEqual([chat]);
+  });
+
+  it('a failed write keeps the changes and saving goes on: the next save writes them', async () => {
+    const store = open();
+    await store.save([chat]);
+    fs.mkdirSync(path.join(dir, 'scheduled-chats.tmp'));
+    await store.save([{ ...chat, name: 'Changed' }]);
+    expect(await store.status()).toBe('saved');
+    expect(await store.load()).toEqual([{ ...chat, name: 'Changed' }]);
+    fs.rmdirSync(path.join(dir, 'scheduled-chats.tmp'));
+    await store.save([{ ...chat, name: 'Changed again' }]);
+    expect(await open().load()).toEqual([{ ...chat, name: 'Changed again' }]);
+  });
+
+  it('keeps them in memory until quit when a key cannot be made', async () => {
+    secureStore.encryptFails = true;
+    const store = open();
+    await store.save([chat]);
+    expect(await store.status()).toBe('not_saved');
+    expect(await store.load()).toEqual([chat]);
+    expect(files()).toEqual([]);
+  });
+
+  it('says not_saved when the OS secure store cannot be used', async () => {
+    usable = false;
+    expect(await open().status()).toBe('not_saved');
   });
 });

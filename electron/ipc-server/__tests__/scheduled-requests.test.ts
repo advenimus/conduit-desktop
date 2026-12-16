@@ -15,7 +15,7 @@ function setup(reach: VaultReach | null = null) {
   ];
   let ids = 0;
   const scheduler = new Scheduler({
-    store: { load: async () => [], save: async () => {} },
+    store: { status: async () => 'saved', load: async () => [], save: async () => {}, startOver: async () => {} },
     host: { start: vi.fn(() => 'chat-1'), send: vi.fn(async () => {}), fail: () => true, isWorking: () => false, firstEvent: async () => {} },
     now: () => NOW,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),

@@ -9,7 +9,8 @@ const handlers = new Map<string, (event: unknown, args?: unknown) => Promise<unk
 const clipboard = { writeText: vi.fn() };
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
-  clipboard: { writeText: (t: string) => clipboard.writeText(t) },
+  clipboard: { write: async ([item]: Array<{ items: Record<string, string> }>) => clipboard.writeText(item.items['text/plain']), readText: async () => '', clear: () => undefined },
+  ClipboardItem: class { constructor(readonly items: Record<string, unknown>) {} },
 }));
 
 const typed: string[] = [];

@@ -182,7 +182,7 @@ export async function realVersionRule(ctx, name) {
   ctx.checkEqual(
     { path: status?.path, version: status?.version, testedVersion: status?.testedVersion, oldestVersion: status?.oldestVersion, judgement: status?.judgement },
     { path: file, version, testedVersion: tested, oldestVersion: oldest, judgement },
-    `Settings, AI sees Claude Code ${version} against the supported ${oldest} to ${tested}`,
+    `Settings, Chats and agents sees Claude Code ${version} against the supported ${oldest} to ${tested}`,
   );
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitForText(device, 'Chat with Claude');

@@ -1,6 +1,6 @@
 /**
- * IPC for scheduled chats: list the signed-in account's scheduled chats, create, change, pause,
- * resume, run now and delete them. The user sets them up here, in the app, with no question asked.
+ * IPC for scheduled chats: list the signed-in account's scheduled chats and whether they are saved,
+ * create, change, pause, resume, run now and delete them, and start over when the saved ones cannot be read. The user sets them up here, in the app, with no question asked.
  * Runs show up as normal chats on CHAT_EVENT_CHANNEL; SCHEDULED_CHANGED_EVENT (scheduled-view.ts) tells
  * the window to list the scheduled chats again.
  */
@@ -12,7 +12,7 @@ import { appScheduledDeps } from '../services/scheduled/app-scheduler.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ScheduledIpcDeps {
-  scheduler: Pick<Scheduler, 'list' | 'create' | 'update' | 'remove' | 'setPaused' | 'runNow'>;
+  scheduler: Pick<Scheduler, 'list' | 'saving' | 'startOver' | 'create' | 'update' | 'remove' | 'setPaused' | 'runNow'>;
   /** An open vault's name by id; null when it is not open. */
   openVaultName(vaultId: string): string | null;
   now(): number;
@@ -41,7 +41,10 @@ export function registerScheduledHandlers(deps: ScheduledIpcDeps = appScheduledD
   const setupOf = (raw: unknown, kept: (vaultId: string) => string | null = () => null) =>
     scheduledInput(raw, (vaultId) => deps.openVaultName(vaultId) ?? kept(vaultId), deps.now());
 
-  ipc.handle('scheduled_list', async () => ({ scheduled: deps.scheduler.list() }));
+  ipc.handle('scheduled_list', async () => ({ scheduled: deps.scheduler.list(), saving: await deps.scheduler.saving() }));
+  ipc.handle('scheduled_start_over', async () => {
+    await deps.scheduler.startOver();
+  });
   ipc.handle('scheduled_create', async (_e, raw) => ({ scheduled: await deps.scheduler.create(setupOf(raw)) }));
   ipc.handle('scheduled_update', async (_e, raw) => {
     const id = idOf(raw);

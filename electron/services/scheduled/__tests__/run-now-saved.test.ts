@@ -43,7 +43,7 @@ function build(startFails = false) {
   );
   let saved: unknown[] = [];
   const deps: SchedulerDeps = {
-    store: { load: async () => structuredClone(saved), save: async (list) => void (saved = structuredClone(list) as unknown[]) },
+    store: { status: async () => 'saved', load: async () => structuredClone(saved), save: async (list) => void (saved = structuredClone(list) as unknown[]), startOver: async () => {} },
     host,
     now: () => Date.now(),
     newId: () => '11111111-1111-4222-8333-444455556666',

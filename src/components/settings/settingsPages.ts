@@ -5,11 +5,12 @@ import {
 } from "../../lib/icons";
 import type { NavEntry } from "../ui";
 import { currentTab, type SettingsTab } from "./SettingsHelpers";
+import { CHATS_AND_AGENTS_PAGE, PHONE_PAGE } from "../../../electron/services/settings-pages";
 
 export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
   { id: "general", icon: SettingsIcon, label: "General" },
   { id: "appearance", icon: PaletteIcon, label: "Appearance" },
-  { id: "ai/agent", icon: MessageIcon, label: "Chats and agents" },
+  { id: "ai/agent", icon: MessageIcon, label: CHATS_AND_AGENTS_PAGE },
   { id: "memory", icon: BookmarkIcon, label: "Memory" },
   {
     kind: "group",
@@ -37,7 +38,7 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
       { id: "sessions/web", icon: GlobeIcon, label: "Web" },
     ],
   },
-  { id: "remotes", icon: DeviceMobileIcon, label: "Phone" },
+  { id: "remotes", icon: DeviceMobileIcon, label: PHONE_PAGE },
   { id: "team", icon: UsersIcon, label: "Team" },
   { id: "account", icon: UserIcon, label: "Account" },
 ];

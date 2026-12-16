@@ -234,10 +234,24 @@ describe('pairing a phone from the host app', () => {
     expect(offline.relays).toEqual([]);
   });
 
+  it('says plainly when the server has no pairing yet, instead of blaming the connection', async () => {
+    const early = world({ rpc: { pairing_start: () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.pairing_start in the schema cache' } }) } });
+    expect(await early.service.start()).toMatchObject({ phase: 'failed', reason: 'unavailable', message: "Conduit's servers can't pair phones yet. Try again later." });
+    expect(early.relays).toEqual([]);
+  });
+
+  it('says plainly when no relay serves the link yet: refused as unknown before it ever opened', async () => {
+    const w = world();
+    await w.service.start();
+    w.relays[0].state('stopped', 'link');
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'unavailable' }));
+  });
+
   it('stops when the relay removes the link or the plan lapses', async () => {
     for (const [state, detail, reason] of [['stopped', 'link', 'offline'], ['waiting', 'plan', 'plan']] as const) {
       const w = world();
       await w.service.start();
+      w.relays[0].state('open');
       w.relays[0].state(state, detail);
       await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason }));
       expect(w.relays[0].stopped).toBe(true);

@@ -1,9 +1,14 @@
 /**
  * Where a stored secret may be typed without asking the user (docs/KNOWLEDGE_BASE.md 2.2): only into
  * a session of the asset it belongs to, while that asset's destination pin on this device matches
- * (destination-pin.ts), and for a web asset only while the page is on the site saved on the entry.
- * Anywhere else counts as revealing it and is an always-ask action.
+ * (destination-pin.ts), for a web asset only while the page is on the site saved on the entry, and
+ * only where it does not show back to the agent: a password field filled on a page no agent script
+ * ran in. Anywhere else counts as revealing it and is an always-ask action. A username is not
+ * secret (agents read it with the credential), so it needs only the asset.
  */
+
+import type { SecretPart } from '../approval-queue.js';
+import type { ShownReason } from './shown-reason.js';
 
 import type { SessionVault } from '../session-record.js';
 import { sameVault } from '../vault-lock-scope.js';
@@ -32,6 +37,8 @@ export interface AssetFacts {
   readonly pinned: boolean;
 }
 
+export type { ShownReason };
+
 export type Destination =
   /** A session Conduit has no record of: nothing is typed into it. */
   | { readonly kind: 'unknown' }
@@ -47,6 +54,8 @@ export type Destination =
        */
       readonly page: string | null;
       readonly web: boolean;
+      /** How the agent could read back what is typed here; null only where it can't. */
+      readonly shows: ShownReason | null;
     };
 
 export type Verdict = 'type' | 'ask' | 'refuse';
@@ -85,14 +94,20 @@ function pinned(secret: SecretOwnership, asset: AssetFacts): boolean {
   return asset.pinned && (secret.ownerId !== asset.id || secret.pinned);
 }
 
-export function typingVerdict(secret: SecretOwnership, destination: Destination): Verdict {
+export function typingVerdict(secret: SecretOwnership, destination: Destination, part: SecretPart): Verdict {
   if (destination.kind === 'new_connection') return 'ask';
   if (destination.kind !== 'session') return 'refuse';
+  if (!reachesItsAsset(secret, destination)) return 'ask';
+  return part === 'username' || destination.shows === null ? 'type' : 'ask';
+}
+
+/** The destination is a session of the asset the secret belongs to, on its saved site for a web asset. */
+export function reachesItsAsset(owned: SecretOwnership, destination: Destination): boolean {
+  if (destination.kind !== 'session') return false;
   const { asset } = destination;
-  if (asset === null || !belongsTo(secret, asset) || !pinned(secret, asset)) return 'ask';
-  if (!destination.web) return asset.entryType === 'web' ? 'ask' : 'type';
-  if (asset.entryType !== 'web') return 'ask';
-  return pageMatchesSite(destination.page, asset.site) ? 'type' : 'ask';
+  if (asset === null || !belongsTo(owned, asset) || !pinned(owned, asset)) return false;
+  if (!destination.web) return asset.entryType !== 'web';
+  return asset.entryType === 'web' && pageMatchesSite(destination.page, asset.site);
 }
 
 /** The verdict for one request: refuse if any ref is refused, ask if any must ask, else type. */

@@ -1,4 +1,5 @@
-import { RECONNECT_CAP_MS, reconnectDelay } from './relay-backoff.js';
+import { RECONNECT_CAP_MS, REFRESH_CEILING_MS, reconnectDelay, refreshDelay, STABLE_OPEN_MS, tokenBudget, type TokenBudget } from './relay-backoff.js';
+import type { RelayGrant } from './relay-token.js';
 
 /** What one socket to the relay reports. Exactly one of onRefused or onClose ends it. */
 export interface RelaySocketEvents {
@@ -24,7 +25,7 @@ export interface RelayLinkOptions {
   /** The full link URL: `<relay>/link?host=…&link=…&role=…`. */
   url: string;
   /** A relay token for this link, minted anew on each call (`relay_token`); null when signed out or the server cannot give one. */
-  getToken(): Promise<string | null>;
+  getToken(): Promise<RelayGrant | null>;
   openSocket: OpenRelaySocket;
   onFrame(frame: Buffer): void;
   onPeer?(up: boolean): void;
@@ -48,7 +49,10 @@ const CLOSE_REPLACED = 4409;
 /**
  * One side of a link through the relay. Reconnects with full-jitter backoff after any drop, honours
  * Retry-After, joins and refreshes with a relay token minted for that moment, and stops for good when
- * the link is removed or another connection of this link replaced it.
+ * the link is removed or another connection of this link replaced it. A token the server mints that
+ * no longer lists the link counts as removed, whatever the relay says. While open it refreshes at
+ * least every three minutes on its own clock, and it mints tokens within a budget, so neither when
+ * it learns of a removal nor how often it asks the server is up to the relay.
  */
 export class RelayLink {
   private readonly opts: RelayLinkOptions;
@@ -61,6 +65,9 @@ export class RelayLink {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private status: RelayLinkState = 'waiting';
+  private openedAt: number | null = null;
+  private refreshDue = 0;
+  private readonly budget: TokenBudget = tokenBudget(() => Date.now());
 
   constructor(opts: RelayLinkOptions) {
     this.opts = opts;
@@ -102,20 +109,32 @@ export class RelayLink {
     this.retryTimer = this.refreshTimer = this.silenceTimer = null;
   }
 
+  private mint(): Promise<RelayGrant | null> {
+    this.budget.take();
+    return this.opts.getToken();
+  }
+
   private async connect(): Promise<void> {
     this.retryTimer = null;
+    const wait = this.budget.waitMs();
+    if (wait > 0) {
+      this.retryTimer = setTimeout(() => void this.connect(), wait);
+      return;
+    }
     this.setState('connecting');
-    const token = await this.opts.getToken();
+    const grant = await this.mint();
     if (this.stopped) return;
-    if (token === null) return this.retryLater({ detail: 'no-token' });
+    if (grant === null) return this.retryLater({ detail: 'no-token' });
+    if (!grant.live) return this.ended({ stop: true, detail: 'link' });
     const id = ++this.current;
     const mine = () => id === this.current && !this.stopped;
-    this.socket = this.opts.openSocket(this.opts.url, { authorization: `Bearer ${token}` }, {
+    this.socket = this.opts.openSocket(this.opts.url, { authorization: `Bearer ${grant.token}` }, {
       onOpen: () => {
         if (!mine()) return;
-        this.attempt = 0;
+        this.openedAt = Date.now();
         this.setState('open');
         this.armSilence();
+        this.scheduleRefresh(REFRESH_CEILING_MS);
       },
       onPing: () => {
         if (mine()) this.armSilence();
@@ -150,6 +169,8 @@ export class RelayLink {
   }
 
   private ended(plan: Ending): void {
+    if (this.openedAt !== null && Date.now() - this.openedAt >= STABLE_OPEN_MS) this.attempt = 0;
+    this.openedAt = null;
     this.socket = null;
     this.current += 1;
     this.clearTimers();
@@ -190,15 +211,36 @@ export class RelayLink {
     }
   }
 
+  /** The link is gone on the server: closed here, and never dialled again. */
+  private removed(): void {
+    this.socket?.close(1000);
+    this.ended({ stop: true, detail: 'link' });
+  }
+
+  /**
+   * Sends a fresh token after `inMs`, kept between the floor and ceiling. One is always pending while
+   * the link is open: sending one sets the next at the ceiling. What the relay says may bring a pending
+   * one sooner, never later, so it cannot put off the next look at whether the link is still live.
+   */
   private scheduleRefresh(inMs: number): void {
+    const delay = refreshDelay(inMs);
+    if (this.refreshTimer && this.refreshDue <= Date.now() + delay) return;
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     const id = this.current;
+    const current = () => id === this.current && this.status === 'open';
+    this.refreshDue = Date.now() + delay;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
-      void this.opts.getToken().then((token) => {
-        if (token && id === this.current && this.status === 'open') this.socket?.send(JSON.stringify({ type: 'refresh', token }));
+      if (!current()) return;
+      const wait = this.budget.waitMs();
+      if (wait > 0) return this.scheduleRefresh(wait);
+      this.scheduleRefresh(REFRESH_CEILING_MS);
+      void this.mint().then((grant) => {
+        if (!grant || !current()) return;
+        if (!grant.live) return this.removed();
+        this.socket?.send(JSON.stringify({ type: 'refresh', token: grant.token }));
       });
-    }, Math.max(0, inMs));
+    }, delay);
   }
 }
 

@@ -21,6 +21,7 @@ import { NEW_CHAT_EXAMPLES } from '../services/chats/start-words.js';
 import { questionTitle, questionWhy, type TitledDetail } from '../services/chats/question-words.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { keptImage } from '../services/chats/chat-images.js';
+import { eventsThatFit, phoneSized } from '../services/remote/phone-sized.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
@@ -113,6 +114,9 @@ export interface ChatSessionPictures {
   take(chatId: string, sessionId: string, maxWidth: number): Promise<RemoteSessionPicture | 'gone' | null>;
 }
 
+/** How many phone start ids are remembered, so a New chat sent again gets the chat it started. */
+const STARTS_REMEMBERED = 200;
+
 /** Base64 characters of a saved picture sent to a phone, which takes messages of at least 16 MiB. */
 export const REMOTE_PICTURE_MAX = 12 * 1024 * 1024;
 const NO_PICTURE = 'That picture is not in the chat.';
@@ -128,10 +132,13 @@ function pictureName(raw: unknown): RemotePictureName {
   return image ?? { kind: 'removed', reason: 'gone' };
 }
 
-/** The event for the phone: each picture of a tool result named, its data left for a request of its own. */
+/**
+ * The event for the phone: each picture of a tool result named, its data left for a request of its
+ * own, and the whole cut to what one message to a phone carries.
+ */
 function named(event: ChatEvent): RemoteChatEvent {
-  if (event.type !== 'tool_result' || !Array.isArray(event.images)) return event;
-  return { ...event, images: event.images.map(pictureName) };
+  if (event.type !== 'tool_result' || !Array.isArray(event.images)) return phoneSized(event);
+  return phoneSized({ ...event, images: event.images.map(pictureName) });
 }
 
 const WITHHELD = '[not shown: could not be checked for secrets]';
@@ -164,7 +171,7 @@ function remoteQuestion(q: Question, scrub: ((text: string) => string) | null, c
     detail: texts.detail,
     call,
     title: questionTitle(detail),
-    why: questionWhy(q.kind, q.mode),
+    why: questionWhy(q.kind, q.mode, detail),
     toolCallId: q.tool_call_id ?? null,
   };
 }
@@ -266,6 +273,21 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     return chats.find((c) => c.header.chatId === chatId)?.title ?? null;
   }
 
+  /** Each start a phone named with its own id, by account and id: running or done, never failed. */
+  const starts = new Map<string, Promise<{ chatId: string }>>();
+
+  async function startNew({ startId: _id, ...start }: RemoteChatStart, text: string): Promise<{ chatId: string }> {
+    if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
+    const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
+    try {
+      await sendToChat(chat, { chatId, text });
+    } catch (err) {
+      chat.host.close(chatId);
+      throw err;
+    }
+    return { chatId };
+  }
+
   const memory = (): RemoteMemoryAnswers => {
     if (!deps.memory) throw new Error(NO_MEMORY);
     return deps.memory;
@@ -332,13 +354,15 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       const saved = await visible(chatId, true);
       const total = saved.events.length;
       const end = Math.min(before ?? total, total);
-      const from = Math.max(0, end - limit);
+      const counted = saved.events.slice(Math.max(0, end - limit), end).map(named);
+      // A page also ends where its events would no longer fit in one message; the phone pages back for the rest.
+      const events = counted.slice(counted.length - eventsThatFit(counted));
       return {
         chatId,
         provider: saved.header.provider,
         total,
-        from,
-        events: saved.events.slice(from, end).map(named),
+        from: end - events.length,
+        events,
         live: chat.host.isOpen(chatId),
         running: chat.host.isRunning(chatId),
       };
@@ -355,16 +379,19 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       if (chat.host.isOpen(chatId)) await stopChat(chat, { chatId });
     },
 
-    async start(start, text) {
-      if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
-      const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
-      try {
-        await sendToChat(chat, { chatId, text });
-      } catch (err) {
-        chat.host.close(chatId);
-        throw err;
-      }
-      return { chatId };
+    start(start, text) {
+      if (start.startId === undefined) return startNew(start, text);
+      const key = JSON.stringify([chat.viewerId(), start.startId]);
+      const known = starts.get(key);
+      if (known) return known;
+      const started = startNew(start, text);
+      starts.set(key, started);
+      if (starts.size > STARTS_REMEMBERED) starts.delete(starts.keys().next().value as string);
+      // A start that failed started nothing, so the same id may try again.
+      started.catch(() => {
+        if (starts.get(key) === started) starts.delete(key);
+      });
+      return started;
     },
 
     async settings(chatId) {
@@ -443,7 +470,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async rewindPlan(chatId, messageId) {
       await visible(chatId);
-      const plan = chatRewindPlan(chat, { chatId, messageId });
+      const plan = await chatRewindPlan(chat, { chatId, messageId });
       const clean = remoteText(chat.scrub());
       const text = (value: string | null) => (value === null ? null : clean(value));
       return {

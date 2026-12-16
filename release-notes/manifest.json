@@ -2,52 +2,6 @@
   "schema_version": 1,
   "releases": [
     {
-      "version": "0.19.0",
-      "date": "2026-12-10",
-      "title": "Chat with your agent, you stay in charge",
-      "summary": "Talk to Claude Code or Codex in a chat inside Conduit, choose what it may do, open several vaults at once, let it remember how you work, and answer from your phone.",
-      "highlights": [
-        {
-          "text": "**Chats with your agent (beta)**: the new Chat tab runs your own Claude Code or Codex with Conduit's tools. Replies stream in, and every action shows in the chat.",
-          "category": "feature"
-        },
-        {
-          "text": "**You choose how much it may do**: pick Ask, Ask for changes or Full auto for each chat. Deleting an entry or revealing a secret always asks.",
-          "category": "feature"
-        },
-        {
-          "text": "**Several vaults at once**: open personal and team vaults together. Each has its own section in the Vaults panel, its own lock and its own sync.",
-          "category": "feature"
-        },
-        {
-          "text": "**Trusted vaults**: let agents keep using a vault you choose while the window is closed or the screen is locked. Other vaults still lock.",
-          "category": "feature"
-        },
-        {
-          "text": "**Your phone as a remote (Pro and Team)**: pair an iPhone or iPad in [Settings > Phone](conduit://settings/remotes), read your chats and answer your agent from anywhere.",
-          "category": "feature"
-        },
-        {
-          "text": "**Scheduled chats (beta, Pro and Team)**: run a chat by itself every day, week or month.",
-          "category": "feature"
-        },
-        {
-          "text": "**Memory (beta)**: your agent keeps short notes about you and how you work, sealed in your vault, and every new chat starts with them. Each change shows in the chat with Undo. See them all in [Settings > Memory](conduit://settings/memory).",
-          "category": "feature"
-        },
-        {
-          "text": "**Questions in the chat**: an action that needs your OK opens right on its row. Answer Allow once, This asset or Deny. Switch the model or effort mid chat, and open a Thinking row to see how the agent got there.",
-          "category": "improvement"
-        },
-        {
-          "text": "**Outside agents are off by default**: turn on \"Allow external agents\" in [Settings, Chats and agents](conduit://settings/ai/agent) to let programs outside Conduit use its tools.",
-          "category": "improvement"
-        }
-      ],
-      "hasMedia": true,
-      "hasLightMedia": true
-    },
-    {
       "version": "0.18.3",
       "date": "2026-10-16",
       "title": "Try new features early",

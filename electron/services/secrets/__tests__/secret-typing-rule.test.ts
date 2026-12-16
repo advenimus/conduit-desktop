@@ -8,7 +8,9 @@ import {
   type AssetFacts,
   type Destination,
   type SecretOwnership,
+  type ShownReason,
 } from '../secret-typing-rule.js';
+import type { SecretPart } from '../../approval-queue.js';
 
 const ASSET = 'asset-1';
 const CRED = 'cred-1';
@@ -18,7 +20,10 @@ const CLINIC = { kind: 'team', vaultId: 'tv-clinic' } as const;
 const ssh: AssetFacts = { id: ASSET, vault: WORK, entryType: 'ssh', credentialId: CRED, site: null, pinned: true };
 const web: AssetFacts = { id: ASSET, vault: WORK, entryType: 'web', credentialId: CRED, site: 'https://portal.example.com/login', pinned: true };
 
-const inSession = (asset: AssetFacts | null, page: string | null = null, isWeb = false): Destination => ({ kind: 'session', asset, page, web: isWeb });
+/** A destination that does not show what is typed back to the agent, unless `shows` says how it does. */
+const inSession = (asset: AssetFacts | null, page: string | null = null, isWeb = false, shows: ShownReason | null = null): Destination => ({ kind: 'session', asset, page, web: isWeb, shows });
+
+const verdict = (owned: SecretOwnership, destination: Destination, part: SecretPart = 'password') => typingVerdict(owned, destination, part);
 
 const embedded: SecretOwnership = { id: 'secret-1', vault: WORK, ownerId: ASSET, pinned: true };
 const linkedCred: SecretOwnership = { id: CRED, vault: WORK, ownerId: null, pinned: false };
@@ -52,69 +57,96 @@ describe('belongsTo', () => {
 describe('typingVerdict: destination pins', () => {
   it("asks when the asset's destination does not match its pin on this device", () => {
     const unpinned: AssetFacts = { ...ssh, pinned: false };
-    expect([ownLogin, embedded, linkedCred].map((s) => typingVerdict(s, inSession(unpinned)))).toEqual(['ask', 'ask', 'ask']);
+    expect([ownLogin, embedded, linkedCred].map((s) => verdict(s, inSession(unpinned)))).toEqual(['ask', 'ask', 'ask']);
   });
 
   it("asks when an embedded secret's owner does not match its pin, though the asset's does", () => {
-    expect(typingVerdict({ ...embedded, pinned: false }, inSession(ssh))).toBe('ask');
+    expect(verdict({ ...embedded, pinned: false }, inSession(ssh))).toBe('ask');
   });
 
   it("does not need a pin on a credential that is not embedded: the asset's pin holds the link", () => {
-    expect([ownLogin, linkedCred].map((s) => typingVerdict({ ...s, pinned: false }, inSession(ssh)))).toEqual(['type', 'type']);
+    expect([ownLogin, linkedCred].map((s) => verdict({ ...s, pinned: false }, inSession(ssh)))).toEqual(['type', 'type']);
   });
 });
 
 describe('typingVerdict: sessions of an asset', () => {
   it('types a secret into a session of the asset it belongs to', () => {
-    expect([ownLogin, embedded, linkedCred].map((s) => typingVerdict(s, inSession(ssh)))).toEqual(['type', 'type', 'type']);
+    expect([ownLogin, embedded, linkedCred].map((s) => verdict(s, inSession(ssh)))).toEqual(['type', 'type', 'type']);
   });
 
   it('asks before typing into a session of another asset', () => {
-    expect([elsewhere, otherCred].map((s) => typingVerdict(s, inSession(ssh)))).toEqual(['ask', 'ask']);
+    expect([elsewhere, otherCred].map((s) => verdict(s, inSession(ssh)))).toEqual(['ask', 'ask']);
   });
 
   it('asks before typing a secret from another vault into an asset\'s session, even under the same ids', () => {
-    expect([ownLogin, embedded, linkedCred].map((s) => typingVerdict({ ...s, vault: CLINIC }, inSession(ssh)))).toEqual(['ask', 'ask', 'ask']);
-    expect(typingVerdict({ ...linkedCred, vault: CLINIC }, inSession(web, 'https://portal.example.com/', true))).toBe('ask');
+    expect([ownLogin, embedded, linkedCred].map((s) => verdict({ ...s, vault: CLINIC }, inSession(ssh)))).toEqual(['ask', 'ask', 'ask']);
+    expect(verdict({ ...linkedCred, vault: CLINIC }, inSession(web, 'https://portal.example.com/', true))).toBe('ask');
   });
 
   it('asks before typing into a session with no asset (a local shell, a server typed in, another vault)', () => {
-    expect(typingVerdict(embedded, inSession(null))).toBe('ask');
+    expect(verdict(embedded, inSession(null))).toBe('ask');
   });
 
   it('asks before signing in to a server the caller named', () => {
-    expect([embedded, linkedCred, ownLogin].map((s) => typingVerdict(s, { kind: 'new_connection' }))).toEqual(['ask', 'ask', 'ask']);
+    expect([embedded, linkedCred, ownLogin].map((s) => verdict(s, { kind: 'new_connection' }))).toEqual(['ask', 'ask', 'ask']);
   });
 
   it('refuses a session Conduit has no record of', () => {
-    expect(typingVerdict(embedded, { kind: 'unknown' })).toBe('refuse');
+    expect(verdict(embedded, { kind: 'unknown' })).toBe('refuse');
   });
 
   it('asks when a web asset\'s secret goes into a session that is not a web page', () => {
-    expect(typingVerdict(embedded, inSession(web, null, false))).toBe('ask');
+    expect(verdict(embedded, inSession(web, null, false))).toBe('ask');
   });
 });
 
 describe('typingVerdict: web pages', () => {
   it('types into a page on the site saved on the asset', () => {
-    expect(typingVerdict(embedded, inSession(web, 'https://portal.example.com/account?x=1', true))).toBe('type');
+    expect(verdict(embedded, inSession(web, 'https://portal.example.com/account?x=1', true))).toBe('type');
   });
 
   it('asks on a page of another site, even in a session of the right asset', () => {
-    expect(typingVerdict(embedded, inSession(web, 'https://evil.example.net/login', true))).toBe('ask');
+    expect(verdict(embedded, inSession(web, 'https://evil.example.net/login', true))).toBe('ask');
   });
 
   it('asks when the page address is unknown or the asset saved no site', () => {
-    expect(typingVerdict(embedded, inSession(web, null, true))).toBe('ask');
-    expect(typingVerdict(embedded, inSession({ ...web, site: null }, 'https://portal.example.com/', true))).toBe('ask');
+    expect(verdict(embedded, inSession(web, null, true))).toBe('ask');
+    expect(verdict(embedded, inSession({ ...web, site: null }, 'https://portal.example.com/', true))).toBe('ask');
   });
 
   it('asks when a web page belongs to an asset that is not a web asset', () => {
-    expect(typingVerdict(embedded, inSession({ ...ssh, site: 'https://portal.example.com/' }, 'https://portal.example.com/', true))).toBe('ask');
+    expect(verdict(embedded, inSession({ ...ssh, site: 'https://portal.example.com/' }, 'https://portal.example.com/', true))).toBe('ask');
   });
 
   it('asks on the saved site for a secret of another asset', () => {
-    expect(typingVerdict(elsewhere, inSession(web, 'https://portal.example.com/', true))).toBe('ask');
+    expect(verdict(elsewhere, inSession(web, 'https://portal.example.com/', true))).toBe('ask');
+  });
+});
+
+describe('typingVerdict: where the agent could read it back', () => {
+  const ALL_WAYS: ShownReason[] = ['command', 'terminal', 'screen', 'field', 'page_script'];
+
+  it('asks for a secret on its own asset wherever the destination shows it to the agent', () => {
+    for (const shows of ALL_WAYS) {
+      expect([ownLogin, embedded, linkedCred].map((s) => verdict(s, inSession(ssh, null, false, shows)))).toEqual(['ask', 'ask', 'ask']);
+      expect(verdict(embedded, inSession(web, 'https://portal.example.com/', true, shows))).toBe('ask');
+    }
+  });
+
+  it('asks for every secret part, a short one-time code as much as a password', () => {
+    for (const part of ['password', 'value', 'totp'] as const) {
+      expect(verdict(linkedCred, inSession(ssh, null, false, 'terminal'), part)).toBe('ask');
+    }
+  });
+
+  it('types a username on its own asset where it shows: agents read usernames anyway', () => {
+    expect(verdict(linkedCred, inSession(ssh, null, false, 'command'), 'username')).toBe('type');
+    expect(verdict(linkedCred, inSession(web, 'https://portal.example.com/', true, 'field'), 'username')).toBe('type');
+  });
+
+  it('still asks for a username off its asset', () => {
+    expect(verdict(otherCred, inSession(ssh, null, false, 'command'), 'username')).toBe('ask');
+    expect(verdict(linkedCred, inSession(web, 'https://evil.example.net/', true, 'field'), 'username')).toBe('ask');
   });
 });
 

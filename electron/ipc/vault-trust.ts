@@ -172,6 +172,27 @@ export async function endTrustBy(state: AppState, signal: TrustEndSignal): Promi
   await afterEnded(state, endTrust(store, match), signal.cause);
 }
 
+/** A vault the user took off the list: the personal vault at a file (null: every personal vault), or a team vault. */
+export type LeftTheList = { readonly kind: 'personal'; readonly path: string | null } | { readonly kind: 'team'; readonly teamVaultId: string };
+
+/**
+ * Trust of a vault the user took off the list ends in the same step, so it is no longer offered at
+ * start or used by agents. No notice (the user chose it) and no lock (a vault is closed before it
+ * leaves the list). Throws when the record cannot be cleared, so the removal fails with it.
+ */
+export function endTrustOfRemoved(state: AppState, left: LeftTheList): void {
+  const file = left.kind === 'personal' && left.path !== null ? path.resolve(left.path) : null;
+  const match = (r: TrustRecord): boolean =>
+    left.kind === 'team'
+      ? r.kind === 'team' && r.vaultId === left.teamVaultId
+      : r.kind === 'personal' && (file === null || (r.path !== null && path.resolve(r.path) === file));
+  const ended = endTrust(store, match);
+  if (ended.length === 0) return;
+  console.info(`${LOG} trust removed with the vault leaving the list`, { vaults: ended.length });
+  for (const r of ended) if (r.kind === 'team') logAudit(state, teamTrustAudit(r, 'vault_trust_removed'));
+  announce(state);
+}
+
 /** Ends every record whose trust has ended by itself. */
 export async function reviewTrustNow(state: AppState): Promise<void> {
   const ended = reviewTrust(store, reviewContext(state));

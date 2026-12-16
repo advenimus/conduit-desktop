@@ -3,7 +3,8 @@
  * password happens here in the main process.
  */
 
-import { clipboard, ipcMain } from 'electron';
+import { ipcMain } from 'electron';
+import { secretClipboard } from '../services/secret-clipboard.js';
 import { AppState } from '../services/state.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { ENTRY_TIER_LOCKED_MESSAGE, isEntryTierLockedIn } from '../services/tier-lock.js';
@@ -34,7 +35,7 @@ export function registerPasswordHistoryHandlers(): void {
   ipcMain.handle('password_history_copy', async (_e, args: Named<{ id: string }>) => {
     const { row } = historyRow(args);
     if (!row.password) return false;
-    clipboard.writeText(row.password);
+    await secretClipboard().copy(row.password);
     return true;
   });
 

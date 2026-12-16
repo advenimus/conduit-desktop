@@ -157,15 +157,17 @@ describe('screenshots in saved chats', () => {
     expect((await open().read(CHAT, OWNER))?.events).toEqual([shot([{ kind: 'removed', reason: 'gone' }])]);
   });
 
-  it('keeps the screenshot in memory with the chat when it cannot be written, and writes nothing half done', async () => {
+  it('keeps the screenshot in memory with the chat when it cannot be written, writes nothing half done, and saves it with the next write', async () => {
     const store = open();
     await saved(store, [ask]);
     fs.chmodSync(dir, 0o500);
     await store.append(CHAT, shot());
-    expect(await store.status()).toBe('not_saved');
+    expect(await store.status()).toBe('saved');
     expect((await store.read(CHAT, OWNER))?.events).toEqual([ask, shot()]);
     fs.chmodSync(dir, 0o700);
     expect(fs.readdirSync(dir).filter((n) => n !== 'chats.key' && !n.endsWith('.chat'))).toEqual([]);
+    await store.append(CHAT, ask);
+    expect((await open().read(CHAT, OWNER))?.events).toEqual([ask, shot(), ask]);
   });
 
   describe('when the saved chats key cannot be opened', () => {

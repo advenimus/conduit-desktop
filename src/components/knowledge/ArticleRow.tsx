@@ -8,10 +8,12 @@ interface ArticleRowProps extends ArticleItem {
   context?: string | null;
   /** The dashboard tab to open the article in; its owner's tab when left out. */
   host?: string;
+  /** The article's vault, for lists that cover several; the vault in front when left out. */
+  vaultId?: string;
 }
 
 /** One article in a Knowledge list: kind, title, summary, who edited it when, and its state. */
-export default function ArticleRow({ entry, kb, context, host }: ArticleRowProps) {
+export default function ArticleRow({ entry, kb, context, host, vaultId }: ArticleRowProps) {
   // A change log changes every time something is logged; it is not something to review.
   const unseen = kb.kind !== "changelog" && hasUnseenAgentEdit(kb);
   const stale = isStale(kb, entry.updated_at, new Date().toISOString());
@@ -19,7 +21,7 @@ export default function ArticleRow({ entry, kb, context, host }: ArticleRowProps
   return (
     <button
       type="button"
-      onClick={() => openArticle(entry.id, host)}
+      onClick={() => void openArticle(entry.id, host, vaultId)}
       className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors duration-100 hover:bg-hover"
       data-cv-kb-article={entry.id}
     >

@@ -6,6 +6,7 @@ import { SessionRegistry, externalAgent, type SessionRecord, type SessionVault }
 import { successResponse } from '../ipc-response.js';
 import { reachedVault } from './reached-vault-fake.js';
 import { DestinationPins, memoryPinStorage } from '../../services/secrets/destination-pin.js';
+import { holdsAnyValue } from '../../services/secrets/secret-variants.js';
 
 
 const ASSET = '10000000-0000-4000-8000-000000000001';
@@ -62,6 +63,20 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
   });
   const pages = new Map<string, string>();
   const frames = new Map<string, string | null>();
+  /** What agents did to each web session's page; a new page starts with none. */
+  type Mark = { page: number; scripted: boolean; secretTyped: boolean; typed: string[]; carried: string[] };
+  const marks = new Map<string, Mark>();
+  const markOf = (id: string) => {
+    if (!pages.has(id)) throw new Error('not a web session');
+    if (!marks.has(id)) marks.set(id, { page: 0, scripted: false, secretTyped: false, typed: [], carried: [] });
+    return marks.get(id)!;
+  };
+  /** The page loads another document: nothing of the last one is left but the values it carries one page on. */
+  const navigate = (id: string, url: string) => {
+    const before = markOf(id);
+    pages.set(id, url);
+    marks.set(id, { page: before.page + 1, scripted: false, secretTyped: false, typed: [], carried: before.secretTyped ? before.typed : [] });
+  };
   const pins = new DestinationPins(memoryPinStorage());
   const sessions = new SessionRegistry();
   const approvals = new ApprovalQueue();
@@ -80,6 +95,19 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
         return page;
       },
       getFocusedFrameUrl: (id: string): string | null => (frames.has(id) ? frames.get(id)! : state.webManager.getUrl(id)),
+      agentPage: (id: string) => {
+        const m = markOf(id);
+        const secretInAddress = holdsAnyValue(pages.get(id)!, m.carried);
+        return { key: `${id}#${m.page}`, checkable: true, scripted: m.scripted, secretTyped: m.secretTyped, secretInAddress };
+      },
+      markAgentPage: (id: string, mark: 'scripted' | 'secret', values: readonly string[] = []) => {
+        const m = markOf(id);
+        if (mark === 'scripted') m.scripted = true;
+        else {
+          m.secretTyped = true;
+          m.typed.push(...values);
+        }
+      },
     },
     destinationPins: pins,
     approvalQueue: approvals,
@@ -100,7 +128,7 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
     sessions.register(record);
     return record;
   };
-  return { state, approvals, open, pages, frames, sessions, vault, pins, pinAll };
+  return { state, approvals, open, pages, frames, marks, navigate, sessions, vault, pins, pinAll };
 }
 
 const typed = (next: ReturnType<typeof vi.fn>) => next.mock.calls.map((c) => (c[0] as { payload: Record<string, unknown> }).payload);
@@ -122,23 +150,36 @@ describe('secret typing rule in the guard', () => {
     expect(typed(next)).toEqual([]);
   });
 
-  it('types a secret into a session of its own asset without asking', async () => {
+  it("asks before putting a secret into a command line of its own asset, since the command's output can show it", async () => {
     const { state, approvals, open } = setup();
     open('s-own', ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const res = await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `echo {{secret:${SECRET}|root}}` } }, state, next, { agent: null }, reachedVault(state));
-    expect(res).toMatchObject({ type: 'Success' });
-    expect(typed(next)).toEqual([{ session_id: 's-own', command: `echo ${VALUE}` }]);
-    expect(approvals.listPending()).toEqual([]);
+    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `printf %s '{{secret:${SECRET}|root}}' | base64` } }, state, next, { agent: null }, reachedVault(state));
+    await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+    expect(approvals.listPending()[0]).toMatchObject({
+      kind: 'always_ask',
+      detail: { type: 'type_secret', reason: 'command', secrets: [{ target_id: SECRET, part: 'value' }], destination: { name: 's-own name' } },
+    });
+    expect(next).not.toHaveBeenCalled();
+    approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+    expect(await pending).toMatchObject({ type: 'Success' });
+    expect(typed(next)).toEqual([{ session_id: 's-own', command: `printf %s '${VALUE}' | base64` }]);
   });
 
-  it('types the credential an asset signs in with into that asset without asking, every field', async () => {
+  it('types the username an asset signs in with without asking, and asks for its password', async () => {
     const { state, approvals, open } = setup();
     open('s-db', OTHER_ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', command: `{{cred:${LOGIN}.username}} {{cred:${LOGIN}}}` } }, state, next, { agent: null }, reachedVault(state));
-    expect(typed(next)).toEqual([{ session_id: 's-db', command: `svc-user ${LOGIN_VALUE}` }]);
+    await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', command: `su {{cred:${LOGIN}.username}}` } }, state, next, { agent: null }, reachedVault(state));
+    expect(typed(next)).toEqual([{ session_id: 's-db', command: 'su svc-user' }]);
     expect(approvals.listPending()).toEqual([]);
+
+    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', command: `{{cred:${LOGIN}.username}} {{cred:${LOGIN}}}` } }, state, next, { agent: null }, reachedVault(state));
+    await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+    expect(approvals.listPending()[0].detail).toMatchObject({ reason: 'command', secrets: [{ target_id: LOGIN, part: 'password' }] });
+    approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    await pending;
+    expect(typed(next)).toHaveLength(1);
   });
 
   it("asks for a credential the session's asset does not use, for a username as well as a password", async () => {
@@ -218,17 +259,19 @@ describe('secret typing rule in the guard', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('asks only about the refs that are off their asset', async () => {
+  it('asks only about the refs that need asking, and says nothing of its own asset when one is off it', async () => {
     const { state, approvals, open } = setup();
-    open('s-own', ASSET);
+    open('s-db', OTHER_ASSET);
     const next = vi.fn(async () => successResponse({ ok: true }));
-    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-own', command: `{{secret:${SECRET}}} {{cred:${LOGIN}}}` } }, state, next, { agent: null }, reachedVault(state));
+    const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', command: `{{cred:${LOGIN}.username}} {{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
     await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
-    expect(approvals.listPending()[0].detail).toMatchObject({ secrets: [{ target_id: LOGIN, secret_kind: 'credential', owner_name: null, part: 'password' }] });
-    expect((approvals.listPending()[0].detail as { secrets: readonly unknown[] }).secrets).toHaveLength(1);
+    const detail = approvals.listPending()[0].detail as { secrets: readonly unknown[]; reason?: unknown };
+    expect(detail).toMatchObject({ secrets: [{ target_id: SECRET, secret_kind: 'secret', owner_name: 'web-01', part: 'value' }] });
+    expect(detail.secrets).toHaveLength(1);
+    expect(detail.reason).toBeUndefined();
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
     await pending;
-    expect(typed(next)).toEqual([{ session_id: 's-own', command: `${VALUE} ${LOGIN_VALUE}` }]);
+    expect(typed(next)).toEqual([{ session_id: 's-db', command: `svc-user ${VALUE}` }]);
   });
 
   describe('connection_open', () => {
@@ -287,13 +330,13 @@ describe('secret typing rule in the guard', () => {
   });
 
   describe('web pages', () => {
-    it('types into a page on the site saved on the asset without asking', async () => {
+    it('fills a password field of a page on the site saved on the asset without asking', async () => {
       const { state, approvals, open, pages } = setup();
       open('w', WEB_ASSET, 'web');
       pages.set('w', 'https://portal.example.com/login?next=/');
       const next = vi.fn(async () => successResponse({ ok: true }));
       await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
-      expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: WEB_VALUE }]);
+      expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: WEB_VALUE, password_field_only: true }]);
       expect(approvals.listPending()).toEqual([]);
     });
 
@@ -322,17 +365,22 @@ describe('secret typing rule in the guard', () => {
 
   describe('destination pins on this device', () => {
     const HIGH = '20000000-0000-4000-8000-0000000000aa';
+    /**
+     * A command line always asks, so what the question says tells the cases apart: a secret that
+     * reaches its own asset asks because the command shows it; one that does not, as off its asset.
+     */
     const typeInto = async (s: ReturnType<typeof setup>, sessionId: string, command: string) => {
       const next = vi.fn(async () => successResponse({ ok: true }));
       const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: sessionId, command } }, s.state, next, { agent: null }, reachedVault(s.state));
       await vi.waitFor(() => expect(next.mock.calls.length + s.approvals.listPending().length).toBe(1));
-      const asked = s.approvals.listPending().length === 1;
-      if (asked) s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      const question = s.approvals.listPending()[0];
+      if (question) s.approvals.answer(question.request_id, { choice: 'deny', note: null });
       await pending;
-      return asked ? 'asked' : 'typed';
+      if (!question) return 'typed';
+      return (question.detail as { reason?: string }).reason === 'command' ? 'its own asset' : 'off its asset';
     };
 
-    it('asks for a secret of its own asset when this device holds no pin, and Once pins it so the next one types', async () => {
+    it('asks for a secret of its own asset as off it when this device holds no pin, and Once pins it', async () => {
       const s = setup({ pinned: false });
       s.open('s-own', ASSET);
       const next = vi.fn(async () => successResponse({ ok: true }));
@@ -341,21 +389,21 @@ describe('secret typing rule in the guard', () => {
       s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
       await first;
       expect(typed(next)).toEqual([{ session_id: 's-own', command: VALUE }]);
-      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('typed');
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('its own asset');
     });
 
     it('does not pin when the user denies', async () => {
       const s = setup({ pinned: false });
       s.open('s-own', ASSET);
-      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('asked');
-      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('asked');
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('off its asset');
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('off its asset');
     });
 
     it("asks once the asset's address changed after it was pinned", async () => {
       const s = setup();
       s.open('s-own', ASSET);
       s.vault.rows[ASSET].host = '203.0.113.9';
-      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('asked');
+      expect(await typeInto(s, 's-own', `{{secret:${SECRET}}}`)).toBe('off its asset');
     });
 
     it('asks once the credential an asset signs in with was changed after it was pinned', async () => {
@@ -363,14 +411,14 @@ describe('secret typing rule in the guard', () => {
       s.vault.rows[HIGH] = { name: 'domain admin', entry_type: 'credential', host: null, password: 'domain-admin-value', config: {} };
       s.open('s-db', OTHER_ASSET);
       s.vault.logins[OTHER_ASSET] = HIGH;
-      expect(await typeInto(s, 's-db', `{{cred:${HIGH}}}`)).toBe('asked');
+      expect(await typeInto(s, 's-db', `{{cred:${HIGH}}}`)).toBe('off its asset');
     });
 
     it("asks once a secret's owner was pointed at another asset after it was pinned", async () => {
       const s = setup();
       s.open('s-db', OTHER_ASSET);
       s.vault.rows[SECRET].config = { embedded: { owner_id: OTHER_ASSET, label: 'root' } };
-      expect(await typeInto(s, 's-db', `{{secret:${SECRET}}}`)).toBe('asked');
+      expect(await typeInto(s, 's-db', `{{secret:${SECRET}}}`)).toBe('off its asset');
     });
 
     it("asks once a web asset's saved site changed after it was pinned, even on that new site", async () => {
@@ -391,7 +439,7 @@ describe('secret typing rule in the guard', () => {
       s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
       s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
       s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-1' });
-      expect(await typeInto(s, 's', `{{secret:${SECRET}}}`)).toBe('asked');
+      expect(await typeInto(s, 's', `{{secret:${SECRET}}}`)).toBe('off its asset');
     });
   });
 
@@ -423,15 +471,22 @@ describe('secret typing rule in the guard', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it('types into a focused frame on the site without asking', async () => {
+    it('types a username into a focused frame on the site without asking, and asks for a secret it cannot check is hidden', async () => {
       const { state, approvals, open, pages, frames } = setup();
       open('w', WEB_ASSET, 'web');
       pages.set('w', 'https://portal.example.com/login');
       frames.set('w', 'https://portal.example.com');
       const next = vi.fn(async () => successResponse({ ok: true }));
-      await guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
-      expect(typed(next)).toEqual([{ session_id: 'w', text: WEB_VALUE }]);
+      await guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{cred:${WEB_SECRET}.username}}` } }, state, next, { agent: null }, reachedVault(state));
+      expect(typed(next)).toEqual([{ session_id: 'w', text: 'svc-user' }]);
       expect(approvals.listPending()).toEqual([]);
+
+      const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ reason: 'field' });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      await pending;
+      expect(typed(next)).toHaveLength(1);
     });
 
     it('fills a field by the top page, which is where filling runs, whatever frame has focus', async () => {
@@ -441,7 +496,7 @@ describe('secret typing rule in the guard', () => {
       frames.set('w', 'https://widget.example.net');
       const next = vi.fn(async () => successResponse({ ok: true }));
       await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
-      expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: WEB_VALUE }]);
+      expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: WEB_VALUE, password_field_only: true }]);
       expect(approvals.listPending()).toEqual([]);
     });
   });
@@ -546,7 +601,16 @@ describe('secret typing rule in the guard', () => {
       ['website_fill_input', 'WebSessionFillInput', { session_id: 'x', selector: '#a' }, 'value'],
     ];
 
-    it.each(textRequests)('%s asks off the asset and types on it', async (_tool, type, base, field) => {
+    /** How each tool's destination shows a secret on its own asset; null: a password field, typed with no question. */
+    const SHOWN: Record<string, string | null> = {
+      TerminalExecute: 'command',
+      RdpType: 'screen',
+      VncType: 'screen',
+      WebSessionType: 'field',
+      WebSessionFillInput: null,
+    };
+
+    it.each(textRequests)('%s asks off the asset, and on it asks unless the text lands in a password field', async (_tool, type, base, field) => {
       const { state, approvals, open, pages } = setup();
       const web = type.startsWith('WebSession');
       open('x', null, web ? 'web' : 'ssh');
@@ -563,11 +627,21 @@ describe('secret typing rule in the guard', () => {
       expect(await off).toMatchObject({ payload: { code: 'APPROVAL_DENIED' } });
       expect(next).not.toHaveBeenCalled();
 
-      await guardSecrets({ type, payload: { ...base, [sessionField]: 'own', [field]: ref } }, state, next, { agent: null }, reachedVault(state));
-      expect(typed(next)).toEqual([{ ...base, [sessionField]: 'own', [field]: web ? WEB_VALUE : VALUE }]);
+      const own = guardSecrets({ type, payload: { ...base, [sessionField]: 'own', [field]: ref } }, state, next, { agent: null }, reachedVault(state));
+      const value = web ? WEB_VALUE : VALUE;
+      if (SHOWN[type] === null) {
+        await own;
+        expect(typed(next)).toEqual([{ ...base, [sessionField]: 'own', [field]: value, password_field_only: true }]);
+        return;
+      }
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ type: 'type_secret', reason: SHOWN[type] });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+      await own;
+      expect(typed(next)).toEqual([{ ...base, [sessionField]: 'own', [field]: value }]);
     });
 
-    it('terminal_send_keys asks off the asset and types on it', async () => {
+    it('terminal_send_keys asks off the asset, and on it too: Conduit cannot tell if the terminal hides what is typed', async () => {
       const { state, approvals, open } = setup();
       open('x', null, 'local_shell');
       open('own', ASSET);
@@ -578,7 +652,11 @@ describe('secret typing rule in the guard', () => {
       approvals.answer(approvals.listPending()[0].request_id, { choice: 'deny', note: null });
       await off;
       expect(next).not.toHaveBeenCalled();
-      await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next, { agent: null }, reachedVault(state));
+      const own = guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 'own', data } }, state, next, { agent: null }, reachedVault(state));
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      expect(approvals.listPending()[0].detail).toMatchObject({ type: 'type_secret', reason: 'terminal' });
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+      await own;
       const sent = new TextDecoder().decode(Uint8Array.from(typed(next)[0].data as number[]));
       expect(sent).toBe(`${VALUE}\r`);
     });
@@ -590,18 +668,20 @@ describe('secret typing rule in the guard', () => {
       const pending = guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's', command: `{{secret:${SECRET}}}` } }, s.state, next, { agent: null }, reachedVault(s.state));
       await vi.waitFor(() => expect(next.mock.calls.length + s.approvals.listPending().length).toBe(1));
       const asked = s.approvals.listPending().length === 1;
-      if (asked) s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      const question = s.approvals.listPending()[0];
+      if (asked) s.approvals.answer(question.request_id, { choice: 'deny', note: null });
       await pending;
-      return asked ? 'asked' : 'typed';
+      if (!asked) return 'typed';
+      return (question.detail as { reason?: string }).reason === 'command' ? 'its own asset' : 'off its asset';
     };
 
-    it('types into a session of the asset opened from the same team vault', async () => {
+    it('counts a session of the asset opened from the same team vault as its own asset', async () => {
       const s = setup();
       s.pinAll({ kind: 'team', vaultId: 'team-1' });
       s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
       s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
       s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-1' });
-      expect(await typeIntoS(s)).toBe('typed');
+      expect(await typeIntoS(s)).toBe('its own asset');
     });
 
     it('asks for the same entry id opened from another team vault', async () => {
@@ -609,7 +689,7 @@ describe('secret typing rule in the guard', () => {
       s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
       s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
       s.open('s', ASSET, 'ssh', { kind: 'team', vaultId: 'team-2' });
-      expect(await typeIntoS(s)).toBe('asked');
+      expect(await typeIntoS(s)).toBe('off its asset');
     });
 
     it('asks when the session came from a personal vault and a team vault is open now', async () => {
@@ -617,40 +697,40 @@ describe('secret typing rule in the guard', () => {
       s.state.teamVaultManager.getActiveVaultId = () => 'team-1';
       s.state.teamVaultManager.getActiveVaultName = () => 'Ops';
       s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
-      expect(await typeIntoS(s)).toBe('asked');
+      expect(await typeIntoS(s)).toBe('off its asset');
     });
 
-    it('types into a session of the asset after its personal vault file moved, which is still the same vault', async () => {
+    it('counts a session of the asset as its own after its personal vault file moved, which is still the same vault', async () => {
       const s = setup();
       s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
       s.state.currentVaultPath = '/data/Moved/Work.conduit';
-      expect(await typeIntoS(s)).toBe('typed');
+      expect(await typeIntoS(s)).toBe('its own asset');
     });
 
     it('asks when another personal vault is open now, even at the same file path', async () => {
       const s = setup();
       s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
       s.state.openVaults.list = (kind?: string) => (kind === 'team' ? [] : [{ id: 'lin-home', vault: s.state.vault }]);
-      expect(await typeIntoS(s)).toBe('asked');
+      expect(await typeIntoS(s)).toBe('off its asset');
     });
 
     it('asks while the personal vault is unlocked but not yet held as open', async () => {
       const s = setup();
       s.open('s', ASSET, 'ssh', { kind: 'personal', vaultId: 'lin-work' });
       s.state.openVaults.list = () => [];
-      expect(await typeIntoS(s)).toBe('asked');
+      expect(await typeIntoS(s)).toBe('off its asset');
     });
 
     it('asks when the session was opened with no vault open', async () => {
       const s = setup();
       s.open('s', ASSET, 'ssh', null);
-      expect(await typeIntoS(s)).toBe('asked');
+      expect(await typeIntoS(s)).toBe('off its asset');
     });
 
     it('asks when the asset the session came from has been deleted', async () => {
       const s = setup();
       s.open('s', '10000000-0000-4000-8000-0000000000ff');
-      expect(await typeIntoS(s)).toBe('asked');
+      expect(await typeIntoS(s)).toBe('off its asset');
     });
   });
 
@@ -817,11 +897,223 @@ describe('secret typing rule in the guard', () => {
     });
 
     it('scrubs a typed value that an error message quotes back', async () => {
-      const { state, open } = setup();
+      const { state, approvals, open } = setup();
       open('s-own', ASSET);
       const next = vi.fn(async () => ({ type: 'Error' as const, payload: { code: 'RDP_ERROR', message: `could not type ${VALUE}` } }));
-      const res = await guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      const pending = guardSecrets({ type: 'RdpType', payload: { connection_id: 's-own', text: `{{secret:${SECRET}}}` } }, state, next, { agent: null }, reachedVault(state));
+      await vi.waitFor(() => expect(approvals.listPending()).toHaveLength(1));
+      approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
+      const res = await pending;
+      expect(next).toHaveBeenCalledTimes(1);
       expect(JSON.stringify(res)).not.toContain(VALUE);
     });
+  });
+});
+
+describe('a page a secret was typed into', () => {
+  const FILL = (value: string) => ({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value } });
+  const READS: Array<[string, Record<string, unknown>]> = [
+    ['WebSessionExecuteJs', { session_id: 'w', code: "btoa(document.querySelector('input[type=password]').value)" }],
+    ['WebSessionScreenshot', { session_id: 'w' }],
+    ['WebSessionReadContent', { session_id: 'w', format: 'html' }],
+  ];
+
+  function onLoginPage() {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    return s;
+  }
+
+  async function fillUnasked(s: ReturnType<typeof setup>) {
+    const next = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets(FILL(`{{secret:${WEB_SECRET}}}`), s.state, next, { agent: null }, reachedVault(s.state));
+    expect(s.approvals.listPending()).toEqual([]);
+  }
+
+  it.each(READS)('%s on it asks, says why, and Deny reads nothing', async (type, payload) => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const next = vi.fn(async () => successResponse({ result: WEB_VALUE }));
+    const pending = guardSecrets({ type, payload }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0]).toMatchObject({
+      kind: 'always_ask',
+      choices: ['once', 'deny'],
+      detail: { type: 'tool_call', tool_class: 'always-ask', target: 'w name', reason: 'page_has_secret' },
+    });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    const res = await pending;
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('shows the script in the question, and Once runs it on that page', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const [, payload] = READS[0];
+    const next = vi.fn(async () => successResponse({ result: 'ok' }));
+    const pending = guardSecrets({ type: 'WebSessionExecuteJs', payload }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ tool: 'website_execute_js', summary: payload.code });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
+    expect(await pending).toMatchObject({ type: 'Success' });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing when the page changed while the question was open', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const next = vi.fn();
+    const pending = guardSecrets({ type: 'WebSessionScreenshot', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    s.navigate('w', 'https://portal.example.com/home');
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
+    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'DESTINATION_CHANGED' } });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('is read with no question once the tab loads another page', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    s.navigate('w', 'https://portal.example.com/home');
+    const next = vi.fn(async () => successResponse({ image: '' }));
+    await guardSecrets({ type: 'WebSessionScreenshot', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(s.approvals.listPending()).toEqual([]);
+  });
+
+  it('leaves reads that show no field values alone: the page title, its address, its elements', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const next = vi.fn(async () => successResponse({}));
+    for (const type of ['WebSessionGetTitle', 'WebSessionGetUrl', 'WebSessionGetElements']) {
+      await guardSecrets({ type, payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    }
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(s.approvals.listPending()).toEqual([]);
+  });
+
+  it('is marked before the fill is sent, so no read can come in between', async () => {
+    const s = onLoginPage();
+    const seen: boolean[] = [];
+    const next = vi.fn(async () => {
+      seen.push(s.state.webManager.agentPage('w')!.secretTyped);
+      return successResponse({ success: true, filled: true });
+    });
+    await guardSecrets(FILL(`{{secret:${WEB_SECRET}}}`), s.state, next, { agent: null }, reachedVault(s.state));
+    expect(seen).toEqual([true]);
+  });
+
+  it('is not marked by a username, which agents may read', async () => {
+    const s = onLoginPage();
+    const next = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets(FILL(`{{cred:${WEB_SECRET}.username}}`), s.state, next, { agent: null }, reachedVault(s.state));
+    expect(typed(next)).toEqual([{ session_id: 'w', selector: '#pw', value: 'svc-user' }]);
+    expect(s.state.webManager.agentPage('w')!.secretTyped).toBe(false);
+  });
+});
+
+describe('typing a secret into a page field', () => {
+  function onLoginPage() {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    return s;
+  }
+  const fill = { type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#user', value: `{{secret:${WEB_SECRET}}}` } };
+
+  it('asks, saying the field is not a password field, when the fill finds another kind of field, and Once fills it', async () => {
+    const s = onLoginPage();
+    const next = vi.fn(async (req: { payload?: Record<string, unknown> }) => (req.payload?.password_field_only
+      ? { type: 'Error' as const, payload: { code: 'NOT_PASSWORD_FIELD', message: 'The field is not a password field. Nothing was typed.' } }
+      : successResponse({ success: true, filled: true })));
+    const pending = guardSecrets(fill, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ type: 'type_secret', reason: 'field', secrets: [{ target_id: WEB_SECRET }] });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
+    expect(await pending).toMatchObject({ type: 'Success' });
+    expect(typed(next)).toEqual([
+      { session_id: 'w', selector: '#user', value: WEB_VALUE, password_field_only: true },
+      { session_id: 'w', selector: '#user', value: WEB_VALUE },
+    ]);
+  });
+
+  it('asks on a page the agent ran a script in, which could pass on what is typed', async () => {
+    const s = onLoginPage();
+    const run = vi.fn(async () => successResponse({ result: null }));
+    await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: "document.addEventListener('input', () => {})" } }, s.state, run, { agent: null }, reachedVault(s.state));
+    expect(run).toHaveBeenCalledTimes(1);
+    const next = vi.fn(async () => successResponse({ success: true, filled: true }));
+    const pending = guardSecrets(fill, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ type: 'type_secret', reason: 'page_script' });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    await pending;
+    expect(next).not.toHaveBeenCalled();
+
+    s.navigate('w', 'https://portal.example.com/login');
+    await guardSecrets(fill, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(typed(next)).toEqual([{ session_id: 'w', selector: '#user', value: WEB_VALUE, password_field_only: true }]);
+  });
+
+  it('asks where Conduit cannot tell one page from the next (WebView2)', async () => {
+    const s = onLoginPage();
+    (s.state.webManager as { agentPage: (id: string) => unknown }).agentPage = () => ({ key: 'w#wv2', checkable: false, scripted: false, secretTyped: false, secretInAddress: false });
+    const next = vi.fn(async () => successResponse({ success: true, filled: true }));
+    const pending = guardSecrets(fill, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ reason: 'field' });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    await pending;
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('never takes the password-field-only switch from the caller', async () => {
+    const s = onLoginPage();
+    const next = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets({ ...fill, payload: { ...fill.payload, value: 'plain', password_field_only: true } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await guardSecrets({ ...fill, payload: { ...fill.payload, password_field_only: false } }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(typed(next)).toEqual([
+      { session_id: 'w', selector: '#user', value: 'plain' },
+      { session_id: 'w', selector: '#user', value: WEB_VALUE, password_field_only: true },
+    ]);
+  });
+});
+
+describe('the page after a page a secret was typed into', () => {
+  async function filledThenSent(url: string) {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    const fill = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, s.state, fill, { agent: null }, reachedVault(s.state));
+    s.navigate('w', url);
+    return s;
+  }
+
+  it.each(['WebSessionGetUrl', 'WebSessionGetTitle', 'WebSessionGetTabs', 'WebSessionGetElements', 'WebSessionScreenshot', 'WebSessionReadContent'])(
+    '%s asks when a form sent with GET put the secret in the address',
+    async (type) => {
+      const s = await filledThenSent(`https://portal.example.com/login?user=a&pw=${encodeURIComponent(WEB_VALUE)}`);
+      const next = vi.fn(async () => successResponse({}));
+      const pending = guardSecrets({ type, payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+      await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+      expect(s.approvals.listPending()[0].detail).toMatchObject({ type: 'tool_call', reason: 'page_has_secret' });
+      s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      expect(await pending).toMatchObject({ payload: { code: 'APPROVAL_DENIED' } });
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is read with no question when its address holds no secret, and the page after it too', async () => {
+    const s = await filledThenSent('https://portal.example.com/home');
+    const next = vi.fn(async () => successResponse({}));
+    await guardSecrets({ type: 'WebSessionGetUrl', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await guardSecrets({ type: 'WebSessionScreenshot', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    s.navigate('w', `https://portal.example.com/x?pw=${encodeURIComponent(WEB_VALUE)}`);
+    await guardSecrets({ type: 'WebSessionGetUrl', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(s.approvals.listPending()).toEqual([]);
   });
 });
