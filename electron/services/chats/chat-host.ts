@@ -7,7 +7,8 @@ import { contextLabel, withContext, type ChatContext } from './chat-context.js';
 import { keepsEffort, type ChatEffort } from './chat-effort.js';
 import { rewindPlan, type RewindPlan } from './rewind-plan.js';
 import { shownMessageIndex } from './chat-rewind.js';
-import { chatLines, type ChatLines } from './chat-lines.js';
+import { applyLineEvent, chatLines, NO_LINES, type ChatLines } from './chat-lines.js';
+import { usableConversation } from './chat-record.js';
 import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
 import { pausedChat, type PausedChat, type PausedQuestion } from './chat-pause.js';
@@ -183,6 +184,8 @@ export class ChatHost {
   private readonly stopping = new Set<string>();
   /** The chats started with memory off; the choice is the chat's for as long as it is open. */
   private readonly memoryOffChats = new Set<string>();
+  /** Each open chat's lines as its events show them, so it goes quiet only when its record can open it again. */
+  private readonly lines = new Map<string, ChatLines>();
   /** Open chats gone quiet, by provider: nothing else of them is held until they are opened again. */
   private readonly quiet = new Map<string, ChatProvider>();
   /** Quiet chats being opened again from their saved record. */
@@ -223,7 +226,7 @@ export class ChatHost {
     this.resuming.set(chatId, state);
     let paused: PausedChat | null = null;
     try {
-      const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved.map(withoutPictures)));
+      const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved.map(withoutPictures)), chatLines(saved));
       const rules = savedRules(saved);
       this.rules?.begin(chatId, rules.mode ?? 'ask', emit, rules.passes);
       this.options.reaches?.begin(chatId, savedReach(saved));
@@ -288,7 +291,9 @@ export class ChatHost {
       this.idle.delete(chatId);
       if (this.chats.get(chatId) !== chat || chat.running || this.carrying.has(chatId)) return;
       chat.suspend!();
-      if (this.options.reopen) this.quieten(chatId);
+      // A chat whose line names no conversation could not be opened again from its record: it stays.
+      const lines = this.lines.get(chatId);
+      if (this.options.reopen && lines && usableConversation(lines.current)) this.quieten(chatId);
     }, CHAT_IDLE_STOP_MS);
     timer.unref?.();
     this.idle.set(chatId, timer);
@@ -337,7 +342,7 @@ export class ChatHost {
     if (options.context) this.contexts.set(chatId, options.context);
     this.firstMessages.set(chatId, { context: options.context ?? null, memories: null, sent: null });
     this.providers.set(chatId, provider);
-    const publish = this.emitter(chatId, newTranscript(provider));
+    const publish = this.emitter(chatId, newTranscript(provider), NO_LINES);
     // The starting mode is recorded with the chat's first event, so a chat that never says anything is never
     // saved, nor is one closed before it did (its first message could not start it).
     const waiting: ChatEvent[] = [];
@@ -403,8 +408,9 @@ export class ChatHost {
   }
 
   /** The chat's emit: what it shows is folded into its transcript, then published, unless held for a marker. */
-  private emitter(chatId: string, transcript: ChatTranscript): (event: ChatEvent) => void {
+  private emitter(chatId: string, transcript: ChatTranscript, lines: ChatLines): (event: ChatEvent) => void {
     this.transcripts.set(chatId, transcript);
+    this.lines.set(chatId, lines);
     const emit = (event: ChatEvent) => {
       const held = this.held.get(chatId);
       if (held) {
@@ -421,6 +427,8 @@ export class ChatHost {
       const current = this.transcripts.get(chatId);
       // The host reads its transcript for rewinds and names, never for pictures.
       if (current) this.transcripts.set(chatId, applyChatEvent(current, withoutPictures(shown)));
+      const kept = this.lines.get(chatId);
+      if (kept) this.lines.set(chatId, applyLineEvent(kept, shown));
       if (event.type === 'user_message') this.stillBusy(chatId);
       if (event.type === 'turn_ended') this.idleFrom(chatId);
       this.publish({ chatId, event: shown });
@@ -669,6 +677,7 @@ export class ChatHost {
     this.firstMessages.delete(chatId);
     this.providers.delete(chatId);
     this.transcripts.delete(chatId);
+    this.lines.delete(chatId);
     this.emitters.delete(chatId);
     this.contexts.delete(chatId);
     this.held.delete(chatId);

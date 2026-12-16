@@ -14,9 +14,12 @@ class FakeChat implements ProviderChat {
   suspended = 0;
   models: string[] = [];
   constructor(readonly emit: (e: ChatEvent) => void) {}
+  /** Names its conversation with its first message, as Claude Code does; false: it never names one. */
+  names = true;
   async send(text: string) {
     this.sent.push(text);
     this.running = true;
+    if (this.names && this.sent.length === 1) this.emit({ type: 'conversation', id: 'session-1', model: null });
     this.emit({ type: 'user_message', text, id: `m-${this.sent.length}` });
   }
   finishTurn() {
@@ -246,6 +249,20 @@ describe('a chat quiet past the idle time', () => {
     const chatId = await replied(t);
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     await t.h.interrupt(chatId);
+    expect(t.reads).toEqual([]);
+  });
+
+  it('stays as it is when its record names no conversation to open it again on', async () => {
+    const t = setUp();
+    const chatId = t.h.start('claude');
+    t.made[0].names = false;
+    await t.h.send(chatId, 'Check the backups');
+    t.made[0].finishTurn();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(t.made[0].suspended).toBe(1);
+    expect(t.ended).toEqual([]);
+    await t.h.send(chatId, 'And the logs');
+    expect(t.made[0].sent).toEqual(['Check the backups', 'And the logs']);
     expect(t.reads).toEqual([]);
   });
 
