@@ -279,10 +279,10 @@ export class AppState {
         codex: codexChatFactory(codexChats),
       },
       (envelope) => {
-        recorder.record(envelope);
+        const seq = recorder.record(envelope);
         this.followChatAgent(envelope);
         const win = getMainWindow();
-        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, envelope);
+        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, { ...envelope, seq });
       },
       randomUUID,
       (chatId, provider) => {
