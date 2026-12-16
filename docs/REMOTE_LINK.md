@@ -347,7 +347,9 @@ Arguments: `chatId`, and for `chat.watch` `from` (an index). The answer is `{"to
 event from `from` to `total` comes as a `chat.event` push, then each new one as it is saved, in order
 and once. `from` may be at most `total`, and at most 200 behind it (read first, then watch from the
 end). Up to 4 chats are watched at once per session; watching a chat again replaces its watch.
-`chat.unwatch` answers `{}`.
+`chat.unwatch` answers `{}`. The host serves requests side by side, but the watches and unwatches of
+one chat in the order they came: an unwatch sent right after a watch, before its answer, ends that
+watch once it is set up. Every watch ends with the link's session.
 
 ### `chat.send`
 
