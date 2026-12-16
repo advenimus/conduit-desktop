@@ -130,7 +130,7 @@ index 4bd4eab..5e3a974 100644
              this.#pending = { n, consume: false, resolve, reject };
          });
 diff --git a/node_modules/rfb2/dist/security/dh.js b/node_modules/rfb2/dist/security/dh.js
-index b34ad09..3a2265f 100644
+index b34ad09..ad3d5df 100644
 --- a/node_modules/rfb2/dist/security/dh.js
 +++ b/node_modules/rfb2/dist/security/dh.js
 @@ -10,10 +10,157 @@ function padded(text, size) {
@@ -323,7 +323,19 @@ index b34ad09..3a2265f 100644
      const key = crypto.createHash('md5').update(secret).digest();
      const cipher = crypto.createCipheriv('aes-128-ecb', key, null);
      cipher.setAutoPadding(false);
-@@ -52,7 +204,8 @@ const modPow = (base, exp, mod) => {
+@@ -40,6 +192,11 @@ export async function ardAuth(ctx) {
+     ctx.write(Buffer.concat([encrypted, clientPublic]));
+     return {};
+ }
++/**
++ * BigInt arithmetic is not constant-time, which is acceptable only because every private exponent
++ * here is ephemeral: made fresh for one login, used for two exponentiations, then dropped, so timing
++ * reveals nothing a later exchange could reuse. Do not use this for a static or long-lived key.
++ */
+ const modPow = (base, exp, mod) => {
+     let result = 1n;
+     base %= mod;
+@@ -52,7 +209,8 @@ const modPow = (base, exp, mod) => {
      return result;
  };
  const toBigInt = (b) => BigInt(`0x${b.toString('hex') || '0'}`);

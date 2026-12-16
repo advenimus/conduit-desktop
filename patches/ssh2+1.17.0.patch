@@ -1,9 +1,9 @@
 diff --git a/node_modules/ssh2/lib/protocol/dh.js b/node_modules/ssh2/lib/protocol/dh.js
 new file mode 100644
-index 0000000..7643fad
+index 0000000..4d80b25
 --- /dev/null
 +++ b/node_modules/ssh2/lib/protocol/dh.js
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,267 @@
 +'use strict';
 +
 +// Conduit patch: finite-field Diffie-Hellman for the key exchange, done in BigInt. Building a
@@ -137,6 +137,10 @@ index 0000000..7643fad
 +const toBuf = (n, size) => Buffer.from(n.toString(16).padStart(size * 2, '0'), 'hex');
 +const bitLength = (n) => n.toString(2).length;
 +
++// BigInt arithmetic is not constant-time, which is acceptable only because every private exponent
++// here is ephemeral: made fresh for one exchange, used for two exponentiations, then dropped, so
++// timing reveals nothing that a later exchange could reuse. Do not use this for a static or
++// long-lived private key.
 +function modPow(base, exp, mod) {
 +  let result = 1n;
 +  base %= mod;
