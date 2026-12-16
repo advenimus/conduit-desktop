@@ -2,8 +2,8 @@
  * Lets agents use secrets without seeing them (docs/KNOWLEDGE_BASE.md 2.2):
  * - before a typing request runs, refs in its text become real values, but only where the secret
  *   typing rule allows (secret-typing-rule.ts); anywhere else the user is asked first;
- * - a page a secret was typed into is read (screenshot, page text, page script) only after the
- *   user allows it, until the page is replaced;
+ * - a page a secret was typed into is read (screenshot, page text, page script), or given input that
+ *   could copy its text out (page-input.ts), only after the user allows it, until the page is replaced;
  * - before a reading request answers, vault secret values in its output become refs.
  * Requests that could hand a value back (page scripts) may not contain refs at all.
  */
@@ -22,6 +22,7 @@ import {
 } from '../services/secrets/secret-typing-rule.js';
 import type { AgentPage } from '../services/web/manager.js';
 import { describeRequest } from './request-detail.js';
+import { inputMayCarryOut } from './page-input.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
@@ -355,14 +356,45 @@ function pageOf(state: GuardState, sessionId: string): AgentPage | null {
   }
 }
 
+interface PageAccess {
+  /** Whether the page holds a secret this request could show or carry out. */
+  reaches(page: AgentPage): boolean;
+  readonly denied: string;
+  readonly nothing: string;
+}
+
+const READ_PAGE: PageAccess = {
+  reaches: (page) => page.secretTyped || page.secretInAddress,
+  denied: 'The user did not allow reading this page, which a secret was typed into.',
+  nothing: NOT_READ,
+};
+
+const READ_ADDRESS: PageAccess = { ...READ_PAGE, reaches: (page) => page.secretInAddress };
+
+const INPUT_ON_PAGE: PageAccess = {
+  reaches: (page) => page.secretTyped,
+  denied: 'The user did not allow this input on a page a secret was typed into: it could copy the page text.',
+  nothing: 'Nothing was sent to the page.',
+};
+
+/** How a request reaches what a page holds; null for a request that reaches none of it. */
+function pageAccessOf(request: GuardRequest): PageAccess | null {
+  if (PAGE_READS.has(request.type)) return READ_PAGE;
+  if (ADDRESS_READS.has(request.type)) return READ_ADDRESS;
+  if (inputMayCarryOut(request.type, request.payload ?? {})) return INPUT_ON_PAGE;
+  return null;
+}
+
 /**
- * Runs a request that reads a page. A page a secret was typed into, or one whose address or title
- * holds a value typed into the page before it, is read only after the user allows it; a page script
- * marks the page first, so a secret typed into it afterwards asks. The
- * checks, the mark and the hand-off to `run` happen in one synchronous turn.
+ * Runs a request that reads a page, or input that could carry page text out of it (to the clipboard
+ * or a drag). A page a secret was typed into, or one whose address or title holds a value typed into
+ * the page before it, is reached only after the user allows it; a page script marks the page first,
+ * so a secret typed into it afterwards asks. The checks, the mark and the hand-off to `run` happen in
+ * one synchronous turn.
  */
-async function readPage(
+async function guardPage(
   request: GuardRequest,
+  access: PageAccess,
   state: GuardState,
   caller: GuardCaller,
   reached: Reached,
@@ -374,8 +406,7 @@ async function readPage(
     if (sessionId !== null && request.type === 'WebSessionExecuteJs') markPage(state, sessionId, 'scripted');
     return run(request);
   };
-  const holdsSecret = page !== null && (PAGE_READS.has(request.type) ? page.secretTyped || page.secretInAddress : page.secretInAddress);
-  if (sessionId === null || page === null || !holdsSecret) return proceed();
+  if (sessionId === null || page === null || !access.reaches(page)) return proceed();
 
   const questionVault = reached.question();
   if (!questionVault) return errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.');
@@ -391,13 +422,13 @@ async function readPage(
   }, caller.signal);
   if (answer.choice === 'deny') {
     const note = answer.note ? ` Their note: ${answer.note}` : '';
-    return errorResponse('APPROVAL_DENIED', `The user did not allow reading this page, which a secret was typed into.${note} ${NOT_READ}`);
+    return errorResponse('APPROVAL_DENIED', `${access.denied}${note} ${access.nothing}`);
   }
   if (caller.signal?.aborted) {
-    return errorResponse('CALLER_GONE', `The request's connection closed before the user answered. ${NOT_READ}`);
+    return errorResponse('CALLER_GONE', `The request's connection closed before the user answered. ${access.nothing}`);
   }
   if (pageOf(state, sessionId)?.key !== page.key) {
-    return errorResponse('DESTINATION_CHANGED', `The page changed while waiting for the user. ${NOT_READ}`);
+    return errorResponse('DESTINATION_CHANGED', `The page changed while waiting for the user. ${access.nothing}`);
   }
   return proceed();
 }
@@ -416,8 +447,9 @@ export async function guardSecrets(
   }
 
   const own = withoutGuardFields(request);
-  const response = PAGE_READS.has(own.type) || ADDRESS_READS.has(own.type)
-    ? await readPage(own, state, caller, reached, next)
+  const access = pageAccessOf(own);
+  const response = access !== null
+    ? await guardPage(own, access, state, caller, reached, next)
     : await typeWhereAllowed(own, state, caller, next, reached);
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;

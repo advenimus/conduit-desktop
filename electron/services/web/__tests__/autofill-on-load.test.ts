@@ -57,6 +57,19 @@ class FakeWebContents extends EventEmitter {
 
 const views: { webContents: FakeWebContents }[] = [];
 
+/** The questions the main process asked the user, and the button the user presses (0 is Fill). */
+const questions = {
+  asked: [] as { message: string; detail: string }[],
+  response: 1,
+  /** Runs while the question is open, before the user answers. */
+  whileOpen: null as (() => void) | null,
+  async answer(options: { message: string; detail: string }) {
+    this.asked.push(options);
+    this.whileOpen?.();
+    return { response: this.response };
+  },
+};
+
 vi.mock('electron', () => {
   class WebContentsView {
     readonly webContents = new FakeWebContents();
@@ -67,11 +80,11 @@ vi.mock('electron', () => {
   }
   return {
     ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
-    dialog: {},
+    dialog: { showMessageBox: async (...args: unknown[]) => questions.answer(args[args.length - 1] as { message: string; detail: string }) },
     shell: {},
     app: { getPath: () => '/tmp', getAppPath: () => '/tmp/app', isPackaged: false },
     session: { defaultSession: { on: () => undefined } },
-    BrowserWindow: class {},
+    BrowserWindow: class { static fromWebContents() { return null; } },
     WebContentsView,
   };
 });
@@ -151,6 +164,9 @@ async function userOpensAsset(): Promise<{ sessionId: string; firstTab: FakeWebC
 }
 
 beforeEach(() => {
+  questions.asked = [];
+  questions.response = 1;
+  questions.whileOpen = null;
   ENTRY = { id: 'e-site', name: 'App', entry_type: 'web', host: SITE, config: {} };
   handlers.clear();
   views.length = 0;
@@ -528,7 +544,7 @@ describe("Conduit's own fill and the agent's reads of the page", () => {
     expect(page(sessionId).secretTyped).toBe(false);
   });
 
-  it('fills a page an agent ran a script in when the user presses Autofill, and marks it', async () => {
+  async function scriptedLoginPage() {
     ENTRY.config = { autofill: { enabled: true } };
     const { sessionId, firstTab } = await userOpensAsset();
     firstTab.url = `${SITE}/login`;
@@ -536,12 +552,59 @@ describe("Conduit's own fill and the agent's reads of the page", () => {
     state.webManager.markAgentPage(sessionId, 'scripted');
     firstTab.emit('did-finish-load');
     await settle();
+    firstTab.scripts.length = 0;
+    return { sessionId, firstTab };
+  }
+
+  it('asks before the Autofill button fills a page an agent ran a script in, and Cancel fills nothing', async () => {
+    const { sessionId, firstTab } = await scriptedLoginPage();
+    questions.response = 1;
 
     const result = await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
 
+    expect(questions.asked).toEqual([expect.objectContaining({ message: 'Fill your login into this page?' })]);
+    expect(questions.asked[0].detail).toContain('An agent ran a script in this page');
+    expect(result).toMatchObject({ success: false, phase: 'declined' });
+    expect(firstTab.scripts).toEqual([]);
+    expect(page(sessionId).secretTyped).toBe(false);
+  });
+
+  it('fills a page an agent ran a script in after the user chooses Fill, asking once, and marks it', async () => {
+    const { sessionId, firstTab } = await scriptedLoginPage();
+    questions.response = 0;
+
+    const result = await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
+
+    expect(questions.asked).toHaveLength(1);
     expect(result).toMatchObject({ success: true });
     expect(firstTab.filled).toBe(true);
     expect(page(sessionId).secretTyped).toBe(true);
+  });
+
+  it('asks again about the page in front when the page changed while the question was open', async () => {
+    const { sessionId, firstTab } = await scriptedLoginPage();
+    questions.response = 0;
+    questions.whileOpen = () => {
+      questions.whileOpen = null;
+      firstTab.emit('did-navigate', {}, `${SITE}/login`);
+      state.webManager.markAgentPage(sessionId, 'scripted');
+    };
+
+    await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
+
+    expect(questions.asked).toHaveLength(2);
+    expect(firstTab.filled).toBe(true);
+  });
+
+  it('fills a page no agent ran a script in with no question', async () => {
+    ENTRY.config = { autofill: { enabled: true } };
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+    firstTab.scripts.length = 0;
+
+    expect(await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id })).toMatchObject({ success: true });
+    expect(questions.asked).toEqual([]);
   });
 
   it('carries the filled password one page on, so a page address that holds it can be told apart', async () => {

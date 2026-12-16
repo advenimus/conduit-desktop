@@ -20,6 +20,8 @@ vi.mock('../../services/state.js', () => ({
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
+import { fakeSecureStore, type FakeSecureStore } from '../../services/secure-store/__tests__/fake-secure-store.js';
+
 type SettingsModule = typeof import('../settings.js');
 
 /** A start of the app: the settings module as a new process loads it. */
@@ -85,5 +87,138 @@ describe('the settings that decide what agents may do', () => {
     writtenFromOutside({ allow_external_agents: true, external_agent_mode: 'full_auto' });
     updateRecentVaults('/vaults/work.conduit');
     expect(onDisk()).toMatchObject({ allow_external_agents: false, external_agent_mode: 'ask_for_changes', recent_vaults: ['/vaults/work.conduit'] });
+  });
+});
+
+describe('the agent settings across a quit, sealed with a key the OS key store holds', () => {
+  let store: FakeSecureStore;
+  let keyStoreUsable: boolean;
+
+  /** A start of the app that checks the agent settings before anything acts on them, as main.ts does. */
+  async function checkedStart(): Promise<SettingsModule> {
+    const settings = await start();
+    await settings.checkAgentRules({ secureStore: store, storeUsable: async () => keyStoreUsable, keyFile: settings.agentRulesKeyFile });
+    return settings;
+  }
+
+  const takeNote = () => handlers.get('agent_rules_note_take')!({});
+  const WIDE = { allow_external_agents: true, external_agent_mode: 'full_auto', trusted_vaults: [TRUST], chat_approval_mode: 'full_auto' };
+  const SAFE = { allow_external_agents: false, external_agent_mode: 'ask', trusted_vaults: [], chat_approval_mode: 'ask' };
+
+  /** Another program edits the file while Conduit is closed. */
+  function editedWhileClosed(changes: Record<string, unknown>) {
+    fs.writeFileSync(file(), JSON.stringify({ ...onDisk(), ...changes }));
+  }
+
+  beforeEach(() => {
+    store = fakeSecureStore();
+    keyStoreUsable = true;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('adopts the rules in the file on the first start that seals them, saying nothing, and keeps them after', async () => {
+    editedWhileClosed(WIDE);
+    const first = await checkedStart();
+    expect(first.readSettings()).toMatchObject(WIDE);
+    expect(await takeNote()).toBeNull();
+    expect(typeof onDisk().agent_rules_tag).toBe('string');
+    expect(fs.existsSync(path.join(dataDir.current, 'agent-rules.key'))).toBe(true);
+
+    const reopened = await checkedStart();
+    expect(reopened.readSettings()).toMatchObject(WIDE);
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('keeps what the user saves across a quit and reopen', async () => {
+    const first = await checkedStart();
+    await handlers.get('settings_save')!({}, { settings: { ...first.readSettings(), allow_external_agents: true, external_agent_mode: 'full_auto' } });
+    first.writeSettings({ ...first.readSettings(), trusted_vaults: [TRUST] as never });
+
+    const reopened = await checkedStart();
+    expect(reopened.readSettings()).toMatchObject({ allow_external_agents: true, external_agent_mode: 'full_auto', trusted_vaults: [TRUST] });
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('goes back to the rules that ask most when the file was changed while Conduit was closed, and says so once', async () => {
+    await checkedStart();
+    editedWhileClosed(WIDE);
+
+    const reopened = await checkedStart();
+    expect(reopened.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ title: 'Agent settings were reset', message: expect.stringContaining('changed while Conduit was closed') });
+    expect(await takeNote()).toBeNull();
+    expect(onDisk()).toMatchObject(SAFE);
+    expect(onDisk().theme).toBe('dark');
+
+    const again = await checkedStart();
+    expect(again.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('counts rules whose tag was removed, or whose key file was removed, as changed', async () => {
+    const first = await checkedStart();
+    first.writeSettings({ ...first.readSettings(), allow_external_agents: true });
+    const { agent_rules_tag: _tag, ...untagged } = onDisk();
+    fs.writeFileSync(file(), JSON.stringify(untagged));
+    expect((await checkedStart()).readSettings()).toMatchObject(SAFE);
+
+    const later = await checkedStart();
+    later.writeSettings({ ...later.readSettings(), allow_external_agents: true });
+    fs.rmSync(path.join(dataDir.current, 'agent-rules.key'));
+    editedWhileClosed({ external_agent_mode: 'full_auto' });
+    expect((await checkedStart()).readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ title: 'Agent settings were reset' });
+  });
+
+  it('goes back to the rules that ask most when its key cannot be opened, and seals with a new key', async () => {
+    const first = await checkedStart();
+    first.writeSettings({ ...first.readSettings(), allow_external_agents: true });
+    store.decryptFails = true;
+    const reopened = await checkedStart();
+    expect(reopened.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ message: expect.stringContaining('could not open the key') });
+
+    store.decryptFails = false;
+    reopened.writeSettings({ ...reopened.readSettings(), allow_external_agents: true });
+    expect((await checkedStart()).readSettings()).toMatchObject({ allow_external_agents: true });
+  });
+
+  it('keeps the rules only until Conduit quits where no key store protects secrets, and says so', async () => {
+    keyStoreUsable = false;
+    editedWhileClosed(WIDE);
+    const first = await checkedStart();
+    expect(first.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ message: expect.stringContaining("can't use a system keychain or keyring") });
+    expect(onDisk()).toMatchObject(SAFE);
+    expect(onDisk().agent_rules_tag).toBeUndefined();
+    expect(fs.existsSync(path.join(dataDir.current, 'agent-rules.key'))).toBe(false);
+
+    await handlers.get('settings_save')!({}, { settings: { ...first.readSettings(), allow_external_agents: true } });
+    expect(first.readSettings().allow_external_agents).toBe(true);
+    expect((await checkedStart()).readSettings()).toMatchObject(SAFE);
+  });
+
+  it('says nothing where no key store protects secrets when the file holds no more than a new install', async () => {
+    keyStoreUsable = false;
+    await checkedStart();
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('keeps the dev and production data folders apart: a tag from one does not pass in the other', async () => {
+    const prod = dataDir.current;
+    await checkedStart();
+    const dev = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-agent-rules-dev-'));
+    dataDir.current = dev;
+    fs.writeFileSync(file(), JSON.stringify({ theme: 'dark', allow_external_agents: false, external_agent_mode: 'ask_for_changes', trusted_vaults: [] }));
+    const devApp = await checkedStart();
+    devApp.writeSettings({ ...devApp.readSettings(), allow_external_agents: true });
+    const devTagged = onDisk();
+
+    dataDir.current = prod;
+    fs.writeFileSync(file(), JSON.stringify({ ...onDisk(), allow_external_agents: true, agent_rules_tag: devTagged.agent_rules_tag }));
+    expect((await checkedStart()).readSettings()).toMatchObject(SAFE);
+    fs.rmSync(dev, { recursive: true, force: true });
   });
 });

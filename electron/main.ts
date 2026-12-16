@@ -1,5 +1,5 @@
 import './app-identity.js';
-import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, shell, screen, session as electronSession } from 'electron';
+import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, safeStorage, shell, screen, session as electronSession } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,8 @@ import {
   localNetworkWarningsEnabled,
 } from './services/local-network.js';
 import { readAll, writeAll } from './ipc/ui-state.js';
-import { readSettings } from './ipc/settings.js';
+import { agentRulesKeyFile, checkAgentRules, readSettings } from './ipc/settings.js';
+import { readKeyStore } from './services/secure-store/key-store.js';
 import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
@@ -33,6 +34,8 @@ import { startKeepAwake } from './services/app-keep-awake.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { startTrustEnding } from './ipc/vault-trust.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
+import { secretClipboard } from './services/secret-clipboard.js';
+import { onVaultsLocking } from './ipc/vault-events.js';
 import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { installPermissionPolicy } from './services/permission-policy.js';
@@ -645,6 +648,12 @@ app.whenReady().then(async () => {
   }
 
   installPermissionPolicy(electronSession.defaultSession, isAppUrl);
+  // Before anything acts on what agents may do: only rules the app itself saved are kept.
+  await checkAgentRules({
+    secureStore: safeStorage,
+    storeUsable: async () => (await readKeyStore(safeStorage, process.platform)).usable,
+    keyFile: agentRulesKeyFile,
+  });
 
   initStartupVault({ switchSet: app.commandLine.hasSwitch(SKIP_SWITCH) });
   sweepUnprotectedSecrets();
@@ -658,6 +667,7 @@ app.whenReady().then(async () => {
   }
 
   registerIpcHandlers();
+  onVaultsLocking(() => void secretClipboard().clearHeld());
   app.prependListener('before-quit', (event) => void quitGuard.hold(event));
   powerMonitor.on('shutdown', () => quitGuard.allowQuit());
   appMenu = startAppMenu({
@@ -851,6 +861,7 @@ app.on('before-quit', (event) => {
   setIsQuitting(true);
   // The first quit with a personal vault open waits for one bounded flush and lease release.
   if (appQuitFlush().beforeQuit(event)) return;
+  if (secretClipboard().beforeQuit(event, () => app.quit())) return;
   stopIdleLock?.();
   stopIdleLock = null;
   stopTrustEnding?.();

@@ -8,6 +8,14 @@ export const TOKEN_BUDGET = { burst: 4, refillMs: 30_000 } as const;
 /** Bounds on when a refresh goes out: never sooner than the relay checks one, never later than a token's life less the lead. */
 export const REFRESH_FLOOR_MS = 10_000;
 export const REFRESH_CEILING_MS = 3 * 60_000;
+/**
+ * How long a link keeps serving after the server last said it is live, while the server gives no
+ * answer: one relay token's life (`RELAY_TOKEN_SECONDS` on the server). An honest relay drops a link
+ * whose token ran out by then anyway, so this gives up nothing a working relay allows, and a relay
+ * that keeps forwarding cannot stretch it. Refreshes go out at most every 3 minutes, and a failed one
+ * is tried again from 10 s (within the token budget), so a short outage never ends a link.
+ */
+export const LIVE_ANSWER_GRACE_MS = 5 * 60_000;
 
 /**
  * Full-jitter backoff: a random wait up to a ceiling that doubles from 0.5 s to 30 s with each

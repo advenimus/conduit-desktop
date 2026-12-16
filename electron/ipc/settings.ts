@@ -23,6 +23,16 @@ import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } f
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
 import { parseMemoryHome, type HomeVault } from '../services/memory/default-home.js';
 import { readLocalBackupSettings, type LegacyLocalBackup, type VaultLocalBackup } from './local-backup-settings.js';
+import {
+  AGENT_RULES_KEY_FILE,
+  AGENT_RULES_TAG,
+  openRulesKey,
+  rulesNote,
+  rulesTag,
+  rulesVerdict,
+  type RulesKeyDeps,
+  type RulesNote,
+} from '../services/agent-rules-seal.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
 interface RdpGlobalDefaults {
@@ -247,8 +257,51 @@ function agentRulesOf(settings: AppSettings): AgentRules {
 /**
  * The agent rules as the app last read them at start or saved them itself. The file is read for them
  * once: another program that writes the file while Conduit runs does not change what agents may do.
+ * At start `checkAgentRules` holds them only as far as their tag allows (agent-rules-seal.ts).
  */
 let heldRules: { readonly file: string; readonly rules: AgentRules } | null = null;
+
+/** The key the app tags the agent rules with; set by `checkAgentRules`, null where no key store protects it. */
+let rules: { readonly file: string; readonly key: Buffer | null } | null = null;
+let rulesNoteToGive: RulesNote | null = null;
+
+function storedTag(filePath: string): unknown {
+  try {
+    const raw: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[AGENT_RULES_TAG] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * At start, before anything acts on the agent rules: holds the rules the file's tag vouches for, or
+ * the ones that ask most, and writes the file again when that changed what it holds.
+ */
+export async function checkAgentRules(deps: RulesKeyDeps): Promise<void> {
+  const filePath = settingsPath();
+  const stored = readSettingsFile(filePath);
+  const opened = await openRulesKey(deps);
+  const verdict = rulesVerdict(agentRulesOf(stored), fs.existsSync(filePath) ? storedTag(filePath) : undefined, opened);
+  const held: AgentRules = { ...verdict.rules, trusted_vaults: [...verdict.rules.trusted_vaults] };
+  rules = { file: filePath, key: opened.key };
+  heldRules = { file: filePath, rules: held };
+  rulesNoteToGive = verdict.reset === null ? null : rulesNote(verdict.reset);
+  if (verdict.reset !== null) console.warn('[settings] the agent settings were reset', { why: verdict.reset });
+  if (verdict.write && fs.existsSync(filePath)) writeSettings({ ...stored, ...held });
+}
+
+/** The key file the agent rules key is kept in. */
+export function agentRulesKeyFile(): string {
+  return path.join(getDataDir(), AGENT_RULES_KEY_FILE);
+}
+
+/** What the file holds for the agent rules' tag: made from the rules once checked, left as it was before. */
+function withRulesTag(filePath: string, settings: AppSettings): Record<string, unknown> {
+  if (rules?.file !== filePath) return { ...settings };
+  const { [AGENT_RULES_TAG]: _old, ...rest } = settings as AppSettings & Record<string, unknown>;
+  return rules.key === null ? rest : { ...rest, [AGENT_RULES_TAG]: rulesTag(rules.key, agentRulesOf(settings)) };
+}
 
 function withHeldRules(filePath: string, settings: AppSettings): AppSettings {
   if (heldRules?.file !== filePath) heldRules = { file: filePath, rules: agentRulesOf(settings) };
@@ -339,10 +392,10 @@ function readSettingsFile(filePath: string): AppSettings {
   }
 }
 
-/** Write settings to disk (sync). The app's own writes are the only way the agent rules change. */
+/** Write settings to disk (sync). The app's own writes are the only way the agent rules change, and they tag them. */
 export function writeSettings(settings: AppSettings): void {
   const filePath = settingsPath();
-  fs.writeFileSync(filePath, JSON.stringify(settings, null, 2), 'utf-8');
+  fs.writeFileSync(filePath, JSON.stringify(withRulesTag(filePath, settings), null, 2), 'utf-8');
   heldRules = { file: filePath, rules: agentRulesOf(settings) };
 }
 
@@ -447,6 +500,13 @@ export function registerSettingsHandlers(): void {
     writeSettings(settings);
     externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);
     refreshWindowBackground(settings);
+  });
+
+  // Given once per start, so a reloaded window does not show it again.
+  ipcMain.handle('agent_rules_note_take', () => {
+    const note = rulesNoteToGive;
+    rulesNoteToGive = null;
+    return note;
   });
 
   // ── settings_remove_recent_vault / settings_clear_recent_vaults ────

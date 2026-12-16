@@ -6,7 +6,7 @@
  * invoke() calls work without modification.
  */
 
-import { ipcMain, dialog, shell } from 'electron';
+import { BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import { AppState } from '../services/state.js';
 import { handleUserInput } from './user-input.js';
 import { webSessionRecord } from '../services/session-record.js';
@@ -19,6 +19,20 @@ import { appLoginPatternMatcher } from '../services/web/login-pattern-match.js';
 
 /** Session cards show a page no wider than this. */
 const PREVIEW_MAX_WIDTH = 640;
+
+/** The question before the Autofill button fills a page an agent ran a script in. */
+async function confirmScriptedFill(win: BrowserWindow | null): Promise<boolean> {
+  const options = {
+    type: 'warning' as const,
+    message: 'Fill your login into this page?',
+    detail: 'An agent ran a script in this page. The script could send what is typed here somewhere else. Fill it only if you trust what the agent did, or reload the page first.',
+    buttons: ['Fill', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  };
+  const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return response === 0;
+}
 
 export function registerWebHandlers(): void {
   const state = AppState.getInstance();
@@ -169,7 +183,7 @@ export function registerWebHandlers(): void {
     return state.webManager.listSessions();
   });
 
-  handleUserInput('web_session_autofill', async (_e, args) => {
+  handleUserInput('web_session_autofill', async (e, args) => {
     const { sessionId, entryId } = args ?? {};
     console.log(`[autofill] IPC web_session_autofill: sessionId=${sessionId?.slice(0, 8)} entryId=${entryId?.slice(0, 8)}`);
 
@@ -214,7 +228,7 @@ export function registerWebHandlers(): void {
       passwordSelector: config.autofill.passwordSelector,
       submitSelector: config.autofill.submitSelector,
       multiStepLogin: config.autofill.multiStepLogin,
-    }, entry.host ?? null);
+    }, entry.host ?? null, () => confirmScriptedFill(BrowserWindow.fromWebContents(e.sender) ?? state.getMainWindow()));
     console.log(`[autofill] executeAutofill result: success=${result.success} phase=${result.phase} filled=${JSON.stringify(result.fieldsFilled)}${result.error ? ' error=' + result.error : ''}`);
     return result;
   });

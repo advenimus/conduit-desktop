@@ -5,7 +5,7 @@ vi.mock('electron', () => ({ clipboard: {}, ClipboardItem: class {} }));
 
 import type { SecretClipboardPort } from '../secret-clipboard.js';
 
-const { concealedMarkers, createSecretClipboard, SECRET_CLIPBOARD_CLEAR_MS } = await import('../secret-clipboard.js');
+const { concealedMarkers, createSecretClipboard, QUIT_CLEAR_CAP_MS, SECRET_CLIPBOARD_CLEAR_MS } = await import('../secret-clipboard.js');
 
 function fakeClipboard() {
   const state = { text: '', items: null as Record<string, unknown> | null, cleared: 0 };
@@ -87,5 +87,99 @@ describe('copying a secret', () => {
     await expect(createSecretClipboard(port, 'darwin').copy('hunter2')).rejects.toThrow('clipboard busy');
     await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_CLEAR_MS);
     expect(state.cleared).toBe(0);
+  });
+});
+
+describe('a copied secret when a vault locks', () => {
+  it('is cleared at once while the clipboard still holds it', async () => {
+    const { state, port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    await clip.copy('hunter2');
+    await clip.clearHeld();
+    expect(state.text).toBe('');
+    expect(state.cleared).toBe(1);
+    await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_CLEAR_MS);
+    expect(state.cleared).toBe(1);
+  });
+
+  it('leaves alone what the user copied since, and nothing when no secret was copied', async () => {
+    const { state, port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    await clip.clearHeld();
+    await clip.copy('hunter2');
+    state.text = 'a note the user copied';
+    await clip.clearHeld();
+    expect(state.text).toBe('a note the user copied');
+    expect(state.cleared).toBe(0);
+  });
+});
+
+describe('a copied secret when the app quits', () => {
+  const quitEvent = () => ({ prevented: 0, preventDefault() { this.prevented += 1; } });
+
+  it('holds the quit, clears the secret while the clipboard still holds it, then quits', async () => {
+    const { state, port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    await clip.copy('hunter2');
+    const quit = vi.fn();
+    const event = quitEvent();
+    expect(clip.beforeQuit(event, quit)).toBe(true);
+    expect(event.prevented).toBe(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.text).toBe('');
+    expect(quit).toHaveBeenCalledTimes(1);
+    const again = quitEvent();
+    expect(clip.beforeQuit(again, quit)).toBe(false);
+    expect(again.prevented).toBe(0);
+  });
+
+  it('quits without clearing what the user copied since', async () => {
+    const { state, port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    await clip.copy('hunter2');
+    state.text = 'a note the user copied';
+    const quit = vi.fn();
+    expect(clip.beforeQuit(quitEvent(), quit)).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.text).toBe('a note the user copied');
+    expect(quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold a quit when no copied secret may be on the clipboard', async () => {
+    const { port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    const event = quitEvent();
+    expect(clip.beforeQuit(event, vi.fn())).toBe(false);
+    await clip.copy('hunter2');
+    await vi.advanceTimersByTimeAsync(SECRET_CLIPBOARD_CLEAR_MS);
+    expect(clip.beforeQuit(event, vi.fn())).toBe(false);
+    expect(event.prevented).toBe(0);
+  });
+
+  it('quits anyway when reading the clipboard stalls', async () => {
+    const { port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    await clip.copy('hunter2');
+    port.readText = () => new Promise<string>(() => {});
+    const quit = vi.fn();
+    expect(clip.beforeQuit(quitEvent(), quit)).toBe(true);
+    await vi.advanceTimersByTimeAsync(QUIT_CLEAR_CAP_MS - 1);
+    expect(quit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a second quit that comes while it clears, and quits once', async () => {
+    const { port } = fakeClipboard();
+    const clip = createSecretClipboard(port, 'darwin');
+    await clip.copy('hunter2');
+    let release: (text: string) => void = () => {};
+    port.readText = () => new Promise<string>((resolve) => { release = resolve; });
+    const quit = vi.fn();
+    expect(clip.beforeQuit(quitEvent(), quit)).toBe(true);
+    expect(clip.beforeQuit(quitEvent(), quit)).toBe(true);
+    release('hunter2');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(quit).toHaveBeenCalledTimes(1);
   });
 });

@@ -236,12 +236,34 @@ describe('the agent activity store', () => {
       expect(await ids(reopened)).toEqual(['a', 'b']);
     });
 
-    it('removes lines that are not records and says how many', async () => {
+    it('keeps lines that are not records and counts them as unreadable', async () => {
       await open().append(record('a', clock));
       fs.appendFileSync(file(LOG_FILE), 'garbage\n\nAAAA\n');
-      expect(await open().read()).toMatchObject({ records: [{ id: 'a' }], skipped: 2 });
-      expect(console.warn).toHaveBeenCalledWith('[action-log] removed damaged activity records', { count: 2 });
-      expect(fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n')).toHaveLength(1);
+      const store = open();
+      expect(await store.read()).toMatchObject({ records: [{ id: 'a' }], skipped: 2 });
+      await store.append(record('b', clock + 1));
+      expect(await open().read()).toMatchObject({ records: [{ id: 'a' }, { id: 'b' }], skipped: 2, breaks: 0 });
+      expect(fs.readFileSync(file(LOG_FILE), 'utf8').split('\n').filter(Boolean)).toHaveLength(4);
+    });
+
+    it('drops only old records when it cleans up, never a line that does not open', async () => {
+      await open().append(record('old', clock));
+      fs.appendFileSync(file(LOG_FILE), 'garbage\n');
+      clock += (KEEP_DAYS + 1) * DAY;
+      const store = open();
+      await store.append(record('new', clock));
+      expect(await store.read()).toMatchObject({ records: [{ id: 'new' }], skipped: 1 });
+      expect(fs.readFileSync(file(LOG_FILE), 'utf8')).toContain('garbage\n');
+    });
+
+    it('opens a log whose only line was cut short by a quit, and the next record reads', async () => {
+      await open().append(record('a', clock));
+      const whole = fs.readFileSync(file(LOG_FILE), 'utf8');
+      fs.writeFileSync(file(LOG_FILE), whole.slice(0, 20));
+      const store = open();
+      expect(await store.status()).toBe('saved');
+      await store.append(record('b', clock + 1));
+      expect(await open().read()).toMatchObject({ records: [{ id: 'b' }], skipped: 1 });
     });
 
     it('starts empty when the log file was removed by hand', async () => {
@@ -292,6 +314,27 @@ describe('the agent activity store', () => {
       expect(fs.readFileSync(file(LOG_FILE), 'utf8').trim().split('\n')).toHaveLength(1);
       expect(await open().read()).toMatchObject({ records: [{ id: 'b' }], skipped: 0 });
       expect(console.warn).toHaveBeenCalledWith('[action-log] the activity log key could not be opened; the log is kept', { name: 'Error' });
+    });
+
+    it('treats a log no record of which opens under its key as unreadable, and never cleans it', async () => {
+      await open().append(record('a', clock));
+      await open().append(record('b', clock + 1));
+      const before = fs.readFileSync(file(LOG_FILE), 'utf8');
+      // A key that opens, but not the one the log was sealed with (a restored or swapped key file).
+      const ownDir = dir;
+      dir = path.join(path.dirname(ownDir), 'another-install');
+      await open().append(record('other', clock + 2));
+      const otherKey = fs.readFileSync(file(KEY_FILE));
+      dir = ownDir;
+      fs.writeFileSync(file(KEY_FILE), otherKey);
+      clock += (KEEP_DAYS + 1) * DAY;
+
+      const store = open();
+      expect(await store.status()).toBe('unreadable');
+      await store.append(record('c', clock));
+      expect(await ids(store)).toEqual(['c']);
+      expect(fs.readFileSync(file(LOG_FILE), 'utf8')).toBe(before);
+      expect(console.warn).toHaveBeenCalledWith('[action-log] no record of the activity log opens under its key; the log is kept');
     });
 
     it('treats a log without its key as unreadable, and can start over from it', async () => {

@@ -1,4 +1,14 @@
-import { RECONNECT_CAP_MS, REFRESH_CEILING_MS, reconnectDelay, refreshDelay, STABLE_OPEN_MS, tokenBudget, type TokenBudget } from './relay-backoff.js';
+import {
+  LIVE_ANSWER_GRACE_MS,
+  RECONNECT_CAP_MS,
+  REFRESH_CEILING_MS,
+  REFRESH_FLOOR_MS,
+  reconnectDelay,
+  refreshDelay,
+  STABLE_OPEN_MS,
+  tokenBudget,
+  type TokenBudget,
+} from './relay-backoff.js';
 import type { RelayGrant } from './relay-token.js';
 
 /** What one socket to the relay reports. Exactly one of onRefused or onClose ends it. */
@@ -24,7 +34,7 @@ export type RelayLinkState = 'connecting' | 'open' | 'waiting' | 'stopped';
 export interface RelayLinkOptions {
   /** The full link URL: `<relay>/link?host=…&link=…&role=…`. */
   url: string;
-  /** A relay token for this link, minted anew on each call (`relay_token`); null when signed out or the server cannot give one. */
+  /** The server's answer for this link, minted anew on each call (`relay_token`); null when signed out or the server gave no answer. */
   getToken(): Promise<RelayGrant | null>;
   openSocket: OpenRelaySocket;
   onFrame(frame: Buffer): void;
@@ -50,9 +60,11 @@ const CLOSE_REPLACED = 4409;
  * One side of a link through the relay. Reconnects with full-jitter backoff after any drop, honours
  * Retry-After, joins and refreshes with a relay token minted for that moment, and stops for good when
  * the link is removed or another connection of this link replaced it. A token the server mints that
- * no longer lists the link counts as removed, whatever the relay says. While open it refreshes at
- * least every three minutes on its own clock, and it mints tokens within a budget, so neither when
- * it learns of a removal nor how often it asks the server is up to the relay.
+ * no longer lists the link, or a "no such pairing" answer, counts as removed, whatever the relay
+ * says. While open it refreshes at least every three minutes on its own clock, and it mints tokens
+ * within a budget, so neither when it learns of a removal nor how often it asks the server is up to
+ * the relay. With no answer from the server it serves for `LIVE_ANSWER_GRACE_MS` after the last live
+ * one, then closes the link and opens it again only on a live answer.
  */
 export class RelayLink {
   private readonly opts: RelayLinkOptions;
@@ -64,6 +76,7 @@ export class RelayLink {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private silenceTimer: ReturnType<typeof setTimeout> | null = null;
+  private liveTimer: ReturnType<typeof setTimeout> | null = null;
   private status: RelayLinkState = 'waiting';
   private openedAt: number | null = null;
   private refreshDue = 0;
@@ -105,8 +118,8 @@ export class RelayLink {
   }
 
   private clearTimers(): void {
-    for (const t of [this.retryTimer, this.refreshTimer, this.silenceTimer]) if (t) clearTimeout(t);
-    this.retryTimer = this.refreshTimer = this.silenceTimer = null;
+    for (const t of [this.retryTimer, this.refreshTimer, this.silenceTimer, this.liveTimer]) if (t) clearTimeout(t);
+    this.retryTimer = this.refreshTimer = this.silenceTimer = this.liveTimer = null;
   }
 
   private mint(): Promise<RelayGrant | null> {
@@ -126,6 +139,7 @@ export class RelayLink {
     if (this.stopped) return;
     if (grant === null) return this.retryLater({ detail: 'no-token' });
     if (!grant.live) return this.ended({ stop: true, detail: 'link' });
+    this.sawLive();
     const id = ++this.current;
     const mine = () => id === this.current && !this.stopped;
     this.socket = this.opts.openSocket(this.opts.url, { authorization: `Bearer ${grant.token}` }, {
@@ -217,6 +231,16 @@ export class RelayLink {
     this.ended({ stop: true, detail: 'link' });
   }
 
+  /** The server said the link is live: it may be served for the grace time from now. */
+  private sawLive(): void {
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    this.liveTimer = setTimeout(() => {
+      this.liveTimer = null;
+      this.socket?.close(1000);
+      this.ended({ detail: 'no-answer' });
+    }, LIVE_ANSWER_GRACE_MS);
+  }
+
   /**
    * Sends a fresh token after `inMs`, kept between the floor and ceiling. One is always pending while
    * the link is open: sending one sets the next at the ceiling. What the relay says may bring a pending
@@ -236,8 +260,10 @@ export class RelayLink {
       if (wait > 0) return this.scheduleRefresh(wait);
       this.scheduleRefresh(REFRESH_CEILING_MS);
       void this.mint().then((grant) => {
-        if (!grant || !current()) return;
+        if (!current()) return;
+        if (grant === null) return this.scheduleRefresh(REFRESH_FLOOR_MS);
         if (!grant.live) return this.removed();
+        this.sawLive();
         this.socket?.send(JSON.stringify({ type: 'refresh', token: grant.token }));
       });
     }, delay);

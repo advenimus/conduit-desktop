@@ -219,11 +219,16 @@ function App() {
 
   useEffect(() => installPinnedTabGuard(), []);
 
-  // Main gives the note once per start, so a reloaded window does not show it again.
+  // Main gives these notes once per start, so a reloaded window does not show them again.
   useEffect(() => {
     invoke<{ title: string; message: string } | null>("key_store_note_take")
       .then((note) => {
         if (note) toast.warning(note.title, { message: note.message, duration: KEY_STORE_NOTE_MS });
+      })
+      .catch(() => {});
+    invoke<{ title: string; message: string } | null>("agent_rules_note_take")
+      .then((note) => {
+        if (note) toast.warning(note.title, { message: note.message, persistent: true });
       })
       .catch(() => {});
   }, []);
