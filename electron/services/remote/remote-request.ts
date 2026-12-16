@@ -367,6 +367,48 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
   'host.summary': (id) => ({ id, t: 'host.summary' }),
 };
 
+/**
+ * What each request is when it comes again under its id (docs/REMOTE_LINK.md, Sent again after a drop):
+ * one that acts is acted on once per id, a read is read again, and a watch or its end belongs to its
+ * session. The phone keeps the same table (vectors: `__vectors__/remote-requests.json`).
+ */
+export type RequestKind = 'acts' | 'read' | 'watch';
+
+export const REQUEST_KINDS: Readonly<Record<RemoteRequestType, RequestKind>> = {
+  'host.info': 'read',
+  'host.summary': 'read',
+  'chats.list': 'read',
+  'chats.search': 'read',
+  'chat.read': 'read',
+  'chat.settings': 'read',
+  'chat.sessions': 'read',
+  'chat.picture': 'read',
+  'chat.rewind_plan': 'read',
+  'question.get': 'read',
+  'scheduled.list': 'read',
+  'chat.watch': 'watch',
+  'chat.unwatch': 'watch',
+  'session.watch': 'watch',
+  'session.unwatch': 'watch',
+  'chat.send': 'acts',
+  'chat.stop': 'acts',
+  'chat.start': 'acts',
+  'chat.continue': 'acts',
+  'chat.mark': 'acts',
+  'chat.switch_back': 'acts',
+  'chat.rewind': 'acts',
+  'chat.set_model': 'acts',
+  'chat.set_effort': 'acts',
+  'chat.set_approval_mode': 'acts',
+  'chat.set_reach': 'acts',
+  'question.answer': 'acts',
+  'scheduled.set_paused': 'acts',
+  'scheduled.run_now': 'acts',
+  'memory.undo': 'acts',
+  'memory.keep': 'acts',
+  'memory.offer_decline': 'acts',
+};
+
 const refuse = (id: string | null, code: RemoteErrorCode, message: string): ParsedRequest => ({ ok: false, id, error: { code, message } });
 
 export function parseRemoteRequest(message: Record<string, unknown>): ParsedRequest {

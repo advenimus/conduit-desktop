@@ -1,6 +1,8 @@
 // @vitest-environment node
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parseRemoteRequest, READ_LIMIT_MAX } from '../remote-request.js';
+import { parseRemoteRequest, READ_LIMIT_MAX, REQUEST_KINDS } from '../remote-request.js';
 
 const req = (t: string, args?: unknown, extra: Record<string, unknown> = {}) => ({ v: 1, id: 'r-1', t, ...(args === undefined ? {} : { args }), ...extra });
 
@@ -295,5 +297,22 @@ describe('scheduled chats from a paired phone', () => {
     expect(parseRemoteRequest(req('memory.undo', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
     expect(parseRemoteRequest(req('memory.offer_decline', { chatId: 'c1', noteId: 'n1' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
     expect(parseRemoteRequest(req('memory.create_vault', { chatId: 'c1' }))).toMatchObject({ ok: false, error: { code: 'unknown_request' } });
+  });
+});
+
+describe('what each request is when it comes again under its id', () => {
+  const vector = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../__vectors__/remote-requests.json', import.meta.url)), 'utf8')) as {
+    requests: Record<string, string>;
+  };
+
+  it('classes every request the link carries as the phone does', () => {
+    expect(REQUEST_KINDS).toEqual(vector.requests);
+  });
+
+  it('carries every classed request', () => {
+    for (const t of Object.keys(REQUEST_KINDS)) {
+      const parsed = parseRemoteRequest({ v: 1, id: 'k', t });
+      expect(parsed.ok || parsed.error.code !== 'unknown_request', t).toBe(true);
+    }
   });
 });

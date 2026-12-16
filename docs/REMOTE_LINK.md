@@ -63,6 +63,13 @@ written to the host's action log under the phone's name (Settings, Agent activit
   when a message breaks the rules below, or when a new handshake from the paired phone replaces it.
   The phone then starts a new one. A handshake that does not check out leaves an open session as it
   is.
+- The host's answer to the hello (handshake message 2) carries the UTF-8 JSON payload
+  `{"run":"<1 to 64 of A-Z a-z 0-9 - _>"}`: the run id, which names the host's memory of the requests
+  it acted on for this link (below). It stays the same for every session while that memory lasts and
+  is new whenever the memory starts empty: when the app starts, and when the link is opened again
+  (after a sign-out, say). An older host sends an empty payload; a payload with no usable `run` names
+  no run (vectors: `electron/services/remote/__vectors__/remote-session-open.json`). An older phone
+  ignores the payload.
 - Nothing carries over from one session to the next except what the host remembers of requests by
   their id (below) and the offers to answer questions it made on this link, until they expire. Watches
   end with their session.
@@ -121,14 +128,32 @@ Answers can come in a different order from the requests.
 
 ### Sent again after a drop
 
-`chat.send`, `chat.start`, `chat.continue`, `chat.mark`, `chat.switch_back`, `question.answer`,
-`chat.rewind`, `scheduled.set_paused`, `scheduled.run_now`, the four `chat.set_*` requests and
-`memory.undo`, `memory.keep` and `memory.offer_decline` act once per id. Sent again under the same id, in the same session or a
-later one, they are not acted on twice: the host answers with the first answer (the host remembers
-the last 200 such ids per link while it runs). The host forgets these ids when it restarts, so the phone sends one of them again only if it first went less than 2 minutes before, by the phone's own clock, and the host has not left the relay since; otherwise the request fails with "Conduit can't tell whether the host did this. Check before you try again." Reads, and requests that never went, are always sent. A `chat.watch`, `chat.unwatch`, `session.watch` or `session.unwatch` still waiting when its session ends is not sent into the next: watches end with their session. A retry after a refusal needs a new id. Reads are read
-again. The phone sends every request still waiting for its answer again under its id when a session
-opens, including after the app was in the background: leaving the app pauses the link and fails
-nothing, and a request's 30 s time to answer runs only while the link is up. Besides that, only signing out or losing the pairing
+Every request is one of three kinds when it comes again under its id (vectors:
+`electron/services/remote/__vectors__/remote-requests.json`; host `REQUEST_KINDS`, phone `LinkRequest`):
+
+- **Acts:** `chat.send`, `chat.stop`, `chat.start`, `chat.continue`, `chat.mark`, `chat.switch_back`,
+  `chat.rewind`, the four `chat.set_*` requests, `question.answer`, `scheduled.set_paused`,
+  `scheduled.run_now`, `memory.undo`, `memory.keep` and `memory.offer_decline`. Sent again under the
+  same id, in the same session or a later one, they are not acted on twice: the host answers with the
+  first answer. It remembers the last 200 such ids per link, in the memory the run id names
+  (Sessions, above), and forgets them when that memory starts over.
+- **Read:** every other request but the watches. Read again whenever it is sent again.
+- **Watch:** `chat.watch`, `chat.unwatch`, `session.watch` and `session.unwatch`. One still waiting
+  when its session ends is not sent into the next: watches end with their session.
+
+The phone sends every request still waiting for its answer again under its id when a session opens,
+including after the app was in the background: leaving the app pauses the link and fails nothing,
+and a request's 30 s time to answer runs only while the link is up. A request that never went is
+always sent. One that acts and already went is sent again only into the memory that may hold it:
+
+- When the session that opens, or the one the request first went in, names a run, the phone sends it
+  again only if both name the same run.
+- When neither names one (an older host), the phone sends it again only if it first went less than
+  2 minutes before, by the phone's own clock, and the phone has not seen the host leave the relay
+  since.
+
+Otherwise the request fails with "Conduit can't tell whether the host did this. Check before you try
+again." A retry after a refusal needs a new id. Besides that, only signing out or losing the pairing
 fails what is still on its way.
 
 ### Pushes (host to phone)
@@ -400,7 +425,8 @@ the reply as done: the host saves a `turn_ended` event with outcome `done`, then
 with the text `Stopped`, and the chat takes the next message as usual. Answers `{}` once the stop
 was asked, also when no reply was running or the chat is not open on the host (nothing happens
 then). A host that does not know `chat.stop` answers `unknown_request`; the phone hides its Stop
-button on that answer. Stopping is safe to send again, so it is not remembered per id.
+button on that answer. A stop acts once per id (Sent again after a drop, above), so one sent again
+later never stops a reply that started after it.
 
 ### `chat.start`
 

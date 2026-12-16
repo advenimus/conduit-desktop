@@ -29,12 +29,28 @@ export function pairedLink(): { link: LinkRecord; phoneKey: KeyPair } {
   };
 }
 
+const RUN_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The run id a phone reads from the host's answer to its hello (`__vectors__/remote-session-open.json`); null for none. */
+export function runOf(payload: Uint8Array): string | null {
+  try {
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload));
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+    const run = (value as { run?: unknown }).run;
+    return typeof run === 'string' && RUN_RE.test(run) ? run : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The phone end: `hello()` gives the frame to hand the host, `answer()` takes its reply. */
 export class RemotePhone {
   private transport: Transport | null = null;
   private pending: ReturnType<typeof reconnectHello> | null = null;
   private readonly joiner = new MessageJoiner(PHONE_MESSAGE_MAX_BYTES);
   private n = 0;
+  /** The run id the host named when the last session opened. */
+  run: string | null = null;
 
   constructor(private readonly link: LinkRecord, private readonly key: KeyPair) {}
 
@@ -44,7 +60,7 @@ export class RemotePhone {
   }
 
   answer(frame: Buffer): void {
-    this.pending!.hs.readMessage(parseFrame(frame).body);
+    this.run = runOf(this.pending!.hs.readMessage(parseFrame(frame).body));
     this.transport = this.pending!.hs.split();
   }
 

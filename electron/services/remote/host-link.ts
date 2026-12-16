@@ -6,9 +6,8 @@
  * reconnects. Each waiting question the phone is shown carries an offer this link made; an answer is
  * taken only with an offer that binds it to its question and call and has not expired, and an
  * always-ask allow only with the phone key's signature over that offer (remote-approvals.ts); then
- * it goes through the desktop's own answer path. A rewind acts once per id
- * too, as do a scheduled chat's pause and run now, a chat's Continue, marks and Switch back, and the
- * answers to its memory notes; session pictures come only while watched (session-pictures.ts).
+ * it goes through the desktop's own answer path. Every request that acts does so once per id
+ * (REQUEST_KINDS in remote-request.ts); session pictures come only while watched (session-pictures.ts).
  * Requests are served as they come, side by side, except a watch and its stop: those about the same
  * chat, or the same session's picture, are served in the order they came, so a stop always ends the
  * watch it follows. Every watch belongs to the session it was made in and ends with it.
@@ -18,7 +17,7 @@ import { randomBytes } from 'node:crypto';
 import type { Choice } from '../approval-queue.js';
 import type { LinkRecord } from '../pairing/host-pairing.js';
 import { LinkSession } from './link-session.js';
-import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, type RemoteError, type RemoteRequest } from './remote-request.js';
+import { parseRemoteRequest, READ_LIMIT_MAX, REMOTE_PROTOCOL, REQUEST_KINDS, type RemoteError, type RemoteRequest } from './remote-request.js';
 import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChatEvent, type RemoteChats, type RemoteChatWatch, type RemoteQuestion } from './remote-chats.js';
 import { ApprovalOffers, type RemoteAnswer } from './remote-approvals.js';
 import type { ChatActionRequest, MemoryRequest, RewindAndPictureRequest, ScheduledRequest } from './remote-request.js';
@@ -32,28 +31,11 @@ export const REMOTE_MESSAGE_MAX_BYTES = 1024 * 1024;
 export const WATCH_MAX = 4;
 /** How many acted-on request ids are remembered, so a request sent again after a drop is answered, not repeated. */
 const REMEMBERED_MAX = 200;
-const ACTS_ONCE: ReadonlySet<string> = new Set([
-  'chat.send',
-  'chat.start',
-  'question.answer',
-  'chat.rewind',
-  'scheduled.set_paused',
-  'scheduled.run_now',
-  'chat.set_model',
-  'chat.set_effort',
-  'chat.set_approval_mode',
-  'chat.set_reach',
-  'chat.continue',
-  'chat.mark',
-  'chat.switch_back',
-  'memory.undo',
-  'memory.keep',
-  'memory.offer_decline',
-]);
 const LOGGED_NAME_RE = /^[a-z._]{1,64}$/;
 const SOMETHING_WENT_WRONG = 'Something went wrong on this computer.';
 const OFFER_ID_BYTES = 16;
 const OFFER_NONCE_BYTES = 32;
+const RUN_ID_BYTES = 16;
 const ALREADY_ANSWERED: RemoteError = { code: 'already_answered', message: 'Already answered.' };
 const NOT_OFFERED: RemoteError = { code: 'bad_request', message: 'That choice is not offered for this question.' };
 const NOT_THIS: RemoteError = { code: 'refused', message: 'That answer is not for this question.' };
@@ -180,10 +162,16 @@ export class HostLink {
   private readonly lanes = new Map<string, Promise<void>>();
 
   private readonly clock: () => number;
+  /**
+   * Names this link's memory of the ids it acted on, which starts empty with each HostLink: every
+   * session open tells the phone, so it sends a request that acts again only into the memory that
+   * may hold it (docs/REMOTE_LINK.md, Sent again after a drop).
+   */
+  readonly run = randomBytes(RUN_ID_BYTES).toString('base64url');
 
   constructor(private readonly link: LinkRecord, private readonly deps: HostLinkDeps) {
     this.clock = deps.clock ? () => deps.clock!() : monotonicNow;
-    this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES);
+    this.session = new LinkSession(link, REMOTE_MESSAGE_MAX_BYTES, Buffer.from(JSON.stringify({ run: this.run }), 'utf8'));
     this.offers = new ApprovalOffers({
       now: () => deps.now(),
       clock: () => this.clock(),
@@ -268,13 +256,14 @@ export class HostLink {
 
   private async serveRequest(request: RemoteRequest, generation: number, at: Started): Promise<void> {
     const key = `${request.t}\u0000${request.id}`;
-    const known = ACTS_ONCE.has(request.t) ? this.remembered.get(key) : undefined;
+    const actsOnce = REQUEST_KINDS[request.t] === 'acts';
+    const known = actsOnce ? this.remembered.get(key) : undefined;
     if (known) {
       this.push(sendable((await known).reply), generation);
       return;
     }
     const running = this.outcome(request, generation);
-    if (ACTS_ONCE.has(request.t)) this.remember(key, running);
+    if (actsOnce) this.remember(key, running);
     const outcome = await running;
     const reply = sendable(outcome.reply);
     this.record(request.t, outcome.chatId, resultOf(reply), reply.ok ? null : reply.error.code.toUpperCase(), at, outcome.answer);
