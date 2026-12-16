@@ -182,3 +182,21 @@ describe("the marker of a hidden part", () => {
     expect(marker.querySelector("[data-cv-hidden-session]")).toBeNull();
   });
 });
+
+describe("a rewind left open when another chat is shown", () => {
+  it("does not stay over the other chat or rewind it", async () => {
+    await chatWithTwoTurns();
+    await rewindSecond();
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === "chat_saved_read") return { chat: { chatId: "chat-2", provider: "claude", events: [], skipped: 0, live: true } };
+      if (channel === "chat_rewind_plan") return PLAN;
+      return undefined;
+    });
+
+    await act(async () => useChatStore.getState().openChat("chat-2"));
+
+    expect(useChatStore.getState().chatId).toBe("chat-2");
+    expect(screen.queryByRole("dialog", { name: "Rewind to before this message?" })).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith("chat_rewind", expect.objectContaining({ chatId: "chat-2" }));
+  });
+});

@@ -111,3 +111,20 @@ describe("the chat header's More menu", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 });
+
+describe("a rename left open when another chat is shown", () => {
+  it("closes rather than rename the chat now shown", async () => {
+    await startedChat();
+    fireEvent.click(more());
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    expect(await screen.findByRole("dialog", { name: "Rename chat" })).toBeInTheDocument();
+    invoke.mockImplementation(async (channel: string) =>
+      channel === "chat_saved_read" ? { chat: { chatId: "chat-2", provider: "claude", events: [], skipped: 0, live: true } } : undefined,
+    );
+
+    await act(async () => useChatStore.getState().openChat("chat-2"));
+
+    expect(useChatStore.getState().chatId).toBe("chat-2");
+    expect(screen.queryByRole("dialog", { name: "Rename chat" })).toBeNull();
+  });
+});

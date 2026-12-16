@@ -26,7 +26,7 @@ export default function ApprovalCard({ question, aside, className, ...rest }: {
         <h3 className="min-w-0 flex-1 text-heading font-semibold text-ink">{titleOf(question)}</h3>
         {aside}
       </div>
-      <QuestionForm question={question} />
+      <QuestionForm key={question.request_id} question={question} />
     </div>
   );
 }
