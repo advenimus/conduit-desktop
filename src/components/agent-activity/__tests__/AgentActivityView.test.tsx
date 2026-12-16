@@ -129,6 +129,23 @@ describe("the Agent activity view", () => {
     expect(screen.getAllByText("Ran a command")).toHaveLength(1);
   });
 
+  it("shows the older page asked for even when agents act while it loads", async () => {
+    const newest = Array.from({ length: 100 }, (_, i) => rec({ id: `n${i}`, at: NOW - i }));
+    const older = rec({ id: "old", at: NOW - 10 * 86_400_000, tool: "memory_save", summary: null });
+    ipc.invoke.mockResolvedValueOnce(response(newest, { page: { ...response().page, items: newest, total: 101 } }));
+    render(<AgentActivityView />);
+    await screen.findAllByText("Ran a command");
+    let olderPage!: (r: AgentActivityResponse) => void;
+    ipc.invoke.mockImplementation((_cmd: string, req: { offset: number }) =>
+      req.offset === 100 ? new Promise((resolve) => (olderPage = resolve)) : Promise.resolve(response(newest, { page: { ...response().page, items: newest, total: 101 } })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+    await act(async () => ipc.listeners.get("agent_activity_changed")?.());
+    await act(async () => olderPage(response([older], { page: { ...response().page, items: [older], total: 101 } })));
+    expect(await screen.findByText("Saved a memory")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
+  });
+
   it("exports what the filters show", async () => {
     ipc.invoke.mockImplementation(async (cmd: string) => (cmd === "agent_activity_export" ? 1 : response()));
     render(<AgentActivityView />);
