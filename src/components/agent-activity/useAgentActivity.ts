@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, listenSync } from "../../lib/electron";
+import { useVaultStore } from "../../stores/vaultStore";
 import type { AgentActivityRequest, AgentActivityResponse, ActivityRecord } from "../../types/agentActivity";
 
 export const ACTIVITY_PAGE = 100;
@@ -19,6 +20,11 @@ export interface AgentActivityState {
   readonly reload: () => void;
 }
 
+/** Which vaults are unlocked now: the log shows a vault's actions only while it is unlocked. */
+export function useUnlockedVaults(): string {
+  return useVaultStore((s) => s.openVaults.filter((v) => v.unlocked).map((v) => v.id).sort().join("\n"));
+}
+
 /** The newest page on top of what was already shown below it, each record once. */
 export function mergeNewest(newest: readonly ActivityRecord[], shown: readonly ActivityRecord[]): ActivityRecord[] {
   const ids = new Set(newest.map((r) => r.id));
@@ -34,6 +40,7 @@ export function useAgentActivity(query: ActivityQuery): AgentActivityState {
   const [loading, setLoading] = useState(true);
   const latest = useRef(0);
   const key = JSON.stringify(query);
+  const unlocked = useUnlockedVaults();
 
   const fetchPage = useCallback(
     async (offset: number, place: (page: readonly ActivityRecord[]) => void) => {
@@ -63,7 +70,7 @@ export function useAgentActivity(query: ActivityQuery): AgentActivityState {
   useEffect(() => {
     setItems([]);
     reload();
-  }, [reload]);
+  }, [reload, unlocked]);
 
   useEffect(() => listenSync(ACTIVITY_CHANGED_EVENT, () => void fetchPage(0, (page) => setItems((shown) => mergeNewest(page, shown)))), [fetchPage]);
 

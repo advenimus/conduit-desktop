@@ -115,6 +115,8 @@ function Header({ transcript, open, title, titleMade, chatId, busy, needsYou, pa
 /** The chat in the pinned Chat tab: the conversation with the agent, streaming as it comes. */
 export default function ChatView() {
   const chatId = useChatStore((s) => s.chatId);
+  // Message ids repeat from chat to chat (m0, m1...), so the messages are drawn afresh for each chat shown.
+  const shownChat = useChatStore((s) => s.draft);
   const transcript = useChatStore((s) => s.transcript);
   const pending = useChatStore((s) => s.pending);
   const sendError = useChatStore((s) => s.sendError);
@@ -136,14 +138,16 @@ export default function ChatView() {
     if (paused?.lock) void unlockPausedVault(paused.lock.vault);
   };
   const trustLockedVault = usePausedVaultTrust(paused, lockedVaultOpen, unlockLockedVault);
-  const [continuing, setContinuing] = useState(false);
+  // This view stays mounted while the open chat changes: what it holds for a chat names that chat.
+  const [continuingChat, setContinuingChat] = useState<string | null>(null);
+  const continuing = continuingChat !== null && continuingChat === chatId;
   const context = useChatStore((s) => s.context);
   const dropContext = useChatStore((s) => s.dropContext);
   const refill = useChatStore((s) => s.refill);
   const switchBack = useChatStore((s) => s.switchBack);
   const chooseReach = useChatStore((s) => s.chooseReach);
   const chooseMemoryOff = useChatStore((s) => s.chooseMemoryOff);
-  const [rewinding, setRewinding] = useState<{ messageId: string; text: string } | null>(null);
+  const [rewinding, setRewinding] = useState<{ chatId: string; messageId: string; text: string } | null>(null);
 
   const shownTerminal = useTerminalChatStore((s) => s.openId);
   const startTerminal = useTerminalChatStore((s) => s.start);
@@ -178,7 +182,7 @@ export default function ChatView() {
   const providerCarried = useChatStore((s) => s.providerCarried);
   const listed = useChatListStore((s) => s.items.find((i) => i.chatId === chatId) ?? null);
   const listedTitle = listed?.title ?? null;
-  const [renaming, setRenamingChat] = useState(false);
+  const [renamingChat, setRenamingChat] = useState<string | null>(null);
 
   const name = PROVIDER_NAMES[transcript.provider];
   const empty = transcript.messages.length === 0 && questions.length === 0;
@@ -191,7 +195,7 @@ export default function ChatView() {
   const firstMessage = transcript.messages.find((m) => m.role === "user");
   const title = isNew ? "New chat" : listedTitle ?? (firstMessage?.role === "user" ? chatName(transcript.provider, firstMessage.text) : "Chat");
   const renameChat = (next: string) => {
-    setRenamingChat(false);
+    setRenamingChat(null);
     if (chatId === null || next === title) return;
     useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", errorText(err, "Conduit could not do it.")));
   };
@@ -211,8 +215,9 @@ export default function ChatView() {
       : null;
   const canContinue = chatId !== null && transcript.ended && transcript.continuable && paused === null;
   const carryOn = (text?: string) => {
-    setContinuing(true);
-    return continueChat(text).finally(() => setContinuing(false));
+    const continued = chatId;
+    setContinuingChat(continued);
+    return continueChat(text).finally(() => setContinuingChat((c) => (c === continued ? null : c)));
   };
   // The banner says why the chat paused, so the note the pause left in the transcript waits until it is gone.
   const lastMessage = transcript.messages[transcript.messages.length - 1];
@@ -236,7 +241,7 @@ export default function ChatView() {
       ? {
           busy,
           ended: transcript.ended,
-          onRewind: (messageId, text) => setRewinding({ messageId, text }),
+          onRewind: (messageId, text) => setRewinding({ chatId, messageId, text }),
           onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
         }
       : undefined;
@@ -277,7 +282,7 @@ export default function ChatView() {
         paused={paused !== null}
         entry={headerEntry}
         onNewChat={() => void newChat()}
-        onRename={() => setRenamingChat(true)}
+        onRename={() => setRenamingChat(chatId)}
       />
       <div className="shrink-0 px-6">
         <div className="mx-auto max-w-content">
@@ -303,7 +308,7 @@ export default function ChatView() {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void continueChat() : undefined} />
+          <ChatMessages key={shownChat} chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void continueChat() : undefined} />
         )}
       </div>
       {!empty && <ChatJumpButton scroller={scroller} questions={questions} chatKey={chatId ?? "new"} />}
@@ -369,8 +374,8 @@ export default function ChatView() {
           </>
         )}
       />
-      {renaming && chatId !== null && <RenameChatDialog entry={{ title }} onRename={renameChat} onCancel={() => setRenamingChat(false)} />}
-      {rewinding && <RewindDialog messageId={rewinding.messageId} text={rewinding.text} onClose={() => setRewinding(null)} />}
+      {renamingChat !== null && renamingChat === chatId && <RenameChatDialog entry={{ title }} onRename={renameChat} onCancel={() => setRenamingChat(null)} />}
+      {rewinding && rewinding.chatId === chatId && <RewindDialog messageId={rewinding.messageId} text={rewinding.text} onClose={() => setRewinding(null)} />}
     </div>
   );
 }

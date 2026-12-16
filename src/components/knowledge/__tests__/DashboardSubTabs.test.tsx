@@ -67,4 +67,25 @@ describe("DashboardSubTabs", () => {
     act(() => useSessionStore.setState({ sessions: [] } as never));
     expect(useArticleTabsStore.getState().byHost[HOST]).toBeUndefined();
   });
+
+  it("keeps an article's unsaved draft with that article when a tab before it closes", () => {
+    act(() => {
+      useArticleTabsStore.getState().openTab(HOST, "k1");
+      useArticleTabsStore.getState().openTab(HOST, "k2");
+    });
+    ui();
+    fireEvent.click(screen.getByText("Restart"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Article text" }), { target: { value: "fake-draft-for-restart !!fake-secret!!" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Restart" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: ["k2"], active: "k2" });
+    expect(screen.queryByRole("textbox", { name: "Article text" })).toBeNull();
+    expect(document.body.textContent).not.toContain("fake-draft-for-restart");
+    expect(document.body.textContent).not.toContain("fake-secret");
+    expect(screen.getByText("body of Backups")).toBeInTheDocument();
+  });
 });
+

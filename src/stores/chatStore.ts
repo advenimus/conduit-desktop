@@ -83,7 +83,7 @@ interface ChatState {
   saving: { status: SavedChatsStatus; damaged: number } | null;
   /** Chats that run here but are not shown, by chat id. */
   parked: Record<string, ChatSlot>;
-  /** Changes whenever the pane leaves a new chat, so a first message still starting knows it left. */
+  /** Changes whenever the pane shows another chat or a new one, but not when a new chat starts: a first message still starting knows the pane left, and a chat's messages are drawn afresh for each chat. */
   draft: number;
   /** Changes when a chat takes a message, ends a reply or ends, so the chat list knows to look again. */
   activity: number;

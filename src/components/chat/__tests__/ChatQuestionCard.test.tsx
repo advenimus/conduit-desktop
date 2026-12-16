@@ -168,3 +168,17 @@ describe("a question from the chat's agent", () => {
     expect(shown.getByText("read the scrub status")).toBeInTheDocument();
   });
 });
+
+describe("an answer begun on one question", () => {
+  it("is not carried to the next question shown in its place", async () => {
+    const { default: ApprovalCard } = await import("../ApprovalCard");
+    const { rerender } = render(<ApprovalCard question={RUN as never} />);
+    fireEvent.click(within(card()).getByRole("button", { name: /Deny/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note for the agent" }), { target: { value: "fake note for q1" } });
+
+    rerender(<ApprovalCard question={{ ...RUN, request_id: "q2" } as never} />);
+
+    expect(screen.queryByRole("textbox", { name: "Note for the agent" })).toBeNull();
+    expect(screen.queryByDisplayValue("fake note for q1")).toBeNull();
+  });
+});

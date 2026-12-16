@@ -8,6 +8,7 @@ import { toast } from "../common/Toast";
 import type { ConflictVersion, FieldChoiceDto, FieldConflict } from "../../types/sync";
 import {
   canUseVersion,
+  conflictFieldKey,
   enteredValueChoice,
   isLongTextField,
   keepBothCopyNames,
@@ -111,7 +112,11 @@ interface ConflictFieldRowProps {
 }
 
 /** One conflicted field: every version, [Use this], a different value, [Keep both], [Decide later]. */
-export default function ConflictFieldRow({ field, itemTitle, compact = false }: ConflictFieldRowProps) {
+export default function ConflictFieldRow(props: ConflictFieldRowProps) {
+  return <FieldRow key={conflictFieldKey(props.field)} {...props} />;
+}
+
+function FieldRow({ field, itemTitle, compact = false }: ConflictFieldRowProps) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup } from "@testing-library/react";
 import SyncLayer from "../SyncLayer";
 import TakeoverDialog from "../TakeoverDialog";
 import { useSyncStore } from "../../../stores/syncStore";
@@ -133,5 +133,30 @@ describe("TakeoverDialog", () => {
     render(<TakeoverDialog payload={{ ...payload, limit: 3 }} busy={false} onUseHere={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
     expect(screen.queryByText(/On the Free plan/)).toBeNull();
+  });
+});
+
+describe("SyncLayer password prompts", () => {
+  const status = (promptId: string, lineageId: string) => ({
+    lineageId, fileName: "v", kind: "paused", pauseReason: null, waiting: null, pendingPublish: false,
+    unsyncedOps: 0, conflictCount: 0, lastSyncedMs: null, backoffUntilMs: null, sessionBadge: null,
+    networkRoot: false, otherCopies: [],
+    prompts: [{ kind: "epoch-newer", id: promptId, changedByDeviceName: "MacBook", changedMs: 0 }],
+  });
+  const state = (promptId: string, lineageId: string) => ({
+    enabled: true, killSwitch: false, vault: { lineageId, path: "/v", fileName: "v", shared: true, engine: true },
+    status: status(promptId, lineageId), deviceLimit: null, sideFiles: [], notices: [], pendingVaults: [], softLocked: false, ownership: null, deviceCap: null,
+  });
+
+  it("does not carry a typed master password to another vault's prompt", () => {
+    useSyncStore.setState({ state: state("epoch-a", "LA") as never, deferredPrompts: new Set() });
+    render(<SyncLayer />);
+    const field = () => screen.getByLabelText("New master password") as HTMLInputElement;
+    fireEvent.change(field(), { target: { value: "fake-typed-master" } });
+
+    act(() => useSyncStore.setState({ state: state("epoch-b", "LB") as never }));
+
+    expect(field().value).toBe("");
+    expect(screen.queryByDisplayValue("fake-typed-master")).toBeNull();
   });
 });

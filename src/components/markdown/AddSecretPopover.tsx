@@ -11,8 +11,12 @@ interface AddSecretPopoverProps {
   onInsert: (ref: { id: string; label: string }) => void;
 }
 
-/** Toolbar button that stores a new encrypted secret right away and inserts its chip. */
-export default function AddSecretPopover({ ownerId, onInsert }: AddSecretPopoverProps) {
+/** Toolbar button that stores a new encrypted secret right away and inserts its chip. What is typed belongs to one owner. */
+export default function AddSecretPopover(props: AddSecretPopoverProps) {
+  return <AddSecret key={props.ownerId} {...props} />;
+}
+
+function AddSecret({ ownerId, onInsert }: AddSecretPopoverProps) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("");
@@ -47,7 +51,7 @@ export default function AddSecretPopover({ ownerId, onInsert }: AddSecretPopover
 
   return (
     <span ref={anchorRef} className="inline-flex">
-      <IconButton size="sm" icon="key" label="Add encrypted secret" onClick={() => setOpen((o) => !o)} />
+      <IconButton size="sm" icon="key" label="Add encrypted secret" onClick={() => (open ? close() : setOpen(true))} />
       <Popover anchorRef={anchorRef} open={open} onClose={close} placement="bottom-start">
         <form
           className="w-72 space-y-2 p-2"

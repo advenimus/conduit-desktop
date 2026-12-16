@@ -7,7 +7,9 @@ interface SecretSpanProps {
 }
 
 export default function SecretSpan({ secret }: SecretSpanProps) {
-  const [revealed, setRevealed] = useState(false);
+  // Revealing names the secret it was for, so a span reused for another secret shows that one hidden.
+  const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
+  const revealed = revealedSecret === secret;
 
   const handleCopy = async () => {
     try {
@@ -31,7 +33,7 @@ export default function SecretSpan({ secret }: SecretSpanProps) {
       </span>
       <button
         type="button"
-        onClick={() => setRevealed((r) => !r)}
+        onClick={() => setRevealedSecret(revealed ? null : secret)}
         className="inline-flex items-center rounded p-0 text-ink-muted transition-[color] duration-100 hover:text-ink"
         title={revealed ? "Hide secret" : "Reveal secret"}
       >

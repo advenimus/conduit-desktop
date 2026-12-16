@@ -62,7 +62,12 @@ const DEFAULT_PORTS: Record<string, number> = {
   vnc: 5900,
 };
 
-export default function EntryDialog({
+/** Each entry gets an editor of its own, so nothing typed or chosen for one entry stays for another. */
+export default function EntryDialog(props: EntryDialogProps) {
+  return <EntryEditor key={props.editingEntryId ?? ""} {...props} />;
+}
+
+function EntryEditor({
   onClose,
   presetType,
   presetCredentialType,

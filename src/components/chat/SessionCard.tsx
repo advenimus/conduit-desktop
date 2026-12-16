@@ -68,7 +68,7 @@ export default function SessionCard({ sessionId }: { sessionId: string }) {
   const live = useOpenSession(sessionId);
   const lastSeen = useRef<OpenSession | undefined>(live);
   if (live) lastSeen.current = live;
-  const shown = live ?? lastSeen.current;
+  const shown = live ?? (lastSeen.current?.sessionId === sessionId ? lastSeen.current : undefined);
   const state = stateOf(live);
   const openVaults = useVaultStore((s) => s.openVaults);
   const kind = shown?.connectionType ?? "";
@@ -102,7 +102,7 @@ export default function SessionCard({ sessionId }: { sessionId: string }) {
             openBesideChat(live);
           }}
         >
-          <SessionPreview sessionId={sessionId} connectionType={kind} />
+          <SessionPreview key={sessionId} sessionId={sessionId} connectionType={kind} />
         </div>
       ) : (
         <p className="px-3 pb-3 text-meta text-ink-muted">This session is closed.</p>

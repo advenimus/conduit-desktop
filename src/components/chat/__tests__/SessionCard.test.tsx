@@ -118,3 +118,14 @@ describe("SessionCard", () => {
     expect(card()?.textContent).not.toContain("Closes 30 min");
   });
 });
+
+describe("SessionCard given another session", () => {
+  it("shows nothing it kept for the first session", () => {
+    const { rerender } = render(<SessionCard sessionId="s-dc" />);
+    expect(card()?.textContent).toContain("hd-dc01");
+    useOpenSessionsStore.setState({ sessions: [] });
+    rerender(<SessionCard sessionId="s-other" />);
+    expect(card()?.textContent).not.toContain("hd-dc01");
+    expect(card()?.textContent).not.toContain("RDP");
+  });
+});

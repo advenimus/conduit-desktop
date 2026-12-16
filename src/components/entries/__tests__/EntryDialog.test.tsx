@@ -574,3 +574,37 @@ describe("EntryDialog with saved secrets", () => {
     expect((saved() as { config?: Record<string, unknown> }).config?.totp_issuer).toBeUndefined();
   });
 });
+
+describe("EntryDialog given another entry while open", () => {
+  const nav = () => panel().querySelector("nav")!;
+  const tab = (name: string) => fireEvent.click(within(nav()).getByRole("button", { name }));
+  const sshEntry = (id: string, name: string, config: Record<string, unknown> | null) => ({
+    id, name, entry_type: "ssh", credential_type: null, credential_id: null,
+    username: "ops", domain: null, icon: null, color: null, tags: [], notes: null, host: `${id}.example.test`, port: 22, folder_id: null,
+    config, has_password: true, has_private_key: true, has_totp: false,
+  });
+
+  it("shows the second entry fresh: nothing revealed and none of the first entry's settings", async () => {
+    getEntry.mockImplementation(async (id: string) =>
+      id === "a" ? sshEntry("a", "Alpha", { ssh_auth_method: "key" }) : sshEntry("b", "Bravo", null),
+    );
+    const { rerender } = render(<EntryDialog onClose={vi.fn()} editingEntryId="a" />);
+    await vi.waitFor(() => expect((labelWithText("Name*").querySelector("input") as HTMLInputElement).value).toBe("Alpha"));
+    tab("Credentials");
+    fireEvent.change(panel().querySelector('input[type="password"]')!, { target: { value: "fake-typed-pass" } });
+    fireEvent.click(within(panel()).getByRole("button", { name: "Show password" }));
+    expect(panel().querySelector('input[type="text"][value="fake-typed-pass"]')).not.toBeNull();
+
+    rerender(<EntryDialog onClose={vi.fn()} editingEntryId="b" />);
+    await vi.waitFor(() => expect(getEntry).toHaveBeenCalledWith("b"));
+    await vi.waitFor(() => expect(panel().textContent).not.toContain("Loading entry..."));
+
+    const values = [...panel().querySelectorAll("input, textarea")].map((i) => (i as HTMLInputElement).value);
+    expect(values).not.toContain("fake-typed-pass");
+    if (!within(nav()).getByRole("button", { name: "Credentials" }).hasAttribute("data-selected")) tab("Credentials");
+    expect(within(panel()).queryByRole("button", { name: "Hide password" })).toBeNull();
+    expect(within(panel()).getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
+    tab("General");
+    expect((labelWithText("Name*").querySelector("input") as HTMLInputElement).value).toBe("Bravo");
+  });
+});

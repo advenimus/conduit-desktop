@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testing-library/react";
 import ConflictReviewPanel from "../ConflictReviewPanel";
 import ConflictFieldRow from "../ConflictFieldRow";
 import { useSyncStore } from "../../../stores/syncStore";
@@ -120,5 +120,54 @@ describe("ConflictFieldRow", () => {
         lineageId: "L",
       }),
     );
+  });
+});
+
+describe("ConflictReviewPanel item identity", () => {
+  const field = (reg: string, label: string, secret: boolean): FieldConflict => ({
+    ...hostField,
+    key: { tbl: 1, rowId: "e1", reg },
+    label,
+    secret,
+    snoozeKey: `snooze-${reg}`,
+    versions: hostField.versions.map((v) => ({ ...v, value: secret ? null : v.value, masked: secret })),
+  });
+  const host = field("host", "Host", false);
+  const password = field("password", "Password", true);
+  const username = field("username", "Username", false);
+  const group = (fields: FieldConflict[]): ConflictGroup[] => [
+    { row: { tbl: 1, rowId: "e1" }, title: "Prod server", items: fields.map((f) => ({ kind: "field" as const, field: f })), snoozed: false },
+  ];
+  const fieldBox = (label: string) => screen.getByText(label, { selector: "[data-cv-review-field-label]" }).closest("[data-cv-review-field]") as HTMLElement;
+  const TYPED = "fake-typed-value-1";
+
+  it("a field row given another field does not keep what was typed for the first", () => {
+    const { rerender } = render(<ConflictFieldRow field={password} itemTitle="Prod server" />);
+    fireEvent.click(screen.getByText("Enter a different value..."));
+    fireEvent.change(fieldBox("Password").querySelector("input") as HTMLInputElement, { target: { value: TYPED } });
+
+    rerender(<ConflictFieldRow field={username} itemTitle="Prod server" />);
+
+    expect(Array.from(document.querySelectorAll("input, textarea")).map((i) => (i as HTMLInputElement).value)).not.toContain(TYPED);
+    expect(screen.getByText("Enter a different value...")).toBeInTheDocument();
+  });
+
+  it("keeps a typed value with its own field when an earlier item in the group goes away", async () => {
+    useSyncStore.setState({ conflicts: group([host, password, username]) });
+    invoke.mockImplementation((channel) => (channel === "sync_list_conflicts" ? Promise.resolve(useSyncStore.getState().conflicts) : handler(channel)));
+    render(<ConflictReviewPanel initialRow={null} />);
+
+    fireEvent.click(within(fieldBox("Password")).getByText("Enter a different value..."));
+    const typedInput = fieldBox("Password").querySelector("input") as HTMLInputElement;
+    fireEvent.change(typedInput, { target: { value: TYPED } });
+
+    act(() => useSyncStore.setState({ conflicts: group([password, username]) }));
+
+    const usernameInputs = Array.from(fieldBox("Username").querySelectorAll("input, textarea")) as HTMLInputElement[];
+    expect(usernameInputs.map((i) => i.value)).not.toContain(TYPED);
+    expect(within(fieldBox("Username")).getByText("Enter a different value...")).toBeInTheDocument();
+    const passwordInput = fieldBox("Password").querySelector("input") as HTMLInputElement | null;
+    expect(passwordInput?.value).toBe(TYPED);
+    expect(passwordInput?.type).toBe("password");
   });
 });
