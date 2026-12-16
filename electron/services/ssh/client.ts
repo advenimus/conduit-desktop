@@ -4,7 +4,7 @@
  * Port of crates/conduit-ssh/src/client.rs and auth.rs
  */
 
-import { Client, ClientChannel } from 'ssh2';
+import { Client, ClientChannel, type AlgorithmList, type KexAlgorithm } from 'ssh2';
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { resolveHostname } from '../dns-resolver.js';
@@ -41,6 +41,17 @@ export interface SshConfig {
   /** Decides whether the server's host key is trusted; without one, every server is refused. */
   checkIdentity?: IdentityCheck;
 }
+
+/**
+ * ssh2's key exchanges with group exchange moved after the fixed groups: a group the server picks
+ * has to be proven a safe prime first (seconds for 8192 bits, off the main thread), so it is used
+ * only with a server that offers no curve and no fixed group.
+ */
+export const SSH_KEX_ORDER: AlgorithmList<KexAlgorithm> = {
+  remove: ['diffie-hellman-group-exchange-sha256'],
+  append: ['diffie-hellman-group-exchange-sha256'],
+  prepend: [],
+};
 
 // ── SshSession ───────────────────────────────────────────────────────
 
@@ -137,6 +148,7 @@ export class SshSession extends EventEmitter {
         port,
         readyTimeout: 0,
         keepaliveInterval: keepaliveMs,
+        algorithms: { kex: SSH_KEX_ORDER },
         hostVerifier: (key: Buffer, verify: (trusted: boolean) => void) => {
           this.verifyHostKey(cfg.checkIdentity ?? refuseUnchecked, port, key, attempt.signal, {
             asking: stopTimer,

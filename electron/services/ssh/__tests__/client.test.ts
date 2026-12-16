@@ -153,3 +153,18 @@ describe('SshSession public-key auth', () => {
     expect(client.connectOpts?.privateKey).toBe('line1\nline2\n');
   });
 });
+
+describe('SshSession key exchange order', () => {
+  beforeEach(() => {
+    instances.length = 0;
+  });
+
+  it('offers group exchange after the fixed Diffie-Hellman groups (kex.test.ts shows the effect)', async () => {
+    const { SSH_KEX_ORDER } = await import('../client.js');
+    const session = new SshSession({ host: 'host', auth: { type: 'password', username: 'root', password: 'pw' } });
+    session.connect().catch(() => {});
+    await flush();
+
+    expect(instances[0]!.connectOpts?.algorithms).toEqual({ kex: SSH_KEX_ORDER });
+  });
+});
