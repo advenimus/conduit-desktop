@@ -46,6 +46,7 @@ function scheduled(more: Partial<ScheduledChat> = {}): ScheduledChat {
 type Run = { chatId: string; createdAt: number; failed?: boolean; running?: boolean; ranLate?: boolean; scheduleId?: string; archived?: boolean };
 
 let list: ScheduledChat[];
+let saving: string;
 let ranLate: boolean;
 let extraRuns: Run[];
 const initialChat = useChatStore.getState();
@@ -55,6 +56,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   list = [scheduled()];
+  saving = "saved";
   ranLate = false;
   extraRuns = [];
   invoke.mockReset();
@@ -64,7 +66,11 @@ beforeEach(() => {
       const more = extraRuns.map((r) => ({ ...run, title: `Run ${r.chatId}`, updatedAt: r.createdAt, ranLate: false, scheduleId: BACKUPS, ...r }));
       return { status: "saved", damaged: 0, chats: [run, ...more] };
     }
-    if (channel === "scheduled_list") return { scheduled: list };
+    if (channel === "scheduled_list") return { scheduled: list, saving };
+    if (channel === "scheduled_start_over") {
+      saving = "saved";
+      return undefined;
+    }
     if (channel === "scheduled_run_now") return { chatId: RUN };
     if (channel === "chat_saved_read") return { chat: { chatId: RUN, provider: "claude", events: [{ type: "user_message", text: "Check the backups on nas-01." }], skipped: 0, live: true } };
     return undefined;
@@ -73,7 +79,7 @@ beforeEach(() => {
   useChatStore.setState(initialChat, true);
   useChatListStore.setState(initialList, true);
   useChatListUiStore.setState({ dialog: null, showScheduled: false, showArchived: false });
-  useScheduledChatsStore.setState({ items: [] });
+  useScheduledChatsStore.setState({ items: [], saving: null });
   useAuthStore.setState({ profile: null });
   useVaultStore.setState({ isUnlocked: true, openVaults: [{ id: "v-home", name: "Home", kind: "personal", unlocked: true }] } as never);
 });
@@ -92,6 +98,28 @@ async function shownScheduled() {
 const cardOf = (view: HTMLElement, name: string) => within(view).getByText(name).closest<HTMLElement>("[data-cv-scheduled-chat]")!;
 
 const calls = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, args]) => args);
+
+describe("whether scheduled chats are saved", () => {
+  it("says when the saved scheduled chats can't be read, and starts over only after the user confirms", async () => {
+    saving = "unreadable";
+    const view = await shownScheduled();
+    const notice = await waitFor(() => view.querySelector<HTMLElement>('[data-cv-scheduled-saving="unreadable"]')!);
+    expect(notice.textContent).toContain("Scheduled chats saved earlier can't be read on this computer");
+    fireEvent.click(within(notice).getByRole("button", { name: "Delete and start over" }));
+    const confirm = await screen.findByRole("dialog");
+    expect(calls("scheduled_start_over")).toHaveLength(0);
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(calls("scheduled_start_over")).toHaveLength(1));
+    await waitFor(() => expect(view.querySelector("[data-cv-scheduled-saving]")).toBeNull());
+    expect(toast.success).toHaveBeenCalledWith("Saved scheduled chats deleted", "New scheduled chats are saved again.");
+  });
+
+  it("says when scheduled chats are kept only until Conduit quits", async () => {
+    saving = "not_saved";
+    const view = await shownScheduled();
+    await waitFor(() => expect(view.querySelector('[data-cv-scheduled-saving="not_saved"]')).toBeTruthy());
+  });
+});
 
 describe("scheduled chats in the chat list", () => {
   it("lists each scheduled chat with when it runs, its next run, on or off, and its last run", async () => {

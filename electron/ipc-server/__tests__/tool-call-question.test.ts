@@ -257,7 +257,7 @@ describe('a question in a chat about setting up a scheduled chat', () => {
     const at = setup();
     let ids = 0;
     const scheduler = new Scheduler({
-      store: { load: async () => [], save: async () => {} },
+      store: { status: async () => 'saved', load: async () => [], save: async () => {}, startOver: async () => {} },
       host: { start: () => 'run-1', send: async () => {}, fail: () => true, isWorking: () => false, firstEvent: async () => {} },
       now: () => 0,
       newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),

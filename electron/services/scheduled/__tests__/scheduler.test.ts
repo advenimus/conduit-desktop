@@ -55,10 +55,12 @@ function world() {
   const plan = { paid: true, asked: 0 };
   const deps: SchedulerDeps = {
     store: {
+      status: async () => 'saved',
       load: async () => structuredClone(saved),
       save: async (list) => {
         saved = structuredClone(list) as unknown[];
       },
+      startOver: async () => {},
     },
     host: {
       start: (provider, options = {}) => {
@@ -98,6 +100,9 @@ function world() {
     open,
     changed,
     saved: () => saved,
+    setSaved: (list: unknown[]) => {
+      saved = list;
+    },
     signIn: (id: string | null) => {
       viewer = id;
     },
@@ -120,6 +125,20 @@ async function running(w: ReturnType<typeof world>) {
   await scheduler.start();
   return scheduler;
 }
+
+describe('saved scheduled chats', () => {
+  it('keeps a saved entry this build cannot read and writes it back as it was', async () => {
+    const w = world();
+    const newer = { id: 'from-a-newer-build', timing: { kind: 'monthly', day: 1 } };
+    w.setSaved([newer]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const scheduler = await running(w);
+    await scheduler.create(setup());
+    expect(w.saved()).toHaveLength(2);
+    expect(w.saved()).toContainEqual(newer);
+    scheduler.stop();
+  });
+});
 
 describe('runs on a timer', () => {
   it('starts a run once a daily time passes, as a normal chat with the instructions as its first message', async () => {

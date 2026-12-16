@@ -17,8 +17,8 @@ import { chatScreenshots, mapImages, pictureCount, withoutPictures } from './cha
 import { keptImage } from './chat-images.js';
 import { endedInError, workingAtEnd } from './chat-pause.js';
 import { messageTitle } from './chat-name.js';
-import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
-import { createLocalKey, FILE_MODE, openLine, openLocalKey, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
+import { FILE_MODE, openLine, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
+import { sealedStoreKey, type SealedStoreDeps, type SealedStoreStatus } from '../secure-store/sealed-store.js';
 
 const KEY_FILE = 'chats.key';
 const CHAT_EXT = '.chat';
@@ -32,14 +32,9 @@ export const TITLE_MAX = 80;
 /** How often a running app looks for screenshots that turned 30 days old. */
 const DROP_EVERY_MS = 60 * 60 * 1000;
 
-/** saved: on disk, encrypted. not_saved: the OS secret store is not usable here. unreadable: saved chats' key cannot be opened. */
-export type SavedChatsStatus = 'saved' | 'not_saved' | 'unreadable';
+export type SavedChatsStatus = SealedStoreStatus;
 
-export interface SavedChatsDeps {
-  readonly secureStore: SecureStore;
-  /** False when the OS secret store is missing or weak (a Linux desktop with no keyring). */
-  storeUsable(): Promise<boolean>;
-  dir(): string;
+export interface SavedChatsDeps extends SealedStoreDeps {
   now(): number;
 }
 
@@ -154,8 +149,6 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const chatFile = (chatId: string) => path.join(deps.dir(), `${chatId}${CHAT_EXT}`);
   const marksFile = (chatId: string) => path.join(deps.dir(), `${chatId}${MARKS_EXT}`);
   const exists = (file: string) => fs.existsSync(file);
-  let state: SavedChatsStatus | null = null;
-  let key: Buffer | null = null;
   const headers = new Map<string, SavedChatHeader>();
   /** Events not on disk: the key cannot be used, or a write failed. */
   const held = new Map<string, Held[]>();
@@ -188,28 +181,21 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return fs.readdirSync(deps.dir()).filter((name) => name.endsWith(CHAT_EXT) && isChatId(name.slice(0, -CHAT_EXT.length)));
   };
 
-  const openKey = async (): Promise<SavedChatsStatus> => {
-    if (exists(keyFile())) {
-      key = await openLocalKey(deps.secureStore, keyFile(), `${LOG} the saved chats key could not be opened; the chats are kept`);
-      return key ? 'saved' : 'unreadable';
-    }
-    // Chats whose key is gone can never be read again; they are kept until the user starts over.
-    return savedFiles().length > 0 ? 'unreadable' : 'saved';
-  };
+  const savedKey = sealedStoreKey({
+    secureStore: deps.secureStore,
+    storeUsable: deps.storeUsable,
+    keyFile,
+    hasSaved: () => savedFiles().length > 0,
+    afterOpen: dropOldShots,
+    warnings: {
+      keyNotOpened: `${LOG} the saved chats key could not be opened; the chats are kept`,
+      notOpened: `${LOG} saved chats could not be opened; chats are kept until the app quits`,
+    },
+  });
+  const key = () => savedKey.current();
+  const ready = (): Promise<SavedChatsStatus> => savedKey.status();
 
-  const ready = async (): Promise<SavedChatsStatus> => {
-    if (state !== null) return state;
-    try {
-      state = (await deps.storeUsable()) && (await secureStoreAvailable(deps.secureStore)) ? await openKey() : 'not_saved';
-      if (state === 'saved') dropOldShots();
-    } catch (err) {
-      console.warn(`${LOG} saved chats could not be opened; chats are kept until the app quits`, { name: errName(err) });
-      state = 'not_saved';
-    }
-    return state;
-  };
-
-  const sealed = (chatId: string, line: ChatLine) => `${sealLine(key as Buffer, aadOf(chatId), JSON.stringify(line))}\n`;
+  const sealed = (chatId: string, line: ChatLine) => `${sealLine(key() as Buffer, aadOf(chatId), JSON.stringify(line))}\n`;
 
   const endTail = (file: string): void => {
     const size = fs.statSync(file).size;
@@ -225,10 +211,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const writeEvents = async (header: SavedChatHeader, events: readonly Held[]): Promise<void> => {
-    key ??= await createLocalKey(deps.secureStore, keyFile());
+    const open = await savedKey.forWrite();
     const file = chatFile(header.chatId);
     const lines = events
-      .map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event: shots.store(key as Buffer, header.chatId, event, at) }))
+      .map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event: shots.store(open, header.chatId, event, at) }))
       .join('');
     if (!exists(file)) {
       fs.appendFileSync(file, sealed(header.chatId, { k: 'h', header }) + lines, { mode: FILE_MODE });
@@ -254,23 +240,23 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     try {
       await writeEvents(header, [entry]);
     } catch (err) {
-      console.warn(`${LOG} could not save a chat; chats are kept until the app quits`, { name: errName(err) });
-      state = 'not_saved';
+      savedKey.writeFailed(err, `${LOG} could not save a chat; chats are kept until the app quits`);
       hold(chatId, entry);
     }
   };
 
   const readDisk = (chatId: string, pictures: boolean): SavedChat | null => {
-    if (!key || !exists(chatFile(chatId))) return null;
+    const open = key();
+    if (!open || !exists(chatFile(chatId))) return null;
     let header: SavedChatHeader | null = null;
     const events: ChatEvent[] = [];
     let skipped = 0;
     for (const raw of fs.readFileSync(chatFile(chatId), 'utf8').split('\n')) {
       if (raw === '') continue;
-      const text = openLine(key, aadOf(chatId), raw);
+      const text = openLine(open, aadOf(chatId), raw);
       const line = text === null ? null : parseChatLine(text);
       if (line?.k === 'h' && header === null && line.header.chatId === chatId) header = line.header;
-      else if (line?.k === 'e') events.push(pictures ? shots.load(key, chatId, line.event) : withoutPictures(line.event));
+      else if (line?.k === 'e') events.push(pictures ? shots.load(open, chatId, line.event) : withoutPictures(line.event));
       else skipped += 1;
     }
     return header && { header, events, skipped };
@@ -300,7 +286,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
 
   const linesOf = (chatId: string, text: string): Array<ChatLine | null> =>
     text.split('\n').map((raw) => {
-      const opened = raw === '' ? null : openLine(key as Buffer, aadOf(chatId), raw);
+      const opened = raw === '' ? null : openLine(key() as Buffer, aadOf(chatId), raw);
       return opened === null ? null : parseChatLine(opened);
     });
 
@@ -333,7 +319,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const diskSummaries = (): { chats: SavedChatSummary[]; damaged: number } => {
-    if (!key) return { chats: [], damaged: 0 };
+    if (!key()) return { chats: [], damaged: 0 };
     const chats: SavedChatSummary[] = [];
     let damaged = 0;
     for (const name of savedFiles()) {
@@ -371,9 +357,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
 
   /** The sealed marks of a chat as text; null when there are none or they cannot be read, so the chat is listed unmarked. */
   const readMarks = (chatId: string): string | null => {
-    if (key === null || !exists(marksFile(chatId))) return null;
+    const open = key();
+    if (open === null || !exists(marksFile(chatId))) return null;
     try {
-      return openLine(key, marksAadOf(chatId), fs.readFileSync(marksFile(chatId), 'utf8').trim());
+      return openLine(open, marksAadOf(chatId), fs.readFileSync(marksFile(chatId), 'utf8').trim());
     } catch (err) {
       console.warn(`${LOG} how a chat is marked could not be read; it is listed unmarked`, { name: errName(err) });
       return null;
@@ -396,9 +383,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
 
   /** Marks go to disk only beside a chat saved there; otherwise they are kept with the chat in memory. */
   const writeMarks = (chatId: string, set: KeptMarks): void => {
-    if (key === null || !exists(chatFile(chatId))) return;
+    const open = key();
+    if (open === null || !exists(chatFile(chatId))) return;
     try {
-      writeAtomic(marksFile(chatId), `${sealLine(key, marksAadOf(chatId), JSON.stringify(set))}\n`);
+      writeAtomic(marksFile(chatId), `${sealLine(open, marksAadOf(chatId), JSON.stringify(set))}\n`);
     } catch (err) {
       console.warn(`${LOG} could not save how a chat is marked; it is kept until the app quits`, { name: errName(err) });
     }
@@ -415,7 +403,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   const nameAutomatically = async (chatId: string, name: string): Promise<boolean> => {
     if (!isChatId(chatId)) return false;
     await ready();
-    if (!headers.has(chatId) && !(key !== null && exists(chatFile(chatId)))) return false;
+    if (!headers.has(chatId) && !(key() !== null && exists(chatFile(chatId)))) return false;
     const kept = marksOf(chatId);
     if (kept.name !== null || kept.autoName !== null) return false;
     const next = { ...kept, autoName: name };
@@ -439,13 +427,12 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const startOver = async (): Promise<void> => {
-    if ((await ready()) !== 'unreadable') return;
-    for (const name of savedFiles()) fs.rmSync(path.join(deps.dir(), name), { force: true });
-    for (const name of fs.readdirSync(deps.dir()).filter((n) => n.endsWith(MARKS_EXT))) fs.rmSync(path.join(deps.dir(), name), { force: true });
-    shots.remove(null);
-    fs.rmSync(keyFile(), { force: true });
-    key = null;
-    state = 'saved';
+    const removeSaved = () => {
+      for (const name of savedFiles()) fs.rmSync(path.join(deps.dir(), name), { force: true });
+      for (const name of fs.readdirSync(deps.dir()).filter((n) => n.endsWith(MARKS_EXT))) fs.rmSync(path.join(deps.dir(), name), { force: true });
+      shots.remove(null);
+    };
+    if (!(await savedKey.startOver(removeSaved))) return;
     tailChecked.clear();
     heads.clear();
     const kept = [...held];
@@ -456,8 +443,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
         const set = marks.get(chatId);
         if (set) writeMarks(chatId, set);
       } catch (err) {
-        console.warn(`${LOG} could not save a chat; chats are kept until the app quits`, { name: errName(err) });
-        state = 'not_saved';
+        savedKey.writeFailed(err, `${LOG} could not save a chat; chats are kept until the app quits`);
         held.set(chatId, events);
       }
     }
@@ -504,7 +490,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     nameAutomatically: (chatId, name) => inTurn(() => nameAutomatically(chatId, name)),
     titleNow: (chatId) => {
       // Marks are read from disk only once the key is open, so none are taken for missing while it is not.
-      const kept = marks.get(chatId) ?? (key !== null && isChatId(chatId) ? marksOf(chatId) : null);
+      const kept = marks.get(chatId) ?? (key() !== null && isChatId(chatId) ? marksOf(chatId) : null);
       return kept?.name ?? kept?.autoName ?? firstTitles.get(chatId) ?? null;
     },
     remove: (chatId, viewerId) => inTurn(() => remove(chatId, viewerId)),

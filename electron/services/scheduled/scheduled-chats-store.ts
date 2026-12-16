@@ -1,75 +1,80 @@
 // The scheduled chats of every account on this computer, kept as one AES-256-GCM encrypted line under
-// a random key the OS secure store seals, the way saved chats are kept. When the store cannot be used,
-// or the saved key no longer opens, they are kept in memory until the app quits and the files on disk
-// are left as they are. Nothing here leaves this computer.
+// a random key the OS secure store seals, the way saved chats are kept (sealed-store.ts). When the
+// store cannot be used, or the saved file does not open, they are kept in memory until the app quits
+// and the file on disk is left as it is until the user starts over. Nothing here leaves this computer.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { secureStoreAvailable, type SecureStore } from '../secure-store/secure-store.js';
-import { createLocalKey, openLine, openLocalKey, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
+import { openLine, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
+import { sealedStoreKey, type SealedStoreDeps } from '../secure-store/sealed-store.js';
 import type { ScheduledChatsStore } from './scheduler.js';
-import type { ScheduledChat } from './scheduled-chat.js';
 
 const KEY_FILE = 'scheduled.key';
 const CHATS_FILE = 'scheduled-chats';
 const AAD = Buffer.from('conduit-scheduled-chats-v1');
 const LOG = '[scheduled]';
 
-export interface ScheduledChatsStoreDeps {
-  readonly secureStore: SecureStore;
-  /** False when the OS secret store is missing or weak (a Linux desktop with no keyring). */
-  storeUsable(): Promise<boolean>;
-  dir(): string;
-}
-
-const errName = (err: unknown) => (err instanceof Error ? err.name : 'Error');
+export type ScheduledChatsStoreDeps = SealedStoreDeps;
 
 export function createScheduledChatsStore(deps: ScheduledChatsStoreDeps): ScheduledChatsStore {
   const keyFile = () => path.join(deps.dir(), KEY_FILE);
   const chatsFile = () => path.join(deps.dir(), CHATS_FILE);
-  /** null until first used; false: kept in memory only. */
-  let key: Buffer | false | null = null;
-  let memory: readonly ScheduledChat[] | null = null;
 
-  const ready = async (): Promise<Buffer | false> => {
-    if (key !== null) return key;
-    try {
-      if (!(await deps.storeUsable()) || !(await secureStoreAvailable(deps.secureStore))) key = false;
-      else if (fs.existsSync(keyFile())) key = (await openLocalKey(deps.secureStore, keyFile(), `${LOG} the scheduled chats key could not be opened; they are kept`)) ?? false;
-      else key = await createLocalKey(deps.secureStore, keyFile());
-    } catch (err) {
-      console.warn(`${LOG} scheduled chats could not be saved; they are kept until the app quits`, { name: errName(err) });
-      key = false;
-    }
-    return key;
-  };
-
-  const readDisk = (sealed: Buffer): unknown[] => {
-    if (!fs.existsSync(chatsFile())) return [];
-    const text = openLine(sealed, AAD, fs.readFileSync(chatsFile(), 'utf8').trim());
+  /** The saved list; null when the file is damaged or not sealed with this key. */
+  const readDisk = (key: Buffer): unknown[] | null => {
+    const text = openLine(key, AAD, fs.readFileSync(chatsFile(), 'utf8').trim());
     try {
       const raw: unknown = text === null ? null : JSON.parse(text);
-      if (Array.isArray(raw)) return raw;
+      return Array.isArray(raw) ? raw : null;
     } catch {
-      // Reported below, as a damaged file.
+      return null;
     }
-    console.warn(`${LOG} the saved scheduled chats could not be read`);
-    return [];
+  };
+
+  const key = sealedStoreKey({
+    secureStore: deps.secureStore,
+    storeUsable: deps.storeUsable,
+    keyFile,
+    hasSaved: () => fs.existsSync(chatsFile()),
+    opens: (k) => {
+      const opens = readDisk(k) !== null;
+      if (!opens) console.warn(`${LOG} the saved scheduled chats could not be read; they are kept`);
+      return opens;
+    },
+    warnings: {
+      keyNotOpened: `${LOG} the scheduled chats key could not be opened; they are kept`,
+      notOpened: `${LOG} scheduled chats could not be saved; they are kept until the app quits`,
+    },
+  });
+  /** What is not on disk: the store cannot be used, the saved file does not open, or a write failed. */
+  let memory: readonly unknown[] | null = null;
+
+  const write = async (chats: readonly unknown[]): Promise<void> => {
+    try {
+      writeAtomic(chatsFile(), `${sealLine(await key.forWrite(), AAD, JSON.stringify(chats))}\n`);
+      memory = null;
+    } catch (err) {
+      key.writeFailed(err, `${LOG} scheduled chats could not be saved; they are kept until the app quits`);
+      memory = structuredClone([...chats]);
+    }
   };
 
   return {
+    status: () => key.status(),
     async load() {
       if (memory) return structuredClone([...memory]);
-      const sealed = await ready();
-      return sealed ? readDisk(sealed) : [];
+      if ((await key.status()) !== 'saved') return [];
+      const open = key.current();
+      return open && fs.existsSync(chatsFile()) ? (readDisk(open) ?? []) : [];
     },
     async save(chats) {
-      const sealed = await ready();
-      if (!sealed) {
-        memory = structuredClone([...chats]);
-        return;
-      }
-      writeAtomic(chatsFile(), `${sealLine(sealed, AAD, JSON.stringify(chats))}\n`);
+      if ((await key.status()) === 'saved') return write(chats);
+      memory = structuredClone([...chats]);
+    },
+    async startOver() {
+      const held = memory;
+      if (!(await key.startOver(() => fs.rmSync(chatsFile(), { force: true })))) return;
+      if (held) await write(held);
     },
   };
 }

@@ -10,13 +10,20 @@ const { Scheduler } = await import('../../services/scheduled/scheduler.js');
 
 const NOW = Date.UTC(2026, 11, 3, 13);
 
-function setup() {
+function setup(saving: { status: 'saved' | 'not_saved' | 'unreadable' } = { status: 'saved' }) {
   const open: Record<string, string> = { 'v-home': 'Home', 'v-office': 'Office' };
   const host = { start: vi.fn(() => '2a1b2c3d-1111-4222-8333-444455556666'), send: vi.fn(async () => {}), fail: vi.fn(() => true), isWorking: vi.fn(() => false), firstEvent: async () => {} };
   let saved: unknown[] = [];
   let ids = 0;
   const scheduler = new Scheduler({
-    store: { load: async () => saved, save: async (list) => void (saved = [...list]) },
+    store: {
+      status: async () => saving.status,
+      load: async () => saved,
+      save: async (list) => void (saved = [...list]),
+      startOver: async () => {
+        if (saving.status === 'unreadable') saving.status = 'saved';
+      },
+    },
     host,
     now: () => NOW,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
@@ -45,6 +52,15 @@ type Listed = { scheduled: Array<{ id: string; name: string; reach: unknown; pau
 afterEach(() => vi.useRealTimers());
 
 describe('scheduled chat IPC', () => {
+  it('lists whether the scheduled chats are saved, and starts over when the saved ones cannot be read', async () => {
+    const saving = { status: 'unreadable' as const } as { status: 'saved' | 'not_saved' | 'unreadable' };
+    const { ipc, scheduler } = setup(saving);
+    await scheduler.start();
+    expect(((await ipc.invoke('scheduled_list')) as { saving: string }).saving).toBe('unreadable');
+    await ipc.invoke('scheduled_start_over');
+    expect(((await ipc.invoke('scheduled_list')) as { saving: string }).saving).toBe('saved');
+  });
+
   it('the user creates a scheduled chat in the app with no question, and it is listed', async () => {
     const { ipc, scheduler } = setup();
     await scheduler.start();
