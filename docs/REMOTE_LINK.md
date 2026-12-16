@@ -125,10 +125,10 @@ Answers can come in a different order from the requests.
 `chat.rewind`, `scheduled.set_paused`, `scheduled.run_now`, the four `chat.set_*` requests and
 `memory.undo`, `memory.keep` and `memory.offer_decline` act once per id. Sent again under the same id, in the same session or a
 later one, they are not acted on twice: the host answers with the first answer (the host remembers
-the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
+the last 200 such ids per link while it runs). The host forgets these ids when it restarts, so the phone sends one of them again only if it first went less than 2 minutes before, by the phone's own clock, and the host has not left the relay since; otherwise the request fails with "Conduit can't tell whether the host did this. Check before you try again." Reads, and requests that never went, are always sent. A `chat.watch`, `chat.unwatch`, `session.watch` or `session.unwatch` still waiting when its session ends is not sent into the next: watches end with their session. A retry after a refusal needs a new id. Reads are read
 again. The phone sends every request still waiting for its answer again under its id when a session
 opens, including after the app was in the background: leaving the app pauses the link and fails
-nothing, and a request's 30 s time to answer runs only while the link is up. Only signing out or losing the pairing
+nothing, and a request's 30 s time to answer runs only while the link is up. Besides that, only signing out or losing the pairing
 fails what is still on its way.
 
 ### Pushes (host to phone)
