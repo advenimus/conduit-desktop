@@ -215,7 +215,7 @@ export class TerminalManager implements EndsSessions {
     };
     pty.pty.onData((data: string) => {
       this.ingest(entry, data);
-      this.terminalChatList.touched(id);
+      this.terminalChatList.printed(id);
     });
     pty.pty.onExit(() => this.ended(id, entry));
     this.answerQueries(id, entry);

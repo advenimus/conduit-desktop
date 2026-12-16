@@ -2,10 +2,13 @@ import type { ComponentPropsWithRef } from "react";
 import { ChevronDownIcon } from "../../lib/icons";
 import { cx } from "./cx";
 
-export type SelectWidth = "full" | "sm" | "md" | "lg";
+export type SelectWidth = "full" | "sm" | "md" | "lg" | "filter";
 
 export interface SelectProps extends ComponentPropsWithRef<"select"> {
-  /** "full" fills its container; sm (160), md (208, a settings row) and lg (224) keep a fixed width and do not shrink. */
+  /**
+   * "full" fills its container; sm (160), md (208, a settings row) and lg (224) keep a fixed width and do not shrink;
+   * "filter" is 160 in a row of filters and shrinks with the others when the row is short of room.
+   */
   width?: SelectWidth;
   wrapperClassName?: string;
 }
@@ -15,6 +18,7 @@ const WIDTH: Readonly<Record<SelectWidth, string>> = {
   sm: "w-40 shrink-0",
   md: "w-52 shrink-0",
   lg: "w-56 shrink-0",
+  filter: "min-w-0 flex-[0_1_10rem]",
 };
 
 /** A native select; its popup follows color-scheme (base.css). */

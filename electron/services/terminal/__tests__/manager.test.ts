@@ -357,30 +357,35 @@ describe('TerminalManager session counts', () => {
     }
   });
 
-  it('tells when a terminal chat starts or stops working, so a list it keeps never shows ended work', () => {
+  it('tells when a terminal chat starts or stops working, and when it prints right now, so a list it keeps never shows ended work', () => {
     vi.useFakeTimers();
     const manager = new TerminalManager(() => null);
     try {
       vi.setSystemTime(1_000_000);
       const chat = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
       const pty = fakes.state.lastPty!;
-      const seen: boolean[] = [];
-      manager.onTerminalChatsChanged(() => seen.push(manager.terminalChats()[0]?.active ?? false));
+      const seen: string[] = [];
+      manager.onTerminalChatsChanged(() => {
+        const c = manager.terminalChats()[0];
+        seen.push(c ? `${c.active ? 'working' : 'idle'}${c.live ? ', printing' : ''}` : 'gone');
+      });
       pty.emit('Welcome to Claude Code\r\n> ');
       typed(manager, chat, '\x1b[I');
       expect(seen).toEqual([]);
       typed(manager, chat, 'fix the tests\r');
+      expect(seen).toEqual(['working']);
       vi.advanceTimersByTime(90_000);
       pty.emit('still working...\r\n');
+      expect(seen).toEqual(['working', 'working, printing']);
       vi.advanceTimersByTime(AGENT_ACTIVE_WINDOW_MS);
-      expect(seen).toEqual([true]);
+      expect(seen).toEqual(['working', 'working, printing', 'working']);
       vi.advanceTimersByTime(1_000);
-      expect(seen).toEqual([true, false]);
+      expect(seen).toEqual(['working', 'working, printing', 'working', 'idle']);
       pty.emit('a background task finished\r\n');
-      expect(seen).toEqual([true, false, true]);
+      expect(seen.slice(4)).toEqual(['working', 'working, printing']);
       manager.close(chat);
       vi.advanceTimersByTime(AGENT_ACTIVE_WINDOW_MS * 2);
-      expect(seen).toEqual([true, false, true, false]);
+      expect(seen.slice(6)).toEqual(['gone']);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       manager.dispose();

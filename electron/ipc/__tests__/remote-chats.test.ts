@@ -147,7 +147,7 @@ describe('the chats a paired phone reaches', () => {
 
   it('lists each terminal chat running here after the saved chats, as what it is and whether it works, and nothing it says', async () => {
     const TERMINAL = '5c1d2e3f-4a5b-4c6d-8e7f-901234567890';
-    const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'codex', startedAt: 1000, active: true }] } });
+    const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'codex', startedAt: 1000, active: true, live: true }] } });
     await savedChat(s.saved, MINE, [said('idle chat')]);
     const list = await s.remote.list();
     expect(list.chats.map((c) => c.chatId)).toEqual([MINE, TERMINAL]);
@@ -160,7 +160,7 @@ describe('the chats a paired phone reaches', () => {
 
   it('refuses every request about a terminal chat: it opens only on the host', async () => {
     const TERMINAL = '5c1d2e3f-4a5b-4c6d-8e7f-901234567890';
-    const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'claude', startedAt: 1000, active: false }] } });
+    const s = setup({ extra: { terminalChats: () => [{ id: TERMINAL, provider: 'claude', startedAt: 1000, active: false, live: false }] } });
     const r = s.remote;
     const tries: Array<[string, () => Promise<unknown>]> = [
       ['read', () => r.read(TERMINAL, null, 50)],

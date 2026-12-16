@@ -116,9 +116,6 @@ export const ICON_MAPPING = Object.freeze([
   row("cloudSync", "sync-outline-rounded"),
 
   // AI and automation
-  row("robot", "smart-toy-outline-rounded"),
-  row("sparkles", "wand-stars-outline-rounded"),
-  row("brain", "neurology-outline-rounded"),
   row("tool", "build-outline-rounded"),
   row("stack", "stacks-outline-rounded"),
   row("bolt", "bolt-outline-rounded"),

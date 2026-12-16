@@ -99,13 +99,16 @@ describe("the menu at the end of a reply", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("**Patched.** Run:\n\n```sh\nsudo reboot\n```\n"));
   });
 
-  it("sits inside the column: a gutter at the reply's right edge holds it, so it covers no text", () => {
+  it("sits inside the column, in the right gutter every row of the transcript keeps, so all rows share one right edge", () => {
     show(TURN);
     const button = screen.getByRole("button", { name: "Reply actions" });
     const menu = button.closest("[data-cv-message-menu]")!;
+    const transcript = document.querySelector("[data-cv-chat-transcript]")!;
     expect(button.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "top-0", "right-0"]));
     expect(button.className).not.toMatch(/(^|\s)-right-/);
-    expect(menu.className.split(" ")).toContain("pr-7");
+    expect(menu.parentElement).toBe(transcript);
+    expect(menu.className.split(" ")).not.toContain("pr-7");
+    expect(transcript.className.split(" ")).toContain("*:pr-7");
   });
 
   it("opens on right-click on the reply", () => {

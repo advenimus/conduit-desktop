@@ -36,7 +36,8 @@ export interface NavListProps extends Omit<ComponentPropsWithRef<"nav">, "onChan
   onChange: (id: string) => void;
 }
 
-const ROW = "flex h-row w-full items-center gap-2 rounded-md text-left text-body";
+// Rows keep their height in a short nav; the nav scrolls instead.
+const ROW = "flex h-row w-full shrink-0 items-center gap-2 rounded-md text-left text-body";
 
 function rowState(selected: boolean): string {
   return selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover";
@@ -138,7 +139,7 @@ export function NavList({ items, value, onChange, className, ref, ...rest }: Nav
       {items.map((entry) => {
         if (entry.kind === "label") {
           return (
-            <div key={entry.id} className={cx("flex h-row items-end px-2 pb-1", SECTION_LABEL_CLASS)}>
+            <div key={entry.id} className={cx("flex h-row shrink-0 items-end px-2 pb-1", SECTION_LABEL_CLASS)}>
               {entry.label}
             </div>
           );

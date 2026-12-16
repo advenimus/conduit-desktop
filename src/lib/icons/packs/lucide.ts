@@ -5,7 +5,6 @@ import {
   ArrowUp,
   Ban,
   Bold,
-  Bot,
   BotMessageSquare,
   Bug,
   Calendar,
@@ -97,9 +96,7 @@ import {
   ShieldLock,
   SkipForward,
   Smartphone,
-  Sparkles,
   Bookmark,
-  Brain,
   CirclePause,
   Undo2,
   SquarePen,
@@ -245,9 +242,6 @@ export const mapping: IconMapping = {
   cloudSync: wrapLucide(CloudSync),
 
   // ── AI / Automation ──
-  robot: wrapLucide(Bot),
-  sparkles: wrapLucide(Sparkles),
-  brain: wrapLucide(Brain),
   tool: wrapLucide(Wrench),
   stack: wrapLucide(Layers),
   bolt: wrapLucide(Zap),

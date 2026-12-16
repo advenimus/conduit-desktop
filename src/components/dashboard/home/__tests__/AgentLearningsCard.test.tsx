@@ -44,6 +44,13 @@ const article = (name: string, at: string) =>
     config: { content: "x", kb: { v: 1, scope: "vault", kind: "facts", summary: "", pinned: false, status: "active", author: { kind: "user" }, last_editor: { kind: "agent", name: "Codex", at } } },
   });
 
+/** An agent edit the user has already reviewed. */
+const reviewed = (name: string, at: string) => {
+  const e = article(name, at);
+  (e.config as { kb: { reviewed_at?: string } }).kb.reviewed_at = minutesAgo(0);
+  return e;
+};
+
 /** `memories` is what the main process answers memory_home_list with; each call takes the next answer when a list is given. */
 function setup(memories: HomeMemory[] | HomeMemory[][], vaults: SeededVault[] = [{ id: "L1", name: "Work" }]) {
   const answers = Array.isArray(memories[0]) || memories.length === 0 ? (memories as HomeMemory[][]) : [memories as HomeMemory[]];
@@ -92,16 +99,38 @@ describe("memories on the Agent learnings card", () => {
     expect(within(row).getByText("Waiting for review")).toBeInTheDocument();
   });
 
-  it("lists memories and knowledge edits together, newest first", async () => {
+  it("with nothing to review, lists memories and knowledge edits together, newest first", async () => {
     setup(
       [memory({ id: "m1", text: "Newest memory", at: minutesAgo(1) }), memory({ id: "m2", text: "Oldest memory", at: minutesAgo(90) })],
-      [{ id: "L1", name: "Work", hiddenEntries: [article("Middle article", minutesAgo(30))] }],
+      [{ id: "L1", name: "Work", hiddenEntries: [reviewed("Middle article", minutesAgo(30))] }],
     );
     await screen.findByText("Newest memory");
     const order = ["Newest memory", "Middle article", "Oldest memory"].map((t) => screen.getByText(t));
     for (let i = 0; i < order.length - 1; i++) {
       expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+
+  it("lists only the agent edits that wait for review under Needs review, not the newest learnings", async () => {
+    setup(
+      [memory({ text: "Newest memory", at: minutesAgo(2) })],
+      [{ id: "L1", name: "Work", hiddenEntries: [reviewed("Change log", minutesAgo(1)), article("Overview", minutesAgo(600))] }],
+    );
+    expect(await screen.findByText("Needs review")).toBeInTheDocument();
+    expect(screen.getByText("1 article to review")).toBeInTheDocument();
+    expect(screen.getByText("Overview")).toBeInTheDocument();
+    expect(screen.queryByText("Change log")).toBeNull();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_home_list", expect.anything()));
+    expect(screen.queryByText("Newest memory")).toBeNull();
+  });
+
+  it("holds the same articles as the Knowledge view's review queue, including one marked for review", async () => {
+    const marked = reviewed("Disk runbook", minutesAgo(40));
+    (marked.config as { kb: { status: string } }).kb.status = "needs_review";
+    setup([], [{ id: "L1", name: "Work", hiddenEntries: [marked, reviewed("Change log", minutesAgo(1))] }]);
+    expect(await screen.findByText("1 article to review")).toBeInTheDocument();
+    expect(screen.getByText("Disk runbook")).toBeInTheDocument();
+    expect(screen.queryByText("Change log")).toBeNull();
   });
 
   it("shows no card when there are no memories and no knowledge edits", async () => {

@@ -62,6 +62,10 @@ describe("a terminal chat", () => {
     await waitFor(() =>
       expect(screen.getByText(/Runs Claude Code in a terminal\. It asks as set under Settings, Chats and agents: Full auto\./)).toBeInTheDocument(),
     );
+    // The header marks Full auto as the composer does: a warning tag.
+    const headerMode = document.querySelector("[data-cv-chat-header] [data-cv-terminal-chat-mode]") as HTMLElement;
+    expect(headerMode.textContent).toBe("Full auto");
+    expect(headerMode.className).toContain("text-warning");
   });
 
   it("is offered when a normal chat cannot start", async () => {

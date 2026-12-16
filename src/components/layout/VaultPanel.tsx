@@ -170,63 +170,75 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     </>
   );
 
+  const controls = (
+    <div className="flex shrink-0 items-center gap-1">
+      <IconButton
+        icon={showFavoritesOnly ? "starFilled" : "star"}
+        label={showFavoritesOnly ? "Show all entries" : "Show favorites only"}
+        onClick={handleToggleFavorites}
+        tone={showFavoritesOnly ? "inherit" : "default"}
+        className={showFavoritesOnly ? "text-favorite" : undefined}
+      />
+      <IconButton
+        icon="plus"
+        label="New entry"
+        title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New entry${createTarget}`, { key: "e" })}
+        disabled={isCreateDisabled}
+        disabledReason={CREATE_DISABLED_REASON}
+        aria-haspopup="menu"
+        onClick={handleNewEntryMenu}
+      />
+      <IconButton
+        icon="folderPlus"
+        label="New folder"
+        title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New folder${createTarget}`, { key: "n", shift: true })}
+        disabled={isCreateDisabled}
+        disabledReason={CREATE_DISABLED_REASON}
+        onClick={handleNewFolder}
+      />
+      {vaultMenu}
+      {inPane && <IconButton icon="chevronRight" label="Hide vaults" title={withShortcut("Hide vaults", { key: "b" })} onClick={toggleVaults} />}
+    </div>
+  );
+
+  const search = (
+    <SearchInput
+      ref={searchInputRef}
+      placeholder={inPane ? "Search all open vaults" : "Search vaults"}
+      aria-label="Search all open vaults"
+      value={searchQuery}
+      onChange={setSearchQuery}
+      wrapperClassName={inPane ? undefined : "min-w-0 flex-1"}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && searchQuery) {
+          e.stopPropagation();
+          setSearchQuery("");
+        }
+      }}
+    />
+  );
+
   return (
     <div data-sidebar-panel="" className="flex min-h-0 flex-1 flex-col">
-      <div
-        data-cv-sidebar-header
-        data-cv-pane-header={inPane ? "" : undefined}
-        data-cv-titlebar={inPane ? "" : undefined}
-        className={cx("mb-2 flex shrink-0 items-center gap-0.5 px-1", inPane ? "h-tabstrip" : "h-8")}
-      >
-        <span className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-ink">{inPane && "Vaults"}</span>
-        <div className="flex shrink-0 items-center gap-1">
-          <IconButton
-            icon={showFavoritesOnly ? "starFilled" : "star"}
-            label={showFavoritesOnly ? "Show all entries" : "Show favorites only"}
-            onClick={handleToggleFavorites}
-            tone={showFavoritesOnly ? "inherit" : "default"}
-            className={showFavoritesOnly ? "text-favorite" : undefined}
-          />
-          <IconButton
-            icon="plus"
-            label="New entry"
-            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New entry${createTarget}`, { key: "e" })}
-            disabled={isCreateDisabled}
-            disabledReason={CREATE_DISABLED_REASON}
-            aria-haspopup="menu"
-            onClick={handleNewEntryMenu}
-          />
-          <IconButton
-            icon="folderPlus"
-            label="New folder"
-            title={isCreateDisabled ? CREATE_DISABLED_REASON : withShortcut(`New folder${createTarget}`, { key: "n", shift: true })}
-            disabled={isCreateDisabled}
-            disabledReason={CREATE_DISABLED_REASON}
-            onClick={handleNewFolder}
-          />
-          {vaultMenu}
-          {inPane && <IconButton icon="chevronRight" label="Hide vaults" title={withShortcut("Hide vaults", { key: "b" })} onClick={toggleVaults} />}
+      {/* In the rail the switch above names the panel, so the controls share the search row instead of a row of their own. */}
+      {inPane && (
+        <div
+          data-cv-sidebar-header
+          data-cv-pane-header=""
+          data-cv-titlebar=""
+          className="mb-2 flex h-tabstrip shrink-0 items-center gap-0.5 px-1"
+        >
+          <span className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-ink">Vaults</span>
+          {controls}
         </div>
-      </div>
+      )}
 
       {/* Team invitation banner */}
       <TeamInvitationBanner />
 
-      {/* Search */}
-      <div data-cv-sidebar-search className="px-3 pb-2">
-        <SearchInput
-          ref={searchInputRef}
-          placeholder="Search all open vaults"
-          aria-label="Search all open vaults"
-          value={searchQuery}
-          onChange={setSearchQuery}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && searchQuery) {
-              e.stopPropagation();
-              setSearchQuery("");
-            }
-          }}
-        />
+      <div data-cv-sidebar-search className={cx("px-3 pb-2", !inPane && "flex items-center gap-1")}>
+        {search}
+        {!inPane && controls}
       </div>
 
       {/* Entry Tree */}

@@ -25,6 +25,7 @@ const PROSE_CLASSES = [
   "prose-a:text-link prose-a:no-underline hover:prose-a:underline prose-li:marker:text-ink-muted",
   "prose-blockquote:border-divider prose-blockquote:font-normal prose-blockquote:not-italic prose-hr:border-divider",
   "prose-table:text-body prose-th:text-ink prose-td:text-ink-secondary prose-code:text-meta",
+  "prose-thead:border-divider prose-tr:border-divider prose-th:border-divider prose-td:border-divider",
   INLINE_CODE_CLASSES,
 ].join(" ");
 

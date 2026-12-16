@@ -204,7 +204,7 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 
 ### 4.7a Agent learnings and Needs review (`agent-learnings`)
 
-What agents wrote into knowledge and memory. While agent edits wait for review the section is titled "Needs review", its meta line counts them ("2 agent edits to review") and Home puts it right after Needs attention; otherwise it is "Agent learnings", the last section.
+What agents wrote into knowledge and memory. While articles wait for review (the Knowledge view's review queue: an unseen agent edit, or an article marked for review) the section is titled "Needs review", lists only those articles, newest first, up to five, counts them in its meta line ("2 articles to review") and Home puts it right after Needs attention; otherwise it is "Agent learnings", the newest knowledge edits and memories, the last section.
 
 ### 4.8 Vault status (`vault-status`)
 

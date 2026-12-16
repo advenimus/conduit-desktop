@@ -51,7 +51,7 @@ describe("the session auto-type types into", () => {
     useChatSessionTabsStore.setState({ wide: false });
     expect(getTypeableActiveSession()).toBeNull();
     useChatSessionTabsStore.setState({ wide: true });
-    useTerminalChatStore.setState({ chats: [{ id: "t-1", provider: "claude", startedAt: 0, working: false }], openId: "t-1" });
+    useTerminalChatStore.setState({ chats: [{ id: "t-1", provider: "claude", startedAt: 0, working: false, live: false }], openId: "t-1" });
     expect(getTypeableActiveSession()).toBeNull();
     useTerminalChatStore.setState({ chats: [], openId: null });
     useChatStore.setState({ chatId: null });

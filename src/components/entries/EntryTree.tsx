@@ -1121,8 +1121,10 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       ? "No matching entries"
       : showFavoritesOnly
         ? "No favorites yet"
-        : "No entries yet. Right-click or use + to add one";
-    return <EmptyState compact title={empty} className="px-3" />;
+        : "No entries yet";
+    // The how-to sits in the tip: the narrow panel would wrap it onto a second line.
+    const hint = searchQuery || showFavoritesOnly ? undefined : "Right-click or use + to add an entry";
+    return <EmptyState compact title={empty} titleProps={{ title: hint }} className="px-3" />;
   }
 
   return (
