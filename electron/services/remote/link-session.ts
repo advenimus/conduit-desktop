@@ -36,6 +36,8 @@ export class LinkSession {
     private readonly link: LinkRecord,
     /** The largest message, joined from parts, taken from the phone. */
     private readonly maxMessageBytes: number,
+    /** What the host's answer to each hello carries to the phone. */
+    private readonly openPayload: Uint8Array = Buffer.alloc(0),
   ) {}
 
   get open(): boolean {
@@ -65,7 +67,7 @@ export class LinkSession {
   }
 
   private hello(frame: Uint8Array): SessionStep {
-    const answer = answerLinkHello(this.link, frame);
+    const answer = answerLinkHello(this.link, frame, this.openPayload);
     if (!answer) return NOTHING;
     this.current = { transport: answer.transport, joiner: new MessageJoiner(this.maxMessageBytes) };
     return { ...NOTHING, send: [answer.reply], opened: true };

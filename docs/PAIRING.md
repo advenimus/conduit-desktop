@@ -161,7 +161,8 @@ question) with a key it makes for this pairing alone, after the user says the co
 ## Later sessions
 
 Every session after pairing is a new handshake of the same protocol, with the link prologue, the
-link secret as psk, and empty payloads. The host answers only the phone key it paired with; anything
+link secret as psk, and an empty payload in message 1. Message 2 carries the host's run id, or
+nothing from an older host (`docs/REMOTE_LINK.md`, Sessions). The host answers only the phone key it paired with; anything
 else (another key, the wrong secret, a removed link) gets no answer. Requests then travel only in
 transport messages. A request sent again after a reconnect keeps its id: the sequence counter starts
 again with each session, but the host remembers the ids it acted on across sessions, so a message,
