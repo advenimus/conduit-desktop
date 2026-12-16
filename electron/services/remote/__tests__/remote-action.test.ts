@@ -51,4 +51,10 @@ describe("a paired phone's request in the action log", () => {
     expect([answered('once').tool, answered('once').result]).toEqual(['question.answer', 'ran']);
     expect(parseActionRecord(JSON.parse(JSON.stringify(answered('deny'))))).toEqual(answered('deny'));
   });
+
+  it('keeps the request to a record name however long it came, so the record reads back', () => {
+    const record = remoteActionRecord({ ...entry, request: 'r'.repeat(1000) }, { id: 'r', userId: 'u' });
+    expect([record.tool.length, record.request.length]).toEqual([64, 64]);
+    expect(parseActionRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
+  });
 });

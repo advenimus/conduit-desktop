@@ -4,10 +4,9 @@
  * phone answered is recorded with the choice, as the asking agent's own record has it.
  */
 
-import { ACTION_RECORD_VERSION, type ActionRecord, type RecordedApproval } from '../action-log/action-record.js';
+import { ACTION_RECORD_VERSION, NAME_MAX, type ActionRecord, type RecordedApproval } from '../action-log/action-record.js';
 import type { RemoteActionEntry } from './host-link.js';
 
-const NAME_MAX = 64;
 const UNNAMED = 'Paired phone';
 
 function approvalOf(entry: RemoteActionEntry): RecordedApproval {
@@ -24,8 +23,8 @@ export function remoteActionRecord(entry: RemoteActionEntry, facts: { id: string
     user_id: facts.userId,
     agent: { caller: 'remote', name: (entry.remoteName ?? UNNAMED).slice(0, NAME_MAX), self_declared: false },
     chat_id: entry.chatId,
-    tool: entry.request,
-    request: entry.request,
+    tool: entry.request.slice(0, NAME_MAX),
+    request: entry.request.slice(0, NAME_MAX),
     tool_class: null,
     vault: null,
     asset: null,
