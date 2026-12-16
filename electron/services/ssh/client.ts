@@ -42,14 +42,25 @@ export interface SshConfig {
   checkIdentity?: IdentityCheck;
 }
 
+const FIXED_GROUPS_FIRST: KexAlgorithm[] = [
+  'diffie-hellman-group16-sha512',
+  'diffie-hellman-group18-sha512',
+  'diffie-hellman-group17-sha512',
+  'diffie-hellman-group15-sha512',
+];
+const GROUP_EXCHANGE: KexAlgorithm = 'diffie-hellman-group-exchange-sha256';
+const GROUP14: KexAlgorithm = 'diffie-hellman-group14-sha256';
+
 /**
- * ssh2's key exchanges with group exchange moved after the fixed groups: a group the server picks
- * has to be proven a safe prime first (seconds for 8192 bits, off the main thread), so it is used
- * only with a server that offers no curve and no fixed group.
+ * ssh2's key exchanges, curves first, then the finite-field ones strongest first as OpenSSH orders
+ * them (4096 bits ahead of 8192: ample, and cheaper). Group exchange follows the fixed groups of
+ * 3072 bits and more, because a group the server picks has to be proven a safe prime first
+ * (seconds for 8192 bits, off the main thread); it stays ahead of the 2048-bit group14, since it
+ * asks for at least 2048 bits and a size matched to the cipher.
  */
 export const SSH_KEX_ORDER: AlgorithmList<KexAlgorithm> = {
-  remove: ['diffie-hellman-group-exchange-sha256'],
-  append: ['diffie-hellman-group-exchange-sha256'],
+  remove: [...FIXED_GROUPS_FIRST, GROUP_EXCHANGE, GROUP14],
+  append: [...FIXED_GROUPS_FIRST, GROUP_EXCHANGE, GROUP14],
   prepend: [],
 };
 

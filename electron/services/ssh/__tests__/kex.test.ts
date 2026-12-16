@@ -7,6 +7,7 @@
  */
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client, Server, type AlgorithmList, type Connection, type KexAlgorithm } from 'ssh2';
 import { SSH_KEX_ORDER } from '../client.js';
@@ -193,8 +194,78 @@ describe('ssh2 logs in and rekeys over each fixed group', () => {
     expect(await rekeyed).toMatchObject({ kex });
   });
 
-  it('Conduit’s order picks a fixed group over group exchange when the server offers both', async () => {
-    const port = await serve(['diffie-hellman-group-exchange-sha256', 'diffie-hellman-group14-sha256']);
-    expect((await connect(port, SSH_KEX_ORDER)).kex).toBe('diffie-hellman-group14-sha256');
+  it('Conduit’s order picks a strong fixed group over group exchange when the server offers both', async () => {
+    const port = await serve(['diffie-hellman-group-exchange-sha256', 'diffie-hellman-group16-sha512']);
+    expect((await connect(port, SSH_KEX_ORDER)).kex).toBe('diffie-hellman-group16-sha512');
+  });
+
+  it('Conduit’s order picks the 4096-bit group over the 2048-bit one when the server offers both', async () => {
+    const port = await serve(['diffie-hellman-group14-sha256', 'diffie-hellman-group16-sha512']);
+    expect((await connect(port, SSH_KEX_ORDER)).kex).toBe('diffie-hellman-group16-sha512');
+  });
+});
+
+describe('the key exchange methods Conduit offers', () => {
+  /** The kex name-list from the client's first KEXINIT. */
+  function offeredKex(kex: AlgorithmList<KexAlgorithm>): Promise<string[]> {
+    return new Promise((resolve, reject) => {
+      const server = net.createServer((socket) => {
+        socket.write('SSH-2.0-OpenSSH_9.6\r\n');
+        let received = Buffer.alloc(0);
+        socket.on('data', (data: Buffer) => {
+          received = Buffer.concat([received, data]);
+          const ident = received.indexOf('\r\n');
+          if (ident < 0) return;
+          const packet = received.subarray(ident + 2);
+          if (packet.length < 4 || packet.length < 4 + packet.readUInt32BE(0)) return;
+          // length, padding length, message type, 16-byte cookie, then the kex name-list
+          const listLength = packet.readUInt32BE(22);
+          resolve(packet.subarray(26, 26 + listLength).toString().split(','));
+          socket.destroy();
+          server.close();
+        });
+      });
+      server.listen(0, '127.0.0.1', () => {
+        const client = new Client();
+        client.on('error', () => undefined);
+        client.connect({
+          host: '127.0.0.1',
+          port: (server.address() as { port: number }).port,
+          username: 'test',
+          algorithms: { kex },
+          hostVerifier: () => true,
+        });
+      });
+      server.on('error', reject);
+    });
+  }
+
+  const FINITE_FIELD = /^diffie-hellman-/;
+
+  // Curves first; then the fixed groups of 3072 bits and more (4096 first: ample, and cheap next
+  // to 8192); then group exchange, whose group is at least 2048 bits and sized to the cipher, but
+  // must be proven a safe prime first; the 2048-bit group last.
+  it('puts the curves first and the finite-field groups strongest first', async () => {
+    const offered = await offeredKex(SSH_KEX_ORDER);
+    expect(offered.filter((name) => FINITE_FIELD.test(name))).toEqual([
+      'diffie-hellman-group16-sha512',
+      'diffie-hellman-group18-sha512',
+      'diffie-hellman-group17-sha512',
+      'diffie-hellman-group15-sha512',
+      'diffie-hellman-group-exchange-sha256',
+      'diffie-hellman-group14-sha256',
+    ]);
+    const curve = (name: string) => name.startsWith('curve25519-') || name.startsWith('ecdh-');
+    const firstFiniteField = offered.findIndex((name) => FINITE_FIELD.test(name));
+    expect(offered.slice(0, firstFiniteField).length).toBeGreaterThan(0);
+    expect(offered.slice(0, firstFiniteField).every(curve)).toBe(true);
+    expect(offered.slice(firstFiniteField).some(curve)).toBe(false);
+  });
+
+  it('offers what ssh2 offers by default, strict key exchange included, and nothing more', async () => {
+    const offered = await offeredKex(SSH_KEX_ORDER);
+    expect([...offered].sort()).toEqual([...(await offeredKex({ remove: [], append: [], prepend: [] }))].sort());
+    expect(offered).toContain('kex-strict-c-v00@openssh.com');
+    expect(offered.some((name) => name.endsWith('-sha1'))).toBe(false);
   });
 });
