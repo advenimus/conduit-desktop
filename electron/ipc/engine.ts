@@ -10,7 +10,7 @@ import { getSocketPath } from '../ipc-server/server.js';
 import { ENGINE_TYPES, getHarness, isKnownEngineType, PROGRAMS } from '../services/ai/cli-harnesses.js';
 import { checkProvider } from '../services/ai/providers/provider-check.js';
 import { conduitMcpLaunch } from '../services/ai/conduit-mcp-launch.js';
-import { getAgentHelperPath } from '../services/agent-instructions.js';
+import { getAgentHelperPath, getExternalAgentHelperPath } from '../services/agent-instructions.js';
 
 export function registerEngineHandlers(state: AppState): void {
   // The agent helper program, so chats can have their provider start Conduit's MCP server
@@ -22,7 +22,7 @@ export function registerEngineHandlers(state: AppState): void {
 
   ipcMain.handle('engine_get_mcp_launch', () => {
     if (!state.mcpGatekeeper.isAllowed()) return null;
-    return conduitMcpLaunch(mcpPath);
+    return conduitMcpLaunch(getExternalAgentHelperPath());
   });
 
   ipcMain.handle('engine_get_socket_path', () => {
