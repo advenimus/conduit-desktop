@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("../../markdown/MarkdownRenderer", () => ({
   default: ({ content, lineBreaks }: { content: string; lineBreaks?: boolean }) => (
@@ -112,5 +112,17 @@ describe("DocumentView of a vault that is not in front", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Article text" }), { target: { value: "New steps" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(updateEntry).toHaveBeenCalledWith("d1", { config: { content: "New steps" } }, "L-lab"));
+  });
+
+  it("drops an unsaved draft when its article can no longer be read, as when its vault locks, and opens with the saved text after", () => {
+    const entry = { id: "d1", name: "Runbook", entry_type: "document", folder_id: null, parent_entry_id: null, updated_at: new Date().toISOString(), config: { content: "Restart nginx first." } };
+    useEntryStore.setState({ entries: [entry], hiddenEntries: [], folders: [], byVault: {}, shownVaultId: null } as never);
+    render(<DocumentView entryId="d1" isActive />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "fake-draft-before-lock" } });
+    act(() => useEntryStore.setState({ entries: [], hiddenEntries: [] } as never));
+    act(() => useEntryStore.setState({ entries: [entry] } as never));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByTestId("md").textContent).toBe("Restart nginx first.");
   });
 });

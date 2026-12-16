@@ -10,6 +10,7 @@ const { useEntryStore } = await import("../../../stores/entryStore");
 const { useVaultStore } = await import("../../../stores/vaultStore");
 const { useArticleTabsStore, articleTabKey } = await import("../../../stores/articleTabsStore");
 const { useSessionStore } = await import("../../../stores/sessionStore");
+const { unsavedArticlesIn, useUnsavedArticlesStore } = await import("../../../stores/unsavedArticlesStore");
 const { default: DashboardSubTabs } = await import("../DashboardSubTabs");
 
 const HOST = "dashboard::a1";
@@ -45,6 +46,7 @@ beforeEach(() => {
     inFront(WORK);
     useSessionStore.setState({ sessions: [{ id: HOST, type: "dashboard", title: "web (Info)", status: "connected", entryId: "a1" }] } as never);
     useArticleTabsStore.setState({ byHost: {} });
+    useUnsavedArticlesStore.setState({ byEditor: {} });
   });
 });
 
@@ -150,5 +152,31 @@ describe("DashboardSubTabs", () => {
     expect(document.body.textContent).not.toContain("fake-secret");
     expect(screen.getByText("body of Backups")).toBeInTheDocument();
   });
-});
 
+  it("names an article's unsaved changes to its vault's lock, and drops them when the vault locks: the tab comes back with no unsaved mark", () => {
+    act(() => useArticleTabsStore.getState().openTab(HOST, tab("k1")));
+    ui();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Article text" }), { target: { value: "fake-draft-before-lock" } });
+    expect(unsavedArticlesIn([WORK])).toEqual(["Restart"]);
+    expect(unsavedArticlesIn([LAB])).toEqual([]);
+
+    // Work locks with Lab in front: its lists go.
+    act(() => {
+      useEntryStore.setState({ ...labLists(), byVault: {}, shownVaultId: LAB });
+      useVaultStore.setState({ activeVaultId: LAB });
+    });
+    expect(screen.queryByRole("tablist", { name: "Open articles" })).toBeNull();
+    expect(unsavedArticlesIn([WORK])).toEqual([]);
+
+    act(() => inFront(WORK));
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Info", "Restart"]);
+    expect(screen.queryByLabelText("Unsaved changes")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Article text" })).toBeNull();
+    expect(screen.getByText("body of Restart")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("fake-draft-before-lock");
+    fireEvent.click(screen.getByRole("button", { name: "Close Restart" }));
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    expect(useArticleTabsStore.getState().byHost[HOST]).toEqual({ open: [], active: null });
+  });
+});
