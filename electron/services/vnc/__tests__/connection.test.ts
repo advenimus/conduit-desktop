@@ -133,21 +133,27 @@ describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
     },
   );
 
-  it('logs in over another prime once it passes a primality test, run off the main thread', async () => {
-    const ardPrime = await new Promise<bigint>((resolve, reject) =>
-      crypto.generatePrime(2048, { bigint: true }, (err, prime) => (err ? reject(err) : resolve(prime))),
-    );
-    const checkPrime = vi.spyOn(crypto, 'checkPrime');
-    try {
-      const server = await serve({ offers: [30], ...USER, ardPrime });
-      const block = await longestBlock(() => open(server, USER));
-      expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
-      expect(checkPrime).toHaveBeenCalledTimes(1);
-      expect(block).toBeLessThan(500);
-    } finally {
-      checkPrime.mockRestore();
-    }
-  });
+  // The server picks the prime, so it gets the round count for adversarial input, not the default
+  // sized for random candidates (a few rounds under Electron's BoringSSL).
+  it.each([1024, 2048])(
+    'logs in over another %i-bit prime once it passes 64 Miller-Rabin rounds, run off the main thread',
+    async (bits) => {
+      const ardPrime = await new Promise<bigint>((resolve, reject) =>
+        crypto.generatePrime(bits, { bigint: true }, (err, prime) => (err ? reject(err) : resolve(prime))),
+      );
+      const checkPrime = vi.spyOn(crypto, 'checkPrime');
+      try {
+        const server = await serve({ offers: [30], ...USER, ardPrime });
+        const block = await longestBlock(() => open(server, USER));
+        expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
+        expect(checkPrime).toHaveBeenCalledTimes(1);
+        expect(checkPrime).toHaveBeenCalledWith(ardPrime, { checks: 64 }, expect.any(Function));
+        expect(block).toBeLessThan(500);
+      } finally {
+        checkPrime.mockRestore();
+      }
+    },
+  );
 
   it.each([
     ['a composite number', nodePrime('modp2') * nodePrime('modp2'), 'ARD: the Diffie-Hellman prime is not prime'],

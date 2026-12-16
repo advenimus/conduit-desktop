@@ -7,7 +7,7 @@
  */
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Client, Server, type AlgorithmList, type Connection, type KexAlgorithm } from 'ssh2';
 import { SSH_KEX_ORDER } from '../client.js';
 
@@ -128,6 +128,25 @@ describe('a group the server chooses (group exchange) is checked before use', ()
   it('refuses a generator of 1 or p - 1', async () => {
     expect(await check(safe, 1)).toBe('DH GEX group is invalid');
     expect(await check(safe, bytes(big(safe) - 1n, safe.length))).toBe('DH GEX group is invalid');
+  });
+
+  // The default round count is sized for random candidates (a few rounds under Electron's BoringSSL);
+  // a number the server picked needs the count for adversarial input.
+  it('tests both numbers with 64 Miller-Rabin rounds', async () => {
+    const path = require.resolve('ssh2/lib/protocol/dh.js');
+    const loaded = require.cache[path];
+    const checkPrime = vi.spyOn(crypto, 'checkPrime');
+    try {
+      delete require.cache[path];
+      const fresh = require(path) as PatchedDH;
+      const problem = await new Promise((resolve) => fresh.checkGexGroup(safe, Buffer.from([2]), 2048, 8192, resolve));
+      expect(problem).toBeNull();
+      expect(checkPrime).toHaveBeenCalledTimes(2);
+      for (const call of checkPrime.mock.calls) expect(call[1]).toEqual({ checks: 64 });
+    } finally {
+      checkPrime.mockRestore();
+      require.cache[path] = loaded;
+    }
   });
 });
 
