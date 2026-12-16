@@ -11,6 +11,7 @@ import {
 import { Button, Checkbox, Dialog, FIELD_LABEL_CLASS, FormField, IconButton, SegmentedControl, Slider, TextInput, cx } from "../ui";
 import { FULL_WIDTH_SEGMENTS } from "./segments";
 import { strengthTone } from "./strengthTone";
+import { copySecret } from "../../lib/copySecret";
 
 interface PasswordGeneratorDialogProps {
   onClose: () => void;
@@ -65,9 +66,21 @@ export default function PasswordGeneratorDialog({
     regenerate();
   }, [regenerate]);
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(password);
+  /** True when the password was copied; the user is told either way. */
+  const copied = async (): Promise<boolean> => {
+    try {
+      await copySecret(password);
+    } catch (err) {
+      console.error("[password-generator] could not copy the password", err);
+      toast.error("Could not copy the password");
+      return false;
+    }
     toast.success("Password copied to clipboard");
+    return true;
+  };
+
+  const handleCopy = async () => {
+    await copied();
   };
 
   const handleUse = () => {
@@ -78,9 +91,7 @@ export default function PasswordGeneratorDialog({
   };
 
   const handleCopyAndClose = async () => {
-    await navigator.clipboard.writeText(password);
-    toast.success("Password copied to clipboard");
-    onClose();
+    if (await copied()) onClose();
   };
 
   const updateDefault = (patch: Partial<GeneratorSettings["default"]>) => {

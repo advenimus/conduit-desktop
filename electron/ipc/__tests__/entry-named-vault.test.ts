@@ -7,7 +7,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
   shell: { openExternal: vi.fn(async () => undefined), openPath: vi.fn(async () => '') },
   app: { getPath: () => '/tmp' },
-  clipboard: { writeText: () => undefined },
+  clipboard: { write: async () => undefined, readText: async () => '', clear: () => undefined },
+  ClipboardItem: class { constructor(readonly items: Record<string, unknown>) {} },
 }));
 
 let state: TwoOpenVaults;
