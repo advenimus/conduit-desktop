@@ -73,7 +73,7 @@ function fakeState() {
       },
     },
     vncManager: { get: () => undefined },
-    webManager: { listSessions: () => [] },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [] },
   };
 }
 

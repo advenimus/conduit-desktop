@@ -155,18 +155,28 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
   - After a secret is typed into a page, by an agent or by the desktop app's own autofill, a page
     script, a screenshot or a read of the page's text always asks, saying a secret was typed there,
-    until the tab loads another page. So does agent input that could copy the page's text out of it:
+    while the page still holds the value: until the tab loads another page, or until a check finds
+    the value nowhere in the page. The check runs in a world of the app's own, right before an agent
+    request decides whether to ask and when a single-page app changes its route; it looks at every
+    form field, every attribute, the page's text, open shadow roots and same-origin frames. Only a
+    value that went into the page by a fill the app saw finish (into a password field, or into no
+    field) is checked; a value typed as keys, or filled into another field, can end up where no check
+    sees it (a terminal drawn on a canvas, a frame from another origin), so the page holds it until
+    the tab loads another page. So does agent input that could copy the page's text out of it:
     any key with Ctrl, Cmd or Alt (copy, cut, select all on every platform), Shift with a named key
     (Shift+Delete cuts, Shift+arrows select), Tab and any other named key but Enter, Backspace,
     Delete, Escape, Space, the arrows, Home, End, Page Up and Page Down, a click that is not a single
     left click (a double click selects, a right click opens the context menu), and every drag. A
     selection is the clipboard on Linux, so input that selects counts as copying. A single left
-    click, typed characters, caret keys, scrolling and moving the pointer do not ask. The page
-    itself can't put the secret on the clipboard either: a copy or cut whose text holds a value
-    typed there is cancelled, and the page may not use the clipboard write API, until it is replaced.
-    While any tab of the web session holds such a page, or the page after it (which carries the
-    typed values for one page), agent input on every tab of the session that could paste the
-    clipboard asks too, with the same reason: Ctrl+V and Cmd+V (with any other modifiers),
+    click, typed characters, caret keys, scrolling and moving the pointer do not ask. Once an agent
+    request reaches such a page (before that request runs), the page itself can't put the secret on
+    the clipboard either: a copy or cut whose text holds a value typed there is cancelled, looked at
+    before any of the page's handlers and again after each, and the page may not use the clipboard
+    write API; and before every agent request, anywhere in the app, a typed value of such a page is
+    taken off the clipboard. A page only the user uses is never limited, so its copy buttons work.
+    While any page of any web session holds a secret, or the page after it (which carries the typed
+    values for one page), agent input on every web page that could paste the clipboard asks too,
+    with the same reason: Ctrl+V and Cmd+V (with any other modifiers),
     Shift+Insert, the context-menu key and Shift+F10, a right click, a middle click (the primary
     selection on Linux), and every drag (a drop). On the next page those reads, and reads of its address, title,
     tabs and elements, also ask when its address or title holds a value typed into the page before

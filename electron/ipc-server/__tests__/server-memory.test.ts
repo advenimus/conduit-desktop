@@ -69,6 +69,7 @@ function fakeState() {
   const notes: { chatId: string; event: unknown }[] = [];
   const audits: Record<string, unknown>[] = [];
   return {
+    webManager: { beforeAgentRequest: async () => {} },
     notes,
     audits,
     teamService: { recordAuditEvent: async (event: Record<string, unknown>) => void audits.push(event) },

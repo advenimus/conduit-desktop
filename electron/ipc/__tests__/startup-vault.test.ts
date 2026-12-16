@@ -131,7 +131,7 @@ const serverState = {
   terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
   rdpManager: { get: () => undefined },
   vncManager: { get: () => undefined },
-  webManager: { listSessions: () => [] },
+  webManager: { listSessions: () => [], beforeAgentRequest: async () => {} },
 };
 
 /** An MCP call from a program outside Conduit (no session token), with "Allow external agents" set as given. */

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { installPermissionPolicy, type PermissionSession } from '../permission-policy.js';
+import { installPermissionPolicy, type PageSecrets, type PermissionSession } from '../permission-policy.js';
 
 const APP_PAGE = 'http://localhost:5173/';
 const WEB_PAGE = 'https://site.example.com/login';
@@ -9,7 +9,7 @@ const isAppUrl = (url: string) => url.startsWith(APP_PAGE);
 type RequestHandler = Parameters<PermissionSession['setPermissionRequestHandler']>[0];
 type CheckHandler = Parameters<PermissionSession['setPermissionCheckHandler']>[0];
 
-function stubSession(holdsSecret?: (contents: unknown) => boolean) {
+function stubSession(secrets?: PageSecrets) {
   let request: RequestHandler | null = null;
   let check: CheckHandler | null = null;
   const session: PermissionSession = {
@@ -20,7 +20,9 @@ function stubSession(holdsSecret?: (contents: unknown) => boolean) {
       check = h;
     },
   };
-  installPermissionPolicy(session, isAppUrl, holdsSecret);
+  installPermissionPolicy(session, isAppUrl, secrets);
+  const answered = (permission: string, details: { requestingUrl: string; externalURL?: string }, contents: unknown = null): Promise<boolean> =>
+    new Promise((resolve) => request!(contents, permission, resolve, { isMainFrame: true, ...details }));
   const asked = (permission: string, details: { requestingUrl: string; externalURL?: string }, contents: unknown = null): boolean => {
     let granted: boolean | null = null;
     request!(contents, permission, (g) => (granted = g), { isMainFrame: true, ...details });
@@ -29,19 +31,34 @@ function stubSession(holdsSecret?: (contents: unknown) => boolean) {
   };
   const checked = (permission: string, requestingUrl: string | undefined, origin = '', contents: unknown = null): boolean =>
     check!(contents, permission, origin, { isMainFrame: true, requestingUrl });
-  return { asked, checked };
+  return { asked, answered, checked };
 }
 
 describe('browser permissions', () => {
-  it('a web page a secret was typed into may not write to the clipboard; other pages and the app may', () => {
+  it('a web page that holds a typed secret an agent could carry out may not write to the clipboard; other pages and the app may', async () => {
     const marked = { id: 7 };
     const other = { id: 8 };
-    const { asked, checked } = stubSession((contents) => contents === marked);
-    expect(asked('clipboard-sanitized-write', { requestingUrl: WEB_PAGE }, marked)).toBe(false);
+    const { answered, asked, checked } = stubSession({ pageHoldsSecret: (contents) => contents === marked, recheckPage: async () => {} });
+    expect(await answered('clipboard-sanitized-write', { requestingUrl: WEB_PAGE }, marked)).toBe(false);
     expect(checked('clipboard-sanitized-write', WEB_PAGE, '', marked)).toBe(false);
     expect(asked('clipboard-sanitized-write', { requestingUrl: WEB_PAGE }, other)).toBe(true);
     expect(checked('clipboard-sanitized-write', APP_PAGE, '', marked)).toBe(true);
     expect(asked('fullscreen', { requestingUrl: WEB_PAGE }, marked)).toBe(true);
+  });
+
+  it('checks the page again before refusing its clipboard write, and allows it once the secret is gone', async () => {
+    const page = { id: 7 };
+    let holds = true;
+    const rechecked: unknown[] = [];
+    const { answered } = stubSession({
+      pageHoldsSecret: () => holds,
+      recheckPage: async (contents) => {
+        rechecked.push(contents);
+        holds = false;
+      },
+    });
+    expect(await answered('clipboard-sanitized-write', { requestingUrl: WEB_PAGE }, page)).toBe(true);
+    expect(rechecked).toEqual([page]);
   });
 
   it('a web page may not read the clipboard', () => {

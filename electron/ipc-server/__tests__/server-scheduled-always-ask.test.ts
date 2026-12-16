@@ -49,6 +49,7 @@ function fakeState() {
   });
   const vault = { isUnlocked: () => true, listEntries: () => [], getEntryMeta: () => ({ name: 'entry', config: {} }) };
   return {
+    webManager: { beforeAgentRequest: async () => {} },
     scheduler,
     scheduledChats: scheduler,
     approvalQueue: new ApprovalQueue(),

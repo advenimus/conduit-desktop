@@ -36,7 +36,7 @@ function fakeState() {
     },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
-    webManager: { listSessions: () => [], closeSession: (id: string) => closed.push(id) },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [], closeSession: (id: string) => closed.push(id) },
     closeSessions: async (ids: readonly string[]) => void closed.push(...ids),
   };
 }

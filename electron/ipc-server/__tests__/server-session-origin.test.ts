@@ -66,7 +66,7 @@ function fakeState() {
       getOrThrow: () => ({ getDimensions: () => ({ width: 1, height: 1 }) }),
     },
     sessionDrivers: { isTakenOver: () => false },
-    webManager: {
+    webManager: { beforeAgentRequest: async () => {},
       listSessions: () => [],
       createSession: vi.fn((..._args: unknown[]) => 'web-1'),
       createWebview: vi.fn(async (..._args: unknown[]) => undefined),

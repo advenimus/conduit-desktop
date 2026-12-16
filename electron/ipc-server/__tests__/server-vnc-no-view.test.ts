@@ -46,7 +46,7 @@ function fakeState(vncManager: InstanceType<typeof VncSessionManager>) {
     vncManager,
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false },
     rdpManager: { get: () => undefined },
-    webManager: { listSessions: () => [] },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [] },
   };
 }
 

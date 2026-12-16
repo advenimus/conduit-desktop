@@ -60,7 +60,7 @@ function fakeState() {
     terminalManager: { listSessions: (): string[] => [], isAgentTerminal: () => false, isConnected: () => true, createLocalShell: () => 'shell-1', startReading: () => undefined },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
-    webManager: { listSessions: () => [] },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [] },
   };
 }
 

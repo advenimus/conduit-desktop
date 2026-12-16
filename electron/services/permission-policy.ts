@@ -26,22 +26,35 @@ export function permissionAllowed(permission: string, fromApp: boolean): boolean
 
 const CLIPBOARD_WRITE = 'clipboard-sanitized-write';
 
-/**
- * `isAppUrl` names the app's own pages; every other page is web content. `holdsSecret` says whether a
- * page holds a secret typed into it: such a page may not write to the clipboard (copy-guard.ts).
- */
+/** What the policy asks of the web pages about the secrets typed into them (page-secret.ts). */
+export interface PageSecrets {
+  /** The page in `contents` holds a typed secret and an agent reached it: it may not write to the clipboard. */
+  pageHoldsSecret(contents: unknown): boolean;
+  /** Checks the page again for its typed secrets; never rejects. */
+  recheckPage(contents: unknown): Promise<void>;
+}
+
+const NO_SECRETS: PageSecrets = { pageHoldsSecret: () => false, recheckPage: async () => {} };
+
+/** `isAppUrl` names the app's own pages; every other page is web content. */
 export function installPermissionPolicy(
   session: PermissionSession,
   isAppUrl: (url: string) => boolean,
-  holdsSecret: (contents: unknown) => boolean = () => false,
+  secrets: PageSecrets = NO_SECRETS,
 ): void {
   const allowed = (contents: unknown, permission: string, url: string): boolean => {
     const fromApp = isAppUrl(url);
-    if (!fromApp && permission === CLIPBOARD_WRITE && holdsSecret(contents)) return false;
+    if (!fromApp && permission === CLIPBOARD_WRITE && secrets.pageHoldsSecret(contents)) return false;
     return permissionAllowed(permission, fromApp);
   };
   session.setPermissionRequestHandler((contents, permission, callback, details) => {
-    callback(allowed(contents, permission, details.requestingUrl ?? ''));
+    const url = details.requestingUrl ?? '';
+    if (isAppUrl(url) || permission !== CLIPBOARD_WRITE || !secrets.pageHoldsSecret(contents)) {
+      callback(allowed(contents, permission, url));
+      return;
+    }
+    // The secret may be gone since the page was last checked (a single-page app signed in without a new route).
+    void secrets.recheckPage(contents).then(() => callback(allowed(contents, permission, url)));
   });
   session.setPermissionCheckHandler((contents, permission, _origin, details) => {
     if (!details.requestingUrl) return false;

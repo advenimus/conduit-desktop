@@ -53,7 +53,7 @@ function fakeState() {
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
     sessionDrivers: { isTakenOver: () => false },
-    webManager: { listSessions: () => [] },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [] },
     closeSessions: async (ids: readonly string[]) => {
       for (const id of ids) ran.push(`close ${id}`, `delete ${id}`);
     },

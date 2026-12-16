@@ -3,8 +3,9 @@
  * - before a typing request runs, refs in its text become real values, but only where the secret
  *   typing rule allows (secret-typing-rule.ts); anywhere else the user is asked first;
  * - a page a secret was typed into is read (screenshot, page text, page script), or given input that
- *   could copy its text out (page-input.ts), only after the user allows it, until the page is replaced;
- *   while any page of the session holds one, input that could paste the clipboard asks too;
+ *   could copy its text out (page-input.ts), only after the user allows it, while the value is still
+ *   there to read (page-secret.ts); while any web page holds one, input that could paste the clipboard
+ *   asks too;
  * - before a reading request answers, vault secret values in its output become refs.
  * Requests that could hand a value back (page scripts) may not contain refs at all.
  */
@@ -47,7 +48,8 @@ type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked()
 
 export type GuardState = Omit<DestinationState, 'destinationPins' | 'webManager'> & {
   readonly webManager: DestinationState['webManager'] & {
-    markAgentPage(sessionId: string, mark: 'scripted' | 'secret', values?: readonly string[]): void;
+    markAgentPage(sessionId: string, mark: 'scripted' | 'secret', values?: readonly string[], how?: 'fill' | 'keys'): void;
+    beforeAgentRequest(sessionId: string | null): Promise<void>;
   };
   readonly destinationPins: Pick<DestinationPins, 'matches' | 'pin'>;
   readonly approvalQueue: ApprovalQueue;
@@ -249,9 +251,9 @@ function sessionOf(request: GuardRequest): string | null {
 }
 
 /** Marks the page in front of a web session; false when the session is gone. */
-function markPage(state: GuardState, sessionId: string, mark: 'scripted' | 'secret', values: readonly string[] = []): boolean {
+function markPage(state: GuardState, sessionId: string, mark: 'scripted' | 'secret', values: readonly string[] = [], how: 'fill' | 'keys' = 'keys'): boolean {
   try {
-    state.webManager.markAgentPage(sessionId, mark, values);
+    state.webManager.markAgentPage(sessionId, mark, values, how);
     return true;
   } catch {
     return false;
@@ -274,7 +276,8 @@ function runSubstituted(request: GuardRequest, state: GuardState, vault: GuardVa
   if (PAGE_TYPING.has(request.type) && secretRefs.length > 0) {
     const sessionId = sessionOf(request);
     const values = secretRefs.map((ref) => resolveRef(vault, ref).value);
-    if (sessionId === null || !markPage(state, sessionId, 'secret', values)) {
+    const how = request.type === 'WebSessionFillInput' ? 'fill' : 'keys';
+    if (sessionId === null || !markPage(state, sessionId, 'secret', values, how)) {
       return Promise.resolve(errorResponse('WEB_ERROR', `The page is gone. ${NOT_TYPED}`));
     }
   }
@@ -375,8 +378,8 @@ const READ_ADDRESS: PageAccess = { ...READ_PAGE, reaches: (page) => page.secretI
 /** Input that could copy a page's text, or paste the clipboard, which may hold a secret of the session. */
 function inputAccess(carriesOut: boolean, pastes: boolean): PageAccess {
   return {
-    reaches: (page) => (carriesOut && page.secretTyped) || (pastes && page.sessionHoldsSecret),
-    denied: 'The user did not allow this input while a secret is typed into a page of this session: it could copy or paste that secret.',
+    reaches: (page) => (carriesOut && page.secretTyped) || (pastes && page.anyPageHoldsSecret),
+    denied: 'The user did not allow this input while a secret is typed into a web page: it could copy or paste that secret.',
     nothing: 'Nothing was sent to the page.',
   };
 }
@@ -453,6 +456,8 @@ export async function guardSecrets(
   }
 
   const own = withoutGuardFields(request);
+  // Before anything about the request is decided: whether pages still hold their secrets, and the limits on the page it reaches.
+  await state.webManager.beforeAgentRequest(sessionOf(own));
   const access = pageAccessOf(own);
   const response = access !== null
     ? await guardPage(own, access, state, caller, reached, next)
