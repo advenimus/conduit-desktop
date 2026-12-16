@@ -23,4 +23,20 @@ describe("AddSecretPopover", () => {
     await waitFor(() => expect(onInsert).toHaveBeenCalled());
     expect(outerSubmit).not.toHaveBeenCalled();
   });
+
+  it("keeps no typed value once closed, by its button or for another owner", () => {
+    const { rerender } = render(<AddSecretPopover ownerId="o1" onInsert={vi.fn()} />);
+    const button = () => screen.getByRole("button", { name: "Add encrypted secret" });
+    const field = () => screen.queryByPlaceholderText("Leave empty to generate") as HTMLInputElement | null;
+
+    fireEvent.click(button());
+    fireEvent.change(field()!, { target: { value: "fake-typed-secret" } });
+    fireEvent.click(button());
+    fireEvent.click(button());
+    expect(field()!.value).toBe("");
+
+    fireEvent.change(field()!, { target: { value: "fake-typed-secret" } });
+    rerender(<AddSecretPopover ownerId="o2" onInsert={vi.fn()} />);
+    expect(field()?.value ?? "").toBe("");
+  });
 });
