@@ -166,7 +166,7 @@ export function rulesNote(reset: RulesReset): RulesNote {
   if (reset === 'key_lost') {
     return {
       title: 'Agent settings are paused',
-      message: `Conduit could not open the key it checks its agent settings with, so for now it uses the ones that ask most. ${NOW_SAFE} Your saved agent settings are kept and come back once Conduit can open the key. If you change agent settings in Settings, Conduit starts them over with a new key.`,
+      message: `Conduit could not open the key it checks its agent settings with, so for now it uses the ones that ask most. ${NOW_SAFE} Your saved agent settings are kept and come back once Conduit can open the key. Changing them in Settings, Chats and agents starts them over with a new key.`,
     };
   }
   return {
