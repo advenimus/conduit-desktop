@@ -77,6 +77,7 @@ function fakeState() {
       get: (id: string) => ({ type: (t: string) => void sent.push(`${id}:${t}`), sendKey: (k: string) => void sent.push(`${id}:<${k}>`) }),
     },
     webManager: {
+      markAgentPage: (id: string, mark: string, values: string[], how: string) => void sent.push(`${id}:<marked ${mark} ${how}: ${values.join(',')}>`),
       typeText: async (id: string, t: string) => void sent.push(`${id}:${t}`),
       sendKey: (id: string, k: string) => void sent.push(`${id}:<${k}>`),
     },
@@ -142,7 +143,8 @@ describe("typing an entry's login", () => {
     const answer = await invoke('entry_type_login', { id: 'web1', vaultId: 'lin-A', fields: 'username_tab_password', sessionId, sessionType });
 
     const tab = sessionType === 'ssh' || sessionType === 'local_shell' ? `${sessionId}:\t` : `${sessionId}:<Tab>`;
-    expect(state.sent).toEqual([`${sessionId}:ana`, tab, `${sessionId}:${SECRET_PW}`]);
+    const marked = sessionType === 'web' ? [`${sessionId}:<marked secret keys: ${SECRET_PW}>`] : [];
+    expect(state.sent).toEqual([`${sessionId}:ana`, tab, ...marked, `${sessionId}:${SECRET_PW}`]);
     expect(answer).toBeUndefined();
   });
 

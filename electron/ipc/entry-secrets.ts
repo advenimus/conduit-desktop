@@ -54,6 +54,6 @@ export function registerEntrySecretHandlers(): void {
   /** Types a chip's value into a session (watch-only rule applies) or, with none named, into the focused app. */
   handleUserInput('secret_ref_type', async (_e, args: Named<{ ref: unknown } & TypingTarget>) => {
     const type = typingInto(args);
-    await type(state(), [{ text: chipValue(args) }]);
+    await type(state(), [{ text: chipValue(args), secret: true }]);
   });
 }

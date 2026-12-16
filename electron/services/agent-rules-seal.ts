@@ -11,13 +11,14 @@
  *   go back to the ones that ask most, and the user is told once;
  * - anything else (the rules or their tag were changed outside the app): the rules go back to the
  *   ones that ask most, and the user is told once;
- * - a key the key store cannot open or make (a denied keychain prompt, a keyring still locked): the
- *   app uses the rules that ask most until it quits and tells the user, but leaves the file's rules,
- *   their tag and the key as they are, so they come back once the key opens. Saving other rules in
- *   Settings then starts over with a new key;
- * - no key store that protects secrets (Linux without a keyring): nothing can be tagged, so the rules
- *   last only until Conduit quits and every start begins with the ones that ask most, telling the
- *   user when the file held others.
+ * - a key the key store cannot open or make (a denied keychain prompt, a keyring still locked), or no
+ *   key store this run where one sealed the rules before (a saved key or a tag: a Linux keyring not
+ *   yet up at login): the app uses the rules that ask most until it quits and tells the user, but
+ *   leaves the file's rules, their tag and the key as they are, so they come back once the key opens.
+ *   Saving other rules in Settings then starts over with a new key;
+ * - no key store that protects secrets, and none ever did here (Linux without a keyring): nothing can
+ *   be tagged, so the rules last only until Conduit quits and every start begins with the ones that
+ *   ask most, telling the user when the file held others.
  */
 
 import crypto from 'node:crypto';
@@ -83,6 +84,8 @@ export interface RulesKey {
   readonly made: boolean;
   /** A key store protects secrets here. */
   readonly storeUsable: boolean;
+  /** A rules key is saved on this computer: a key store protected secrets here before. */
+  readonly keySaved?: boolean;
 }
 
 export interface RulesVerdict {
@@ -102,7 +105,8 @@ export function rulesVerdict(stored: AgentRules, tag: unknown, opened: RulesKey)
     write: opened.key !== null || !isSafe(stored),
     keepFile: false,
   });
-  if (opened.key === null && opened.storeUsable) {
+  // A key store that works on this computer, or did (a saved key, tagged rules), but gives no key now: the file waits for it.
+  if (opened.key === null && (opened.storeUsable || opened.keySaved === true || typeof tag === 'string')) {
     return { rules: SAFE_AGENT_RULES, reset: widensDefaults(stored) ? 'key_lost' : null, write: false, keepFile: true };
   }
   if (opened.key === null) return reset('no_key_store');
@@ -125,7 +129,7 @@ export async function openRulesKey(deps: RulesKeyDeps): Promise<RulesKey> {
   let usable = false;
   try {
     usable = await deps.storeUsable();
-    if (!usable) return { key: null, made: false, storeUsable: false };
+    if (!usable) return { key: null, made: false, storeUsable: false, keySaved: fs.existsSync(deps.keyFile()) };
     if (fs.existsSync(deps.keyFile())) {
       const key = await openLocalKey(deps.secureStore, deps.keyFile(), `${LOG} the agent settings key could not be opened`);
       return { key, made: false, storeUsable: true };
@@ -137,9 +141,14 @@ export async function openRulesKey(deps: RulesKeyDeps): Promise<RulesKey> {
   }
 }
 
-/** A new rules key, in place of one that does not open; null when none can be made. Never throws. */
+/**
+ * A new rules key, in place of one that does not open; null when none can be made, and with no key
+ * store that protects secrets this run, so a saved key is never replaced by one sealed without it.
+ * Never throws.
+ */
 export async function newRulesKey(deps: RulesKeyDeps): Promise<Buffer | null> {
   try {
+    if (!(await deps.storeUsable())) return null;
     return await createLocalKey(deps.secureStore, deps.keyFile());
   } catch (err) {
     console.warn(`${LOG} the agent settings key could not be made`, { name: err instanceof Error ? err.name : 'Error' });

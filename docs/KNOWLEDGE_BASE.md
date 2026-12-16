@@ -155,14 +155,22 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
   - After a secret is typed into a page, by an agent or by the desktop app's own autofill, a page
     script, a screenshot or a read of the page's text always asks, saying a secret was typed there,
-    while the page still holds the value: until the tab loads another page, or until a check finds
-    the value nowhere in the page. The check runs in a world of the app's own, right before an agent
-    request decides whether to ask and when a single-page app changes its route; it looks at every
-    form field, every attribute, the page's text, open shadow roots and same-origin frames. Only a
-    value that went into the page by a fill the app saw finish (into a password field, or into no
-    field) is checked; a value typed as keys, or filled into another field, can end up where no check
-    sees it (a terminal drawn on a canvas, a frame from another origin), so the page holds it until
-    the tab loads another page. So does agent input that could copy the page's text out of it:
+    until the tab loads another page. Only one kind of page may stop asking sooner, so a single-page
+    app that signs in without a new page stops asking once its login form is gone: one whose every
+    secret went in by a fill into a password field (the unasked fill, or the app's autofill into a
+    password field of a page no agent ran a script in), done and noted with its field in a world of
+    the app's own, with no agent input since that could change text in the page (typing, another
+    fill, a drag, a page script, any click but one plain left click, any key but Enter), and where a
+    check in that world, right before an agent request decides whether to ask and when the app
+    changes its route, finds every filled field gone from the page with no real edit and the value
+    in no form field, attribute, page text, open shadow root, same-origin frame, address or title.
+    Any other secret (typed as keys, filled into another field, or edited afterwards) can end up
+    where no check sees it or in a form no exact match finds (a terminal drawn on a canvas, a frame
+    from another origin, the value with one character added), so the page holds it until the tab
+    loads another page. A page that does not answer a check in time keeps holding it. The browser
+    puts text field values back into a page the tab returns to as a new document, so a value a tab
+    typed anywhere but a password field marks every page that may be such a return until the app's
+    world says it loaded as a new page. So does agent input that could copy the page's text out of it:
     any key with Ctrl, Cmd or Alt (copy, cut, select all on every platform), Shift with a named key
     (Shift+Delete cuts, Shift+arrows select), Tab and any other named key but Enter, Backspace,
     Delete, Escape, Space, the arrows, Home, End, Page Up and Page Down, a click that is not a single

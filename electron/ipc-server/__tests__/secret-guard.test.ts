@@ -56,6 +56,7 @@ const state = {
     agentPage: () => { throw new Error('not a web session'); },
     markAgentPage: () => { throw new Error('not a web session'); },
     beforeAgentRequest: async () => {},
+    agentEditsText: () => () => undefined,
   },
   // Every destination is pinned on this device: these tests are about refs and scrubbing.
   destinationPins: { matches: () => true, pin: () => {} },

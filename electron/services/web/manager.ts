@@ -17,7 +17,7 @@ import sharp from 'sharp';
 import { WebSession, type WebSessionInfo } from './session.js';
 import { WebTab, type WebTabInfo } from './tab.js';
 import { faviconDataUrl } from './favicon.js';
-import type { DiscoveryResult, FillResult } from './autofill.js';
+import type { DiscoveryResult } from './autofill.js';
 import type { PickerResult } from './picker.js';
 import { resolveWebEngine, type WebEngineType } from './engines/factory.js';
 import { WebView2Session } from './webview2-session.js';
@@ -34,6 +34,7 @@ import { openDownloadedFile } from '../open-target.js';
 import { currentCaller } from '../request-caller.js';
 import { capturePageReliably } from './capture.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
+import { newHistoryEntry, type FillEnd } from './page-secret.js';
 
 const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
 
@@ -69,6 +70,13 @@ type WatchedWindow = ViewParent & { on(event: 'show' | 'restore' | 'closed', lis
 // A view in the host keeps a non-zero size so it can still be captured and its page lays out as before.
 const HOST_VIEW_WIDTH = 1280;
 const HOST_VIEW_HEIGHT = 800;
+
+/** Where a login fill put the password (page-secret.ts); `scripted`: an agent ran a script in the page. */
+function loginFillEnd(result: autofill.AutofillResult | null, scripted: boolean): FillEnd {
+  if (result === null || result.phase === 'error') return 'other';
+  if (!result.fieldsFilled.includes('password')) return 'nothing';
+  return result.passwordField === true && !scripted ? 'password' : 'other';
+}
 
 function hostBoundsOf(bounds: Bounds | null): Bounds {
   return {
@@ -118,6 +126,8 @@ export class WebSessionManager implements EndsSessions {
   /** WebView2 sessions a secret was typed into, and those an agent ran a script in (see agentPage). */
   private wv2SecretTyped = new Set<string>();
   private wv2Scripted = new Set<string>();
+  /** Agent input that could change text, still on its way to each session's page (agentEditsText). */
+  private readonly editsUnderWay = new Map<string, number>();
   /** Per-tab WebView2 sessions — maps tabId to its own WebView2Session.
    *  Each tab in a WebView2 session gets its own helper process. */
   private wv2TabMap = new Map<string, WebView2Session>();
@@ -1056,12 +1066,6 @@ export class WebSessionManager implements EndsSessions {
     return autofill.discoverFields(wv2, tab, sessionId);
   }
 
-  async fillFields(sessionId: string, username: string | null, password: string | null, userSelector: string | null, pwSelector: string | null): Promise<FillResult> {
-    const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return autofill.fillFields(wv2, tab, sessionId, username, password, userSelector, pwSelector);
-  }
-
   async clickElement(sessionId: string, selector: string): Promise<boolean> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
@@ -1101,32 +1105,38 @@ export class WebSessionManager implements EndsSessions {
     };
     const onSite = () => mayFillLogin({ agentDriven: active.agentDriven, page: page() }, site);
     const mayFill = async () => onSite() && (await userAllows()) && onSite();
-    const result = await this.settledFill(wv2 ? null : active, password, () =>
-      autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, this.markedFill(sessionId, wv2 ? null : active, password, mayFill)));
+    const login = this.loginFill(sessionId, wv2 ? null : active, password);
+    const result = await login.settled(() =>
+      autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, login.marked(mayFill)));
     return declined ? { ...result, phase: 'declined', error: 'The user chose not to fill a page an agent ran a script in' } : result;
   }
 
   /**
    * Conduit's own fill puts the login into a page an agent may read: once a fill is allowed, the page
    * is marked as holding a secret, in the same turn the fill goes out, so an agent's read of it asks.
+   * Once the fill is done, the mark knows where the password went (page-secret.ts): into a password
+   * field of a page no agent ran a script in, which Conduit noted, or anywhere else.
    */
-  private markedFill(sessionId: string, tab: WebTab | null, password: string | null, mayFill: () => boolean | Promise<boolean>): () => Promise<boolean> {
-    return async () => {
-      if (!(await mayFill())) return false;
-      const values = password ? [password] : [];
-      if (tab === null) this.markAgentPage(sessionId, 'secret', values);
-      else this.markTab(tab, 'secret', values, 'fill');
-      return true;
+  private loginFill(sessionId: string, tab: WebTab | null, password: string | null) {
+    const ids: number[] = [];
+    return {
+      marked: (mayFill: () => boolean | Promise<boolean>) => async (): Promise<boolean> => {
+        if (!(await mayFill())) return false;
+        const values = password ? [password] : [];
+        if (tab === null) this.markAgentPage(sessionId, 'secret', values);
+        else ids.push(...this.markTab(sessionId, tab, 'secret', values, 'fill'));
+        return true;
+      },
+      settled: async (fill: () => Promise<autofill.AutofillResult>): Promise<autofill.AutofillResult> => {
+        let result: autofill.AutofillResult | null = null;
+        try {
+          result = await fill();
+          return result;
+        } finally {
+          if (tab !== null) tab.secret.settle(ids, loginFillEnd(result, tab.agentScripted));
+        }
+      },
     };
-  }
-
-  /** Runs a fill of the login; once it is done, the password it typed is in a field or nowhere. */
-  private async settledFill<T>(tab: WebTab | null, password: string | null, fill: () => Promise<T>): Promise<T> {
-    try {
-      return await fill();
-    } finally {
-      if (tab !== null && password) tab.secret.filled(password);
-    }
   }
 
   /** Fill one Chromium tab on page load (the one whose page loaded), whether or not it is the active tab. */
@@ -1138,8 +1148,8 @@ export class WebSessionManager implements EndsSessions {
     if (!tab) return { success: false, phase: 'error', fieldsFilled: [], error: `Tab not found: ${tabId}` };
     // A page an agent ran a script in could pass the login on; the Autofill button asks first.
     const mayFill = async () => (await mayAutoFillLogin(() => ({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }), rule, appLoginPatternMatcher())) && !tab.agentScripted;
-    return this.settledFill(tab, password, () =>
-      autofill.executeAutofill(undefined, tab, sessionId, username, password, config, this.markedFill(sessionId, tab, password, mayFill)));
+    const login = this.loginFill(sessionId, tab, password);
+    return login.settled(() => autofill.executeAutofill(undefined, tab, sessionId, username, password, config, login.marked(mayFill)));
   }
 
   async startSelectorPicker(sessionId: string): Promise<PickerResult | null> {
@@ -1214,9 +1224,9 @@ export class WebSessionManager implements EndsSessions {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const tab = wv2 ? null : this.getActiveTabOrThrow(sessionId);
-    const outcome = await interaction.webFillInput(wv2, tab?.view ?? undefined, selector, value, passwordFieldOnly);
-    // In a password field, or in no field: Conduit can check the page for it. Any other field may pass it on unseen.
-    if (tab !== null && (passwordFieldOnly || outcome !== true)) tab.secret.filled(value);
+    const { outcome, passwordField } = await interaction.webFillInput(wv2, tab?.view ?? undefined, selector, value, passwordFieldOnly);
+    // Only the fill the secret typing rule allows unasked goes into a password field of a page no agent ran a script in.
+    if (tab !== null) tab.secret.filled(value, outcome !== true ? 'nothing' : passwordFieldOnly && passwordField ? 'password' : 'other');
     return outcome;
   }
 
@@ -1261,31 +1271,57 @@ export class WebSessionManager implements EndsSessions {
       return;
     }
     const tab = this.getSession(sessionId).getActiveTab();
-    if (tab) this.markTab(tab, mark, values, how);
+    if (tab) this.markTab(sessionId, tab, mark, values, how);
   }
 
   /**
    * On a page an agent reached, a secret mark starts the page's copy guard (copy-guard.ts) before the
-   * caller sends the secret: both go to the page in the order they are sent.
+   * caller sends the secret: both go to the page in the order they are sent. A mark made while agent
+   * input that could change text is on its way to the session lasts until a new document. Returns the
+   * ids of the fills marked.
    */
-  private markTab(tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[], how: 'fill' | 'keys' = 'keys'): void {
+  private markTab(sessionId: string, tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[], how: 'fill' | 'keys' = 'keys'): number[] {
     if (mark === 'scripted') {
       tab.agentScripted = true;
-      return;
+      return [];
     }
-    tab.secret.mark(values, how);
+    const ids = tab.secret.mark(values, how);
+    if ((this.editsUnderWay.get(sessionId) ?? 0) > 0) tab.secret.agentEdited();
+    return ids;
   }
 
   /**
-   * Before an agent's request runs (secret-guard.ts): every page that holds a typed secret is checked
-   * for it again, the page in front of `sessionId` counts as reached by an agent and has its copy guard
-   * running, and a typed value of a page an agent reached is taken off the clipboard.
+   * An agent's input that could change text (page-input.ts) goes to a page of `sessionId` now. Every
+   * mark on the session's pages, whichever tab the input lands in, then lasts until a new document; with
+   * `underWay`, so does every mark made until the returned stop is called (input that lands over time).
+   */
+  agentEditsText(sessionId: string, underWay: boolean): () => void {
+    for (const tab of this.sessions.get(sessionId)?.tabs ?? []) tab.secret.agentEdited();
+    if (!underWay) return () => undefined;
+    this.editsUnderWay.set(sessionId, (this.editsUnderWay.get(sessionId) ?? 0) + 1);
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      const left = (this.editsUnderWay.get(sessionId) ?? 1) - 1;
+      if (left > 0) this.editsUnderWay.set(sessionId, left);
+      else this.editsUnderWay.delete(sessionId);
+    };
+  }
+
+  /**
+   * Before an agent's request runs (secret-guard.ts): the page in front of `sessionId` is checked for
+   * its typed secrets again and counts as reached by an agent, with its copy guard running, and a typed
+   * value of a page an agent reached is taken off the clipboard. A page that does not answer in time
+   * keeps its mark and holds the request up no longer (page-secret.ts).
    */
   async beforeAgentRequest(sessionId: string | null): Promise<void> {
-    await Promise.all(this.chromiumTabs().filter((t) => t.secret.held).map((t) => t.secret.recheck()));
     const session = sessionId === null || this.wv2Sessions.has(sessionId) ? undefined : this.sessions.get(sessionId);
-    for (let tab = session?.getActiveTab() ?? null; tab !== null && !tab.secret.ready; tab = session?.getActiveTab() ?? null) {
-      await tab.secret.reach();
+    const front = () => session?.getActiveTab() ?? null;
+    await front()?.secret.recheck();
+    const tried = new Set<WebTab>();
+    for (let tab = front(); tab !== null && !tab.secret.ready && !tried.has(tab); tab = front()) {
+      if (!(await tab.secret.reach())) tried.add(tab);
     }
     await this.clearTypedFromClipboard();
   }
@@ -1599,16 +1635,22 @@ export class WebSessionManager implements EndsSessions {
     // ── Navigation state tracking ──
     view.webContents.on('did-start-navigation', (details) => {
       if (!details.isMainFrame) return;
+      if (!details.isSameDocument) tab.secret.leaving();
       tab.isLoading = true;
       tab.url = details.url;
       this.emitNavState(sessionId, tab);
     });
 
+    const historySpot = () => ({ index: view.webContents.navigationHistory.getActiveIndex(), length: view.webContents.navigationHistory.length() });
     view.webContents.on('did-navigate', (_event, url) => {
-      // A new document: nothing of the last page's scripts or field values is left (Electron keeps no back-forward cache).
+      // A new document: nothing of the last page's scripts is left (Electron keeps no back-forward cache).
+      // The browser may put field values back into one the tab returns to (page-secret.ts).
+      const spot = historySpot();
+      const newEntry = newHistoryEntry(tab.historySpot, spot);
+      tab.historySpot = spot;
       tab.page += 1;
       tab.agentScripted = false;
-      tab.secret.navigated();
+      tab.secret.navigated(newEntry);
       tab.url = url;
       tab.isLoading = false;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
@@ -1617,8 +1659,13 @@ export class WebSessionManager implements EndsSessions {
       this.emitNavState(sessionId, tab);
     });
 
+    view.webContents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame) => {
+      if (!isMainFrame) tab.historySpot = historySpot();
+    });
+
     view.webContents.on('did-navigate-in-page', (_event, url) => {
-      // A single-page app changed its route: a login form it took away no longer holds the secret.
+      tab.historySpot = historySpot();
+      // A single-page app changed its route: a login form it took away may no longer hold the secret.
       void tab.secret.recheck();
       tab.url = url;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
@@ -1627,6 +1674,7 @@ export class WebSessionManager implements EndsSessions {
     });
 
     view.webContents.on('did-stop-loading', () => {
+      tab.secret.loaded();
       tab.isLoading = false;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
       tab.canGoForward = view.webContents.navigationHistory.canGoForward();

@@ -9,7 +9,7 @@ import { createPairingService, type PairingService } from '../services/pairing/p
 import { qrSvg } from '../services/pairing/qr-picture.js';
 import { relayLinkUrl } from '../services/pairing/relay-address.js';
 import { RelayLink } from '../services/relay/relay-link.js';
-import { onSystemResume } from '../services/relay/relay-resume.js';
+import { lookForSleep, onSystemResume } from '../services/relay/relay-resume.js';
 import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { AppState } from '../services/state.js';
 import { remotesChanged, syncRemoteLinks } from './remote-links.js';
@@ -35,6 +35,7 @@ function createService(state: AppState): PairingService {
         getToken: () => relayToken(linkId),
         openSocket: openRelaySocket,
         onResume: onSystemResume,
+        lookForSleep,
         onFrame,
         onState,
         onPeer,

@@ -96,6 +96,9 @@ export interface SendKeysResult {
   screen?: string[];
 }
 
+/** Why a terminal chat asked for before the account ended does not start. */
+export const AGENT_TERMINALS_CLOSED = 'The account changed while the terminal chat was starting, so it did not start.';
+
 const MAX_BUFFER_LINES = 10_000;
 const DRAIN_AMOUNT = 1_000;
 
@@ -126,6 +129,7 @@ export class TerminalManager implements EndsSessions {
   private sessions = new Map<string, SessionEntry>();
   private readonly ends = new SessionEnds();
   private agentSessionIds = new Set<string>();
+  private agentEpoch = 0;
   private readonly terminalChatList = new TerminalChats();
   private getMainWindow: () => BrowserWindow | null;
 
@@ -193,14 +197,32 @@ export class TerminalManager implements EndsSessions {
     cwd?: string;
     /** The program's whole environment: an agent's is built by hand, never copied from the app's. */
     env?: Readonly<Record<string, string>>;
+    /** Runs once, when the program exits or the terminal closes, whichever comes first. */
     onExit?: () => void;
     /** The provider of the terminal chat this terminal is; a paired phone lists it. */
     chatProvider?: ChatProvider;
+    /**
+     * `agentTerminalsEpoch` read before the terminal was asked for: when agent terminals were all
+     * closed since (the account ended), nothing starts and this throws.
+     */
+    startedIn?: number;
   }): string {
+    if (opts.startedIn !== undefined && opts.startedIn !== this.agentEpoch) throw new Error(AGENT_TERMINALS_CLOSED);
     const id = randomUUID();
     const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env, inheritEnv: false });
-    if (opts.onExit) pty.pty.onExit(opts.onExit);
     const entry = this.attachLocal(id, pty, 'unknown');
+    if (opts.onExit) {
+      const onExit = opts.onExit;
+      let ran = false;
+      // A program that ignores the hangup keeps running after close, but its token ends with the terminal.
+      const once = () => {
+        if (ran) return;
+        ran = true;
+        onExit();
+      };
+      pty.pty.onExit(once);
+      entry.closeListeners.add(once);
+    }
     this.agentSessionIds.add(id);
     if (opts.chatProvider) this.terminalChatList.add(id, opts.chatProvider, entry);
     return id;
@@ -476,9 +498,18 @@ export class TerminalManager implements EndsSessions {
     return Array.from(this.sessions.keys());
   }
 
-  /** Ends every CLI agent terminal (terminal chats among them): their programs and what they printed. */
+  /**
+   * Ends every CLI agent terminal (terminal chats among them): their programs and what they printed.
+   * One asked for before this and not yet started never starts (createAgentTerminal's `startedIn`).
+   */
   closeAgentTerminals(): void {
+    this.agentEpoch += 1;
     for (const id of [...this.agentSessionIds]) this.close(id);
+  }
+
+  /** Changes each time every agent terminal is closed; see createAgentTerminal's `startedIn`. */
+  get agentTerminalsEpoch(): number {
+    return this.agentEpoch;
   }
 
   isAgentTerminal(sessionId: string): boolean {

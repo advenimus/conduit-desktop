@@ -232,6 +232,28 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(await takeNote()).toBeNull();
   });
 
+  it('leaves rules a key store sealed before in place when the key store is not up at a start (a keyring that starts after Conduit), and never replaces the key', async () => {
+    const first = await checkedStart();
+    first.writeSettings({ ...first.readSettings(), allow_external_agents: true, trusted_vaults: [TRUST] as never });
+    const sealed = onDisk();
+    const keyFile = path.join(dataDir.current, 'agent-rules.key');
+    const keyBefore = fs.readFileSync(keyFile);
+
+    keyStoreUsable = false;
+    const paused = await checkedStart();
+    expect(paused.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ title: 'Agent settings are paused' });
+    expect(onDisk()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST], agent_rules_tag: sealed.agent_rules_tag });
+    await handlers.get('settings_save')!({}, { settings: { ...paused.readSettings(), external_agent_mode: 'ask_for_changes' } });
+    expect(onDisk()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST], agent_rules_tag: sealed.agent_rules_tag });
+    expect(fs.readFileSync(keyFile)).toEqual(keyBefore);
+
+    keyStoreUsable = true;
+    const back = await checkedStart();
+    expect(back.readSettings()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST] });
+    expect(await takeNote()).toBeNull();
+  });
+
   it('keeps the rules only until Conduit quits where no key store protects secrets, and says so', async () => {
     keyStoreUsable = false;
     editedWhileClosed(WIDE);

@@ -62,6 +62,8 @@ export function registerTerminalHandlers(): void {
         throw new Error(`Invalid engine type: ${engineType}`);
       }
 
+      // Read before the install check: an account that ends meanwhile closes agent terminals, and this one never starts.
+      const startedIn = state.terminalManager.agentTerminalsEpoch;
       const launch = await terminalChatLaunch({ findInstall: (program) => findInstall(program), tokens: agentSessionTokens }, engineType);
       try {
         const settings = readSettings();
@@ -89,6 +91,7 @@ export function registerTerminalHandlers(): void {
           env: launch.env,
           onExit: launch.release,
           chatProvider: engineType === 'codex' ? 'codex' : 'claude',
+          startedIn,
         });
       } catch (err) {
         // The program never started, so its exit will not end the token.

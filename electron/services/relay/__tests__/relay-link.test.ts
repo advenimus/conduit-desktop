@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RelayLink, type RelayLinkState, type RelaySocketEvents } from '../relay-link.js';
 import type { RelayGrant } from '../relay-token.js';
 import { LIVE_ANSWER_GRACE_MS } from '../relay-backoff.js';
+import { systemWakes, type SystemWakes } from '../relay-resume.js';
 
 interface FakeSocket {
   url: string;
@@ -12,7 +13,7 @@ interface FakeSocket {
   closedWith: number | null;
 }
 
-function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; silenceMs?: number; serverDown?: () => boolean } = {}) {
+function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; silenceMs?: number; serverDown?: () => boolean; wakes?: SystemWakes } = {}) {
   const wakes = new Set<() => void>();
   const sockets: FakeSocket[] = [];
   let tokenAsks = 0;
@@ -46,8 +47,13 @@ function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; 
     ...(opts.silenceMs === undefined ? {} : { silenceMs: opts.silenceMs }),
     onResume: (listener) => {
       wakes.add(listener);
-      return () => wakes.delete(listener);
+      const heard = opts.wakes?.onResume(listener);
+      return () => {
+        wakes.delete(listener);
+        heard?.();
+      };
     },
+    ...(opts.wakes ? { lookForSleep: opts.wakes.look } : {}),
   });
   const latest = () => sockets[sockets.length - 1]!;
   /** The computer wakes, as Electron's powerMonitor says. */
@@ -404,6 +410,38 @@ describe('the desktop side of a relay link', () => {
     h.latest().events.onMessage(Buffer.from([3]), true);
     expect(h.frames).toEqual([Buffer.from([3])]);
     h.link.stop();
+    expect(h.wakes.size).toBe(0);
+  });
+
+  it('sees a sleep that no wake event reported, before it serves a frame that came in on waking', async () => {
+    const clock = { wall: 0, mono: 0 };
+    const ticks: (() => void)[] = [];
+    const wakes = systemWakes({ wall: () => clock.wall, mono: () => clock.mono, every: (_ms, tick) => { ticks.push(tick); return () => ticks.splice(0); } });
+    const h = harness({ wakes, silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    const before = h.latest();
+    before.events.onOpen();
+    before.events.onMessage(Buffer.from([1]), true);
+    expect(h.frames).toEqual([Buffer.from([1])]);
+
+    // An hour asleep: the wall clock moved on, the forward-only clock did not.
+    clock.wall += 60 * 60_000;
+    clock.mono += 10;
+    before.events.onMessage(Buffer.from([2]), true);
+    expect(h.frames).toEqual([Buffer.from([1])]);
+    expect(before.closedWith).toBe(1000);
+    expect(h.link.state).toBe('waiting');
+    h.link.stop();
+    expect(ticks).toEqual([]);
+  });
+
+  it('drops its wake listener when the link is removed', async () => {
+    const h = harness();
+    h.link.start();
+    await flush();
+    h.latest().events.onRefused(404, null);
+    expect(h.link.state).toBe('stopped');
     expect(h.wakes.size).toBe(0);
   });
 

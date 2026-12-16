@@ -41,8 +41,10 @@ const TYPISTS: Readonly<Record<string, Typist>> = {
     else session.sendKey('Tab', []);
   },
   web: async (state, id, step) => {
-    if ('text' in step) await state.webManager.typeText(id, step.text);
-    else state.webManager.sendKey(id, 'Tab', [], 'press');
+    if (!('text' in step)) return state.webManager.sendKey(id, 'Tab', [], 'press');
+    // Like Conduit's own fill: the page holds the secret from before it is typed, so an agent's read of it asks.
+    if (step.secret) state.webManager.markAgentPage(id, 'secret', [step.text], 'keys');
+    await state.webManager.typeText(id, step.text);
   },
 };
 

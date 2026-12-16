@@ -72,6 +72,8 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
   const valuesGone = new Set<string>();
   /** The sessions each agent request was checked for before anything about it was decided. */
   const checkedBefore: (string | null)[] = [];
+  /** The sessions agent input that could change page text was handed to, in order. */
+  const editsSent: string[] = [];
   const markOf = (id: string) => {
     if (!pages.has(id)) throw new Error('not a web session');
     if (!marks.has(id)) marks.set(id, { page: 0, scripted: false, secretTyped: false, asKeys: false, typed: [], carried: [] });
@@ -116,6 +118,13 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
           m.typed.push(...values);
         }
       },
+      /** Input that could change text ends any early end of the session's mark, as page-secret.ts does. */
+      agentEditsText: (id: string) => {
+        editsSent.push(id);
+        const m = marks.get(id);
+        if (m?.secretTyped) m.asKeys = true;
+        return () => undefined;
+      },
       beforeAgentRequest: async (id: string | null) => {
         checkedBefore.push(id);
         for (const [session, m] of marks) {
@@ -144,7 +153,7 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
     sessions.register(record);
     return record;
   };
-  return { state, approvals, open, pages, frames, marks, navigate, sessions, vault, pins, pinAll, otherTabs, valuesGone, checkedBefore };
+  return { state, approvals, open, pages, frames, marks, navigate, sessions, vault, pins, pinAll, otherTabs, valuesGone, checkedBefore, editsSent };
 }
 
 const typed = (next: ReturnType<typeof vi.fn>) => next.mock.calls.map((c) => (c[0] as { payload: Record<string, unknown> }).payload);
@@ -1044,6 +1053,62 @@ describe('a page a secret was typed into', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it('keeps asking after keys that edit the filled field, even when the exact value is gone (fill, Home, ArrowRight, a character, then a page script)', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const input = vi.fn(async () => successResponse({ success: true }));
+    for (const [type, payload] of [
+      ['WebSessionSendKey', { key: 'Home' }],
+      ['WebSessionSendKey', { key: 'ArrowRight' }],
+      ['WebSessionType', { text: 'Z' }],
+    ] as const) {
+      await guardSecrets({ type, payload: { session_id: 'w', ...payload } }, s.state, input, { agent: null }, reachedVault(s.state));
+    }
+    expect(input).toHaveBeenCalledTimes(3);
+    expect(s.editsSent).toEqual(['w', 'w', 'w', 'w']);
+    s.valuesGone.add('w');
+    const next = vi.fn(async () => successResponse({ result: 'hZunter2' }));
+    const pending = guardSecrets({ type: 'WebSessionExecuteJs', payload: READS[0][1] }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('lets a plain click and Enter through without ending the early end of the mark, so "fill, then Sign in" reads unasked once the form is gone', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const fillsOwn = [...s.editsSent];
+    const input = vi.fn(async () => successResponse({ success: true }));
+    await guardSecrets({ type: 'WebSessionClick', payload: { session_id: 'w', x: 5, y: 5 } }, s.state, input, { agent: null }, reachedVault(s.state));
+    await guardSecrets({ type: 'WebSessionSendKey', payload: { session_id: 'w', key: 'Enter' } }, s.state, input, { agent: null }, reachedVault(s.state));
+    await guardSecrets({ type: 'WebSessionClickElement', payload: { session_id: 'w', selector: '#sign-in' } }, s.state, input, { agent: null }, reachedVault(s.state));
+    expect(s.editsSent).toEqual(fillsOwn);
+    s.valuesGone.add('w');
+    const next = vi.fn(async () => successResponse({ result: 'dashboard' }));
+    await guardSecrets({ type: 'WebSessionExecuteJs', payload: READS[0][1] }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(s.approvals.listPending()).toEqual([]);
+  });
+
+  it('marks the edits of a later fill into the page before that fill marks its own value', async () => {
+    const s = onLoginPage();
+    const order: string[] = [];
+    const markAgentPage = s.state.webManager.markAgentPage;
+    s.state.webManager.markAgentPage = (...args) => {
+      order.push('mark');
+      markAgentPage(...args);
+    };
+    const agentEditsText = s.state.webManager.agentEditsText;
+    s.state.webManager.agentEditsText = (id: string) => {
+      order.push('edits');
+      return agentEditsText(id);
+    };
+    await fillUnasked(s);
+    expect(order).toEqual(['edits', 'mark']);
+    expect(s.marks.get('w')).toMatchObject({ secretTyped: true, asKeys: false });
+  });
+
   it('leaves reads that show no field values alone: the page title, its address, its elements', async () => {
     const s = onLoginPage();
     await fillUnasked(s);
@@ -1367,5 +1432,24 @@ describe('pasting while a web page holds a secret typed into it', () => {
     await guardSecrets({ type: 'WebSessionSendKey', payload: { session_id: 'w', key: 'v', modifiers: ['ctrl'] } }, s.state, next, { agent: null }, reachedVault(s.state));
     expect(next).toHaveBeenCalledTimes(5);
     expect(s.approvals.listPending()).toEqual([]);
+  });
+});
+
+describe('a request held up before anything about it is decided', () => {
+  it('never runs once its caller stopped waiting, whatever the page checks find later', async () => {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    let answer!: () => void;
+    s.state.webManager.beforeAgentRequest = () => new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const gone = new AbortController();
+    const next = vi.fn(async () => successResponse({ success: true }));
+    const pending = guardSecrets({ type: 'WebSessionClick', payload: { session_id: 'w', x: 1, y: 1 } }, s.state, next, { agent: null, signal: gone.signal }, reachedVault(s.state));
+    gone.abort();
+    answer();
+    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'CALLER_GONE' } });
+    expect(next).not.toHaveBeenCalled();
   });
 });
