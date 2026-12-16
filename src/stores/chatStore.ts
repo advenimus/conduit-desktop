@@ -155,7 +155,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 const chatDefaults = (): ChatDefaults => useSettingsStore.getState().chatDefaults;
 
-/** An empty chat on the provider's default model and effort (Settings > AI > New chats). */
+/** An empty chat on the provider's default model and effort (Settings > Chats and agents > New chats). */
 function freshTranscript(provider: ChatProvider, approvalMode: ApprovalMode | null, reach?: VaultReach, defaults = chatDefaults(), memoryOff = false): ChatTranscript {
   const { model, effort } = startingChoice(defaults, provider);
   return newTranscript(provider, model, approvalMode, reach, effort, memoryOff);

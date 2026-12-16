@@ -30,7 +30,7 @@ interface SettingsState {
   sessionDefaultsWeb: WebGlobalDefaults;
   sessionDefaultsTerminal: TerminalGlobalDefaults;
   sessionDefaultsSsh: SshGlobalDefaults;
-  /** What a new chat starts on (Settings > AI > New chats). */
+  /** What a new chat starts on (Settings > Chats and agents > New chats). */
   chatDefaults: ChatDefaults;
   loaded: boolean;
   refresh: () => Promise<void>;

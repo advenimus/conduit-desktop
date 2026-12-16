@@ -6,7 +6,7 @@ import type { ChatProvider } from "../lib/chatEvents";
 type Statuses = Record<"claude-code" | "codex", ProviderStatus>;
 
 interface ProviderStatusState {
-  /** Where each program is and its version, as Settings, AI shows it; null until the first check answers. */
+  /** Where each program is and its version, as Settings, Chats and agents shows it; null until the first check answers. */
   statuses: Statuses | null;
   checking: boolean;
   /** Asks the main process again: `--version` for both programs, and how `provider` is signed in. */

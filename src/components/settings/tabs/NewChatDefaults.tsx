@@ -62,7 +62,7 @@ function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvi
   );
 }
 
-/** Settings > AI > New chats: the provider, model and effort a new chat starts on. */
+/** Settings > Chats and agents > New chats: the provider, model and effort a new chat starts on. */
 export default function NewChatDefaults({ settings, setSettings }: Pick<TabProps, "settings" | "setSettings">) {
   const defaults = readChatDefaults(settings.chat_defaults);
   const change = (next: ChatDefaults) => setSettings((s) => ({ ...s, chat_defaults: next }));

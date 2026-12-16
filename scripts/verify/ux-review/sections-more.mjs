@@ -212,14 +212,14 @@ export const settings = {
     const d = await launchReviewDevice(ctx, rec, 'ai', standIns);
     await openSettings(d, 'ai/agent');
     await ctx.ui.waitFor(async () => (await d.page.evaluate(() => document.querySelector('[data-cv-settings] [data-cv-provider="codex"]')?.innerText ?? '')).includes('Not checked'), { label: 'the install check' });
-    await rec.shot(d, 'settings-ai-top', 'Settings, AI: top of the tab with the provider rows');
+    await rec.shot(d, 'settings-ai-top', 'Settings, Chats and agents: top of the tab with the provider rows');
     await ctx.ui.clickText(d, 'Check sign-in', { exact: true });
     await ctx.ui.waitFor(async () => (await d.page.evaluate(() => document.querySelector('[data-cv-settings] [data-cv-provider="codex"]')?.innerText ?? '')).includes('Signed in'), { label: 'the sign-in check' });
-    await rec.shot(d, 'settings-ai-signed-in', 'Settings, AI: after Check sign-in');
+    await rec.shot(d, 'settings-ai-signed-in', 'Settings, Chats and agents: after Check sign-in');
     await scrollSettingsTo(d, 0.5);
-    await rec.shot(d, 'settings-ai-middle', 'Settings, AI: middle of the tab');
+    await rec.shot(d, 'settings-ai-middle', 'Settings, Chats and agents: middle of the tab');
     await scrollSettingsTo(d, 1);
-    await rec.shot(d, 'settings-ai-bottom', 'Settings, AI: bottom of the tab');
+    await rec.shot(d, 'settings-ai-bottom', 'Settings, Chats and agents: bottom of the tab');
   },
 };
 
@@ -246,7 +246,7 @@ export const errors = {
     await errorChat(ctx, rec, d, 'err-missing');
     await openSettings(d, 'ai/agent');
     await ctx.ui.sleep(1500);
-    await rec.shot(d, 'err-missing-settings', 'Settings, AI with Claude not installed');
+    await rec.shot(d, 'err-missing-settings', 'Settings, Chats and agents with Claude not installed');
     await ctx.quitDevice(d);
 
     // Claude too old: a stub that reports an old version.
@@ -256,7 +256,7 @@ export const errors = {
     await errorChat(ctx, rec, d, 'err-old');
     await openSettings(d, 'ai/agent');
     await ctx.ui.sleep(1500);
-    await rec.shot(d, 'err-old-settings', 'Settings, AI with Claude too old');
+    await rec.shot(d, 'err-old-settings', 'Settings, Chats and agents with Claude too old');
     await ctx.quitDevice(d);
 
     // Codex signed out: the one recording from the real provider.

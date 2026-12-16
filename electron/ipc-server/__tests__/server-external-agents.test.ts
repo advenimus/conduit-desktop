@@ -18,7 +18,7 @@ const { oneOpenVault } = await import('./one-open-vault.js');
 
 const OFF_MESSAGE =
   'External agents are turned off in Conduit. To let this program use Conduit\'s tools, ' +
-  'turn on "Allow external agents" in Conduit\'s Settings, under AI.';
+  'turn on "Allow external agents" in Conduit\'s Settings, Chats and agents.';
 
 function fakeState() {
   const touched: string[] = [];

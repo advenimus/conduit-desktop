@@ -30,7 +30,7 @@ const CODEX = status({
 
 beforeEach(() => invoke.mockReset());
 
-describe("the provider status list in Settings, AI", () => {
+describe("the provider status list in Settings, Chats and agents", () => {
   it("shows each provider as Claude or Codex, where it is, its version against the tested one, and how it is signed in", async () => {
     invoke.mockResolvedValue({ "claude-code": status({}), codex: CODEX });
     render(<ProviderStatusList />);

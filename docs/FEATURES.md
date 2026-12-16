@@ -672,7 +672,7 @@ bring their own agent subscription.
   - Trial eligibility excludes team members and users already on Pro/Team tiers
   - App relaunch button on all plan change toasts for full state refresh
 - **See plans link**: wherever a plan locks a feature on the desktop app, one quiet "See plans" link opens the plans page (`/pricing`) in the browser. It is the same words and look everywhere, in local mode too. No pop-ups, banners, badges or repeated prompts; nothing is added where a feature is off by the user's choice. Nothing changes on iOS
-  - Shown at: the Scheduled chats group and the scheduled chat dialog, Settings > Backup (Cloud Backup), Settings > Paired phones, Settings > Sync and the iPhone and iPad tab (one device at a time on Free), a locked entry's context menu and its toast, the connection limit line under the entry tree, the entry limit toast, the Password History footer on Free, the take-over and soft-lock dialogs on a plan limit, the Team Vault In Use dialog, and the vault switcher's Team Vaults section for a non-team member
+  - Shown at: the Scheduled chats group and the scheduled chat dialog, Settings > Backup (Cloud Backup), Settings > Phone, Settings > Sync and the iPhone and iPad tab (one device at a time on Free), a locked entry's context menu and its toast, the connection limit line under the entry tree, the entry limit toast, the Password History footer on Free, the take-over and soft-lock dialogs on a plan limit, the Team Vault In Use dialog, and the vault switcher's Team Vaults section for a non-team member
   - Code: `src/components/upgrade/SeePlansLink.tsx`, `src/lib/plans.ts` (`openPlans`, `seePlansToastAction`)
 
 ---

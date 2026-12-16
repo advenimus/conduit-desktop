@@ -7,6 +7,7 @@ import TerminalView from "../sessions/TerminalView";
 import { useAgentTerminal } from "./useAgentTerminal";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import type { ChatProvider } from "../../lib/chatEvents";
+import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
@@ -73,7 +74,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
           <IconSlot icon="infoCircle" className="shrink-0" />
           <span className="min-w-0 flex-1">
             {`Runs ${PROGRAM_NAMES[provider]} in a terminal.`}
-            {mode && ` It asks as set under Settings, Chats and agents: ${mode}.`}{" "}
+            {mode && ` It asks as set under ${EXTERNAL_AGENTS_PLACE}: ${mode}.`}{" "}
             <span className="whitespace-nowrap text-link hover:underline group-open:hidden">What is different?</span>
           </span>
         </summary>

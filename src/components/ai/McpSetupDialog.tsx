@@ -4,6 +4,7 @@ import { toast } from "../common/Toast";
 import { MCP_TOOL_COMMANDS } from "./mcpCommands";
 import type { McpServerLaunch } from "../../lib/ai-harnesses";
 import { Button, CodeBlock, Dialog, FIELD_LABEL_CLASS, IconButton, Spinner, cx } from "../ui";
+import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 interface McpSetupDialogProps {
   onClose: () => void;
@@ -49,7 +50,7 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
       <div className="flex flex-col gap-3 py-2">
         <p className="text-body text-ink-secondary">
           A terminal agent needs Conduit's MCP server registered by hand. Run the command for your agent in your project folder.
-          It can use the tools only while Allow external agents is on in Settings, under AI.
+          It can use the tools only while Allow external agents is on in {EXTERNAL_AGENTS_PLACE}.
         </p>
 
         {!launch || !socketPath ? (

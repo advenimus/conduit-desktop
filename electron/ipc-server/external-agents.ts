@@ -8,12 +8,13 @@
 import { errorResponse, type IpcResponse } from './ipc-response.js';
 import type { Caller } from '../services/request-caller.js';
 import type { TokenHolder } from '../services/agent-session-tokens.js';
+import { EXTERNAL_AGENTS_PLACE } from '../services/settings-pages.js';
 
 export const EXTERNAL_AGENTS_OFF_CODE = 'EXTERNAL_AGENTS_OFF';
 
 export const EXTERNAL_AGENTS_OFF_MESSAGE =
   'External agents are turned off in Conduit. To let this program use Conduit\'s tools, ' +
-  'turn on "Allow external agents" in Conduit\'s Settings, under AI.';
+  `turn on "Allow external agents" in Conduit's ${EXTERNAL_AGENTS_PLACE}.`;
 
 export interface ExternalAgentsDeps {
   /** The saved switch; anything but true is off. */

@@ -32,7 +32,7 @@ export function registerEngineHandlers(state: AppState): void {
 
   // Where each provider program is and its version against the tested one; with signIn, also how it
   // is signed in (that starts `claude auth status` and a short `codex app-server`, so only on request).
-  // Runs the user's programs: from Settings, AI, and from the empty chat that warns about a missing, too
+  // Runs the user's programs: from Settings, Chats and agents, and from the empty chat that warns about a missing, too
   // old or signed-out program before anything is typed (`--version` for both, the sign-in for the one
   // provider the chat is about: `signInFor`).
   ipcMain.handle('provider_status', async (_e, args?: { signIn?: boolean; signInFor?: EngineType }) => {

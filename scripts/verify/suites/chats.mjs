@@ -33,7 +33,7 @@ function rowText(device, program) {
 }
 
 /**
- * Settings, AI shows where each provider program is, its version against the tested one and, on
+ * Settings, Chats and agents shows where each provider program is, its version against the tested one and, on
  * request, how it is signed in. Finding the programs starts neither; every start went to a stand-in.
  */
 async function providerCheckOnStandIns(ctx) {
@@ -43,18 +43,18 @@ async function providerCheckOnStandIns(ctx) {
   await flows.enterLocalMode(device);
   await flows.createVault(device, vaultAt(ctx, 'ch1'), PASSWORD);
 
-  ctx.check((await ctx.providerSpawns(device)).every((s) => ['--version', 'auth status --json'].includes(s.args.join(' '))), 'before Settings, AI opens, the app only asked each program for its version, and Claude how it is signed in, which the empty chat does to warn before anything is typed');
+  ctx.check((await ctx.providerSpawns(device)).every((s) => ['--version', 'auth status --json'].includes(s.args.join(' '))), 'before Settings, Chats and agents opens, the app only asked each program for its version, and Claude how it is signed in, which the empty chat does to warn before anything is typed');
 
   await openSettings(device, 'ai/agent');
-  await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Not checked'), { label: 'the install check in Settings, AI' });
+  await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Not checked'), { label: 'the install check in Settings, Chats and agents' });
   const installed = { claude: await rowText(device, 'claude'), codex: await rowText(device, 'codex') };
   ctx.check(installed.claude.startsWith('ClaudeNot checked') && installed.claude.includes('Version 2.1.335, tested'), `Claude shows its tested version: ${JSON.stringify(installed.claude)}`);
   ctx.check(installed.codex.startsWith('CodexNot checked') && installed.codex.includes('Version 0.173.0, tested'), `Codex shows its tested version: ${JSON.stringify(installed.codex)}`);
   const onOpening = new Set((await ctx.providerSpawns(device)).map(startLine));
-  ctx.check(['claude --version', 'codex --version'].every((l) => onOpening.has(l)) && [...onOpening].every((l) => ['claude --version', 'codex --version', 'claude auth status --json'].includes(l)), `opening Settings, AI only asked each program its version: ${[...onOpening].join(' | ')}`);
+  ctx.check(['claude --version', 'codex --version'].every((l) => onOpening.has(l)) && [...onOpening].every((l) => ['claude --version', 'codex --version', 'claude auth status --json'].includes(l)), `opening Settings, Chats and agents only asked each program its version: ${[...onOpening].join(' | ')}`);
 
   await ctx.ui.clickText(device, 'Check sign-in', { exact: true });
-  await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Signed in with ChatGPT plan'), { label: 'the sign-in check in Settings, AI' });
+  await ctx.ui.waitFor(async () => (await rowText(device, 'codex'))?.includes('Signed in with ChatGPT plan'), { label: 'the sign-in check in Settings, Chats and agents' });
   const signedIn = { claude: await rowText(device, 'claude'), codex: await rowText(device, 'codex') };
   ctx.check(signedIn.claude.includes('Signed in with Claude subscription'), `Claude shows the Claude subscription: ${JSON.stringify(signedIn.claude)}`);
   ctx.check(!/<email>|<org id>|<organisation>|<user id>/.test(JSON.stringify(signedIn)), 'no email, organisation or user id is shown');
@@ -68,7 +68,7 @@ async function providerCheckOnStandIns(ctx) {
   ctx.check(starts.filter((s) => !s.endsWith('--version')).every((s) => ['claude auth status --json', 'codex app-server'].includes(s)), 'the only other starts were the sign-in questions');
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
   ctx.checkEqual(standIns.codex.state().diverged, null, 'the Codex stand-in saw nothing unexpected');
-  ctx.step(`Settings, AI shows: ${signedIn.claude.split('\n').join(' | ')}; ${signedIn.codex.split('\n').join(' | ')}`);
+  ctx.step(`Settings, Chats and agents shows: ${signedIn.claude.split('\n').join(' | ')}; ${signedIn.codex.split('\n').join(' | ')}`);
 }
 
 const CHAT = '[data-cv-chat]';
@@ -449,7 +449,7 @@ const OPEN_MENU = 'body > div:not([aria-hidden="true"]) [data-cv-chat-model-menu
 const NEW_CHAT_DEFAULT = (provider) => `[data-cv-settings] button[data-cv-chat-default="${provider}"]`;
 
 /**
- * Settings, AI, New chats sets the model and effort a new Claude chat starts on, from the same menu as
+ * Settings, Chats and agents, New chats sets the model and effort a new Claude chat starts on, from the same menu as
  * the chat. They survive a quit and restart, the new chat shows them, and Claude Code starts on them.
  */
 async function newChatDefaults(ctx) {
@@ -527,7 +527,7 @@ async function savedAcrossRestart(ctx) {
 }
 
 /**
- * Settings, AI says saved chat screenshots are kept encrypted for 30 days, counts them, and offers
+ * Settings, Chats and agents says saved chat screenshots are kept encrypted for 30 days, counts them, and offers
  * "Delete screenshots now".
  */
 async function screenshotsInSettings(ctx) {
@@ -539,7 +539,7 @@ async function screenshotsInSettings(ctx) {
 
   await openSettings(device, 'ai/agent');
   const row = '[data-cv-settings] [data-cv-chat-screenshots-setting]';
-  await ctx.ui.waitFor(async () => (await device.page.evaluate((css) => document.querySelector(css)?.innerText ?? '', row)).includes('No screenshots saved'), { label: 'the screenshots row in Settings, AI' });
+  await ctx.ui.waitFor(async () => (await device.page.evaluate((css) => document.querySelector(css)?.innerText ?? '', row)).includes('No screenshots saved'), { label: 'the screenshots row in Settings, Chats and agents' });
   const text = await device.page.evaluate(() => document.querySelector('[data-cv-settings]')?.innerText ?? '');
   ctx.check(text.includes('Screenshots in chats') && text.includes('Kept encrypted for 30 days.'), 'Settings says how long saved screenshots are kept, and that they are encrypted');
   const disabled = await device.page.evaluate((css) => [...document.querySelectorAll(`${css} button`)].find((b) => b.textContent?.includes('Delete screenshots now'))?.disabled ?? null, row);
@@ -548,7 +548,7 @@ async function screenshotsInSettings(ctx) {
   await ctx.shot(device, 'settings-ai-screenshots');
   await cancelSettings(device);
   ctx.checkEqual(standIns.claude.state().diverged, null, 'the Claude stand-in saw nothing unexpected');
-  ctx.step('Settings, AI shows how long screenshots are kept, none saved, and the delete control');
+  ctx.step('Settings, Chats and agents shows how long screenshots are kept, none saved, and the delete control');
 }
 
 /**
@@ -1294,7 +1294,7 @@ export default {
   scenarios: [
     {
       id: 'provider-check-on-stand-ins',
-      title: 'Settings, AI shows each provider\'s program, version and sign-in method, and every program start reaches a stand-in',
+      title: 'Settings, Chats and agents shows each provider\'s program, version and sign-in method, and every program start reaches a stand-in',
       needsBackend: false,
       run: onProviderStandIns(providerCheckOnStandIns),
     },
@@ -1336,7 +1336,7 @@ export default {
     },
     {
       id: 'new-chat-defaults',
-      title: 'The model and effort set under Settings, AI, New chats survive a restart and a new chat starts Claude Code on them',
+      title: 'The model and effort set under Settings, Chats and agents, New chats survive a restart and a new chat starts Claude Code on them',
       needsBackend: false,
       run: onProviderStandIns(newChatDefaults),
     },
@@ -1366,7 +1366,7 @@ export default {
     },
     {
       id: 'screenshots-in-settings',
-      title: 'Settings, AI says saved screenshots are kept encrypted for 30 days, and offers "Delete screenshots now"',
+      title: 'Settings, Chats and agents says saved screenshots are kept encrypted for 30 days, and offers "Delete screenshots now"',
       needsBackend: false,
       run: onProviderStandIns(screenshotsInSettings),
     },

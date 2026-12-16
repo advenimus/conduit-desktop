@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "../lib/electron";
 import { toast } from "../components/common/Toast";
+import { EXTERNAL_AGENTS_PLACE } from "../../electron/services/settings-pages";
 
 /**
  * Once, for users from before "Allow external agents" existed: the switch starts off, so programs
@@ -21,7 +22,7 @@ export function useExternalAgentsNotice(ready: boolean, openSettings: () => void
         toast.info("External agents are now off", {
           message:
             "Programs outside Conduit, like Claude Code or Codex in your own terminal, can no longer use Conduit's tools. " +
-            "To let them, turn on Allow external agents in Settings, under AI.",
+            `To let them, turn on Allow external agents in ${EXTERNAL_AGENTS_PLACE}.`,
           persistent: true,
           actions: [{ label: "Open settings", variant: "primary", onClick: () => open.current() }],
         });
