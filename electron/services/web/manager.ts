@@ -143,8 +143,12 @@ const MAX_TABS_PER_SESSION = 12;
 
 const PREVIEW_JPEG_QUALITY = 60;
 
-/** How long a WebView2 navigation is waited for before the call returns anyway. */
-const WV2_NAVIGATION_WAIT_MS = 30_000;
+/**
+ * How long website_navigate waits for the page before it answers anyway: less than the agent
+ * helper waits for any answer (mcp/src/ipc-client.ts), so a slow page answers as navigated, not
+ * as a timed-out request. A page script then waits for the page or refuses (page-document.ts).
+ */
+export const NAVIGATION_WAIT_MS = 25_000;
 
 export class WebSessionManager implements EndsSessions {
   private sessions = new Map<string, WebSession>();
@@ -730,8 +734,8 @@ export class WebSessionManager implements EndsSessions {
    * - `"domcontentloaded"`: after the `dom-ready` event.
    * - `"networkidle"`: after `did-stop-loading` plus a brief idle settle.
    *
-   * WebView2 sessions don't expose lifecycle events through the helper pipe,
-   * so all three modes degrade to a fixed short delay there.
+   * WebView2 sessions resolve when the helper says this navigation ended, whatever the mode. Either
+   * way it resolves after NAVIGATION_WAIT_MS at the latest.
    */
   async navigate(
     sessionId: string,
@@ -743,19 +747,19 @@ export class WebSessionManager implements EndsSessions {
 
     // WebView2: until the helper says the navigation finished, page scripts are refused (inShownDocument).
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) {
-      const finished = new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, WV2_NAVIGATION_WAIT_MS);
-        wv2.once('navigation-completed', () => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
-      wv2.navigate(url);
-      await finished;
-      return;
-    }
+    if (wv2) return wv2.navigateAndWait(url, NAVIGATION_WAIT_MS);
 
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>((resolve) => { timer = setTimeout(resolve, NAVIGATION_WAIT_MS); });
+    try {
+      await Promise.race([this.load(sessionId, url, waitUntil), waited]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Loads `url` in the active tab and waits as `waitUntil` says. */
+  private async load(sessionId: string, url: string, waitUntil: 'load' | 'domcontentloaded' | 'networkidle'): Promise<void> {
     const session = this.getSession(sessionId);
     const tab = session.getActiveTab();
     if (!tab?.view) {

@@ -17,6 +17,9 @@ import { readAgentLink } from './agent-link/read-link.js';
 import { helloLine, helperProof, newChallenge, readAnswer } from './agent-link/link-proof.js';
 import { LineReader } from './agent-link/line-reader.js';
 
+/** How long a request waits for the app's answer, unless the app says the user is being asked. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 // ---------- IPC Protocol Types ----------
 
 export type IpcRequest =
@@ -225,7 +228,7 @@ export class ConduitClient {
   }
 
   private sendRequest(request: IpcRequest): Promise<Record<string, unknown>> {
-    return this.sendRequestWithTimeout(request, 30_000);
+    return this.sendRequestWithTimeout(request, REQUEST_TIMEOUT_MS);
   }
 
   /** A null timeout waits as long as the app takes, for answers only the user can give. */

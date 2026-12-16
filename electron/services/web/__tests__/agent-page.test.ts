@@ -192,6 +192,8 @@ const { COPY_GUARD_WORLD, copyGuardScript } = await import('../copy-guard.js');
 const { endCheckScript, LOAD_TYPE_SCRIPT, PAGE_LOOK_MS } = await import('../page-secret.js');
 const { PAGE_CHANGED } = await import('../page-document.js');
 const { WebView2Session } = await import('../webview2-session.js');
+// The agent helper's own wait for an answer, which a navigation must end within.
+const { REQUEST_TIMEOUT_MS } = (await import(path.join(import.meta.dirname, '..', '..', '..', '..', 'mcp', 'src', 'ipc-client.ts'))) as { REQUEST_TIMEOUT_MS: number };
 const END_CHECK_START = endCheckScript([], []).slice(0, 40);
 
 function mainWindow() {
@@ -806,63 +808,81 @@ describe('a request made while the tab loads the next page', () => {
   });
 });
 
+/**
+ * The WebView2 helper as WebView2 behaves: a script sent after a navigation starts runs in the next
+ * document. The helper numbers each new document, and refuses a script bound to another number or
+ * sent while a navigation has not yet reached its document or its end.
+ */
+class WebView2Helper {
+  document = 0;
+  url = 'about:blank';
+  dom = documentAt('about:blank', '', 0);
+  private next: { url: string; request?: string; waiting: { id: string; code: string }[] } | null = null;
+  constructor(private readonly session: InstanceType<typeof WebView2Session>) {
+    Object.assign(session as object, { pipe: { destroyed: false, write: (json: string) => queueMicrotask(() => this.receive(JSON.parse(json))) } });
+  }
+  private send(message: Record<string, unknown>): void {
+    (this.session as unknown as { processLine(line: string): void }).processLine(JSON.stringify(message));
+  }
+  private receive(message: { type: string; id: string; code: string; url: string; document?: number }): void {
+    if (message.type === 'navigate') this.begin(message.url, message.id);
+    if (message.type !== 'execute_script') return;
+    if (message.document !== undefined && (message.document !== this.document || this.next !== null)) {
+      this.send({ type: 'script_result', id: message.id, error: 'page_changed' });
+    } else if (this.next) {
+      this.next.waiting.push(message);
+    } else {
+      this.run(message);
+    }
+  }
+  private run({ id, code }: { id: string; code: string }): void {
+    this.send({ type: 'script_result', id, result: JSON.stringify(this.dom.window.eval(code) ?? null) });
+  }
+  /**
+   * A navigation starts; `request` is the navigate request that started it. One under way is
+   * overtaken: it ends at once, naming no document while the new one is under way.
+   */
+  begin(url: string, request?: string): void {
+    const overtaken = this.next;
+    this.next = { url, request, waiting: [] };
+    if (overtaken) this.send({ type: 'navigation_completed', id: overtaken.request, url: this.url, success: false });
+  }
+  /** The navigation reaches its new document and loads. */
+  finish(): void {
+    const { url, request, waiting } = this.next!;
+    this.next = null;
+    this.document += 1;
+    this.url = url;
+    this.dom = documentAt(url, LOGIN_FORM, 0);
+    for (const script of waiting) this.run(script);
+    this.send({ type: 'navigation_completed', id: request, url, success: true, document: this.document });
+  }
+  /** The navigation ends with no new document (canceled, a download, no content). */
+  endWithoutDocument(): void {
+    const { request, waiting } = this.next!;
+    this.next = null;
+    for (const script of waiting) this.run(script);
+    this.send({ type: 'navigation_completed', id: request, url: this.url, success: false, document: this.document });
+  }
+}
+
 describe('a request made while a WebView2 page loads the next one', () => {
   const LOGIN = 'https://portal.example.com/login';
   const OTHER = 'https://other.example.net/login';
 
-  /**
-   * The WebView2 helper as WebView2 behaves: a script sent after a navigation starts runs in the next
-   * document; each navigation start numbers a new document, and the helper refuses a script bound to
-   * another number.
-   */
-  class FakeHelper {
-    document = 0;
-    dom = documentAt('about:blank', '', 0);
-    private next: { url: string; waiting: { id: string; code: string }[] } | null = null;
-    constructor(private readonly session: InstanceType<typeof WebView2Session>) {
-      Object.assign(session as object, { pipe: { destroyed: false, write: (json: string) => queueMicrotask(() => this.receive(JSON.parse(json))) } });
-    }
-    private send(message: Record<string, unknown>): void {
-      (this.session as unknown as { processLine(line: string): void }).processLine(JSON.stringify(message));
-    }
-    private receive(message: { type: string; id: string; code: string; document?: number }): void {
-      if (message.type !== 'execute_script') return;
-      if (message.document !== undefined && message.document !== this.document) {
-        this.send({ type: 'script_result', id: message.id, error: 'page_changed' });
-      } else if (this.next) {
-        this.next.waiting.push(message);
-      } else {
-        this.run(message);
-      }
-    }
-    private run({ id, code }: { id: string; code: string }): void {
-      this.send({ type: 'script_result', id, result: JSON.stringify(this.dom.window.eval(code) ?? null) });
-    }
-    begin(url: string): void {
-      this.document += 1;
-      this.next = { url, waiting: [] };
-    }
-    finish(): void {
-      const { url, waiting } = this.next!;
-      this.next = null;
-      this.dom = documentAt(url, LOGIN_FORM, 0);
-      for (const script of waiting) this.run(script);
-      this.send({ type: 'navigation_completed', url, success: true, document: this.document });
-    }
-  }
 
   async function openWebView2() {
     const win = mainWindow();
     const manager = new WebSessionManager(() => win as never, { window: () => mainWindow() as never }, undefined, testResidue().residue);
     const session = new WebView2Session('wv2-session');
-    const helper = new FakeHelper(session);
+    const helper = new WebView2Helper(session);
     (manager as unknown as { wv2Sessions: Map<string, unknown> }).wv2Sessions.set(session.sessionId, session);
     helper.begin(LOGIN);
     helper.finish();
     return { manager, sessionId: session.sessionId, session, helper };
   }
 
-  const field = (helper: FakeHelper) => helper.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value;
+  const field = (helper: WebView2Helper) => helper.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value;
 
   it("fills, types and runs an agent's script only in the page it was checked on, never the next one", async () => {
     const { manager, sessionId, session, helper } = await openWebView2();
@@ -886,5 +906,66 @@ describe('a request made while a WebView2 page loads the next one', () => {
     helper.finish();
     await manager.fillInput(sessionId, '#pw', SECRET, true);
     expect(field(helper)).toBe(SECRET);
+  });
+});
+
+describe('website_navigate on WebView2', () => {
+  const START = 'https://portal.example.com/login';
+
+  async function openWebView2() {
+    const win = mainWindow();
+    const manager = new WebSessionManager(() => win as never, { window: () => mainWindow() as never }, undefined, testResidue().residue);
+    const session = new WebView2Session('wv2-navigate');
+    const helper = new WebView2Helper(session);
+    (manager as unknown as { wv2Sessions: Map<string, unknown> }).wv2Sessions.set(session.sessionId, session);
+    helper.begin(START);
+    helper.finish();
+    return { manager, sessionId: session.sessionId, helper };
+  }
+
+  const tracked = (run: Promise<void>) => {
+    const state = { done: false };
+    void run.then(() => void (state.done = true));
+    return state;
+  };
+
+  it('ends when its own navigation ends, not when one the page started before it does', async () => {
+    const { manager, sessionId, helper } = await openWebView2();
+    helper.begin('https://portal.example.com/redirecting');
+    // The page's own navigation is overtaken by the one asked for, and ends first.
+    const navigation = tracked(manager.navigate(sessionId, 'https://portal.example.com/home'));
+    await settled();
+    expect(navigation.done).toBe(false);
+    helper.finish();
+    await settled();
+    expect(navigation.done).toBe(true);
+  });
+
+  it('answers before the agent helper gives up on the request, even when the page never finishes', async () => {
+    vi.useFakeTimers();
+    const { manager, sessionId } = await openWebView2();
+    const navigation = tracked(manager.navigate(sessionId, 'https://portal.example.com/slow'));
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1_000);
+    expect(navigation.done).toBe(true);
+  });
+
+  it('keeps page scripts working once a navigation ends with no new document', async () => {
+    const { manager, sessionId, helper } = await openWebView2();
+    helper.begin('https://portal.example.com/report.pdf');
+    helper.endWithoutDocument();
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    expect(helper.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value).toBe(SECRET);
+  });
+});
+
+describe('website_navigate on Chromium', () => {
+  it('answers before the agent helper gives up on the request, even when the page never finishes', async () => {
+    vi.useFakeTimers();
+    const { manager, sessionId, page } = await openPage();
+    page.loadURL = () => new Promise(() => undefined);
+    const state = { done: false };
+    void manager.navigate(sessionId, 'https://portal.example.com/slow').then(() => void (state.done = true));
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1_000);
+    expect(state.done).toBe(true);
   });
 });
