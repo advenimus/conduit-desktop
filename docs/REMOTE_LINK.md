@@ -322,7 +322,8 @@ No arguments. Result:
   (`name`, `kind`, `connection_type`, `address`), and `reason` when every secret goes to its own
   asset but the agent could read it back there (`command`, `terminal`, `screen`, `field` or
   `page_script`; absent: off its asset, and from older hosts). A `tool_call` that reads a page a
-  secret was typed into carries `reason` `page_has_secret`. The phone shows the host's `title` and
+  secret was typed into, or sends it input that could copy its text out (copy keys, a drag), carries
+  `reason` `page_has_secret`. The phone shows the host's `title` and
   `why`, which say this in the desktop's words; an unknown `reason` is ignored. `summary` is the whole command, text or address,
   never cut. `summary_cut` is true when it is longer than 300 characters (absent from older hosts:
   read it as false). A view that shows only part of `summary` (a list row, a notification) says the

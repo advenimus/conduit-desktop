@@ -1117,3 +1117,104 @@ describe('the page after a page a secret was typed into', () => {
     expect(s.approvals.listPending()).toEqual([]);
   });
 });
+
+describe('input on a page a secret was typed into', () => {
+  async function filledLoginPage() {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    const fill = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, s.state, fill, { agent: null }, reachedVault(s.state));
+    expect(s.approvals.listPending()).toEqual([]);
+    return s;
+  }
+
+  const CARRYING: Array<[string, string, Record<string, unknown>]> = [
+    ['Ctrl+C', 'WebSessionSendKey', { key: 'c', modifiers: ['ctrl'] }],
+    ['Cmd+C', 'WebSessionSendKey', { key: 'c', modifiers: ['cmd'] }],
+    ['Cmd+X', 'WebSessionSendKey', { key: 'x', modifiers: ['meta'] }],
+    ['Ctrl+Insert', 'WebSessionSendKey', { key: 'Insert', modifiers: ['control'] }],
+    ['Shift+Delete', 'WebSessionSendKey', { key: 'Delete', modifiers: ['shift'] }],
+    ['Ctrl+A', 'WebSessionSendKey', { key: 'a', modifiers: ['Control'] }],
+    ['Shift+Left', 'WebSessionSendKey', { key: 'Left', modifiers: ['shift'] }],
+    ['Tab', 'WebSessionSendKey', { key: 'Tab', modifiers: [] }],
+    ['the context menu key', 'WebSessionSendKey', { key: 'ContextMenu' }],
+    ['a right click', 'WebSessionClick', { x: 5, y: 5, button: 'right' }],
+    ['a double click', 'WebSessionClick', { x: 5, y: 5, button: 'left', double_click: true }],
+    ['a drag', 'WebSessionMouseDrag', { from_x: 1, from_y: 1, to_x: 90, to_y: 1 }],
+  ];
+
+  it.each(CARRYING)('%s asks, says why, and Deny sends nothing', async (_name, type, input) => {
+    const s = await filledLoginPage();
+    const next = vi.fn(async () => successResponse({ success: true }));
+    const pending = guardSecrets({ type, payload: { session_id: 'w', ...input } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0]).toMatchObject({
+      kind: 'always_ask',
+      choices: ['once', 'deny'],
+      detail: { type: 'tool_call', target: 'w name', reason: 'page_has_secret' },
+    });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED' } });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('shows the keys in the question, and Once sends them to that page', async () => {
+    const s = await filledLoginPage();
+    const next = vi.fn(async () => successResponse({ success: true }));
+    const pending = guardSecrets({ type: 'WebSessionSendKey', payload: { session_id: 'w', key: 'c', modifiers: ['ctrl'] } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ tool: 'website_send_key', summary: 'ctrl+c' });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
+    expect(await pending).toMatchObject({ type: 'Success' });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing when the page changed while the question was open', async () => {
+    const s = await filledLoginPage();
+    const next = vi.fn();
+    const pending = guardSecrets({ type: 'WebSessionMouseDrag', payload: { session_id: 'w', from_x: 1, from_y: 1, to_x: 9, to_y: 9 } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    s.navigate('w', 'https://portal.example.com/home');
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'once' });
+    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'DESTINATION_CHANGED' } });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('sends input that selects and copies nothing with no question: a click, typing, caret keys, the pointer', async () => {
+    const s = await filledLoginPage();
+    const next = vi.fn(async () => successResponse({ success: true }));
+    const inputs: Array<[string, Record<string, unknown>]> = [
+      ['WebSessionClick', { x: 5, y: 5 }],
+      ['WebSessionClick', { x: 5, y: 5, button: 'left', double_click: false }],
+      ['WebSessionSendKey', { key: 'Enter', modifiers: [] }],
+      ['WebSessionSendKey', { key: 'a' }],
+      ['WebSessionSendKey', { key: 'A', modifiers: ['shift'] }],
+      ['WebSessionSendKey', { key: 'ArrowDown' }],
+      ['WebSessionType', { text: 'hello' }],
+      ['WebSessionMouseMove', { x: 1, y: 1 }],
+      ['WebSessionMouseScroll', { x: 1, y: 1, delta_y: 100 }],
+      ['WebSessionClickElement', { selector: '#submit' }],
+    ];
+    for (const [type, input] of inputs) {
+      await guardSecrets({ type, payload: { session_id: 'w', ...input } }, s.state, next, { agent: null }, reachedVault(s.state));
+    }
+    expect(next).toHaveBeenCalledTimes(inputs.length);
+    expect(s.approvals.listPending()).toEqual([]);
+  });
+
+  it('sends copy keys with no question to a page no secret was typed into, and once the tab loads another page', async () => {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    const next = vi.fn(async () => successResponse({ success: true }));
+    const copy = { type: 'WebSessionSendKey', payload: { session_id: 'w', key: 'c', modifiers: ['ctrl'] } };
+    await guardSecrets(copy, s.state, next, { agent: null }, reachedVault(s.state));
+    const fill = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, s.state, fill, { agent: null }, reachedVault(s.state));
+    s.navigate('w', 'https://portal.example.com/home');
+    await guardSecrets(copy, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(s.approvals.listPending()).toEqual([]);
+  });
+});

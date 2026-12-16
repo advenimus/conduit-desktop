@@ -155,7 +155,13 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
   - After a secret is typed into a page, by an agent or by the desktop app's own autofill, a page
     script, a screenshot or a read of the page's text always asks, saying a secret was typed there,
-    until the tab loads another page. On the next page those reads, and reads of its address, title,
+    until the tab loads another page. So does agent input that could copy the page's text out of it:
+    any key with Ctrl, Cmd or Alt (copy, cut, select all on every platform), Shift with a named key
+    (Shift+Delete cuts, Shift+arrows select), Tab and any other named key but Enter, Backspace,
+    Delete, Escape, Space, the arrows, Home, End, Page Up and Page Down, a click that is not a single
+    left click (a double click selects, a right click opens the context menu), and every drag. A
+    selection is the clipboard on Linux, so input that selects counts as copying. A single left
+    click, typed characters, caret keys, scrolling and moving the pointer do not ask. On the next page those reads, and reads of its address, title,
     tabs and elements, also ask when its address or title holds a value typed into the page before
     it, as typed or percent- or form-encoded. Autofill on page load skips a page an agent ran a
     script in; the user's Autofill button still fills it.

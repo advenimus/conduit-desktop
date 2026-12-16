@@ -68,6 +68,21 @@ export async function webTypeText(
 //  Send key
 // ──────────────────────────────────────────────────────────────
 
+export type KeyModifier = 'shift' | 'control' | 'alt' | 'meta';
+
+/** The modifiers a key press is sent with; names it does not know are dropped. */
+export function electronModifiersOf(modifiers: readonly string[]): KeyModifier[] {
+  const out: KeyModifier[] = [];
+  for (const m of modifiers) {
+    const lower = m.toLowerCase();
+    if (lower === 'ctrl' || lower === 'control') out.push('control');
+    else if (lower === 'shift') out.push('shift');
+    else if (lower === 'alt') out.push('alt');
+    else if (lower === 'meta' || lower === 'cmd' || lower === 'command') out.push('meta');
+  }
+  return out;
+}
+
 export function webSendKey(
   wv2: WebView2Session | undefined,
   view: WebContentsView | undefined,
@@ -96,15 +111,7 @@ export function webSendKey(
 
   if (!view) throw new Error('No webview available');
 
-  const electronModifiers: Array<'shift' | 'control' | 'alt' | 'meta'> = [];
-  for (const m of modifiers) {
-    const lower = m.toLowerCase();
-    if (lower === 'ctrl' || lower === 'control') electronModifiers.push('control');
-    else if (lower === 'shift') electronModifiers.push('shift');
-    else if (lower === 'alt') electronModifiers.push('alt');
-    else if (lower === 'meta' || lower === 'cmd' || lower === 'command') electronModifiers.push('meta');
-  }
-
+  const electronModifiers = electronModifiersOf(modifiers);
   const keyCode = key as string;
 
   if (action === 'down' || action === 'press') {
