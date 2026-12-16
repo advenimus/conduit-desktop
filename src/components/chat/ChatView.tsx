@@ -47,6 +47,12 @@ import { PROVIDER_NAMES } from "./ModelMenu";
 import ChatHeaderMenu from "./ChatHeaderMenu";
 import type { ChatListEntry } from "../../lib/chatGroups";
 
+function sameRows(a: ReadonlyMap<string, Question>, b: ReadonlyMap<string, Question>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [row, q] of a) if (b.get(row) !== q) return false;
+  return true;
+}
+
 /** The one live mark while a reply is being written. */
 function WorkingSpinner({ className }: { className?: string }) {
   return <Spinner size={16} className={className} />;
@@ -224,6 +230,8 @@ export default function ChatView() {
   const shownTranscript: ChatTranscript =
     paused?.lock && lastMessage?.role === "note" && lastMessage.tone === "info" ? { ...transcript, messages: transcript.messages.slice(0, -1) } : transcript;
   // A question opens on its tool call row when the chat shows that row; any other waits as a card at the end.
+  // The rows' map is kept while they stay the same, so a streamed part does not draw every reply again.
+  const shownRows = useRef<ReadonlyMap<string, Question>>(new Map());
   const { onRows, unrowed } = useMemo(() => {
     const rows = new Map<string, Question>();
     const rest: Question[] = [];
@@ -232,42 +240,57 @@ export default function ChatView() {
       if (row !== null && !rows.has(row)) rows.set(row, q);
       else rest.push(q);
     }
-    return { onRows: rows, unrowed: rest };
+    if (!sameRows(rows, shownRows.current)) shownRows.current = rows;
+    return { onRows: shownRows.current, unrowed: rest };
   }, [questions, shownTranscript.messages]);
   const cards = unrowed.length > 0 ? unrowed.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; one that ended keeps Rewind in the menu, off, with the reason.
-  const actions: ChatRewindActions | undefined =
-    chatId !== null
-      ? {
-          busy,
-          ended: transcript.ended,
-          onRewind: (messageId, text) => setRewinding({ chatId, messageId, text }),
-          onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
-        }
-      : undefined;
+  // The message rows are memoized, so what they are handed stays the same object while it means the same.
+  const ended = transcript.ended;
+  const actions = useMemo<ChatRewindActions | undefined>(
+    () =>
+      chatId !== null
+        ? {
+            busy,
+            ended,
+            onRewind: (messageId, text) => setRewinding({ chatId, messageId, text }),
+            onSwitchBack: (part) => void switchBack(part).catch((err) => toast.error("Could not switch back", errorText(err, "Conduit could not do it."))),
+          }
+        : undefined,
+    [chatId, busy, ended, switchBack],
+  );
 
   // Undo is the user's own action on their vault, so it works in a saved chat that ended, too.
-  const undoMemory =
-    chatId !== null
-      ? (note: string) =>
-          void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", errorText(err, "Conduit could not do it.")))
-      : undefined;
+  const undoMemory = useMemo(
+    () =>
+      chatId !== null
+        ? (note: string) =>
+            void invoke("memory_undo", { chatId, noteId: note }).catch((err) => toast.error("Could not undo", errorText(err, "Conduit could not do it.")))
+        : undefined,
+    [chatId],
+  );
 
-  const keepMemory =
-    chatId !== null
-      ? (note: string) =>
-          void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", errorText(err, "Conduit could not do it.")))
-      : undefined;
+  const keepMemory = useMemo(
+    () =>
+      chatId !== null
+        ? (note: string) =>
+            void invoke("memory_keep_note", { chatId, noteId: note }).catch((err) => toast.error("Could not keep it", errorText(err, "Conduit could not do it.")))
+        : undefined,
+    [chatId],
+  );
 
   // The card offering a personal vault for memories: the user's own answer, so it works in a saved chat too.
-  const memoryOffer: MemoryOfferActions | undefined =
-    chatId !== null
-      ? {
-          onCreate: (offerId) => void startNewVault({ name: HOME_OFFER_NAME, memoryOffer: { chatId, offerId } }),
-          onDecline: (offerId) =>
-            void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", errorText(err, "Conduit could not do it."))),
-        }
-      : undefined;
+  const memoryOffer = useMemo<MemoryOfferActions | undefined>(
+    () =>
+      chatId !== null
+        ? {
+            onCreate: (offerId) => void startNewVault({ name: HOME_OFFER_NAME, memoryOffer: { chatId, offerId } }),
+            onDecline: (offerId) =>
+              void invoke("memory_offer_decline", { chatId, offerId }).catch((err) => toast.error("Could not answer", errorText(err, "Conduit could not do it."))),
+          }
+        : undefined,
+    [chatId],
+  );
 
   return (
     <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
