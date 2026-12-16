@@ -13,6 +13,9 @@ interface DeviceAuthApprovalDialogProps {
  * Dialog shown on an existing device when another device requests authorization. Approving needs
  * the code the new device shows: the key goes only to the device whose code was typed.
  */
+// A Conduit from before typed codes shows none, and only an update or the recovery passphrase gets it the keys.
+const NO_CODE_HINT = "No code on the new device? Update Conduit there, or sign in there with your recovery passphrase.";
+
 export default function DeviceAuthApprovalDialog({
   requestId,
   deviceName,
@@ -83,7 +86,7 @@ export default function DeviceAuthApprovalDialog({
             <span className="text-ink">{deviceName}</span> is asking for your team vault keys. Approve only if you started this on that device.
           </p>
 
-          <FormField label="Code shown on the new device">
+          <FormField label="Code shown on the new device" description={NO_CODE_HINT}>
             <TextInput
               value={code}
               onChange={(e) => setCode(e.target.value)}
