@@ -342,3 +342,21 @@ describe("Settings, Memory: To review", () => {
     expect(item("n1").textContent).toContain("Waiting for review");
   });
 });
+
+describe("a memory being edited when the list changes", () => {
+  it("keeps the edit with its own memory", async () => {
+    const { default: MemoryVaultGroup } = await import("../memory/MemoryVaultGroup");
+    const api = { edit: vi.fn(async () => true), remove: vi.fn(async () => true), move: vi.fn(async () => true) };
+    const work = OVERVIEW.vaults[0];
+    const { rerender } = render(<MemoryVaultGroup vault={work} api={api as never} moveTargets={OVERVIEW.moveTargets} />);
+    const first = document.querySelector('[data-cv-memory-item="m1"]') as HTMLElement;
+    fireEvent.click(within(first).getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Memory text" }), { target: { value: "fake edit of m1" } });
+
+    rerender(<MemoryVaultGroup vault={{ ...work, memories: work.memories.slice(1) }} api={api as never} moveTargets={OVERVIEW.moveTargets} />);
+
+    expect(screen.queryByRole("textbox", { name: "Memory text" })).toBeNull();
+    expect(screen.queryByDisplayValue("fake edit of m1")).toBeNull();
+    expect(screen.getByText("Prefers short answers")).toBeTruthy();
+  });
+});
