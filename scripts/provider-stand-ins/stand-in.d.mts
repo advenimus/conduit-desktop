@@ -18,7 +18,10 @@ interface StandIn {
   state(): StandInState;
   /** Lets the oldest naming reply held by `holdName` go on; a later naming run is held again. */
   releaseName(): void;
-  /** Removes the folder when the stand-in made it. */
+  /**
+   * Removes the folder when the stand-in made it. Throws while one of its processes still runs: wait
+   * until the code that started it has stopped it (a closed chat said it ended, a host was disposed).
+   */
   close(): void;
 }
 
@@ -57,6 +60,9 @@ export interface CodexStandInOptions extends StandInOptions {
 }
 
 export function createCodexStandIn(options: CodexStandInOptions): CodexStandIn;
+
+/** Ids of the processes running from `dir`: a stand-in's programs, started through its executable. */
+export function standInProcesses(dir: string): number[];
 
 /** The title the app shows once a stand-in named a chat whose first message is `message`. */
 export function standInTitle(message: string): string;

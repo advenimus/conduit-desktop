@@ -13,7 +13,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["electron/**/*.ts", "relay/**/*.ts"],
+    files: ["electron/**/*.ts", "relay/**/*.ts", "mcp/src/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -23,6 +23,15 @@ export default tseslint.config(
   },
   {
     files: ["scripts/**/*.{ts,mjs,cjs}"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    files: ["appwrite/**/*.{ts,mjs}"],
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -43,7 +52,7 @@ export default tseslint.config(
       "dist-electron/**",
       "node_modules/**",
       "release/**",
-      "mcp/**",
+      "**/dist/**",
       "freerdp-helper/**",
     ],
   },

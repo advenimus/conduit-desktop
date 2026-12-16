@@ -10,17 +10,8 @@ import { CodexChats, type CodexChat } from '../codex-chats.js';
 import { splitDetails } from '../../../chats/error-detail.js';
 import { replied, replyEnded } from './codex-reply.js';
 import { NO_TOOLS_MESSAGE } from '../../../chats/conduit-tools.js';
+import { createCodexStandIn, standInProcesses, type CodexStandIn } from './codex-stand-in.js';
 
-interface CodexStandIn {
-  dir: string;
-  executable: string;
-  codexHome: string;
-  state(): { diverged: string | null; log: Array<Record<string, any>>; position: { tape: number } };
-  close(): void;
-}
-const { createCodexStandIn } = (await import('../../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[] }): CodexStandIn;
-};
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
@@ -238,6 +229,17 @@ describe('a Codex chat', () => {
     expect(tokens.isValid(tokens.issued[0])).toBe(true);
     chat.close();
     expect(tokens.isValid(tokens.issued[0])).toBe(false);
+  });
+
+  it('has its app-server gone once dispose settles, also when the last chat closing already stopped it', async () => {
+    const s = standIn(['stream-reply']);
+    const { host } = chats(s);
+    const chat = await host.start({ model: null, onEvent: () => {} });
+    await replied(chat, 'hello');
+    expect(standInProcesses(s.dir)).toHaveLength(1);
+    chat.close();
+    await host.dispose();
+    expect(standInProcesses(s.dir)).toEqual([]);
   });
 
   it('writes nothing into its folder or anywhere a project config could be', async () => {

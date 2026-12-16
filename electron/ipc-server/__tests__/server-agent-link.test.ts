@@ -120,7 +120,7 @@ describe('the agent link the app keeps for its helper', () => {
     expect(replies[0]).toMatchObject({ type: 'LinkAnswer' });
     expect(replies[1]).toEqual({ type: 'Error', payload: { code: 'REQUEST_TOO_LARGE', message: expect.any(String) } });
     expect(listed).toBe(0);
-  }, 30_000);
+  });
 
   it('does not start, and writes no link, when the socket cannot be made private to this user', async () => {
     vi.spyOn(fs, 'chmodSync').mockImplementation(() => {

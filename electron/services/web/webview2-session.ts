@@ -21,6 +21,7 @@ import { connect, type Socket } from 'node:net';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { getWebView2BinaryPath } from './engines/factory.js';
+import { LineReader } from '../agent-link/line-reader.js';
 
 /** Bounds rectangle for the WebView2 control within the host window */
 export interface WebView2Bounds {
@@ -58,7 +59,7 @@ export class WebView2Session extends EventEmitter {
   private process: ChildProcess | null = null;
   private pipe: Socket | null = null;
   private pipeName: string;
-  private readBuffer = '';
+  private reader = new LineReader();
   private pendingRequests = new Map<string, PendingRequest>();
   private _closed = false;
 
@@ -308,8 +309,7 @@ export class WebView2Session extends EventEmitter {
     if (!this.pipe) return;
 
     this.pipe.on('data', (data: Buffer) => {
-      this.readBuffer += data.toString('utf-8');
-      this.processReadBuffer();
+      this.processLines(this.reader.push(data.toString('utf-8')));
     });
 
     this.pipe.on('error', (err) => {
@@ -323,14 +323,10 @@ export class WebView2Session extends EventEmitter {
     });
   }
 
-  /** Process the read buffer, extracting complete newline-delimited JSON messages */
-  private processReadBuffer(): void {
-    let newlineIdx: number;
-
-    while ((newlineIdx = this.readBuffer.indexOf('\n')) !== -1) {
-      const line = this.readBuffer.slice(0, newlineIdx).trim();
-      this.readBuffer = this.readBuffer.slice(newlineIdx + 1);
-
+  /** Handles each complete newline-delimited JSON message */
+  private processLines(lines: string[]): void {
+    for (const raw of lines) {
+      const line = raw.trim();
       if (!line) continue;
 
       try {
@@ -492,8 +488,7 @@ export class WebView2Session extends EventEmitter {
     }
     this.pipe = null;
 
-    // Clear read buffer
-    this.readBuffer = '';
+    this.reader = new LineReader();
 
     // Mark as closed and emit
     if (!this._closed) {

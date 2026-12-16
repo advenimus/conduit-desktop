@@ -5,15 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { standInServerScript, startsWithoutNodeOnPath } from '../../__tests__/tool-server-start.js';
+import { createCodexStandIn } from './codex-stand-in.js';
 
-interface CodexStandIn {
-  executable: string;
-  state(): { diverged: string | null; log: Array<Record<string, any>> };
-  close(): void;
-}
-const { createCodexStandIn } = (await import('../../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[] }): CodexStandIn;
-};
 
 const machine = vi.hoisted(() => ({ env: {} as Record<string, string>, home: '', dataDir: '' }));
 vi.mock('electron', () => ({ app: { isPackaged: false } }));

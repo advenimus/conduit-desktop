@@ -5,6 +5,7 @@ import { loadFile, saveState } from '../state-store.js';
 import { StateBuilder, getRegister } from '../state-view.js';
 import { TBL, type RowKey, type SyncState } from '../types.js';
 import { app, bytes, materializeRows, newState, openVault, pseudo, setRow, type TempVault } from './state-store-fixtures.js';
+import { PERF_RUN } from './perf-budget.js';
 
 const ENTRIES = 5000;
 // Row counts do not depend on size, so the default check uses a tenth of the budget's vault.
@@ -102,7 +103,7 @@ describe('state-store performance (13.3)', () => {
   });
 
   // Wall-clock budgets only mean something on a quiet machine: run them alone with `npm run test:perf`.
-  it.runIf(process.env.CONDUIT_PERF === '1')(`loads and diff-saves ${ENTRIES} entries within budget`, () => {
+  it.runIf(PERF_RUN)(`loads and diff-saves ${ENTRIES} entries within budget`, () => {
     const { fullMs, loadMs, diffMs } = saveLoadDiffSave(ENTRIES);
     console.info(`[perf] full save ${fullMs.toFixed(1)} ms, load ${loadMs.toFixed(1)} ms, diff save ${diffMs.toFixed(1)} ms`);
     expect(loadMs).toBeLessThan(LOAD_BUDGET_MS);

@@ -51,6 +51,7 @@ import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { lineMax, TOO_LARGE } from './line-limits.js';
+import { LineReader } from '../services/agent-link/line-reader.js';
 import { webUrlRefusal } from './web-urls.js';
 import { guardSecrets, NOT_PASSWORD_FIELD, PASSWORD_FIELD_ONLY } from './secret-guard.js';
 import { logRequest } from './action-logging.js';
@@ -1165,7 +1166,7 @@ function keyNameToDomCode(key: string): string {
 export const WAITING_LINE = `${JSON.stringify({ type: 'Waiting' })}\n`;
 
 function handleClient(socket: net.Socket, state: AppState, linkKey: string): void {
-  let data = '';
+  const reader = new LineReader();
   let handled = false;
   const step = linkGate(linkKey);
   const closed = new AbortController();
@@ -1176,18 +1177,13 @@ function handleClient(socket: net.Socket, state: AppState, linkKey: string): voi
   let lines = 0;
   const refuseTooLarge = () => {
     handled = true;
-    data = '';
     socket.end(JSON.stringify(TOO_LARGE) + '\n');
   };
 
   socket.on('data', (chunk) => {
     if (handled) return;
-    data += chunk.toString();
-    let newlineIdx: number;
-    while (!handled && (newlineIdx = data.indexOf('\n')) !== -1) {
-      if (newlineIdx > lineMax(lines)) return refuseTooLarge();
-      const line = data.slice(0, newlineIdx);
-      data = data.slice(newlineIdx + 1);
+    for (const line of reader.push(chunk.toString())) {
+      if (line.length > lineMax(lines)) return refuseTooLarge();
       lines += 1;
       const next = step(line);
       if (next.kind === 'answer') {
@@ -1200,8 +1196,9 @@ function handleClient(socket: net.Socket, state: AppState, linkKey: string): voi
         return;
       }
       runRequest(socket, state, next.request as { type: string; payload?: Record<string, unknown> }, closed.signal);
+      return;
     }
-    if (!handled && data.length > lineMax(lines)) refuseTooLarge();
+    if (reader.pendingLength > lineMax(lines)) refuseTooLarge();
   });
 
   socket.on('error', (err) => {

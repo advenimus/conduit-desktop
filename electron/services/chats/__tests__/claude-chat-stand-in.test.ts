@@ -19,18 +19,19 @@ import { ChatApprovals } from '../chat-approvals.js';
 import type { ApprovalMode } from '../../ai/approval-mode.js';
 import type { ToolClass } from '../../ai/tool-classes.js';
 
-interface ClaudeStandIn { executable: string; configDir: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[]; subtype?: string; settings?: unknown }> }; close(): void }
-const { createClaudeStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
+interface ClaudeStandIn { dir: string; executable: string; configDir: string; state(): { diverged: string | null; log: Array<{ kind: string; args?: string[]; subtype?: string; settings?: unknown }> }; close(): void }
+const { createClaudeStandIn, standInProcesses } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
   createClaudeStandIn(opts: { tapes: string[] }): ClaudeStandIn;
+  standInProcesses(dir: string): number[];
 };
 
 const { parseLaunchArgs } = (await import('../../../../scripts/provider-stand-ins/claude/launch.mjs' as string)) as {
   parseLaunchArgs(args: string[]): { has(name: string): boolean; get(name: string): unknown };
 };
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const c of cleanups.splice(0)) c();
+const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
 });
 
 function folder(): string {
@@ -85,6 +86,9 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask', effort: ChatEffo
   const seen: SDKMessage[] = [];
   let live: Query | undefined;
   const turnEnds: Array<() => void> = [];
+  let markEnded!: () => void;
+  /** Settles once the chat said it ended, which it says only after its Claude process exited. */
+  const ended = new Promise<void>((resolve) => (markEnded = resolve));
   const workDir = folder();
   const chat = new ClaudeChat(
     {
@@ -122,9 +126,13 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask', effort: ChatEffo
     (e) => {
       events.push(e);
       if (e.type === 'turn_ended' || e.type === 'ended') turnEnds.shift()?.();
+      if (e.type === 'ended') markEnded();
     },
   );
-  cleanups.push(() => chat.close());
+  cleanups.push(async () => {
+    chat.close();
+    await ended;
+  });
   const turn = async (text: string) => {
     const ended = new Promise<void>((resolve) => turnEnds.push(resolve));
     await chat.send(text);
@@ -139,7 +147,7 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask', effort: ChatEffo
     }
     throw new Error('no question was asked');
   };
-  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, rules, question, workDir };
+  return { chat, standIn, events, seen, turn, query: () => live!, tokens, queue, passes, rules, question, workDir, ended };
 }
 
 describe('the effort of a Claude chat (provider stand-ins)', () => {
@@ -414,8 +422,17 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     expect(standIn.state().diverged).toBeNull();
   });
 
+  it('has its Claude process gone once a closed chat says it ended', async () => {
+    const { chat, standIn, turn, ended } = startChat(['fork-rewind']);
+    await turn('Remember the word APPLE. Reply ok.');
+    expect(standInProcesses(standIn.dir)).not.toEqual([]);
+    chat.close();
+    await ended;
+    expect(standInProcesses(standIn.dir)).toEqual([]);
+  });
+
   it("ends the chat's session token when the chat closes", async () => {
-    const { chat, turn, query: live, tokens } = startChat(['resume-after-restart']);
+    const { chat, turn, query: live, tokens, ended } = startChat(['resume-after-restart']);
     let token: string | undefined;
     const issue = tokens.forNewAgent.bind(tokens);
     tokens.forNewAgent = () => {
@@ -427,7 +444,7 @@ describe('a Claude chat streams its replies (provider stand-ins)', () => {
     expect(tokens.isValid(token)).toBe(true);
     expect(live()).toBeDefined();
     chat.close();
-    await new Promise((r) => setTimeout(r, 200));
+    await ended;
     expect(tokens.isValid(token)).toBe(false);
   });
 });

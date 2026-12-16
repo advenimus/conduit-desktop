@@ -12,7 +12,7 @@ import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider } from '../services/chats/chat-events.js';
 import { readEffort, readLevel, type ChatEffort } from '../services/chats/chat-effort.js';
 import { startingChoice, type ChatDefaults } from '../services/chats/chat-defaults.js';
-import type { SavedChat, SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
+import type { SavedChats, SavedChatsStatus } from '../services/chats/saved-chats.js';
 import type { ChatRecorder } from '../services/chats/chat-recorder.js';
 import { appSavedChats, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { NAME_MAX, type ChatMarks, type ChatMarksChange } from '../services/chats/chat-marks.js';

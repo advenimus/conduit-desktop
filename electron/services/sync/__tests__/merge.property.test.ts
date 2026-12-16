@@ -20,6 +20,9 @@ const IDX = 63;
 const MAX_HINT = 40;
 const CORRECT_RUNS = 600;
 const DELETE_RUNS = 300;
+// A run takes about 1.5 ms on a quiet machine; the time limit allows 50 ms each, so only a hang or a
+// many-fold slowdown fails these correctness tests, not a busy machine.
+const MS_PER_RUN = 50;
 const REGRESSION_RUNS = 400;
 const REGRESSION_SEED = 20261008;
 
@@ -251,7 +254,7 @@ describe('merge laws over whole states (13.1)', () => {
       }),
       { numRuns: CORRECT_RUNS },
     );
-  });
+  }, CORRECT_RUNS * MS_PER_RUN);
 
   it('holds them under delete-heavy gossip (equal-valued siblings replaced by writers that saw them)', () => {
     fc.assert(
@@ -261,7 +264,7 @@ describe('merge laws over whole states (13.1)', () => {
       }),
       { numRuns: DELETE_RUNS },
     );
-  });
+  }, DELETE_RUNS * MS_PER_RUN);
 
   it('passes the hand-built regression scenarios', () => {
     expect(safeRun(collapseScenario(), CORRECT)).toBeNull();

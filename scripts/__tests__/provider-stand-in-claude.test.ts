@@ -160,6 +160,7 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.send('Echo world.');
     const second = await readTurns(q, 1);
     prompt.end();
+    await drain(q);
 
     expect(asked.map((a) => [a.name, a.displayName, a.server])).toEqual([
       ['mcp__conduit__echo', 'Echo', 'conduit'],
@@ -199,6 +200,7 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.send('Hello.');
     const init = (await readTurns(q, 1)).find((m) => m.type === 'system' && m.subtype === 'init');
     prompt.end();
+    await drain(q);
     expect(init?.type === 'system' && init.subtype === 'init' && init.tools).toEqual([
       'mcp__conduit_app__delete_entry',
       'mcp__conduit_app__echo',
@@ -222,6 +224,7 @@ describe('the Claude stand-in through the Agent SDK', () => {
       prompt.send('Hello.');
       await readTurns(q, 1);
       prompt.end();
+      await drain(q);
       return s.state().log.find((l) => l.kind === 'init') as { mcpServers: { conduit: { env: unknown } }; mcpServersWithEnv?: { conduit: { env: unknown } } };
     };
     const hidden = await initEntry(standIn('resume-after-restart'));
@@ -392,11 +395,13 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.send('Hello.');
     const stream = new ClaudeStream();
     const events: Array<{ type: string; message?: string; detail?: string }> = [];
-    for await (const msg of q) {
-      events.push(...stream.events(msg));
-      if (msg.type === 'result') break;
-    }
-    prompt.end();
+    const read = async () => {
+      for await (const msg of q) {
+        events.push(...stream.events(msg));
+        if (msg.type === 'result') prompt.end();
+      }
+    };
+    await expect(read()).rejects.toThrow('Claude Code returned an error result: Not logged in');
     expect(events.some((e) => e.type === 'text_delta')).toBe(false);
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: signedOutChatMessage('claude'), detail: 'Not logged in · Please run /login' });
   });
@@ -426,6 +431,7 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.send('Echo after the wait.');
     const turn = await readTurns(q, 1);
     prompt.end();
+    await drain(q);
     expect(JSON.stringify(toolResults(turn))).toContain('echo: after the wait');
   });
 
@@ -440,6 +446,7 @@ describe('the Claude stand-in through the Agent SDK', () => {
     prompt.send('Echo slow hook.');
     const turn = await readTurns(q, 1);
     prompt.end();
+    await drain(q);
     expect(toolResults(turn).map((r) => [r.isError, String(r.content).includes('did not respond before its timeout')])).toEqual([[true, true], [true, true]]);
 
     const quick = standIn('hook-timeout-blocks-call');
