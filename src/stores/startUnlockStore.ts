@@ -61,7 +61,7 @@ async function bringToFront(opened: readonly string[]): Promise<void> {
 export const useStartUnlockStore = create<StartUnlockState>((set, get) => {
   const end = async () => {
     set({ vaults: null, errors: {}, busy: false });
-    await invoke("start_unlock_end").catch(() => undefined);
+    await invoke("start_unlock_end").catch((err) => console.warn("[start-unlock] could not report the prompt closed", err));
   };
 
   const follow = async (reply: StartUnlockReply) => {

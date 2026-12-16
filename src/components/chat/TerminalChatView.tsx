@@ -29,7 +29,7 @@ function useExternalAgentMode(): string | null {
     let live = true;
     invoke<{ external_agent_mode?: string }>("settings_get")
       .then((s) => live && setMode(MODE_NAMES[s.external_agent_mode ?? "ask_for_changes"] ?? MODE_NAMES.ask_for_changes))
-      .catch(() => {});
+      .catch((err) => console.warn("[terminal-chat] could not read the external agent approval mode", err));
     return () => {
       live = false;
     };

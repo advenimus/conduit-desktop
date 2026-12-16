@@ -227,12 +227,12 @@ function App() {
       .then((note) => {
         if (note) toast.warning(note.title, { message: note.message, duration: KEY_STORE_NOTE_MS });
       })
-      .catch(() => {});
+      .catch((err) => console.warn("[key-store] could not read the note about how secrets are kept", err));
     invoke<{ title: string; message: string } | null>("agent_rules_note_take")
       .then((note) => {
         if (note) toast.warning(note.title, { message: note.message, persistent: true });
       })
-      .catch(() => {});
+      .catch((err) => console.warn("[agent-rules] could not read the note about the agent rules", err));
   }, []);
   useEffect(preloadHomeSettings, []);
 
