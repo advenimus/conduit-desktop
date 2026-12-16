@@ -5,7 +5,8 @@
  * argument object is validated here; keys and choices are validated again in app-sync-dto-map.
  */
 
-import { clipboard, ipcMain } from 'electron';
+import { ipcMain } from 'electron';
+import { secretClipboard } from '../services/secret-clipboard.js';
 import * as review from '../services/sync/app-sync-review.js';
 import type { EngineVault } from '../services/sync/app-sync-review.js';
 import { AppState } from '../services/state.js';
@@ -53,10 +54,10 @@ export function registerSyncReviewHandlers(deps: SyncReviewDeps = defaultDeps(),
   on('sync_resolve_group', (a) => review.resolveGroup(v(a), requireRecord(a.request, 'request')));
   on('sync_snooze', (a) => review.snooze(v(a), requireString(a.snoozeKey, 'snooze key')));
   // A secret version is copied here, never sent to the window.
-  on('sync_copy_secret', (a) => {
+  on('sync_copy_secret', async (a) => {
     const plaintext = review.reveal(v(a), requireRecord(a.key, 'field'), requireString(a.versionId, 'version'));
     if (plaintext === null) return { copied: false };
-    clipboard.writeText(plaintext);
+    await secretClipboard().copy(plaintext);
     return { copied: true };
   });
   on('sync_recover_undecryptable', async (a) => ({

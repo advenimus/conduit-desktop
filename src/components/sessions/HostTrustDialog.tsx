@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { invoke, listenSync } from "../../lib/electron";
+import { invoke } from "../../lib/electron";
+import { followPending } from "../../lib/pendingFeed";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
 import { Button, Callout, Dialog } from "../ui";
@@ -47,18 +48,14 @@ export default function HostTrustDialog() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const add = (req: TrustPromptInfo) => setQueue((q) => (q.some((r) => r.request_id === req.request_id) ? q : [...q, req]));
-    const offRequest = listenSync<TrustPromptInfo>(TRUST_PROMPT_EVENT, ({ payload }) => add(payload));
-    const offResolved = listenSync<{ request_id: string }>(TRUST_PROMPT_RESOLVED_EVENT, ({ payload }) =>
-      setQueue((q) => q.filter((r) => r.request_id !== payload.request_id)),
-    );
-    invoke<TrustPromptInfo[]>("host_trust_list_pending")
-      .then((pending) => pending.forEach(add))
-      .catch((err) => console.warn("[host-trust] could not list waiting questions", err));
-    return () => {
-      offRequest();
-      offResolved();
-    };
+    return followPending<TrustPromptInfo>({
+      asked: TRUST_PROMPT_EVENT,
+      resolved: TRUST_PROMPT_RESOLVED_EVENT,
+      list: "host_trust_list_pending",
+      add: (req) => setQueue((q) => (q.some((r) => r.request_id === req.request_id) ? q : [...q, req])),
+      remove: (requestId) => setQueue((q) => q.filter((r) => r.request_id !== requestId)),
+      logTag: "host-trust",
+    });
   }, []);
 
   const current = queue[0];

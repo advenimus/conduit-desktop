@@ -35,7 +35,7 @@ async function firstRun(approvalMode: ApprovalMode) {
     rules,
   );
   const scheduler = new Scheduler({
-    store: { load: async () => [], save: async () => {} },
+    store: { status: async () => 'saved', load: async () => [], save: async () => {}, startOver: async () => {} },
     host,
     now: () => Date.now(),
     newId: () => 'f3b0c442-98fc-4c1c-b9e4-8f2d7a1e0c11',

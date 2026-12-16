@@ -36,7 +36,7 @@ async function outsideProgramConnects(ctx) {
 const SWITCH_OFF_CODE = 'EXTERNAL_AGENTS_OFF';
 const SWITCH_OFF_MESSAGE =
   'External agents are turned off in Conduit. To let this program use Conduit\'s tools, ' +
-  'turn on "Allow external agents" in Conduit\'s Settings, under AI.';
+  'turn on "Allow external agents" in Conduit\'s Settings, Chats and agents.';
 
 /** entry_list from the outside program: 'refused' (with the switch message), 'answered', or the other error. */
 async function outsideCall(agent) {
@@ -68,7 +68,7 @@ async function switchOffRefuses(ctx) {
   ctx.checkEqual(allowed.outcome, 'answered', 'the same program connects after the switch is turned on');
   ctx.check(allowed.text.includes(entry.name), 'entry_list sees the vault');
   ctx.checkEqual(readDeviceSettings(device).allow_external_agents, true, 'settings.json saved the switch on');
-  ctx.step('turned on in Settings > AI: the same program uses the tools');
+  ctx.step('turned on in Settings > Chats and agents: the same program uses the tools');
 
   await ctx.quitDevice(device);
   const reopened = await ctx.launchDevice('xa2');
@@ -131,7 +131,7 @@ async function oneModeForAll(ctx) {
   const a = await connectExternalAgent(ctx, device, { name: 'verify-agent-a' });
   const b = await connectExternalAgent(ctx, device, { name: 'verify-agent-b' });
 
-  ctx.checkEqual(await externalAgentModeShown(device), 'ask_for_changes', 'Settings > AI shows the external agent approval mode at Ask for changes');
+  ctx.checkEqual(await externalAgentModeShown(device), 'ask_for_changes', 'Settings > Chats and agents shows the external agent approval mode at Ask for changes');
   await cancelSettings(device);
   ctx.check([undefined, 'ask_for_changes'].includes(readDeviceSettings(device).external_agent_mode), "settings.json holds the app's own start");
 

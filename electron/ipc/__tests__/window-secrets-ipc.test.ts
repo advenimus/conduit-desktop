@@ -14,7 +14,8 @@ const handlers = new Map<string, (event: unknown, args?: unknown) => Promise<unk
 const clipboard: string[] = [];
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
-  clipboard: { writeText: (t: string) => void clipboard.push(t) },
+  clipboard: { write: async ([item]: Array<{ items: Record<string, string> }>) => void clipboard.push(item.items['text/plain']), readText: async () => '', clear: () => undefined },
+  ClipboardItem: class { constructor(readonly items: Record<string, unknown>) {} },
   shell: { openExternal: async () => undefined, openPath: async () => '' },
   app: { getPath: () => os.tmpdir() },
 }));
@@ -281,6 +282,20 @@ describe('password history in the window', () => {
   it('refuses a history row of another vault', async () => {
     await expect(invoke('password_history_copy', { id: 'not-a-row' })).rejects.toThrow('That password history entry is gone.');
     await expect(invoke('password_history_restore', { id: 'not-a-row' })).rejects.toThrow('That password history entry is gone.');
+  });
+});
+
+describe('a secret the window already shows', () => {
+  it('is copied by the main process, the same way as saved secrets', async () => {
+    await invoke('secret_copy', { text: 'generated-password-1' });
+    expect(clipboard).toEqual(['generated-password-1']);
+  });
+
+  it('refuses nothing to copy, or more than any secret holds', async () => {
+    await expect(invoke('secret_copy', { text: '' })).rejects.toThrow('Nothing to copy.');
+    await expect(invoke('secret_copy', { text: 42 })).rejects.toThrow('Nothing to copy.');
+    await expect(invoke('secret_copy', { text: 'x'.repeat(64 * 1024 + 1) })).rejects.toThrow('Nothing to copy.');
+    expect(clipboard).toEqual([]);
   });
 });
 

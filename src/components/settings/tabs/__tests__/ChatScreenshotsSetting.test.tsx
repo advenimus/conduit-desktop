@@ -30,7 +30,11 @@ beforeEach(() => {
 describe("saved chat screenshots in Settings", () => {
   it("says plainly what saved screenshots are and can show, and how many there are", async () => {
     render(<ChatScreenshotsSetting />);
-    expect(screen.getByText("Kept encrypted for 30 days.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Conduit keeps its copy encrypted for 30 days. Claude Code and Codex keep the screenshots in their own chat history, which Conduit leaves alone.",
+      ),
+    ).toBeTruthy();
     expect(await screen.findByText("3 screenshots saved")).toBeTruthy();
   });
 
@@ -45,9 +49,30 @@ describe("saved chat screenshots in Settings", () => {
     await screen.findByText("3 screenshots saved");
     fireEvent.click(screen.getByRole("button", { name: "Delete screenshots now" }));
     expect(invoke).not.toHaveBeenCalledWith("chat_screenshots_delete");
+    expect(
+      screen.getByText(
+        "Conduit's copy of every screenshot in your chats on this computer is deleted. The chats stay. Claude Code and Codex keep the screenshots in their own chat history.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Deleted 3 screenshots"));
     expect(await screen.findByText("No screenshots saved")).toBeTruthy();
+    const agent = useChatStore.getState().transcript.messages[0];
+    expect(agent.role === "agent" && agent.blocks[0].kind === "tool" && agent.blocks[0].images).toEqual([{ kind: "removed", reason: "gone" }]);
+  });
+
+  it("shows the screenshots as removed in running chats out of sight too", async () => {
+    const withPicture = applyChatEvents(newTranscript("claude"), [
+      { type: "tool_call", id: "t-1", name: "rdp_screenshot", input: {} },
+      { type: "tool_result", id: "t-1", output: "", isError: false, images: [{ kind: "image", mediaType: "image/png", data: "AAAA" }] },
+    ]);
+    useChatStore.setState({ chatId: "shown", transcript: withPicture, parked: { other: { transcript: withPicture, pending: null, sendError: null } } });
+    render(<ChatScreenshotsSetting />);
+    await screen.findByText("3 screenshots saved");
+    fireEvent.click(screen.getByRole("button", { name: "Delete screenshots now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Deleted 3 screenshots"));
+    await useChatStore.getState().openChat("other");
     const agent = useChatStore.getState().transcript.messages[0];
     expect(agent.role === "agent" && agent.blocks[0].kind === "tool" && agent.blocks[0].images).toEqual([{ kind: "removed", reason: "gone" }]);
   });

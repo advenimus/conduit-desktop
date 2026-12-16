@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { invoke, listenSync } from "../lib/electron";
-import { QUESTION_ANSWERED_EVENT, QUESTION_ASKED_EVENT, type Question } from "../components/ai/ApprovalDialog";
+import type { Question } from "../components/ai/ApprovalDialog";
+import { followQuestions } from "../components/ai/questionFeed";
 
 interface NeedsYouState {
   /** Every question waiting in the approval queue, from chats and external agents, oldest first. */
@@ -24,18 +24,7 @@ let watchers = 0;
 let stop: (() => void) | null = null;
 
 function start(): () => void {
-  const offAsked = listenSync<Question>(QUESTION_ASKED_EVENT, ({ payload }) => add(payload));
-  const offAnswered = listenSync<{ request_id: string }>(QUESTION_ANSWERED_EVENT, ({ payload }) => remove(payload.request_id));
-  // A question asked before this window listened is listed by the queue.
-  let stopped = false;
-  invoke<Question[]>("approval_list_pending")
-    .then((pending) => (!stopped && Array.isArray(pending) ? pending.forEach(add) : undefined))
-    .catch((err) => console.warn("[needs-you] could not list waiting questions", err));
-  return () => {
-    stopped = true;
-    offAsked();
-    offAnswered();
-  };
+  return followQuestions(add, remove, "needs-you");
 }
 
 /** Keeps the store following the approval queue while any screen that shows it is mounted. */

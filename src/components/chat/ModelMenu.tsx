@@ -216,7 +216,7 @@ function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; 
 /**
  * The menu of the model button: the chat's own provider's current models, then Effort, More models
  * and each other provider as rows that open a side menu. Used by a chat's message box and by
- * Settings > AI > New chats. The first group is the chat's own provider.
+ * Settings > Chats and agents > New chats. The first group is the chat's own provider.
  */
 export default function ModelMenu({ groups, effort, onPickModel, onPickEffort }: {
   groups: readonly ModelGroup[];

@@ -14,6 +14,7 @@ import { Button, Callout, Dialog, FIELD_LABEL_CLASS, FormField, SegmentedControl
 import { FULL_WIDTH_SEGMENTS } from "./segments";
 import SshKeyOutput from "./SshKeyOutput";
 import { errorText } from "../../lib/errorText";
+import { copySecret } from "../../lib/copySecret";
 
 interface SshKeyGeneratorDialogProps {
   onClose: () => void;
@@ -103,7 +104,13 @@ export default function SshKeyGeneratorDialog({
 
   const handleCopyPrivate = async () => {
     if (!result) return;
-    await navigator.clipboard.writeText(result.privateKey);
+    try {
+      await copySecret(result.privateKey);
+    } catch (err) {
+      console.error("[ssh-keygen] could not copy the private key", err);
+      toast.error("Could not copy the private key");
+      return;
+    }
     toast.success("Private key copied to clipboard");
   };
 

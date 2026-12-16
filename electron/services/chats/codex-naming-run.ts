@@ -10,6 +10,7 @@ import { NamingStopped, OneShotError, spawnProgram } from './chat-naming-run.js'
 import type { ModelChoice } from './chat-events.js';
 import { EFFORT_LEVELS, type ChatEffort } from './chat-effort.js';
 import type { ServerRequestReply } from '../ai/codex/codex-server-requests.js';
+import { stopProgram } from '../ai/providers/stop-program.js';
 
 export interface CodexNaming {
   executable: string;
@@ -49,7 +50,7 @@ export function runCodexNaming({ executable, env, cwd, text, chatModel, chatChoi
       settled = true;
       clearTimeout(timer);
       outcome();
-      child.kill();
+      stopProgram(child);
     };
     const timer = setTimeout(() => finish(() => reject(new OneShotError(`it ran past ${timeoutMs} ms`))), timeoutMs);
     const rpc = new CodexRpc(child, {

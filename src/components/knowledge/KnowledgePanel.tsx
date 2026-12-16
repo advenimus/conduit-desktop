@@ -63,7 +63,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
           <button
             type="button"
             className="mb-1 flex items-center gap-2 rounded text-meta text-ink-secondary transition-colors duration-100 hover:text-ink"
-            onClick={() => openArticle(overview.entry.id, host)}
+            onClick={() => void openArticle(overview.entry.id, host)}
           >
             <IconSlot icon="pinFilled" size={12} className="text-ink-muted" />
             {overview.entry.name}

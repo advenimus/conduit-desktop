@@ -11,7 +11,7 @@ import { formatCode } from './pairing-protocol.js';
 
 export type RpcResult = { data: unknown; error: { code: string; message: string } | null };
 
-export type PairingFailure = 'signed-out' | 'key-store' | 'plan' | 'offline' | 'expired' | 'differ' | 'cancelled-on-phone' | 'link-broken' | 'save-failed';
+export type PairingFailure = 'signed-out' | 'key-store' | 'plan' | 'unavailable' | 'offline' | 'expired' | 'differ' | 'cancelled-on-phone' | 'link-broken' | 'save-failed';
 
 export type PairingWindowView =
   | { readonly phase: 'idle' }
@@ -67,6 +67,8 @@ export function pairingMessage(reason: PairingFailure): string {
       return "This computer's key store can't keep pairing keys safe, so Conduit can't pair a phone here.";
     case 'plan':
       return 'Pairing a phone is part of Pro and Team.';
+    case 'unavailable':
+      return "Conduit's servers can't pair phones yet. Try again later.";
     case 'offline':
       return "Couldn't reach Conduit. Check your connection and try again.";
     case 'expired':
@@ -101,6 +103,8 @@ interface Run {
   saving: boolean;
   /** The phone is on the link now, as far as the relay last said (a frame from it says so too). */
   peerUp: boolean;
+  /** The relay took this link at least once. */
+  opened: boolean;
   /** Once the server confirmed: the one `linked` frame, kept until the phone is on the link to take it. */
   handOver: { readonly frame: Buffer; readonly link: LinkRecord; readonly deadline: unknown } | null;
 }
@@ -241,6 +245,8 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     const started = (data ?? {}) as { id?: unknown; expires_at?: unknown; server_now?: unknown };
     if (error || typeof started.id !== 'string' || typeof started.expires_at !== 'string' || typeof started.server_now !== 'string') {
       if (error?.code === '42501') return show(failed('plan'));
+      // The server answers an RPC it does not have with PGRST202: one from before pairing.
+      if (error?.code === 'PGRST202') return show(failed('unavailable'));
       console.warn('[pairing] starting a pairing failed', { code: error?.code ?? 'bad-answer' });
       return show(failed('offline'));
     }
@@ -267,10 +273,12 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       onState: (state, detail) => {
         const r = holder.run;
         if (!r) return;
-        if (state !== 'open') r.peerUp = false;
+        if (state === 'open') r.opened = true;
+        else r.peerUp = false;
         if (r.handOver && state === 'stopped') void giveUp(r);
         if (settled(r)) return;
-        if (state === 'stopped') void close(r, failed('offline'), true);
+        // A new link the relay never took is refused as unknown only where no relay serves the path yet.
+        if (state === 'stopped') void close(r, failed(detail === 'link' && !r.opened ? 'unavailable' : 'offline'), true);
         else if (state === 'waiting' && detail === 'plan') void close(r, failed('plan'), true);
       },
     });
@@ -280,7 +288,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       send(r, r.machine.end('expired'));
       void react(r);
     }, lifetime + 1);
-    const r: Run = { id: started.id, account, machine, link, timer, expiresAt, done: false, saving: false, peerUp: false, handOver: null };
+    const r: Run = { id: started.id, account, machine, link, timer, expiresAt, done: false, saving: false, peerUp: false, opened: false, handOver: null };
     holder.run = r;
     run = r;
     link.start();

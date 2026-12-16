@@ -23,6 +23,7 @@ import permissionsLightVideo from "../../assets/onboarding/permissions-light.web
 import auditTrailVideo from "../../assets/onboarding/audit-trail.webm";
 import auditTrailLightVideo from "../../assets/onboarding/audit-trail-light.webm";
 import type { ResolvedMode } from "../../lib/appearance/useAppearance";
+import { EXTERNAL_AGENTS_PLACE, PHONE_PAGE } from "../../../electron/services/settings-pages";
 
 export type TierLevel = "free" | "pro" | "teams";
 
@@ -151,10 +152,10 @@ const allSteps: OnboardingStep[] = [
     description:
       "Agents you run in your own terminal can use Conduit's tools, once you allow it.",
     details: [
-      "Off until you turn on Allow external agents in Settings, Chats and agents",
+      `Off until you turn on Allow external agents in ${EXTERNAL_AGENTS_PLACE}`,
       "Every request is approved and logged, the same as a chat's",
       "Read screens, navigate RDP sessions, and transfer files",
-      "Settings, Agent activity lists everything an agent asked for",
+      "Tools, Agent activity lists everything an agent asked for",
     ],
     media: video(externalAgentsVideo, externalAgentsLightVideo),
     minTier: "free",
@@ -167,7 +168,7 @@ const allSteps: OnboardingStep[] = [
     description:
       "Pair your iPhone or iPad with a code, then read your chats and answer your agent from anywhere.",
     details: [
-      "Pair in Settings, Paired phones, and scan the code in Conduit on your phone",
+      `Pair in Settings, ${PHONE_PAGE}, and scan the code in Conduit on your phone`,
       "Answer an agent's question from the phone, with Face ID for actions that always ask",
       "The phone never sees your passwords and cannot take over a session",
     ],

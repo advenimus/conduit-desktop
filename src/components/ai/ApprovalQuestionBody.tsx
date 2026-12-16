@@ -3,6 +3,7 @@ import { ActionText } from "./ActionText";
 import { InlineCode, cx } from "../ui";
 import { SECRET_REASON_WHY } from "../../../electron/services/chats/question-words";
 import type { ShownReason } from "../../../electron/services/secrets/shown-reason";
+import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 const WELL = "rounded-md bg-well px-3 py-2";
 const LABEL = "text-meta text-ink-muted";
@@ -185,7 +186,7 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
           ? SECRET_REASON_WHY[detail.reason]
           : question.kind === "always_ask"
             ? "This action always asks, in every approval mode."
-            : "The external agent approval mode asks before this action. You can change the mode in Settings, under AI."}
+            : `The external agent approval mode asks before this action. You can change the mode in ${EXTERNAL_AGENTS_PLACE}.`}
       </p>
     </>
   );

@@ -25,6 +25,7 @@ import { readSettings } from '../../ipc/settings.js';
 import * as autofill from './web-autofill-handler.js';
 import * as interaction from './web-interaction.js';
 import { mayAutoFillLogin, mayFillLogin, type AutoFillRule } from './autofill-rule.js';
+import { appLoginPatternMatcher } from './login-pattern-match.js';
 import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-address.js';
 import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
 import { openDownloadedFile } from '../open-target.js';
@@ -1071,7 +1072,7 @@ export class WebSessionManager implements EndsSessions {
   ): Promise<autofill.AutofillResult> {
     const tab = this.getSession(sessionId).getTab(tabId);
     if (!tab) return { success: false, phase: 'error', fieldsFilled: [], error: `Tab not found: ${tabId}` };
-    const mayFill = () => mayAutoFillLogin({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }, rule);
+    const mayFill = () => mayAutoFillLogin(() => ({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }), rule, appLoginPatternMatcher());
     return autofill.executeAutofill(undefined, tab, sessionId, username, password, config, mayFill);
   }
 

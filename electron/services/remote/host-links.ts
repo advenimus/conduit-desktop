@@ -5,7 +5,9 @@
  * so on such a computer there is nothing to serve. The relay checks the plan on every connection: a
  * plan without pairing leaves the link waiting and nothing is served. A pairing the server says was
  * removed (from here or any device of the account) is dropped with its keys before its link opens,
- * and again whenever the relay says a link was removed.
+ * and again whenever a link stops as removed: when a relay token the server mints for it no longer
+ * lists it, which an open link checks at least every three minutes (relay-link.ts), or when the
+ * relay says so. The server's word alone is enough; the relay's is only ever a prompt to ask it.
  */
 
 import type { LinkRecord } from '../pairing/host-pairing.js';
@@ -69,7 +71,7 @@ interface Running {
   readonly hostId: string;
 }
 
-/** The relay said this link is gone (removed) or held by another connection of this host: not opened again this run. */
+/** The link is gone (a fresh relay token or the relay said so) or held by another connection of this host: not opened again this run. */
 const FINAL_STOPS: ReadonlySet<string | undefined> = new Set(['link', 'replaced']);
 /** The relay refused the account's plan: the host asks the plan again rather than trust its last answer. */
 const PLAN_REFUSED = 'plan';

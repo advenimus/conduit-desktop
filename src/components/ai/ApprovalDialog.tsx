@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { invoke, listenSync } from "../../lib/electron";
+import { invoke } from "../../lib/electron";
+import { followQuestions } from "./questionFeed";
 import { errorText } from "../../lib/errorText";
 import { Button, Callout, Dialog, FieldLabel, TextInput } from "../ui";
 import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
@@ -8,8 +9,7 @@ import { questionTitle } from "../../../electron/services/chats/question-words";
 
 export type { Choice, Question, RevealDetail, ToolCallDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
 
-export const QUESTION_ASKED_EVENT = "mcp:approval_request";
-export const QUESTION_ANSWERED_EVENT = "mcp:approval_resolved";
+export { QUESTION_ANSWERED_EVENT, QUESTION_ASKED_EVENT } from "./questionFeed";
 
 const CHOICE_LABELS: Record<Exclude<Choice, "deny">, string> = {
   once: ALLOW_ONCE_LABEL,
@@ -33,19 +33,7 @@ export default function ApprovalDialog() {
       if (q.chat) return;
       setQueue((qs) => (qs.some((r) => r.request_id === q.request_id) ? qs : [...qs, q]));
     };
-    const offAsked = listenSync<Question>(QUESTION_ASKED_EVENT, ({ payload }) => add(payload));
-    const offAnswered = listenSync<{ request_id: string }>(QUESTION_ANSWERED_EVENT, ({ payload }) =>
-      setQueue((qs) => qs.filter((r) => r.request_id !== payload.request_id)),
-    );
-    let stopped = false;
-    invoke<Question[]>("approval_list_pending")
-      .then((pending) => (stopped ? undefined : pending.forEach(add)))
-      .catch((err) => console.warn("[approval] could not list waiting questions", err));
-    return () => {
-      stopped = true;
-      offAsked();
-      offAnswered();
-    };
+    return followQuestions(add, (requestId) => setQueue((qs) => qs.filter((r) => r.request_id !== requestId)), "approval");
   }, []);
 
   const current = queue[0];

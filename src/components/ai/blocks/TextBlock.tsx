@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from "react";
+import { memo, type ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import MarkdownImage from "../../markdown/MarkdownImage";
@@ -15,6 +15,7 @@ function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"tabl
 }
 
 const components = { img: MarkdownImage, pre: CodeBlockCopy, table: ScrollingTable };
+const REMARK_PLUGINS = [remarkGfm];
 
 // Prose at the body size (13/20), on the app's own ink, with headings kept to the heading step.
 const PROSE_CLASSES = [
@@ -34,12 +35,12 @@ const TONES = {
   quiet: "text-ink-muted prose-strong:text-ink-secondary",
 } as const;
 
-/** Markdown from the agent; `quiet` draws it muted, for thinking. */
-export default function TextBlock({ content, quiet = false, className = "" }: { content: string; quiet?: boolean; className?: string }) {
+/** Markdown from the agent; `quiet` draws it muted, for thinking. Parsed again only when its text changes, not on each part streamed into a later block. */
+export default memo(function TextBlock({ content, quiet = false, className = "" }: { content: string; quiet?: boolean; className?: string }) {
   if (!content.trim()) return null;
   return (
     <div className={`${PROSE_CLASSES} ${TONES[quiet ? "quiet" : "normal"]} min-w-0 wrap-anywhere ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{content}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>{content}</ReactMarkdown>
     </div>
   );
-}
+});

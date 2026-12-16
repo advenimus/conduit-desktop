@@ -12,6 +12,7 @@ import {
   type ChatProvider,
   type ChatTranscript,
   type VaultReach,
+  withoutScreenshots,
 } from "../lib/chatEvents";
 import { reachArg } from "../lib/chatReach";
 import { defaultEffortFor, effortsFor, startingChoice, type ChatContext, type ChatDefaults, type ChatEffort } from "../lib/chatContext";
@@ -38,20 +39,23 @@ export type SavedChatsStatus = "saved" | "not_saved" | "unreadable";
 export interface LatestSavedChat {
   status: SavedChatsStatus;
   damaged: number;
-  chat: { chatId: string; provider: ChatProvider; events: ChatEvent[]; skipped: number; live: boolean } | null;
+  /** `seq`: the number of the chat's last event the read holds; the window's events after it are newer. */
+  chat: { chatId: string; provider: ChatProvider; events: ChatEvent[]; skipped: number; live: boolean; seq: number } | null;
 }
 
 export const UNREAD_PART = "Part of this chat could not be read.";
 
+type ReadChat = Omit<NonNullable<LatestSavedChat["chat"]>, "seq">;
+
 /** A saved chat folded back into its transcript; one no longer running here takes no more messages. */
-export function savedTranscript(chat: NonNullable<LatestSavedChat["chat"]>): ChatTranscript {
+export function savedTranscript(chat: ReadChat): ChatTranscript {
   const folded = applyChatEvents(newTranscript(chat.provider), chat.events);
   const noted = chat.skipped > 0 ? applyChatEvent(folded, { type: "notice", text: UNREAD_PART }) : folded;
   return chat.live ? noted : applyChatEvent(noted, { type: "ended" });
 }
 
 /** What a saved chat that Conduit closed while it was working says, when it can carry on; null otherwise. */
-export function savedPause(chat: NonNullable<LatestSavedChat["chat"]>, transcript: ChatTranscript): PausedChat | null {
+export function savedPause(chat: ReadChat, transcript: ChatTranscript): PausedChat | null {
   return chat.live || !transcript.continuable ? null : pausedChat(chat.events);
 }
 
@@ -125,8 +129,14 @@ interface ChatState {
   openChat: (chatId: string) => Promise<void>;
   /** Drops a deleted chat, emptying the pane when it showed. */
   forget: (chatId: string) => void;
-  /** Shows the signed-in account's newest saved chat, unless a chat was started meanwhile. */
-  loadSaved: () => Promise<void>;
+  /** Shows the signed-in account's newest saved chat, unless a chat was started meanwhile; false when main gave no answer. */
+  loadSaved: () => Promise<boolean>;
+  /** The account whose newest saved chat was shown; undefined before any was. */
+  savedFor: string | null | undefined;
+  /** Shows the account's newest saved chat once, when the account is new to this window; a pane drawn again keeps the chat it showed. */
+  loadSavedFor: (userId: string | null) => Promise<void>;
+  /** What the user typed in the message box and did not send, by chat ("new" for a new chat). */
+  composerDrafts: Record<string, string>;
   /** Deletes saved chats no key opens, so new chats are saved again. */
   startOverSaved: () => Promise<void>;
   /**
@@ -136,6 +146,8 @@ interface ChatState {
   continueChat: (text?: string) => Promise<boolean>;
   /** Leaves the context out of the next chat. */
   dropContext: () => void;
+  /** Shows every screenshot in the chats held here as removed, once saved screenshots were deleted. */
+  dropScreenshots: () => void;
   receive: (envelope: ChatEventEnvelope) => void;
 }
 
@@ -155,7 +167,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 const chatDefaults = (): ChatDefaults => useSettingsStore.getState().chatDefaults;
 
-/** An empty chat on the provider's default model and effort (Settings > AI > New chats). */
+/** An empty chat on the provider's default model and effort (Settings > Chats and agents > New chats). */
 function freshTranscript(provider: ChatProvider, approvalMode: ApprovalMode | null, reach?: VaultReach, defaults = chatDefaults(), memoryOff = false): ChatTranscript {
   const { model, effort } = startingChoice(defaults, provider);
   return newTranscript(provider, model, approvalMode, reach, effort, memoryOff);
@@ -194,6 +206,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   lastMode: null,
   refill: null,
   providerCarried: false,
+  savedFor: undefined,
+  composerDrafts: {},
   fillDraft: (text) => set((s) => ({ refill: { text, key: (s.refill?.key ?? 0) + 1 } })),
 
   rewindPlan: async (messageId) => {
@@ -361,19 +375,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
       draft: s.draft + 1,
     }));
     if (slot) return;
+    const read = catchEvents(chatId);
     let chat: LatestSavedChat["chat"] = null;
     try {
       chat = (await invoke<{ chat: LatestSavedChat["chat"] } | null>("chat_saved_read", { chatId }))?.chat ?? null;
     } catch (err) {
       console.warn("[chat] could not open the saved chat", err);
+    } finally {
+      savedReads.delete(read);
     }
-    if (get().chatId !== chatId) return;
+    if (get().chatId !== chatId) {
+      // The pane moved on while the chat was read: one still running here keeps its words out of sight.
+      set((s) => {
+        const parked = s.parked[chatId];
+        if (!parked) return {};
+        return { parked: chat?.live ? { ...s.parked, [chatId]: { ...parked, transcript: savedTranscript(chat) } } : without(s.parked, chatId) };
+      });
+      if (chat?.live) replayNewer(read, chat);
+      return;
+    }
     if (!chat) {
       set({ chatId: null, transcript: freshTranscript(nextProvider(get().transcript.provider), get().lastMode) });
       return;
     }
     const transcript = savedTranscript(chat);
     set({ transcript, paused: savedPause(chat, transcript) });
+    replayNewer(read, chat);
   },
 
   forget: (chatId) => {
@@ -393,27 +420,46 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // The new chat shown, put in the mode used last, is not a chat picked meanwhile.
     if (filled !== null && filled.from === before.transcript && get().transcript === filled.to) before = { ...before, transcript: filled.to };
     let latest: LatestSavedChat;
+    const read = catchEvents(null);
     try {
       const answer = await invoke<LatestSavedChat | null | undefined>("chat_saved_latest");
       if (typeof answer?.status !== "string") throw new Error("The saved chat answer has no status.");
       latest = answer;
     } catch (err) {
       console.warn("[chat] could not load the saved chat", err);
-      return;
+      return false;
+    } finally {
+      savedReads.delete(read);
     }
     set({ saving: { status: latest.status, damaged: latest.damaged } });
     // A chat being started stays: a message on its way, a new chat about an asset or carried over, or
     // a provider or model picked for the next chat while this loaded.
     const now = get();
     const pickedMeanwhile = now.chatId === null && now.transcript !== before.transcript;
-    if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return;
+    if (now.chatId !== before.chatId || pickedMeanwhile || now.pending !== null || now.context !== null) return true;
     const chat = latest.chat;
     if (!chat) {
-      set({ chatId: null, transcript: freshTranscript(nextProvider(get().transcript.provider), get().lastMode), sendError: null, paused: null });
-      return;
+      set((s) => ({ parked: parkShown(s), chatId: null, transcript: freshTranscript(nextProvider(s.transcript.provider), s.lastMode), sendError: null, paused: null, draft: s.chatId === null ? s.draft : s.draft + 1 }));
+      return true;
+    }
+    // The newest chat is already held here, as it is now; the file would be behind it.
+    if (now.chatId === chat.chatId) return true;
+    const held = now.parked[chat.chatId];
+    if (held) {
+      set((s) => ({ parked: without(parkShown(s), chat.chatId), chatId: chat.chatId, ...held, paused: null, draft: s.draft + 1 }));
+      return true;
     }
     const transcript = savedTranscript(chat);
-    set({ chatId: chat.chatId, transcript, sendError: null, paused: savedPause(chat, transcript) });
+    set((s) => ({ parked: parkShown(s), chatId: chat.chatId, transcript, sendError: null, paused: savedPause(chat, transcript), draft: s.chatId === null ? s.draft : s.draft + 1 }));
+    replayNewer(read, chat);
+    return true;
+  },
+
+  loadSavedFor: async (userId) => {
+    if (get().savedFor === userId) return;
+    set({ savedFor: userId });
+    // A load that got no answer is asked again the next time the pane asks for this account.
+    if (!(await get().loadSaved()) && get().savedFor === userId) set({ savedFor: undefined });
   },
 
   startOverSaved: async () => {
@@ -440,8 +486,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   dropContext: () => set({ context: null }),
 
-  receive: ({ chatId, event }) => {
+  dropScreenshots: () => {
+    for (const read of savedReads) read.screenshotsDropped = true;
+    set((s) => slotsWithoutScreenshots(s, () => true));
+  },
+
+  receive: (envelope) => {
+    const { chatId, event } = envelope;
     const activity = LIST_EVENTS.has(event.type) ? { activity: get().activity + 1 } : {};
+    if (caughtByRead(envelope)) {
+      set(activity);
+      return;
+    }
     const took = event.type === "user_message";
     // A vault lock stopped the chat: it waits for Continue, like a chat Conduit closed under.
     const lockPaused = event.type === "paused";
@@ -518,6 +574,57 @@ async function readLastMode(): Promise<{ from: ChatTranscript; to: ChatTranscrip
   return { from: s.transcript, to: transcript };
 }
 
+/**
+ * A saved read on its way, and the events that came for its chat meanwhile: the read holds the chat
+ * only up to the event it names, so the newer ones are put on after it. `chatId` null: the read of the
+ * newest chat, which catches the events of every chat the window does not hold.
+ */
+interface SavedRead {
+  chatId: string | null;
+  caught: ChatEventEnvelope[];
+  /** Saved screenshots were deleted while it was on its way, so what it holds may still show some. */
+  screenshotsDropped: boolean;
+}
+
+const savedReads = new Set<SavedRead>();
+
+function catchEvents(chatId: string | null): SavedRead {
+  const read: SavedRead = { chatId, caught: [], screenshotsDropped: false };
+  savedReads.add(read);
+  return read;
+}
+
+/** Keeps the event for the reads waiting on its chat; true when one being opened in the pane takes it in place of the pane. */
+function caughtByRead(envelope: ChatEventEnvelope): boolean {
+  if (savedReads.size === 0) return false;
+  const s = useChatStore.getState();
+  const held = envelope.chatId === s.chatId || s.parked[envelope.chatId] !== undefined;
+  let opening = false;
+  for (const read of savedReads) {
+    if (read.chatId === envelope.chatId) {
+      read.caught.push(envelope);
+      opening = true;
+    } else if (read.chatId === null && !held) {
+      read.caught.push(envelope);
+    }
+  }
+  return opening;
+}
+
+/** Puts on the chat the events that came while it was read and are newer than the read. */
+function replayNewer(read: SavedRead, chat: NonNullable<LatestSavedChat["chat"]>): void {
+  for (const envelope of read.caught) {
+    if (envelope.chatId === chat.chatId && (envelope.seq ?? Infinity) > chat.seq) useChatStore.getState().receive(envelope);
+  }
+  if (read.screenshotsDropped) useChatStore.setState((s) => slotsWithoutScreenshots(s, (id) => id === chat.chatId));
+}
+
+/** The shown and parked chats that `which` names, with their screenshots shown as removed. */
+function slotsWithoutScreenshots(s: ChatState, which: (chatId: string | null) => boolean): Partial<ChatState> {
+  const parked = Object.fromEntries(Object.entries(s.parked).map(([id, slot]) => [id, which(id) ? { ...slot, transcript: withoutScreenshots(slot.transcript) } : slot]));
+  return { parked, ...(which(s.chatId) ? { transcript: withoutScreenshots(s.transcript) } : {}) };
+}
+
 /** Changes a chat's slot, shown or parked; nothing when the chat is neither. */
 function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
   useChatStore.setState((s) => {
@@ -566,6 +673,12 @@ export async function startChatAbout(target: AssetTarget): Promise<void> {
     transcript: { ...s.transcript, reach: { kind: "chosen", vaults: [{ id: target.vault.id, name: target.vault.name }] } },
   }));
 }
+
+/** The message box's unsent text by chat, kept in the store so it outlasts the pane being drawn again. */
+export const chatDrafts = {
+  get: (key: string): string | undefined => useChatStore.getState().composerDrafts[key],
+  set: (key: string, text: string): void => useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } })),
+};
 
 /** Feeds the store from the main process; call once while the chat pane is mounted. */
 export function listenForChatEvents(): UnlistenFn {

@@ -22,7 +22,7 @@ export type ProviderBlocks = Readonly<Record<ChatProvider, { readonly title: str
 export const NO_PROVIDER_BLOCKS: ProviderBlocks = { claude: null, codex: null };
 
 export interface ProviderBlocksDeps {
-  /** The provider's install check, and with `signIn` how it is signed in, as Settings, AI runs it. */
+  /** The provider's install check, and with `signIn` how it is signed in, as Settings, Chats and agents runs it. */
   check(provider: ChatProvider, signIn: boolean): Promise<BlockingStatus>;
   now(): number;
   /** A check finished with a different answer than the one last given. */

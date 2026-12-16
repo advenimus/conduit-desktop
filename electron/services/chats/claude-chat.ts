@@ -100,6 +100,8 @@ export class ClaudeChat implements ProviderChat {
   private effort: ChatEffort | null;
   /** The models the chat's own Claude Code listed when it started. */
   private choices: ModelChoice[] = [];
+  /** Settles once the running process listed its models, or could not. */
+  private listing: Promise<void> | null = null;
   /** The line the agent remembers now; the next process resumes it. */
   private line: Line = { sessionId: null, ids: new Map() };
   /** The lines of the chat's hidden parts, to switch back to. */
@@ -225,6 +227,7 @@ export class ClaudeChat implements ProviderChat {
    */
   async setModel(model: string): Promise<void> {
     if (this.ended) throw new Error(ENDED);
+    await this.listed();
     if (!this.process && this.choices.length === 0) throw new Error(NOT_STARTED);
     if (!this.choices.some((c) => c.value === model)) throw new Error(NOT_OFFERED);
     await this.change('model', () => this.process!.query.setModel(model));
@@ -243,11 +246,17 @@ export class ClaudeChat implements ProviderChat {
   /** Changes the effort from the next message on, to one the chat's model takes; null goes back to Claude Code's own. A stopped process starts at it. */
   async setEffort(effort: ChatEffort | null): Promise<void> {
     if (this.ended) throw new Error(ENDED);
+    await this.listed();
     readEffort('claude', effort, this.model, this.choices);
     await this.change('effort', () => this.process!.query.applyFlagSettings({ effortLevel: effort }));
     this.effort = effort;
     this.emit({ type: 'effort', current: effort });
     this.recordConversation();
+  }
+
+  /** A chat opened again starts its process before its model list comes; a change waits for the list. */
+  private async listed(): Promise<void> {
+    if (this.choices.length === 0 && this.listing) await this.listing;
   }
 
   /** Tells the running process a change now, or before the next message while a reply runs; a stopped process starts with it. */
@@ -356,7 +365,7 @@ export class ClaudeChat implements ProviderChat {
     };
     running.query.accountInfo().then((info) => showSignIn(signIn.account(info)), () => {});
     // The list comes from the start-up answer of the chat's own process: no settings, no extra request.
-    running.query.supportedModels().then(
+    this.listing = running.query.supportedModels().then(
       (models) => {
         this.choices = models.map((m) => ({
           value: m.value,

@@ -319,6 +319,36 @@ describe('the agent activity store', () => {
       expect(await ids(store)).toEqual(['a']);
     });
 
+    it('keeps the record of a write that failed in memory, shown with the rest, and writes it ahead of the next one', async () => {
+      const store = open();
+      await store.append(record('a', clock));
+      fs.chmodSync(file(LOG_FILE), 0o400);
+      await store.append(record('b', clock + 1));
+      expect(await store.status()).toBe('saved');
+      expect(await ids(store)).toEqual(['a', 'b']);
+      expect(console.warn).toHaveBeenCalledWith('[action-log] could not save to the activity log; the record is written with the next one', { name: 'Error' });
+
+      fs.chmodSync(file(LOG_FILE), 0o600);
+      await store.append(record('c', clock + 2));
+      expect(await store.read()).toEqual({ records: [expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'b' }), expect.objectContaining({ id: 'c' })], skipped: 0, breaks: 0 });
+      expect(await open().read()).toMatchObject({ skipped: 0, breaks: 0 });
+      expect(await ids()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('starts the next record on a line of its own after a write cut a line short, with no break in the links', async () => {
+      const store = open();
+      await store.append(record('a', clock));
+      const write = fs.appendFileSync;
+      const cut = vi.spyOn(fs, 'appendFileSync').mockImplementationOnce((target, data, options) => {
+        write(target, String(data).slice(0, 20), options as fs.WriteFileOptions);
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+      });
+      await store.append(record('b', clock + 1));
+      cut.mockRestore();
+      await store.append(record('c', clock + 2));
+      expect(await open().read()).toMatchObject({ records: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], breaks: 0 });
+    });
+
     it('keeps records in memory when the folder cannot be written', async () => {
       fs.mkdirSync(path.dirname(dir), { recursive: true });
       fs.writeFileSync(dir, 'a file where the folder should be');

@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeIpc, silenceConsole } from './sync-fakes.js';
 
 const clipboard: string[] = [];
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, clipboard: { writeText: (t: string) => void clipboard.push(t) } }));
+vi.mock('electron', () => ({
+  ipcMain: { handle: vi.fn() },
+  clipboard: { write: async ([item]: Array<{ items: Record<string, string> }>) => void clipboard.push(item.items['text/plain']), readText: async () => '', clear: () => undefined },
+  ClipboardItem: class { constructor(readonly items: Record<string, unknown>) {} },
+}));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
 vi.mock('../../services/sync/app-sync-review.js', () => ({
   listConflictGroups: vi.fn(() => []),

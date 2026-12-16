@@ -21,7 +21,14 @@ export interface ChatRecorderDeps {
 
 export interface ChatRecorder {
   started(chatId: string, provider: ChatProvider): void;
-  record(envelope: ChatEventEnvelope): void;
+  /** Records the event; returns its number in its chat, counted from 1 over this run of the app. */
+  record(envelope: ChatEventEnvelope): number;
+  /**
+   * The number of the chat's last event recorded, and the reply text it still holds unsaved, scrubbed:
+   * a read of the chat asked of the store at once, with that text after it, is the chat up to that number.
+   * The text stays unsaved, so a secret split across what streamed before and after is still found.
+   */
+  unsaved(chatId: string): { seq: number; streaming: ChatEvent | null };
   /** Saves the reply text still streaming in every chat. */
   flushAll(): void;
   /**
@@ -45,6 +52,7 @@ function scrubOrFail(deps: ChatRecorderDeps): Scrub | null {
 
 export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
   const streaming = new Map<string, StreamedText>();
+  const counted = new Map<string, number>();
   let stopped = false;
 
   // The store writes in the order events come and never rejects.
@@ -66,14 +74,21 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
   return {
     started: (chatId, provider) => deps.store().begin({ chatId, provider, ownerId: deps.ownerId(), createdAt: deps.now() }),
     record: ({ chatId, event }) => {
+      const seq = (counted.get(chatId) ?? 0) + 1;
+      counted.set(chatId, seq);
       if (event.type === 'text_delta' || event.type === 'thinking_delta') {
         const held = streaming.get(chatId);
         if (held && held.type !== event.type) flush(chatId);
         streaming.set(chatId, { type: event.type, text: (streaming.get(chatId)?.text ?? '') + event.text });
-        return;
+        return seq;
       }
       flush(chatId);
       save(chatId, event);
+      return seq;
+    },
+    unsaved: (chatId) => {
+      const held = streaming.get(chatId);
+      return { seq: counted.get(chatId) ?? 0, streaming: held === undefined ? null : redactChatEvent(held, scrubOrFail(deps)) };
     },
     flushAll,
     stop: () => {

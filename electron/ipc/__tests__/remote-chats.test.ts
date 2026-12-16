@@ -8,6 +8,8 @@ import type { Question } from '../../services/approval-queue.js';
 import type { RewindPlan } from '../../services/chats/rewind-plan.js';
 import type { HostUnlockState } from '../../services/remote/host-state.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../../services/chats/chat-defaults.js';
+import { CUT_MARKER, PAGE_EVENTS_MAX_BYTES } from '../../services/remote/phone-sized.js';
+import { PHONE_MESSAGE_MAX_BYTES } from '../../services/remote/remote-wire.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
@@ -56,11 +58,11 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     close: vi.fn(),
     setModel: vi.fn(async () => {}),
     setEffort: vi.fn(async () => {}),
-    setApprovalMode: vi.fn(),
-    setReach: vi.fn(),
+    setApprovalMode: vi.fn(async () => {}),
+    setReach: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === RUNNING || id === 'new-chat'),
     isRunning: vi.fn((id: string) => id === RUNNING),
-    rewindPlan: vi.fn((_chatId: string, _messageId: string): RewindPlan | null => null),
+    rewindPlan: vi.fn(async (_chatId: string, _messageId: string): Promise<RewindPlan | null> => null),
     rewind: vi.fn(async (_chatId: string, _messageId: string, _options: unknown) => {}),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
@@ -273,6 +275,29 @@ describe('the chats a paired phone reaches', () => {
     expect(await s.remote.read(MINE, 99, 2)).toMatchObject({ from: 4, total: 6 });
   });
 
+  it('ends a page where its events would pass what one message to a phone holds, and cuts an event too large alone, saying so', async () => {
+    const s = setup();
+    const third = PAGE_EVENTS_MAX_BYTES / 3;
+    const big = (text: string) => said(text.repeat(third));
+    const huge = { type: 'tool_result', id: 't1', output: 'z'.repeat(PHONE_MESSAGE_MAX_BYTES), isError: false } as ChatEvent;
+    await savedChat(s.saved, MINE, [said('m0'), big('a'), big('b'), big('c'), huge]);
+
+    const newest = await s.remote.read(MINE, null, 50);
+    expect(newest).toMatchObject({ total: 5, from: 4 });
+    const cut = newest.events[0] as { output: string };
+    expect(cut.output.endsWith(CUT_MARKER)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(newest))).toBeLessThan(PHONE_MESSAGE_MAX_BYTES);
+
+    const before = await s.remote.read(MINE, 4, 50);
+    expect(before.from).toBe(2);
+    expect(before.events).toEqual([big('b'), big('c')]);
+    expect((await s.remote.read(MINE, 2, 50)).events).toEqual([said('m0'), big('a')]);
+
+    const watch = await s.remote.watch(MINE);
+    expect((watch.events[4] as { output: string }).output.endsWith(CUT_MARKER)).toBe(true);
+    watch.stop();
+  });
+
   it('does not read, send to or watch a chat of another account, or one that is not there', async () => {
     const s = setup();
     await savedChat(s.saved, THEIRS, [said('x')], 'user-2');
@@ -321,6 +346,32 @@ describe('the chats a paired phone reaches', () => {
     await expect(s.remote.start({ provider: 'claude', reach: ['locked-vault'] }, 'go')).rejects.toThrow('That vault is not open.');
     await expect(s.remote.start({ provider: 'claude', reach: [] }, 'go')).rejects.toThrow();
     expect(s.host.start).not.toHaveBeenCalled();
+  });
+
+  it('gives a start sent again with the same start id the chat the first one started, also while it still starts', async () => {
+    const s = setup();
+    let taken = () => {};
+    s.host.send.mockImplementationOnce(() => new Promise<void>((resolve) => (taken = resolve)));
+    const first = s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go');
+    const again = s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go');
+    taken();
+    expect(await first).toEqual({ chatId: 'new-chat' });
+    expect(await again).toEqual({ chatId: 'new-chat' });
+    expect(await s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).toEqual({ chatId: 'new-chat' });
+    expect(s.host.start).toHaveBeenCalledTimes(1);
+    expect(s.host.start).toHaveBeenCalledWith('codex', { approvalMode: 'full_auto' });
+
+    await s.remote.start({ provider: 'codex', startId: 'sheet-2' }, 'go');
+    await s.remote.start({ provider: 'codex' }, 'go');
+    expect(s.host.start).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets a start id whose start failed start again, since it started nothing', async () => {
+    const s = setup();
+    s.host.send.mockRejectedValueOnce(new Error('Codex is not installed on this computer.'));
+    await expect(s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).rejects.toThrow('Codex is not installed on this computer.');
+    expect(await s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).toEqual({ chatId: 'new-chat' });
+    expect(s.host.start).toHaveBeenCalledTimes(2);
   });
 
   it('closes a new chat whose first message could not be sent', async () => {
@@ -530,7 +581,7 @@ describe('rewinding a chat from a paired phone', () => {
   it("shows what a rewind would change as the desktop's confirm step, scrubbed, naming only the sessions still open", async () => {
     const s = setup();
     await savedChat(s.saved, RUNNING, [said('one')]);
-    s.host.rewindPlan.mockReturnValueOnce({
+    s.host.rewindPlan.mockResolvedValueOnce({
       text: 'deploy with hunter2',
       messages: 2,
       staysDone: [

@@ -8,6 +8,7 @@ import { findInstall } from '../../providers/provider-check.js';
 import { applyChatEvents, newTranscript, type ChatEvent } from '../../../chats/chat-events.js';
 import { CodexChats, type CodexChat } from '../codex-chats.js';
 import { splitDetails } from '../../../chats/error-detail.js';
+import { replied, replyEnded } from './codex-reply.js';
 import { NO_TOOLS_MESSAGE } from '../../../chats/conduit-tools.js';
 
 interface CodexStandIn {
@@ -94,11 +95,25 @@ describe('a Codex chat', () => {
     const sent = chat.send('SAY slow150 Hello from the stand-in model, streamed in parts.');
     expect(chat.running).toBe(true);
     await sent;
-    expect(chat.running).toBe(false);
+    await replyEnded(() => chat.running);
     expect(events[1]).toEqual({ type: 'user_message', text: 'SAY slow150 Hello from the stand-in model, streamed in parts.', id: expect.any(String) });
     expect(reply(events)).toBe('Hello from the stand-in model, streamed in parts. ');
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
     expect(s.state().diverged).toBeNull();
+  });
+
+  it('takes a message once Codex started its turn, while the reply still runs, as a Claude chat takes one', async () => {
+    const s = standIn(['interrupt']);
+    const { host } = chats(s);
+    const { events, onEvent } = recorder();
+    const chat = await host.start({ model: null, onEvent });
+    await chat.send('SAY slow400 a long answer');
+    expect(chat.running).toBe(true);
+    expect(clientRequests(s, 'turn/start')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'turn_ended')).toBe(false);
+    await chat.interrupt();
+    await replyEnded(() => chat.running);
+    expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
   });
 
   it('shows the reasoning summary Codex streams as thinking text, ahead of the reply', async () => {
@@ -106,7 +121,7 @@ describe('a Codex chat', () => {
     const { host } = chats(s);
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
-    await chat.send('SAY slow150 Hello from the stand-in model, streamed in parts.');
+    await replied(chat, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
     const transcript = applyChatEvents(newTranscript('codex'), events);
     expect(transcript.messages.find((m) => m.role === 'agent')).toMatchObject({
       blocks: [
@@ -142,9 +157,9 @@ describe('a Codex chat', () => {
     const s = standIn(['resume-part1'], ['conduit']);
     const { host } = chats(s);
     const chat = await host.start({ model: null, onEvent: () => {} });
-    await chat.send('SAY first answer');
+    await replied(chat, 'SAY first answer');
     await chat.setEffort('max');
-    await chat.send('SAY second answer');
+    await replied(chat, 'SAY second answer');
     const [first, second] = clientRequests(s, 'turn/start').map((e) => e.params);
     expect('effort' in first).toBe(false);
     expect(second.effort).toBe('max');
@@ -154,9 +169,9 @@ describe('a Codex chat', () => {
     const s = standIn(['resume-part1'], ['conduit']);
     const { host } = chats(s);
     const chat = await host.start({ model: 'gpt-6-luna', onEvent: () => {} });
-    await chat.send('SAY first answer');
+    await replied(chat, 'SAY first answer');
     await chat.setModel('gpt-6.1-sol');
-    await chat.send('SAY second answer');
+    await replied(chat, 'SAY second answer');
     const [first, second] = clientRequests(s, 'turn/start').map((e) => e.params);
     expect('model' in first).toBe(false);
     expect(second.model).toBe('gpt-6.1-sol');
@@ -177,8 +192,8 @@ describe('a Codex chat', () => {
     const s = standIn(['resume-part1', 'resume-part2'], ['conduit']);
     const first = chats(s);
     const chat: CodexChat = await first.host.start({ model: null, effort: 'low', onEvent: () => {} });
-    await chat.send('SAY first answer');
-    await chat.send('SAY second answer');
+    await replied(chat, 'SAY first answer');
+    await replied(chat, 'SAY second answer');
     const threadId = chat.threadId;
     await first.host.dispose();
     const second = chats(s);
@@ -190,7 +205,7 @@ describe('a Codex chat', () => {
     const s = standIn(['stream-reply'], ['conduit', 'tmux']);
     const { host, chatFolder } = chats(s);
     const chat = await host.start({ model: null, onEvent: () => {} });
-    await chat.send('hello');
+    await replied(chat, 'hello');
     expect(clientRequests(s, 'config/read')).toHaveLength(1);
     const [start] = clientRequests(s, 'thread/start');
     expect(start.params).toMatchObject({ cwd: chatFolder, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'read-only' });
@@ -229,7 +244,7 @@ describe('a Codex chat', () => {
     const s = standIn(['stream-reply']);
     const { host, chatFolder } = chats(s);
     const chat = await host.start({ model: null, onEvent: () => {} });
-    await chat.send('hello');
+    await replied(chat, 'hello');
     expect(fs.readdirSync(chatFolder)).toEqual([]);
     expect(fs.readdirSync(s.codexHome)).toEqual([]);
   });
@@ -239,7 +254,7 @@ describe('a Codex chat', () => {
     const { host } = chats(s);
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
-    await chat.send('SAY change a file');
+    await replied(chat, 'SAY change a file');
     expect(events).toContainEqual({ type: 'notice', text: 'Codex asked to change files on this computer. Conduit chats never change files, so it said no.' });
     expect(s.state().log.filter((e) => e.kind === 'client' && e.method === null).map((e) => e.result)).toEqual([{ decision: 'decline' }]);
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
@@ -254,6 +269,7 @@ describe('a Codex chat', () => {
     const sent = chat.send('SAY slow400 a long answer');
     await chat.interrupt();
     await sent;
+    await replyEnded(() => chat.running);
     expect(clientRequests(s, 'turn/interrupt')).toHaveLength(1);
     expect(clientRequests(s, 'turn/interrupt')[0].params.turnId).toBeTruthy();
     expect(events.at(-1)).toEqual({ type: 'turn_ended', outcome: 'done' });
@@ -291,7 +307,7 @@ describe('a Codex chat', () => {
     const { host } = chats(s);
     const { events, onEvent } = recorder();
     const chat = await host.start({ model: null, onEvent });
-    await chat.send('SAY write a note');
+    await replied(chat, 'SAY write a note');
     expect(events.at(-1)).toEqual({ type: 'ended', message: 'Codex stopped working on this chat' });
     await expect(chat.send('again')).rejects.toThrow(/ended/);
   });
@@ -347,7 +363,7 @@ describe('Codex chats together', () => {
     const alpha = recorder();
     const bravo = recorder();
     const [a, b] = [await host.start({ model: null, onEvent: alpha.onEvent }), await host.start({ model: null, onEvent: bravo.onEvent })];
-    await Promise.all([a.send('SAY slow400 alpha one two three four five six seven eight'), b.send('SAY slow400 bravo one two three four five six seven eight')]);
+    await Promise.all([replied(a, 'SAY slow400 alpha one two three four five six seven eight'), replied(b, 'SAY slow400 bravo one two three four five six seven eight')]);
     expect(reply(alpha.events).trim()).toBe('alpha one two three four five six seven eight');
     expect(reply(bravo.events).trim()).toBe('bravo one two three four five six seven eight');
     expect(s.state().log.filter((e) => e.kind === 'launch')).toHaveLength(1);
@@ -358,8 +374,8 @@ describe('Codex chats together', () => {
     const s = standIn(['resume-part1', 'resume-part2', 'fork-rewind'], ['conduit']);
     const first = chats(s);
     const chat: CodexChat = await first.host.start({ model: null, onEvent: () => {} });
-    await chat.send('SAY first answer');
-    await chat.send('SAY second answer');
+    await replied(chat, 'SAY first answer');
+    await replied(chat, 'SAY second answer');
     const threadId = chat.threadId;
     await first.host.dispose();
 
@@ -368,7 +384,7 @@ describe('Codex chats together', () => {
     const resumed = await second.host.resume({ threadId, model: null, onEvent: resumedEvents.onEvent });
     expect(resumed.turns.map((t) => t.status)).toEqual(['completed', 'completed']);
     expect(resumedEvents.events).toEqual([]);
-    await resumed.chat.send('SAY third answer after resume');
+    await replied(resumed.chat, 'SAY third answer after resume');
     const firstTurnId = resumed.turns.at(-1)!.id;
     await second.host.dispose();
 
@@ -379,7 +395,7 @@ describe('Codex chats together', () => {
     expect(forkEvents.events).toEqual([{ type: 'conversation', id: fork.chat.threadId, model: null }]);
     expect(fork.turns).toHaveLength(1);
     await third.host.listTurns(threadId);
-    await fork.chat.send('SAY answer on the rewound branch');
+    await replied(fork.chat, 'SAY answer on the rewound branch');
 
     for (const method of ['thread/start', 'thread/resume', 'thread/fork']) {
       const [sent] = clientRequests(s, method);

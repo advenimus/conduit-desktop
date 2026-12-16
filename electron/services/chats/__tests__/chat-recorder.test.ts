@@ -113,6 +113,25 @@ describe('chats saved as they go', () => {
     expect(allFiles()).not.toContain(SECRET.slice(0, 5));
   });
 
+  it('tells a read the reply text still streaming, scrubbed, and the number of the last event, without saving it', async () => {
+    const recorder = chatRecorder({ store: () => store, ownerId: () => owner, now: () => 1000, scrub: () => (text) => text.split(SECRET).join('[password: db]') });
+    recorder.started(IDS[0], 'claude');
+    expect(recorder.record({ chatId: IDS[0], event: { type: 'user_message', text: 'what is it' } })).toBe(1);
+    expect(recorder.unsaved(IDS[0])).toEqual({ seq: 1, streaming: null });
+    for (const part of [`It is ${SECRET}`, ' and']) recorder.record({ chatId: IDS[0], event: { type: 'text_delta', text: part } });
+    expect(recorder.unsaved(IDS[0])).toEqual({ seq: 3, streaming: { type: 'text_delta', text: 'It is [password: db] and' } });
+    expect((await store.read(IDS[0], 'user-1'))?.events).toEqual([{ type: 'user_message', text: 'what is it' }]);
+    expect(recorder.unsaved(IDS[1])).toEqual({ seq: 0, streaming: null });
+
+    // A secret that straddles the read is still saved scrubbed, because the read saved nothing.
+    recorder.record({ chatId: IDS[0], event: { type: 'text_delta', text: ` ${SECRET.slice(0, 4)}` } });
+    expect(recorder.unsaved(IDS[0]).seq).toBe(4);
+    recorder.record({ chatId: IDS[0], event: { type: 'text_delta', text: SECRET.slice(4) } });
+    recorder.record({ chatId: IDS[0], event: { type: 'turn_ended', outcome: 'done' } });
+    expect((await store.read(IDS[0], 'user-1'))?.events[1]).toEqual({ type: 'text_delta', text: 'It is [password: db] and [password: db]' });
+    expect(allFiles()).not.toContain(SECRET.slice(0, 4));
+  });
+
   it('saves streamed thinking text whole and scrubbed, apart from the reply text around it', async () => {
     const recorder = chatRecorder({ store: () => store, ownerId: () => owner, now: () => 1000, scrub: () => (text) => text.split(SECRET).join('[password: db]') });
     recorder.started(IDS[0], 'claude');

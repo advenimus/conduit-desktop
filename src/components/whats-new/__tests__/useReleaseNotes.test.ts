@@ -3,6 +3,11 @@ import { renderHook, waitFor } from "@testing-library/react";
 
 const PUBLISHED = "https://raw.githubusercontent.com/advenimus/conduit-desktop/main/release-notes";
 
+const app = { version: "1.0.0" };
+vi.mock("../../../lib/electron", () => ({
+  invoke: async (cmd: string) => (cmd === "app_get_version" ? app.version : null),
+}));
+
 // The hook caches the manifest per module, so each test loads a fresh copy.
 async function loadHook() {
   vi.resetModules();
@@ -10,6 +15,7 @@ async function loadHook() {
 }
 
 beforeEach(() => {
+  app.version = "1.0.0";
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -45,6 +51,24 @@ describe("useReleaseNotes", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBeNull();
     expect(result.current.releases.map((r) => r.title)).toEqual(["First"]);
+  });
+
+  it("leaves out releases newer than the running build, so notes merged ahead of a release stay hidden", async () => {
+    const manifest = {
+      schema_version: 1,
+      releases: [
+        { version: "0.19.0", title: "Next", highlights: [] },
+        { version: "0.19.0-beta.1", title: "Beta", highlights: [] },
+        { version: "0.18.3", title: "Current", highlights: [] },
+        { version: "0.18.1", title: "Older", highlights: [] },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(manifest), { status: 200 })));
+    app.version = "0.18.3";
+    const { useReleaseNotes } = await loadHook();
+    const { result } = renderHook(() => useReleaseNotes());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.releases.map((r) => r.title)).toEqual(["Current", "Older"]);
   });
 
   it("says the manifest is missing when the server answers with an HTML page", async () => {

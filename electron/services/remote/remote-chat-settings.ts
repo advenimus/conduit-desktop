@@ -25,7 +25,7 @@ import {
   type ModelGroup,
 } from '../chats/chat-model-menu.js';
 
-/** A model a new chat can start on, with the efforts it takes and the effort it starts at (Settings, AI, New chats). */
+/** A model a new chat can start on, with the efforts it takes and the effort it starts at (Settings, Chats and agents, New chats). */
 export interface RemoteStartingModel {
   readonly value: string | null;
   readonly label: string;
@@ -47,7 +47,7 @@ export interface RemoteProviderModels {
 }
 
 export interface RemoteNewChatModels {
-  /** The provider a new chat starts on (Settings, AI, New chats); null: the phone's own pick. */
+  /** The provider a new chat starts on (Settings, Chats and agents, New chats); null: the phone's own pick. */
   readonly provider: ChatProvider | null;
   readonly models: Readonly<Record<ChatProvider, RemoteProviderModels>>;
   readonly effortHint: string;
