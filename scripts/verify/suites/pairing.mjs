@@ -25,6 +25,7 @@ import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, reve
 import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
 import { pickModelEffortModeAndReach } from '../lib/pairing-picker-scenarios.mjs';
 import { chatActionsFromTheRemote } from '../lib/pairing-chat-action-scenarios.mjs';
+import { phoneChatNamedAfterFirstMessage } from '../lib/pairing-chat-name-scenarios.mjs';
 import { hostPushesThroughTheServer, lookupBesideTheApp } from '../lib/pairing-push-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
 
@@ -265,6 +266,12 @@ export default {
       title: "The remote is told New chat's and a chat header's words by the host, names, pins, archives, searches and continues a chat, each through the desktop's own functions",
       needsBackend: true,
       run: chatActionsFromTheRemote,
+    },
+    {
+      id: 'phone-chat-named-after-first-message',
+      title: 'A chat the remote starts is named after its first message at the host: chats.changed is pushed and chats.list carries the name, and a name the remote gives meanwhile wins',
+      needsBackend: true,
+      run: phoneChatNamedAfterFirstMessage,
     },
     {
       id: 'no-hand-takeover',
