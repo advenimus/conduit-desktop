@@ -59,6 +59,31 @@ export interface SealedStoreKey {
 
 const errName = (err: unknown): string => (err instanceof Error ? err.name : 'Error');
 
+/**
+ * The lines of a sealed-lines file that were written whole. Every write ends its line, so a last
+ * line with no end was cut short by a quit mid-write and is not counted.
+ */
+export function wholeLines(text: string): string[] {
+  const lines = text.split('\n');
+  lines.pop();
+  return lines.filter((line) => line !== '');
+}
+
+/**
+ * The rule for a store kept as sealed lines, for its `opens`: a key opens the store when it holds no
+ * whole line, or at least one of them opens. A key that opens none of them is not the store's key:
+ * the store is unreadable, never cleaned of records it cannot open. A store's cleanup keeps every
+ * line that does not open, and counts it as unreadable.
+ */
+export function someLineOpens<T>(lines: Iterable<T>, opens: (line: T) => boolean): boolean {
+  let any = false;
+  for (const line of lines) {
+    if (opens(line)) return true;
+    any = true;
+  }
+  return !any;
+}
+
 export function sealedStoreKey(options: SealedStoreKeyOptions): SealedStoreKey {
   let state: SealedStoreStatus | null = null;
   let key: Buffer | null = null;

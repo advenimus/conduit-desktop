@@ -19,7 +19,7 @@ import { keptImage } from './chat-images.js';
 import { endedInError, workingAtEnd } from './chat-pause.js';
 import { messageTitle } from './chat-name.js';
 import { FILE_MODE, openLine, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
-import { sealedStoreKey, type SealedStoreDeps, type SealedStoreStatus } from '../secure-store/sealed-store.js';
+import { sealedStoreKey, someLineOpens, wholeLines, type SealedStoreDeps, type SealedStoreStatus } from '../secure-store/sealed-store.js';
 
 const KEY_FILE = 'chats.key';
 const CHAT_EXT = '.chat';
@@ -182,11 +182,32 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return fs.readdirSync(deps.dir()).filter((name) => name.endsWith(CHAT_EXT) && isChatId(name.slice(0, -CHAT_EXT.length)));
   };
 
+  /** The whole lines at the head of each saved chat file, where its header is. */
+  function* headLines(): Generator<{ chatId: string; line: string }> {
+    for (const name of savedFiles()) {
+      const chatId = name.slice(0, -CHAT_EXT.length);
+      const fd = fs.openSync(chatFile(chatId), 'r');
+      let head: string;
+      try {
+        const buf = Buffer.alloc(HEAD_BYTES);
+        head = buf.subarray(0, fs.readSync(fd, buf, 0, HEAD_BYTES, 0)).toString('utf8');
+      } finally {
+        fs.closeSync(fd);
+      }
+      for (const line of wholeLines(head)) yield { chatId, line };
+    }
+  }
+
   const savedKey = sealedStoreKey({
     secureStore: deps.secureStore,
     storeUsable: deps.storeUsable,
     keyFile,
     hasSaved: () => savedFiles().length > 0,
+    opens: (k) => {
+      const opens = someLineOpens(headLines(), ({ chatId, line }) => openLine(k, aadOf(chatId), line) !== null);
+      if (!opens) console.warn(`${LOG} no saved chat opens under the saved chats key; the chats are kept`);
+      return opens;
+    },
     afterOpen: dropOldShots,
     warnings: {
       keyNotOpened: `${LOG} the saved chats key could not be opened; the chats are kept`,

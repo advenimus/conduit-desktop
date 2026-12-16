@@ -684,6 +684,33 @@ describe('the saved chats store', () => {
       expect(console.warn).toHaveBeenCalledWith('[chats] the saved chats key could not be opened; the chats are kept', { name: 'Error' });
     });
 
+    it('treats saved chats none of which opens under the key as unreadable, and keeps them', async () => {
+      await saved(open(), [hello]);
+      const before = fs.readFileSync(chatFile());
+      // A key that opens, but not the one the chats were sealed with (a restored or swapped key file).
+      const ownDir = dir;
+      dir = path.join(path.dirname(ownDir), 'another-install');
+      await saved(open(), [reply], OTHER_CHAT);
+      const otherKey = fs.readFileSync(path.join(dir, KEY_FILE));
+      dir = ownDir;
+      fs.writeFileSync(path.join(dir, KEY_FILE), otherKey);
+
+      const store = open();
+      expect(await store.status()).toBe('unreadable');
+      await saved(store, [done], OTHER_CHAT);
+      expect(fs.existsSync(chatFile(OTHER_CHAT))).toBe(false);
+      expect(fs.readFileSync(chatFile())).toEqual(before);
+      expect(console.warn).toHaveBeenCalledWith('[chats] no saved chat opens under the saved chats key; the chats are kept');
+    });
+
+    it('opens saved chats when one chat opens, though another was cut short or sealed elsewhere', async () => {
+      await saved(open(), [hello]);
+      fs.writeFileSync(chatFile(OTHER_CHAT), 'garbage\n');
+      const store = open();
+      expect(await store.status()).toBe('saved');
+      expect((await store.read(CHAT, OWNER))?.events).toEqual([hello]);
+    });
+
     it('treats saved chats whose key file is gone as unreadable', async () => {
       await saved(open(), [hello]);
       fs.rmSync(path.join(dir, KEY_FILE));
