@@ -2,6 +2,8 @@
  * Lets agents use secrets without seeing them (docs/KNOWLEDGE_BASE.md 2.2):
  * - before a typing request runs, refs in its text become real values, but only where the secret
  *   typing rule allows (secret-typing-rule.ts); anywhere else the user is asked first;
+ * - a page a secret was typed into is read (screenshot, page text, page script) only after the
+ *   user allows it, until the page is replaced;
  * - before a reading request answers, vault secret values in its output become refs.
  * Requests that could hand a value back (page scripts) may not contain refs at all.
  */
@@ -10,7 +12,16 @@ import type { ApprovalQueue, QuestionVault, SecretInQuestion, SecretPart } from 
 import { hasRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
 import { SecretRefError, resolveRef, substituteRefs, type ResolverVault } from '../services/secrets/secret-resolver.js';
 import { SecretScrubber, type ScrubVault } from '../services/secrets/secret-scrubber.js';
-import { combinedVerdict, typingVerdict, type Destination, type SecretOwnership } from '../services/secrets/secret-typing-rule.js';
+import {
+  combinedVerdict,
+  reachesItsAsset,
+  typingVerdict,
+  type Destination,
+  type SecretOwnership,
+  type ShownReason,
+} from '../services/secrets/secret-typing-rule.js';
+import type { AgentPage } from '../services/web/manager.js';
+import { describeRequest } from './request-detail.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
@@ -32,7 +43,8 @@ import type { SessionVault } from '../services/session-record.js';
 
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
-export type GuardState = Omit<DestinationState, 'destinationPins'> & {
+export type GuardState = Omit<DestinationState, 'destinationPins' | 'webManager'> & {
+  readonly webManager: DestinationState['webManager'] & { markAgentPage(sessionId: string, mark: 'scripted' | 'secret'): void };
   readonly destinationPins: Pick<DestinationPins, 'matches' | 'pin'>;
   readonly approvalQueue: ApprovalQueue;
   readonly openVaults: { list(): readonly { readonly vault: unknown; readonly lockReason?: unknown }[] };
@@ -58,6 +70,26 @@ const encoder = new TextEncoder();
 const NO_REFS: Readonly<Record<string, string>> = {
   WebSessionExecuteJs: 'code',
 };
+
+/** Requests that read what a page holds: its pixels, its text, or whatever a script returns. */
+const PAGE_READS = new Set(['WebSessionScreenshot', 'WebSessionReadContent', 'WebSessionExecuteJs']);
+
+/** Typing requests whose text goes into a web page. */
+const PAGE_TYPING = new Set(['WebSessionType', 'WebSessionFillInput']);
+
+/** Tells a field fill to fill only a password field. Set here only, never taken from the caller. */
+export const PASSWORD_FIELD_ONLY = 'password_field_only';
+export const NOT_PASSWORD_FIELD = 'NOT_PASSWORD_FIELD';
+
+/** The caller's request without the fields only the guard sets. */
+function withoutGuardFields(request: GuardRequest): GuardRequest {
+  if (request.payload === undefined || !(PASSWORD_FIELD_ONLY in request.payload)) return request;
+  const { [PASSWORD_FIELD_ONLY]: _set, ...payload } = request.payload;
+  return { ...request, payload };
+}
+
+/** A username is not secret: agents read it with the credential. */
+const isSecretPart = (part: SecretPart): boolean => part !== 'username';
 
 const SCRUBBED = new Set([
   'TerminalExecute',
@@ -140,9 +172,10 @@ function substitute(request: GuardRequest, vault: GuardVault, use: SecretUse): G
 }
 
 const NOT_TYPED = 'Nothing was typed.';
+const NOT_READ = 'Nothing was read.';
 
 /**
- * Asks the user before secrets are typed off their asset. After Once the destination is read again,
+ * Asks the user before secrets are typed where the rule does not allow. After Once the destination is read again,
  * and the request runs only if the caller is still connected and nothing the question showed has
  * changed. The checks, the substitution and the hand-off to `next` run in one synchronous turn, so
  * no other request can move the destination in between.
@@ -158,12 +191,18 @@ async function askThenRun(
   asked: Use[],
   questionVault: QuestionVault,
   before: DestinationView & { label: DestinationLabel },
+  reason: ShownReason | undefined,
 ): Promise<IpcResponse> {
   const answer = await state.approvalQueue.ask({
     kind: 'always_ask',
     vault: questionVault,
     agent_name: agentDisplayName(caller.agent),
-    detail: { type: 'type_secret', secrets: asked.map((u) => inQuestion(vault, u)), destination: before.label },
+    detail: {
+      type: 'type_secret',
+      ...(reason ? { reason } : {}),
+      secrets: asked.map((u) => inQuestion(vault, u)),
+      destination: before.label,
+    },
   }, caller.signal);
   if (answer.choice === 'deny') {
     const note = answer.note ? ` Their note: ${answer.note}` : '';
@@ -179,7 +218,7 @@ async function askThenRun(
     return errorResponse('DESTINATION_CHANGED', `Where this would be typed changed while waiting for the user. ${NOT_TYPED}`);
   }
   pinAllowed(state, vault, before.destination, asked);
-  return runSubstituted(request, vault, use, next);
+  return runSubstituted(request, state, vault, use, next);
 }
 
 /**
@@ -193,7 +232,27 @@ function pinAllowed(state: GuardState, vault: GuardVault, destination: Destinati
   state.destinationPins.pin(asset.vault, vault, [asset.id, ...secrets]);
 }
 
-function runSubstituted(request: GuardRequest, vault: GuardVault, use: SecretUse, next: Next): Promise<IpcResponse> {
+/** The session a request acts in, by its id. */
+function sessionOf(request: GuardRequest): string | null {
+  const id = request.payload?.session_id;
+  return typeof id === 'string' && id ? id : null;
+}
+
+/** Marks the page in front of a web session; false when the session is gone. */
+function markPage(state: GuardState, sessionId: string, mark: 'scripted' | 'secret'): boolean {
+  try {
+    state.webManager.markAgentPage(sessionId, mark);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A secret typed into a page marks it before the text is sent, in the same turn, so no read of the
+ * page can slip in between unasked.
+ */
+function runSubstituted(request: GuardRequest, state: GuardState, vault: GuardVault, use: SecretUse, next: Next): Promise<IpcResponse> {
   let substituted: GuardRequest;
   try {
     substituted = substitute(request, vault, use);
@@ -201,7 +260,48 @@ function runSubstituted(request: GuardRequest, vault: GuardVault, use: SecretUse
     if (e instanceof SecretRefError) return Promise.resolve(errorResponse(e.code, e.message));
     throw e;
   }
+  if (PAGE_TYPING.has(request.type) && use.refs.some((ref) => isSecretPart(partOf(ref)))) {
+    const sessionId = sessionOf(request);
+    if (sessionId === null || !markPage(state, sessionId, 'secret')) {
+      return Promise.resolve(errorResponse('WEB_ERROR', `The page is gone. ${NOT_TYPED}`));
+    }
+  }
   return next(substituted);
+}
+
+/** How the agent could read the asked secrets back at their own asset; undefined when any goes off its asset. */
+function reasonOf(asked: readonly Use[], destination: Destination): ShownReason | undefined {
+  if (destination.kind !== 'session' || destination.shows === null) return undefined;
+  return asked.every((u) => reachesItsAsset(u.ownership, destination)) ? destination.shows : undefined;
+}
+
+/**
+ * Types where the rule allows with no question. A secret filled into a page field goes only into a
+ * password field, which the fill checks in the same script that fills it; any other field asks.
+ */
+async function typeUnasked(
+  request: GuardRequest,
+  state: GuardState,
+  reached: Reached,
+  caller: GuardCaller,
+  next: Next,
+  vault: GuardVault,
+  use: SecretUse,
+  uses: Use[],
+  before: DestinationView,
+): Promise<IpcResponse> {
+  const secrets = uses.filter((u) => isSecretPart(u.part));
+  if (request.type !== 'WebSessionFillInput' || secrets.length === 0) return runSubstituted(request, state, vault, use, next);
+  const passwordOnly = { ...request, payload: { ...request.payload, [PASSWORD_FIELD_ONLY]: true } };
+  const response = await runSubstituted(passwordOnly, state, vault, use, next);
+  if (response.type !== 'Error' || (response.payload as { code?: unknown }).code !== NOT_PASSWORD_FIELD) return response;
+  const questionVault = reached.question();
+  if (!questionVault) return errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.');
+  const now = destinationOf(state, request, reached);
+  if (now.key !== before.key || now.label === null) {
+    return errorResponse('DESTINATION_CHANGED', `Where this would be typed changed while it was being typed. ${NOT_TYPED}`);
+  }
+  return askThenRun(request, state, reached, caller, next, vault, use, secrets, questionVault, { ...now, label: now.label }, 'field');
 }
 
 /** Runs the request with its refs typed only where the rule allows, asking the user where it doesn't. */
@@ -223,16 +323,71 @@ function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: Guar
   }
   if (uses.length === 0) return next(request);
   const before = destinationOf(state, request, reached);
-  const verdicts = uses.map((u) => typingVerdict(u.ownership, before.destination));
+  const verdicts = uses.map((u) => typingVerdict(u.ownership, before.destination, u.part));
   const verdict = combinedVerdict(verdicts);
   if (verdict === 'refuse' || before.label === null) {
     return Promise.resolve(errorResponse('SECRET_REF_ERROR', `Secret refs can only be typed into an open session. ${NOT_TYPED}`));
   }
-  if (verdict === 'type') return runSubstituted(request, vault, use, next);
+  if (verdict === 'type') return typeUnasked(request, state, reached, caller, next, vault, use, uses, before);
   const questionVault = reached.question();
   if (!questionVault) return Promise.resolve(errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.'));
   const asked = uses.filter((_, i) => verdicts[i] === 'ask');
-  return askThenRun(request, state, reached, caller, next, vault, use, asked, questionVault, { ...before, label: before.label });
+  const reason = reasonOf(asked, before.destination);
+  return askThenRun(request, state, reached, caller, next, vault, use, asked, questionVault, { ...before, label: before.label }, reason);
+}
+
+/** What agents did to the page in front of a web session; null when Conduit can't tell or the session is gone. */
+function pageOf(state: GuardState, sessionId: string): AgentPage | null {
+  try {
+    return state.webManager.agentPage(sessionId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs a request that reads a page. A page a secret was typed into is read only after the user
+ * allows it; a page script marks the page first, so a secret typed into it afterwards asks. The
+ * checks, the mark and the hand-off to `run` happen in one synchronous turn.
+ */
+async function readPage(
+  request: GuardRequest,
+  state: GuardState,
+  caller: GuardCaller,
+  reached: Reached,
+  run: (request: GuardRequest) => Promise<IpcResponse>,
+): Promise<IpcResponse> {
+  const sessionId = sessionOf(request);
+  const page = sessionId === null ? null : pageOf(state, sessionId);
+  const proceed = () => {
+    if (sessionId !== null && request.type === 'WebSessionExecuteJs') markPage(state, sessionId, 'scripted');
+    return run(request);
+  };
+  if (sessionId === null || page === null || !page.secretTyped) return proceed();
+
+  const questionVault = reached.question();
+  if (!questionVault) return errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.');
+  const detail = describeRequest(request, 'always-ask', {
+    sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
+    entryName: () => null,
+  });
+  const answer = await state.approvalQueue.ask({
+    kind: 'always_ask',
+    vault: questionVault,
+    agent_name: agentDisplayName(caller.agent),
+    detail: { ...detail, reason: 'page_has_secret' },
+  }, caller.signal);
+  if (answer.choice === 'deny') {
+    const note = answer.note ? ` Their note: ${answer.note}` : '';
+    return errorResponse('APPROVAL_DENIED', `The user did not allow reading this page, which a secret was typed into.${note} ${NOT_READ}`);
+  }
+  if (caller.signal?.aborted) {
+    return errorResponse('CALLER_GONE', `The request's connection closed before the user answered. ${NOT_READ}`);
+  }
+  if (pageOf(state, sessionId)?.key !== page.key) {
+    return errorResponse('DESTINATION_CHANGED', `The page changed while waiting for the user. ${NOT_READ}`);
+  }
+  return proceed();
 }
 
 export async function guardSecrets(
@@ -245,10 +400,13 @@ export async function guardSecrets(
   const noRefField = NO_REFS[request.type];
   const noRefValue = noRefField ? request.payload?.[noRefField] : undefined;
   if (typeof noRefValue === 'string' && hasRefs(noRefValue)) {
-    return errorResponse('SECRET_REF_ERROR', 'Secret refs cannot be used in page scripts. Use website_fill_input or website_type instead.');
+    return errorResponse('SECRET_REF_ERROR', 'Secret refs cannot be used in page scripts. Use website_fill_input instead.');
   }
 
-  const response = await typeWhereAllowed(request, state, caller, next, reached);
+  const own = withoutGuardFields(request);
+  const response = PAGE_READS.has(own.type)
+    ? await readPage(own, state, caller, reached, next)
+    : await typeWhereAllowed(own, state, caller, next, reached);
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;
   return scrubVaults(state, reached).reduce((out, vault) => scrubbed(vault, out), response);

@@ -56,6 +56,15 @@ export class WebTab {
   /** Whether the selector picker is currently active in this tab */
   pickerActive = false;
 
+  /** Counts the pages loaded in the tab; the marks below are about the page loaded now. */
+  page = 0;
+
+  /** An agent ran a script in the page: it could pass on whatever is typed into it. */
+  agentScripted = false;
+
+  /** A secret was typed into the page: what an agent reads of it could show the secret. */
+  secretTyped = false;
+
   constructor(id: string, url: string) {
     this.id = id;
     this.url = url;

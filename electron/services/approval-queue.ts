@@ -11,6 +11,7 @@ import type { ApprovalMode } from './ai/approval-mode.js';
 import type { VaultReach } from './chats/vault-reach.js';
 import type { ChatEffort } from './chats/chat-effort.js';
 import type { ScheduleTiming } from './scheduled/schedule-timing.js';
+import type { ShownReason } from './secrets/shown-reason.js';
 
 export type QuestionKind = 'normal' | 'always_ask';
 
@@ -48,9 +49,11 @@ export interface SecretInQuestion {
   readonly part: SecretPart;
 }
 
-/** Typing a stored secret somewhere other than the asset it belongs to. */
+/** Typing a stored secret where the agent could read it: off its asset, or on its asset where it shows. */
 export interface TypeSecretDetail {
   readonly type: 'type_secret';
+  /** Set when every secret goes to its own asset: how the agent could read it back there. Absent: off its asset. */
+  readonly reason?: ShownReason;
   readonly secrets: readonly SecretInQuestion[];
   readonly destination: {
     readonly kind: 'session' | 'new_connection';
@@ -75,6 +78,8 @@ export interface ToolCallDetail {
   readonly summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   readonly schedule?: ScheduleInQuestion;
+  /** Why a call that reads a page always asks: a secret was typed into that page. */
+  readonly reason?: 'page_has_secret';
 }
 
 export type ScheduleAction = 'create' | 'change' | 'pause' | 'resume' | 'delete';

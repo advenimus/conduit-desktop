@@ -132,8 +132,9 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
   the value. A plain-text span (section 10) reaches the desktop window as a `[SECRET_n]` token, as it
   does for agents, and a save from the window gets the stored value back before the conversion.
 - **Agents (desktop only):** typing tools swap refs for values inside the main process. The promise:
-  agents use your secrets without seeing them, a secret is only typed into the asset it belongs to,
-  and anything else needs your OK.
+  agents use your secrets without seeing them, a secret is typed with no question only into the
+  asset it belongs to and only where the agent can't read it back, and anything else needs your OK.
+  This typing rule is what keeps secrets from agents; scrubbing what agents read only stops accidents.
   - A secret belongs to an asset when it is the asset's own login, a secret in the asset's notes, or
     the credential the asset signs in with (linked, or inherited from its folder or parent).
   - It is typed with no question only into a session opened from that asset, in the vault the
@@ -141,6 +142,19 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     saved on the entry: the same host name and port; a site saved with `https` matches only `https`
     pages. Typing goes into the focused frame, so a frame from another origin (an embedded widget)
     asks, as does a page where nothing has focus; filling a field runs in the top page.
+  - On its own asset it must also go where it does not show back to the agent. The one such place
+    is a password field (`<input type="password">`) filled with `website_fill_input`, checked by the
+    script that fills it, on a page no agent script has run in since it loaded (a WebView2 page
+    always asks: Conduit can't check it). Everywhere else on its own asset asks, and the question
+    says how the agent could read it: a ref in a `terminal_execute` command line (the command's
+    output can show it, encoded or not), `terminal_send_keys` (Conduit can't tell whether a remote
+    terminal hides what is typed), `rdp_type` or `vnc_type` (a screenshot can show it),
+    `website_type` or a field that is not a password field, or a page the agent ran a script in.
+  - A username (`{{cred:<id>.username}}`) is not a secret: agents read it with the credential. It
+    needs only the asset. Every other part, a short secret, a PIN or a one-time code included,
+    follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
+  - After a secret is typed into a page, a page script, a screenshot or a read of the page's text
+    always asks, saying a secret was typed there, until the tab loads another page.
   - The asset must also match its destination pin on this device. A pin is an HMAC-SHA256, under a
     key derived (HKDF) from the vault key, over the entry's type, address, port, the credential it
     resolves to and that credential's address, and for an embedded secret the entry that owns it.
@@ -154,8 +168,8 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
     a local shell, a server the agent named in `connection_open` (also with a stored
     `credential_id`), another asset, a page off the saved site. A session Conduit has no record of
     is refused.
-  - After Allow once, nothing is typed if the destination, the open vault or the asking agent's
-    connection changed while the question was open.
+  - After Allow once, nothing is typed or read if the destination, the page, the open vault or the
+    asking agent's connection changed while the question was open.
   - The rule decides where a secret may be typed. A secret typed into an asset is given to that
     asset. Scrubbing covers text an agent reads, not screenshots.
   - See `docs/FEATURES.md` for the tool list.

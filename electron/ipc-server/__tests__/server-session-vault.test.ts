@@ -155,6 +155,8 @@ function makeState() {
       getFocusedFrameUrl: (id: string) => state.webManager.getUrl(id),
       typeText: async (id: string, text: string) => { typed.push({ session: id, text }); },
       fillInput: async (id: string, _selector: string, value: string) => { typed.push({ session: id, text: value }); return true; },
+      agentPage: (id: string) => ({ key: id, scripted: false, secretTyped: false }),
+      markAgentPage: () => {},
     },
     closeSessions: async (ids: readonly string[]) => {
       for (const id of ids) {
@@ -241,12 +243,15 @@ describe('opening an asset\'s session refuses rather than guesses', () => {
   });
 });
 
+/** Each question as the vault it names and how the secret would show at its own asset (undefined: off its asset). */
+const asked = () => questions.map((q) => [q.vault.name, (q.detail as { reason?: string }).reason]);
+
 describe('typing tools type secrets from the session\'s own vault', () => {
-  it('a secret of the session\'s vault types without asking into its own asset while another vault is in front', async () => {
+  it('a secret of the session\'s vault goes to its own asset while another vault is in front', async () => {
     state.openTerminal('s-work', WORK_REF, ASSET);
     registry.activate(CLINIC.id);
     await ok('TerminalExecute', { session_id: 's-work', command: `login ${PASSWORD}` });
-    expect(questions).toEqual([]);
+    expect(asked()).toEqual([['Work', 'command']]);
     expect(state.typed).toEqual([{ session: 's-work', text: 'login work-pass-value' }]);
   });
 });
@@ -257,8 +262,9 @@ describe('every typing tool types from the session\'s own vault', () => {
     state.pages.set('web-clinic', 'https://clinic.example.test/login');
     registry.activate(WORK.id);
     await ok('WebSessionFillInput', { session_id: 'web-clinic', selector: '#pw', value: PASSWORD });
-    await ok('WebSessionType', { session_id: 'web-clinic', text: PASSWORD });
     expect(questions).toEqual([]);
+    await ok('WebSessionType', { session_id: 'web-clinic', text: PASSWORD });
+    expect(asked()).toEqual([['Clinic', 'field']]);
     expect(state.typed).toEqual([{ session: 'web-clinic', text: 'clinic-pass-value' }, { session: 'web-clinic', text: 'clinic-pass-value' }]);
   });
 
@@ -277,7 +283,7 @@ describe('every typing tool types from the session\'s own vault', () => {
     await ok('RdpType', { connection_id: 'rdp-clinic', text: PASSWORD, delay_ms: 0 });
     registry.activate(CLINIC.id);
     await ok('VncType', { connection_id: 'vnc-work', text: PASSWORD });
-    expect(questions).toEqual([]);
+    expect(asked()).toEqual([['Clinic', 'screen'], ['Work', 'screen']]);
     expect(state.typed).toEqual([{ session: 'rdp-clinic', text: 'clinic-pass-value' }, { session: 'vnc-work', text: 'work-pass-value' }]);
   });
 
@@ -285,7 +291,7 @@ describe('every typing tool types from the session\'s own vault', () => {
     state.openTerminal('s-clinic', CLINIC_REF, ASSET);
     registry.activate(WORK.id);
     await ok('TerminalSendKeys', { session_id: 's-clinic', data: Array.from(new TextEncoder().encode(`${PASSWORD}\r`)) });
-    expect(questions).toEqual([]);
+    expect(asked()).toEqual([['Clinic', 'terminal']]);
     expect(state.typed).toEqual([{ session: 's-clinic', text: 'clinic-pass-value\r' }]);
   });
 });

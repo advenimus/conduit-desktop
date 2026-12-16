@@ -36,6 +36,14 @@ const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
 
 type Bounds = { x: number; y: number; width: number; height: number };
 
+/** What agents did to the page loaded in a tab now. */
+export interface AgentPage {
+  /** Changes when the tab loads another page or another tab is in front. */
+  readonly key: string;
+  readonly scripted: boolean;
+  readonly secretTyped: boolean;
+}
+
 /** The hidden window that holds every view not on screen (see session-host.ts). */
 export interface ViewHost {
   window(): BrowserWindow;
@@ -1134,11 +1142,30 @@ export class WebSessionManager implements EndsSessions {
     return { width: bounds.width, height: bounds.height };
   }
 
-  async fillInput(sessionId: string, selector: string, value: string): Promise<boolean> {
+  /** With `passwordFieldOnly`, fills only a password field, checked in the same script that fills it. */
+  async fillInput(sessionId: string, selector: string, value: string, passwordFieldOnly = false): Promise<interaction.FillOutcome> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webFillInput(wv2, view, selector, value);
+    return interaction.webFillInput(wv2, view, selector, value, passwordFieldOnly);
+  }
+
+  /**
+   * The page in the active tab as the secret guard sees it; null when Conduit can't tell one page from
+   * the next (WebView2). Read and marked in the same turn the request is handed to the page.
+   */
+  agentPage(sessionId: string): AgentPage | null {
+    if (this.wv2Sessions.has(sessionId)) return null;
+    const tab = this.getSession(sessionId).getActiveTab();
+    if (!tab) return null;
+    return { key: `${tab.id}#${tab.page}`, scripted: tab.agentScripted, secretTyped: tab.secretTyped };
+  }
+
+  markAgentPage(sessionId: string, mark: 'scripted' | 'secret'): void {
+    const tab = this.getSession(sessionId).getActiveTab();
+    if (!tab) return;
+    if (mark === 'scripted') tab.agentScripted = true;
+    else tab.secretTyped = true;
   }
 
   async getInteractiveElements(sessionId: string): Promise<unknown> {
@@ -1423,6 +1450,10 @@ export class WebSessionManager implements EndsSessions {
     });
 
     view.webContents.on('did-navigate', (_event, url) => {
+      // A new document: nothing of the last page's scripts or field values is left (Electron keeps no back-forward cache).
+      tab.page += 1;
+      tab.agentScripted = false;
+      tab.secretTyped = false;
       tab.url = url;
       tab.isLoading = false;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
