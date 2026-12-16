@@ -28,7 +28,7 @@ function UndoSlot({ message, onUndo }: { message: MemoryMessage; onUndo?: (note:
   );
 }
 
-/** A team memory an agent saved or changed waits for a person: Keep sets it free for the whole team (spec M4.5). */
+/** A team memory an agent saved or changed waits for a person: Keep sets it free for the whole team. */
 function reviewOf(message: MemoryMessage): "waiting" | "kept" | null {
   const { change } = message;
   if (change.action !== "saved" && change.action !== "edited") return null;

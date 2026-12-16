@@ -1,4 +1,4 @@
-/** The memory home and the "Use memory" switch as this computer's settings give them (spec M4.2, M4.7). */
+/** The memory home and the "Use memory" switch as this computer's settings give them. */
 
 import { readSettings } from '../../ipc/settings.js';
 import { parseStartupVaults } from '../../ipc/startup-plan.js';

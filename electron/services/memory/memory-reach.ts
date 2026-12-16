@@ -1,5 +1,5 @@
 /**
- * Who may save where, and which vaults a chat reads (spec M4.2, M4.3, M4.4): the memory home, the
+ * Who may save where, and which vaults a chat reads: the memory home, the
  * chat's reach, locked and closed vaults, and team vaults. The memory module's security checks.
  */
 
@@ -31,7 +31,7 @@ export interface ClosedVault {
 export type MemoryHome = { readonly kind: 'open'; readonly ref: MemoryVaultRef } | ({ readonly kind: 'closed' } & ClosedVault) | null;
 
 /**
- * Whether this account's agents may save memories in a team vault (spec M4.6): only as an editor
+ * Whether this account's agents may save memories in a team vault: only as an editor
  * or admin there with the team's switch read and on. 'unknown' until both have been read.
  */
 export type TeamMemoryAnswer = 'allowed' | 'read_only' | 'off' | 'unknown';
@@ -134,7 +134,7 @@ export function readOnlyRefusal(name: string): MemoryError {
   return new MemoryError('READ_ONLY', `You can only read the vault "${name}", so its memories can't be changed here.`);
 }
 
-/** The editor as kept in `ref`: with the account's name in a team vault, never in a personal one (M4.6). */
+/** The editor as kept in `ref`: with the account's name in a team vault, never in a personal one. */
 export function editorIn(ports: MemoryPorts, ref: MemoryVaultRef, editor: MemoryEditor): MemoryEditor {
   const { person: _dropped, ...rest } = editor;
   const person = ref.kind === 'team' ? ports.person()?.trim() : undefined;

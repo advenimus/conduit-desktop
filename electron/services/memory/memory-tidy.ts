@@ -1,5 +1,5 @@
 /**
- * memory_tidy (spec M4.4): merges repeats and drops stale or wrong memories in one call, one note
+ * memory_tidy: merges repeats and drops stale or wrong memories in one call, one note
  * and one Undo. Every part is checked before the first is written, so a refused tidy changes nothing.
  */
 

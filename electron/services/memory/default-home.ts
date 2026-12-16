@@ -1,5 +1,5 @@
 /**
- * The memory home until the user picks one (spec M4.2): always a personal vault, kept per computer.
+ * The memory home until the user picks one: always a personal vault, kept per computer.
  */
 
 import type { StartupVaults } from '../../ipc/startup-plan.js';

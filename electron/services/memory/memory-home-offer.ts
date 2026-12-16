@@ -1,5 +1,5 @@
 /**
- * The offer to keep memories about the user in a small personal vault (spec M4.9): the card in the
+ * The offer to keep memories about the user in a small personal vault: the card in the
  * chat, the saves held until the vault exists, and the refusal the agent reads in the meantime.
  */
 

@@ -1,6 +1,6 @@
 /**
  * A memory changed on two devices at once conflicts on its metadata, sealed text and history
- * registers (spec M4.1). The app settles all three itself, choosing only from the versions, so two
+ * registers. The app settles all three itself, choosing only from the versions, so two
  * devices that resolve at the same time write the same value. Nothing is sealed again: the winning
  * sealed text is copied as is, so the result never depends on a random nonce.
  */

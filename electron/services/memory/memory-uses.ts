@@ -1,5 +1,5 @@
 /**
- * How often each memory was used, kept on this computer only (spec M4.3): memory ids with a count
+ * How often each memory was used, kept on this computer only: memory ids with a count
  * and the time of the last use, never text. Counts never enter a vault, so they cause no sync
  * traffic or conflicts and a team viewer needs no write access. A memory saved on another device
  * starts with no uses here. The counts only order memories; a file that cannot be read or written

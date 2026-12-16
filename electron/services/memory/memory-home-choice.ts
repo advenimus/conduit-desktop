@@ -1,5 +1,5 @@
 /**
- * Picking the memory home in Settings, Memory (spec M4.2, M4.7): the choices are the open personal
+ * Picking the memory home in Settings, Memory: the choices are the open personal
  * vaults, never a team vault, and the pick is kept per computer as a file and its lineage.
  */
 

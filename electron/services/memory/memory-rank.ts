@@ -1,5 +1,5 @@
 /**
- * Which memories a chat loads (spec M4.3): most used first, then newest change, added while their
+ * Which memories a chat loads: most used first, then newest change, added while their
  * text totals at most the cap; the rest are left out and counted. Pure.
  */
 

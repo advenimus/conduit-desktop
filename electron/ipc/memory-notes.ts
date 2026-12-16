@@ -1,5 +1,5 @@
 /**
- * Undo on a chat's memory note (spec M4.5): the user's own action in the window, so it asks nothing.
+ * Undo on a chat's memory note: the user's own action in the window, so it asks nothing.
  * The change is read from the saved chat, which holds all Undo needs, so it works after a restart.
  */
 

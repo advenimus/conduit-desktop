@@ -1,5 +1,5 @@
 /**
- * The memories on the Home "Agent learnings" card (spec M4.5): the newest an agent saved in the
+ * The memories on the Home "Agent learnings" card: the newest an agent saved in the
  * open vaults, opened here, and Undo for a row. Undo is the user's own action, so it asks nothing.
  */
 

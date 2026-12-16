@@ -1,5 +1,5 @@
 /**
- * Writing and opening a memory's sealed text (spec M4.1). The text and every revision are sealed
+ * Writing and opening a memory's sealed text. The text and every revision are sealed
  * with a key derived from the vault's key and bound to the memory's entry id; a text is sealed once
  * when written and its sealed value is reused, so an unchanged text, a read or a sync never makes a
  * new value.
@@ -37,7 +37,7 @@ export interface NewMemory {
   about: MemoryAbout;
   editor: MemoryEditor;
   at: string;
-  /** Kept on arrival: personal memories and memories a person saves wait for no review (M4.5). */
+  /** Kept on arrival: personal memories and memories a person saves wait for no review. */
   kept: boolean;
 }
 

@@ -1,4 +1,4 @@
-/** The user's role in each open team vault, as the server lists the vault's members (spec M4.7). */
+/** The user's role in each open team vault, as the server lists the vault's members. */
 
 import type { MemoryVaultRegistry } from './app-memory.js';
 import type { VaultRole } from './memory-overview-model.js';

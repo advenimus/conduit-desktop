@@ -11,7 +11,7 @@ export interface KbRevision {
   content: string;
 }
 
-/** What the revision rules read; memories keep sealed text where articles keep content (spec M4.1). */
+/** What the revision rules read; memories keep sealed text where articles keep content. */
 export interface RevisionLike {
   at: string;
   author: { kind: string };

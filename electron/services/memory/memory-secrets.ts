@@ -1,5 +1,5 @@
 /**
- * No secrets in a memory (spec M4.4), checked on every save: a `!!value!!` span becomes a vault
+ * No secrets in a memory, checked on every save: a `!!value!!` span becomes a vault
  * secret and the text keeps its ref; a saved secret of an open vault in plain text is refused; a ref
  * must point into the memory's own vault, where it can resolve. Plaintext spans an older writer left
  * reach agents only as [SECRET_n].

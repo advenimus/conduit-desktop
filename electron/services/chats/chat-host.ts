@@ -72,7 +72,7 @@ export interface ChatHostOptions {
   isVaultOpen?(vaultId: string): boolean;
   /** Told when a chat closes here, so what it did while open is forgotten. */
   ended?(chatId: string): void;
-  /** The memories a chat gets with its first message (spec M4.3); absent: chats get none. */
+  /** The memories a chat gets with its first message; absent: chats get none. */
   memories?(chatId: string): BlockMemories;
   /** Whether this computer's "Use memory" switch is on; absent: on. Read when the first message goes out. */
   memoryOn?(): boolean;

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Memory with several vaults open (spec M4.2, M4.3): every memory lands in exactly one vault, and a
+// Memory with several vaults open: every memory lands in exactly one vault, and a
 // chat loads only what its reach allows, plus the memory home's "about you" memories.
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatMemories, listMemories, saveMemory, type ChatMemories } from '../memory-store.js';

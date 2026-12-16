@@ -1,6 +1,6 @@
 /**
  * An agent's memory change in a team vault goes to the team audit log as an agent change to an
- * entry named "Memory" (spec M4.6), like other agent changes there. The memory's text never does.
+ * entry named "Memory", like other agent changes there. The memory's text never does.
  */
 
 import type { AuditEvent } from '../audit.js';

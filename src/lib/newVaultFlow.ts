@@ -2,7 +2,7 @@ import { invoke } from "./electron";
 import { toast } from "../components/common/Toast";
 import { useVaultStore } from "../stores/vaultStore";
 
-/** A new vault made from the card in a chat that offers a personal vault for memories (spec M4.9). */
+/** A new vault made from the card in a chat that offers a personal vault for memories. */
 export interface MemoryOfferRef {
   chatId: string;
   offerId: string;

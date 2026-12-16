@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** Memories are left out of the entry data the window receives (spec M4.1): it never gets a sealed value. */
+/** Memories are left out of the entry data the window receives: it never gets a sealed value. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';

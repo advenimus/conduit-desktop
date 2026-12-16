@@ -1,6 +1,6 @@
 /**
  * The memory block at the top of a chat's first message, and the line the user sees above that
- * message (spec M4.3). Pure: no Node or DOM imports, so the window shares the line's wording.
+ * message. Pure: no Node or DOM imports, so the window shares the line's wording.
  */
 
 import type { MemoryAbout } from './memory-model.js';

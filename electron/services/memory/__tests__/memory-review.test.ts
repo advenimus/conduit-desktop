@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Team memories waiting for review (spec M4.5, decision 13): an agent's new or changed team memory
+// Team memories waiting for review: an agent's new or changed team memory
 // is left out of chats until a person keeps it; a change loads the last kept text meanwhile.
 import { afterEach, describe, expect, it } from 'vitest';
 import { deleteMemory, keepMemory, undoToKept } from '../memory-manage.js';

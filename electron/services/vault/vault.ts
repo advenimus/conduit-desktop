@@ -1479,7 +1479,7 @@ export class ConduitVault {
     return db;
   }
 
-  /** Seals the text of the memory `entryId` with this vault's memory text key (spec M4.1). */
+  /** Seals the text of the memory `entryId` with this vault's memory text key. */
   sealText(text: string, entryId: string): string {
     return cipherOfKey(this.requireUnlocked().key).sealText(text, entryId);
   }

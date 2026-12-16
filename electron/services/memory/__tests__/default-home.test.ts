@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The memory home until the user picks one (spec M4.2): the startup vault when it is personal, else
+// The memory home until the user picks one: the startup vault when it is personal, else
 // the first personal vault in the startup list, else the user's personal vault. Never a team vault.
 import { describe, expect, it } from 'vitest';
 import { defaultMemoryHome } from '../default-home.js';

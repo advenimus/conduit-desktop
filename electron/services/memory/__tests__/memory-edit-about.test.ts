@@ -1,5 +1,5 @@
 // @vitest-environment node
-// An edit keeps what a memory is about (spec M4.1: "about you" only in the memory home), so an
+// An edit keeps what a memory is about ("about you" memories live only in the memory home), so an
 // edit never moves a memory into chats it did not load in before.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MemoryEditor } from '../memory-model.js';

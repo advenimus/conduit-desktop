@@ -1,5 +1,5 @@
 /**
- * The memory overview for Settings, Memory (spec M4.7): every open vault with its memories opened
+ * The memory overview for Settings, Memory: every open vault with its memories opened
  * here, in the main process. A locked vault is listed with no memories and nothing is read from it.
  */
 
@@ -30,7 +30,7 @@ function groupOf(ref: MemoryVaultRef, roles: VaultRoles): OverviewVault {
   try {
     entries = memoryEntriesOf(ref, false);
   } catch {
-    // A vault that cannot be read at all is listed as locked, as a chat treats it (M4.3).
+    // A vault that cannot be read at all is listed as locked, as a chat treats it.
     return { ...group, locked: true, canWrite: false };
   }
   for (const { entry, meta } of entries) {

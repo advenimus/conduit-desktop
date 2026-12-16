@@ -1,5 +1,5 @@
 /**
- * The channels behind Settings, Memory (spec M4.7): the overview, the user's own edit, delete and
+ * The channels behind Settings, Memory: the overview, the user's own edit, delete and
  * move, the "Use memory" switch and the memory home. The window gets opened text only, never a
  * sealed value or a key.
  */

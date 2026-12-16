@@ -71,7 +71,7 @@ function ReviewRow({ vault, memory, api }: RowProps) {
 }
 
 /**
- * The To review list (spec M4.5): what agents saved or changed in team vaults that no person kept.
+ * The To review list: what agents saved or changed in team vaults that no person kept.
  * A new memory is loaded into no chat; for a change, chats load its last kept text. Keep is for the
  * whole team. Only a vault's editors and admins see it.
  */

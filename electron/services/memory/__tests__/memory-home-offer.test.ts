@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The offer to keep memories about the user in a small personal vault (spec M4.9): one card per
+// The offer to keep memories about the user in a small personal vault: one card per
 // chat, held saves that land when the vault is made, and no more cards after Not now.
 import { describe, expect, it } from 'vitest';
 import type { ChatEvent } from '../../chats/chat-events.js';
