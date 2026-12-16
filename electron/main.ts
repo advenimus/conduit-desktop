@@ -1,5 +1,5 @@
 import './app-identity.js';
-import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, shell, screen, session as electronSession } from 'electron';
+import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, safeStorage, shell, screen, session as electronSession } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,8 @@ import {
   localNetworkWarningsEnabled,
 } from './services/local-network.js';
 import { readAll, writeAll } from './ipc/ui-state.js';
-import { readSettings } from './ipc/settings.js';
+import { agentRulesKeyFile, checkAgentRules, readSettings } from './ipc/settings.js';
+import { readKeyStore } from './services/secure-store/key-store.js';
 import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
@@ -647,6 +648,12 @@ app.whenReady().then(async () => {
   }
 
   installPermissionPolicy(electronSession.defaultSession, isAppUrl);
+  // Before anything acts on what agents may do: only rules the app itself saved are kept.
+  await checkAgentRules({
+    secureStore: safeStorage,
+    storeUsable: async () => (await readKeyStore(safeStorage, process.platform)).usable,
+    keyFile: agentRulesKeyFile,
+  });
 
   initStartupVault({ switchSet: app.commandLine.hasSwitch(SKIP_SWITCH) });
   sweepUnprotectedSecrets();
