@@ -13,12 +13,9 @@ import { CAPTION, HINT } from "../settings-styles";
 import { SettingsSection } from "../SettingsSection";
 import type { ExternalAgentMode } from "../SettingsHelpers";
 import { AUTO_DELETE_CHOICES } from "../../../../electron/services/chats/chat-auto-delete";
+import { APPROVAL_MODES, MODE_LABELS } from "../../../../electron/services/chats/approval-mode-words";
 
-const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: string }> = [
-  { value: "ask", label: "Ask" },
-  { value: "ask_for_changes", label: "Ask for changes" },
-  { value: "full_auto", label: "Full auto" },
-];
+const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: string }> = APPROVAL_MODES.map((value) => ({ value, label: MODE_LABELS[value] }));
 
 export default function AiTab({ settings, setSettings, onClose }: TabProps) {
   const [showMcpSetup, setShowMcpSetup] = useState(false);
