@@ -7,7 +7,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
   shell: { openExternal: vi.fn(async () => undefined), openPath: vi.fn(async () => '') },
   app: { getPath: () => '/tmp' },
-  clipboard: { writeText: () => undefined },
+  clipboard: { write: async () => undefined, readText: async () => '', clear: () => undefined },
+  ClipboardItem: class { constructor(readonly items: Record<string, unknown>) {} },
 }));
 
 let state: TwoOpenVaults;
@@ -63,6 +64,20 @@ describe('entry screens act on the vault they name, with another vault in front'
   it('lists nothing for a vault that is not open', async () => {
     expect(await invoke('entry_list', { vaultId: 'lin-B' })).toEqual([]);
     expect(state.log).toEqual([]);
+  });
+});
+
+describe('saving a login address pattern', () => {
+  it('refuses one that is not a valid expression or too long, and saves nothing', async () => {
+    const { LOGIN_PATTERN_INVALID_MESSAGE, LOGIN_PATTERN_TOO_LONG_MESSAGE } = await import('../../services/web/login-pattern.js');
+    await expect(invoke('entry_create', { name: 'Web', entry_type: 'web', vaultId: PERSONAL_ID, config: { autofill: { loginUrlPattern: '(' } } })).rejects.toThrow(LOGIN_PATTERN_INVALID_MESSAGE);
+    await expect(invoke('entry_update', { id: 'e1', vaultId: PERSONAL_ID, config: { autofill: { loginUrlPattern: 'x'.repeat(257) } } })).rejects.toThrow(LOGIN_PATTERN_TOO_LONG_MESSAGE);
+    expect(state.log.filter((call) => !call.endsWith('.isUnlocked'))).toEqual([]);
+  });
+
+  it('saves a valid one', async () => {
+    await invoke('entry_update', { id: 'e1', vaultId: PERSONAL_ID, config: { autofill: { loginUrlPattern: '/login' } } });
+    expect(touched(state.log)).toEqual(['A']);
   });
 });
 

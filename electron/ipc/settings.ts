@@ -331,10 +331,11 @@ export function updateRecentVaults(vaultPath: string): void {
 }
 
 async function recentVaultDeps(): Promise<RecentVaultDeps<AppSettings>> {
-  const [{ removeBiometricForPath }, { getBiometricService }, { getAutoUnlockStore }] = await Promise.all([
+  const [{ removeBiometricForPath }, { getBiometricService }, { getAutoUnlockStore }, { endTrustOfRemoved }] = await Promise.all([
     import('./biometric-lineage.js'),
     import('../services/vault/biometric.js'),
     import('../services/vault/auto-unlock-electron.js'),
+    import('./vault-trust.js'),
   ]);
   return {
     read: readSettings,
@@ -342,6 +343,7 @@ async function recentVaultDeps(): Promise<RecentVaultDeps<AppSettings>> {
     removeBiometric: (vaultPath) => removeBiometricForPath(AppState.getInstance(), vaultPath),
     removeAllBiometric: () => getBiometricService().removeAll(),
     forgetAutoUnlockExcept: (keep) => getAutoUnlockStore().removeAllExcept(keep),
+    endTrust: (vaultPath) => endTrustOfRemoved(AppState.getInstance(), { kind: 'personal', path: vaultPath }),
   };
 }
 

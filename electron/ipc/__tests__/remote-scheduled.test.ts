@@ -15,7 +15,7 @@ function setup(opts: { plan?: boolean } = {}) {
   let saved: unknown[] = [];
   let ids = 0;
   const scheduler = new Scheduler({
-    store: { load: async () => saved, save: async (list) => void (saved = [...list]) },
+    store: { status: async () => 'saved', load: async () => saved, save: async (list) => void (saved = [...list]), startOver: async () => {} },
     host,
     now: () => NOW,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),

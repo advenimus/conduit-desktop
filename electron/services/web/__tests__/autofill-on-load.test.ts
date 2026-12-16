@@ -76,6 +76,10 @@ vi.mock('electron', () => {
   };
 });
 vi.mock('sharp', () => ({ default: () => ({}) }));
+// These tests are about which page is filled; the pattern runs in this thread so `settle` covers it (the worker has its own tests).
+vi.mock('../login-pattern-match.js', () => ({
+  appLoginPatternMatcher: () => ({ matches: async (pattern: string, page: string | null) => page !== null && new RegExp(pattern).test(page), stop: () => undefined }),
+}));
 vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({}) }));
 
 const handlers = new Map<string, (event: unknown, args?: unknown) => Promise<unknown>>();

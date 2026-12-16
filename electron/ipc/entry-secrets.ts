@@ -4,7 +4,7 @@
  * chip. Everything is read and done here in the main process.
  */
 
-import { clipboard, ipcMain } from 'electron';
+import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { resolveRef } from '../services/secrets/secret-resolver.js';
@@ -13,12 +13,16 @@ import { unlockedEntryVault } from './entry-login.js';
 import { vaultFor } from './named-vault.js';
 import { typingInto, type TypingTarget } from './type-into.js';
 import { handleUserInput } from './user-input.js';
+import { secretClipboard } from '../services/secret-clipboard.js';
 
 type Named<T> = T & { vaultId?: unknown };
 
-function copied(value: string | null): boolean {
+/** Longer than any password, key or passphrase the window shows. */
+const SECRET_COPY_MAX = 64 * 1024;
+
+async function copied(value: string | null): Promise<boolean> {
   if (value === null) return false;
-  clipboard.writeText(value);
+  await secretClipboard().copy(value);
   return true;
 }
 
@@ -39,6 +43,13 @@ export function registerEntrySecretHandlers(): void {
   };
 
   ipcMain.handle('secret_ref_copy', async (_e, args: Named<{ ref: unknown }>) => copied(chipValue(args)));
+
+  /** A secret the window already shows (a generated password or key, a recovery passphrase), copied the same way. */
+  ipcMain.handle('secret_copy', async (_e, args: { text?: unknown }) => {
+    const text = args?.text;
+    if (typeof text !== 'string' || text === '' || text.length > SECRET_COPY_MAX) throw new Error('Nothing to copy.');
+    await secretClipboard().copy(text);
+  });
 
   /** Types a chip's value into a session (watch-only rule applies) or, with none named, into the focused app. */
   handleUserInput('secret_ref_type', async (_e, args: Named<{ ref: unknown } & TypingTarget>) => {

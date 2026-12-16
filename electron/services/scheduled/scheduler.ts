@@ -18,6 +18,7 @@ import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView, 
 import { runGate, type RunGate } from './scheduled-run-gate.js';
 import { ranLate, waitsOnUnlock } from './run-notes.js';
 import { SCHEDULED_PLAN_MESSAGE } from './scheduled-plan-gate.js';
+import type { SealedStoreStatus } from '../secure-store/sealed-store.js';
 
 export type { RunWaiting, ScheduledChatView };
 
@@ -26,9 +27,13 @@ export const CHECK_EVERY_MS = 60_000;
 export const PLAN_KEEP_MS = 5 * 60_000;
 
 export interface ScheduledChatsStore {
+  /** Whether scheduled chats are saved on this computer, or kept until the app quits. */
+  status(): Promise<SealedStoreStatus>;
   /** Every account's scheduled chats as saved, unchecked. */
   load(): Promise<unknown[]>;
-  save(chats: readonly ScheduledChat[]): Promise<void>;
+  save(chats: readonly unknown[]): Promise<void>;
+  /** Only while unreadable: removes the saved file no key opens and saves what is kept in memory. */
+  startOver(): Promise<void>;
 }
 
 export interface SchedulerDeps {
@@ -63,6 +68,8 @@ const LOG = '[scheduled]';
 
 export class Scheduler {
   private chats: ScheduledChat[] = [];
+  /** Saved entries this build cannot read (a newer build's, say); written back as they are, never dropped. */
+  private unread: unknown[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
   /** Every change and check runs after the ones before it, so a run time never starts twice. */
@@ -83,9 +90,23 @@ export class Scheduler {
     this.stopped = false;
     await this.serial(async () => {
       const raw = await this.deps.store.load();
-      this.chats = raw.map(readScheduledChat).filter((c): c is ScheduledChat => c !== null);
+      const read = raw.map((entry) => ({ entry, chat: readScheduledChat(entry) }));
+      this.chats = read.flatMap((r) => (r.chat ? [r.chat] : []));
+      this.unread = read.flatMap((r) => (r.chat ? [] : [r.entry]));
+      if (this.unread.length > 0) console.warn(`${LOG} some saved scheduled chats could not be read; they are kept`, { count: this.unread.length });
     });
     await this.check();
+  }
+
+  /** Whether scheduled chats are saved on this computer, or kept until the app quits. */
+  saving(): Promise<SealedStoreStatus> {
+    return this.deps.store.status();
+  }
+
+  /** Only while the saved scheduled chats cannot be read: deletes them and saves the ones made since. */
+  async startOver(): Promise<void> {
+    await this.serial(() => this.deps.store.startOver());
+    this.deps.changed();
   }
 
   stop(): void {
@@ -306,7 +327,7 @@ export class Scheduler {
   }
 
   private save(): Promise<void> {
-    return this.deps.store.save(this.chats);
+    return this.deps.store.save([...this.chats, ...this.unread]);
   }
 
   /** Applies a change, saves, tells the window and checks for due runs; resolves to the changed chat. */

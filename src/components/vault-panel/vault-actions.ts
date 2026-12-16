@@ -8,7 +8,6 @@ import { errorText } from "../../lib/errorText";
 import { confirmVaultLock } from "../../stores/lockWarningStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
-import { trustRecordOf, useTrustStore } from "../../stores/trustStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { toast } from "../common/Toast";
 import type { PanelVault } from "./panel-vaults";
@@ -36,7 +35,7 @@ export function closeSection(vault: PanelVault): Promise<boolean> {
   return id === null ? Promise.resolve(false) : closeVaultById(id, vault.name);
 }
 
-/** Closes the vault if it is open, then takes its row out of the panel. The file or team data stays. */
+/** Closes the vault if it is open, then takes its row out of the panel; main ends its trust in the same step. The file or team data stays. */
 export async function removeSection(vault: PanelVault): Promise<boolean> {
   const id = heldId(vault);
   if (id !== null && !(await confirmVaultLock(id, vault.name))) return false;
@@ -46,8 +45,6 @@ export async function removeSection(vault: PanelVault): Promise<boolean> {
     toast.error(`Could not remove ${vault.name}`, errorText(err, "Try again."));
     return false;
   }
-  const trust = trustRecordOf(useTrustStore.getState().trusted, vault);
-  if (trust !== null) await useTrustStore.getState().remove(trust.vaultId).catch(() => undefined);
   const store = useVaultStore.getState();
   if (id !== null) await store.followLockedVaults();
   else await store.refreshPanelLists();
