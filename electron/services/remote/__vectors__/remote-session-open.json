@@ -1,0 +1,65 @@
+{
+  "about": "The payload of the host's handshake message 2 when a later session opens on a chat link (docs/REMOTE_LINK.md, Sessions), and the run id a phone reads from it: a UTF-8 JSON object whose `run` is 1 to 64 of A-Z a-z 0-9 - _. Anything else names no run, and the session opens as with an older host, whose payload is empty.",
+  "cases": [
+    {
+      "name": "a host that names its memory",
+      "payload_hex": "7b2272756e223a2271335a74306239586b3156326d344e38704c36615977227d",
+      "run": "q3Zt0b9Xk1V2m4N8pL6aYw"
+    },
+    {
+      "name": "an older host: empty payload",
+      "payload_hex": "",
+      "run": null
+    },
+    {
+      "name": "an object with no run",
+      "payload_hex": "7b7d",
+      "run": null
+    },
+    {
+      "name": "other fields beside the run",
+      "payload_hex": "7b226c61746572223a747275652c2272756e223a22412d5f7a3039227d",
+      "run": "A-_z09"
+    },
+    {
+      "name": "the longest run",
+      "payload_hex": "7b2272756e223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161227d",
+      "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "a run too long",
+      "payload_hex": "7b2272756e223a226161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161227d",
+      "run": null
+    },
+    {
+      "name": "an empty run",
+      "payload_hex": "7b2272756e223a22227d",
+      "run": null
+    },
+    {
+      "name": "a run that is not text",
+      "payload_hex": "7b2272756e223a357d",
+      "run": null
+    },
+    {
+      "name": "a run with characters outside the set",
+      "payload_hex": "7b2272756e223a22612062227d",
+      "run": null
+    },
+    {
+      "name": "not an object",
+      "payload_hex": "5b2272756e225d",
+      "run": null
+    },
+    {
+      "name": "not JSON",
+      "payload_hex": "72756e",
+      "run": null
+    },
+    {
+      "name": "not UTF-8",
+      "payload_hex": "7bff7d",
+      "run": null
+    }
+  ]
+}

@@ -1,11 +1,13 @@
 // @vitest-environment node
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPair } from '../../pairing/noise.js';
 import type { ChatEvent } from '../../chats/chat-events.js';
 import { HostLink, type RemoteActionEntry } from '../host-link.js';
 import { RemoteChatNotFound, RemoteNeedsUnlock, type RemoteChats, type RemoteChatWatch } from '../remote-chats.js';
 import { signApproval } from '../approval-signature.js';
-import { APPROVAL, LINK_ID, pairedLink, RemotePhone } from './remote-phone.js';
+import { APPROVAL, LINK_ID, pairedLink, RemotePhone, runOf } from './remote-phone.js';
 import { PHONE_MESSAGE_MAX_BYTES } from '../remote-wire.js';
 
 const NO_SCHEDULED = { list: vi.fn(), setPaused: vi.fn(), runNow: vi.fn() };
@@ -137,6 +139,28 @@ describe("the host's side of a paired phone's chat link", () => {
     expect(w.chats.stop).toHaveBeenCalledWith('c1');
     expect(w.wrote).toEqual([]);
     expect(w.logged.map((e) => [e.request, e.chatId, e.result])).toEqual([['chat.stop', 'c1', 'ran']]);
+  });
+
+  it('acts once on a stop sent again under the same id, so a stop kept on the phone never stops a later reply', async () => {
+    const w = world();
+    await w.connect();
+    const first = await w.ask('chat.stop', { chatId: 'c1' }, 'stop-1');
+    await w.connect();
+    expect(await w.ask('chat.stop', { chatId: 'c1' }, 'stop-1')).toEqual(first);
+    expect(w.chats.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('names its memory of acted ids when each session opens: the same for every session of this link, another for a new one', async () => {
+    const w = world();
+    await w.connect();
+    const run = w.phone.run;
+    expect(run).toBe(w.host.run);
+    expect(run).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    await w.connect();
+    expect(w.phone.run).toBe(run);
+    const fresh = world();
+    await fresh.connect();
+    expect(fresh.phone.run).not.toBe(run);
   });
 
   it('says which chats the phone wrote to, once the chat took the message', async () => {
@@ -686,5 +710,15 @@ describe('the paid gate on the host', () => {
     const w = world({ signedIn: false, plan: false });
     await w.connect();
     expect(await w.ask('chats.list')).toMatchObject([{ ok: false, error: { code: 'refused' } }]);
+  });
+});
+
+describe('the run id a phone reads when a session opens', () => {
+  const vector = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../__vectors__/remote-session-open.json', import.meta.url)), 'utf8')) as {
+    cases: { name: string; payload_hex: string; run: string | null }[];
+  };
+
+  it.each(vector.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    expect(runOf(Buffer.from(c.payload_hex, 'hex'))).toBe(c.run);
   });
 });

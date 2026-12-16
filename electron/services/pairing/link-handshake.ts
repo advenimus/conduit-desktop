@@ -14,7 +14,8 @@ export interface LinkAnswer {
   readonly transport: Transport;
 }
 
-export function answerLinkHello(link: LinkRecord, frame: Uint8Array): LinkAnswer | null {
+/** `payload` goes in handshake message 2, sealed to the phone (docs/REMOTE_LINK.md, Sessions). */
+export function answerLinkHello(link: LinkRecord, frame: Uint8Array, payload: Uint8Array = Buffer.alloc(0)): LinkAnswer | null {
   try {
     const { type, body } = parseFrame(frame);
     if (type !== FRAME_HANDSHAKE_ONE) return null;
@@ -26,7 +27,7 @@ export function answerLinkHello(link: LinkRecord, frame: Uint8Array): LinkAnswer
       psks: [link.linkSecret],
     });
     hs.readMessage(body);
-    const reply = handshakeFrame(FRAME_HANDSHAKE_TWO, hs.writeMessage());
+    const reply = handshakeFrame(FRAME_HANDSHAKE_TWO, hs.writeMessage(payload));
     const transport = hs.split();
     if (!transport.remoteStatic?.equals(link.phonePublic)) return null;
     return { reply, transport };
