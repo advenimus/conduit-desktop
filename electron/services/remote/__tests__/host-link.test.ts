@@ -78,6 +78,14 @@ describe("the host's side of a paired phone's chat link", () => {
     expect(w.chats.start).toHaveBeenCalledWith(start, 'go');
   });
 
+  it('starts every answer with v then re, so a phone can name the request of an answer it cannot take', async () => {
+    const w = world();
+    await w.connect();
+    const answers = [...(await w.ask('chats.list', undefined, 'l')), ...(await w.ask('no.such', undefined, 'u'))];
+    expect(answers.map((a) => a.ok)).toEqual([true, false]);
+    for (const answer of answers) expect(Object.keys(answer).slice(0, 2)).toEqual(['v', 're']);
+  });
+
   it('answers that an answer is too large for a phone rather than send it, and the link goes on', async () => {
     const w = world();
     await w.connect();

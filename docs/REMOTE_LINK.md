@@ -75,7 +75,7 @@ The receiver joins the parts and reads the whole as one message. A part out of o
 first part, a whole message between parts, a changed part count, or a message larger than the
 receiver takes ends the session. The host takes messages of up to 1 MiB from a phone; a phone should
 take at least 16 MiB from the host. The phone lets a message in parts larger than it takes go part
-by part instead, and the session goes on: an answer (the host writes `v` and `re` first) fails its own
+by part instead, and the session goes on: an answer fails its own
 request with "The host's answer is too large to show here.", and the request is not sent again.
 
 ### Requests (phone to host)
@@ -94,6 +94,9 @@ request with "The host's answer is too large to show here.", and the request is 
 {"v":1,"re":"<id>","ok":true,"result":{...}}
 {"v":1,"re":"<id>","ok":false,"error":{"code":"<code>","message":"<plain words for the user>"}}
 ```
+
+Every answer starts with `v`, then `re`, in that order, so a phone that cannot take a whole answer can
+still read from its first bytes which request it answers (Messages, above).
 
 | Code | Meaning |
 |---|---|
