@@ -6,6 +6,7 @@ import { toast } from "../common/Toast";
 import type { ConflictGroup, SyncRowKey } from "../../types/sync";
 import { Button, Dialog, DialogHeader, EmptyState, IconSlot, ListRow, cx } from "../ui";
 import ConflictItemView from "./ConflictItemView";
+import { conflictItemKey } from "./conflict-logic";
 import SyncNoticeList from "./SyncNoticeList";
 import { plural } from "./sync-copy";
 
@@ -52,8 +53,8 @@ function GroupDetail({ group }: { group: ConflictGroup }) {
         <h3 className="text-body font-semibold text-ink">{group.title}</h3>
         {group.snoozed && <p className="mt-0.5 text-meta text-ink-muted">Snoozed on this device. The newest version is in use.</p>}
       </div>
-      {group.items.map((item, i) => (
-        <ConflictItemView key={`${rowKeyString(group.row)}-${i}`} item={item} title={group.title} />
+      {group.items.map((item) => (
+        <ConflictItemView key={conflictItemKey(item)} item={item} title={group.title} />
       ))}
     </div>
   );

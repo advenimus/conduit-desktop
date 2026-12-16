@@ -32,6 +32,32 @@ type EditDeleteItem = Extract<ConflictItem, { kind: "edit-delete" }>;
 type FolderDeleteItem = Extract<ConflictItem, { kind: "folder-delete" }>;
 type CycleItem = Extract<ConflictItem, { kind: "cycle" }>;
 
+function regKeyString(key: FieldConflict["key"]): string {
+  return `${key.tbl}:${key.rowId}:${key.reg}`;
+}
+
+/** The field a conflict row decides: what it types and picks belong to this field only. */
+export function conflictFieldKey(field: FieldConflict): string {
+  return regKeyString(field.key);
+}
+
+/** Which conflict an item is, so its view and what was typed in it stay with it when other items come and go. */
+export function conflictItemKey(item: ConflictItem): string {
+  switch (item.kind) {
+    case "field":
+    case "undecryptable":
+      return `${item.kind}:${regKeyString(item.field.key)}`;
+    case "appearance":
+    case "edit-delete":
+    case "folder-delete":
+      return `${item.kind}:${item.snoozeKey}`;
+    case "cycle":
+      return `cycle:${item.tbl}:${item.rowIds.join(",")}`;
+    case "epoch":
+      return "epoch";
+  }
+}
+
 /** A version the user can pick: not undecryptable and not erased. */
 export function canUseVersion(v: ConflictVersion): boolean {
   return !v.undecryptable && !v.redacted;
