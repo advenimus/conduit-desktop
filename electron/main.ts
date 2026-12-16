@@ -647,7 +647,8 @@ app.whenReady().then(async () => {
     console.log(`[main] Logging to: ${logFile}`);
   }
 
-  installPermissionPolicy(electronSession.defaultSession, isAppUrl);
+  installPermissionPolicy(electronSession.defaultSession, isAppUrl, (contents) =>
+    AppState.getInstance().webManager.pageHoldsSecret(contents as { id: number } | null));
   // Before anything acts on what agents may do: only rules the app itself saved are kept.
   await checkAgentRules({
     secureStore: safeStorage,

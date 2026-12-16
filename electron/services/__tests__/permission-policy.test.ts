@@ -9,7 +9,7 @@ const isAppUrl = (url: string) => url.startsWith(APP_PAGE);
 type RequestHandler = Parameters<PermissionSession['setPermissionRequestHandler']>[0];
 type CheckHandler = Parameters<PermissionSession['setPermissionCheckHandler']>[0];
 
-function stubSession() {
+function stubSession(holdsSecret?: (contents: unknown) => boolean) {
   let request: RequestHandler | null = null;
   let check: CheckHandler | null = null;
   const session: PermissionSession = {
@@ -20,19 +20,30 @@ function stubSession() {
       check = h;
     },
   };
-  installPermissionPolicy(session, isAppUrl);
-  const asked = (permission: string, details: { requestingUrl: string; externalURL?: string }): boolean => {
+  installPermissionPolicy(session, isAppUrl, holdsSecret);
+  const asked = (permission: string, details: { requestingUrl: string; externalURL?: string }, contents: unknown = null): boolean => {
     let granted: boolean | null = null;
-    request!(null, permission, (g) => (granted = g), { isMainFrame: true, ...details });
+    request!(contents, permission, (g) => (granted = g), { isMainFrame: true, ...details });
     if (granted === null) throw new Error('no answer');
     return granted;
   };
-  const checked = (permission: string, requestingUrl: string | undefined, origin = ''): boolean =>
-    check!(null, permission, origin, { isMainFrame: true, requestingUrl });
+  const checked = (permission: string, requestingUrl: string | undefined, origin = '', contents: unknown = null): boolean =>
+    check!(contents, permission, origin, { isMainFrame: true, requestingUrl });
   return { asked, checked };
 }
 
 describe('browser permissions', () => {
+  it('a web page a secret was typed into may not write to the clipboard; other pages and the app may', () => {
+    const marked = { id: 7 };
+    const other = { id: 8 };
+    const { asked, checked } = stubSession((contents) => contents === marked);
+    expect(asked('clipboard-sanitized-write', { requestingUrl: WEB_PAGE }, marked)).toBe(false);
+    expect(checked('clipboard-sanitized-write', WEB_PAGE, '', marked)).toBe(false);
+    expect(asked('clipboard-sanitized-write', { requestingUrl: WEB_PAGE }, other)).toBe(true);
+    expect(checked('clipboard-sanitized-write', APP_PAGE, '', marked)).toBe(true);
+    expect(asked('fullscreen', { requestingUrl: WEB_PAGE }, marked)).toBe(true);
+  });
+
   it('a web page may not read the clipboard', () => {
     const { asked, checked } = stubSession();
     expect(asked('clipboard-read', { requestingUrl: WEB_PAGE })).toBe(false);

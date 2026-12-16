@@ -24,13 +24,27 @@ export function permissionAllowed(permission: string, fromApp: boolean): boolean
   return (fromApp ? APP_PERMISSIONS : WEB_PERMISSIONS).has(permission);
 }
 
-/** `isAppUrl` names the app's own pages; every other page is web content. */
-export function installPermissionPolicy(session: PermissionSession, isAppUrl: (url: string) => boolean): void {
-  session.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    callback(permissionAllowed(permission, isAppUrl(details.requestingUrl ?? '')));
+const CLIPBOARD_WRITE = 'clipboard-sanitized-write';
+
+/**
+ * `isAppUrl` names the app's own pages; every other page is web content. `holdsSecret` says whether a
+ * page holds a secret typed into it: such a page may not write to the clipboard (copy-guard.ts).
+ */
+export function installPermissionPolicy(
+  session: PermissionSession,
+  isAppUrl: (url: string) => boolean,
+  holdsSecret: (contents: unknown) => boolean = () => false,
+): void {
+  const allowed = (contents: unknown, permission: string, url: string): boolean => {
+    const fromApp = isAppUrl(url);
+    if (!fromApp && permission === CLIPBOARD_WRITE && holdsSecret(contents)) return false;
+    return permissionAllowed(permission, fromApp);
+  };
+  session.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(allowed(contents, permission, details.requestingUrl ?? ''));
   });
-  session.setPermissionCheckHandler((_contents, permission, _origin, details) => {
+  session.setPermissionCheckHandler((contents, permission, _origin, details) => {
     if (!details.requestingUrl) return false;
-    return permissionAllowed(permission, isAppUrl(details.requestingUrl));
+    return allowed(contents, permission, details.requestingUrl);
   });
 }

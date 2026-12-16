@@ -27,6 +27,7 @@ import * as interaction from './web-interaction.js';
 import { mayAutoFillLogin, mayFillLogin, type AutoFillRule } from './autofill-rule.js';
 import { appLoginPatternMatcher } from './login-pattern-match.js';
 import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-address.js';
+import { COPY_GUARD_WORLD, copyGuardScript } from './copy-guard.js';
 import { holdsAnyValue } from '../secrets/secret-variants.js';
 import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
 import { openDownloadedFile } from '../open-target.js';
@@ -1231,6 +1232,10 @@ export class WebSessionManager implements EndsSessions {
     if (tab) this.markTab(tab, mark, values);
   }
 
+  /**
+   * A secret mark starts the page's copy guard (copy-guard.ts) before the caller sends the secret:
+   * both go to the page in the order they are sent.
+   */
   private markTab(tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[]): void {
     if (mark === 'scripted') {
       tab.agentScripted = true;
@@ -1238,6 +1243,16 @@ export class WebSessionManager implements EndsSessions {
     }
     tab.secretTyped = true;
     tab.typedValues = [...tab.typedValues, ...values.filter((v) => v !== '')];
+    tab.view?.webContents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [{ code: copyGuardScript(values) }]).catch((err: unknown) => {
+      console.warn('[web] could not start the copy guard of a page a secret was typed into', { name: err instanceof Error ? err.name : 'Error' });
+    });
+  }
+
+  /** Whether the page in `contents` holds a secret typed into it (see agentPage); false for contents that is no web tab. */
+  pageHoldsSecret(contents: { readonly id: number } | null): boolean {
+    if (contents === null) return false;
+    const at = this.webContentsIdMap.get(contents.id);
+    return at ? this.sessions.get(at.sessionId)?.getTab(at.tabId)?.secretTyped === true : false;
   }
 
   async getInteractiveElements(sessionId: string): Promise<unknown> {
