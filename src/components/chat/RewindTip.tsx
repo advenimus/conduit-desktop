@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { IconButton, IconSlot, InlineNote } from "../ui";
 
 /** The tip's words; on screen the More button's glyph sits before "More". */
-export const REWIND_TIP = "To go back, use More on one of your messages and choose Rewind to here";
+export const REWIND_TIP = "Rewind from More on any of your messages";
 
 const TIP_SEEN_KEY = "conduit.chat.rewindTipSeen";
+const listeners = new Set<() => void>();
 
 function tipSeen(): boolean {
   try {
@@ -14,21 +15,28 @@ function tipSeen(): boolean {
   }
 }
 
-/** The one-time tip about rewinding, until the user closes it. */
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The tip is done with: the user closed it, or rewound and so knows the way already. */
+export function markRewindTipSeen(): void {
+  try {
+    window.localStorage.setItem(TIP_SEEN_KEY, "1");
+  } catch (err) {
+    console.warn("[chat] could not remember the rewind tip", err);
+  }
+  for (const listener of listeners) listener();
+}
+
+/** The one-time tip about rewinding, until the user closes it or rewinds. */
 export default function RewindTip() {
-  const [seen, setSeen] = useState(tipSeen);
+  const seen = useSyncExternalStore(subscribe, tipSeen);
   if (seen) return null;
-  const dismiss = () => {
-    try {
-      window.localStorage.setItem(TIP_SEEN_KEY, "1");
-    } catch (err) {
-      console.warn("[chat] could not remember the rewind tip", err);
-    }
-    setSeen(true);
-  };
   return (
-    <InlineNote data-cv-chat-rewind-tip="" icon="infoCircle" action={<IconButton icon="close" label="Close tip" size="sm" onClick={dismiss} />}>
-      To go back, use <IconSlot icon="ellipsis" className="inline align-text-bottom" /> More on one of your messages and choose Rewind to here
+    <InlineNote data-cv-chat-rewind-tip="" icon="infoCircle" action={<IconButton icon="close" label="Close tip" size="sm" onClick={markRewindTipSeen} />}>
+      Rewind from <IconSlot icon="ellipsis" className="inline align-text-bottom" /> More on any of your messages
     </InlineNote>
   );
 }

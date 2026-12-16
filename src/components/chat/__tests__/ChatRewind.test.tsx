@@ -15,6 +15,7 @@ vi.mock("../../../lib/electron", () => ({
 vi.mock("../SessionPreview", () => ({ default: () => <div /> }));
 
 import ChatView from "../ChatView";
+import { REWIND_TIP } from "../RewindTip";
 import { openMessageMenu } from "./messageMenu";
 import { useChatStore } from "../../../stores/chatStore";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
@@ -55,6 +56,7 @@ async function chatWithTwoTurns() {
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  window.localStorage.clear();
   listeners.clear();
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) => {
@@ -121,6 +123,16 @@ describe("rewinding a chat from one of your own messages", () => {
     emit({ type: "rewound", id: "part-1", messageId: "u2", at: Date.UTC(2026, 11, 3, 10, 31) });
     await waitFor(() => expect(box().value).toBe(PLAN.text));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("puts the rewind tip away for good once you rewind, in this chat and every other", async () => {
+    await chatWithTwoTurns();
+    expect(screen.getByText(REWIND_TIP)).toBeInTheDocument();
+    const dialog = await rewindSecond();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rewind" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(REWIND_TIP)).toBeNull();
+    expect(window.localStorage.getItem("conduit.chat.rewindTipSeen")).toBe("1");
   });
 
   it("closes the sessions opened after the point only when the box is ticked", async () => {

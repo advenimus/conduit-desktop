@@ -3,6 +3,7 @@ import { Button, Checkbox, Dialog, DialogBody, DialogFooter, DialogHeader, Spinn
 import { useChatStore, type RewindPlan } from "../../stores/chatStore";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { toolActionText } from "./toolActions";
+import { markRewindTipSeen } from "./RewindTip";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -66,6 +67,7 @@ export default function RewindDialog({ messageId, text, onClose }: Props) {
     setError(null);
     try {
       await rewind(messageId, closeSessions && stillOpen.length > 0);
+      markRewindTipSeen();
       onClose();
     } catch (err) {
       setError(errorText(err));
