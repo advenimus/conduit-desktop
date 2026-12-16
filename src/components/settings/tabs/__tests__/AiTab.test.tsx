@@ -64,6 +64,20 @@ describe("AiTab", () => {
     expect(setSettings).toHaveBeenCalledWith({ ...settings, external_agent_mode: "full_auto" });
   });
 
+  it("names chats automatically by default, says it uses a small model on the user's own plan, and turns it off in the form", () => {
+    const setSettings = vi.fn();
+    const settings = { cli_font_size: 14 };
+    const { rerender } = render(<AiTab settings={settings as never} setSettings={setSettings} onClose={() => {}} />);
+    const toggle = screen.getByRole("switch", { name: "Name chats automatically" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("A small model on your own plan names each new chat from its first message.")).toBeTruthy();
+    expect(screen.getByText("Chats").compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(setSettings).toHaveBeenCalledWith({ ...settings, name_chats_automatically: false });
+    rerender(<AiTab settings={{ ...settings, name_chats_automatically: false } as never} setSettings={setSettings} onClose={() => {}} />);
+    expect(screen.getByRole("switch", { name: "Name chats automatically" }).getAttribute("aria-checked")).toBe("false");
+  });
+
   it("deletes old chats only when the user picks a time, off by default", () => {
     const setSettings = vi.fn();
     const settings = { cli_font_size: 14 };

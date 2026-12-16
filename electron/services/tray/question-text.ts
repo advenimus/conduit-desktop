@@ -2,6 +2,7 @@
 
 import type { Question } from '../approval-queue.js';
 import { visibleText } from '../visible-text.js';
+import { chatTitleNow } from '../chats/chat-title-now.js';
 
 const SUMMARY_MAX = 80;
 
@@ -26,9 +27,9 @@ export function summaryShortened(question: Question): boolean {
   return detail.summary_cut === true || oneLine(detail.summary).length > SUMMARY_MAX;
 }
 
-/** Who asks: the chat by its name, or the agent outside any chat, its own name marked as its claim. */
+/** Who asks: the chat by its current name, or the agent outside any chat, its own name marked as its claim. */
 export function askerOf(question: Question): string {
-  if (question.chat) return question.chat.name;
+  if (question.chat) return chatTitleNow(question.chat.id, question.chat.name);
   if (!question.agent_name) return 'An external agent';
   return question.self_declared ? `${question.agent_name} (self-declared)` : question.agent_name;
 }

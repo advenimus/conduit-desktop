@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
-import { useChatListStore } from "./chatListStore";
+import { chatTitleOf, useChatListStore } from "./chatListStore";
 
 /** A chat a lock would pause, with the names of its sessions in the vault. */
 export interface ChatInVault {
@@ -26,7 +26,7 @@ export const useLockWarningStore = create<LockWarningState>(() => ({ asking: nul
 const UNNAMED_CHAT = "A chat with no message yet";
 
 function titleOf(chatId: string): string {
-  return useChatListStore.getState().items.find((c) => c.chatId === chatId)?.title ?? UNNAMED_CHAT;
+  return chatTitleOf(chatId, UNNAMED_CHAT);
 }
 
 type ChatUse = { chatId: string; sessions: string[] };

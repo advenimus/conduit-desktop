@@ -51,6 +51,7 @@ import { appTeamMemory } from '../ipc/team-memory-reader.js';
 import { appMemoryUses } from './memory/app-memory-uses.js';
 import { settingsMemoryHome, settingsUseMemory } from './memory/app-memory-home.js';
 import { appSavedChatsTap, openVaultsScrub } from './chats/app-saved-chats.js';
+import { appChatNamer } from './chats/app-chat-namer.js';
 import { randomUUID } from 'node:crypto';
 import { TeamService } from './team/team-service.js';
 import { TeamVaultManager } from './vault/team-vault-manager.js';
@@ -266,6 +267,7 @@ export class AppState {
       scrub: () => openVaultsScrub(this.openVaults),
       now: () => Date.now(),
     }));
+    const namer = appChatNamer(() => openVaultsScrub(this.openVaults));
     const claudeChats = {
       mcpServerPath: () => this.mcpServerPath.get(),
       dataDir: () => this.getDataDir(),
@@ -283,7 +285,10 @@ export class AppState {
         if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, envelope);
       },
       randomUUID,
-      recorder.started,
+      (chatId, provider) => {
+        recorder.started(chatId, provider);
+        namer.started(chatId, provider);
+      },
       { claude: claudeChatResumer(claudeChats), codex: codexChatResumer(codexChats) },
       {
         now: () => Date.now(),
@@ -294,6 +299,7 @@ export class AppState {
         memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId), settingsMemoryHome, appMemoryUses(), appTeamMemory())),
         memoryOn: settingsUseMemory,
         ended: (chatId) => {
+          namer.ended(chatId);
           chatVaultActs.end(chatId);
           this.chatWorkChanged();
         },

@@ -16,6 +16,8 @@ interface StandIn {
   /** The fake program: give it to the Agent SDK as pathToClaudeCodeExecutable, or run `<executable> app-server`. */
   executable: string;
   state(): StandInState;
+  /** Lets the oldest naming reply held by `holdName` go on; a later naming run is held again. */
+  releaseName(): void;
   /** Removes the folder when the stand-in made it. */
   close(): void;
 }
@@ -38,6 +40,10 @@ export interface StandInOptions {
   dir?: string;
   /** The executable's file name (default `claude` or `codex`). */
   name?: string;
+  /** Each naming run's reply waits until a releaseName() lets it go, oldest first. */
+  holdName?: boolean;
+  /** A naming run makes a call before it answers, as a model a message talked into it would. */
+  nameToolCall?: boolean;
 }
 
 export function createClaudeStandIn(options: StandInOptions): ClaudeStandIn;
@@ -51,3 +57,6 @@ export interface CodexStandInOptions extends StandInOptions {
 }
 
 export function createCodexStandIn(options: CodexStandInOptions): CodexStandIn;
+
+/** The title the app shows once a stand-in named a chat whose first message is `message`. */
+export function standInTitle(message: string): string;

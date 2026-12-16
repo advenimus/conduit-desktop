@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setChatTitleSource } from '../../chats/chat-title-now.js';
 import { askerOf, quickAnswers, wantOf } from '../question-text.js';
 import type { Question, QuestionDetail } from '../../approval-queue.js';
 
@@ -21,6 +22,14 @@ const tool = (over: Partial<Extract<QuestionDetail, { type: 'tool_call' }>>): Qu
   question({ detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: null, summary: null, ...over } });
 
 describe('who asks', () => {
+  afterEach(() => setChatTitleSource(null));
+
+  it("is the chat by its name now: a made name or a rename since the question was asked shows", () => {
+    setChatTitleSource((id) => (id === 'c1' ? 'Disk space on the file servers' : null));
+    expect(askerOf(question())).toBe('Disk space on the file servers');
+    expect(askerOf(question({ chat: { id: 'c2', name: 'Not listed yet' } }))).toBe('Not listed yet');
+  });
+
   it('is the chat, else the agent by its own claimed name, else an external agent', () => {
     expect(askerOf(question())).toBe('Check the disks');
     expect(askerOf(question({ chat: null, agent_name: 'Cursor', self_declared: false }))).toBe('Cursor');

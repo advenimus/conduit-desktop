@@ -66,6 +66,12 @@ const USER_CONFIG_OFF = {
   'skills.include_instructions': false,
 } as const;
 
+/**
+ * Everything a Codex chat turns off, as config keys: its built-in tools and what the user's own config
+ * could add. A one-shot run that must use no tool (naming a chat) turns off the same.
+ */
+export const CODEX_TOOLS_OFF: Readonly<Record<string, boolean | string | readonly never[]>> = { ...BUILT_IN_TOOLS_OFF, ...USER_CONFIG_OFF };
+
 /** How Codex treats a call of a tool of each class before it runs it. */
 const APPROVAL_BY_CLASS: Readonly<Record<ToolClass, 'prompt'>> = Object.freeze({ look: 'prompt', act: 'prompt', 'always-ask': 'prompt' });
 
@@ -95,7 +101,7 @@ function freeServerName(taken: ReadonlySet<string>): string {
 }
 
 export function chatSettings({ cwd, model, effort, userMcpServers, conduitServer }: ChatSettingsInput): ChatSettings {
-  const config: Record<string, unknown> = { ...BUILT_IN_TOOLS_OFF, ...USER_CONFIG_OFF, model_reasoning_effort: effort ?? defaultEffort('codex') };
+  const config: Record<string, unknown> = { ...CODEX_TOOLS_OFF, model_reasoning_effort: effort ?? defaultEffort('codex') };
   for (const name of userMcpServers) {
     if (!PLAIN_NAME.test(name)) {
       throw new CodexSettingsError(

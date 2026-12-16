@@ -9,6 +9,8 @@ export interface ChatListEntry {
   kind: "native" | "terminal";
   provider: ChatProvider;
   title: string;
+  /** The title is the name a small model made from the first message. */
+  autoTitled?: boolean;
   updatedAt: number;
   pinned: boolean;
   archived: boolean;

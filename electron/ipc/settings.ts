@@ -140,6 +140,8 @@ export interface AppSettings {
   notify_agent_done: boolean;
   // Saved chats with no activity for this many days are deleted; 0 = never
   chat_auto_delete_days: number;
+  // "Name chats automatically": a new chat is named after its first message by a small model on the user's own plan
+  name_chats_automatically: boolean;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
   chat_approval_mode?: ApprovalMode;
   // What a new chat starts on (Settings > AI > New chats); unset values start a chat on the provider's defaults
@@ -194,6 +196,7 @@ const defaultSettings: AppSettings = {
   notify_agent_replied: false,
   notify_agent_done: false,
   chat_auto_delete_days: 0,
+  name_chats_automatically: true,
   chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
   use_memory: true,
@@ -267,6 +270,7 @@ export function readSettings(): AppSettings {
     parsed.notify_agent_replied = raw.notify_agent_replied === true;
     parsed.notify_agent_done = raw.notify_agent_done === true;
     parsed.use_memory = raw.use_memory !== false;
+    parsed.name_chats_automatically = raw.name_chats_automatically !== false;
     parsed.memory_home = parseMemoryHome(raw.memory_home);
     // Remove stale default_ai_model from old settings files
     if ('default_ai_model' in parsed) {

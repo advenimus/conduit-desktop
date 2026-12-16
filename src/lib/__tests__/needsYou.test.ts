@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { useChatListStore, type ChatListItem } from "../../stores/chatListStore";
 import type { Question } from "../../components/ai/ApprovalQuestionBody";
 import { askerLabel, noticeWanted, quickAnswers, waitingChatIds } from "../needsYou";
 
@@ -16,9 +17,18 @@ describe("the chats that need the user", () => {
   });
 });
 
+const listed = (chatId: string, title: string): ChatListItem => ({ chatId, provider: "claude", title, createdAt: 1, updatedAt: 1, pinned: false, archived: false, live: true, running: false, paused: false });
+
 describe("who asks", () => {
+  afterEach(() => useChatListStore.setState({ items: [] }));
+
   it("is the chat by its name", () => {
     expect(askerLabel(question())).toBe("Check the disks");
+  });
+
+  it("is the chat by the name it has now, when the list holds it: a made name or a rename shows", () => {
+    useChatListStore.setState({ items: [listed("c1", "Disk space on the file servers")] });
+    expect(askerLabel(question())).toBe("Disk space on the file servers");
   });
 
   it("is an external agent's own name, marked self-declared", () => {

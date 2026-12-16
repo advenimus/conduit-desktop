@@ -14,14 +14,15 @@ let made = 0;
  * `codexHoldReply` holds the first Codex reply before its first part until `codex.release()`.
  * `claudeExposeMcpConfig` keeps the Claude chat's real MCP server config (session token included) in the
  * stand-in's log, for a scenario that makes tool calls as the chat's own agent; `codexExposeMcpConfig` does the
- * same for Codex chats (the log's thread entries).
+ * same for Codex chats (the log's thread entries). `holdName` holds each stand-in's naming reply until its
+ * `releaseName()`, so a scenario can act while a chat's name is being made.
  */
-export function prepareProviderStandIns(run, { claude, codex, codexUserMcpServers = [], codexHoldReply = false, claudeExposeMcpConfig = false, codexExposeMcpConfig = false } = {}) {
+export function prepareProviderStandIns(run, { claude, codex, codexUserMcpServers = [], codexHoldReply = false, claudeExposeMcpConfig = false, codexExposeMcpConfig = false, holdName = false } = {}) {
   if (!claude && !codex) throw new Error('providerStandIns needs claude or codex recordings');
   const dir = path.join(run.tmpRoot, `provider-stand-ins-${++made}`);
   fs.mkdirSync(dir, { recursive: true });
-  const claudeStandIn = claude ? createClaudeStandIn({ tapes: claude, dir, exposeMcpConfig: claudeExposeMcpConfig }) : null;
-  const codexStandIn = codex ? createCodexStandIn({ tapes: codex, dir, userMcpServers: codexUserMcpServers, holdReply: codexHoldReply, exposeMcpConfig: codexExposeMcpConfig }) : null;
+  const claudeStandIn = claude ? createClaudeStandIn({ tapes: claude, dir, exposeMcpConfig: claudeExposeMcpConfig, holdName }) : null;
+  const codexStandIn = codex ? createCodexStandIn({ tapes: codex, dir, userMcpServers: codexUserMcpServers, holdReply: codexHoldReply, exposeMcpConfig: codexExposeMcpConfig, holdName }) : null;
   return {
     dir,
     claude: claudeStandIn,

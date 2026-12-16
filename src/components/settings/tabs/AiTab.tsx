@@ -38,6 +38,18 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
 
       <SettingsSection title="Chats">
         <SettingsRow
+          title="Name chats automatically"
+          description="A small model on your own plan names each new chat from its first message."
+          toggle={
+            <Switch
+              label="Name chats automatically"
+              data-cv-name-chats-setting=""
+              checked={settings.name_chats_automatically !== false}
+              onChange={(on) => setSettings({ ...settings, name_chats_automatically: on })}
+            />
+          }
+        />
+        <SettingsRow
           title="Delete old chats"
           description="Pinned chats and chats running now are kept."
           htmlFor="ai-chat-auto-delete"

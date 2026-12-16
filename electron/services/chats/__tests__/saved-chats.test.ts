@@ -431,6 +431,83 @@ describe('the saved chats store', () => {
       expect((await store.list(OWNER)).chats[0].title).toBe('Restart the web server on prod-web-1');
     });
 
+    it('lists a chat by the name made from its first message, across a restart, and says it was made', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.nameAutomatically(CHAT, 'Restart prod web server')).toBe(true);
+      expect((await open().list(OWNER)).chats.map((c) => [c.title, c.autoTitled, c.marks])).toEqual([
+        ['Restart prod web server', true, { pinned: false, archived: false, name: null }],
+      ]);
+      expect(fs.readFileSync(marksFile(), 'utf8')).not.toContain('Restart prod');
+    });
+
+    it('names a chat once: a second name is dropped', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.nameAutomatically(CHAT, 'First name');
+      expect(await open().nameAutomatically(CHAT, 'Second name')).toBe(false);
+      expect((await open().list(OWNER)).chats[0].title).toBe('First name');
+    });
+
+    it('drops a made name when the user named the chat first', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.mark(CHAT, OWNER, { name: 'Mine' });
+      expect(await store.nameAutomatically(CHAT, 'Made name')).toBe(false);
+      await store.mark(CHAT, OWNER, { name: null });
+      expect((await store.list(OWNER)).chats.map((c) => [c.title, c.autoTitled])).toEqual([['Restart the web server on prod-web-1', false]]);
+    });
+
+    it("puts the user's own name above a made one, and goes back to the made one when it is cleared", async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.nameAutomatically(CHAT, 'Made name');
+      expect(await store.mark(CHAT, OWNER, { name: 'Mine' })).toEqual({ pinned: false, archived: false, name: 'Mine' });
+      expect((await store.list(OWNER)).chats.map((c) => [c.title, c.autoTitled])).toEqual([['Mine', false]]);
+      await store.mark(CHAT, OWNER, { name: null });
+      expect((await open().list(OWNER)).chats.map((c) => [c.title, c.autoTitled])).toEqual([['Made name', true]]);
+    });
+
+    it('names no chat it does not hold', async () => {
+      const store = open();
+      expect(await store.nameAutomatically(CHAT, 'Nobody')).toBe(false);
+      expect(await store.nameAutomatically(`../${CHAT}`, 'Nobody')).toBe(false);
+      expect(fs.existsSync(marksFile())).toBe(false);
+    });
+
+    it('tells the title a chat has now, at once, as it changes: first message, made name, own name', async () => {
+      const store = open();
+      expect(store.titleNow(CHAT)).toBeNull();
+      store.begin(header());
+      const first = store.append(CHAT, hello);
+      expect(store.titleNow(CHAT)).toBe('Restart the web server on prod-web-1');
+      await first;
+      await store.append(CHAT, { type: 'user_message', text: 'And the database?' });
+      expect(store.titleNow(CHAT)).toBe('Restart the web server on prod-web-1');
+      await store.nameAutomatically(CHAT, 'Made name');
+      expect(store.titleNow(CHAT)).toBe('Made name');
+      await store.mark(CHAT, OWNER, { name: 'Mine' });
+      expect(store.titleNow(CHAT)).toBe('Mine');
+      await store.mark(CHAT, OWNER, { name: null });
+      expect(store.titleNow(CHAT)).toBe('Made name');
+    });
+
+    it('knows a saved chat’s title after a restart once it was listed or read, and forgets a deleted one', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.nameAutomatically(CHAT, 'Made name');
+      await saved(store, [reply, { type: 'user_message', text: 'Second chat.' }], OTHER_CHAT);
+      const listed = open();
+      expect(listed.titleNow(CHAT)).toBeNull();
+      await listed.list(OWNER);
+      expect([listed.titleNow(CHAT), listed.titleNow(OTHER_CHAT)]).toEqual(['Made name', 'Second chat']);
+      const read = open();
+      await read.read(CHAT, OWNER);
+      expect(read.titleNow(CHAT)).toBe('Made name');
+      await read.remove(CHAT, OWNER);
+      expect(read.titleNow(CHAT)).toBeNull();
+    });
+
     it('reads damaged or swapped marks as none', async () => {
       const store = open();
       await saved(store, [hello]);
@@ -506,7 +583,7 @@ describe('the saved chats store', () => {
       clock += 5;
       await store.append(CHAT, done);
       expect(await store.list(OWNER)).toEqual({
-        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, failed: false, scheduleId: null, ranLate: false }],
+        chats: [{ header: begun, title: 'Restart the web server on prod-web-1', autoTitled: false, updatedAt: START + 5, marks: { pinned: false, archived: false, name: null }, working: false, failed: false, scheduleId: null, ranLate: false }],
         damaged: 0,
       });
       expect(await store.list('user-2')).toEqual({ chats: [], damaged: 0 });

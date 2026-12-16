@@ -11,6 +11,7 @@ import type { ProviderChat, ProviderChatFactory, ProviderChatResumer } from './c
 import { applyLineEvent, NO_LINES, type AgentLine, type ChatLines } from './chat-lines.js';
 import { usableConversation } from './chat-record.js';
 import { chatName } from './chat-name.js';
+import { chatTitleNow } from './chat-title-now.js';
 import type { ChatRef } from '../request-caller.js';
 import { effortsFor, readEffort, type ChatEffort } from './chat-effort.js';
 import { startingModelChoices } from './chat-models.js';
@@ -75,7 +76,7 @@ class CodexLinesChat implements ProviderChat {
     private effort: ChatEffort | null = null,
   ) {}
 
-  private readonly chatRef = (): ChatRef => ({ id: this.chatId, name: chatName('codex', this.firstMessage ?? this.lines.current.messages[0]?.text ?? null) });
+  private readonly chatRef = (): ChatRef => ({ id: this.chatId, name: chatTitleNow(this.chatId, chatName('codex', this.firstMessage ?? this.lines.current.messages[0]?.text ?? null)) });
 
   get running(): boolean {
     return this.opening !== null || (this.chat?.running ?? false);

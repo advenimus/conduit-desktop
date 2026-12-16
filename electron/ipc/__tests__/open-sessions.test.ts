@@ -7,6 +7,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 const { listOpenSessions, pushOpenSessions, sessionsOpenedByUser, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
 const { MANUAL, SessionRegistry, externalAgent } = await import('../../services/session-record.js');
 const { SessionDrivers } = await import('../../services/session-drivers.js');
+const { setChatTitleSource } = await import('../../services/chats/chat-title-now.js');
 import type { SessionOrigin, SessionRecord } from '../../services/session-record.js';
 
 function record(id: string, name: string, type: string, origin: SessionOrigin): SessionRecord {
@@ -58,6 +59,12 @@ describe('open sessions list', () => {
     const listed = listOpenSessions(registry, new SessionDrivers(registry));
     expect(listed[0].openedBy).toEqual({ kind: 'chat', chatId: 'chat-1', name: 'Patch the web servers' });
     expect(JSON.stringify(listed)).not.toContain('4242');
+    setChatTitleSource((id) => (id === 'chat-1' ? 'Web server patching' : null));
+    try {
+      expect(listOpenSessions(registry, new SessionDrivers(registry))[0].openedBy).toEqual({ kind: 'chat', chatId: 'chat-1', name: 'Web server patching' });
+    } finally {
+      setChatTitleSource(null);
+    }
   });
 });
 

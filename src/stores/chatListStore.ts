@@ -7,8 +7,10 @@ import type { ChatProvider } from "../lib/chatEvents";
 export interface ChatListItem {
   chatId: string;
   provider: ChatProvider;
-  /** The user's name for it, else its first message; null before the first message. */
+  /** The user's name for it, else the name made from its first message, else that message; null before the first message. */
   title: string | null;
+  /** The title is the name a small model made from the first message. */
+  autoTitled?: boolean;
   createdAt: number;
   updatedAt: number;
   pinned: boolean;
@@ -107,6 +109,20 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
     await get().refresh();
   },
 }));
+
+/**
+ * A chat's one name, as the list holds it now (the user's own, else the made one, else its first
+ * message), for every place that names a chat by its id outside its row: a question's asker, the
+ * opener of a session, a lock warning. `fallback` stands while the list does not hold the chat.
+ */
+export function chatTitleOf(chatId: string, fallback: string): string {
+  return useChatListStore.getState().items.find((c) => c.chatId === chatId)?.title ?? fallback;
+}
+
+/** Re-renders a component that names chats by `chatTitleOf` when the list's titles change. */
+export function useChatTitles(): void {
+  useChatListStore((s) => s.items);
+}
 
 /** Lists the chats again when the main process says the list changed outside the window (a paired phone marked a chat). */
 export function listenForChatListChanges(): UnlistenFn {

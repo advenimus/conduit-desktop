@@ -16,6 +16,7 @@ import {
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
 import { useEntryStore } from "../../stores/entryStore";
+import { useChatTitles } from "../../stores/chatListStore";
 import { useShellStore, selectLeftPane } from "../../stores/shellStore";
 import WaitingCount, { useWaitingCount } from "../chat-list/WaitingCount";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
@@ -499,6 +500,7 @@ function ShowChatsButton() {
 
 /** A small mark on the tab of a session an external agent or a chat opened. */
 function AgentMark({ sessionId }: { sessionId: string }) {
+  useChatTitles();
   const openedBy = useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId)?.openedBy);
   if (!openedBy || openedBy.kind === "manual") return null;
   return (
