@@ -296,12 +296,12 @@ async function userClicksCopy(ui, device, origin) {
  */
 async function singlePageLogin(ctx) {
   const { flows, ui } = ctx;
-  const device = await ctx.launchDevice('ap5');
+  const device = await ctx.launchDevice('ap10');
   await flows.enterLocalMode(device);
-  const vaultPath = vaultAt(ctx, 'ap5');
+  const vaultPath = vaultAt(ctx, 'ap10');
   await flows.createVault(device, vaultPath, PASSWORD);
   const app = await pageServer(ctx, 'single-page app', SPA_PAGE);
-  const site = await flows.addEntry(device, { name: 'ap5 admin app', entry_type: 'web', host: app.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
+  const site = await flows.addEntry(device, { name: 'ap10 admin app', entry_type: 'web', host: app.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
   const vault = (await ui.invoke(device, 'open_vaults_list')).vaults.find((v) => v.path === vaultPath);
   const sessionId = await ui.invoke(device, 'web_session_create', { url: `${app.url}/`, vaultId: vault.id, entryId: site.id });
   await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
