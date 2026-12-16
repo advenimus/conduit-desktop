@@ -1,11 +1,14 @@
 // @vitest-environment node
 // A chat's life in the host: a chat whose provider ended closes, so Continue opens it again; a chat
-// quiet past the idle time holds nothing here but stays open, and its next message or change opens
-// it again from its saved record.
+// quiet past the idle time holds little here but stays open, and its next message or change opens
+// it again from its saved record. One that cannot open again stays quiet, so the next try opens it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_IDLE_STOP_MS, ChatHost, type ChatHostOptions, type ProviderChat, type ProviderChatResume } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import { ChatApprovals } from '../chat-approvals.js';
+import { ChatReaches } from '../chat-reach.js';
+import { ALL_OPEN_VAULTS, type VaultReach } from '../vault-reach.js';
+import type { ChatContext } from '../chat-context.js';
 
 class FakeChat implements ProviderChat {
   sent: string[] = [];
@@ -36,6 +39,7 @@ class FakeChat implements ProviderChat {
   async setModel(model: string) {
     this.models.push(model);
   }
+  async setEffort() {}
   async rewind() {}
   async switchBack() {}
 }
@@ -49,12 +53,16 @@ function setUp({ reopen = true }: { reopen?: boolean } = {}) {
   const ended: string[] = [];
   const reads: string[] = [];
   const rules = new ChatApprovals();
+  const reaches = new ChatReaches();
   let reading: Promise<void> = Promise.resolve();
+  let resuming: Promise<void> = Promise.resolve();
+  let resumeError: Error | null = null;
   const saved = (chatId: string) => published.filter((p) => p.chatId === chatId).map((p) => p.event);
   const options: ChatHostOptions = {
     now: () => 0,
     closeSessions: async () => {},
     ended: (chatId) => ended.push(chatId),
+    reaches,
     ...(reopen
       ? {
           reopen: async (chatId: string) => {
@@ -78,6 +86,8 @@ function setUp({ reopen = true }: { reopen?: boolean } = {}) {
     () => {},
     {
       claude: async (_chatId, emit) => {
+        await resuming;
+        if (resumeError) throw resumeError;
         const chat = new FakeChat(emit);
         resumed.push(chat);
         return chat;
@@ -91,7 +101,15 @@ function setUp({ reopen = true }: { reopen?: boolean } = {}) {
     reading = new Promise<void>((resolve) => (release = resolve));
     return () => release();
   };
-  return { h, made, resumed, published, ended, reads, rules, holdReads };
+  const holdResumes = () => {
+    let release = () => {};
+    resuming = new Promise<void>((resolve) => (release = resolve));
+    return () => release();
+  };
+  const failResumes = (err: Error | null) => {
+    resumeError = err;
+  };
+  return { h, made, resumed, published, ended, reads, rules, reaches, holdReads, holdResumes, failResumes };
 }
 
 beforeEach(() => {
@@ -252,6 +270,36 @@ describe('a chat quiet past the idle time', () => {
     expect(t.reads).toEqual([]);
   });
 
+  it('keeps what it can reach and its memory choice while quiet, and lets go of its reach once closed or paused', async () => {
+    const reach: VaultReach = { kind: 'chosen', vaults: [{ id: 'v-work', name: 'Work' }] };
+    const quietChat = async (t: ReturnType<typeof setUp>) => {
+      const chatId = t.h.start('claude', { reach, memoryOff: true });
+      await t.h.send(chatId, 'Check the backups');
+      t.made[0].finishTurn();
+      await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+      return chatId;
+    };
+    const t = setUp();
+    const chatId = await quietChat(t);
+    expect(t.reaches.of(chatId)).toEqual(reach);
+    expect(t.h.isMemoryOff(chatId)).toBe(true);
+    t.h.close(chatId);
+    expect(t.reaches.of(chatId)).toBeNull();
+
+    const u = setUp();
+    const other = await quietChat(u);
+    u.h.pause(other, { vault: { id: 'v-work', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] });
+    expect(u.reaches.of(other)).toBeNull();
+  });
+
+  it('still names the memory card it shows while quiet', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    t.h.note(chatId, { type: 'memory_home_offered', id: 'offer-1' });
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(t.h.memoryOffer(chatId)).toEqual({ id: 'offer-1', status: 'open' });
+  });
+
   it('stays as it is when its record names no conversation to open it again on', async () => {
     const t = setUp();
     const chatId = t.h.start('claude');
@@ -274,5 +322,95 @@ describe('a chat quiet past the idle time', () => {
     expect(t.ended).toEqual([]);
     await t.h.send(chatId, 'And the logs');
     expect(t.made[0].sent).toEqual(['Check the backups', 'And the logs']);
+  });
+});
+
+describe('a quiet chat that cannot open again', () => {
+  const SIGNED_OUT = 'Codex is signed out. Sign in to Codex, then try again.';
+  const tries: [string, (h: ChatHost, chatId: string) => Promise<unknown>][] = [
+    ['a message', (h, chatId) => h.send(chatId, 'And the logs')],
+    ['a model change', (h, chatId) => h.setModel(chatId, 'opus')],
+    ['an effort change', (h, chatId) => h.setEffort(chatId, 'high')],
+    ['a mode change', (h, chatId) => h.setApprovalMode(chatId, 'full_auto')],
+    ['a reach change', (h, chatId) => h.setReach(chatId, ALL_OPEN_VAULTS)],
+    ['a rewind', (h, chatId) => h.rewind(chatId, 'm-1', { closeSessions: false })],
+    ['the rewind confirm', (h, chatId) => h.rewindPlan(chatId, 'm-1')],
+    ['a switch back', (h, chatId) => h.switchBack(chatId, 'part-1')],
+  ];
+
+  it.each(tries)('stays open and quiet when %s cannot open it, gives the reason each time, and opens on the next try once it can', async (_what, act) => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    t.failResumes(new Error(SIGNED_OUT));
+    await expect(act(t.h, chatId)).rejects.toThrow(SIGNED_OUT);
+    await expect(act(t.h, chatId)).rejects.toThrow(SIGNED_OUT);
+    expect(t.h.isOpen(chatId)).toBe(true);
+    expect(t.h.openChats()).toEqual([chatId]);
+    expect(t.h.providerOf(chatId)).toBe('claude');
+    expect(t.published.map((p) => p.event.type)).not.toContain('ended');
+
+    t.failResumes(null);
+    await t.h.send(chatId, 'And the logs');
+    expect(t.resumed).toHaveLength(1);
+    expect(t.resumed[0].sent).toEqual(['And the logs']);
+    expect(t.reads).toEqual([chatId, chatId, chatId]);
+  });
+
+  it('keeps what it can reach while it fails to open', async () => {
+    const t = setUp();
+    const reach: VaultReach = { kind: 'chosen', vaults: [{ id: 'v-work', name: 'Work' }] };
+    const chatId = t.h.start('claude', { reach });
+    await t.h.send(chatId, 'Check the backups');
+    t.made[0].finishTurn();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    t.failResumes(new Error(SIGNED_OUT));
+    await expect(t.h.send(chatId, 'And the logs')).rejects.toThrow(SIGNED_OUT);
+    expect(t.reaches.of(chatId)).toEqual(reach);
+  });
+
+  it('stays closed when it is closed while it fails to open', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    t.failResumes(new Error(SIGNED_OUT));
+    const release = t.holdResumes();
+    const sent = t.h.send(chatId, 'And the logs');
+    await vi.advanceTimersByTimeAsync(0);
+    t.h.close(chatId);
+    release();
+    await expect(sent).rejects.toThrow(SIGNED_OUT);
+    expect(t.h.isOpen(chatId)).toBe(false);
+    expect(t.h.openChats()).toEqual([]);
+    expect(t.reaches.of(chatId)).toBeNull();
+  });
+});
+
+describe('a quiet chat about an asset', () => {
+  const ASSET: ChatContext = { kind: 'asset', asset: { id: 'e-1', name: 'web-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } };
+
+  it('tells the agent the asset again after a rewind to before its first message', async () => {
+    const t = setUp();
+    const chatId = t.h.start('claude', { context: ASSET });
+    await t.h.send(chatId, 'Check the backups');
+    t.made[0].finishTurn();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    await t.h.rewind(chatId, 'm-1', { closeSessions: false });
+    await t.h.send(chatId, 'Check the disks');
+    expect(t.resumed[0].sent[0]).toContain('web-01');
+    expect(t.resumed[0].sent[0]).toMatch(/Check the disks$/);
+  });
+
+  it('still tells it when the rewind came before the chat went quiet', async () => {
+    const t = setUp();
+    const chatId = t.h.start('claude', { context: ASSET });
+    await t.h.send(chatId, 'Check the backups');
+    t.made[0].finishTurn();
+    // A provider that names the conversation it went back on, as Codex does.
+    t.made[0].rewind = async () => t.made[0].emit({ type: 'conversation', id: 'session-2', model: null });
+    await t.h.rewind(chatId, 'm-1', { closeSessions: false });
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    await t.h.send(chatId, 'Check the disks');
+    expect(t.resumed[0].sent[0]).toContain('web-01');
   });
 });
