@@ -9,6 +9,7 @@ import { chatStart, ownKeyHelp, providerHelp, PROVIDER_NAMES, type ChatStart, ty
 import { OLDEST_VERSIONS, TESTED_VERSIONS, judgeVersion, readVersion, type ProviderProgram } from './provider-versions.js';
 import { claudeSignInFromAuthStatus, codexSignInFromAccount, signInLabel, type SignIn } from './sign-in.js';
 import { readCodexAccount } from './codex-account-probe.js';
+import { stopProgram } from './stop-program.js';
 
 const RUN_TIMEOUT_MS = 10_000;
 
@@ -39,12 +40,16 @@ export interface ProviderCheckOptions extends FindProgramOptions {
 /** stdout of a run, whatever its exit code (a signed-out `auth status` may exit non-zero), or null. */
 function run(executable: string, args: string[], env: Record<string, string>): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       executable,
       args,
-      { env, timeout: RUN_TIMEOUT_MS, shell: process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd') },
-      (err, stdout) => resolve(typeof stdout === 'string' && stdout.trim() !== '' ? stdout : err ? null : ''),
+      { env, shell: process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd') },
+      (err, stdout) => {
+        clearTimeout(timer);
+        resolve(typeof stdout === 'string' && stdout.trim() !== '' ? stdout : err ? null : '');
+      },
     );
+    const timer = setTimeout(() => stopProgram(child), RUN_TIMEOUT_MS);
   });
 }
 
