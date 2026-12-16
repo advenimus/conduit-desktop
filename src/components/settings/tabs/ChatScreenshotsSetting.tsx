@@ -4,7 +4,6 @@ import { Button, SettingsRow } from "../../ui";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
 import { useChatStore } from "../../../stores/chatStore";
-import { withoutScreenshots } from "../../../lib/chatEvents";
 
 function savedLine(count: number | null): string {
   if (count === null) return "";
@@ -30,7 +29,7 @@ export default function ChatScreenshotsSetting() {
     setConfirming(false);
     try {
       const { deleted } = await invoke<{ deleted: number }>("chat_screenshots_delete");
-      useChatStore.setState((s) => ({ transcript: withoutScreenshots(s.transcript) }));
+      useChatStore.getState().dropScreenshots();
       toast.success(deleted === 1 ? "Deleted 1 screenshot" : `Deleted ${deleted} screenshots`);
     } catch (err) {
       console.error("[settings] could not delete saved screenshots", err);
