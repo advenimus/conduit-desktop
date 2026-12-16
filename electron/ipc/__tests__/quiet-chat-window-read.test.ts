@@ -72,10 +72,15 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
-function app() {
+/** saved: chats go to disk. not_saved: no usable secret store. fallen_back: the key could not be made at the first write. */
+type Saving = 'saved' | 'not_saved' | 'fallen_back';
+
+function app(saving: Saving = 'saved') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-quiet-read-'));
   dirs.push(dir);
-  const saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => Date.now() });
+  const secureStore = fakeSecureStore();
+  secureStore.encryptFails = saving === 'fallen_back';
+  const saved = createSavedChats({ secureStore, storeUsable: async () => saving !== 'not_saved', dir: () => dir, now: () => Date.now() });
   const recorder = chatRecorder({ store: () => saved, ownerId: () => VIEWER, scrub: () => null, now: () => Date.now() });
   const providers: StreamingChat[] = [];
   const made = (emit: (e: ChatEvent) => void, named = false) => {
@@ -113,7 +118,7 @@ function app() {
   /** The window's chat: the read, then each event sent after the number it names, as the chat store joins them. */
   const joined = (opened: WindowRead) => applyChatEvents(newTranscript('claude'), [...opened.events, ...feed.filter((e) => e.seq > opened.seq).map((e) => e.event)]);
   const truth = () => applyChatEvents(newTranscript('claude'), published);
-  return { host, providers, feed, published, read, joined, truth };
+  return { host, providers, feed, published, read, joined, truth, saved, dir };
 }
 
 /** Lets the saved chats' queued writes and reads run. */
@@ -162,4 +167,31 @@ describe('a chat the host let go of, opened in the window', () => {
     expect((await whileStreaming).events.at(-1)).toEqual({ type: 'text_delta', text: 'Two warnings, ' });
     expect(a.feed.map((e) => e.seq)).toEqual(a.feed.map((_, i) => i + 1));
   });
+
+  for (const saving of ['not_saved', 'fallen_back'] as const) {
+    it(`keeps the only copy of a chat that is not on disk (${saving}): it reads whole while quiet and takes its next message`, async () => {
+      const a = app(saving);
+      a.host.start('claude');
+      await a.host.send(CHAT_ID, 'Check the backups');
+      a.providers[0].stream('All four passed.');
+      a.providers[0].finish();
+      await settle();
+      expect(await a.saved.status()).toBe('not_saved');
+      expect(fs.readdirSync(a.dir).filter((name) => name.endsWith('.chat'))).toEqual([]);
+      await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+      expect(a.providers[0].running).toBe(false);
+
+      const quiet = await a.read();
+      expect(quiet.live).toBe(true);
+      expect(applyChatEvents(newTranscript('claude'), quiet.events)).toEqual(a.truth());
+
+      await a.host.send(CHAT_ID, 'And the logs');
+      expect(a.providers).toHaveLength(2);
+      a.providers[1].stream('Two warnings.');
+      a.providers[1].finish();
+      await settle();
+      expect(a.joined(quiet)).toEqual(a.truth());
+      expect(applyChatEvents(newTranscript('claude'), (await a.read()).events)).toEqual(a.truth());
+    });
+  }
 });
