@@ -12,6 +12,7 @@ import type { WebView2Session } from './webview2-session.js';
 import { sendAgentInput } from './agent-input.js';
 import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { fieldFillScript } from './field-fill.js';
+import { finite, wv2ClickScript, wv2DragScript, wv2MoveScript, wv2ScrollScript } from './page-input-scripts.js';
 
 // ──────────────────────────────────────────────────────────────
 //  Click
@@ -26,12 +27,11 @@ export function webClick(
   doubleClick = false,
 ): void {
   if (wv2) {
-    const clickCount = doubleClick ? 2 : 1;
-    const btnCode = button === 'right' ? 2 : button === 'middle' ? 1 : 0;
-    const init = JSON.stringify({ bubbles: true, clientX: x, clientY: y, button: btnCode });
-    wv2.executeScript(`(function(){var el=document.elementFromPoint(${x},${y});if(el){for(var i=0;i<${clickCount};i++){el.dispatchEvent(new MouseEvent('click',${init}))}}})()`).catch(() => {});
+    wv2.executeScript(wv2ClickScript(x, y, button, doubleClick)).catch(() => {});
     return;
   }
+  finite(x, 'x');
+  finite(y, 'y');
 
   if (!view) throw new Error('No webview available');
   const btnMap = { left: 'left', right: 'right', middle: 'middle' } as const;
@@ -135,12 +135,12 @@ export function webMouseMove(
   y: number,
 ): void {
   if (wv2) {
-    wv2.executeScript(`(function(){var el=document.elementFromPoint(${x},${y});if(el)el.dispatchEvent(new MouseEvent('mousemove',${JSON.stringify({ bubbles: true, clientX: x, clientY: y })}))})()`).catch(() => {});
+    wv2.executeScript(wv2MoveScript(x, y)).catch(() => {});
     return;
   }
 
   if (!view) throw new Error('No webview available');
-  sendAgentInput(view.webContents, { type: 'mouseMove', x, y });
+  sendAgentInput(view.webContents, { type: 'mouseMove', x: finite(x, 'x'), y: finite(y, 'y') });
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -157,17 +157,10 @@ export function webMouseDrag(
   button: 'left' | 'right' | 'middle' = 'left',
 ): void {
   if (wv2) {
-    // WebView2: JS-emulated drag via dispatchEvent sequence
-    const btnIdx = button === 'right' ? 2 : button === 'middle' ? 1 : 0;
-    const steps = 10;
-    const moves = Array.from({ length: steps }, (_, i) => {
-      const t = (i + 1) / steps;
-      return `el.dispatchEvent(new MouseEvent('mousemove',{...init,clientX:${Math.round(fromX + (toX - fromX) * t)},clientY:${Math.round(fromY + (toY - fromY) * t)}}));`;
-    }).join('');
-    const script = `(function(){var el=document.elementFromPoint(${fromX},${fromY});if(!el)return;var init={bubbles:true,button:${btnIdx}};el.dispatchEvent(new MouseEvent('mousedown',{...init,clientX:${fromX},clientY:${fromY}}));${moves}el.dispatchEvent(new MouseEvent('mouseup',{...init,clientX:${toX},clientY:${toY}}));})()`;
-    wv2.executeScript(script).catch(() => {});
+    wv2.executeScript(wv2DragScript(fromX, fromY, toX, toY, button)).catch(() => {});
     return;
   }
+  for (const [value, name] of [[fromX, 'from_x'], [fromY, 'from_y'], [toX, 'to_x'], [toY, 'to_y']] as const) finite(value, name);
 
   if (!view) throw new Error('No webview available');
 
@@ -200,9 +193,10 @@ export function webMouseScroll(
   deltaY: number,
 ): void {
   if (wv2) {
-    wv2.executeScript(`window.scrollBy(${deltaX},${deltaY})`).catch(() => {});
+    wv2.executeScript(wv2ScrollScript(deltaX, deltaY)).catch(() => {});
     return;
   }
+  for (const [value, name] of [[x, 'x'], [y, 'y'], [deltaX, 'delta_x'], [deltaY, 'delta_y']] as const) finite(value, name);
 
   if (!view) throw new Error('No webview available');
   sendAgentInput(view.webContents, { type: 'mouseWheel', x, y, deltaX, deltaY });

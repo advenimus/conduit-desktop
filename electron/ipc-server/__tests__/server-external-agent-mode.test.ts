@@ -109,7 +109,7 @@ describe('the external agent approval mode on the socket', () => {
   it('refuses every call from an external agent while the vault is locked, running and asking nothing', async () => {
     state.lock();
     for (const type of ['EntryList', 'ConnectionList', 'TerminalWrite', 'CredentialDelete', 'LocalShellCreate']) {
-      expect((await call(type, { session_id: 'manual', id: 'c1' })).payload).toMatchObject({ code: 'VAULT_LOCKED' });
+      expect((await call(type, { session_id: 'manual', id: 'c1', data: [108] })).payload).toMatchObject({ code: 'VAULT_LOCKED' });
     }
     expect(state.ran).toEqual([]);
     expect(state.approvalQueue.listPending()).toEqual([]);

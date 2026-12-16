@@ -35,6 +35,7 @@ const VAULT_KINDS = ['personal', 'team'] as const;
 /** Codes for a request Conduit's own rules stopped before it ran. */
 const REFUSED_CODES = new Set([
   'EXTERNAL_AGENTS_OFF', 'TIER_RESTRICTED', 'VAULT_LOCKED', 'SESSION_IN_USE', 'SESSION_TAKEN_OVER', 'DESTINATION_CHANGED', 'CALLER_GONE',
+  'INVALID_REQUEST',
 ]);
 const DENIED_CODE = 'APPROVAL_DENIED';
 const THREW_CODE = 'HANDLER_ERROR';

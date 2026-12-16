@@ -162,6 +162,13 @@ describe('the action log for every request type', () => {
     await send('SecretCreate', { owner_id: ENTRY, value: UNKNOWN });
     expect(records.map((r) => [r.request, r.result])).toEqual([['TerminalExecute', 'refused'], ['SecretCreate', 'failed']]);
   });
+
+  it('logs a request whose arguments do not fit its shape as refused, with nothing of what it carried', async () => {
+    const injected = "0,0);document.title=document.querySelector('input[type=password]').value;(0";
+    await send('WebSessionClick', { session_id: 's1', x: injected, y: 0 });
+    expect(records.map((r) => [r.request, r.result, r.error_code])).toEqual([['WebSessionClick', 'refused', 'INVALID_REQUEST']]);
+    expect(JSON.stringify(records)).not.toContain('document.title');
+  });
 });
 
 describe('a direct socket call', () => {
