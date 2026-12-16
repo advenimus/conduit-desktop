@@ -173,6 +173,16 @@ describe('a VNC login that fails says why in plain words', () => {
     );
   });
 
+  it.each([
+    ['Apple Remote Desktop only (a Mac with VNC passwords off)', 30],
+    ['MS Logon II only', 113],
+  ])('a server with %s when the entry has no username', async (_name, type) => {
+    const server = await serve({ offers: [type], username: 'ana', password: 'pw' });
+    const message = await open(server, { password: 'pw' }).then(() => 'logged in', (e: Error) => e.message);
+    expect(message).toBe("This VNC server needs a username and password. Add both to the entry's credential.");
+    expect(server.logins).toEqual([]);
+  });
+
   it('a server that offers only logins Conduit does not use (anonymous TLS, clear text)', async () => {
     const server = await serve({ offers: [19] });
     const message = await open(server, { password: 'pw' }).then(() => 'logged in', (e: Error) => e.message);

@@ -14,8 +14,10 @@ describe('VNC login types', () => {
     expect(vncSecurityTypes(true)).toEqual([NONE, ARD, RA2_256, RA2, RA2NE_256, RA2NE, MS_LOGON_II, VNC, TIGHT]);
   });
 
-  it('without a username: no login, then the RSA-AES types, a VNC password, Tight', () => {
-    expect(vncSecurityTypes(false)).toEqual([NONE, RA2_256, RA2, RA2NE_256, RA2NE, VNC, TIGHT]);
+  // Last, so a password-only type wins, and a Mac with VNC passwords off (only Apple's user logins)
+  // is reported as needing a username rather than as offering nothing Conduit supports.
+  it('without a username: no login, the RSA-AES types, a VNC password, Tight, then the user logins', () => {
+    expect(vncSecurityTypes(false)).toEqual([NONE, RA2_256, RA2, RA2NE_256, RA2NE, VNC, TIGHT, ARD, MS_LOGON_II]);
   });
 
   it.each([true, false])('never offers anonymous TLS, clear-text Plain or a certificate login (username %s)', (hasUsername) => {
@@ -36,7 +38,7 @@ describe('VNC login options', () => {
     });
   });
 
-  it('an empty username is no username, so the types that log in a user are not offered', () => {
+  it('an empty username is no username, so the types that log in a user are tried last', () => {
     const options = vncLoginOptions({ host: 'h', port: 5900, username: '', password: 'pw' });
     expect(options).not.toHaveProperty('username');
     expect(options.security).toEqual(vncSecurityTypes(false));
