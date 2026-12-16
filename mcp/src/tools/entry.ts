@@ -316,10 +316,9 @@ export async function entryList(
   client: ConduitClient,
   args: { entry_type?: string; folder_id?: string; tags?: string[]; limit?: number; vault?: unknown },
 ): Promise<unknown> {
-  const folderId = args.folder_id === undefined ? null : (args.folder_id || null);
   return client.entryList(
     args.entry_type ?? null,
-    folderId,
+    args.folder_id ?? null,
     args.tags ?? null,
     args.limit ?? null,
     args.vault,
