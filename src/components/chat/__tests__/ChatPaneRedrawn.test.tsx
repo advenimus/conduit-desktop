@@ -85,4 +85,22 @@ describe("the chat pane drawn again", () => {
     expect(useChatStore.getState().transcript.running).toBe(true);
     expect(invoke.mock.calls.filter(([c]) => c === "chat_saved_read")).toHaveLength(0);
   });
+  it("asks for the newest saved chat again when the pane is drawn again after the load failed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let fail = true;
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel !== "chat_saved_latest") return undefined;
+      if (fail) throw new Error("The saved chats could not be listed.");
+      return SAVED;
+    });
+    const first = render(<ChatView />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_saved_latest"));
+    await act(async () => {});
+    expect(useChatStore.getState().chatId).toBeNull();
+    fail = false;
+    first.unmount();
+    render(<ChatView />);
+    expect(await inTranscript("Rotate the keys")).toBeInTheDocument();
+    expect(invoke.mock.calls.filter(([c]) => c === "chat_saved_latest")).toHaveLength(2);
+  });
 });
