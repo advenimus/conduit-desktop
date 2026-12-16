@@ -9,7 +9,7 @@ import { ActivityDetail } from "./ActivityDetail";
 import { ActivityFilters, NO_FILTERS, isFiltered, queryOf, type Filters } from "./ActivityFilters";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { chatLabel } from "./activityLabels";
-import { useAgentActivity } from "./useAgentActivity";
+import { useAgentActivity, useUnlockedVaults } from "./useAgentActivity";
 
 const SEARCH_WAIT_MS = 200;
 
@@ -53,7 +53,11 @@ function StoreNotices({ data, onStartOver }: { data: AgentActivityResponse; onSt
 /** Every action AI agents and paired phones took with Conduit's tools on this computer (docs/FEATURES.md, Agent activity). */
 export default function AgentActivityView() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [selected, setSelected] = useState<ActivityRecord | null>(null);
+  // An action stays open only while the vaults unlocked when it was picked still are.
+  const unlocked = useUnlockedVaults();
+  const [picked, setPicked] = useState<{ record: ActivityRecord; unlocked: string } | null>(null);
+  const selected = picked !== null && picked.unlocked === unlocked ? picked.record : null;
+  const setSelected = (record: ActivityRecord | null) => setPicked(record ? { record, unlocked } : null);
   const search = useSettled(filters.search, SEARCH_WAIT_MS);
   const query = useMemo(() => queryOf({ ...filters, search }), [filters, search]);
   const { data, items, loading, error, hasMore, showOlder, reload } = useAgentActivity(query);

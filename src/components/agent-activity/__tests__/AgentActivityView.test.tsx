@@ -17,6 +17,7 @@ vi.mock("../../../lib/showChat", () => ({ showChat: nav.showChat }));
 vi.mock("../../../lib/openDashboard", () => ({ openDashboardForEntry: nav.openDashboardForEntry }));
 
 import AgentActivityView from "../AgentActivityView";
+import { useVaultStore } from "../../../stores/vaultStore";
 
 const NOW = Date.now();
 
@@ -170,5 +171,24 @@ describe("the Agent activity view", () => {
     expect(await screen.findByText("No actions match these filters")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(await screen.findByText("No agent activity yet")).toBeTruthy();
+  });
+});
+
+describe("the Agent activity view when a vault locks", () => {
+  const vault = (unlocked: boolean) => ({ id: "/v/work.conduit", kind: "personal" as const, name: null, teamId: null, path: "/v/work.conduit", unlocked, lockedReason: unlocked ? null : "idle" });
+
+  it("drops that vault's actions and the open detail, as the log hides them until unlock", async () => {
+    useVaultStore.setState({ openVaults: [vault(true)], activeVaultId: "/v/work.conduit" } as never);
+    ipc.invoke.mockResolvedValue(response());
+    render(<AgentActivityView />);
+    fireEvent.click(await screen.findByText("Ran a command"));
+    expect(screen.getByRole("complementary", { name: "Action details" })).toBeTruthy();
+
+    ipc.invoke.mockResolvedValue(response([], { page: { items: [], total: 0, hiddenLocked: 1, vaults: [], agents: [], providers: [] } }));
+    await act(async () => useVaultStore.setState({ openVaults: [vault(false)] } as never));
+
+    await waitFor(() => expect(screen.queryAllByText("Ran a command")).toEqual([]));
+    expect(screen.queryByRole("complementary", { name: "Action details" })).toBeNull();
+    expect(screen.queryByText("df -h")).toBeNull();
   });
 });
