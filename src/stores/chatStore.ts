@@ -12,6 +12,7 @@ import {
   type ChatProvider,
   type ChatTranscript,
   type VaultReach,
+  withoutScreenshots,
 } from "../lib/chatEvents";
 import { reachArg } from "../lib/chatReach";
 import { defaultEffortFor, effortsFor, startingChoice, type ChatContext, type ChatDefaults, type ChatEffort } from "../lib/chatContext";
@@ -145,6 +146,8 @@ interface ChatState {
   continueChat: (text?: string) => Promise<boolean>;
   /** Leaves the context out of the next chat. */
   dropContext: () => void;
+  /** Shows every screenshot in the chats held here as removed, once saved screenshots were deleted. */
+  dropScreenshots: () => void;
   receive: (envelope: ChatEventEnvelope) => void;
 }
 
@@ -481,6 +484,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   dropContext: () => set({ context: null }),
 
+  dropScreenshots: () => {
+    for (const read of savedReads) read.screenshotsDropped = true;
+    set((s) => slotsWithoutScreenshots(s, () => true));
+  },
+
   receive: (envelope) => {
     const { chatId, event } = envelope;
     const activity = LIST_EVENTS.has(event.type) ? { activity: get().activity + 1 } : {};
@@ -572,12 +580,14 @@ async function readLastMode(): Promise<{ from: ChatTranscript; to: ChatTranscrip
 interface SavedRead {
   chatId: string | null;
   caught: ChatEventEnvelope[];
+  /** Saved screenshots were deleted while it was on its way, so what it holds may still show some. */
+  screenshotsDropped: boolean;
 }
 
 const savedReads = new Set<SavedRead>();
 
 function catchEvents(chatId: string | null): SavedRead {
-  const read: SavedRead = { chatId, caught: [] };
+  const read: SavedRead = { chatId, caught: [], screenshotsDropped: false };
   savedReads.add(read);
   return read;
 }
@@ -604,6 +614,13 @@ function replayNewer(read: SavedRead, chat: NonNullable<LatestSavedChat["chat"]>
   for (const envelope of read.caught) {
     if (envelope.chatId === chat.chatId && (envelope.seq ?? Infinity) > chat.seq) useChatStore.getState().receive(envelope);
   }
+  if (read.screenshotsDropped) useChatStore.setState((s) => slotsWithoutScreenshots(s, (id) => id === chat.chatId));
+}
+
+/** The shown and parked chats that `which` names, with their screenshots shown as removed. */
+function slotsWithoutScreenshots(s: ChatState, which: (chatId: string | null) => boolean): Partial<ChatState> {
+  const parked = Object.fromEntries(Object.entries(s.parked).map(([id, slot]) => [id, which(id) ? { ...slot, transcript: withoutScreenshots(slot.transcript) } : slot]));
+  return { parked, ...(which(s.chatId) ? { transcript: withoutScreenshots(s.transcript) } : {}) };
 }
 
 /** Changes a chat's slot, shown or parked; nothing when the chat is neither. */

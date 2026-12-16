@@ -78,4 +78,14 @@ describe("HostTrustDialog", () => {
     act(() => listeners.get(TRUST_PROMPT_RESOLVED_EVENT)!({ payload: { request_id: "q1" } }));
     expect(screen.queryByText("Trust this host key?")).toBeNull();
   });
+  it("leaves out a question that timed out while the waiting list was on its way", async () => {
+    let land!: () => void;
+    vi.mocked(invoke).mockImplementationOnce((cmd: string) =>
+      cmd === "host_trust_list_pending" ? new Promise((resolve) => (land = () => resolve([NEW_SSH]))) : Promise.resolve(true),
+    );
+    render(<HostTrustDialog />);
+    act(() => listeners.get(TRUST_PROMPT_RESOLVED_EVENT)!({ payload: { request_id: NEW_SSH.request_id } }));
+    await act(async () => land());
+    expect(screen.queryByText("Trust this host key?")).toBeNull();
+  });
 });

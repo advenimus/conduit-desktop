@@ -21,6 +21,7 @@ import { NEW_CHAT_EXAMPLES } from '../services/chats/start-words.js';
 import { questionTitle, questionWhy, type TitledDetail } from '../services/chats/question-words.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { keptImage } from '../services/chats/chat-images.js';
+import { eventsThatFit, phoneSized } from '../services/remote/phone-sized.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
@@ -131,10 +132,13 @@ function pictureName(raw: unknown): RemotePictureName {
   return image ?? { kind: 'removed', reason: 'gone' };
 }
 
-/** The event for the phone: each picture of a tool result named, its data left for a request of its own. */
+/**
+ * The event for the phone: each picture of a tool result named, its data left for a request of its
+ * own, and the whole cut to what one message to a phone carries.
+ */
 function named(event: ChatEvent): RemoteChatEvent {
-  if (event.type !== 'tool_result' || !Array.isArray(event.images)) return event;
-  return { ...event, images: event.images.map(pictureName) };
+  if (event.type !== 'tool_result' || !Array.isArray(event.images)) return phoneSized(event);
+  return phoneSized({ ...event, images: event.images.map(pictureName) });
 }
 
 const WITHHELD = '[not shown: could not be checked for secrets]';
@@ -350,13 +354,15 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       const saved = await visible(chatId, true);
       const total = saved.events.length;
       const end = Math.min(before ?? total, total);
-      const from = Math.max(0, end - limit);
+      const counted = saved.events.slice(Math.max(0, end - limit), end).map(named);
+      // A page also ends where its events would no longer fit in one message; the phone pages back for the rest.
+      const events = counted.slice(counted.length - eventsThatFit(counted));
       return {
         chatId,
         provider: saved.header.provider,
         total,
-        from,
-        events: saved.events.slice(from, end).map(named),
+        from: end - events.length,
+        events,
         live: chat.host.isOpen(chatId),
         running: chat.host.isRunning(chatId),
       };

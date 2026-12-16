@@ -100,4 +100,14 @@ describe("opening a chat that runs here but is not held", () => {
     expect(useChatStore.getState().chatId).toBe(RUNNING);
     expect(words(useChatStore.getState().transcript.messages)).toEqual(["check the backups", "Checking the NAS.[terminal_execute:done]All four passed."]);
   });
+  it("shows the screenshots of a chat read while saved screenshots were deleted as removed", async () => {
+    const answer = readOnCue("chat_saved_read");
+    const opening = useChatStore.getState().openChat(RUNNING);
+    act(() => useChatStore.getState().dropScreenshots());
+    const read = readUpTo(4);
+    await answer({ chat: { ...read, events: [...read.events, { type: "tool_result", id: "t1", output: "", isError: false, images: [{ kind: "image", mediaType: "image/png", data: "AAAA" }] }], seq: 5 } });
+    await act(() => opening);
+    const agent = useChatStore.getState().transcript.messages[1];
+    expect(agent.role === "agent" && agent.blocks.find((b) => b.kind === "tool")).toMatchObject({ images: [{ kind: "removed", reason: "gone" }] });
+  });
 });

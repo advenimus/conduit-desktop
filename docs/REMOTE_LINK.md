@@ -341,6 +341,16 @@ Result: the events from `from` up to `before`:
 Page back with `before` set to the last `from`. `live`: the chat is open on the host now; `running`: a
 reply is in flight.
 
+No answer or push from the host is larger than 16 MiB joined (`PHONE_MESSAGE_MAX_BYTES` in
+`electron/services/remote/remote-wire.ts`), the least a phone takes. A page also ends by size: it holds
+the newest events up to `before` that fit in 8 MiB of JSON, so it can hold fewer than `limit`, and `from`
+says where it starts; page back as usual for the rest. It always holds at least one event. An event
+larger than 8 MiB alone, here and in `chat.event` pushes, has its longest texts cut, each ending with
+`"\n\n[Cut here: the rest is too long to send to a phone. It is all in the chat on the computer.]"`;
+an event that cannot be cut that way comes as a `notice` with that text. Any other answer that would be
+larger than 16 MiB is answered `failed` with "This is too large to send to a phone. Open it on the
+computer." and the session goes on.
+
 ### `chat.watch` and `chat.unwatch`
 
 Arguments: `chatId`, and for `chat.watch` `from` (an index). The answer is `{"total":<n>}`; then every
