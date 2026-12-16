@@ -796,7 +796,7 @@ async function dispatchRequest(
         try {
           const { tabs, activeTabId } = state.webManager.getTabList(session_id);
           // The icon image is for the app's tab bar; agents get its address.
-          return successResponse({ tabs: tabs.map(({ faviconImage: _image, ...tab }) => tab), activeTabId });
+          return successResponse({ tabs: tabs.map(({ faviconImage: _image, ...tab }) => tab), active_tab_id: activeTabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
         }
