@@ -51,10 +51,8 @@ export interface RelayLinkOptions {
 const REFRESH_LEAD_MS = 2 * 60_000;
 const SILENCE_MS = 75_000;
 
-const CLOSE_SESSION = 4401;
-const CLOSE_PLAN = 4403;
-const CLOSE_LINK = 4404;
-const CLOSE_REPLACED = 4409;
+/** The relay's close codes a link acts on, as relay/src/__vectors__/close-codes.json holds them. */
+export const RELAY_CLOSE = { session: 4401, plan: 4403, link: 4404, replaced: 4409 } as const;
 
 /**
  * One side of a link through the relay. Reconnects with full-jitter backoff after any drop, honours
@@ -175,10 +173,10 @@ export class RelayLink {
   }
 
   private closedPlan(code: number): Ending {
-    if (code === CLOSE_SESSION) return { detail: 'session' };
-    if (code === CLOSE_PLAN) return { atCap: true, detail: 'plan' };
-    if (code === CLOSE_LINK) return { stop: true, detail: 'link' };
-    if (code === CLOSE_REPLACED) return { stop: true, detail: 'replaced' };
+    if (code === RELAY_CLOSE.session) return { detail: 'session' };
+    if (code === RELAY_CLOSE.plan) return { atCap: true, detail: 'plan' };
+    if (code === RELAY_CLOSE.link) return { stop: true, detail: 'link' };
+    if (code === RELAY_CLOSE.replaced) return { stop: true, detail: 'replaced' };
     return { detail: `closed ${code}` };
   }
 
