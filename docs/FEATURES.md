@@ -478,7 +478,8 @@ Whole-file encrypted backups to the server's `vaults` storage bucket. This is a 
 
 Conduit hosts Claude Code and Codex as chats in the Chat tab, or as terminal chats that run the
 program itself, and exposes all Conduit capabilities to them via an MCP server. There is no built-in Conduit AI model. Users
-bring their own agent subscription.
+bring their own agent subscription. Terminal chats and every other CLI agent terminal end when the account signs out or
+another account signs in: their programs stop and the next account sees none of them.
 
 ### Engine Architecture
 - CLI engines: **Claude Code** and **Codex**, each running under the user's own subscription.
