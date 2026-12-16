@@ -100,7 +100,8 @@ function list(payload: Payload, reached: Reached): IpcResponse {
     const all = entriesOf(reached, entry_type);
     if ('type' in all) return all;
     let found = all.found;
-    if (folder_id !== null && folder_id !== undefined) found = found.filter(({ entry }) => (entry.folder_id ?? null) === folder_id);
+    // Empty text names the root: the entries in no folder.
+    if (folder_id !== null && folder_id !== undefined) found = found.filter(({ entry }) => (entry.folder_id || null) === (folder_id || null));
     if (tags && tags.length > 0) found = found.filter(({ entry }) => tags.every((t) => (entry.tags ?? []).includes(t)));
     if (limit && limit > 0) found = found.slice(0, limit);
     return successResponse({

@@ -65,6 +65,12 @@ function probes(schema: InputSchema, optional: boolean): Probe[] {
   return out;
 }
 
+/** Arguments some others only matter with: a purpose is sent only with reveal; a schedule needs its timing. */
+const TAKEN_TOGETHER: Record<string, Record<string, unknown>> = {
+  credential_read: { reveal: true, purpose: 'check' },
+  scheduled_chat_create: { timing: { kind: 'hours', every: 6 } },
+};
+
 let app: StandInApp;
 beforeAll(async () => { app = await startStandInApp(); });
 afterAll(async () => { await app.close(); });
@@ -95,5 +101,28 @@ describe('every value a tool says it takes, the app takes', () => {
       }
     }
     expect(refused).toEqual([]);
+  }, 120_000);
+
+  it('changes what it sends to the app with every argument it advertises', async () => {
+    const unused: string[] = [];
+    for (const [tool, entry] of buildToolRegistry()) {
+      const schema = entry.definition.inputSchema as InputSchema;
+      const base = { ...fillRequired(entry.definition.inputSchema), ...TOOL_ARGS[tool], ...TAKEN_TOGETHER[tool] };
+      expect([tool, inputProblem(schema, base)]).toEqual([tool, null]);
+      const required = new Set(schema.required ?? []);
+      for (const [name, property] of Object.entries(schema.properties ?? {})) {
+        const sent = new Set<string>();
+        const { [name]: _left, ...without } = base;
+        const tries = [base, ...(required.has(name) ? [] : [without]), ...probes(property, false).map((p) => ({ ...base, [name]: p.value }))];
+        for (const args of tries.filter((a) => inputProblem(schema, a) === null)) {
+          const client = await ConduitClient.connect();
+          app.take();
+          await entry.handler(client, args).catch(() => null);
+          sent.add(JSON.stringify(app.take()));
+        }
+        if (sent.size < 2) unused.push(`${tool}.${name}`);
+      }
+    }
+    expect(unused).toEqual([]);
   }, 120_000);
 });

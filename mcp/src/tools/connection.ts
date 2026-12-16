@@ -113,10 +113,6 @@ export function connectionOpenDefinition() {
           type: 'string',
           description: `Password for authentication (used with username if credential_id is not provided). ${SECRET_REF_INPUT_HELP}`,
         },
-        name: {
-          type: 'string',
-          description: 'Connection name (optional, will be auto-generated if not provided)',
-        },
         ssh_auth_method: {
           type: 'string',
           ...SETTING,
@@ -137,7 +133,6 @@ export async function connectionOpen(
     credential_id?: string;
     username?: string;
     password?: string;
-    name?: string;
     ssh_auth_method?: string;
     vault?: unknown;
   },
