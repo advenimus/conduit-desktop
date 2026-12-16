@@ -139,8 +139,10 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   forward (`performance.now()` on the desktop), never on the wall clock, so setting the computer's
   or phone's clock back or forward neither stalls nor speeds them. Only a timestamp from the relay
   or the server (`expiresAt`) is read against the wall clock. That clock and timers stop while the
-  computer sleeps, so on a wake (the OS resume signal) an open link is closed and joins again only
-  with a token minted then that lists it as live.
+  computer sleeps, so on a wake an open link is closed and joins again only with a token minted then
+  that lists it as live. A wake is the OS resume signal, or, where none comes (Linux with no logind,
+  a macOS dark wake), the wall clock found more than 5 s ahead of the forward-only clock since the
+  last look; the desktop looks every 5 s and before every frame it serves or sends.
 - Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
   when its `links` does not list the link, or `relay_token` answers `P0002` ("no such pairing"),
   treat it exactly as `4404`: close the link, never dial it again, and handle the removal

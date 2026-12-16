@@ -50,6 +50,8 @@ export interface RelayLinkOptions {
   clock?: () => number;
   /** Hears the computer wake (relay-resume.ts); returns a stop. */
   onResume?: (listener: () => void) => () => void;
+  /** Looks whether the computer slept since the last look, and tells `onResume` listeners if so (relay-resume.ts). */
+  lookForSleep?: () => void;
 }
 
 /** Relay tokens live five minutes; a fresh one goes out with two to spare, or halfway when the relay holds a link for less. */
@@ -106,6 +108,7 @@ export class RelayLink {
 
   /** Sends one frame; false when the link is not open. */
   send(frame: Uint8Array): boolean {
+    this.opts.lookForSleep?.();
     if (this.status !== 'open' || !this.socket) return false;
     this.socket.send(frame);
     return true;
@@ -163,6 +166,8 @@ export class RelayLink {
         if (mine()) this.armSilence();
       },
       onMessage: (data, isBinary) => {
+        // A frame that arrives on waking, before the wake is heard, is not served on the old answer.
+        this.opts.lookForSleep?.();
         if (!mine()) return;
         if (isBinary) this.opts.onFrame(data);
         else this.onControl(data);
@@ -199,6 +204,7 @@ export class RelayLink {
     this.clearTimers();
     if (plan.stop) {
       this.stopped = true;
+      this.stopResume?.();
       this.setState('stopped', plan.detail);
       return;
     }
