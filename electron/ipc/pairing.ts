@@ -44,6 +44,7 @@ function createService(state: AppState): PairingService {
     now: () => Date.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    onResume: onSystemResume,
     emit: (view) => state.getMainWindow()?.webContents.send(PAIRING_CHANGED_EVENT, view),
     onPaired: () => {
       void syncRemoteLinks();
