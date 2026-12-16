@@ -127,10 +127,11 @@ public sealed class WebView2Host : IDisposable
 
     // ExecuteScriptAsync sent after NavigationStarting runs in the next document, around
     // ContentLoading. So a script bound to a document runs only while no main-frame navigation is
-    // between its start and its new document (or its end without one), and only if no new document
-    // came since: the number moves on ContentLoading, which every new document raises and a
-    // same-document navigation does not. All of this runs on the UI thread, in the turn that calls
-    // ExecuteScriptAsync.
+    // between its start and its new document (or its end without one), and only if no event that
+    // can show another document came since: the number moves on ContentLoading, on SourceChanged
+    // for a new document and on every NavigationCompleted, so a page restored from the
+    // back-forward cache, which loads no content, still moves it. A same-document navigation moves
+    // nothing. All of this runs on the UI thread, in the turn that calls ExecuteScriptAsync.
     private long _document;
     private readonly HashSet<ulong> _uncommitted = new();
     // The navigation each app navigate request started, so its end answers that request.
@@ -505,15 +506,23 @@ public sealed class WebView2Host : IDisposable
     // only SourceChanged; it answers the navigate request that asked for it.
     private void OnSourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
     {
-        if (e.IsNewDocument || _navigateRequest is not string request) return;
+        if (e.IsNewDocument)
+        {
+            _document++;
+            // A new document with no navigation under way raised no NavigationStarting, and may
+            // raise no NavigationCompleted either; the app learns its address and number now.
+            if (_uncommitted.Count == 0) SendNavigationEnd(null, true);
+            return;
+        }
+        if (_navigateRequest is not string request) return;
         _navigateRequest = null;
         SendNavigationEnd(request, true);
     }
 
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
-        // A navigation that ends with no new document (canceled, failed before an error page, a
-        // download) leaves the number as it was, so scripts bound to the page shown run again.
+        // Every end moves the number, with or without a new document, and the app learns it here.
+        _document++;
         _uncommitted.Remove(e.NavigationId);
         _requestOfNavigation.Remove(e.NavigationId, out var request);
         SendNavigationEnd(request, e.IsSuccess);

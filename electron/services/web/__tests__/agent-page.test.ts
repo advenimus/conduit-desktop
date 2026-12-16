@@ -818,6 +818,7 @@ class WebView2Helper {
   url = 'about:blank';
   dom = documentAt('about:blank', '', 0);
   private next: { url: string; request?: string; waiting: { id: string; code: string }[] } | null = null;
+  private beforeScript: (() => void) | null = null;
   constructor(private readonly session: InstanceType<typeof WebView2Session>) {
     Object.assign(session as object, { pipe: { destroyed: false, write: (json: string) => queueMicrotask(() => this.receive(JSON.parse(json))) } });
   }
@@ -827,6 +828,9 @@ class WebView2Helper {
   private receive(message: { type: string; id: string; code: string; url: string; document?: number }): void {
     if (message.type === 'navigate') this.begin(message.url, message.id);
     if (message.type !== 'execute_script') return;
+    const before = this.beforeScript;
+    this.beforeScript = null;
+    before?.();
     if (message.document !== undefined && (message.document !== this.document || this.next !== null)) {
       this.send({ type: 'script_result', id: message.id, error: 'page_changed' });
     } else if (this.next) {
@@ -845,24 +849,57 @@ class WebView2Helper {
   begin(url: string, request?: string): void {
     const overtaken = this.next;
     this.next = { url, request, waiting: [] };
-    if (overtaken) this.send({ type: 'navigation_completed', id: overtaken.request, url: this.url, success: false });
+    if (overtaken) this.navigationCompleted(overtaken.request, false);
   }
   /** The navigation reaches its new document and loads. */
   finish(): void {
     const { url, request, waiting } = this.next!;
-    this.next = null;
-    this.document += 1;
     this.url = url;
+    this.sourceChanged(true);
+    this.next = null;
+    this.contentLoading();
     this.dom = documentAt(url, LOGIN_FORM, 0);
     for (const script of waiting) this.run(script);
-    this.send({ type: 'navigation_completed', id: request, url, success: true, document: this.document });
+    this.navigationCompleted(request, true);
   }
   /** The navigation ends with no new document (canceled, a download, no content). */
   endWithoutDocument(): void {
     const { request, waiting } = this.next!;
     this.next = null;
     for (const script of waiting) this.run(script);
-    this.send({ type: 'navigation_completed', id: request, url: this.url, success: false, document: this.document });
+    this.navigationCompleted(request, false);
+  }
+  /**
+   * A back or forward navigation shows `dom` again from the back-forward cache, raising neither
+   * NavigationStarting nor ContentLoading, and no SourceChanged when the address is the same.
+   */
+  restore(url: string, dom: JSDOM): void {
+    const sameAddress = url === this.url;
+    this.url = url;
+    this.dom = dom;
+    if (!sameAddress) this.sourceChanged(true);
+    this.navigationCompleted(undefined, true);
+  }
+  /** WebView2 raises `events` after the app sends its next script and before the helper reads it. */
+  beforeNextScript(events: () => void): void {
+    this.beforeScript = events;
+  }
+
+  // The helper's handlers for those events, as in WebView2Host.cs.
+  private sourceChanged(isNewDocument: boolean): void {
+    if (!isNewDocument) return;
+    this.document += 1;
+    if (this.next === null) this.navigationEnd(undefined, true);
+  }
+  private contentLoading(): void {
+    this.document += 1;
+  }
+  private navigationCompleted(request: string | undefined, success: boolean): void {
+    this.document += 1;
+    this.navigationEnd(request, success);
+  }
+  private navigationEnd(request: string | undefined, success: boolean): void {
+    this.send({ type: 'navigation_completed', id: request, url: this.url, success, ...(this.next === null ? { document: this.document } : {}) });
   }
 }
 
@@ -904,6 +941,25 @@ describe('a request made while a WebView2 page loads the next one', () => {
     const { manager, sessionId, helper } = await openWebView2();
     helper.begin(OTHER);
     helper.finish();
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    expect(field(helper)).toBe(SECRET);
+  });
+
+  it.each([
+    ['another address', 'https://portal.example.com/account'],
+    ['the same address', LOGIN],
+  ])('never fills a page brought back from the back-forward cache at %s with what was checked on the page before it', async (_, next) => {
+    const { manager, sessionId, session, helper } = await openWebView2();
+    const earlier = helper.dom;
+    helper.begin(next);
+    helper.finish();
+    expect(session.currentUrl).toBe(next);
+    helper.beforeNextScript(() => helper.restore(LOGIN, earlier));
+    const outcome = await manager.fillInput(sessionId, '#pw', SECRET, true).then(() => 'ran', (err: Error) => err.message);
+    expect(outcome).toBe(PAGE_CHANGED);
+    expect(helper.dom).toBe(earlier);
+    expect(field(helper)).toBe('');
+    expect(session.currentUrl).toBe(LOGIN);
     await manager.fillInput(sessionId, '#pw', SECRET, true);
     expect(field(helper)).toBe(SECRET);
   });
