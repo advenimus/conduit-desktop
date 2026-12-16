@@ -72,10 +72,15 @@ const rdpPatterns: [RegExp, string][] = [
     /authentication failure|ERRCONNECT_AUTHENTICATION_FAILED|logon failure|STATUS_LOGON_FAILURE|^Access denied\.?$|ERRCONNECT_ACCESS_DENIED/i,
     "The server rejected the sign in. Check the username and password. If this is a domain server, set the Domain field and connect using the server's full hostname instead of an IP address. Some domains block NTLM and require Kerberos, which only works when you connect by hostname.",
   ],
-  // Security negotiation failed (server likely requires NLA, or no common protocol).
   [
-    /security negotiation|SECURITY_NEGO|negotiation has failed/i,
-    "The server refused the security negotiation. It may need Network Level Authentication. Turn it on under Security for this entry.",
+    /requires Network Level Authentication|HYBRID_REQUIRED_BY_SERVER/i,
+    "The server requires Network Level Authentication. Turn it on under Security for this entry.",
+  ],
+  // TLS is always offered and legacy RDP security never is, so a server that allows only legacy security
+  // fails here. FreeRDP's text says "connection failed", which the transport row below would misread.
+  [
+    /negotiating security settings|SECURITY_NEGO_CONNECT_FAILED/i,
+    "The server and Conduit could not agree on a secure connection. The server may allow only legacy RDP security, which Conduit does not use because it cannot check the server's certificate. Set the server's Remote Desktop security layer to TLS (SSL) or Negotiate, then reconnect.",
   ],
   // TLS handshake / certificate problems.
   [

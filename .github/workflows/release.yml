@@ -398,6 +398,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check library patches are applied
+        run: npx vitest run electron/__tests__/dependency-patches.test.ts
+
       - name: Build MCP server
         working-directory: mcp
         run: |
