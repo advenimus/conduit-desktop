@@ -835,7 +835,7 @@ either app ships it. A dash means that side has no such control.
 | You have control | `keyboard` | - | The phone cannot take over |
 | Question | `hand`, warning colour | `question`: `exclamationmark.shield`, attention colour | |
 | Question: always asks | `hand`, danger colour | `question`, red | The shield with a lock is the vault mark, so it is not used here |
-| Question: show a secret | `eye` | `reveal`: `eye.fill` | Wins over the two rows above |
+| Question: show a secret | `eye` | `reveal`: `eye` | Wins over the two rows above |
 | Allow once, always-ask action | - | `faceid` or `touchid` | The phone's biometry (`DeviceBiometry.symbol`) |
 | Approval mode | - | `approvalMode`: `checkmark.shield` | The desktop's message box names the mode, as a tag when it is not Ask for changes. The phone's mode list adds `hand.raised` (Ask), `eye` (Ask for changes), `bolt.shield` (Full auto) |
 | Can reach | `shieldLock` | `vault`: `lock.shield` | The app's vault mark on both |
@@ -844,8 +844,8 @@ either app ships it. A dash means that side has no such control.
 | Send | `arrowUp` | `send`: `arrow.up.circle.fill` | |
 | Stop | `playerStopFilled` | `stop`: `stop.circle.fill` | |
 | Running | spinner | `ProgressView` | Over the message box and in the chat list; the desktop's header says Running in words |
-| Needs you | `hand` | `needsYou`, `needsYouMark`: `hand.raised`, `hand.raised.fill` | |
-| Paused | `pauseCircle` | `paused`: `pause.circle.fill` | A paused chat, run or scheduled chat |
+| Needs you | `hand` | `needsYou`: `hand.raised` | |
+| Paused | `pauseCircle` | `paused`: `pause.circle` | A paused chat, run or scheduled chat |
 | Paused by a locked vault | `lock` | `vaultLocked`: `lock.fill` | |
 | Chat, Chats | `message` (MessageSquare) | `chat`, `chatFilled`: `bubble.left`, `bubble.left.fill` | |
 | New chat | `compose` (SquarePen) | `newChat`: `square.and.pencil` | |
