@@ -143,18 +143,27 @@ Every request is one of three kinds when it comes again under its id (vectors:
 
 The phone sends every request still waiting for its answer again under its id when a session opens,
 including after the app was in the background: leaving the app pauses the link and fails nothing,
-and a request's 30 s time to answer runs only while the link is up. A request that never went is
-always sent. One that acts and already went is sent again only into the memory that may hold it:
+and a request's 30 s time to answer runs only while the link is up. A read goes whenever a session
+opens, however long it waited. A request that acts goes, or goes again, only within 2 minutes of
+when the user asked, by the phone's own clock (it runs on while the phone sleeps); the phone checks
+this when the app comes back and again when a session opens. Past that it fails and never goes:
+
+- One that never went fails with "Conduit did not send this in time, so the host did not do it. Try
+  again if you still want it."
+- One that went fails with "Conduit can't tell whether the host did this. Check before you try
+  again."
+
+Within the 2 minutes, one that never went is sent. One that acts and already went is sent again only
+into the memory that may hold it:
 
 - When the session that opens, or the one the request first went in, names a run, the phone sends it
   again only if both name the same run.
-- When neither names one (an older host), the phone sends it again only if it first went less than
-  2 minutes before, by the phone's own clock, and the phone has not seen the host leave the relay
-  since.
+- When neither names one (an older host), the phone sends it again only if it has not seen the host
+  leave the relay since it went.
 
-Otherwise the request fails with "Conduit can't tell whether the host did this. Check before you try
-again." A retry after a refusal needs a new id. Besides that, only signing out or losing the pairing
-fails what is still on its way.
+Otherwise it fails with "Conduit can't tell whether the host did this. Check before you try again."
+A retry after a refusal needs a new id. Besides that, only signing out or losing the pairing fails
+what is still on its way.
 
 ### Pushes (host to phone)
 
@@ -425,8 +434,9 @@ the reply as done: the host saves a `turn_ended` event with outcome `done`, then
 with the text `Stopped`, and the chat takes the next message as usual. Answers `{}` once the stop
 was asked, also when no reply was running or the chat is not open on the host (nothing happens
 then). A host that does not know `chat.stop` answers `unknown_request`; the phone hides its Stop
-button on that answer. A stop acts once per id (Sent again after a drop, above), so one sent again
-later never stops a reply that started after it.
+button on that answer. A stop acts once per id, and the phone sends it, or sends it again, only
+within 2 minutes of the tap (Sent again after a drop, above): one held longer, say while the app was
+in the background, fails on the phone and never goes.
 
 ### `chat.start`
 
