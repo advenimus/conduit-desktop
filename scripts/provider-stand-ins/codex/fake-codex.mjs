@@ -51,7 +51,7 @@ if (stateFile && args[0] === 'exec') {
     process.stderr.write(`[codex stand-in] the naming run: ${problems.join('; ')}\n`);
     process.exit(EXIT_DIVERGED);
   }
-  await waitWhileNameHeld(readState, (entry) => updateState((s) => s.log.push(entry)));
+  await waitWhileNameHeld(readState, updateState, (entry) => updateState((s) => s.log.push(entry)));
   const events = [
     { type: 'thread.started', thread_id: '00000000-0000-4000-8000-000000000999' },
     { type: 'turn.started' },

@@ -34,12 +34,13 @@ describe("RevealText", () => {
     rerender(shown("Backup failure on db-01", true));
     const el = title(container);
     expect(el.getAttribute("data-cv-title-reveal")).toBe("out");
-    const old = el.querySelector(".animate-title-out") as HTMLElement;
+    expect(el.classList.contains("animate-title-out")).toBe(true);
+    const old = el.querySelector("[aria-hidden]") as HTMLElement;
     expect(old.textContent).toBe("Why did the nightly backup on db-01 fail");
     expect(old.getAttribute("aria-hidden")).toBe("true");
     expect(el.querySelector(".sr-only")?.textContent).toBe("Backup failure on db-01");
 
-    animationEnd(old);
+    animationEnd(el);
     expect(el.getAttribute("data-cv-title-reveal")).toBe("in");
     const words = [...el.querySelectorAll<HTMLElement>(".animate-title-in")];
     expect(words.map((w) => w.textContent)).toEqual(["Backup", "failure", "on", "db-01"]);
@@ -54,6 +55,7 @@ describe("RevealText", () => {
     animationEnd(words[words.length - 1]);
     expect(el.hasAttribute("data-cv-title-reveal")).toBe(false);
     expect(el.children).toHaveLength(0);
+    expect(el.className).toBe("");
     expect(el.textContent).toBe("Backup failure on db-01");
   });
 

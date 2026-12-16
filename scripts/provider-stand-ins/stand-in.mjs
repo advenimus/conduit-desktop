@@ -39,8 +39,11 @@ function handle({ dir, ownsDir, executable, stateFile, extra }) {
     dir,
     executable,
     ...extra,
-    /** Lets a naming reply held by `holdName` go on. */
-    releaseName: () => writeStateFile(stateFile, { ...JSON.parse(fs.readFileSync(stateFile, 'utf8')), holdName: false }),
+    /** Lets the oldest naming reply held by `holdName` go on; a later naming run is held again. */
+    releaseName: () => {
+      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      writeStateFile(stateFile, { ...state, namesReleased: (state.namesReleased ?? 0) + 1 });
+    },
     /** What the stand-in has replayed so far: { tapes, position, diverged, log }. */
     state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')),
     close() {

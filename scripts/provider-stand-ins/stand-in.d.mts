@@ -16,7 +16,7 @@ interface StandIn {
   /** The fake program: give it to the Agent SDK as pathToClaudeCodeExecutable, or run `<executable> app-server`. */
   executable: string;
   state(): StandInState;
-  /** Lets a naming reply held by `holdName` go on. */
+  /** Lets the oldest naming reply held by `holdName` go on; a later naming run is held again. */
   releaseName(): void;
   /** Removes the folder when the stand-in made it. */
   close(): void;
@@ -40,7 +40,7 @@ export interface StandInOptions {
   dir?: string;
   /** The executable's file name (default `claude` or `codex`). */
   name?: string;
-  /** A naming run's reply waits until releaseName(). */
+  /** Each naming run's reply waits until a releaseName() lets it go, oldest first. */
   holdName?: boolean;
 }
 

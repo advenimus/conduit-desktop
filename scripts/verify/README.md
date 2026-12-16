@@ -451,8 +451,8 @@ the app's own code.
 Devices start with "Name chats automatically" off (`seededSettings`), so titles stay first messages and
 a stand-in sees only the chat. A scenario that names chats passes `settings: {name_chats_automatically:
 true}`; each stand-in then answers the naming run outside its recordings with `standInTitle(message)`,
-and `holdName: true` on `ctx.providerStandIns` holds that answer until `standIns.claude.releaseName()`
-(or `codex`). The `chats` suite's `chats-named-after-first-message` scenario does this.
+and `holdName: true` on `ctx.providerStandIns` holds each answer until a `standIns.claude.releaseName()`
+(or `codex`) lets it go, oldest first. The `chats` suite's `chats-named-after-first-message` scenario does this.
 
 ### Real providers (opt-in, `lib/real-provider-scenarios.mjs`, `lib/real-provider-home.mjs`)
 

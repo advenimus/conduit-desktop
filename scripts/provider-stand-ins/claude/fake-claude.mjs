@@ -73,7 +73,7 @@ if (stateFile && (launchArgs.includes('-p') || launchArgs.includes('--print'))) 
     process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: `Claude stand-in: ${problems.join('; ')}` })}\n`);
     process.exit(EXIT_DIVERGED);
   }
-  await waitWhileNameHeld(readState, log);
+  await waitWhileNameHeld(readState, updateState, log);
   process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: standInNamingReply(prompt), session_id: randomUUID() })}\n`);
   process.exit(0);
 }

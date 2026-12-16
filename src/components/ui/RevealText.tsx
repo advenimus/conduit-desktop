@@ -1,4 +1,11 @@
 import { Fragment, useLayoutEffect, useRef, useState, type AnimationEvent, type HTMLAttributes } from "react";
+import { cx } from "./cx";
+
+/**
+ * While it plays, the text is a box of its own that clips and ends in its own ellipsis, so the ellipsis
+ * fades with the old text; top-aligned, it keeps the line's height.
+ */
+const PLAYING = "inline-block max-w-full truncate align-top";
 
 /** From the first word's start to the last one's: the new text reads in left to right, well inside half a second in all. */
 const WORDS_SPREAD_MS = 120;
@@ -22,7 +29,7 @@ function prefersReducedMotion(): boolean {
  * change under reduced motion swap at once. Only opacity and transform move, so the line keeps its height,
  * and the plain text (with its ellipsis) is back once the reveal ends.
  */
-export function RevealText({ text, reveal, onAnimationEnd, ...rest }: RevealTextProps) {
+export function RevealText({ text, reveal, className, onAnimationEnd, ...rest }: RevealTextProps) {
   const shown = useRef({ text, reveal });
   const [phase, setPhase] = useState<Phase>({ kind: "still" });
 
@@ -42,13 +49,16 @@ export function RevealText({ text, reveal, onAnimationEnd, ...rest }: RevealText
   const words = text.split(" ");
   const step = words.length > 1 ? Math.min(WORD_STEP_MAX_MS, WORDS_SPREAD_MS / (words.length - 1)) : 0;
   return (
-    <span data-cv-title-reveal={phase.kind === "still" ? undefined : phase.kind} onAnimationEnd={ended} {...rest}>
+    <span
+      data-cv-title-reveal={phase.kind === "still" ? undefined : phase.kind}
+      className={cx(className, phase.kind !== "still" && PLAYING, phase.kind === "out" && "animate-title-out")}
+      onAnimationEnd={ended}
+      {...rest}
+    >
       {phase.kind === "still" && text}
       {phase.kind === "out" && (
         <>
-          <span aria-hidden className="animate-title-out">
-            {phase.from}
-          </span>
+          <span aria-hidden>{phase.from}</span>
           <span className="sr-only">{text}</span>
         </>
       )}

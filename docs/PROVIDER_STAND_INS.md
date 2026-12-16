@@ -104,9 +104,9 @@ A naming run fails loudly (exit code 3, `diverged` set) when it could reach more
 without `--tools ""`, `--setting-sources ""`, `--strict-mcp-config` (with no `--mcp-config`),
 `--no-session-persistence` or JSON output; Codex without `--ephemeral`, `--ignore-user-config`,
 `--ignore-rules`, a read-only sandbox, the shell, plugins, apps and hooks turned off, sub-agents off, or
-the message on its input. `holdName: true` (live suites: `holdName` on `ctx.providerStandIns`) holds the
-reply until `standIn.releaseName()`, so a scenario can act while the name is being made; the log notes
-`{ kind: 'name-held' }`.
+the message on its input. `holdName: true` (live suites: `holdName` on `ctx.providerStandIns`) holds each
+naming reply until a `standIn.releaseName()` lets it go, oldest first, so a scenario can act while the
+name is being made; the log notes `{ kind: 'name-held' }`.
 
 The live suites seed "Name chats automatically" off (`scripts/verify/lib/app.mjs`), so a scenario's
 titles stay its first messages and its provider log holds only the chat; the `chats` suite's naming

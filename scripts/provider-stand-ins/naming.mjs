@@ -53,9 +53,15 @@ export async function readInput() {
   return text;
 }
 
-/** A held naming reply waits until the scenario releases it, so it can act while the name is being made. */
-export async function waitWhileNameHeld(readState, log) {
+/**
+ * With `holdName`, each naming reply waits until the scenario releases it (oldest first), so it can act
+ * while the name is being made. `updateState` takes the run's place in line.
+ */
+export async function waitWhileNameHeld(readState, updateState, log) {
   if (readState().holdName !== true) return;
+  const ticket = updateState((s) => {
+    s.namesHeld = (s.namesHeld ?? 0) + 1;
+  }).namesHeld;
   log({ kind: 'name-held' });
-  while (readState().holdName === true) await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
+  while ((readState().namesReleased ?? 0) < ticket) await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
 }
