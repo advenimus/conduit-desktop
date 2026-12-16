@@ -5,7 +5,7 @@
  * Handles both WebView2 (via pipe) and Chromium (via WebContentsView) paths.
  */
 
-import type { WebView2Session } from './webview2-session.js';
+import type { WebView2Scripts, WebView2Session } from './webview2-session.js';
 import type { WebTab } from './tab.js';
 import {
   buildDiscoveryScript,
@@ -71,7 +71,8 @@ export async function fillFields(
 ): Promise<FillResult> {
   if (wv2) {
     console.log(`[autofill] fillFields (wv2) session=${sessionId.slice(0, 8)}`);
-    const raw = await wv2.executeScript(
+    // Into the document the caller just found on the login's site, never the next one.
+    const raw = await wv2.inShownDocument().executeScript(
       buildFillScript(userSelector, pwSelector, username, password),
     );
     return safeParse<FillResult>(raw);
@@ -98,7 +99,7 @@ export async function fillFields(
 // ──────────────────────────────────────────────────────────────
 
 export async function clickElement(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   tab: WebTab | undefined,
   sessionId: string,
   selector: string,

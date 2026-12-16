@@ -143,6 +143,9 @@ const MAX_TABS_PER_SESSION = 12;
 
 const PREVIEW_JPEG_QUALITY = 60;
 
+/** How long a WebView2 navigation is waited for before the call returns anyway. */
+const WV2_NAVIGATION_WAIT_MS = 30_000;
+
 export class WebSessionManager implements EndsSessions {
   private sessions = new Map<string, WebSession>();
   private readonly ends = new SessionEnds();
@@ -738,11 +741,18 @@ export class WebSessionManager implements EndsSessions {
     assertWebPageAddress(url);
     this.noteDriver(sessionId);
 
-    // WebView2: lifecycle events aren't forwarded over the helper pipe — best-effort delay.
+    // WebView2: until the helper says the navigation finished, page scripts are refused (inShownDocument).
     const wv2 = this.wv2Sessions.get(sessionId);
     if (wv2) {
+      const finished = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, WV2_NAVIGATION_WAIT_MS);
+        wv2.once('navigation-completed', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
       wv2.navigate(url);
-      await new Promise((r) => setTimeout(r, 500));
+      await finished;
       return;
     }
 
@@ -1089,7 +1099,7 @@ export class WebSessionManager implements EndsSessions {
   /** Read content from the active tab by executing JavaScript. */
   async readContent(sessionId: string, selector?: string, format?: string): Promise<string> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) return interaction.webReadContent(wv2, undefined, selector, format);
+    if (wv2) return interaction.webReadContent(wv2.inShownDocument(), undefined, selector, format);
     return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webReadContent(undefined, view, selector, format));
   }
 
@@ -1176,7 +1186,7 @@ export class WebSessionManager implements EndsSessions {
   async clickElement(sessionId: string, selector: string): Promise<boolean> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) return autofill.clickElement(wv2, undefined, sessionId, selector);
+    if (wv2) return autofill.clickElement(wv2.inShownDocument(), undefined, sessionId, selector);
     const tab = this.getActiveTabOrThrow(sessionId);
     return this.inPage(tab, () => autofill.clickElement(undefined, tab, sessionId, selector));
   }
@@ -1287,7 +1297,8 @@ export class WebSessionManager implements EndsSessions {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webTypeText(wv2, view, text);
+    // WebView2 types by a page script, which must reach only the page the text was checked for.
+    return interaction.webTypeText(wv2?.inShownDocument(), view, text);
   }
 
   sendKey(sessionId: string, key: string, modifiers: string[] = [], action: 'press' | 'down' | 'up' = 'press'): void {
@@ -1333,7 +1344,7 @@ export class WebSessionManager implements EndsSessions {
     const wv2 = this.wv2Sessions.get(sessionId);
     const tab = wv2 ? null : this.getActiveTabOrThrow(sessionId);
     const { outcome, passwordField } = tab === null
-      ? await interaction.webFillInput(wv2, undefined, selector, value, passwordFieldOnly)
+      ? await interaction.webFillInput(wv2!.inShownDocument(), undefined, selector, value, passwordFieldOnly)
       : await this.inPage(tab, (view) => interaction.webFillInput(undefined, view, selector, value, passwordFieldOnly));
     // Only the fill the secret typing rule allows unasked goes into a password field of a page no agent ran a script in.
     if (tab !== null) tab.secret.filled(value, outcome !== true ? 'nothing' : passwordFieldOnly && passwordField ? 'password' : 'other');
@@ -1476,14 +1487,14 @@ export class WebSessionManager implements EndsSessions {
 
   async getInteractiveElements(sessionId: string): Promise<unknown> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) return interaction.webGetInteractiveElements(wv2, undefined);
+    if (wv2) return interaction.webGetInteractiveElements(wv2.inShownDocument(), undefined);
     return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webGetInteractiveElements(undefined, view));
   }
 
   async executeJs(sessionId: string, code: string): Promise<unknown> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) return interaction.webExecuteJs(wv2, undefined, code);
+    if (wv2) return interaction.webExecuteJs(wv2.inShownDocument(), undefined, code);
     return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webExecuteJs(undefined, view, code));
   }
 

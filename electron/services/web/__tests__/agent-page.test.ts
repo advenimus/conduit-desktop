@@ -191,6 +191,7 @@ const { ScriptResidue } = await import('../script-residue.js');
 const { COPY_GUARD_WORLD, copyGuardScript } = await import('../copy-guard.js');
 const { endCheckScript, LOAD_TYPE_SCRIPT, PAGE_LOOK_MS } = await import('../page-secret.js');
 const { PAGE_CHANGED } = await import('../page-document.js');
+const { WebView2Session } = await import('../webview2-session.js');
 const END_CHECK_START = endCheckScript([], []).slice(0, 40);
 
 function mainWindow() {
@@ -802,5 +803,88 @@ describe('a request made while the tab loads the next page', () => {
     expect(page.url).toBe(OTHER);
     expect(field(page)).toBe('');
     expect(result.success).toBe(false);
+  });
+});
+
+describe('a request made while a WebView2 page loads the next one', () => {
+  const LOGIN = 'https://portal.example.com/login';
+  const OTHER = 'https://other.example.net/login';
+
+  /**
+   * The WebView2 helper as WebView2 behaves: a script sent after a navigation starts runs in the next
+   * document; each navigation start numbers a new document, and the helper refuses a script bound to
+   * another number.
+   */
+  class FakeHelper {
+    document = 0;
+    dom = documentAt('about:blank', '', 0);
+    private next: { url: string; waiting: { id: string; code: string }[] } | null = null;
+    constructor(private readonly session: InstanceType<typeof WebView2Session>) {
+      Object.assign(session as object, { pipe: { destroyed: false, write: (json: string) => queueMicrotask(() => this.receive(JSON.parse(json))) } });
+    }
+    private send(message: Record<string, unknown>): void {
+      (this.session as unknown as { processLine(line: string): void }).processLine(JSON.stringify(message));
+    }
+    private receive(message: { type: string; id: string; code: string; document?: number }): void {
+      if (message.type !== 'execute_script') return;
+      if (message.document !== undefined && message.document !== this.document) {
+        this.send({ type: 'script_result', id: message.id, error: 'page_changed' });
+      } else if (this.next) {
+        this.next.waiting.push(message);
+      } else {
+        this.run(message);
+      }
+    }
+    private run({ id, code }: { id: string; code: string }): void {
+      this.send({ type: 'script_result', id, result: JSON.stringify(this.dom.window.eval(code) ?? null) });
+    }
+    begin(url: string): void {
+      this.document += 1;
+      this.next = { url, waiting: [] };
+    }
+    finish(): void {
+      const { url, waiting } = this.next!;
+      this.next = null;
+      this.dom = documentAt(url, LOGIN_FORM, 0);
+      for (const script of waiting) this.run(script);
+      this.send({ type: 'navigation_completed', url, success: true, document: this.document });
+    }
+  }
+
+  async function openWebView2() {
+    const win = mainWindow();
+    const manager = new WebSessionManager(() => win as never, { window: () => mainWindow() as never }, undefined, testResidue().residue);
+    const session = new WebView2Session('wv2-session');
+    const helper = new FakeHelper(session);
+    (manager as unknown as { wv2Sessions: Map<string, unknown> }).wv2Sessions.set(session.sessionId, session);
+    helper.begin(LOGIN);
+    helper.finish();
+    return { manager, sessionId: session.sessionId, session, helper };
+  }
+
+  const field = (helper: FakeHelper) => helper.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value;
+
+  it("fills, types and runs an agent's script only in the page it was checked on, never the next one", async () => {
+    const { manager, sessionId, session, helper } = await openWebView2();
+    expect(session.currentUrl).toBe(LOGIN);
+    helper.begin(OTHER);
+    const outcomes = [
+      manager.fillInput(sessionId, '#pw', SECRET, true),
+      manager.typeText(sessionId, SECRET),
+      manager.executeJs(sessionId, "document.title = 'ran'"),
+    ].map((run) => run.then(() => 'ran', (err: Error) => err.message));
+    await settled();
+    helper.finish();
+    expect(await Promise.all(outcomes)).toEqual(Array(3).fill(PAGE_CHANGED));
+    expect(field(helper)).toBe('');
+    expect(helper.dom.window.document.title).toBe('');
+  });
+
+  it('runs them in the page shown once its navigation finished', async () => {
+    const { manager, sessionId, helper } = await openWebView2();
+    helper.begin(OTHER);
+    helper.finish();
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    expect(field(helper)).toBe(SECRET);
   });
 });

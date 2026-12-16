@@ -124,6 +124,12 @@ public sealed class WebView2Host : IDisposable
     private IntPtr _childHwnd;
     private CoreWebView2Controller? _controller;
     private CoreWebView2? _webView;
+
+    // ExecuteScriptAsync sent after NavigationStarting runs in the next document. Each navigation
+    // start numbers a new document at once, on this thread, and a script bound to another number
+    // is refused here before it reaches WebView2.
+    private long _document;
+    private ulong _latestNavigationId;
     private WndProcDelegate? _wndProc; // prevent GC of delegate
     private bool _disposed;
 
@@ -225,6 +231,7 @@ public sealed class WebView2Host : IDisposable
             _controller.Bounds = new System.Drawing.Rectangle(0, 0, 1, 1);
 
             // Wire up events
+            _webView.NavigationStarting += OnNavigationStarting;
             _webView.NavigationCompleted += OnNavigationCompleted;
             _webView.DocumentTitleChanged += OnDocumentTitleChanged;
             _webView.NewWindowRequested += OnNewWindowRequested;
@@ -413,6 +420,17 @@ public sealed class WebView2Host : IDisposable
             return;
         }
 
+        if (message.Document is long expected && expected != _document)
+        {
+            await _pipe.WriteMessageAsync(new PipeMessage
+            {
+                Type = "script_result",
+                Id = message.Id,
+                Error = "page_changed",
+            }, _cts.Token);
+            return;
+        }
+
         var result = await _webView.ExecuteScriptAsync(script);
 
         await _pipe.WriteMessageAsync(new PipeMessage
@@ -449,6 +467,12 @@ public sealed class WebView2Host : IDisposable
 
     #region WebView2 Events
 
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        _document++;
+        _latestNavigationId = e.NavigationId;
+    }
+
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         _ = _pipe.WriteMessageAsync(new PipeMessage
@@ -458,6 +482,8 @@ public sealed class WebView2Host : IDisposable
             Success = e.IsSuccess,
             CanGoBack = _webView?.CanGoBack,
             CanGoForward = _webView?.CanGoForward,
+            // An earlier navigation that ends while a later one is under way names no document.
+            Document = e.NavigationId == _latestNavigationId ? _document : null,
         }, _cts.Token);
     }
 
@@ -615,6 +641,7 @@ public sealed class WebView2Host : IDisposable
 
         if (_webView is not null)
         {
+            _webView.NavigationStarting -= OnNavigationStarting;
             _webView.NavigationCompleted -= OnNavigationCompleted;
             _webView.DocumentTitleChanged -= OnDocumentTitleChanged;
             _webView.NewWindowRequested -= OnNewWindowRequested;
