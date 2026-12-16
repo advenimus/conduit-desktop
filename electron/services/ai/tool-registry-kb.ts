@@ -2,6 +2,7 @@
 
 import type { ToolRegistryEntry } from './tool-registry.js';
 import { EVERY_VAULT_NOTE, LIST_VAULT_PARAM, ONE_VAULT_NOTE, VAULT_PARAM } from './tool-registry-vault.js';
+import { MEMORY_TEXT_MAX } from '../memory/memory-model.js';
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required });
 const s = (description: string) => ({ type: 'string', description });
@@ -117,7 +118,7 @@ export const KB_AND_SECRET_TOOLS: ToolRegistryEntry[] = [
   {
     name: 'memory_save',
     description: 'Save one short line about the user and how they work, for every later chat: lasting things the user said or showed; never one-time tasks, guesses or a fact about one machine (use kb_write). No secrets. Conduit chats only.',
-    parameters: obj({ text: s('One line, at most 300 characters'), about: s('you or vault'), vault: s('For about vault: the vault id or name'), replaces: { type: 'array', items: { type: 'string' } } }, ['text', 'about']),
+    parameters: obj({ text: s(`One line, at most ${MEMORY_TEXT_MAX} characters`), about: s('you or vault'), vault: s('For about vault: the vault id or name'), replaces: { type: 'array', items: { type: 'string' } } }, ['text', 'about']),
     ipcType: 'MemorySave',
   },
   {
