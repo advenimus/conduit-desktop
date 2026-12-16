@@ -110,6 +110,20 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
   },
 }));
 
+/**
+ * A chat's one name, as the list holds it now (the user's own, else the made one, else its first
+ * message), for every place that names a chat by its id outside its row: a question's asker, the
+ * opener of a session, a lock warning. `fallback` stands while the list does not hold the chat.
+ */
+export function chatTitleOf(chatId: string, fallback: string): string {
+  return useChatListStore.getState().items.find((c) => c.chatId === chatId)?.title ?? fallback;
+}
+
+/** Re-renders a component that names chats by `chatTitleOf` when the list's titles change. */
+export function useChatTitles(): void {
+  useChatListStore((s) => s.items);
+}
+
 /** Lists the chats again when the main process says the list changed outside the window (a paired phone marked a chat). */
 export function listenForChatListChanges(): UnlistenFn {
   return listenSync<void>(CHAT_LIST_CHANGED_EVENT, () => void useChatListStore.getState().refresh());

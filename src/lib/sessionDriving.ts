@@ -2,6 +2,7 @@ import { invoke } from "./electron";
 import { openerLabel } from "./openSessionLabels";
 import { useOpenSessionsStore, type OpenSession } from "../stores/openSessionsStore";
 import { toast } from "../components/common/Toast";
+import { useChatTitles } from "../stores/chatListStore";
 
 /**
  * Who drives a session, as the main process reports it. An external agent or a chat's agent drives
@@ -21,7 +22,9 @@ export function drivingOf(session: OpenSession | undefined): Driving {
   return session.takenOver ? { kind: "taken_over", agent } : { kind: "agent", agent };
 }
 
+/** The session's record; its opener's name follows the chat's current title. */
 export function useOpenSession(sessionId: string): OpenSession | undefined {
+  useChatTitles();
   return useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId));
 }
 

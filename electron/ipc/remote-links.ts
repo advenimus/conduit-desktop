@@ -27,7 +27,7 @@ import { computerName, pairingLinks, pairingRelayBase, relayToken } from './pair
 import { createRemoteChats, type RemoteMemoryAnswers } from './remote-chats.js';
 import { providerBlocks } from '../services/remote/provider-blocks.js';
 import { CHAT_LIST_CHANGED_EVENT } from '../services/chats/chat-list-event.js';
-import { onChatListChanged } from '../services/chats/chat-list-changes.js';
+import { chatListChanged as tellChatListChanged, onChatListChanged } from '../services/chats/chat-list-changes.js';
 import { checkProvider } from '../services/ai/providers/provider-check.js';
 import { settingsUseMemory } from '../services/memory/app-memory-home.js';
 import { createRemoteScheduled } from './remote-scheduled.js';
@@ -162,7 +162,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
       changed: () => holder.links?.hostChanged(),
     }),
     ...(options.memory ? { memory: options.memory } : {}),
-    marked: () => chatListChanged(),
+    marked: () => tellChatListChanged(),
     terminalChats: () => state.terminalManager.terminalChats(),
   });
   const scheduled = createRemoteScheduled({ scheduler, scrub });

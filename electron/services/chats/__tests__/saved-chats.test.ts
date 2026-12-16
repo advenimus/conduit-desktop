@@ -475,6 +475,39 @@ describe('the saved chats store', () => {
       expect(fs.existsSync(marksFile())).toBe(false);
     });
 
+    it('tells the title a chat has now, at once, as it changes: first message, made name, own name', async () => {
+      const store = open();
+      expect(store.titleNow(CHAT)).toBeNull();
+      store.begin(header());
+      const first = store.append(CHAT, hello);
+      expect(store.titleNow(CHAT)).toBe('Restart the web server on prod-web-1');
+      await first;
+      await store.append(CHAT, { type: 'user_message', text: 'And the database?' });
+      expect(store.titleNow(CHAT)).toBe('Restart the web server on prod-web-1');
+      await store.nameAutomatically(CHAT, 'Made name');
+      expect(store.titleNow(CHAT)).toBe('Made name');
+      await store.mark(CHAT, OWNER, { name: 'Mine' });
+      expect(store.titleNow(CHAT)).toBe('Mine');
+      await store.mark(CHAT, OWNER, { name: null });
+      expect(store.titleNow(CHAT)).toBe('Made name');
+    });
+
+    it('knows a saved chat’s title after a restart once it was listed or read, and forgets a deleted one', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      await store.nameAutomatically(CHAT, 'Made name');
+      await saved(store, [reply, { type: 'user_message', text: 'Second chat.' }], OTHER_CHAT);
+      const listed = open();
+      expect(listed.titleNow(CHAT)).toBeNull();
+      await listed.list(OWNER);
+      expect([listed.titleNow(CHAT), listed.titleNow(OTHER_CHAT)]).toEqual(['Made name', 'Second chat']);
+      const read = open();
+      await read.read(CHAT, OWNER);
+      expect(read.titleNow(CHAT)).toBe('Made name');
+      await read.remove(CHAT, OWNER);
+      expect(read.titleNow(CHAT)).toBeNull();
+    });
+
     it('reads damaged or swapped marks as none', async () => {
       const store = open();
       await saved(store, [hello]);

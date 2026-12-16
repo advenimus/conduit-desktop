@@ -8,6 +8,7 @@ import { AGENT_TOKEN_ENV, type AgentLaunchToken } from '../agent-session-tokens.
 import type { ChatRef } from '../request-caller.js';
 import { CONDUIT_SERVER, type ChatToolApproval } from './chat-tool-approval.js';
 import { chatName } from './chat-name.js';
+import { chatTitleNow } from './chat-title-now.js';
 import { isSignInFailure, signedOutChatMessage, type ChatStart } from '../ai/providers/provider-help.js';
 import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
@@ -288,7 +289,7 @@ export class ClaudeChat implements ProviderChat {
   }
 
   private chat(): ChatRef {
-    return { id: this.deps.chatId, name: chatName('claude', this.firstMessage) };
+    return { id: this.deps.chatId, name: chatTitleNow(this.deps.chatId, chatName('claude', this.firstMessage)) };
   }
 
   /** The chat's process: the one running, else the one starting, else a new one. */

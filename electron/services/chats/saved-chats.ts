@@ -98,6 +98,11 @@ export interface SavedChats {
    * here, was named before, or the user already gave it a name of their own.
    */
   nameAutomatically(chatId: string, name: string): Promise<boolean>;
+  /**
+   * The chat's title now, at once: the user's name, else the made one, else its first message; null
+   * when this store has not seen the chat yet. For places that name a chat outside its list row.
+   */
+  titleNow(chatId: string): string | null;
   /** false when there is no such chat, or `viewerId` may not see it. */
   remove(chatId: string, viewerId: string | null): Promise<boolean>;
   /** Only while unreadable: removes the chats no key opens and saves what is in memory under a new key. */
@@ -161,6 +166,11 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   /** Each listed chat file's head as last read, so listing again reads only files that changed. */
   const heads = new Map<string, { mtimeMs: number; size: number; header: SavedChatHeader | null; title: string | null; working: boolean; failed: boolean } & RunOf>();
   const shots = chatScreenshots(deps.dir, deps.now);
+  /** Each chat's title from its first message, as far as this run has seen the chat. */
+  const firstTitles = new Map<string, string | null>();
+  const seenTitle = (chatId: string, title: string | null): void => {
+    if (title !== null || !firstTitles.has(chatId)) firstTitles.set(chatId, title);
+  };
   let shotsDroppedAt = Number.NEGATIVE_INFINITY;
 
   const dropOldShots = (): void => {
@@ -284,6 +294,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if (!isChatId(chatId)) return null;
     if ((await ready()) === 'saved') dropOldShots();
     const chat = readChat(chatId, options.pictures !== false);
+    if (chat) seenTitle(chatId, titleOf(chat.events));
     return chat && canSee(chat.header, viewerId) ? chat : null;
   };
 
@@ -331,6 +342,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const known = heads.get(chatId);
       const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId, size) };
       heads.set(chatId, head);
+      seenTitle(chatId, head.title);
       if (!head.header) damaged += 1;
       else chats.push({ header: head.header, title: head.title, autoTitled: false, updatedAt: mtimeMs, marks: NO_MARKS, working: head.working, failed: head.failed, scheduleId: head.scheduleId, ranLate: head.ranLate });
     }
@@ -418,6 +430,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     fs.rmSync(marksFile(chatId), { force: true });
     shots.remove(chatId);
     marks.delete(chatId);
+    firstTitles.delete(chatId);
     heads.delete(chatId);
     held.delete(chatId);
     headers.delete(chatId);
@@ -481,11 +494,19 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     begin: (header) => {
       headers.set(header.chatId, header);
     },
-    append: (chatId, event) => inTurn(() => append(chatId, event)),
+    append: (chatId, event) => {
+      if (event.type === 'user_message' && (firstTitles.get(chatId) ?? null) === null) seenTitle(chatId, titleOf([event]));
+      return inTurn(() => append(chatId, event));
+    },
     read: (chatId, viewerId, options) => inTurn(() => read(chatId, viewerId, options)),
     list: (viewerId) => inTurn(() => list(viewerId)),
     mark: (chatId, viewerId, change) => inTurn(() => mark(chatId, viewerId, change)),
     nameAutomatically: (chatId, name) => inTurn(() => nameAutomatically(chatId, name)),
+    titleNow: (chatId) => {
+      // Marks are read from disk only once the key is open, so none are taken for missing while it is not.
+      const kept = marks.get(chatId) ?? (key !== null && isChatId(chatId) ? marksOf(chatId) : null);
+      return kept?.name ?? kept?.autoName ?? firstTitles.get(chatId) ?? null;
+    },
     remove: (chatId, viewerId) => inTurn(() => remove(chatId, viewerId)),
     startOver: () => inTurn(startOver),
     screenshotCount: (viewerId) => inTurn(() => screenshotCount(viewerId)),

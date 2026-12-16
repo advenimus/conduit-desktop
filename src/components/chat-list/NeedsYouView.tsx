@@ -7,7 +7,7 @@ import { ALLOW_ONCE_LABEL, DENY_LABEL } from "../../lib/approvalModes";
 import { showChat } from "../../lib/showChat";
 import { titleOf } from "../chat/ChatQuestionCard";
 import type { Question } from "../ai/ApprovalQuestionBody";
-import type { ChatListView } from "../../stores/chatListStore";
+import { useChatTitles, type ChatListView } from "../../stores/chatListStore";
 
 type QuickAnswer = { choice: "once" } | { choice: "deny"; note: null };
 
@@ -62,6 +62,7 @@ function Answers({ question }: { question: Question }) {
 }
 
 function WaitingQuestion({ question }: { question: Question }) {
+  useChatTitles();
   const always = question.kind === "always_ask";
   return (
     <li

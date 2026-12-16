@@ -22,6 +22,8 @@ import { switchable } from '../services/tray/notice-switch.js';
 import { replyNotices, type ReplyNotices } from '../services/tray/reply-notices.js';
 import { appSavedChats, appSavedChatsTap, openVaultsScrub } from '../services/chats/app-saved-chats.js';
 import { chatName } from '../services/chats/chat-name.js';
+import { onChatListChanged } from '../services/chats/chat-list-changes.js';
+import { chatTitleNow } from '../services/chats/chat-title-now.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import { readSettings } from './settings.js';
 import type { UnlockWait, UnlockWaits } from '../services/scheduled/scheduler.js';
@@ -218,7 +220,7 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
       chatName: async (chatId) => {
         const { chats } = await saved.list(state.authService.getAuthState().user?.id ?? null);
         const chat = chats.find((c) => c.header.chatId === chatId);
-        return chat ? chat.title ?? chatName(chat.header.provider, null) : 'A chat';
+        return chat ? chatTitleNow(chatId, chat.title ?? chatName(chat.header.provider, null)) : 'A chat';
       },
       scheduleName: (scheduleId) => state.scheduledChats?.list().find((c) => c.id === scheduleId)?.name ?? null,
       clean: (text) => {
@@ -239,6 +241,8 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
   }
   questionsChanged = later;
   state.onChatWorkChanged(later);
+  // A chat named or renamed shows by its new name in Needs you and Working now.
+  onChatListChanged(later);
   state.openVaults.onChange(later);
   state.mcpConnections.onChange(later);
   refresh();

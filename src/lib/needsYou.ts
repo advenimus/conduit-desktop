@@ -1,13 +1,14 @@
 import type { Question } from "../components/ai/ApprovalQuestionBody";
+import { chatTitleOf } from "../stores/chatListStore";
 
 /** The chats whose agent waits on the user. */
 export function waitingChatIds(questions: readonly Question[]): ReadonlySet<string> {
   return new Set(questions.flatMap((q) => (q.chat ? [q.chat.id] : [])));
 }
 
-/** Who asks: the chat by its name, or the agent outside any chat, its own name marked as its claim. */
+/** Who asks: the chat by its current name, or the agent outside any chat, its own name marked as its claim. */
 export function askerLabel(question: Question): string {
-  if (question.chat) return question.chat.name;
+  if (question.chat) return chatTitleOf(question.chat.id, question.chat.name);
   if (!question.agent_name) return "An external agent";
   return question.self_declared ? `${question.agent_name} (self-declared)` : question.agent_name;
 }

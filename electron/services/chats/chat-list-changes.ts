@@ -1,12 +1,13 @@
 // Told when a chat's row changed outside the chat's own events (a name made for it, or the user marked
-// it in the window), so the window and paired phones list again. Quiet until the links run.
+// it in the window), so the window, the tray and paired phones show it again. Quiet until they listen.
 
-let listener: (() => void) | null = null;
+const listeners = new Set<() => void>();
 
-export function onChatListChanged(next: (() => void) | null): void {
-  listener = next;
+export function onChatListChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function chatListChanged(): void {
-  listener?.();
+  for (const listener of [...listeners]) listener();
 }

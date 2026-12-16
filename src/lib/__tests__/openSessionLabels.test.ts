@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { useChatListStore } from "../../stores/chatListStore";
 import { openerLabel, sessionVaultLabel } from "../openSessionLabels";
 import type { OpenVaultView } from "../../stores/open-vault-list";
 
@@ -16,6 +17,12 @@ describe("openerLabel", () => {
 
   it("names a chat's session by its chat", () => {
     expect(openerLabel({ kind: "chat", chatId: "chat-1", name: "Patch the web servers" })).toBe("Patch the web servers");
+  });
+
+  it("names a chat's session by the name the chat has now", () => {
+    useChatListStore.setState({ items: [{ chatId: "chat-1", provider: "codex", title: "Web server patching", createdAt: 1, updatedAt: 1, pinned: false, archived: false, live: true, running: false, paused: false }] });
+    expect(openerLabel({ kind: "chat", chatId: "chat-1", name: "Patch the web servers" })).toBe("Web server patching");
+    useChatListStore.setState({ items: [] });
   });
 
   it("calls a chat with no name yet a new chat", () => {

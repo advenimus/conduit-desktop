@@ -21,6 +21,8 @@ const { ChatHost } = await import('../../services/chats/chat-host.js');
 const { chatNamer } = await import('../../services/chats/chat-namer.js');
 const { chatListChanged, onChatListChanged } = await import('../../services/chats/chat-list-changes.js');
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
+const { setChatTitleSource } = await import('../../services/chats/chat-title-now.js');
+type Question = import('../../services/approval-queue.js').Question;
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 
 const CHAT_ID = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
@@ -31,6 +33,8 @@ function setup() {
   let clock = 1000;
   const saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => (clock += 1) });
   const tap = savedEventTap(saved);
+  setChatTitleSource((chatId) => saved.titleNow(chatId));
+  const pending: Question[] = [];
   const recorder = chatRecorder({ store: () => tap.store, ownerId: () => 'user-1', scrub: () => null, now: () => clock });
   const asked: string[] = [];
   let answer: (reply: string) => void = () => {};
@@ -78,7 +82,7 @@ function setup() {
       rememberApprovalMode: () => {},
       chatDefaults: () => NO_CHAT_DEFAULTS,
     },
-    questions: () => [],
+    questions: () => pending,
     answer: () => 'accepted',
     callKey: Buffer.alloc(32, 3),
     hostName: () => 'Desk',
@@ -89,13 +93,16 @@ function setup() {
     marked,
   });
   const listChanged = vi.fn();
-  onChatListChanged(listChanged);
+  stopListening = onChatListChanged(listChanged);
   const title = async () => (await remote.list()).chats.find((c) => c.chatId === CHAT_ID)?.title ?? null;
-  return { remote, namer, asked, answer: (reply: string) => answer(reply), listChanged, marked, title };
+  return { remote, namer, asked, answer: (reply: string) => answer(reply), listChanged, marked, title, pending };
 }
 
+let stopListening: () => void = () => {};
+
 afterEach(() => {
-  onChatListChanged(null);
+  stopListening();
+  setChatTitleSource(null);
   vi.restoreAllMocks();
 });
 
@@ -114,6 +121,21 @@ describe('a chat started from a paired phone', () => {
     expect(s.listChanged).toHaveBeenCalledTimes(1);
     expect(await s.title()).toBe('Backup failure on db-01');
     expect((await s.remote.settings(CHAT_ID)).title).toBe('Backup failure on db-01');
+  });
+
+  it('names the chat by its made name in a question the phone sees, though the question was asked before the name came', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup();
+    await s.remote.start({ provider: 'claude' }, FIRST);
+    s.pending.push({
+      request_id: 'q-1', kind: 'normal', choices: ['once', 'asset_in_chat', 'deny'], vault: { id: 'lin-work', name: 'Work' }, agent_name: 'Claude',
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'db-01', summary: 'tail backup.log' },
+      chat: { id: CHAT_ID, name: 'Why did the nightly backup on db-01 fail' }, mode: 'ask', self_declared: false, tool_call_id: 'toolu_01',
+    });
+    expect((await s.remote.list()).needsYou[0]?.chat?.name).toBe('Why did the nightly backup on db-01 fail');
+    s.answer('Backup failure on db-01');
+    await s.namer.idle();
+    expect((await s.remote.list()).needsYou[0]?.chat?.name).toBe('Backup failure on db-01');
   });
 
   it('keeps the name the phone gives while the name is being made: it is the user’s own', async () => {

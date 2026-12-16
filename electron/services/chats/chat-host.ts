@@ -12,6 +12,7 @@ import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
 import { pausedChat, type PausedChat, type PausedQuestion } from './chat-pause.js';
 import { chatName } from './chat-name.js';
+import { chatTitleNow } from './chat-title-now.js';
 import { CONTINUED, RESTART_LABEL, restartNote } from './restart-note.js';
 import type { AskedAgain } from './restart-question.js';
 import type { ChatRef } from '../request-caller.js';
@@ -224,7 +225,7 @@ export class ChatHost {
       this.providers.set(chatId, provider);
       this.chats.set(chatId, chat);
       paused = pausedChat(saved);
-      if (paused) void this.carryOn(chatId, provider, { id: chatId, name: chatName(provider, firstMessage) }, paused, ownWords);
+      if (paused) void this.carryOn(chatId, provider, { id: chatId, name: chatTitleNow(chatId, chatName(provider, firstMessage)) }, paused, ownWords);
       else this.idleFrom(chatId);
     } catch (err) {
       this.forget(chatId);
@@ -414,13 +415,13 @@ export class ChatHost {
     return this.isRunning(chatId) || this.carrying.has(chatId);
   }
 
-  /** The chats working now, each named as its questions name it: after its first message. */
+  /** The chats working now, each by its current name. */
   workingChats(): ChatRef[] {
     return this.openChats()
       .filter((chatId) => this.isWorking(chatId))
       .map((chatId) => {
         const first = this.transcripts.get(chatId)?.messages.find((m) => m.role === 'user');
-        return { id: chatId, name: chatName(this.providers.get(chatId)!, first?.role === 'user' ? first.text : null) };
+        return { id: chatId, name: chatTitleNow(chatId, chatName(this.providers.get(chatId)!, first?.role === 'user' ? first.text : null)) };
       });
   }
 

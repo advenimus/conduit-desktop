@@ -26,6 +26,7 @@ import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
 import { callTagOf } from '../services/remote/remote-approvals.js';
 import type { HostUnlockState } from '../services/remote/host-state.js';
+import { chatTitleNow } from '../services/chats/chat-title-now.js';
 import {
   RemoteChatNotFound,
   RemoteNeedsUnlock,
@@ -146,7 +147,7 @@ function remoteQuestion(q: Question, scrub: ((text: string) => string) | null, c
   const clean = remoteText(scrub);
   let texts: Pick<RemoteQuestion, 'agentName' | 'detail'> & { chatName: string | null };
   try {
-    texts = { agentName: q.agent_name === null ? null : clean(q.agent_name), chatName: q.chat ? clean(q.chat.name) : null, detail: mapStrings(q.detail, clean) };
+    texts = { agentName: q.agent_name === null ? null : clean(q.agent_name), chatName: q.chat ? clean(chatTitleNow(q.chat.id, q.chat.name)) : null, detail: mapStrings(q.detail, clean) };
   } catch {
     texts = { agentName: q.agent_name === null ? null : WITHHELD, chatName: q.chat ? WITHHELD : null, detail: { type: q.detail.type } };
   }

@@ -9,6 +9,7 @@ import { AppState } from '../services/state.js';
 import type { SessionOpener, SessionRegistry, SessionVault } from '../services/session-record.js';
 import type { SessionDrivers } from '../services/session-drivers.js';
 import { agentDisplayName } from '../ipc-server/agent-names.js';
+import { chatTitleNow } from '../services/chats/chat-title-now.js';
 
 export const OPEN_SESSIONS_CHANGED_EVENT = 'open-sessions:changed';
 
@@ -21,7 +22,7 @@ export type OpenSessionOpener =
 
 function openerOf(openedBy: SessionOpener): OpenSessionOpener {
   if (openedBy.kind === 'manual') return { kind: 'manual' };
-  if (openedBy.kind === 'chat') return { kind: 'chat', chatId: openedBy.chat.id, name: openedBy.chat.name };
+  if (openedBy.kind === 'chat') return { kind: 'chat', chatId: openedBy.chat.id, name: chatTitleNow(openedBy.chat.id, openedBy.chat.name) };
   return { kind: 'external_agent', name: openedBy.agent?.client?.trim() ? agentDisplayName(openedBy.agent) : null };
 }
 

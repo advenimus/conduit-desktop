@@ -7,6 +7,7 @@ import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useChatSessionTabsStore, shownChatSession, chatSessionsOf } from "../../stores/chatSessionTabsStore";
 import type { OpenSession } from "../../stores/openSessionsStore";
+import { useChatTitles } from "../../stores/chatListStore";
 import { endSession, showSession } from "../../lib/showSession";
 import { showChat } from "../../lib/showChat";
 import { openerLabel, sessionVaultLabel } from "../../lib/openSessionLabels";
@@ -102,6 +103,7 @@ export function ChatSessionRows({ chatId, sessions }: { chatId: string; sessions
 
 /** The agent's self-declared name, or the chat's name for a chat the list does not show. */
 function Owner({ session }: { session: OpenSession }) {
+  useChatTitles();
   const opener = session.openedBy;
   if (opener.kind === "manual") return null;
   return (
