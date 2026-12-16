@@ -54,6 +54,7 @@ import { lineMax, TOO_LARGE } from './line-limits.js';
 import { LineReader } from '../services/agent-link/line-reader.js';
 import { webUrlRefusal } from './web-urls.js';
 import { guardSecrets, NOT_PASSWORD_FIELD, PASSWORD_FIELD_ONLY } from './secret-guard.js';
+import { checkRequest } from './request-shapes.js';
 import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
 import { noteAgentUse } from '../ipc/vault-trust.js';
@@ -154,10 +155,18 @@ export async function handleRequest(
   /** Tells the caller its call waits for the user's answer. */
   waiting?: () => void,
 ): Promise<IpcResponse> {
+  // Before anything reads the request: only fields its shape names, each checked (request-shapes.ts).
+  const checked = checkRequest(request);
+  if ('refused' in checked) {
+    // A program the switch keeps out hears only that, whatever it sent.
+    const refused = externalAgentsRefusal(callerOf(request, externalAgents), externalAgents) ?? checked.refused;
+    return logRequest({ type: String(request.type), payload: {}, agent: request.agent, token: request.token }, actionLoggingFor(state, externalAgents, null), async () => refused);
+  }
+  const valid = checked.ok;
   // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
-  const resolution = chooseVaultInReach<ConduitVault>(request, state, chatReaches.of(toolCallPasses.chatOf(request.token)?.id));
+  const resolution = chooseVaultInReach<ConduitVault>(valid, state, chatReaches.of(toolCallPasses.chatOf(valid.token)?.id));
   const reached = resolution.kind === 'reached' ? resolution.vault : null;
-  return logRequest(request, actionLoggingFor(state, externalAgents, reached), () => answerRequest(request, state, resolution, signal, waiting));
+  return logRequest(valid, actionLoggingFor(state, externalAgents, reached), () => answerRequest(valid, state, resolution, signal, waiting));
 }
 
 async function answerRequest(

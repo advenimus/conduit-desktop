@@ -45,7 +45,7 @@ export function fieldFillScript(selector: string, value: string, onlyPassword: b
   if (onlyPassword && !password(el)) return { filled: 'not_password', password: false };
   var filled = fill(el, value, false);
   return { filled: filled, password: filled && password(el) };
-})(${JSON.stringify(selector)}, ${JSON.stringify(value)}, ${onlyPassword});`;
+})(${JSON.stringify(selector)}, ${JSON.stringify(value)}, ${JSON.stringify(onlyPassword === true)});`;
 }
 
 /**

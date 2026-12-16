@@ -8,6 +8,7 @@
  * Connects to the main Conduit Electron app via Unix socket IPC.
  */
 
+import { inputProblem, type InputSchema } from './input-schema.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -150,6 +151,14 @@ async function main(): Promise<void> {
     if (!entry) {
       return {
         content: [{ type: 'text', text: JSON.stringify({ error: `Unknown tool: ${toolName}` }) }],
+        isError: true,
+      };
+    }
+
+    const problem = inputProblem(entry.definition.inputSchema as InputSchema, toolArgs);
+    if (problem !== null) {
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ error: `Invalid arguments for ${toolName}: ${problem}. Nothing was done.`, code: 'INVALID_ARGUMENTS' }) }],
         isError: true,
       };
     }

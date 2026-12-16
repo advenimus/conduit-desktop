@@ -208,13 +208,14 @@ describe('notes leave the vault masked', () => {
     expect(res.payload).toMatchObject({ code: 'INVALID_ARGUMENT' });
   });
 
-  it('leaves a write with no text to restore to its handler', async () => {
+  it('refuses a write with no text, or text of the wrong kind, before anything reads it', async () => {
     const state = fakeState([entry({ id: 'e1', notes: `Admin: !!${VALUE_A}!!` })]);
     const res = await call(state, 'EntryUpdateNotes', { id: 'e1' });
-    expect(res.type).toBe('Success');
-    expect(res.payload).not.toHaveProperty('secrets_removed');
+    expect(res).toEqual({ type: 'Error', payload: { code: 'INVALID_REQUEST', message: 'notes is required. Nothing was done.' } });
     const notList = await call(state, 'KbImportNotes', { entry_id: 'e1', articles: 'Access' });
-    expect(notList).toEqual({ type: 'Error', payload: { code: 'INVALID_ARGUMENT', message: 'articles must not be empty' } });
+    expect(notList).toEqual({ type: 'Error', payload: { code: 'INVALID_REQUEST', message: 'articles must be a list. Nothing was done.' } });
+    const empty = await call(state, 'KbImportNotes', { entry_id: 'e1', articles: [] });
+    expect(empty).toEqual({ type: 'Error', payload: { code: 'INVALID_ARGUMENT', message: 'articles must not be empty' } });
   });
 
   it('adds no secrets_removed to a write its handler refused', async () => {

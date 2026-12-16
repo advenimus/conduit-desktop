@@ -15,6 +15,7 @@ import {
   type FillResult,
 } from './autofill.js';
 import { COPY_GUARD_WORLD } from './copy-guard.js';
+import { finite } from './page-input-scripts.js';
 import { loginFillScript } from './field-fill.js';
 import {
   buildSelectorPickerScript,
@@ -126,7 +127,7 @@ export function waitForPageChange(
   if (wv2) {
     console.log(`[autofill] waitForPageChange (wv2) session=${sessionId.slice(0, 8)} timeout=${timeoutMs}ms`);
     return new Promise<void>((resolve) => {
-      const mutationScript = `(function(){return new Promise(function(resolve){var observer=new MutationObserver(function(mutations){var significant=mutations.some(function(m){return m.addedNodes.length>2||m.removedNodes.length>2});if(significant){observer.disconnect();resolve(true)}});observer.observe(document.body,{childList:true,subtree:true});setTimeout(function(){observer.disconnect();resolve(false)},${timeoutMs})})})()`;
+      const mutationScript = `(function(){return new Promise(function(resolve){var observer=new MutationObserver(function(mutations){var significant=mutations.some(function(m){return m.addedNodes.length>2||m.removedNodes.length>2});if(significant){observer.disconnect();resolve(true)}});observer.observe(document.body,{childList:true,subtree:true});setTimeout(function(){observer.disconnect();resolve(false)},${JSON.stringify(finite(timeoutMs, 'timeoutMs'))})})})()`;
       const timer = setTimeout(() => resolve(), timeoutMs);
       wv2.executeScript(mutationScript)
         .then(() => { clearTimeout(timer); resolve(); })
@@ -164,7 +165,7 @@ export function waitForPageChange(
           if (significant) { observer.disconnect(); resolve(true); }
         });
         observer.observe(document.body, { childList: true, subtree: true });
-        setTimeout(function() { observer.disconnect(); resolve(false); }, ${timeoutMs});
+        setTimeout(function() { observer.disconnect(); resolve(false); }, ${JSON.stringify(finite(timeoutMs, 'timeoutMs'))});
       })
     `).then((mutated) => done(mutated ? 'mutation' : 'mutation-timeout')).catch(() => done('mutation-error'));
 

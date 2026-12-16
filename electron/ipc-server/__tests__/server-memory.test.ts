@@ -517,15 +517,14 @@ describe("a Conduit chat's memory requests, in detail", () => {
     expect(personal.listEntries()).toEqual([]);
   });
 
-  it('list only what holds the query, and ignore a query that is not text', async () => {
+  it('list only what holds the query, and refuse a query that is not text', async () => {
     await call('MemorySave', { text: 'I use zsh', about: 'you' });
     await call('MemorySave', { text: 'I like short answers', about: 'you' });
 
     const found = payloadOf(await call('MemoryList', { query: 'ZSH' })).memories as { text: string }[];
-    const all = payloadOf(await call('MemoryList', { query: 42 })).memories as { text: string }[];
 
     expect(found.map((m) => m.text)).toEqual(['I use zsh']);
-    expect(all).toHaveLength(2);
+    expect(payloadOf(await call('MemoryList', { query: 42 }))).toEqual({ code: 'INVALID_REQUEST', message: 'query must be text. Nothing was done.' });
   });
 
   it('refuse ids that are not a list of text, for forget, replaces and a tidy\'s forget, and change nothing', async () => {
@@ -538,10 +537,10 @@ describe("a Conduit chat's memory requests, in detail", () => {
     ].map(payloadOf);
 
     expect(refusals.map((r) => [r.code, r.message])).toEqual([
-      ['INVALID_ARGUMENT', 'ids is a list of memory ids.'],
-      ['INVALID_ARGUMENT', 'ids is a list of memory ids.'],
-      ['INVALID_ARGUMENT', 'replaces is a list of memory ids.'],
-      ['INVALID_ARGUMENT', 'forget is a list of memory ids.'],
+      ['INVALID_REQUEST', 'ids item 1 must be text. Nothing was done.'],
+      ['INVALID_REQUEST', 'ids must be a list. Nothing was done.'],
+      ['INVALID_REQUEST', 'replaces item 1 must be text. Nothing was done.'],
+      ['INVALID_REQUEST', 'forget item 1 must be text. Nothing was done.'],
     ]);
     expect((payloadOf(await call('MemoryList', {})).memories as { text: string }[]).map((m) => m.text)).toEqual(['I use zsh']);
   });
@@ -559,7 +558,13 @@ describe("a Conduit chat's memory requests, in detail", () => {
       [null],
     ];
 
-    for (const merge of bad) expect(payloadOf(await call('MemoryTidy', { merge }))).toEqual({ code: 'INVALID_ARGUMENT', message: shape });
+    for (const merge of bad) {
+      // Not a list of objects at all: refused before the request is read; the parts of each object: by the memory rules.
+      const refusal = payloadOf(await call('MemoryTidy', { merge }));
+      expect(refusal).toEqual(merge === 'zsh' ? { code: 'INVALID_REQUEST', message: 'merge must be a list. Nothing was done.' }
+        : (merge as unknown[])[0] === null ? { code: 'INVALID_REQUEST', message: 'merge item 0 may not be null. Nothing was done.' }
+          : { code: 'INVALID_ARGUMENT', message: shape });
+    }
     const tidied = payloadOf(await call('MemoryTidy', { forget: [b] }));
 
     expect(tidied).toEqual({ merged: [], dropped: [{ id: b, vault: { id: 'lin-personal', name: 'Personal' } }] });

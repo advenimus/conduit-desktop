@@ -100,6 +100,7 @@ export function appScriptResidue(): ScriptResidue {
   return new ScriptResidue({
     file: () => path.join(getDataDir(), SCRIPT_RESIDUE_FILE),
     clear: (origin) => electronSession.defaultSession.clearStorageData({ origin, storages: ['serviceworkers', 'cachestorage'] }),
+    clearAll: () => electronSession.defaultSession.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }),
   });
 }
 
@@ -186,7 +187,10 @@ export class WebSessionManager implements EndsSessions {
     this.host = host;
     // A worker an agent's script registers can take over the origin's open pages at once.
     residue.onHeld((origin) => {
-      for (const tab of this.chromiumTabs()) if (webOrigin(this.pageOf(tab) ?? tab.url) === origin) this.holdForScript(tab, origin);
+      for (const tab of this.chromiumTabs()) {
+        const own = this.frameOrigin(tab);
+        if (own === origin || own === undefined) this.holdForScript(tab, origin);
+      }
     });
   }
 
@@ -236,6 +240,23 @@ export class WebSessionManager implements EndsSessions {
   refusesWorkerScript(url: string, headers: Readonly<Record<string, string>>): boolean {
     const asked = Object.entries(headers).some(([name, value]) => name.toLowerCase() === 'service-worker' && value === 'script');
     return asked && this.residue.held(webOrigin(url));
+  }
+
+  /**
+   * The site the page in the tab belongs to, as the browser keeps its security origin: a `blob:` or
+   * `about:blank` page an http(s) page made has that page's origin, which its address does not show.
+   * Null for an origin with no storage of its own (an opaque one: a sandboxed page, a `data:` page);
+   * undefined when it can't be read, which counts as any site.
+   */
+  private frameOrigin(tab: WebTab): string | null | undefined {
+    try {
+      const origin = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents.mainFrame?.origin : undefined;
+      if (typeof origin !== 'string') return undefined;
+      return origin === 'null' ? null : webOrigin(origin) === origin ? origin : null;
+    } catch (err) {
+      console.warn('[web] could not read the origin of a page', { name: err instanceof Error ? err.name : 'Error' });
+      return undefined;
+    }
   }
 
   /** The page in the tab no longer holds its origin as one an agent's script ran on. */
@@ -1369,8 +1390,10 @@ export class WebSessionManager implements EndsSessions {
   private markTab(sessionId: string, tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[], how: 'fill' | 'keys' = 'keys'): number[] {
     if (mark === 'scripted') {
       // On file before the script runs, so what it leaves is cleaned even after a crash.
+      const origin = this.frameOrigin(tab);
+      if (origin === undefined) throw new Error('Conduit could not tell which site the page belongs to');
       tab.ranAgentScript = true;
-      this.holdForScript(tab, webOrigin(this.pageOf(tab) ?? tab.url));
+      this.holdForScript(tab, origin);
       return [];
     }
     const ids = tab.secret.mark(values, how);
@@ -1745,8 +1768,9 @@ export class WebSessionManager implements EndsSessions {
       // A page loaded while its site may hold what an agent's script left counts as one an agent ran a script in.
       tab.agentScripted = false;
       tab.ranAgentScript = false;
-      const origin = webOrigin(url);
-      if (this.residue.heldSince(origin, tab.loadStart)) {
+      const origin = this.frameOrigin(tab);
+      if (origin === undefined) tab.agentScripted = true;
+      else if (this.residue.heldSince(origin, tab.loadStart)) {
         this.holdForScript(tab, origin);
         void this.letGoUnlessWorkerServed(tab);
       }
