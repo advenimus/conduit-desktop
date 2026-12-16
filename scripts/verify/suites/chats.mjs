@@ -527,7 +527,7 @@ async function savedAcrossRestart(ctx) {
 }
 
 /**
- * Settings, Chats and agents says saved chat screenshots are kept encrypted for 30 days, counts them, and offers
+ * Settings, Chats and agents says Conduit keeps its copy of chat screenshots encrypted for 30 days, counts them, and offers
  * "Delete screenshots now".
  */
 async function screenshotsInSettings(ctx) {
@@ -541,7 +541,7 @@ async function screenshotsInSettings(ctx) {
   const row = '[data-cv-settings] [data-cv-chat-screenshots-setting]';
   await ctx.ui.waitFor(async () => (await device.page.evaluate((css) => document.querySelector(css)?.innerText ?? '', row)).includes('No screenshots saved'), { label: 'the screenshots row in Settings, Chats and agents' });
   const text = await device.page.evaluate(() => document.querySelector('[data-cv-settings]')?.innerText ?? '');
-  ctx.check(text.includes('Screenshots in chats') && text.includes('Kept encrypted for 30 days.'), 'Settings says how long saved screenshots are kept, and that they are encrypted');
+  ctx.check(text.includes('Screenshots in chats') && text.includes('Conduit keeps its copy encrypted for 30 days. Claude Code and Codex keep the screenshots in their own chat history'), 'Settings says how long Conduit keeps its encrypted copy of screenshots, and that the providers keep their own');
   const disabled = await device.page.evaluate((css) => [...document.querySelectorAll(`${css} button`)].find((b) => b.textContent?.includes('Delete screenshots now'))?.disabled ?? null, row);
   ctx.checkEqual(disabled, true, '"Delete screenshots now" waits until there is a screenshot');
   await device.page.evaluate((css) => document.querySelector(css)?.scrollIntoView({ block: 'center' }), row);
@@ -1366,7 +1366,7 @@ export default {
     },
     {
       id: 'screenshots-in-settings',
-      title: 'Settings, Chats and agents says saved screenshots are kept encrypted for 30 days, and offers "Delete screenshots now"',
+      title: 'Settings, Chats and agents says Conduit keeps its copy of screenshots encrypted for 30 days and Claude Code and Codex keep their own, and offers "Delete screenshots now"',
       needsBackend: false,
       run: onProviderStandIns(screenshotsInSettings),
     },
