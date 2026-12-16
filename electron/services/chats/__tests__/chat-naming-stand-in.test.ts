@@ -28,7 +28,7 @@ describe('the stand-ins answer the naming run', () => {
     const standIn = createClaudeStandIn({ tapes: ['ask-allow-deny'], dir: path.join(dir, 'claude') });
     const title = cleanTitle(claudeNamingReply(await run(standIn.executable, claudeNamingArgs(files))) ?? '');
     expect(title).toBe(standInTitle(MESSAGE));
-    expect(title).toBe('Why did the nightly backup (named)');
+    expect(title).toBe('Named Why did the nightly');
     const state = standIn.state();
     expect(state.diverged).toBeNull();
     expect(state.position.segment).toBe(0);

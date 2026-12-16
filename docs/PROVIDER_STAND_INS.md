@@ -96,8 +96,8 @@ A new chat is named by a one-shot run of the same program (`claude -p ...` or `c
 `electron/services/chats/chat-naming-commands.ts`). The stand-ins answer it outside the recordings: it
 uses no recorded process, so a scenario lists the same recordings whether or not chats are named. The
 reply is built from the message: `standInTitle(message)` (exported by `stand-in.mjs`) is the title the
-app then shows, the message's first five words and "(named)", for example "Why did the nightly backup
-(named)". The reply comes quoted and with a closing period, as a small model may write it, so the app's
+app then shows, "Named" and the message's first four words, for example "Named Why did the nightly",
+so it reads differently from the first-message title even in a narrow row. The reply comes quoted and with a closing period, as a small model may write it, so the app's
 cleaning is exercised too. The log gets a `name` entry with the run's arguments and the message.
 
 A naming run fails loudly (exit code 3, `diverged` set) when it could reach more than it should: Claude

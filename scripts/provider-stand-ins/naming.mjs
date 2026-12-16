@@ -6,12 +6,12 @@
 import { parseLaunchArgs } from './claude/launch.mjs';
 
 const HOLD_POLL_MS = 50;
-const TITLE_WORDS = 5;
+const TITLE_WORDS = 4;
 
 /** The title the app shows once a stand-in named a chat whose first message is `message`. */
 export function standInTitle(message) {
   const words = String(message).match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu) ?? [];
-  return `${words.slice(0, TITLE_WORDS).join(' ')} (named)`;
+  return `Named ${words.slice(0, TITLE_WORDS).join(' ')}`;
 }
 
 /** The stand-in's reply: the title quoted and with a closing period, as a small model may write it. */
