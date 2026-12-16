@@ -120,7 +120,7 @@ later one, they are not acted on twice: the host answers with the first answer (
 the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
 again. The phone sends every request still waiting for its answer again under its id when a session
 opens, including after the app was in the background: leaving the app pauses the link and fails
-nothing, and a request's 30 s run only while the link is up. Only signing out or losing the pairing
+nothing, and a request's 30 s time to answer runs only while the link is up. Only signing out or losing the pairing
 fails what is still on its way.
 
 ### Pushes (host to phone)
