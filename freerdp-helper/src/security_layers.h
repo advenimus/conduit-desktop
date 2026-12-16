@@ -1,5 +1,6 @@
-/* Which RDP security layers a connection offers. Legacy RDP security has no server certificate to check,
- * so it is offered only when the user turned NLA off for the computer. */
+/* Which RDP security layers a connection offers. TLS always is and legacy RDP security never is, with NLA on
+ * or off: legacy security has no server certificate, so answering with it would skip the certificate check.
+ * NLA runs inside TLS. */
 
 #ifndef SECURITY_LAYERS_H
 #define SECURITY_LAYERS_H

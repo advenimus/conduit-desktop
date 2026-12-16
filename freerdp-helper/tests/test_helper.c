@@ -275,7 +275,7 @@ static void test_security_layers(void) {
     CHECK(nla.nla && nla.tls && !nla.rdp);
 
     SecurityLayers no_nla = security_layers_for(false);
-    CHECK(!no_nla.nla && no_nla.tls && no_nla.rdp);
+    CHECK(!no_nla.nla && no_nla.tls && !no_nla.rdp);
 }
 
 int main(void) {
