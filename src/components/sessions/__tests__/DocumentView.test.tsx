@@ -11,6 +11,7 @@ vi.mock("../../markdown/MarkdownRenderer", () => ({
 
 const { useEntryStore } = await import("../../../stores/entryStore");
 const { default: DocumentView } = await import("../DocumentView");
+const { IconSlot } = await import("../../ui");
 
 const KB = { v: 1, scope: "asset", summary: "", pinned: false, status: "active", author: { kind: "agent", name: "Claude Code" } };
 
@@ -45,6 +46,16 @@ describe("DocumentView", () => {
     expect(screen.getByText(/Claude Code edited this just now/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" }).className).not.toContain("bg-btn-primary");
     expect(screen.getByRole("button", { name: "Review" }).className).toContain("bg-btn-primary");
+  });
+
+  it("heads an article with its kind's glyph, as its sub-tab does, and a plain document with the document glyph", () => {
+    const glyph = (icon: "database" | "fileText") => render(<IconSlot icon={icon} className="shrink-0 text-entry-document" />).container.innerHTML;
+    const facts = glyph("database");
+    const doc = glyph("fileText");
+    expect(facts).not.toBe(doc);
+    const header = () => screen.getByText("Runbook", { selector: "span" }).parentElement!.querySelector("svg")!.outerHTML;
+    show("Local admin: admin", { ...KB, kind: "facts", reviewed_at: new Date().toISOString() });
+    expect(header()).toBe(facts);
   });
 
   it("changes the kind from the More menu", () => {

@@ -44,6 +44,11 @@ export function hasUnseenAgentEdit(kb: { last_editor?: { kind: string; at: strin
   return kb.reviewed_at === undefined || kb.reviewed_at < editor.at;
 }
 
+/** What the Knowledge view's "Needs review" queue and Home's "Needs review" list hold: an unseen agent edit, or an article marked for review. */
+export function needsReview(kb: { kind: string; status: string; last_editor?: { kind: string; at: string }; reviewed_at?: string }): boolean {
+  return kb.status !== 'archived' && kb.kind !== 'changelog' && (hasUnseenAgentEdit(kb) || kb.status === 'needs_review');
+}
+
 export function readHistory(config: Record<string, unknown>): KbRevision[] {
   const raw = config.kb_history;
   return Array.isArray(raw) ? (raw.filter((r) => r && typeof r === 'object' && typeof r.content === 'string') as KbRevision[]) : [];

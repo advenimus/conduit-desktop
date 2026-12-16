@@ -75,7 +75,7 @@ const rdpPatterns: [RegExp, string][] = [
   // Security negotiation failed (server likely requires NLA, or no common protocol).
   [
     /security negotiation|SECURITY_NEGO|negotiation has failed/i,
-    "The server refused the security negotiation. It may require Network Level Authentication (NLA). Try enabling NLA in this connection's security settings.",
+    "The server refused the security negotiation. It may need Network Level Authentication. Turn it on under Security for this entry.",
   ],
   // TLS handshake / certificate problems.
   [

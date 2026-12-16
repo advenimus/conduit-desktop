@@ -135,7 +135,7 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
 
         <SettingsRow
           title="MCP setup"
-          description="The commands that connect each terminal agent to Conduit's tools."
+          description="Commands that connect terminal agents to Conduit"
           control={
             <Button size="sm" onClick={() => setShowMcpSetup(true)}>
               Show setup commands

@@ -218,7 +218,10 @@ async function organize(ctx, record, mode) {
 /** Settings at `page` (its name in the settings nav). */
 async function openSettingsAt(d, u, page) {
   await u.click(button(d.page, 'Settings'), { after: 900 });
-  await u.click(button(d.page.locator('[data-cv-settings-nav]'), page), { after: 900 });
+  const item = button(d.page.locator('[data-cv-settings-nav]'), page);
+  // In the tour's short window the nav scrolls, as a person would scroll it, to bring the page's row into view.
+  await item.scrollIntoViewIfNeeded();
+  await u.click(item, { after: 900 });
 }
 
 async function externalAgents(ctx, record, mode) {

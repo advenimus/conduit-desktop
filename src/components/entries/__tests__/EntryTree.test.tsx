@@ -405,17 +405,17 @@ describe("EntryTree create items", () => {
     expect(document.querySelector("[data-cv-connection-limit]")).toBeNull();
   });
 
-  it("tells an empty vault where to create", async () => {
+  it("says an empty vault has no entries on one short line, and where to create in its tip", async () => {
     setup();
     useEntryStore.setState({ entries: [], folders: [] } as never);
     const { unmount } = render(<EntryTree />);
-    expect(await screen.findByText("No entries yet. Right-click or use + to add one")).toBeTruthy();
+    expect((await screen.findByText("No entries yet")).title).toBe("Right-click or use + to add an entry");
     unmount();
 
     setup({ vaultType: "team", role: "editor" });
     useEntryStore.setState({ entries: [], folders: [] } as never);
     render(<EntryTree />);
-    expect(await screen.findByText("No entries yet. Right-click or use + to add one")).toBeTruthy();
+    expect((await screen.findByText("No entries yet")).title).toBe("Right-click or use + to add an entry");
   });
 });
 

@@ -1,6 +1,4 @@
-import { useMemo } from "react";
 import type { ActivityRecord } from "../../types/agentActivity";
-import { useEntryStore } from "../../stores/entryStore";
 import { SectionHeader, cx } from "../ui";
 import { COLOR_TRANSITION } from "../ui/cx";
 import { OUTCOMES, actionLabel, agentLabel, chatLabel, dayLabel, groupByDay, timeLabel } from "./activityLabels";
@@ -21,7 +19,7 @@ export function Outcome({ record }: { record: Pick<ActivityRecord, "outcome" | "
   const outcome = OUTCOMES[record.outcome];
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span aria-hidden className={cx("size-2 shrink-0 rounded-full bg-current", outcome.tone)} />
+      <span aria-hidden className={cx("size-2 shrink-0 rounded-full", outcome.dot)} />
       <span className={cx("truncate", outcome.tone)}>{outcome.label}</span>
       {record.was_asked && <span className="truncate text-ink-muted">asked</span>}
     </span>
@@ -33,7 +31,7 @@ const ROW_GRID =
   "grid grid-cols-[6rem_7.5rem_minmax(0,3fr)_minmax(0,2fr)] @3xl:grid-cols-[6rem_7.5rem_minmax(0,5fr)_minmax(0,2fr)_minmax(0,3fr)] items-center gap-3";
 const VAULT_CELL = "hidden truncate @3xl:block";
 
-function Row({ record, selected, onSelect, nameIsMachine }: { record: ActivityRecord; selected: boolean; onSelect: () => void; nameIsMachine: boolean }) {
+function Row({ record, selected, onSelect }: { record: ActivityRecord; selected: boolean; onSelect: () => void }) {
   return (
     <li>
       <button
@@ -56,7 +54,7 @@ function Row({ record, selected, onSelect, nameIsMachine }: { record: ActivityRe
             {record.asset?.name && (
               <span className="text-ink-secondary">
                 {" on "}
-                <span className={nameIsMachine ? "font-mono text-meta" : undefined}>{record.asset.name}</span>
+                {record.asset.name}
               </span>
             )}
           </span>
@@ -74,9 +72,6 @@ function Row({ record, selected, onSelect, nameIsMachine }: { record: ActivityRe
 /** The log newest first, one run per day, each row one action. */
 export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps) {
   const now = Date.now();
-  // Mono is for machine names: an action on a knowledge article names the article, which is prose.
-  const hiddenEntries = useEntryStore((s) => s.hiddenEntries);
-  const articleIds = useMemo(() => new Set(hiddenEntries.filter((e) => e.entry_type === "document").map((e) => e.id)), [hiddenEntries]);
   return (
     <div data-cv-activity-timeline="" className="@container">
       <div className={cx(ROW_GRID, "sticky top-0 z-(--c-z-sticky) h-8 border-b border-divider bg-editor px-2 text-meta text-ink-muted")}>
@@ -101,7 +96,6 @@ export function ActivityTimeline({ items, selectedId, onSelect }: TimelineProps)
                 record={record}
                 selected={record.id === selectedId}
                 onSelect={() => onSelect(record)}
-                nameIsMachine={!(record.asset?.id && articleIds.has(record.asset.id))}
               />
             ))}
           </ul>

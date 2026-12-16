@@ -151,12 +151,12 @@ describe("IconButton", () => {
   });
 
   it("pressed sets aria-pressed and the pressed look", () => {
-    const view = render(<IconButton icon="robot" label="Toggle AI Panel" pressed />);
+    const view = render(<IconButton icon="tool" label="Toggle AI Panel" pressed />);
     const button = screen.getByRole("button", { name: "Toggle AI Panel" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button.className.split(" ")).toEqual(expect.arrayContaining(["bg-toolbar-active", "text-ink"]));
 
-    view.rerender(<IconButton icon="robot" label="Toggle AI Panel" pressed={false} />);
+    view.rerender(<IconButton icon="tool" label="Toggle AI Panel" pressed={false} />);
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button.className).not.toMatch(/(^| )bg-toolbar-active/);
   });
@@ -171,7 +171,7 @@ describe("IconButton", () => {
     render(
       <>
         <IconButton icon="close" label="Close web-01" size="sm" tone="inherit" className="cv-tab-close" />
-        <IconButton icon="robot" label="Pressed inherit" tone="inherit" pressed />
+        <IconButton icon="tool" label="Pressed inherit" tone="inherit" pressed />
       </>,
     );
     for (const name of ["Close web-01", "Pressed inherit"]) {

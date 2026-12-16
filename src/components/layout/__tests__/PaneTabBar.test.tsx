@@ -78,21 +78,21 @@ beforeEach(() => {
 
 describe("PaneTabBar title bar role", () => {
   it("a pane along the top is part of the title bar; one lower down is not", () => {
-    expect(setup({ edges: { top: true, left: false } }).bar.hasAttribute("data-cv-titlebar")).toBe(true);
+    expect(setup({ edges: { top: true, left: false, right: false } }).bar.hasAttribute("data-cv-titlebar")).toBe(true);
   });
 
   it("a lower pane is not part of the title bar", () => {
-    const { bar } = setup({ edges: { top: false, left: true } });
+    const { bar } = setup({ edges: { top: false, left: true, right: false } });
     expect(bar.hasAttribute("data-cv-titlebar")).toBe(false);
     expect(bar.hasAttribute("data-cv-window-lead")).toBe(false);
   });
 
   it("the top-left pane leaves room for the window buttons while no side pane is on its left", () => {
-    expect(setup({ edges: { top: true, left: true } }).bar.hasAttribute("data-cv-window-lead")).toBe(true);
+    expect(setup({ edges: { top: true, left: true, right: false } }).bar.hasAttribute("data-cv-window-lead")).toBe(true);
   });
 
   it("an open chat list takes the window buttons instead", () => {
-    expect(setup({ edges: { top: true, left: true }, leftPane: "shown" }).bar.hasAttribute("data-cv-window-lead")).toBe(false);
+    expect(setup({ edges: { top: true, left: true, right: false }, leftPane: "shown" }).bar.hasAttribute("data-cv-window-lead")).toBe(false);
   });
 
   it("a pane with no window edge is neither", () => {
@@ -153,15 +153,15 @@ describe("PaneTabBar strip", () => {
     row.style.paddingLeft = "4px";
   }
 
-  it("rests the row with the active tab whole and the first visible tab whole", () => {
+  it("rests the row with the active tab whole and the tail of the tab before the first whole one showing", () => {
     const { bar } = setup();
     const row = bar.querySelector(".cv-tabs") as HTMLElement;
     laidOut(row);
     const end = row.querySelector("[data-cv-tabs-end]") as HTMLElement;
     act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-rdp"));
-    // DC-01 spans 400..528. The row could end at 232, inside Runbook; it starts at web-01 instead, with room after DC-01.
-    expect(row.scrollLeft).toBe(264);
-    expect(end.style.width).toBe("32px");
+    // DC-01 spans 400..528. The row could end at 232; it rests 24px before Runbook's end instead, with room after DC-01.
+    expect(row.scrollLeft).toBe(240);
+    expect(end.style.width).toBe("8px");
     act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-term"));
     expect(row.scrollLeft).toBe(0);
     expect(end.style.width).toBe("0px");
@@ -181,7 +181,7 @@ describe("PaneTabBar strip", () => {
       laidOut(row);
       row.scrollLeft = 49;
       act(() => watched.get(row)?.([], {} as ResizeObserver));
-      expect(row.scrollLeft).toBe(132);
+      expect(row.scrollLeft).toBe(108);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -273,7 +273,7 @@ describe("PaneTabBar tabs", () => {
 });
 
 describe("PaneTabBar Show chats", () => {
-  const TOP_LEFT_EDGES: PaneEdges = { top: true, left: true };
+  const TOP_LEFT_EDGES: PaneEdges = { top: true, left: true, right: false };
 
   it("is absent while a side pane is on the left", () => {
     const { bar } = setup({ leftPane: "shown", edges: TOP_LEFT_EDGES });
@@ -294,8 +294,8 @@ describe("PaneTabBar Show chats", () => {
   });
 
   it("stays off the other panes", () => {
-    expect(setup({ leftPane: "hidden", edges: { top: true, left: false } }).bar.querySelector("[data-cv-show-chats]")).toBeNull();
-    expect(setup({ leftPane: "hidden", edges: { top: false, left: true } }).bar.querySelector("[data-cv-show-chats]")).toBeNull();
+    expect(setup({ leftPane: "hidden", edges: { top: true, left: false, right: false } }).bar.querySelector("[data-cv-show-chats]")).toBeNull();
+    expect(setup({ leftPane: "hidden", edges: { top: false, left: true, right: false } }).bar.querySelector("[data-cv-show-chats]")).toBeNull();
   });
 });
 
@@ -524,7 +524,7 @@ describe("PaneTabBar entry info tab", () => {
 });
 
 describe("PaneTabBar and the Beta pill", () => {
-  const TOP_LEFT: PaneEdges = { top: true, left: true };
+  const TOP_LEFT: PaneEdges = { top: true, left: true, right: false };
   let saved: typeof window.electron;
 
   beforeEach(() => {

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { openKnowledgeView } from "../../../lib/openDashboard";
-import { hasUnseenAgentEdit, readKb } from "../../../lib/kb";
+import { needsReview, readKb } from "../../../lib/kb";
 import { useHomeMemories } from "../../../lib/memoryHome";
 import { useHomeVaults } from "./homeVaults";
 import { mergeLearnings } from "./learnings";
@@ -13,27 +13,30 @@ const SHOWN = 5;
 
 export type AgentLearnings = ReturnType<typeof useAgentLearnings>;
 
-/** What agents recently wrote into the knowledge base and memory of every open vault, and how many edits wait for review. */
+/** What agents recently wrote into the knowledge base and memory of every open vault, and which articles wait for review. */
 export function useAgentLearnings() {
   const homeVaults = useHomeVaults();
   const { memories, undo } = useHomeMemories();
 
-  const { articles, unseen } = useMemo(() => {
-    const byAgent = homeVaults
+  const { articles, waiting } = useMemo(() => {
+    const live = homeVaults
       .flatMap((h) => h.hiddenEntries.map((entry) => ({ entry, kb: readKb(entry.config), home: h })))
       .filter((a): a is { entry: typeof a.entry; kb: NonNullable<typeof a.kb>; home: typeof a.home } =>
-        !!a.kb && a.entry.entry_type === "document" && a.kb.status !== "archived" && a.kb.last_editor?.kind === "agent")
-      .map((a) => ({ ...a, at: a.kb.last_editor!.at }));
-    return { articles: byAgent, unseen: byAgent.filter((a) => a.kb.kind !== "changelog" && hasUnseenAgentEdit(a.kb)).length };
+        !!a.kb && a.entry.entry_type === "document" && a.kb.status !== "archived")
+      .map((a) => ({ ...a, at: a.kb.last_editor?.at ?? a.entry.updated_at }));
+    return { articles: live.filter((a) => a.kb.last_editor?.kind === "agent"), waiting: live.filter((a) => needsReview(a.kb)) };
   }, [homeVaults]);
 
-  const recent = useMemo(() => mergeLearnings(articles, memories, SHOWN), [articles, memories]);
-  return { homeVaults, recent, unseen, undo };
+  const recent = useMemo(
+    () => (waiting.length > 0 ? mergeLearnings(waiting, [], SHOWN) : mergeLearnings(articles, memories, SHOWN)),
+    [waiting, articles, memories],
+  );
+  return { homeVaults, recent, unseen: waiting.length, undo };
 }
 
 /**
- * Agent learnings. While agent edits wait for review it is titled "Needs review" and Home puts it first
- * (DashboardOverview); otherwise it is the last list.
+ * Agent learnings. While articles wait for review (the Knowledge view's queue) it is titled "Needs review",
+ * lists only those and Home puts it first (DashboardOverview); otherwise it is the last list, of the newest learnings.
  */
 export default function AgentLearningsCard({ learnings }: { learnings: AgentLearnings }) {
   const { homeVaults, recent, unseen, undo } = learnings;
@@ -48,7 +51,7 @@ export default function AgentLearningsCard({ learnings }: { learnings: AgentLear
   return (
     <HomeSection
       title={unseen ? "Needs review" : "Agent learnings"}
-      description={unseen ? `${unseen} agent ${unseen === 1 ? "edit" : "edits"} to review` : "Knowledge and memories agents wrote"}
+      description={unseen ? `${unseen} ${unseen === 1 ? "article" : "articles"} to review` : "Knowledge and memories agents wrote"}
       actions={
         <Button size="sm" onClick={openKnowledgeView}>
           {unseen ? "Review" : "All knowledge"}

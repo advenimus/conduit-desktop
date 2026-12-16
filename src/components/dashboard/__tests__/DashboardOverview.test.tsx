@@ -193,7 +193,7 @@ describe("DashboardOverview (Home)", () => {
     await setup({ maxConnections: 3, vaults: [{ id: "L1", name: "Work", entries: ENTRIES, hiddenEntries: [edited("a1"), edited("a2")] }] });
     await screen.findByText("Agent activity");
     expect(cardTitles()).toEqual(["Needs attention", "Needs review", "Recently connected", "Favorites", "Agent activity"]);
-    expect(within(card("Needs review")).getByText("2 agent edits to review")).toBeInTheDocument();
+    expect(within(card("Needs review")).getByText("2 articles to review")).toBeInTheDocument();
   });
 
   it("hides sections that have nothing to show", async () => {

@@ -113,9 +113,6 @@ export const CloudDownloadIcon = createThemedIcon("cloudDownload");
 export const CloudSyncIcon = createThemedIcon("cloudSync");
 
 // ── AI / Automation ──
-export const RobotIcon = createThemedIcon("robot");
-export const SparklesIcon = createThemedIcon("sparkles");
-export const BrainIcon = createThemedIcon("brain");
 export const ToolIcon = createThemedIcon("tool");
 export const StackIcon = createThemedIcon("stack");
 export const BoltIcon = createThemedIcon("bolt");

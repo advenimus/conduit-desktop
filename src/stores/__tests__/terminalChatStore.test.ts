@@ -26,11 +26,11 @@ describe("which terminal chats work now", () => {
     useTerminalChatStore.getState().start("claude");
     useTerminalChatStore.getState().attach(useTerminalChatStore.getState().chats[0].id, "pty-1");
     expect(working()).toEqual([false]);
-    listeners.get(TERMINAL_CHATS_CHANGED_EVENT)!([{ sessionId: "pty-2", working: true }]);
+    listeners.get(TERMINAL_CHATS_CHANGED_EVENT)!([{ sessionId: "pty-2", working: true, live: true }]);
     expect(working()).toEqual([false]);
-    listeners.get(TERMINAL_CHATS_CHANGED_EVENT)!([{ sessionId: "pty-1", working: true }]);
+    listeners.get(TERMINAL_CHATS_CHANGED_EVENT)!([{ sessionId: "pty-1", working: true, live: true }]);
     expect(working()).toEqual([true]);
-    answerList([{ sessionId: "pty-1", working: false }]);
+    answerList([{ sessionId: "pty-1", working: false, live: false }]);
     await new Promise((r) => setTimeout(r, 0));
     // The list answered after a newer push: it is ignored.
     expect(working()).toEqual([true]);
@@ -42,7 +42,7 @@ describe("which terminal chats work now", () => {
     watchTerminalChats();
     useTerminalChatStore.getState().start("codex");
     listeners.get(TERMINAL_CHATS_CHANGED_EVENT)!([{ sessionId: 1 }]);
-    answerList([{ sessionId: "pty-9", working: true }]);
+    answerList([{ sessionId: "pty-9", working: true, live: true }]);
     await new Promise((r) => setTimeout(r, 0));
     useTerminalChatStore.getState().attach(useTerminalChatStore.getState().chats[0].id, "pty-9");
     expect(working()).toEqual([true]);

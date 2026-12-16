@@ -113,9 +113,6 @@ export const SEMANTIC_ICON_NAMES = [
   "cloudSync",
 
   // ── AI / Automation ──
-  "robot",
-  "sparkles",
-  "brain",
   "tool",
   "stack",
   "bolt",

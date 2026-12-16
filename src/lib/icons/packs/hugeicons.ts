@@ -80,13 +80,11 @@ import PauseCircleIcon from "@hugeicons/core-free-icons/PauseCircleIcon";
 import UndoIcon from "@hugeicons/core-free-icons/UndoIcon";
 import NoteEditIcon from "@hugeicons/core-free-icons/NoteEditIcon";
 import ArchiveRestoreIcon from "@hugeicons/core-free-icons/ArchiveRestoreIcon";
-import BrainIcon from "@hugeicons/core-free-icons/BrainIcon";
 import HandIcon from "@hugeicons/core-free-icons/HandIcon";
 import Plug01Icon from "@hugeicons/core-free-icons/Plug01Icon";
 import QrCodeIcon from "@hugeicons/core-free-icons/QrCodeIcon";
 import QuoteDownIcon from "@hugeicons/core-free-icons/QuoteDownIcon";
 import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
-import RoboticIcon from "@hugeicons/core-free-icons/RoboticIcon";
 import Rocket01Icon from "@hugeicons/core-free-icons/Rocket01Icon";
 import RotateLeft01Icon from "@hugeicons/core-free-icons/RotateLeft01Icon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
@@ -100,7 +98,6 @@ import ShapesIcon from "@hugeicons/core-free-icons/ShapesIcon";
 import Shield01Icon from "@hugeicons/core-free-icons/Shield01Icon";
 import SmartPhone01Icon from "@hugeicons/core-free-icons/SmartPhone01Icon";
 import SourceCodeIcon from "@hugeicons/core-free-icons/SourceCodeIcon";
-import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
 import SquareLock02Icon from "@hugeicons/core-free-icons/SquareLock02Icon";
 import SquareUnlock02Icon from "@hugeicons/core-free-icons/SquareUnlock02Icon";
@@ -245,9 +242,6 @@ export const mapping: IconMapping = {
   cloudSync: wrapHugeicon(CloudSyncIcon, "CloudSyncIcon"),
 
   // ── AI / Automation ──
-  robot: wrapHugeicon(RoboticIcon, "RoboticIcon"),
-  sparkles: wrapHugeicon(SparklesIcon, "SparklesIcon"),
-  brain: wrapHugeicon(BrainIcon, "BrainIcon"),
   tool: wrapHugeicon(Wrench01Icon, "Wrench01Icon"),
   stack: wrapHugeicon(Layers01Icon, "Layers01Icon"),
   bolt: wrapHugeicon(FlashIcon, "FlashIcon"),

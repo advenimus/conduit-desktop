@@ -5,9 +5,9 @@ import type { ToolbarAction } from "../markdown/markdownToolbar";
 import FormattingBar from "../markdown/FormattingBar";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons";
-import { Button, SECTION_LABEL_CLASS } from "../ui";
+import { Button, IconSlot, SECTION_LABEL_CLASS } from "../ui";
 import ArticleHeader from "../knowledge/ArticleHeader";
-import { articleOf, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
+import { articleOf, KIND_META, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
 import { formatSecretRef, hasUnseenAgentEdit } from "../../lib/kb";
 
@@ -32,6 +32,8 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
 
   const isDirty = isEditing && draftContent !== savedContent;
   const keepsLineBreaks = article !== null && keepsSingleLineBreaks(article.kb.kind);
+  // An article's header shows its kind's glyph, as its sub-tab does.
+  const headerIcon = article ? (KIND_META[article.kb.kind] ?? KIND_META.facts).icon : FileTextIcon;
   useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
   // Sync draft when saved content changes externally (e.g. after save)
@@ -121,7 +123,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
       <div className="flex-1 flex flex-col bg-editor h-full">
         {/* Header bar */}
         <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
-          <FileTextIcon size={16} className="text-entry-document" />
+          <IconSlot icon={headerIcon} className="shrink-0 text-entry-document" />
           <span className="text-body font-semibold text-ink truncate flex-1">{entry.name}</span>
           <span className="text-meta text-ink-muted">{wordCount} words</span>
           {/* The review banner's Review is the one primary while it shows. */}
@@ -158,7 +160,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
       <div className="flex-1 flex flex-col bg-editor h-full">
         {/* Header bar */}
         <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
-          <FileTextIcon size={16} className="text-entry-document" />
+          <IconSlot icon={headerIcon} className="shrink-0 text-entry-document" />
           <span className="text-body font-semibold text-ink truncate">{entry.name}</span>
           {isDirty && (
             <span className="text-meta text-warning">Unsaved changes</span>

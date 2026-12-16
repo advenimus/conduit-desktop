@@ -91,11 +91,12 @@ export function actionLabel(tool: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : tool;
 }
 
-export const OUTCOMES: Readonly<Record<ActivityOutcome, { label: string; tone: string }>> = {
-  allowed: { label: "Allowed", tone: "text-success" },
-  denied: { label: "Denied", tone: "text-warning" },
-  blocked: { label: "Blocked", tone: "text-ink-muted" },
-  failed: { label: "Failed", tone: "text-danger" },
+/** Allowed is the usual outcome and stays quiet, so colour marks only the actions worth a look. */
+export const OUTCOMES: Readonly<Record<ActivityOutcome, { label: string; tone: string; dot: string }>> = {
+  allowed: { label: "Allowed", tone: "text-ink-secondary", dot: "bg-ink-muted" },
+  denied: { label: "Denied", tone: "text-warning", dot: "bg-warning" },
+  blocked: { label: "Blocked", tone: "text-ink-muted", dot: "bg-ink-muted" },
+  failed: { label: "Failed", tone: "text-danger", dot: "bg-danger" },
 };
 
 export const KINDS: Readonly<Record<ActivityKind, string>> = {
@@ -149,7 +150,7 @@ export function dayLabel(at: number, now: number = Date.now()): string {
 }
 
 export function timeLabel(at: number): string {
-  return new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 }
 
 /** Records newest first, in runs of one day. */

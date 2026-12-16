@@ -53,9 +53,8 @@ export function ActivityFilters({ value, onChange, page }: FiltersProps) {
         />
         <SegmentedControl aria-label="Outcome" options={OUTCOME_OPTIONS} value={value.outcome} onChange={(v) => set("outcome", v)} />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-44">
-          <Select aria-label="Vault" value={value.vaultId} onChange={(e) => set("vaultId", e.target.value)}>
+      <div className="flex items-center gap-2">
+          <Select width="filter" aria-label="Vault" value={value.vaultId} onChange={(e) => set("vaultId", e.target.value)}>
             <option value={ALL}>All vaults</option>
             {page?.vaults.map((v) => (
               <option key={v.id} value={v.id}>
@@ -64,9 +63,7 @@ export function ActivityFilters({ value, onChange, page }: FiltersProps) {
             ))}
             <option value={NO_VAULT}>No vault open</option>
           </Select>
-        </span>
-        <span className="w-44">
-          <Select aria-label="Agent" value={value.agent} onChange={(e) => set("agent", e.target.value)}>
+          <Select width="filter" aria-label="Agent" value={value.agent} onChange={(e) => set("agent", e.target.value)}>
             <option value={ALL}>All agents</option>
             {page?.agents.map((a) => (
               <option key={a} value={a}>
@@ -74,9 +71,7 @@ export function ActivityFilters({ value, onChange, page }: FiltersProps) {
               </option>
             ))}
           </Select>
-        </span>
-        <span className="w-36">
-          <Select aria-label="Provider" value={value.provider} onChange={(e) => set("provider", e.target.value as Filters["provider"])}>
+          <Select width="filter" aria-label="Provider" value={value.provider} onChange={(e) => set("provider", e.target.value as Filters["provider"])}>
             <option value={ALL}>All providers</option>
             {(Object.keys(PROVIDERS) as ActivityProvider[]).map((p) => (
               <option key={p} value={p}>
@@ -84,9 +79,7 @@ export function ActivityFilters({ value, onChange, page }: FiltersProps) {
               </option>
             ))}
           </Select>
-        </span>
-        <span className="w-36">
-          <Select aria-label="Kind" value={value.kind} onChange={(e) => set("kind", e.target.value as Filters["kind"])}>
+          <Select width="filter" aria-label="Kind" value={value.kind} onChange={(e) => set("kind", e.target.value as Filters["kind"])}>
             <option value={ALL}>All kinds</option>
             {(Object.keys(KINDS) as ActivityKind[]).map((k) => (
               <option key={k} value={k}>
@@ -94,7 +87,6 @@ export function ActivityFilters({ value, onChange, page }: FiltersProps) {
               </option>
             ))}
           </Select>
-        </span>
         {value.chat && (
           <span className="flex h-control items-center gap-1 rounded-md bg-selected pl-2 text-meta text-ink">
             <span className="max-w-56 truncate">Chat: {value.chat.label}</span>

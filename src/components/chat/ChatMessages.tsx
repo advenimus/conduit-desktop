@@ -1,5 +1,5 @@
 import { Fragment, useRef, type ReactNode } from "react";
-import { Button, InlineNote } from "../ui";
+import { Button, InlineNote, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
@@ -34,6 +34,11 @@ export interface ChatRewindActions {
 export type RowQuestions = ReadonlyMap<string, Question>;
 
 const NO_QUESTIONS: RowQuestions = new Map();
+
+// Every row keeps a 28px gutter at the column's right edge, so text, statuses and actions share one right edge
+// and a reply's "..." sits in the gutter. Rows in a hidden part reach into the part's own gutter and keep theirs.
+const ROW_GUTTER = "*:pr-7";
+const NESTED_ROW_GUTTER = "*:-mr-7 *:pr-7";
 
 function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
   const body = (
@@ -185,7 +190,7 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
         if (message.role === "part") {
           return (
             <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.ended ? undefined : actions?.onSwitchBack} busy={actions?.busy ?? true}>
-              <div className="flex flex-col gap-4">
+              <div className={cx("flex flex-col gap-4", NESTED_ROW_GUTTER)}>
                 <MessageList messages={message.hidden} running={false} cards={false} noticeTool={null} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} />
               </div>
             </ChatHiddenPart>
@@ -232,7 +237,7 @@ export default function ChatMessages({
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
 
   return (
-    <div data-cv-chat-transcript="" className="mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select">
+    <div data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select", ROW_GUTTER)}>
       <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}

@@ -81,7 +81,6 @@ import {
   IconPinFilled,
   IconPlayerPlay,
   IconPlayerPause,
-  IconBrain,
   IconArrowBackUp,
   IconEdit,
   IconPackageExport,
@@ -97,7 +96,6 @@ import {
   IconRefresh,
   IconRefreshDot,
   IconRestore,
-  IconRobot,
   IconRocket,
   IconSearch,
   IconSend,
@@ -107,7 +105,6 @@ import {
   IconShield,
   IconShieldCheck,
   IconShieldLock,
-  IconSparkles,
   IconBookmark,
   IconStack2,
   IconStar,
@@ -265,9 +262,6 @@ export const mapping: IconMapping = {
   cloudSync: wrap(IconRefreshDot),
 
   // ── AI / Automation ──
-  robot: wrap(IconRobot),
-  sparkles: wrap(IconSparkles),
-  brain: wrap(IconBrain),
   tool: wrap(IconTool),
   stack: wrap(IconStack2),
   bolt: wrap(IconBolt),

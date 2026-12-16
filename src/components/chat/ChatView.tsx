@@ -338,7 +338,7 @@ export default function ChatView() {
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}
         ended={transcript.ended && paused === null}
-        endedText={canContinue ? "Continue the chat to send a message." : undefined}
+        endedText={canContinue ? "Continue the chat to reply" : undefined}
         error={sendError}
         blockedReason={blocked?.title ?? null}
         onSend={(text) => (paused ? carryOn(text) : send(text))}

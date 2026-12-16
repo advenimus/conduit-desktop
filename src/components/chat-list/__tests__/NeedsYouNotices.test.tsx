@@ -50,7 +50,7 @@ function emit(channel: string, payload: unknown) {
 }
 const ask = (q: unknown) => emit("mcp:approval_request", q);
 
-type Action = { label: string; onClick: () => void };
+type Action = { label: string; variant?: string; onClick: () => void };
 const shownActions = (): Action[] => (toast.warning.mock.calls[toast.warning.mock.calls.length - 1][1] as { actions: Action[] }).actions;
 
 function showChatTab(chatId: string | null) {
@@ -88,6 +88,8 @@ describe("an in-app notice when an agent needs the user", () => {
     render(<NeedsYouNotices />);
     ask(REVEAL);
     expect(shownActions().map((a) => a.label)).toEqual(["Open to answer"]);
+    // Not a filled primary: it must not compete with the primary action of a dialog that may be open.
+    expect(shownActions()[0].variant).toBe("default");
     act(() => shownActions()[0].onClick());
     expect(useChatStore.getState().chatId).toBe("c1");
     expect(getAllLeaves(useLayoutStore.getState().root)[0].activeSessionId).toBe(CHAT_SESSION_ID);

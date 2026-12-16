@@ -23,7 +23,7 @@ import { onProviderStandIns } from './lib/chat-guard.mjs';
 import { createVault, enterLocalMode, waitForScreen } from './lib/flows.mjs';
 import { ACME, VAULT_PASSWORD, vaultPath } from './lib/restyle-data.mjs';
 import { fillPromo } from './lib/promo-data.mjs';
-import { hideVaultsPanel, insetRegion, launchTourDevice, REGION, regionAround, unionBox } from './lib/tour-capture.mjs';
+import { clearOfText, hideVaultsPanel, insetRegion, launchTourDevice, REGION, regionAround, textRows, unionBox } from './lib/tour-capture.mjs';
 import { sleep, withTimeout } from './lib/ui.mjs';
 
 const CHAT = '[data-cv-chat]';
@@ -131,7 +131,7 @@ function stillsPass(ctx, mode, log) {
     const box = await boxOf(TARGETS[name](d.page.locator(CHAT)));
     const { png, scale } = await screenshot(d, name);
     const file = path.join(REPO, 'src', 'assets', 'onboarding', `${STILL_FILES[name]}${suffix(mode)}.webp`);
-    await (await cut(png, regionAround(box), scale, REGION)).webp({ quality: 82 }).toFile(file);
+    await (await cut(png, clearOfText(regionAround(box), await textRows(d.page), box), scale, REGION)).webp({ quality: 82 }).toFile(file);
     log(`${path.relative(REPO, file)}: ${Math.round(fs.statSync(file).size / 1024)} KB`);
   }))(ctx);
 }

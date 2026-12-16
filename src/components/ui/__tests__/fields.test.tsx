@@ -179,6 +179,18 @@ describe("Select", () => {
     fireEvent.change(select, { target: { value: "15" } });
     expect(onChange).toHaveBeenCalled();
   });
+
+  it("is 160 wide in a row of filters and shrinks with the others when the row is short, unlike sm", () => {
+    render(
+      <>
+        <Select aria-label="Kind" width="filter"><option>All kinds</option></Select>
+        <Select aria-label="Scope" width="sm"><option>Everywhere</option></Select>
+      </>,
+    );
+    const wrapper = (name: string) => document.querySelector(`select[aria-label="${name}"]`)!.parentElement!.className.split(" ");
+    expect(wrapper("Kind")).toEqual(expect.arrayContaining(["min-w-0", "flex-[0_1_10rem]"]));
+    expect(wrapper("Scope")).toEqual(expect.arrayContaining(["w-40", "shrink-0"]));
+  });
 });
 
 describe("Slider", () => {

@@ -13,11 +13,14 @@ export interface TerminalChat {
   sessionId?: string;
   /** The program had input or output lately (main process, TerminalChats); false while it waits at its prompt. */
   working: boolean;
+  /** The program prints right now; a working chat that is quiet keeps its place in Working now without a spinner. */
+  live: boolean;
 }
 
 interface TerminalChatWork {
   sessionId: string;
   working: boolean;
+  live: boolean;
 }
 
 /**
@@ -31,6 +34,8 @@ interface TerminalChatState {
   openId: string | null;
   /** The agent terminals that work now, as the main process last said. */
   workingSessions: ReadonlySet<string>;
+  /** The agent terminals that print right now, as the main process last said. */
+  liveSessions: ReadonlySet<string>;
   /** Starts a fresh program for the provider and shows it. */
   start: (provider: ChatProvider) => void;
   /** Shows a running terminal chat, or none (a normal chat shows). */
@@ -49,31 +54,35 @@ export const useTerminalChatStore = create<TerminalChatState>((set) => ({
   chats: [],
   openId: null,
   workingSessions: new Set(),
+  liveSessions: new Set(),
   start: (provider) => {
     const id = `terminal-chat-${++started}`;
-    set((s) => ({ chats: [...s.chats, { id, provider, startedAt: Date.now(), working: false }], openId: id }));
+    set((s) => ({ chats: [...s.chats, { id, provider, startedAt: Date.now(), working: false, live: false }], openId: id }));
   },
   show: (id) => set((s) => ({ openId: id !== null && s.chats.some((c) => c.id === id) ? id : null })),
   close: (id) =>
     set((s) => ({ chats: s.chats.filter((c) => c.id !== id), openId: s.openId === id ? null : s.openId })),
   attach: (id, sessionId) =>
     set((s) => ({
-      chats: s.chats.map((c) => (c.id === id ? { ...c, sessionId, working: s.workingSessions.has(sessionId) } : c)),
+      chats: s.chats.map((c) => (c.id === id ? { ...c, sessionId, working: s.workingSessions.has(sessionId), live: s.liveSessions.has(sessionId) } : c)),
     })),
   setWorking: (work) => {
     const workingSessions = new Set(work.filter((w) => w.working).map((w) => w.sessionId));
+    const liveSessions = new Set(work.filter((w) => w.working && w.live).map((w) => w.sessionId));
     set((s) => ({
       workingSessions,
+      liveSessions,
       chats: s.chats.map((c) => {
         const working = c.sessionId !== undefined && workingSessions.has(c.sessionId);
-        return working === c.working ? c : { ...c, working };
+        const live = c.sessionId !== undefined && liveSessions.has(c.sessionId);
+        return working === c.working && live === c.live ? c : { ...c, working, live };
       }),
     }));
   },
 }));
 
 function isWorkList(value: unknown): value is TerminalChatWork[] {
-  return Array.isArray(value) && value.every((w) => typeof w?.sessionId === "string" && typeof w?.working === "boolean");
+  return Array.isArray(value) && value.every((w) => typeof w?.sessionId === "string" && typeof w?.working === "boolean" && typeof w?.live === "boolean");
 }
 
 /** Follows which terminal chats work now. Returns the unsubscribe function. */

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { hasUnseenAgentEdit, isStale, readKb, type KbKind } from "../../lib/kb";
+import { isStale, needsReview, readKb, type KbKind } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
 import { Button, EmptyState, PageHeader, SearchInput, SectionHeader, Select } from "../ui";
 import ArticleRow from "./ArticleRow";
@@ -32,12 +32,12 @@ export default function VaultKnowledgeView() {
     [hiddenEntries],
   );
   const now = new Date().toISOString();
-  const needsReview = articles.filter((a) => a.kb.status !== "archived" && a.kb.kind !== "changelog" && (hasUnseenAgentEdit(a.kb) || a.kb.status === "needs_review"));
+  const reviewQueue = articles.filter((a) => needsReview(a.kb));
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const listed = articles
     .filter((a) => (state === "archived" ? a.kb.status === "archived" : a.kb.status !== "archived"))
-    .filter((a) => state !== "review" || needsReview.includes(a))
+    .filter((a) => state !== "review" || reviewQueue.includes(a))
     .filter((a) => state !== "stale" || isStale(a.kb, a.entry.updated_at, now))
     .filter((a) => kind === "all" || a.kb.kind === kind)
     .filter((a) => scope === "all" || a.kb.scope === scope)
@@ -49,7 +49,7 @@ export default function VaultKnowledgeView() {
     })
     .sort((a, b) => (a.entry.updated_at < b.entry.updated_at ? 1 : -1));
   // Active leads with what needs attention; each article is listed once.
-  const reviewFirst = state === "all" ? listed.filter((a) => needsReview.includes(a)) : [];
+  const reviewFirst = state === "all" ? listed.filter((a) => reviewQueue.includes(a)) : [];
   const others = listed.filter((a) => !reviewFirst.includes(a));
 
   const contextOf = (a: ArticleItem) =>
@@ -76,25 +76,25 @@ export default function VaultKnowledgeView() {
 
       <div className={`${CONTENT_WIDTH} px-6 py-6`}>
         <div className="mb-4 flex items-center gap-2">
-          <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="min-w-0 flex-1" />
-          <Select width="sm" value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="min-w-40 flex-1" />
+          <Select width="filter" value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
             <option value="all">All kinds</option>
             {(Object.keys(KIND_META) as KbKind[]).map((k) => (
               <option key={k} value={k}>{KIND_META[k].label}</option>
             ))}
           </Select>
-          <Select width="sm" value={scope} onChange={(e) => setScope(e.target.value as ScopeFilter)} aria-label="Where">
+          <Select width="filter" value={scope} onChange={(e) => setScope(e.target.value as ScopeFilter)} aria-label="Where">
             <option value="all">Everywhere</option>
             <option value="asset">Assets</option>
             <option value="folder">Folders</option>
             <option value="vault">Vault</option>
           </Select>
-          <Select width="sm" value={author} onChange={(e) => setAuthor(e.target.value as AuthorFilter)} aria-label="Edited by">
+          <Select width="filter" value={author} onChange={(e) => setAuthor(e.target.value as AuthorFilter)} aria-label="Edited by">
             <option value="all">Anyone</option>
             <option value="agent">Agents</option>
             <option value="user">You</option>
           </Select>
-          <Select width="sm" value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="State">
+          <Select width="filter" value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="State">
             <option value="all">Active</option>
             <option value="review">Needs review</option>
             <option value="stale">Due for a check</option>
