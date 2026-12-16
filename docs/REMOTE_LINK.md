@@ -150,12 +150,12 @@ fails what is still on its way.
 ## Pushes to the phone
 
 When the phone is away the host cannot tell it anything over the link, so the server pushes to it
-(APNs). A push only ever shows one of three fixed texts, and names no host, chat or work:
+(APNs). A push only ever shows one of four fixed texts, and names no host, chat or work:
 
 | Push | Text | When the host asks for it (`push_send`) |
 |---|---|---|
 | `needs` | Your agent needs you | A question starts waiting at the host (any chat or an external agent) |
-| `answered` | Your agent needs you, quietly | A question it told is answered, anywhere |
+| `answered` | Your agent's question was answered, quietly (not shown at all where the phone holds Apple's notification filtering entitlement) | A question it told is answered, anywhere |
 | `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
 | `done` | Your agent is done | A scheduled chat's run finishes its reply (once per run; later turns in that chat push like any chat's) |
 
@@ -181,7 +181,8 @@ On the phone:
 - **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
   `answered` push it removes that question's other notifications, and every earlier `answered` one.
   Where the build holds Apple's notification filtering entitlement it shows the `answered` push not
-  at all; without it the push replaces the question's notification quietly, in place.
+  at all; without it the push replaces the question's notification quietly, in place, as "Your agent's
+  question was answered".
 - **Press and hold** on a question's notification fetches it from the host the push came from, afresh
   each time, as a lookup (`docs/RELAY.md`, Lookups) with that pairing's lookup credential:
   `question.get`, which on a lookup session answers the question without its `call` or `offer`, so a
