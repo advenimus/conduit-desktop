@@ -80,6 +80,55 @@ index 1ce2eba..7cce089 100644
          const changed = width !== this.width || height !== this.height;
          this.screens = screens;
          this.width = width;
+diff --git a/node_modules/rfb2/dist/reader.js b/node_modules/rfb2/dist/reader.js
+index 4bd4eab..5e3a974 100644
+--- a/node_modules/rfb2/dist/reader.js
++++ b/node_modules/rfb2/dist/reader.js
+@@ -1,5 +1,7 @@
+ import { protocolError } from './errors.js';
+ const EMPTY = Buffer.alloc(0);
++/** Past this many unread bytes, with no read waiting, the stream is paused until a read needs more. */
++const MAX_BACKLOG = 4 * 1024 * 1024;
+ /**
+  * Collects the chunks a stream delivers and hands them out as exact-length reads:
+  * `await reader.read(n)` resolves once `n` bytes have arrived. Typed helpers (`u8`, `u16`, `s32`, ...)
+@@ -16,6 +18,11 @@ export class ByteReader {
+     #length = 0;
+     #pending = null;
+     #error = null;
++    /**
++     * Pauses and resumes the stream (set by the transport), so bytes a busy client is not reading
++     * (while it inflates zlib data or waits for credentials) stay in the network, not in memory.
++     */
++    flow = null;
+     /** Bytes buffered and not yet read. */
+     get available() {
+         return this.#length;
+@@ -33,6 +40,8 @@ export class ByteReader {
+             this.#pending = null;
+             pending.resolve(pending.consume ? this.#take(pending.n) : this.peek());
+         }
++        if (this.#pending === null && this.#length > MAX_BACKLOG)
++            this.flow?.pause();
+     }
+     /** Ends the stream: the pending read (and any later one that needs more data) fails with `err`. */
+     destroy(err) {
+@@ -51,6 +60,7 @@ export class ByteReader {
+             return Promise.resolve(this.#take(n));
+         if (this.#error !== null)
+             return Promise.reject(this.#error);
++        this.flow?.resume();
+         return new Promise((resolve, reject) => {
+             this.#pending = { n, consume: true, resolve, reject };
+         });
+@@ -84,6 +94,7 @@ export class ByteReader {
+             return Promise.resolve(this.peek());
+         if (this.#error !== null)
+             return Promise.reject(this.#error);
++        this.flow?.resume();
+         return new Promise((resolve, reject) => {
+             this.#pending = { n, consume: false, resolve, reject };
+         });
 diff --git a/node_modules/rfb2/dist/security/dh.js b/node_modules/rfb2/dist/security/dh.js
 index b34ad09..3a2265f 100644
 --- a/node_modules/rfb2/dist/security/dh.js
@@ -284,3 +333,15 @@ index b34ad09..3a2265f 100644
  /**
   * MS Logon II (UltraVNC, type 113): 64-bit DH, then the username (256 bytes) and password (64 bytes)
   * DES-CBC encrypted with the shared secret as key (VNC bit order) and as IV.
+diff --git a/node_modules/rfb2/dist/transport.js b/node_modules/rfb2/dist/transport.js
+index d104e67..53b2c03 100644
+--- a/node_modules/rfb2/dist/transport.js
++++ b/node_modules/rfb2/dist/transport.js
+@@ -16,6 +16,7 @@ export class Transport {
+     constructor(stream, connected) {
+         this.#stream = stream;
+         this.#connected = connected;
++        this.reader.flow = { pause: () => this.#stream.pause(), resume: () => this.#stream.resume() };
+         this.#attach(stream);
+         if (!connected)
+             stream.once('connect', () => (this.#connected = true));
