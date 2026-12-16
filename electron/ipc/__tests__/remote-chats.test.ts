@@ -323,6 +323,32 @@ describe('the chats a paired phone reaches', () => {
     expect(s.host.start).not.toHaveBeenCalled();
   });
 
+  it('gives a start sent again with the same start id the chat the first one started, also while it still starts', async () => {
+    const s = setup();
+    let taken = () => {};
+    s.host.send.mockImplementationOnce(() => new Promise<void>((resolve) => (taken = resolve)));
+    const first = s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go');
+    const again = s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go');
+    taken();
+    expect(await first).toEqual({ chatId: 'new-chat' });
+    expect(await again).toEqual({ chatId: 'new-chat' });
+    expect(await s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).toEqual({ chatId: 'new-chat' });
+    expect(s.host.start).toHaveBeenCalledTimes(1);
+    expect(s.host.start).toHaveBeenCalledWith('codex', { approvalMode: 'full_auto' });
+
+    await s.remote.start({ provider: 'codex', startId: 'sheet-2' }, 'go');
+    await s.remote.start({ provider: 'codex' }, 'go');
+    expect(s.host.start).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets a start id whose start failed start again, since it started nothing', async () => {
+    const s = setup();
+    s.host.send.mockRejectedValueOnce(new Error('Codex is not installed on this computer.'));
+    await expect(s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).rejects.toThrow('Codex is not installed on this computer.');
+    expect(await s.remote.start({ provider: 'codex', startId: 'sheet-1' }, 'go')).toEqual({ chatId: 'new-chat' });
+    expect(s.host.start).toHaveBeenCalledTimes(2);
+  });
+
   it('closes a new chat whose first message could not be sent', async () => {
     const s = setup();
     s.host.send.mockRejectedValueOnce(new Error('Claude Code is not installed.'));

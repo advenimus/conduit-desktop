@@ -253,6 +253,15 @@ describe('scheduled chats from a paired phone', () => {
     expect(parseRemoteRequest(req('chat.start', { provider: 'claude', text: 'go', memoryOff: 'yes' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
   });
 
+  it("reads a new chat's start id, and refuses one that is not an id", () => {
+    expect(parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go', startId: 'sheet-1' }))).toStrictEqual({
+      ok: true,
+      request: { id: 'r-1', t: 'chat.start', start: { provider: 'codex', startId: 'sheet-1' }, text: 'go' },
+    });
+    expect(parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go', startId: 7 }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+    expect(parseRemoteRequest(req('chat.start', { provider: 'codex', text: 'go', startId: 'has space' }))).toMatchObject({ ok: false, error: { code: 'bad_request' } });
+  });
+
   it("reads Continue, a chat's marks, Switch back and a search", () => {
     expect(parseRemoteRequest(req('chat.continue', { chatId: 'c1', text: 'ignored' }))).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.continue', chatId: 'c1' } });
     expect(parseRemoteRequest(req('chat.mark', { chatId: 'c1', name: 'Backups', pinned: true, archived: false, closeSessions: false, other: 1 }))).toStrictEqual({

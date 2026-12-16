@@ -45,6 +45,8 @@ export interface RemoteChatStart {
   readonly effort?: unknown;
   /** The new chat neither reads nor saves memories, as the desktop's "Don't use memory" pill. */
   readonly memoryOff?: boolean;
+  /** The phone's own id for this new chat: a start sent again with it, under any request id, gets the chat the first one started. */
+  readonly startId?: string;
 }
 
 /** A change to a chat's marks, as the desktop's chat list makes it: its name, pinned or archived. */
@@ -186,9 +188,16 @@ function memoryOffOf(args: Args): boolean | undefined {
   return args.memoryOff;
 }
 
+function startIdOf(args: Args): string | undefined {
+  if (args.startId === undefined) return undefined;
+  if (typeof args.startId !== 'string' || !ID_RE.test(args.startId)) throw new BadRequest('That is not an id for a new chat.');
+  return args.startId;
+}
+
 function startOf(args: Args): RemoteChatStart {
   if (args.continueFrom !== undefined) throw new BadRequest(NO_CONTINUE_FROM);
   const memoryOff = memoryOffOf(args);
+  const startId = startIdOf(args);
   return {
     provider: args.provider,
     ...(args.approvalMode === undefined ? {} : { approvalMode: args.approvalMode }),
@@ -196,6 +205,7 @@ function startOf(args: Args): RemoteChatStart {
     ...(args.model === undefined ? {} : { model: args.model }),
     ...(args.effort === undefined ? {} : { effort: args.effort }),
     ...(memoryOff === undefined ? {} : { memoryOff }),
+    ...(startId === undefined ? {} : { startId }),
   };
 }
 
