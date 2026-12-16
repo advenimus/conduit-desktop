@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { presenceScript } from '../page-secret.js';
+import { endCheckScript, presenceScript } from '../page-secret.js';
+import { FILLS_GLOBAL, fieldFillScript, loginFillScript } from '../field-fill.js';
 
 const SECRET = 's3cret-pass';
 
@@ -77,5 +78,71 @@ describe('whether a page still holds a typed secret', () => {
     document.body.append(p);
     expect(stillHolds([])).toBe(false);
     expect(stillHolds()).toBe(false);
+  });
+});
+
+describe('whether a page still holds a typed secret, by its address and title', () => {
+  it('does while the title or the address holds it, as typed or encoded', () => {
+    document.title = `Welcome ${SECRET}`;
+    expect(stillHolds()).toBe(true);
+    document.title = 'Dashboard';
+    window.history.replaceState(null, '', `/welcome?pw=${encodeURIComponent(SECRET)}`);
+    expect(stillHolds()).toBe(true);
+    window.history.replaceState(null, '', '/welcome');
+    expect(stillHolds()).toBe(false);
+  });
+});
+
+describe('whether a mark may end before a new page', () => {
+  const run = (code: string): unknown => new Function(`return ${code}`)();
+  const mayEnd = (values: string[] = [SECRET], noted: string[] = [SECRET]) => run(endCheckScript(values, noted)) as boolean;
+
+  beforeEach(() => {
+    delete (window as unknown as Record<string, unknown>)[FILLS_GLOBAL];
+    document.body.innerHTML = '<form id="login"><input id="user"><input id="pw" type="password"></form>';
+  });
+
+  it('may once the noted password field left the page unedited and the value is nowhere', () => {
+    expect(run(fieldFillScript('#pw', SECRET, true))).toEqual({ filled: true, password: true });
+    expect(mayEnd()).toBe(false);
+    document.querySelector('#login')!.remove();
+    expect(mayEnd()).toBe(true);
+  });
+
+  it('may not while the field is in the page, even emptied', () => {
+    run(fieldFillScript('#pw', SECRET, true));
+    (document.querySelector('#pw') as HTMLInputElement).value = '';
+    expect(mayEnd()).toBe(false);
+  });
+
+  it('may not once a look found the field holding something else, whatever follows', () => {
+    run(fieldFillScript('#pw', SECRET, true));
+    (document.querySelector('#pw') as HTMLInputElement).value = `Z${SECRET}`;
+    expect(mayEnd()).toBe(false);
+    document.querySelector('#login')!.remove();
+    expect(mayEnd()).toBe(false);
+  });
+
+  it('may not for a value with no noted password fill: one filled into another field', () => {
+    expect(run(fieldFillScript('#user', SECRET, false))).toEqual({ filled: true, password: false });
+    document.querySelector('#login')!.remove();
+    expect(mayEnd()).toBe(false);
+    expect(mayEnd([SECRET], [])).toBe(true);
+  });
+
+  it('may not while the value is anywhere else in the page', () => {
+    run(fieldFillScript('#pw', SECRET, true));
+    document.querySelector('#login')!.remove();
+    const shown = document.createElement('input');
+    shown.value = SECRET;
+    document.body.append(shown);
+    expect(mayEnd()).toBe(false);
+  });
+
+  it("fills a login, saying whether the password went into a password field", () => {
+    const filled = (pw: string) => JSON.parse(run(loginFillScript('#user', pw, 'admin', SECRET)) as string) as { fieldsFilled: string[]; passwordField: boolean };
+    expect(filled('#pw')).toEqual({ fieldsFilled: ['username', 'password'], passwordField: true });
+    expect(filled('#user')).toEqual({ fieldsFilled: ['username', 'password'], passwordField: false });
+    expect(filled('#missing')).toEqual({ fieldsFilled: ['username'], passwordField: false });
   });
 });

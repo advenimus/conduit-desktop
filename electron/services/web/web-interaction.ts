@@ -10,6 +10,8 @@
 import type { WebContentsView } from 'electron';
 import type { WebView2Session } from './webview2-session.js';
 import { sendAgentInput } from './agent-input.js';
+import { COPY_GUARD_WORLD } from './copy-guard.js';
+import { fieldFillScript } from './field-fill.js';
 
 // ──────────────────────────────────────────────────────────────
 //  Click
@@ -213,6 +215,12 @@ export function webMouseScroll(
 /** Whether a field was filled; 'not_password' when only a password field may be and this is not one. */
 export type FillOutcome = boolean | 'not_password';
 
+export interface FillDone {
+  readonly outcome: FillOutcome;
+  /** The value went into a password field, and Conduit's world noted it (field-fill.ts). */
+  readonly passwordField: boolean;
+}
+
 const PASSWORD_CHECK = `if(onlyPassword&&!(el instanceof HTMLInputElement&&el.type==='password'))return 'not_password';`;
 
 export async function webFillInput(
@@ -221,41 +229,21 @@ export async function webFillInput(
   selector: string,
   value: string,
   passwordFieldOnly = false,
-): Promise<FillOutcome> {
+): Promise<FillDone> {
   const onlyPassword = passwordFieldOnly ? 'true' : 'false';
   if (wv2) {
     const result = await wv2.executeScript(
       `(function(){var onlyPassword=${onlyPassword};var el=document.querySelector(${JSON.stringify(selector)});if(!el)return false;${PASSWORD_CHECK}var v=${JSON.stringify(value)};var s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')||Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');if(s&&s.set){s.set.call(el,v)}else{el.value=v}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`,
     );
-    return result as FillOutcome;
+    return { outcome: result as FillOutcome, passwordField: false };
   }
 
   if (!view) throw new Error('No webview available');
-
-  const escaped = selector.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const escapedValue = value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
-  const result = await view.webContents.executeJavaScript(`(function() {
-    var onlyPassword = ${onlyPassword};
-    var el = document.querySelector('${escaped}');
-    if (!el) return false;
-    ${PASSWORD_CHECK}
-    var nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype, 'value'
-    ) || Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype, 'value'
-    );
-    if (nativeSetter && nativeSetter.set) {
-      nativeSetter.set.call(el, '${escapedValue}');
-    } else {
-      el.value = '${escapedValue}';
-    }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`);
-
-  return result as FillOutcome;
+  const done = (await view.webContents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [{ code: fieldFillScript(selector, value, passwordFieldOnly) }])) as {
+    filled: FillOutcome;
+    password: boolean;
+  };
+  return { outcome: done.filled, passwordField: done.password === true };
 }
 
 // ──────────────────────────────────────────────────────────────

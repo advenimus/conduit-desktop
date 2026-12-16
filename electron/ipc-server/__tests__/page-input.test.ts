@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { inputMayCarryOut, inputMayPaste, keyMayCarryOut, keyMayPaste } from '../page-input.js';
+import { inputMayCarryOut, inputMayEditText, inputMayPaste, keyMayCarryOut, keyMayEditText, keyMayPaste, WEB_TEXT_EDITS } from '../page-input.js';
+import { requestTypes } from '../request-classes.js';
 
 describe('keys that may carry page text out', () => {
   it.each([
@@ -60,5 +61,56 @@ describe('input that may paste the clipboard into a page', () => {
     expect(inputMayPaste('WebSessionClick', {})).toBe(false);
     expect(inputMayPaste('WebSessionClick', { double_click: true })).toBe(false);
     expect(inputMayPaste('WebSessionType', { text: 'x' })).toBe(false);
+  });
+});
+
+describe('input that may change the text in a page', () => {
+  it('has a decision for every web request, so a new one cannot slip by without one', () => {
+    const web = requestTypes().filter((type) => type.startsWith('WebSession'));
+    expect(web.length).toBeGreaterThan(20);
+    expect(web.filter((type) => !Object.hasOwn(WEB_TEXT_EDITS, type))).toEqual([]);
+  });
+
+  it.each([
+    ['a', []], ['Z', ['shift']], ['Home', []], ['End', []], ['ArrowRight', []], ['left', []], ['Backspace', []], ['Delete', []],
+    ['Tab', []], ['Escape', []], ['Space', []], ['v', ['ctrl']], ['Insert', ['shift']], ['Enter', ['shift']], ['Return', ['meta']],
+  ])('%s with %j may', (key, modifiers) => {
+    expect(keyMayEditText(key, modifiers)).toBe(true);
+  });
+
+  it.each([['Enter', []], ['enter', []], ['Return', []]])('%s with %j may not', (key, modifiers) => {
+    expect(keyMayEditText(key, modifiers)).toBe(false);
+  });
+
+  it('counts typing, fills, drags, page scripts, keys but Enter, and clicks that are not one plain left click', () => {
+    for (const [type, payload] of [
+      ['WebSessionType', { text: 'Z' }],
+      ['WebSessionFillInput', { selector: '#q', value: 'x' }],
+      ['WebSessionMouseDrag', {}],
+      ['WebSessionExecuteJs', { code: '1' }],
+      ['WebSessionSendKey', { key: 'Home' }],
+      ['WebSessionSendKey', {}],
+      ['WebSessionClick', { button: 'right' }],
+      ['WebSessionClick', { button: 'middle' }],
+      ['WebSessionClick', { double_click: true }],
+    ] as const) {
+      expect(inputMayEditText(type, payload)).toBe(true);
+    }
+  });
+
+  it('leaves a plain left click, Enter, a click by selector, pointer moves, scrolling, reads and navigation alone', () => {
+    for (const [type, payload] of [
+      ['WebSessionClick', {}],
+      ['WebSessionClick', { button: 'left', double_click: false }],
+      ['WebSessionSendKey', { key: 'Enter' }],
+      ['WebSessionClickElement', { selector: '#go' }],
+      ['WebSessionMouseMove', {}],
+      ['WebSessionMouseScroll', {}],
+      ['WebSessionScreenshot', {}],
+      ['WebSessionGoBack', {}],
+      ['TerminalExecute', { command: 'ls' }],
+    ] as const) {
+      expect(inputMayEditText(type, payload)).toBe(false);
+    }
   });
 });

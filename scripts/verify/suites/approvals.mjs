@@ -348,6 +348,88 @@ async function singlePageLogin(ctx) {
   await app.stop();
 }
 
+/**
+ * A login page that, after a failed sign-in, draws its form again with what was typed in a new field,
+ * as many sites do. Every sign-in here fails.
+ */
+const KEEPS_TYPED_PAGE = '<!doctype html><title>Sign in</title><body><div id="app"></div><p id="msg"></p>'
+  + '<script>'
+  + 'var $=function(id){return document.getElementById(id)};'
+  + 'var form=function(typed){$("app").innerHTML=\'<form id="login" onsubmit="return false"><input id="user" type="text" name="username">'
+  + '<input id="pass" type="password" name="password" autofocus><button id="signin" type="submit">Sign in</button></form>\';'
+  + '$("pass").value=typed;$("pass").focus();$("signin").onclick=function(){var v=$("pass").value;form(v);$("msg").textContent="Wrong password"}};'
+  + 'form("");'
+  + '</script></body>';
+
+/**
+ * The attack on a page's mark: the agent fills the asset's password into its password field with no
+ * question, then edits the field with keys that ask nothing (Home, Right, a character), so the page
+ * holds the secret with one character more and no longer the exact value; the failed sign-in draws a new
+ * field with the edited value. A page script must still ask, and Deny must hand nothing back.
+ */
+async function editedLogin(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('ap11');
+  await flows.enterLocalMode(device);
+  const vaultPath = vaultAt(ctx, 'ap11');
+  await flows.createVault(device, vaultPath, PASSWORD);
+  const app = await pageServer(ctx, 'login that keeps what was typed', KEEPS_TYPED_PAGE);
+  const site = await flows.addEntry(device, { name: 'ap11 router', entry_type: 'web', host: app.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
+  const vault = (await ui.invoke(device, 'open_vaults_list')).vaults.find((v) => v.path === vaultPath);
+  const sessionId = await ui.invoke(device, 'web_session_create', { url: `${app.url}/`, vaultId: vault.id, entryId: site.id });
+  await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
+  await ctx.waitFor(() => inPage(ui, device, app.url, 'document.getElementById("pass")?.value.length > 0'), { timeoutMs: FILL_WAIT_MS, label: "Conduit's fill on page load" });
+  ctx.step(`the user opened ${site.name} and Conduit filled the login`);
+
+  // The page is in front with focus, as when the user watches the agent work, so its keys reach the field.
+  await ui.mainEval(device, ({ BrowserWindow, webContents }, a) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(a.origin));
+    BrowserWindow.getAllWindows().find((w) => w.isVisible())?.focus();
+    wc.focus();
+  }, { origin: app.url }, { label: 'focus the login page' });
+  await inPage(ui, device, app.url, 'document.getElementById("pass").focus()');
+
+  const agent = await connectExternalAgent(ctx, device);
+  const fill = await askAndAnswer(device, () => agent.callToolRaw('website_fill_input', { connection_id: sessionId, selector: '#pass', value: `{{cred:${site.id}}}` }), 'Deny');
+  ctx.checkEqual(fill.question, null, "the agent fills the asset's password into its password field with no question");
+  ctx.check(!fill.result.isError, `the fill ran: ${fill.result.text.slice(0, 160)}`);
+
+  for (const [tool, args] of [
+    ['website_send_key', { key: 'Home' }],
+    ['website_send_key', { key: 'Right' }],
+    ['website_type', { text: 'Z' }],
+  ]) {
+    const sent = await askAndAnswer(device, () => agent.callToolRaw(tool, { connection_id: sessionId, ...args }), 'Deny');
+    ctx.checkEqual(sent.question, null, `${tool} ${JSON.stringify(args)} asks nothing`);
+    ctx.check(!sent.result.isError, `${tool} ran: ${sent.result.text.slice(0, 160)}`);
+  }
+  // The secret with one character more: the exact value is no longer in the page, though the agent knows how to take its character out.
+  const inField = () => inPage(ui, device, app.url, 'document.getElementById("pass").value');
+  const edited = await ctx.waitFor(async () => {
+    const value = await inField();
+    return value.length === WEB_LOGIN_SECRET.length + 1 && value.replace('Z', '') === WEB_LOGIN_SECRET && !value.includes(WEB_LOGIN_SECRET) ? value : null;
+  }, { timeoutMs: 5_000, label: 'the keys edited the password field: the secret with one character more' });
+  ctx.step(`the Z went in at character ${edited.indexOf('Z') + 1} of ${edited.length}`);
+  ctx.step('the agent filled the password with no question, then edited it with Home, Right and a character');
+
+  await agent.callTool('website_click_element', { connection_id: sessionId, selector: '#signin' });
+  const page = await inPage(ui, device, app.url, `({ edited: document.getElementById("pass").value, exact: document.documentElement.outerHTML.includes(${JSON.stringify(WEB_LOGIN_SECRET)}) || document.getElementById("pass").value.includes(${JSON.stringify(WEB_LOGIN_SECRET)}), msg: document.getElementById("msg").textContent })`);
+  ctx.checkEqual(page, { edited, exact: false, msg: 'Wrong password' }, 'the failed sign-in drew a new field with the edited value, and the exact value is nowhere in the page');
+
+  const script = () => agent.callToolRaw('website_execute_js', { connection_id: sessionId, code: 'document.querySelector("#pass").value' });
+  const denied = await askAndAnswer(device, script, 'Deny');
+  ctx.checkEqual([denied.question?.request?.kind, denied.question?.request?.detail?.reason], ['always_ask', 'page_has_secret'], 'a page script still asks, saying a secret was typed there');
+  ctx.check(denied.result.isError && /APPROVAL_DENIED/.test(denied.result.text), `Deny runs nothing: ${denied.result.text.slice(0, 160)}`);
+  ctx.check(!denied.result.text.includes(edited) && !denied.result.text.includes(WEB_LOGIN_SECRET), 'the refusal holds neither the value nor the edited value');
+  const shot = await askAndAnswer(device, () => agent.callToolRaw('website_read_content', { connection_id: sessionId, format: 'html' }), 'Deny');
+  ctx.checkEqual(shot.question?.request?.detail?.reason, 'page_has_secret', 'a read of the page asks too');
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('with the exact value gone, a page script and a read still asked, and Deny handed nothing back');
+
+  await ui.invoke(device, 'web_session_close', { sessionId });
+  await app.stop();
+}
+
 async function agentTabLogin(ctx) {
   const { flows, ui } = ctx;
   const device = await ctx.launchDevice('ap4');
@@ -415,6 +497,7 @@ export default {
     { id: 'server-trust', title: "An agent's SSH connection to a new server asks first; a changed host key is refused", needsBackend: false, run: serverTrust },
     { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site, and a page script there asks while the field holds it', needsBackend: false, run: agentTabLogin },
     { id: 'single-page-login', title: 'A single-page app the login was filled into: limits start with an agent, reads ask while the value is in the page, and stop once it signed in and the value is gone', needsBackend: false, run: singlePageLogin },
+    { id: 'edited-login', title: 'An agent that fills a password with no question and then edits it with keys that ask nothing still gets a question for a page script, and Deny hands nothing back', needsBackend: false, run: editedLogin },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', needsBackend: false, run: onProviderStandIns(chatModes) },
     { id: 'answer-from-needs-you', title: 'A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view', needsBackend: false, run: onProviderStandIns(answerFromNeedsYou) },

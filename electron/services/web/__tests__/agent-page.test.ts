@@ -1,29 +1,40 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
-import vm from 'node:vm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRequire } from 'node:module';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** A page's input fields by selector, as the fill script finds them. */
-class FakeInput {
-  private stored = '';
-  constructor(readonly type: string) {}
-  get value(): string {
-    return this.stored;
-  }
-  set value(v: string) {
-    this.stored = v;
-  }
-  dispatchEvent(): boolean {
-    return true;
-  }
+/** The slice of jsdom these tests use (it ships no types). */
+interface JSDOM {
+  readonly window: Window & { eval(code: string): unknown };
+  reconfigure(settings: { url: string }): void;
+}
+const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
+  JSDOM: new (html: string, options: { runScripts: 'outside-only'; url: string }) => JSDOM;
+};
+
+const SECRET = 's3cret pass';
+const LOGIN_FORM = '<form id="login"><input id="user" type="text"><input id="pw" type="password"><button id="go">Sign in</button></form>';
+
+/** A document as the renderer holds it; `type` is how the browser loaded it (0 new, 1 reload, 2 history). */
+function documentAt(url: string, html: string, type: number): JSDOM {
+  const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { runScripts: 'outside-only', url });
+  Object.defineProperty(dom.window.performance, 'navigation', { value: { type } });
+  return dom;
 }
 
 class FakeWebContents extends EventEmitter {
   static nextId = 1;
   readonly id = FakeWebContents.nextId++;
   url = '';
-  fields: Record<string, FakeInput> = {};
-  readonly navigationHistory = { canGoBack: () => false, canGoForward: () => false };
+  dom = documentAt('about:blank', '', 0);
+  private entries: string[] = [];
+  private index = -1;
+  readonly navigationHistory = {
+    canGoBack: () => this.index > 0,
+    canGoForward: () => this.index < this.entries.length - 1,
+    getActiveIndex: () => this.index,
+    length: () => this.entries.length,
+  };
   isDestroyed = () => false;
   setUserAgent = () => undefined;
   setBackgroundThrottling = () => undefined;
@@ -33,37 +44,66 @@ class FakeWebContents extends EventEmitter {
   loadURL = async (url: string) => {
     this.url = url;
   };
-  /** Runs the script against the fake page, as the renderer would. */
-  executeJavaScript = async (script: string) => {
-    this.sent.push([0, script]);
-    const fields = this.fields;
-    return vm.runInNewContext(script, {
-      window: { HTMLInputElement: FakeInput, HTMLTextAreaElement: FakeInput },
-      HTMLInputElement: FakeInput,
-      Event: class {},
-      document: { querySelector: (selector: string) => fields[selector] ?? null },
-    });
-  };
 
-  /** Scripts sent to the page, in the order they went: [world, code], world 0 for the page's own. */
+  /** Scripts sent to the page but Conduit's looks at it, in order: [world, code], world 0 for the page's own. */
   sent: [number, string][] = [];
-  /** Whether the page still holds what was typed into it, as Conduit's check finds it. */
-  stillHolds = true;
-  /** How many times Conduit checked the page for what was typed into it. */
+  /** How many times Conduit looked at the page (whether a mark may end, how it was loaded). */
   checks = 0;
+  /** False for a page that answers no script (blocked in a dialog). */
+  answers = true;
+  executeJavaScript = async (code: string) => {
+    this.sent.push([0, code]);
+    return this.dom.window.eval(code);
+  };
   executeJavaScriptInIsolatedWorld = async (world: number, scripts: { code: string }[]) => {
-    if (scripts.some(({ code }) => code.startsWith(PRESENCE_START))) {
-      this.checks += 1;
-      return this.stillHolds;
+    if (!this.answers) return new Promise(() => undefined);
+    let result: unknown;
+    for (const { code } of scripts) {
+      if (code.startsWith(END_CHECK_START) || code === LOAD_TYPE_SCRIPT) this.checks += 1;
+      else this.sent.push([world, code]);
+      result = this.dom.window.eval(code);
     }
-    for (const { code } of scripts) this.sent.push([world, code]);
-    return undefined;
+    return result;
   };
 
-  /** The tab loads another document. */
-  load(url: string): void {
+  /** Runs `code` as the page's own script. */
+  inPage(code: string): unknown {
+    return this.dom.window.eval(code);
+  }
+
+  /** A link or an address loads a new document: a new history entry after this one. */
+  load(url: string, html = LOGIN_FORM): void {
+    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
+    this.entries = [...this.entries.slice(0, this.index + 1), url];
+    this.index += 1;
+    this.show(url, html, 0);
+  }
+
+  /** The tab goes back one entry; `html` is the document as the browser builds it again, fields put back. */
+  back(html: string): void {
+    const url = this.entries[this.index - 1];
+    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
+    this.index -= 1;
+    this.show(url, html, 2);
+  }
+
+  /** The page replaces itself with another address (`location.replace`), in the same history entry. */
+  replace(url: string, html = ''): void {
+    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
+    this.entries[this.index] = url;
+    this.show(url, html, 0);
+  }
+
+  reloadPage(html = LOGIN_FORM): void {
+    this.emit('did-start-navigation', { url: this.url, isMainFrame: true, isSameDocument: false });
+    this.show(this.url, html, 1);
+  }
+
+  private show(url: string, html: string, type: number): void {
     this.url = url;
+    this.dom = documentAt(url, html, type);
     this.emit('did-navigate', {}, url);
+    this.emit('did-stop-loading');
   }
 }
 
@@ -92,8 +132,8 @@ vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({}) }));
 
 const { WebSessionManager } = await import('../manager.js');
 const { COPY_GUARD_WORLD, copyGuardScript } = await import('../copy-guard.js');
-const { presenceScript } = await import('../page-secret.js');
-const PRESENCE_START = presenceScript([]).slice(0, 40);
+const { endCheckScript, LOAD_TYPE_SCRIPT, PAGE_LOOK_MS } = await import('../page-secret.js');
+const END_CHECK_START = endCheckScript([], []).slice(0, 40);
 
 function mainWindow() {
   return {
@@ -111,7 +151,6 @@ async function openPage() {
   await manager.createWebview(sessionId, 0, 0, 800, 600);
   const page = views[views.length - 1].webContents;
   page.load('https://portal.example.com/login');
-  page.fields = { '#pw': new FakeInput('password'), '#user': new FakeInput('text') };
   return { manager, sessionId, page };
 }
 
@@ -120,8 +159,14 @@ beforeEach(() => {
   clip.text = '';
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 /** Lets the checks and sends a step started settle. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const holds = (manager: InstanceType<typeof WebSessionManager>, sessionId: string) => manager.agentPage(sessionId)!.secretTyped;
 
 describe('what agents did to the page in a tab', () => {
   it('starts with nothing, and keeps a script run and a typed secret until the tab loads another page', async () => {
@@ -144,7 +189,7 @@ describe('what agents did to the page in a tab', () => {
 
   it('carries the values typed into a page for one page only, so an address that holds one shows', async () => {
     const { manager, sessionId, page } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass']);
+    manager.markAgentPage(sessionId, 'secret', [SECRET]);
     page.load('https://portal.example.com/login?pw=s3cret+pass');
     expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, secretInAddress: true });
     page.load('https://portal.example.com/home?pw=s3cret+pass');
@@ -153,12 +198,11 @@ describe('what agents did to the page in a tab', () => {
 
   it("on a page an agent reached, starts the page's copy guard with the typed values when a secret is typed, before the secret is sent", async () => {
     const { manager, sessionId, page } = await openPage();
-    page.fields['#pw'] = new FakeInput('password');
     await manager.beforeAgentRequest(sessionId);
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
-    await manager.fillInput(sessionId, '#pw', 's3cret pass', true);
-    expect(page.sent.map(([world]) => world)).toEqual([COPY_GUARD_WORLD, 0]);
-    expect(page.sent[0][1]).toBe(copyGuardScript(['s3cret pass']));
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    expect(page.sent.map(([world]) => world)).toEqual([COPY_GUARD_WORLD, COPY_GUARD_WORLD]);
+    expect(page.sent[0][1]).toBe(copyGuardScript([SECRET]));
     manager.markAgentPage(sessionId, 'scripted');
     expect(page.sent).toHaveLength(2);
   });
@@ -166,18 +210,18 @@ describe('what agents did to the page in a tab', () => {
   it('limits a page only the user uses in nothing: no copy guard, and the page may write to the clipboard', async () => {
     const { manager, sessionId, page } = await openPage();
     const contents = page as unknown as { id: number };
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
     expect(page.sent).toEqual([]);
     expect(manager.pageHoldsSecret(contents)).toBe(false);
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: true });
+    expect(holds(manager, sessionId)).toBe(true);
   });
 
   it("starts the limits when an agent's request reaches the page, before the request runs", async () => {
     const { manager, sessionId, page } = await openPage();
     const contents = page as unknown as { id: number };
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
     await manager.beforeAgentRequest(sessionId);
-    expect(page.sent).toEqual([[COPY_GUARD_WORLD, copyGuardScript(['s3cret pass'])]]);
+    expect(page.sent).toEqual([[COPY_GUARD_WORLD, copyGuardScript([SECRET])]]);
     expect(manager.pageHoldsSecret(contents)).toBe(true);
     expect(manager.pageHoldsSecret({ id: -1 })).toBe(false);
     expect(manager.pageHoldsSecret(null)).toBe(false);
@@ -187,7 +231,7 @@ describe('what agents did to the page in a tab', () => {
 
   it('says a page holds a secret while any tab of any web session does, and through the page after the filled one', async () => {
     const { manager, sessionId, page } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass']);
+    manager.markAgentPage(sessionId, 'secret', [SECRET]);
     const filledTab = manager.getTabList(sessionId).activeTabId;
     const otherTab = manager.createTab(sessionId, 'https://elsewhere.example.net/');
     manager.switchTab(sessionId, otherTab);
@@ -212,34 +256,39 @@ describe('what agents did to the page in a tab', () => {
 });
 
 describe('filling a field', () => {
+  const valueOf = (page: FakeWebContents, selector: string) => page.inPage(`document.querySelector('${selector}').value`);
+
   it('fills only a password field when told to, checked by the script that fills it', async () => {
     const { manager, sessionId, page } = await openPage();
     expect(await manager.fillInput(sessionId, '#user', 'not-for-a-text-field', true)).toBe('not_password');
-    expect(page.fields['#user'].value).toBe('');
+    expect(valueOf(page, '#user')).toBe('');
     expect(await manager.fillInput(sessionId, '#pw', 'for-the-password-field', true)).toBe(true);
-    expect(page.fields['#pw'].value).toBe('for-the-password-field');
+    expect(valueOf(page, '#pw')).toBe('for-the-password-field');
   });
 
   it('fills any field otherwise, and says when there is none', async () => {
     const { manager, sessionId, page } = await openPage();
     expect(await manager.fillInput(sessionId, '#user', 'admin')).toBe(true);
-    expect(page.fields['#user'].value).toBe('admin');
+    expect(valueOf(page, '#user')).toBe('admin');
     expect(await manager.fillInput(sessionId, '#missing', 'admin', true)).toBe(false);
   });
 });
 
 describe('a single-page app the login was filled into', () => {
-  /** The password filled into the login form by a fill that is done, as an agent's fill or Conduit's own does. */
+  /** The password filled into the login form by the fill the secret typing rule allows unasked. */
   async function filledLogin() {
     const opened = await openPage();
-    opened.manager.markAgentPage(opened.sessionId, 'secret', ['s3cret pass'], 'fill');
-    await opened.manager.fillInput(opened.sessionId, '#pw', 's3cret pass', true);
+    opened.manager.markAgentPage(opened.sessionId, 'secret', [SECRET], 'fill');
+    await opened.manager.fillInput(opened.sessionId, '#pw', SECRET, true);
     return opened;
   }
 
+  /** The app signs in: the login form leaves the page, the address stays. */
+  const signIn = (page: FakeWebContents) => page.inPage(`document.querySelector('#login').remove(); document.body.append('Welcome')`);
+
   it('stops holding the secret once it signed in with no new page and the value is gone', async () => {
     const { manager, sessionId, page } = await filledLogin();
-    page.stillHolds = false;
+    signIn(page);
     await manager.beforeAgentRequest(sessionId);
     expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, anyPageHoldsSecret: false });
     expect(manager.pageHoldsSecret(page as unknown as { id: number })).toBe(false);
@@ -247,67 +296,227 @@ describe('a single-page app the login was filled into', () => {
 
   it('checks again when the app changes its route', async () => {
     const { manager, sessionId, page } = await filledLogin();
-    page.stillHolds = false;
+    signIn(page);
     page.emit('did-navigate-in-page', {}, 'https://portal.example.com/#/dashboard');
     await settled();
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false });
+    expect(holds(manager, sessionId)).toBe(false);
   });
 
-  it('keeps holding it while the field is still filled or the page shows the value', async () => {
+  it('keeps holding it while the field is still in the page, even emptied', async () => {
     const { manager, sessionId, page } = await filledLogin();
     await manager.beforeAgentRequest(sessionId);
     expect(page.checks).toBe(1);
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: true });
+    expect(holds(manager, sessionId)).toBe(true);
     expect(manager.pageHoldsSecret(page as unknown as { id: number })).toBe(true);
+    page.inPage(`document.querySelector('#pw').value = ''`);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
   });
 
-  it('keeps holding it while the fill is on its way, whatever a check finds', async () => {
+  it('keeps holding it while the page shows the value anywhere: a new field the app drew, the text, the address', async () => {
+    const { manager, sessionId, page } = await filledLogin();
+    signIn(page);
+    page.inPage(`var again = document.createElement('input'); again.type = 'password'; again.value = ${JSON.stringify(SECRET)}; document.body.append(again)`);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+    page.inPage(`document.body.innerHTML = ''`);
+    page.dom.reconfigure({ url: 'https://portal.example.com/#/welcome?pw=s3cret%20pass' });
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('keeps holding it until a new page once agent input that could change text reached the page (fill, Home, a character, then the form goes)', async () => {
+    const { manager, sessionId, page } = await filledLogin();
+    manager.agentEditsText(sessionId, false)();
+    page.inPage(`document.querySelector('#pw').value = 'sZ3cret pass'`);
+    signIn(page);
+    page.inPage(`var edited = document.createElement('input'); edited.value = 'sZ3cret pass'; document.body.append(edited)`);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+    page.load('https://portal.example.com/home');
+    expect(holds(manager, sessionId)).toBe(false);
+  });
+
+  it('keeps holding it once a look found the filled field changed, though no agent input was seen and the field later goes', async () => {
+    const { manager, sessionId, page } = await filledLogin();
+    page.inPage(`document.querySelector('#pw').value = 's3cret passZ'`);
+    await manager.beforeAgentRequest(sessionId);
+    page.inPage(`document.querySelector('#pw').value = ''`);
+    signIn(page);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('keeps holding a value marked while agent input that could change text was still on its way', async () => {
     const { manager, sessionId, page } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
-    page.stillHolds = false;
+    const typing = manager.agentEditsText(sessionId, true);
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    typing();
+    signIn(page);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('keeps holding it while the fill is on its way, whatever the page holds', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    signIn(page);
     await manager.beforeAgentRequest(sessionId);
     expect(page.checks).toBe(0);
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: true });
+    expect(holds(manager, sessionId)).toBe(true);
   });
 
   it('keeps holding a value typed as keys until the tab loads another page', async () => {
     const { manager, sessionId, page } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'keys');
-    page.stillHolds = false;
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'keys');
+    signIn(page);
     await manager.beforeAgentRequest(sessionId);
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: true });
+    expect(holds(manager, sessionId)).toBe(true);
     page.load('https://portal.example.com/home');
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false });
+    expect(holds(manager, sessionId)).toBe(false);
   });
 
   it('keeps a value filled into a field that is not a password field, which the page may show elsewhere unseen', async () => {
     const { manager, sessionId, page } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
-    await manager.fillInput(sessionId, '#user', 's3cret pass');
-    page.stillHolds = false;
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#user', SECRET);
+    signIn(page);
     await manager.beforeAgentRequest(sessionId);
-    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: true });
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('keeps a value the user allowed into a password field, since that fill is not the one the rule allows unasked (the page may have run an agent script)', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#pw', SECRET);
+    signIn(page);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('lets a fill that typed nothing end with the rest', async () => {
+    const { manager, sessionId } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    expect(await manager.fillInput(sessionId, '#user', SECRET, true)).toBe('not_password');
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(false);
+  });
+});
+
+describe('a page that does not answer', () => {
+  it('holds an agent request up no longer than one look, and keeps its mark', async () => {
+    vi.useFakeTimers();
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    page.inPage(`document.querySelector('#login').remove()`);
+    page.answers = false;
+    let done = false;
+    const before = manager.beforeAgentRequest(sessionId).then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(PAGE_LOOK_MS - 1);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(2 * PAGE_LOOK_MS);
+    await before;
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it("holds up no request for another session's page", async () => {
+    const { manager, sessionId: stuck, page: stuckPage } = await openPage();
+    manager.markAgentPage(stuck, 'secret', [SECRET], 'keys');
+    stuckPage.answers = false;
+    const other = manager.createSession('https://other.example.org/');
+    await manager.createWebview(other, 0, 0, 800, 600);
+    views[views.length - 1].webContents.load('https://other.example.org/');
+    await manager.beforeAgentRequest(other);
+    await manager.beforeAgentRequest(null);
+    expect(stuckPage.checks).toBe(0);
+  });
+});
+
+describe('a page the tab goes back to', () => {
+  const putBack = (value: string) => `<form id="login"><input id="user" type="text" value="${value}"><input id="pw" type="password"></form>`;
+
+  it('holds what was typed into a text field of it before, from before the browser shows it until a new page loads', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#user', SECRET);
+    page.load('https://portal.example.com/next', '<p>next</p>');
+    expect(holds(manager, sessionId)).toBe(false);
+
+    const seen: boolean[] = [];
+    page.once('did-start-navigation', () => seen.push(holds(manager, sessionId)));
+    page.back(putBack(SECRET));
+    expect(seen).toEqual([true]);
+    expect(holds(manager, sessionId)).toBe(true);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+
+    page.load('https://portal.example.com/later', '<p>later</p>');
+    await settled();
+    expect(holds(manager, sessionId)).toBe(false);
+  });
+
+  it('holds an edited value too, which no look could find again', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'keys');
+    page.load('https://portal.example.com/next', '<p>next</p>');
+    page.back(putBack('sZ3cret pass'));
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('holds it on a reload of the page', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'keys');
+    page.reloadPage(putBack(SECRET));
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(true);
+  });
+
+  it('drops it once the browser says a page that replaced itself loaded as a new page', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'keys');
+    page.replace('https://portal.example.com/dashboard', '<p>dashboard</p>');
+    expect(holds(manager, sessionId)).toBe(true);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(false);
+  });
+
+  it('holds nothing from a page whose secret went only into a password field, which the browser never puts back, and looks at no new page', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    page.load('https://portal.example.com/home', '<p>home</p>');
+    const looks = page.checks;
+    expect(holds(manager, sessionId)).toBe(false);
+    page.back(LOGIN_FORM);
+    await manager.beforeAgentRequest(sessionId);
+    expect(holds(manager, sessionId)).toBe(false);
+    expect(page.checks).toBe(looks);
   });
 });
 
 describe('the clipboard while an agent works', () => {
   it('drops a value typed into a page an agent reached before any agent request runs, wherever it acts', async () => {
     const { manager, sessionId } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
-    clip.text = 'pw: s3cret pass';
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    clip.text = `pw: ${SECRET}`;
     await manager.beforeAgentRequest(null);
-    expect(clip.text).toBe('pw: s3cret pass');
+    expect(clip.text).toBe(`pw: ${SECRET}`);
 
     await manager.beforeAgentRequest(sessionId);
     expect(clip.text).toBe('');
-    clip.text = 's3cret pass';
+    clip.text = SECRET;
     await manager.beforeAgentRequest('an-rdp-session');
     expect(clip.text).toBe('');
   });
 
   it('leaves anything else on the clipboard alone', async () => {
     const { manager, sessionId } = await openPage();
-    manager.markAgentPage(sessionId, 'secret', ['s3cret pass'], 'fill');
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
     clip.text = 'order 1234';
     await manager.beforeAgentRequest(sessionId);
     expect(clip.text).toBe('order 1234');

@@ -14,6 +14,8 @@ import {
   type DiscoveryResult,
   type FillResult,
 } from './autofill.js';
+import { COPY_GUARD_WORLD } from './copy-guard.js';
+import { loginFillScript } from './field-fill.js';
 import {
   buildSelectorPickerScript,
   buildCancelPickerScript,
@@ -75,9 +77,9 @@ export async function fillFields(
 
   if (!tab?.view) throw new Error(`No webview for session ${sessionId}`);
   console.log(`[autofill] fillFields session=${sessionId.slice(0, 8)} userSelector=${userSelector ?? 'none'} pwSelector=${pwSelector ? 'set' : 'none'}`);
-  const raw = await tab.view.webContents.executeJavaScript(
-    buildFillScript(userSelector, pwSelector, username, password),
-  );
+  const raw = await tab.view.webContents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [
+    { code: loginFillScript(userSelector, pwSelector, username, password) },
+  ]) as string;
   const result = JSON.parse(raw) as FillResult;
   if (result.error) {
     console.error(`[autofill] fill script error: ${result.error}`);
@@ -178,6 +180,8 @@ export interface AutofillResult {
   success: boolean;
   phase: string;
   fieldsFilled: string[];
+  /** The password went into a password field, and Conduit's world noted it (field-fill.ts). */
+  passwordField?: boolean;
   error?: string;
 }
 
@@ -248,6 +252,7 @@ export async function executeAutofill(
         success: true,
         phase: 'complete_multistep',
         fieldsFilled: [...fill1.fieldsFilled, ...fill2.fieldsFilled],
+        passwordField: fill2.passwordField === true,
       };
     } else {
       if (!userSel && !pwSel) {
@@ -260,6 +265,7 @@ export async function executeAutofill(
         success: fill.fieldsFilled.length > 0,
         phase: 'complete',
         fieldsFilled: fill.fieldsFilled,
+        passwordField: fill.passwordField === true,
       };
     }
   } catch (err) {

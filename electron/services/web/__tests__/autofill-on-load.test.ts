@@ -10,7 +10,16 @@ class FakeWebContents extends EventEmitter {
   readonly id = FakeWebContents.nextId++;
   url = '';
   readonly scripts: string[] = [];
-  readonly navigationHistory = { canGoBack: () => true, canGoForward: () => true, goBack: () => undefined, goForward: () => undefined };
+  /** How many documents the tab loaded; each is a new history entry. */
+  loads = 0;
+  readonly navigationHistory = {
+    canGoBack: () => true,
+    canGoForward: () => true,
+    goBack: () => undefined,
+    goForward: () => undefined,
+    getActiveIndex: () => this.loads - 1,
+    length: () => this.loads,
+  };
   sendInputEvent = () => undefined;
   insertText = async () => undefined;
   reload = () => undefined;
@@ -24,11 +33,17 @@ class FakeWebContents extends EventEmitter {
   openHandler: ((details: { url: string; disposition: string }) => unknown) | null = null;
   /** Whether the page still holds the password, as Conduit's check finds it. */
   stillHolds = true;
-  /** Scripts sent to Conduit's own world in the page. */
+  /** Whether the password field the login is filled into is a password field. */
+  passwordField = true;
+  /** Copy guard scripts sent to Conduit's own world in the page. */
   readonly guarded: string[] = [];
   executeJavaScriptInIsolatedWorld = async (_world: number, scripts: { code: string }[]) => {
-    if (scripts.some(({ code }) => code.startsWith(PRESENCE_START))) return this.stillHolds;
-    this.guarded.push(...scripts.map(({ code }) => code));
+    const code = scripts.map((s) => s.code).join('\n');
+    if (code.startsWith(END_CHECK_START)) return !this.stillHolds;
+    if (code === LOAD_TYPE_SCRIPT) return 0;
+    if (code.startsWith(LOGIN_FILL_START)) return this.fill(code);
+    if (code.startsWith(FIELD_FILL_START)) return { filled: true, password: false };
+    this.guarded.push(code);
     return undefined;
   };
   getURL = () => this.url;
@@ -40,17 +55,21 @@ class FakeWebContents extends EventEmitter {
   afterUsername: (() => void) | null = null;
   executeJavaScript = async (script: string) => {
     this.scripts.push(script);
-    if (script.includes(FAKE_PASSWORD)) return JSON.stringify({ fieldsFilled: ['password'] });
-    if (script.includes(FAKE_USER)) {
-      this.afterUsername?.();
-      return JSON.stringify({ fieldsFilled: ['username'] });
-    }
     return JSON.stringify(this.discovery);
   };
+
+  /** Conduit's login fill, run in its own world. */
+  private fill(script: string): string {
+    this.scripts.push(script);
+    if (script.includes(FAKE_PASSWORD)) return JSON.stringify({ fieldsFilled: ['password'], passwordField: this.passwordField });
+    this.afterUsername?.();
+    return JSON.stringify({ fieldsFilled: ['username'], passwordField: false });
+  }
 
   /** A page finished loading at `url` (after any redirects). */
   finishLoad(url: string): void {
     this.url = url;
+    this.loads += 1;
     this.emit('did-navigate', {}, url);
     this.emit('did-finish-load');
   }
@@ -115,7 +134,11 @@ const { SessionDrivers } = await import('../../session-drivers.js');
 const { OpenVaultRegistry } = await import('../../open-vaults.js');
 const { registerWebHandlers } = await import('../../../ipc/web.js');
 const { runAsCaller } = await import('../../request-caller.js');
-const PRESENCE_START = (await import('../page-secret.js')).presenceScript([]).slice(0, 40);
+const { endCheckScript, LOAD_TYPE_SCRIPT } = await import('../page-secret.js');
+const END_CHECK_START = endCheckScript([], []).slice(0, 40);
+const { fieldFillScript, loginFillScript } = await import('../field-fill.js');
+const LOGIN_FILL_START = loginFillScript(null, null, null, null).slice(0, 20);
+const FIELD_FILL_START = fieldFillScript('', '', false).slice(0, 20);
 
 const SITE = 'https://app.example.com';
 const ELSEWHERE = 'https://elsewhere.example.net/';
@@ -528,10 +551,10 @@ describe("Conduit's own fill and the agent's reads of the page", () => {
   it('marks a page filled on load as holding a secret, before the fill goes out, until the tab loads another page', async () => {
     const { sessionId, firstTab } = await userOpensAsset();
     const marked: boolean[] = [];
-    const run = firstTab.executeJavaScript;
-    firstTab.executeJavaScript = async (script: string) => {
-      if (script.includes(FAKE_PASSWORD)) marked.push(page(sessionId).secretTyped);
-      return run(script);
+    const run = firstTab.executeJavaScriptInIsolatedWorld;
+    firstTab.executeJavaScriptInIsolatedWorld = async (world: number, scripts: { code: string }[]) => {
+      if (scripts.some(({ code }) => code.startsWith(LOGIN_FILL_START) && code.includes(FAKE_PASSWORD))) marked.push(page(sessionId).secretTyped);
+      return run(world, scripts);
     };
 
     firstTab.finishLoad(`${SITE}/login`);
@@ -643,6 +666,28 @@ describe("Conduit's own fill and the agent's reads of the page", () => {
     await state.webManager.beforeAgentRequest(sessionId);
     expect(page(sessionId)).toMatchObject({ secretTyped: false, anyPageHoldsSecret: false });
     expect(state.webManager.pageHoldsSecret(contents)).toBe(false);
+  });
+
+  it('keeps the mark until a new page when the password went into a field that is not a password field', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.passwordField = false;
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+    firstTab.stillHolds = false;
+    await state.webManager.beforeAgentRequest(sessionId);
+    expect(page(sessionId).secretTyped).toBe(true);
+    firstTab.finishLoad(`${SITE}/home`);
+    expect(page(sessionId).secretTyped).toBe(false);
+  });
+
+  it('keeps the mark until a new page when the login was filled into a page an agent ran a script in', async () => {
+    const { sessionId, firstTab } = await scriptedLoginPage();
+    questions.response = 0;
+    await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
+    expect(firstTab.filled).toBe(true);
+    firstTab.stillHolds = false;
+    await state.webManager.beforeAgentRequest(sessionId);
+    expect(page(sessionId).secretTyped).toBe(true);
   });
 
   it("keeps the mark while the login is still in the page, and starts the limits at an agent's first request", async () => {

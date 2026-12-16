@@ -24,7 +24,7 @@ import {
 } from '../services/secrets/secret-typing-rule.js';
 import type { AgentPage } from '../services/web/manager.js';
 import { describeRequest } from './request-detail.js';
-import { inputMayCarryOut, inputMayPaste } from './page-input.js';
+import { inputMayCarryOut, inputMayEditText, inputMayPaste } from './page-input.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, type IpcResponse } from './ipc-response.js';
@@ -50,6 +50,7 @@ export type GuardState = Omit<DestinationState, 'destinationPins' | 'webManager'
   readonly webManager: DestinationState['webManager'] & {
     markAgentPage(sessionId: string, mark: 'scripted' | 'secret', values?: readonly string[], how?: 'fill' | 'keys'): void;
     beforeAgentRequest(sessionId: string | null): Promise<void>;
+    agentEditsText(sessionId: string, underWay: boolean): () => void;
   };
   readonly destinationPins: Pick<DestinationPins, 'matches' | 'pin'>;
   readonly approvalQueue: ApprovalQueue;
@@ -276,15 +277,37 @@ function runSubstituted(request: GuardRequest, state: GuardState, vault: GuardVa
     throw e;
   }
   const secretRefs = use.refs.filter((ref) => isSecretPart(partOf(ref)));
-  if (PAGE_TYPING.has(request.type) && secretRefs.length > 0) {
-    const sessionId = sessionOf(request);
-    const values = secretRefs.map((ref) => resolveRef(vault, ref).value);
-    const how = request.type === 'WebSessionFillInput' ? 'fill' : 'keys';
-    if (sessionId === null || !markPage(state, sessionId, 'secret', values, how)) {
-      return Promise.resolve(errorResponse('WEB_ERROR', `The page is gone. ${NOT_TYPED}`));
-    }
+  if (!PAGE_TYPING.has(request.type) || secretRefs.length === 0) return handOn(state, next)(substituted);
+  const sessionId = sessionOf(request);
+  const values = secretRefs.map((ref) => resolveRef(vault, ref).value);
+  const how = request.type === 'WebSessionFillInput' ? 'fill' : 'keys';
+  // Marks already on the session's pages first: this request's own mark is made after.
+  const sent = editsSent(state, request);
+  if (sessionId === null || !markPage(state, sessionId, 'secret', values, how)) {
+    sent();
+    return Promise.resolve(errorResponse('WEB_ERROR', `The page is gone. ${NOT_TYPED}`));
   }
-  return next(substituted);
+  return next(substituted).finally(sent);
+}
+
+/**
+ * Agent input that could change the text of a page of its web session (page-input.ts) ends any early
+ * end of the marks on the session's pages, in the turn it is handed on (page-secret.ts). Input that
+ * lands over time does the same to marks made until it is done; a fill writes once, in the script that
+ * sends it. Returns the call that says it is done.
+ */
+function editsSent(state: GuardState, request: GuardRequest): () => void {
+  const sessionId = sessionOf(request);
+  if (sessionId === null || !inputMayEditText(request.type, request.payload ?? {})) return () => undefined;
+  return state.webManager.agentEditsText(sessionId, request.type !== 'WebSessionFillInput');
+}
+
+/** Hands a request on, after `editsSent`. */
+function handOn(state: GuardState, next: Next): Next {
+  return (request) => {
+    const sent = editsSent(state, request);
+    return next(request).finally(sent);
+  };
 }
 
 /** How the agent could read the asked secrets back at their own asset; undefined when any goes off its asset. */
@@ -325,7 +348,7 @@ async function typeUnasked(
 /** Runs the request with its refs typed only where the rule allows, asking the user where it doesn't. */
 function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: GuardCaller, next: Next, reached: Reached): Promise<IpcResponse> {
   const use = secretUseOf(request);
-  if (!use) return next(request);
+  if (!use) return handOn(state, next)(request);
 
   const vault = reached.unlocked();
   if (!vault) {
@@ -339,7 +362,7 @@ function typeWhereAllowed(request: GuardRequest, state: GuardState, caller: Guar
     if (e instanceof SecretRefError) return Promise.resolve(errorResponse(e.code, e.message));
     throw e;
   }
-  if (uses.length === 0) return next(request);
+  if (uses.length === 0) return handOn(state, next)(request);
   const before = destinationOf(state, request, reached);
   const verdicts = uses.map((u) => typingVerdict(u.ownership, before.destination, u.part));
   const verdict = combinedVerdict(verdicts);
@@ -462,9 +485,12 @@ export async function guardSecrets(
   const own = withoutGuardFields(request);
   // Before anything about the request is decided: whether pages still hold their secrets, and the limits on the page it reaches.
   await state.webManager.beforeAgentRequest(sessionOf(own));
+  if (caller.signal?.aborted) {
+    return errorResponse('CALLER_GONE', "The request's connection closed before it could run. Nothing was done.");
+  }
   const access = pageAccessOf(own);
   const response = access !== null
-    ? await guardPage(own, access, state, caller, reached, next)
+    ? await guardPage(own, access, state, caller, reached, handOn(state, next))
     : await typeWhereAllowed(own, state, caller, next, reached);
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;

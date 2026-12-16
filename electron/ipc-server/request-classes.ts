@@ -137,6 +137,11 @@ export function requestTool(type: string): string | null {
   return Object.hasOwn(REQUEST_TOOLS, type) ? REQUEST_TOOLS[type] : null;
 }
 
+/** Every request type a tool (or the app for one) sends. */
+export function requestTypes(): readonly string[] {
+  return Object.keys(REQUEST_TOOLS);
+}
+
 /** Requests that take a tool's class though no MCP tool sends them. */
 const SENT_BY_NO_TOOL: ReadonlySet<string> = new Set(['WebSessionCreate', 'WebSessionClose']);
 

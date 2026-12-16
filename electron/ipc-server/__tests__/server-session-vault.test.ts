@@ -158,6 +158,7 @@ function makeState() {
       agentPage: (id: string) => ({ key: id, checkable: true, scripted: false, secretTyped: false, secretInAddress: false, anyPageHoldsSecret: false }),
       markAgentPage: () => {},
       beforeAgentRequest: async () => {},
+      agentEditsText: () => () => undefined,
     },
     closeSessions: async (ids: readonly string[]) => {
       for (const id of ids) {

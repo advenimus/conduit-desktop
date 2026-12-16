@@ -8,7 +8,7 @@
 
 import { WebContentsView } from 'electron';
 import type { CertException } from './cert-exceptions.js';
-import { PageSecret } from './page-secret.js';
+import { PageSecret, type HistorySpot } from './page-secret.js';
 
 export interface WebTabInfo {
   id: string;
@@ -59,6 +59,9 @@ export class WebTab {
 
   /** Counts the pages loaded in the tab; the marks below are about the page loaded now. */
   page = 0;
+
+  /** The tab's place in its history after the last document or route it loaded; null before the first. */
+  historySpot: HistorySpot | null = null;
 
   /** An agent ran a script in the page: it could pass on whatever is typed into it. */
   agentScripted = false;
