@@ -27,10 +27,11 @@ const PHONE = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const PHONE_KEY = PHONE.publicKey.export({ format: 'der', type: 'spki' }).subarray(-65);
 
 function offers(approvalKey: Buffer | null = PHONE_KEY) {
-  const clock = { now: 1_000_000 };
+  /** `now` moves forward only; `wallBack` is how far the computer's clock was set back. */
+  const clock = { now: 1_000_000, wallBack: 0 };
   let n = 0;
   let nonces = 0;
-  const store = new ApprovalOffers({ now: () => clock.now, newId: () => `offer-${++n}`, newNonce: () => `nonce-${++nonces}`, linkId: LINK_ID, approvalKey });
+  const store = new ApprovalOffers({ now: () => clock.now - clock.wallBack, clock: () => clock.now, newId: () => `offer-${++n}`, newNonce: () => `nonce-${++nonces}`, linkId: LINK_ID, approvalKey });
   return { store, clock };
 }
 
@@ -116,6 +117,15 @@ describe('offers to answer a question from the phone', () => {
     expect(store.check(answer({ offer: 'offer-9' }))).toEqual(expired);
     clock.now += NORMAL_OFFER_MS;
     expect(store.check(answer())).toEqual(expired);
+  });
+
+  it("ends an offer on its own clock, though the computer's clock was set back, and signs the wall time", () => {
+    const { store, clock } = offers();
+    const offer = store.offer(asked());
+    expect(offer.expiresAt).toBe(1_000_000 + NORMAL_OFFER_MS);
+    clock.wallBack = 60 * 60_000;
+    clock.now += NORMAL_OFFER_MS;
+    expect(store.check(answer())).toMatchObject({ ok: false, error: { code: 'expired' } });
   });
 
   it('lets an always-ask question be allowed only with the phone key’s signature over this offer, within two minutes', () => {

@@ -40,6 +40,7 @@ import { teamTrust } from './team-trust-ipc.js';
 import { trustedVaults } from './vault-trust.js';
 import { hostUnlockState, type HostUnlockState } from '../services/remote/host-state.js';
 import { pairingPlanCheck } from '../services/remote/pairing-plan.js';
+import { monotonicNow } from '../services/monotonic-clock.js';
 
 /** Events that change a chat's row in the list: it started, asks, stopped, or moved. */
 const LIST_EVENTS: ReadonlySet<ChatEvent['type']> = new Set([
@@ -158,7 +159,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     scheduleNames: () => new Map(scheduler.list().map((c) => [c.id, c.name])),
     providerBlocks: providerBlocks({
       check: (provider, signIn) => checkProvider(provider, { signIn }),
-      now: () => Date.now(),
+      now: monotonicNow,
       changed: () => holder.links?.hostChanged(),
     }),
     ...(options.memory ? { memory: options.memory } : {}),
@@ -167,7 +168,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
   });
   const scheduled = createRemoteScheduled({ scheduler, scrub });
   const notes = createLastUsedNotes({
-    now: () => Date.now(),
+    now: monotonicNow,
     write: async (linkId) => {
       const { error } = await auth.getDb().rpc('pairing_touch', { p_id: linkId });
       if (error) throw Object.assign(new Error('the server did not note the use'), { name: 'BackendError' });

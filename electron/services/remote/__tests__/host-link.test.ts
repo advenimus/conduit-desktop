@@ -39,6 +39,7 @@ function world(opts: { signedIn?: boolean; plan?: boolean; approvalKey?: null } 
   const state = { signedIn: opts.signedIn ?? true, plan: opts.plan ?? true };
   const wrote: string[] = [];
   let clock = 1000;
+  let ticks = 0;
   const host = new HostLink(link, {
     chats,
     scheduled: NO_SCHEDULED,
@@ -47,6 +48,7 @@ function world(opts: { signedIn?: boolean; plan?: boolean; approvalKey?: null } 
     signedIn: () => state.signedIn,
     planAllows: async () => state.plan,
     now: () => (clock += 5),
+    clock: () => (ticks += 5),
     wrote: (chatId) => wrote.push(chatId),
   });
   const phone = new RemotePhone(link, phoneKey);
@@ -179,9 +181,9 @@ describe("the host's side of a paired phone's chat link", () => {
     await w.ask('chat.read', { chatId: 'gone' });
     expect(w.logged).toStrictEqual([
       { remoteName: "Sam's iPhone", request: 'chats.list', chatId: null, result: 'ran', errorCode: null, at: 1005, durationMs: 5 },
-      { remoteName: "Sam's iPhone", request: 'chat.send', chatId: 'c1', result: 'ran', errorCode: null, at: 1015, durationMs: 5 },
-      { remoteName: "Sam's iPhone", request: 'chat.start', chatId: 'new-chat', result: 'ran', errorCode: null, at: 1025, durationMs: 5 },
-      { remoteName: "Sam's iPhone", request: 'chat.read', chatId: 'gone', result: 'failed', errorCode: 'NOT_FOUND', at: 1035, durationMs: 5 },
+      { remoteName: "Sam's iPhone", request: 'chat.send', chatId: 'c1', result: 'ran', errorCode: null, at: 1010, durationMs: 5 },
+      { remoteName: "Sam's iPhone", request: 'chat.start', chatId: 'new-chat', result: 'ran', errorCode: null, at: 1015, durationMs: 5 },
+      { remoteName: "Sam's iPhone", request: 'chat.read', chatId: 'gone', result: 'failed', errorCode: 'NOT_FOUND', at: 1020, durationMs: 5 },
     ]);
   });
 
@@ -508,7 +510,7 @@ describe('answering a question from the paired phone', () => {
     const w = world();
     const chats = w.chats;
     chats.list.mockResolvedValue({ chats: [], needsYou: [QUESTION] });
-    const host = new HostLink(w.link, { chats, scheduled: NO_SCHEDULED, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, planAllows: async () => true, now: () => clock });
+    const host = new HostLink(w.link, { chats, scheduled: NO_SCHEDULED, send: (f) => w.sent.push(...f), log: () => {}, signedIn: () => true, planAllows: async () => true, now: () => clock, clock: () => clock });
     await host.receive(w.phone.hello());
     w.phone.answer(w.take()[0]);
     const send = async (t: string, args?: Record<string, unknown>) => {

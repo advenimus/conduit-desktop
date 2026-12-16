@@ -207,6 +207,18 @@ describe('the desktop side of a relay link', () => {
     expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-2' })]);
   });
 
+  it('tries the refresh again 30 s later when the relay is busy and names no wait', async () => {
+    const h = harness();
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    h.latest().events.onMessage(Buffer.from(JSON.stringify({ type: 'busy' })), false);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(h.latest().sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.latest().sent).toHaveLength(1);
+  });
+
   it('never refreshes sooner than 10 s or later than 3 minutes, whatever the relay asks', async () => {
     const h = harness({ silenceMs: 3_600_000 });
     h.link.start();
@@ -356,6 +368,21 @@ describe('the desktop side of a relay link', () => {
     await vi.advanceTimersByTimeAsync(LIVE_ANSWER_GRACE_MS);
     expect(h.latest().closedWith).toBeNull();
     expect(h.sockets).toHaveLength(1);
+    h.link.stop();
+  });
+
+  it("keeps refreshing on time and minting within its budget when the computer's clock is set back", async () => {
+    const h = harness({ silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    vi.setSystemTime(new Date('2026-12-03T11:00:00Z'));
+    for (let i = 1; i <= 4; i += 1) {
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      expect(h.latest().sent).toHaveLength(i);
+    }
+    expect(h.latest().closedWith).toBeNull();
+    expect(h.link.state).toBe('open');
     h.link.stop();
   });
 

@@ -11,6 +11,7 @@ export const PLAN_ANSWER_MAX_AGE_MS = 60_000;
 export interface PairingGateDeps {
   /** The plan check: the server's answer, else the plan last read from it. */
   ask(): Promise<boolean>;
+  /** A clock that only moves forward (monotonic-clock.ts): it times only how old the last answer is. */
   now(): number;
   onLapsed(): void;
 }
