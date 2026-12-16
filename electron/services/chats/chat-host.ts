@@ -163,6 +163,14 @@ interface QuietChat {
   memoryOffer: ReturnType<typeof memoryOfferOf>;
 }
 
+/** A quiet chat opening again; `stopped` is why a vault lock stopped it, which its message or change is told. */
+interface Opening {
+  done: Promise<void>;
+  stopped: string | null;
+}
+
+const lockedWords = (why: VaultLockPause): string => `Paused because ${why.vault.name} is locked. Unlock it, then continue the chat.`;
+
 const UNREADABLE: BlockMemories = { vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0, failed: true };
 
 const STOPPED_NOTE = 'Stopped';
@@ -202,8 +210,8 @@ export class ChatHost {
   private readonly lines = new Map<string, ChatLines>();
   /** Open chats gone quiet: only this and their reach are held until they are opened again. */
   private readonly quiet = new Map<string, QuietChat>();
-  /** Quiet chats being opened again from their saved record. */
-  private readonly waking = new Map<string, Promise<void>>();
+  /** Quiet chats being opened again from their saved record; a lock meanwhile stops the opening, saying why. */
+  private readonly waking = new Map<string, Opening>();
 
   constructor(
     private readonly factories: Partial<Record<ChatProvider, ProviderChatFactory>>,
@@ -340,17 +348,22 @@ export class ChatHost {
   /** Opens a quiet chat again from its saved record, once however many ask at the same time. */
   private wake(chatId: string): Promise<void> {
     const known = this.waking.get(chatId);
-    if (known) return known;
+    if (known) return known.done;
     const quiet = this.quiet.get(chatId);
     if (quiet === undefined || !this.options.reopen) return Promise.resolve();
     const reopen = this.options.reopen;
-    const waking = (async () => {
-      const { point, saved } = await reopen(chatId);
-      if (this.quiet.get(chatId) !== quiet) throw new Error('This chat was closed.');
-      await this.reopenChat(chatId, quiet.provider, point, saved, null, quiet);
+    const opening: Opening = { done: Promise.resolve(), stopped: null };
+    opening.done = (async () => {
+      try {
+        const { point, saved } = await reopen(chatId);
+        if (this.quiet.get(chatId) !== quiet) throw new Error('This chat was closed.');
+        await this.reopenChat(chatId, quiet.provider, point, saved, null, quiet);
+      } catch (err) {
+        throw opening.stopped === null ? err : new Error(opening.stopped);
+      }
     })().finally(() => this.waking.delete(chatId));
-    this.waking.set(chatId, waking);
-    return waking;
+    this.waking.set(chatId, opening);
+    return opening.done;
   }
 
   /** The open chat's provider chat, opening a quiet chat again first. */
@@ -513,7 +526,7 @@ export class ChatHost {
 
   /** The chats open here, quiet ones included. */
   openChats(): string[] {
-    return [...this.chats.keys(), ...[...this.quiet.keys()].filter((chatId) => !this.chats.has(chatId))];
+    return [...new Set([...this.chats.keys(), ...this.quiet.keys(), ...this.waking.keys()])];
   }
 
   /**
@@ -521,9 +534,11 @@ export class ChatHost {
    * its questions taken down. Continue opens it again. False when the chat is not open here.
    */
   pause(chatId: string, why: VaultLockPause): boolean {
-    if (this.quiet.has(chatId) && !this.waking.has(chatId)) {
-      this.quiet.delete(chatId);
-      this.options.reaches?.end(chatId);
+    // A quiet chat, or one opening again: the lock wins, so it never opens on a vault that locked meanwhile.
+    const opening = this.waking.get(chatId);
+    if (!this.chats.has(chatId) && (opening || this.quiet.has(chatId))) {
+      if (opening) opening.stopped = lockedWords(why);
+      this.close(chatId);
       this.publish({ chatId, event: { type: 'paused', reason: 'vault_locked', ...why } });
       return true;
     }
