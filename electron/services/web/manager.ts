@@ -38,6 +38,7 @@ import { newHistoryEntry, type FillEnd } from './page-secret.js';
 import { ScriptResidue, webOrigin } from './script-residue.js';
 import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { getDataDir } from '../env-config.js';
+import { inCheckedDocument } from './page-document.js';
 
 const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
 
@@ -1088,8 +1089,8 @@ export class WebSessionManager implements EndsSessions {
   /** Read content from the active tab by executing JavaScript. */
   async readContent(sessionId: string, selector?: string, format?: string): Promise<string> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return interaction.webReadContent(wv2, tab?.view ?? undefined, selector, format);
+    if (wv2) return interaction.webReadContent(wv2, undefined, selector, format);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webReadContent(undefined, view, selector, format));
   }
 
   /** Get the current URL of the active tab. */
@@ -1175,8 +1176,9 @@ export class WebSessionManager implements EndsSessions {
   async clickElement(sessionId: string, selector: string): Promise<boolean> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return autofill.clickElement(wv2, tab, sessionId, selector);
+    if (wv2) return autofill.clickElement(wv2, undefined, sessionId, selector);
+    const tab = this.getActiveTabOrThrow(sessionId);
+    return this.inPage(tab, () => autofill.clickElement(undefined, tab, sessionId, selector));
   }
 
   /**
@@ -1330,7 +1332,9 @@ export class WebSessionManager implements EndsSessions {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
     const tab = wv2 ? null : this.getActiveTabOrThrow(sessionId);
-    const { outcome, passwordField } = await interaction.webFillInput(wv2, tab?.view ?? undefined, selector, value, passwordFieldOnly);
+    const { outcome, passwordField } = tab === null
+      ? await interaction.webFillInput(wv2, undefined, selector, value, passwordFieldOnly)
+      : await this.inPage(tab, (view) => interaction.webFillInput(undefined, view, selector, value, passwordFieldOnly));
     // Only the fill the secret typing rule allows unasked goes into a password field of a page no agent ran a script in.
     if (tab !== null) tab.secret.filled(value, outcome !== true ? 'nothing' : passwordFieldOnly && passwordField ? 'password' : 'other');
     return outcome;
@@ -1472,15 +1476,25 @@ export class WebSessionManager implements EndsSessions {
 
   async getInteractiveElements(sessionId: string): Promise<unknown> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webGetInteractiveElements(wv2, view);
+    if (wv2) return interaction.webGetInteractiveElements(wv2, undefined);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webGetInteractiveElements(undefined, view));
   }
 
   async executeJs(sessionId: string, code: string): Promise<unknown> {
     this.noteDriver(sessionId);
     const wv2 = this.wv2Sessions.get(sessionId);
-    const view = wv2 ? undefined : this.getActiveTabOrThrow(sessionId).view ?? undefined;
-    return interaction.webExecuteJs(wv2, view, code);
+    if (wv2) return interaction.webExecuteJs(wv2, undefined, code);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webExecuteJs(undefined, view, code));
+  }
+
+  /**
+   * Runs a page script of a request the secret guard checked in the page it checked, the one in the
+   * tab now (page-document.ts); the guard hands the request on in the turn it checks it.
+   */
+  private inPage<T>(tab: WebTab, run: (view: WebContentsView) => Promise<T>): Promise<T> {
+    const view = tab.view;
+    if (!view) throw new Error('No webview available');
+    return inCheckedDocument(view.webContents, () => tab.page, () => run(view));
   }
 
   // ──────────────────────────────────────────────────────────────

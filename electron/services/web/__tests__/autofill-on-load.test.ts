@@ -28,6 +28,8 @@ class FakeWebContents extends EventEmitter {
   reload = () => undefined;
   getTitle = () => '';
   isDestroyed = () => false;
+  /** Each page here loads at once. */
+  isLoadingMainFrame = () => false;
   setUserAgent = () => undefined;
   setBackgroundThrottling = () => undefined;
   setWindowOpenHandler = (fn: (details: { url: string; disposition: string }) => unknown) => {

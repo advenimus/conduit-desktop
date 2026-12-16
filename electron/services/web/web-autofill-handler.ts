@@ -17,6 +17,7 @@ import {
 import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { finite } from './page-input-scripts.js';
 import { loginFillScript } from './field-fill.js';
+import { inCheckedDocument } from './page-document.js';
 import {
   buildSelectorPickerScript,
   buildCancelPickerScript,
@@ -78,9 +79,11 @@ export async function fillFields(
 
   if (!tab?.view) throw new Error(`No webview for session ${sessionId}`);
   console.log(`[autofill] fillFields session=${sessionId.slice(0, 8)} userSelector=${userSelector ?? 'none'} pwSelector=${pwSelector ? 'set' : 'none'}`);
-  const raw = await tab.view.webContents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [
+  // Into the page the caller just found on the login's site, never the next one (page-document.ts).
+  const contents = tab.view.webContents;
+  const raw = await inCheckedDocument(contents, () => tab.page, () => contents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [
     { code: loginFillScript(userSelector, pwSelector, username, password) },
-  ]) as string;
+  ])) as string;
   const result = JSON.parse(raw) as FillResult;
   if (result.error) {
     console.error(`[autofill] fill script error: ${result.error}`);
