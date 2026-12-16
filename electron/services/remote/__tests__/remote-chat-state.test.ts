@@ -56,7 +56,7 @@ describe('the words a phone is sent (vectors shared with the phone)', () => {
 
   it.each(words.questions.map((q) => [q.title, q] as const))('titles a question "%s" and says why it asked', (_title, q) => {
     expect(questionTitle(q.detail)).toBe(q.title);
-    expect(questionWhy(q.kind, q.mode)).toBe(q.why);
+    expect(questionWhy(q.kind, q.mode, q.detail)).toBe(q.why);
   });
 
   it.each(words.details.map((d) => [d.note, d] as const))('splits a note at the Details marker: %j', (_note, d) => {
