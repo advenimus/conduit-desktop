@@ -192,6 +192,23 @@ describe('a VNC connection ends', () => {
     expect(ended[0]).toMatch(/^The VNC connection failed: /);
   });
 
+  it('when the server resizes the screen past the size Conduit accepts, saying so, before making room for it', async () => {
+    const server = await serve({ offers: [1] });
+    const ended: string[] = [];
+    const connection = await open(server, {}, (message) => ended.push(message));
+    await pictureColour(connection);
+
+    const resize = Buffer.alloc(16);
+    resize.writeUInt16BE(1, 2);
+    resize.writeUInt16BE(16_384, 8);
+    resize.writeUInt16BE(16_384, 10);
+    resize.writeInt32BE(-223, 12);
+    server.sendToAll(resize);
+
+    await vi.waitFor(() => expect(ended).toEqual(['The VNC connection failed: a 16384×16384 screen is larger than the 67108864 pixels this client accepts']));
+    expect(connection.frame()).toMatchObject({ width: 4, height: 3 });
+  });
+
   it('not when Conduit closes it', async () => {
     const server = await serve({ offers: [1] });
     const ended: string[] = [];
@@ -256,6 +273,15 @@ describe('a VNC login that fails says why in plain words', () => {
     const message = await open(server, { password: 'pw' }).then(() => 'logged in', (e: Error) => e.message);
     expect(message).toBe('This VNC server offers no login method Conduit supports.');
     expect(server.chosen).toEqual([]);
+  });
+
+  // A 20-byte ServerInit could otherwise have the main process allocate gigabytes for the screen.
+  it('a server that claims a screen larger than Conduit accepts', async () => {
+    expect(await failure({ offers: [1], width: 8_193, height: 8_192, noPixels: true }, {})).toBe(
+      'The VNC connection failed: a 8193×8192 screen is larger than the 67108864 pixels this client accepts',
+    );
+    const atLimit = await serve({ offers: [1], width: 8_192, height: 8_192, noPixels: true });
+    expect((await open(atLimit)).width).toBe(8_192);
   });
 
   it('a server that blocks logins after too many failed tries', async () => {

@@ -1,3 +1,36 @@
+diff --git a/node_modules/rfb2/dist/client.js b/node_modules/rfb2/dist/client.js
+index 1ce2eba..da6747d 100644
+--- a/node_modules/rfb2/dist/client.js
++++ b/node_modules/rfb2/dist/client.js
+@@ -50,6 +50,12 @@ const CLIP = {
+ };
+ /** The default `maxClipboardBytes`. */
+ const CLIPBOARD_LIMIT = 10 * 1024 * 1024;
++/** Largest screen accepted, in pixels (several 8K displays side by side); guards allocations driven by the server. */
++const MAX_SCREEN_PIXELS = 1 << 26;
++function checkScreenSize(width, height) {
++    if (width * height > MAX_SCREEN_PIXELS)
++        throw protocolError(`a ${width}×${height} screen is larger than the ${MAX_SCREEN_PIXELS} pixels this client accepts`);
++}
+ const handlers = {
+     [S.None]: noneAuth,
+     [S.VNC]: (ctx) => vncAuth(ctx),
+@@ -497,6 +503,7 @@ export class RfbClient extends EventEmitter {
+         const outcome = await this.#negotiateSecurity(t);
+         t.write(Buffer.from([this.#options.shared === false ? 0 : 1]));
+         const init = await r.read(24);
++        checkScreenSize(init.readUInt16BE(0), init.readUInt16BE(2));
+         this.width = init.readUInt16BE(0);
+         this.height = init.readUInt16BE(2);
+         this.serverPixelFormat = readPixelFormat(init, 4);
+@@ -794,6 +801,7 @@ export class RfbClient extends EventEmitter {
+         }
+     }
+     #resize(width, height, screens) {
++        checkScreenSize(width, height);
+         const changed = width !== this.width || height !== this.height;
+         this.screens = screens;
+         this.width = width;
 diff --git a/node_modules/rfb2/dist/security/dh.js b/node_modules/rfb2/dist/security/dh.js
 index b34ad09..29f9946 100644
 --- a/node_modules/rfb2/dist/security/dh.js
