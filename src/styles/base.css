@@ -221,11 +221,9 @@
 @keyframes cv-title-in {
   from {
     opacity: 0;
-    transform: translateX(-0.3em);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
   }
 }
 
@@ -262,7 +260,6 @@
     animation: cv-title-out var(--c-motion-fast) var(--c-ease-out) forwards;
   }
   .animate-title-in {
-    display: inline-block;
     animation: cv-title-in var(--c-motion-close) var(--c-ease-out) both;
   }
 }

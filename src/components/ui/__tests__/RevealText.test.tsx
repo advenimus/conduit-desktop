@@ -59,6 +59,17 @@ describe("RevealText", () => {
     expect(el.textContent).toBe("Backup failure on db-01");
   });
 
+  it("holds the screen-reader copy of the new text in the playing box, which is positioned so it clips that copy", () => {
+    reducedMotion(false);
+    const { container, rerender } = render(shown("Check the disk on db-01 and clean up old logs if it is nearly full", false));
+    rerender(shown("Named Check disk space", true));
+    const el = title(container);
+    const copy = el.querySelector(".sr-only") as HTMLElement;
+    expect(copy.parentElement).toBe(el);
+    expect(el.classList.contains("relative")).toBe(true);
+    expect(el.classList.contains("truncate")).toBe(true);
+  });
+
   it("swaps at once for a change that was not made automatically, such as a rename", () => {
     reducedMotion(false);
     const { container, rerender } = render(shown("Backup failure on db-01", true));

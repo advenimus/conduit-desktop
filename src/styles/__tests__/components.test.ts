@@ -131,3 +131,15 @@ describe("unified title bar (macOS)", () => {
     expect(readRepoFile("src", "styles", "tokens.css")).toContain("--c-tabstrip-h: 38px;");
   });
 });
+
+describe("the chat title reveal", () => {
+  it("brings the words in by opacity alone, inline, so the line cuts to its ellipsis as the settled title does", () => {
+    expect(declsOf(".animate-title-in")).not.toHaveProperty("display");
+    const moved = new Set<string>();
+    root.walkAtRules("keyframes", (rule) => {
+      if (rule.params !== "cv-title-in") return;
+      rule.walkDecls((d) => void moved.add(d.prop));
+    });
+    expect([...moved]).toEqual(["opacity"]);
+  });
+});

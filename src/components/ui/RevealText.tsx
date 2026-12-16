@@ -3,9 +3,11 @@ import { cx } from "./cx";
 
 /**
  * While it plays, the text is a box of its own that clips and ends in its own ellipsis, so the ellipsis
- * fades with the old text; top-aligned, it keeps the line's height.
+ * fades with the old text; top-aligned, it keeps the line's height. Positioned, it also holds and clips the
+ * screen-reader copy of the new text, which would otherwise sit past the old text's end and widen whatever
+ * scrolls around the title.
  */
-const PLAYING = "inline-block max-w-full truncate align-top";
+const PLAYING = "relative inline-block max-w-full truncate align-top";
 
 /** From the first word's start to the last one's: the new text reads in left to right, well inside half a second in all. */
 const WORDS_SPREAD_MS = 120;
@@ -26,8 +28,8 @@ function prefersReducedMotion(): boolean {
 /**
  * Text that changes in place. A change to text made automatically (a chat's generated title) fades the
  * old text out, then brings the new text in word by word; any other change, the first render, and every
- * change under reduced motion swap at once. Only opacity and transform move, so the line keeps its height,
- * and the plain text (with its ellipsis) is back once the reveal ends.
+ * change under reduced motion swap at once. Only opacity moves and the words stay inline, so the line lays
+ * out and cuts to its ellipsis exactly as the plain text does once the reveal ends.
  */
 export function RevealText({ text, reveal, className, onAnimationEnd, ...rest }: RevealTextProps) {
   const shown = useRef({ text, reveal });
