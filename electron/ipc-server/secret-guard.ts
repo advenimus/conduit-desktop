@@ -58,10 +58,12 @@ export type GuardState = Omit<DestinationState, 'destinationPins' | 'webManager'
 
 type Reached = RequestVault<GuardVault>;
 
-/** Who sent the request, and a signal that fires when its connection closes. */
+/** Who sent the request, a signal that fires when its connection closes, and how to tell it the user is being asked. */
 export interface GuardCaller {
   readonly agent: AgentIdentity | null;
   readonly signal?: AbortSignal;
+  /** Tells the caller the request waits for the user, so it stops timing the call (server.ts WAITING_LINE). */
+  readonly waiting?: () => void;
 }
 
 interface GuardRequest {
@@ -205,6 +207,7 @@ async function askThenRun(
   before: DestinationView & { label: DestinationLabel },
   reason: ShownReason | undefined,
 ): Promise<IpcResponse> {
+  caller.waiting?.();
   const answer = await state.approvalQueue.ask({
     kind: 'always_ask',
     vault: questionVault,
@@ -423,6 +426,7 @@ async function guardPage(
     sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
     entryName: () => null,
   });
+  caller.waiting?.();
   const answer = await state.approvalQueue.ask({
     kind: 'always_ask',
     vault: questionVault,

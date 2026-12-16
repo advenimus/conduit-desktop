@@ -218,7 +218,7 @@ async function answerRequest(
     runWithAgentClaims(request, state, agent, () =>
       gateChatCall(request, gate, chatGateDeps(state, agent, reached), () =>
         gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached), () =>
-          guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal }, reached),
+          guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal, waiting }, reached),
         ),
       ),
     ),

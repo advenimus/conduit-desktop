@@ -964,6 +964,24 @@ describe('a page a secret was typed into', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
+  it('tells the caller it waits for the user before it asks, so the call is not timed out', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    const waiting = vi.fn();
+    const next = vi.fn(async () => successResponse({ image: '' }));
+    const pending = guardSecrets({ type: 'WebSessionScreenshot', payload: { session_id: 'w' } }, s.state, next, { agent: null, waiting }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(waiting).toHaveBeenCalledTimes(1);
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    await pending;
+
+    const typing = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, s.state, next, { agent: null, waiting }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(waiting).toHaveBeenCalledTimes(2);
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    await typing;
+  });
+
   it('shows the script in the question, and Once runs it on that page', async () => {
     const s = onLoginPage();
     await fillUnasked(s);
