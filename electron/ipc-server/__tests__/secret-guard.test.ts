@@ -53,6 +53,8 @@ const state = {
   webManager: {
     getUrl: (): string => { throw new Error('not a web session'); },
     getFocusedFrameUrl: (): string | null => { throw new Error('not a web session'); },
+    agentPage: () => { throw new Error('not a web session'); },
+    markAgentPage: () => { throw new Error('not a web session'); },
   },
   // Every destination is pinned on this device: these tests are about refs and scrubbing.
   destinationPins: { matches: () => true, pin: () => {} },
@@ -69,17 +71,27 @@ beforeEach(() => {
   clearSecretScrubber();
 });
 
+/** Answers Once to the question the request raises: a terminal shows what is typed into it, so typing there always asks. */
+async function allowOnce(reason: string) {
+  await vi.waitFor(() => expect(state.approvalQueue.listPending()).toHaveLength(1));
+  const [question] = state.approvalQueue.listPending();
+  expect(question.detail).toMatchObject({ type: 'type_secret', reason });
+  state.approvalQueue.answer(question.request_id, { choice: 'once' });
+}
+
 describe('guardSecrets', () => {
   it('types the real value but hands back only the ref', async () => {
     const next = vi.fn(async (req: { payload?: Record<string, unknown> }) =>
       successResponse({ output: `ran: ${req.payload?.command as string}`, exit_code: 0 }));
-    const res = await guardSecrets(
+    const pending = guardSecrets(
       { type: 'TerminalExecute', payload: { session_id: 's', command: `echo {{secret:${SECRET}|Local admin}}` } },
       state,
       next,
       { agent: null },
       reachedVault(state),
     );
+    await allowOnce('command');
+    const res = await pending;
     expect(next.mock.calls[0][0].payload?.command).toBe('echo hunter2-long');
     expect(res.payload).toEqual({ output: `ran: echo {{secret:${SECRET}|Local admin}}`, exit_code: 0 });
   });
@@ -87,7 +99,9 @@ describe('guardSecrets', () => {
   it('substitutes refs inside terminal keystroke bytes', async () => {
     const next = vi.fn(async (_req: { payload?: Record<string, unknown> }) => successResponse({ screen: '' }));
     const data = Array.from(new TextEncoder().encode(`{{secret:${SECRET}}}\r`));
-    await guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 's', data } }, state, next, { agent: null }, reachedVault(state));
+    const pending = guardSecrets({ type: 'TerminalSendKeys', payload: { session_id: 's', data } }, state, next, { agent: null }, reachedVault(state));
+    await allowOnce('terminal');
+    await pending;
     const sent = new TextDecoder().decode(Uint8Array.from(next.mock.calls[0][0].payload?.data as number[]));
     expect(sent).toBe('hunter2-long\r');
   });
@@ -148,13 +162,15 @@ describe('guardSecrets', () => {
         blockReads(null);
         return { type: 'Error' as const, payload: { code: 'TERMINAL_BUSY', message: `busy running ${req.payload?.command as string}` } };
       });
-      const res = await guardSecrets(
+      const pending = guardSecrets(
         { type: 'TerminalExecute', payload: { session_id: 's', command: `echo {{secret:${SECRET}}}` } },
         state,
         next,
         { agent: null },
         reachedVault(state),
       );
+      await allowOnce('command');
+      const res = await pending;
       expect(next.mock.calls[0][0].payload?.command).toBe('echo hunter2-long');
       expect(res).toEqual({ type: 'Error', payload: { code: 'VAULT_LOCKED', message: 'Vault is locked' } });
     });

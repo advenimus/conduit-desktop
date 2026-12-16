@@ -29,7 +29,7 @@ const WHERE = "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-meta";
 
 /** What the call would do, where, and why this chat asks. */
 function ToolCallRows({ question, detail }: { question: Question; detail: ToolCallDetail }) {
-  const why = questionWhy("normal", question.mode);
+  const why = questionWhy(question.kind, question.mode, detail);
   return (
     <>
       {detail.summary && !detail.schedule && (
@@ -40,8 +40,8 @@ function ToolCallRows({ question, detail }: { question: Question; detail: ToolCa
         {detail.target && !detail.schedule && <Row label="Asset">{detail.target}</Row>}
         <Row label="Vault">{question.vault.name}</Row>
       </dl>
-      {/* An always-ask question says why next to its answers. */}
-      {question.kind !== "always_ask" && <p className="text-meta text-ink-muted">{why}</p>}
+      {/* An always-ask question says why next to its answers, unless a secret it could show is the reason. */}
+      {(question.kind !== "always_ask" || detail.reason) && <p className="text-meta text-ink-muted">{why}</p>}
     </>
   );
 }

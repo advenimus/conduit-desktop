@@ -22,6 +22,7 @@ const SESSION_FIELDS = ['session_id', 'connection_id'] as const;
 const ENTRY_FIELDS = ['entry_id', 'id', 'credential_id', 'secret_id', 'article_id'] as const;
 const TEXT_FIELDS = ['command', 'text', 'url', 'code', 'query', 'name'] as const;
 const KEY_BYTES = new Set(['TerminalSendKeys', 'TerminalWrite']);
+const KEY_PRESSES = new Set(['WebSessionSendKey', 'RdpSendKey', 'VncSendKey']);
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
@@ -58,18 +59,58 @@ function targetOf(type: string, payload: Payload, names: DetailLookups): string 
   return target.kind === 'session' ? names.sessionName(target.id) : names.entryName(target.id);
 }
 
+/** Bytes in a UTF-8 sequence that starts with `lead`; 0 for a byte no sequence starts with. */
+function sequenceLength(lead: number): number {
+  if (lead < 0x80) return 1;
+  if (lead >= 0xc2 && lead <= 0xdf) return 2;
+  if (lead >= 0xe0 && lead <= 0xef) return 3;
+  if (lead >= 0xf0 && lead <= 0xf4) return 4;
+  return 0;
+}
+
+const byteEscape = (byte: number): string => `\\x${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+
+/** The keys as text, every byte that is not part of valid UTF-8 shown as `\xHH`, so the question shows all of them. */
 function keysOf(data: unknown): string | null {
   if (!Array.isArray(data)) return null;
-  try {
-    return str(utf8.decode(Uint8Array.from(data as number[])));
-  } catch {
-    return null;
+  const bytes = Uint8Array.from(data as number[]);
+  let out = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const length = sequenceLength(bytes[i]);
+    let text: string | null = null;
+    if (length > 0 && i + length <= bytes.length) {
+      try {
+        text = utf8.decode(bytes.subarray(i, i + length));
+      } catch {
+        text = null;
+      }
+    }
+    if (text === null) {
+      out += byteEscape(bytes[i]);
+      i += 1;
+    } else {
+      out += text;
+      i += length;
+    }
   }
+  return str(out);
+}
+
+/** A key press with its modifiers, as "Ctrl+Alt+Delete". */
+function keyPressOf(payload: Payload): string | null {
+  const key = str(payload.key);
+  if (key === null) return null;
+  const modifiers = Array.isArray(payload.modifiers) ? payload.modifiers.filter((m): m is string => typeof m === 'string' && m.length > 0) : [];
+  const action = str(payload.action);
+  const press = [...modifiers, key].join('+');
+  return action && action !== 'press' ? `${press} (${action})` : press;
 }
 
 /** The command, text or address in the agent's own words, uncut. */
 export function requestSummary(type: string, payload: Payload): string | null {
   if (KEY_BYTES.has(type)) return keysOf(payload.data);
+  if (KEY_PRESSES.has(type)) return keyPressOf(payload);
   if (type === 'ConnectionOpen') {
     const port = typeof payload.port === 'number' ? `:${payload.port}` : '';
     return `${str(payload.connection_type) ?? ''} ${str(payload.host) ?? ''}${port}`.trim() || null;

@@ -5,6 +5,7 @@ import { errorText } from "../../lib/errorText";
 import { Button, Callout, Dialog, FieldLabel, TextInput } from "../ui";
 import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
 import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
+import { questionTitle } from "../../../electron/services/chats/question-words";
 
 export type { Choice, Question, RevealDetail, ToolCallDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
 
@@ -63,7 +64,7 @@ export default function ApprovalDialog() {
   return (
     <Dialog
       open
-      title={QUESTION_TITLES[current.detail.type]}
+      title={current.detail.type === "type_secret" ? questionTitle(current.detail) : QUESTION_TITLES[current.detail.type]}
       icon="lock"
       tone="warn"
       width={448}

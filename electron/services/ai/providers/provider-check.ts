@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import { findProgram, type FindProgramOptions } from './find-program.js';
 import { buildProviderEnv } from './provider-env.js';
+import { programCommand } from './program-command.js';
 import { chatStart, ownKeyHelp, providerHelp, PROVIDER_NAMES, type ChatStart, type InstallJudgement } from './provider-help.js';
 import { OLDEST_VERSIONS, TESTED_VERSIONS, judgeVersion, readVersion, type ProviderProgram } from './provider-versions.js';
 import { claudeSignInFromAuthStatus, codexSignInFromAccount, signInLabel, type SignIn } from './sign-in.js';
@@ -40,10 +41,11 @@ export interface ProviderCheckOptions extends FindProgramOptions {
 /** stdout of a run, whatever its exit code (a signed-out `auth status` may exit non-zero), or null. */
 function run(executable: string, args: string[], env: Record<string, string>): Promise<string | null> {
   return new Promise((resolve) => {
+    const command = programCommand(executable, args);
     const child = execFile(
-      executable,
-      args,
-      { env, shell: process.platform === 'win32' && executable.toLowerCase().endsWith('.cmd') },
+      command.file,
+      command.args,
+      { env, shell: command.shell, windowsHide: true },
       (err, stdout) => {
         clearTimeout(timer);
         resolve(typeof stdout === 'string' && stdout.trim() !== '' ? stdout : err ? null : '');

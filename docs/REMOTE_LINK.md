@@ -304,7 +304,11 @@ No arguments. Result:
   `tool_call` has `target`, `summary` and `summary_cut` (shown above); a `reveal` has `secret_kind` (`credential` or
   `secret`), `target_name`, `owner_name` (the asset a secret is kept with, or null) and `purpose`; a
   `type_secret` has `secrets` (each with `target_name`, `owner_name` and `part`) and `destination`
-  (`name`, `kind`, `connection_type`, `address`). `summary` is the whole command, text or address,
+  (`name`, `kind`, `connection_type`, `address`), and `reason` when every secret goes to its own
+  asset but the agent could read it back there (`command`, `terminal`, `screen`, `field` or
+  `page_script`; absent: off its asset, and from older hosts). A `tool_call` that reads a page a
+  secret was typed into carries `reason` `page_has_secret`. The phone shows the host's `title` and
+  `why`, which say this in the desktop's words; an unknown `reason` is ignored. `summary` is the whole command, text or address,
   never cut. `summary_cut` is true when it is longer than 300 characters (absent from older hosts:
   read it as false). A view that shows only part of `summary` (a list row, a notification) says the
   rest is in the question, and Allow once is offered only where the whole summary can be read. Show
