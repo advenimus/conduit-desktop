@@ -74,7 +74,9 @@ goes as parts, in order, with nothing else between them:
 The receiver joins the parts and reads the whole as one message. A part out of order, a part with no
 first part, a whole message between parts, a changed part count, or a message larger than the
 receiver takes ends the session. The host takes messages of up to 1 MiB from a phone; a phone should
-take at least 16 MiB from the host.
+take at least 16 MiB from the host. The phone lets a message in parts larger than it takes go part
+by part instead, and the session goes on: an answer (the host writes `v` and `re` first) fails its own
+request with "The host's answer is too large to show here.", and the request is not sent again.
 
 ### Requests (phone to host)
 
@@ -116,7 +118,10 @@ Answers can come in a different order from the requests.
 `memory.undo`, `memory.keep` and `memory.offer_decline` act once per id. Sent again under the same id, in the same session or a
 later one, they are not acted on twice: the host answers with the first answer (the host remembers
 the last 200 such ids per link while it runs). A retry after a refusal needs a new id. Reads are read
-again.
+again. The phone sends every request still waiting for its answer again under its id when a session
+opens, including after the app was in the background: leaving the app pauses the link and fails
+nothing, and a request's 30 s run only while the link is up. Only signing out or losing the pairing
+fails what is still on its way.
 
 ### Pushes (host to phone)
 
