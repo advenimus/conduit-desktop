@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 import { ClaudeChat, type ClaudeChatDeps, type ClaudeChatResume } from '../claude-chat.js';
+import { closeAllAndWait } from './chats-ended.js';
 import { ChatHost, type ProviderChatResumer } from '../chat-host.js';
 import { applyChatEvents, newTranscript, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
@@ -27,9 +28,9 @@ const { createClaudeStandIn } = (await import('../../../../scripts/provider-stan
   createClaudeStandIn(opts: { tapes: string[] }): ClaudeStandIn;
 };
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const c of cleanups.splice(0)) c();
+const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
 });
 
 function folder(): string {
@@ -87,8 +88,10 @@ function appRun(standIn: ClaudeStandIn, workDir: string) {
     },
     rules,
   );
+  const closeAll = () => closeAllAndWait(host, published);
+  cleanups.push(closeAll);
   const events = () => published.map((p) => p.event);
-  return { host, queue, events };
+  return { host, closeAll, queue, events };
 }
 
 async function until<T>(read: () => T | undefined | null | false, what: string): Promise<T> {
@@ -115,7 +118,7 @@ describe('a chat that was waiting on a question when Conduit closed (provider st
     // Conduit closes as the question waits: its record ends with the question.
     const saved: ChatEvent[] = before.events().slice(0, before.events().indexOf(asked) + 1);
     await until(() => before.events().some((e) => e.type === 'ended'), 'the first process to end');
-    before.host.closeAll();
+    await before.closeAll();
 
     expect(pausedChat(saved)?.questions.map((q) => q.id)).toEqual([(asked as { id: string }).id]);
     const point = resumePoint(saved);
@@ -143,6 +146,6 @@ describe('a chat that was waiting on a question when Conduit closed (provider st
     const answers = standIn.state().log.filter((l) => l.kind === 'canUseTool').map((l) => l.behavior);
     expect(answers).toEqual([null, 'allow']);
     expect(standIn.state().diverged).toBeNull();
-    after.host.closeAll();
+    await after.closeAll();
   });
 });

@@ -177,6 +177,8 @@ export class CodexChat implements ProviderChat {
 
 export class CodexChats {
   private server: CodexAppServer | null = null;
+  /** Every app-server started whose process has not ended, the one in use and any still stopping. */
+  private readonly running = new Set<CodexAppServer>();
   private starting: Promise<CodexAppServer> | null = null;
   private pendingNote: string | null = null;
   private readonly open = new Set<CodexChat>();
@@ -214,14 +216,13 @@ export class CodexChats {
     }
   }
 
+  /** Closes every chat and app-server, and settles once each app-server's process has ended. */
   async dispose(): Promise<void> {
     const server = this.server;
     this.server = null;
     for (const chat of [...this.open]) chat.close();
-    if (server) {
-      server.close();
-      await server.stopped;
-    }
+    server?.close();
+    await Promise.all([...this.running].map((s) => s.stopped));
   }
 
   private async openChat(
@@ -295,7 +296,9 @@ export class CodexChats {
     fs.mkdirSync(this.deps.chatFolder, { recursive: true });
     const server = await CodexAppServer.start(install.path, install.env, this.deps.chatFolder);
     this.server = server;
+    this.running.add(server);
     void server.stopped.then(() => {
+      this.running.delete(server);
       if (this.server === server) this.server = null;
     });
     return server;

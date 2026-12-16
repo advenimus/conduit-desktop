@@ -25,15 +25,8 @@ const { CodexChats } = await import('../codex-chats.js');
 import type { Answer, Question } from '../../../approval-queue.js';
 import type { ChatEvent } from '../../../chats/chat-events.js';
 import { replyEnded } from './codex-reply.js';
+import { createCodexStandIn } from './codex-stand-in.js';
 
-interface CodexStandIn {
-  executable: string;
-  state(): { diverged: string | null; log: Array<Record<string, any>> };
-  close(): void;
-}
-const { createCodexStandIn } = (await import('../../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[] }): CodexStandIn;
-};
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {

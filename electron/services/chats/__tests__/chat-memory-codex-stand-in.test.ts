@@ -15,15 +15,8 @@ import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import type { BlockMemories } from '../../memory/memory-block.js';
 import { replyEnded } from '../../ai/codex/__tests__/codex-reply.js';
+import { createCodexStandIn, type CodexStandIn } from '../../ai/codex/__tests__/codex-stand-in.js';
 
-interface CodexStandIn {
-  executable: string;
-  state(): { diverged: string | null; log: Array<Record<string, any>> };
-  close(): void;
-}
-const { createCodexStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[] }): CodexStandIn;
-};
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {

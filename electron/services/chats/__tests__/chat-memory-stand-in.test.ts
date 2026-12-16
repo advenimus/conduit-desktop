@@ -8,6 +8,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 import { ClaudeChat, type ClaudeChatDeps, type ClaudeChatResume } from '../claude-chat.js';
+import { closeAllAndWait } from './chats-ended.js';
 import { ChatHost, type ProviderChatResumer } from '../chat-host.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
@@ -25,9 +26,9 @@ const { createClaudeStandIn } = (await import('../../../../scripts/provider-stan
   createClaudeStandIn(opts: { tapes: string[] }): ClaudeStandIn;
 };
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const c of cleanups.splice(0)) c();
+const cleanups: Array<() => unknown> = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0).reverse()) await c();
 });
 
 function folder(): string {
@@ -75,13 +76,15 @@ function appRun(standIn: ClaudeStandIn, workDir: string, memories: BlockMemories
     { now: () => Date.now(), closeSessions: async () => {}, memories: () => memories },
     rules,
   );
+  const closeAll = () => closeAllAndWait(host, published);
+  cleanups.push(closeAll);
   const events = () => published.map((p) => p.event);
   const turn = async (send: () => Promise<void>) => {
     const before = events().filter((e) => e.type === 'turn_ended').length;
     await send();
     for (let i = 0; i < 1000 && events().filter((e) => e.type === 'turn_ended').length === before; i++) await new Promise((r) => setTimeout(r, 10));
   };
-  return { host, events, turn };
+  return { host, closeAll, events, turn };
 }
 
 const userTexts = async (sessionId: string) =>
@@ -102,7 +105,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     const chatId = before.host.start('claude', { context: { kind: 'asset', asset: { id: 'e1', name: 'web-01', type: 'ssh' }, vault: { id: 'lin-1', name: 'Personal' } } });
     await before.turn(() => before.host.send(chatId, 'Remember the code word PELICAN. Reply ok.'));
     const saved: ChatEvent[] = before.events();
-    before.host.closeAll();
+    await before.closeAll();
 
     const point = resumePoint(saved)!;
     const [first] = await userTexts(point.conversationId);
@@ -122,7 +125,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     const texts = await userTexts(point.conversationId);
     expect(texts.at(-1)).toBe('What was the code word?');
     expect(after.events().some((e) => e.type === 'memories_loaded')).toBe(false);
-    after.host.closeAll();
+    await after.closeAll();
     expect(standIn.state().diverged).toBeNull();
   });
 
@@ -136,7 +139,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     const chatId = run.host.start('claude', { memoryOff: true });
     await run.turn(() => run.host.send(chatId, 'Remember the code word PELICAN. Reply ok.'));
     const saved: ChatEvent[] = run.events();
-    run.host.closeAll();
+    await run.closeAll();
 
     const [first] = await userTexts(resumePoint(saved)!.conversationId);
     expect(first).toBe(`${MEMORY_OFF_LINE}\n\nRemember the code word PELICAN. Reply ok.`);
@@ -165,7 +168,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     const chatId = run.host.start('claude');
     await run.turn(() => run.host.send(chatId, 'Hello'));
     const [first] = await userTexts(resumePoint(run.events())!.conversationId);
-    run.host.closeAll();
+    await run.closeAll();
 
     const block = first.slice(0, first.indexOf('\n\nHello'));
     expect(block).toMatch(/the one from the vault the work belongs to wins for that work, and style preferences apply everywhere else; if it is unclear, ask the user once and save the answer/);
@@ -192,7 +195,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     const chatId = run.host.start('claude');
     await run.turn(() => run.host.send(chatId, 'Hello'));
     const [first] = await userTexts(resumePoint(run.events())!.conversationId);
-    run.host.closeAll();
+    await run.closeAll();
 
     expect(first.slice(0, first.indexOf('\n\nHello')).endsWith("Memories from 1 locked vault aren't loaded.\n3 more memories were left out; memory_list finds them.")).toBe(true);
     expect(run.events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 1, unreadable: 0, leftOut: 3 });

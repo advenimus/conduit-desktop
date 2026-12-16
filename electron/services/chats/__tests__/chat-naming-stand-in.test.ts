@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createClaudeStandIn, createCodexStandIn, standInTitle } from '../../../../scripts/provider-stand-ins/stand-in.mjs';
+import { createClaudeStandIn, createCodexStandIn, standInProcesses, standInTitle } from '../../../../scripts/provider-stand-ins/stand-in.mjs';
 import { claudeNamingArgs, claudeNamingReader, codexNamingLaunchArgs } from '../chat-naming-commands.js';
 import { NamingStopped, runOneShot } from '../chat-naming-run.js';
 import { runCodexNaming } from '../codex-naming-run.js';
@@ -37,7 +37,11 @@ beforeEach(() => {
   files = { instructions: path.join(dir, 'instructions.md'), settings: path.join(dir, 'claude-settings.json') };
 });
 
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+// A naming run settles as soon as it has its answer and stops its program, which may still be exiting.
+afterEach(async () => {
+  await expect.poll(() => standInProcesses(dir)).toEqual([]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 describe('the stand-ins answer the naming run', () => {
   it('Claude: the exact naming command gets a title made from the message, and no recorded process is used', async () => {

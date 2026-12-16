@@ -52,12 +52,11 @@ describe("the sign-in method a Claude chat's start-up shows (provider stand-ins)
       if (changed) shown.push(signInLabel('claude', changed));
     };
     show(signIn.account(await q.accountInfo()));
+    // Read to the end, so the process has exited before its stand-in's folder goes.
     for await (const msg of q) {
       show(signIn.observe(msg));
-      if (msg.type === 'result') break;
+      if (msg.type === 'result') close();
     }
-    close();
-    q.close();
 
     expect(shown).toEqual(['Claude subscription']);
     expect(signIn.current()).toEqual({ state: 'signed-in', method: 'subscription' });

@@ -14,15 +14,8 @@ import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import { resumePoint } from '../chat-record.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import { replyEnded } from '../../ai/codex/__tests__/codex-reply.js';
+import { createCodexStandIn, type CodexStandIn } from '../../ai/codex/__tests__/codex-stand-in.js';
 
-interface CodexStandIn {
-  executable: string;
-  state(): { diverged: string | null; log: Array<Record<string, any>> };
-  close(): void;
-}
-const { createCodexStandIn } = (await import('../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[] }): CodexStandIn;
-};
 
 /** The thread and turns of the recordings `resume-part1`, `resume-part2` and `fork-rewind`. */
 const ORIGINAL = '01a23a00-5519-7611-8a19-fc78cce1dd22';

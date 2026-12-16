@@ -16,15 +16,8 @@ import { ToolCallPasses, type PassBook } from '../../../chats/tool-call-passes.j
 import { toolCallClass } from '../../tool-classes.js';
 import { CodexChats } from '../codex-chats.js';
 import { replied, replyEnded } from './codex-reply.js';
+import { createCodexStandIn, type CodexStandIn } from './codex-stand-in.js';
 
-interface CodexStandIn {
-  executable: string;
-  state(): { diverged: string | null; log: Array<Record<string, any>> };
-  close(): void;
-}
-const { createCodexStandIn } = (await import('../../../../../scripts/provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[] }): CodexStandIn;
-};
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {

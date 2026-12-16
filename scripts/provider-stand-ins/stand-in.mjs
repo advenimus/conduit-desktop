@@ -2,6 +2,7 @@
 // a small executable that runs the fake program on a list of recordings, plus the folder it keeps its
 // state, session files and Codex home in. Nothing here ever reaches a real provider.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,6 +35,16 @@ function standInDir(dir) {
   return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-stand-in-')));
 }
 
+/** Ids of the processes running from `dir`: a stand-in's programs, started through its executable. */
+export function standInProcesses(dir) {
+  try {
+    return execFileSync('pgrep', ['-f', dir], { encoding: 'utf8' }).trim().split('\n').map(Number);
+  } catch (err) {
+    if (err.status === 1) return [];
+    throw err;
+  }
+}
+
 function handle({ dir, ownsDir, executable, stateFile, extra }) {
   return {
     dir,
@@ -47,7 +58,13 @@ function handle({ dir, ownsDir, executable, stateFile, extra }) {
     /** What the stand-in has replayed so far: { tapes, position, diverged, log }. */
     state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')),
     close() {
-      if (ownsDir) fs.rmSync(dir, { recursive: true, force: true });
+      if (!ownsDir) return;
+      // A process still running would write its state into the folder as it is removed.
+      const running = standInProcesses(dir);
+      if (running.length > 0) {
+        throw new StandInError(`a stand-in process (pid ${running.join(', ')}) still runs: wait until what started it has stopped it, then close the stand-in`);
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
     },
   };
 }
