@@ -18,7 +18,6 @@ import { Scheduler } from './scheduler.js';
 import { appPlanCheck } from './app-plan-check.js';
 import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
 import { outsideWindowUnlockWaits } from '../../ipc/tray.js';
-import type { AuthState } from '../auth/auth-service.js';
 
 export const SCHEDULED_CHATS_DIR = path.join('chats', 'scheduled');
 const LOG = '[scheduled]';
@@ -75,7 +74,7 @@ export function appScheduledDeps(): ScheduledIpcDeps {
 }
 
 /** The account and the tier the app knows it holds: a change of either may change what the plan allows. */
-function planOf(auth: AuthState): string {
+function planOf(auth: { readonly user: { readonly id: string } | null; readonly profile: { readonly tier_id: string | null } | null }): string {
   return JSON.stringify([auth.user?.id ?? null, auth.profile?.tier_id ?? null]);
 }
 
