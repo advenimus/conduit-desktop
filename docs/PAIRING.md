@@ -163,8 +163,10 @@ question) with a key it makes for this pairing alone, after the user says the co
 Every session after pairing is a new handshake of the same protocol, with the link prologue, the
 link secret as psk, and empty payloads. The host answers only the phone key it paired with; anything
 else (another key, the wrong secret, a removed link) gets no answer. Requests then travel only in
-transport messages. Requests repeated after a reconnect need their own ids, because the sequence
-counter starts again with each session. The requests, answers and pushes of a session are in
+transport messages. A request sent again after a reconnect keeps its id: the sequence counter starts
+again with each session, but the host remembers the ids it acted on across sessions, so a message,
+new chat or answer sent again under the same id is answered as before and not acted on twice
+(`docs/REMOTE_LINK.md`, "Sent again after a drop"). The requests, answers and pushes of a session are in
 `docs/REMOTE_LINK.md`.
 
 ## Removing a phone

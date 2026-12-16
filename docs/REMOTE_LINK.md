@@ -381,6 +381,107 @@ names `continueFrom` (older phones sent it) is refused with `bad_request` "A cha
 Start a new chat instead." rather than started without what it asked for. The chosen mode becomes the one used last. Answers `{"chatId":"…"}` once the
 first message was taken; when it could not be sent the new chat is closed and the answer says why.
 
+### `question.get`
+
+Arguments: `requestId`. Result: that one question, as in `needsYou`, with a fresh `offer`. The phone
+fetches it when it opens a question from a notification, and right before it asks for Face ID or
+Touch ID on an always-ask question. A question no longer waiting, or one the account cannot see, is
+answered `already_answered`. On a lookup session (Pushes to the phone, above) the question comes
+without its `call` and `offer`, and every other request is answered `refused` ("Open Conduit to do
+that.").
+
+### `question.answer`
+
+Arguments:
+
+```json
+{"requestId":"…","call":"<as shown>","offer":"<offer.id>","choice":"once","note":"…","sig":"<86 characters>"}
+```
+
+- `requestId` at most 100 characters; `call` and `offer` (the offer's `id`, a string) at most 128.
+- `choice` is one of the question's `choices`: `once`, `asset_in_chat` (normal questions of a chat) or
+  `deny`. `note` goes with `deny` only, as at the desktop (trimmed, at most 500 characters).
+- `sig` is the phone's approval key's signature over the offer and the choice (The signature, below),
+  at most 128 characters. It is required to allow an always-ask question (`kind` `always_ask`, any
+  choice but `deny`) and ignored otherwise. An older `verified` field is ignored.
+- Answers `{}` once the answer reached the question. The agent goes on; the phone hears `chats.changed`.
+
+See Answering a question below for what the host checks.
+
+### `chat.rewind_plan` and `chat.rewind`
+
+The phone rewinds a chat to before one of the user's own messages, as the desktop does: the chat
+goes back, the agent forgets everything after that point, and the part rewound past stays in the chat
+as a hidden part (`rewound` event). Nothing the agent did is undone, and the sessions it opened stay
+open unless asked. The message is named by the `id` of its `user_message` event; a provider that
+cannot rewind leaves it out. A chat can be rewound while it is open at the host (`live`) and no reply
+is in flight (`running` false); otherwise the answer is `failed` with the desktop's words.
+
+`chat.rewind_plan` takes `chatId` and `messageId` and answers what the desktop's confirm step shows,
+every text scrubbed of the open vaults' secret values:
+
+```json
+{"text":"<the message, which the phone puts back in its box>","messages":2,
+ "staysDone":[{"id":"…","tool":"terminal_execute","target":"web-01","summary":"systemctl restart nginx","outcome":"done"}],
+ "sessions":[{"id":"…","name":"web-01"}]}
+```
+
+`messages` is how many of the user's messages are hidden, this one included. `staysDone` lists every
+call after that point that may have changed something (`target` and `summary` may be null; `outcome`
+`running` or `cut_off`: it may not have finished). `sessions` are the sessions opened after that
+point that are still open.
+
+`chat.rewind` takes `chatId`, `messageId` and optional `closeSessions` (a boolean, default `false`:
+the sessions stay open, as at the desktop unless the user ticks "Also close the sessions opened after
+this point"). Answers `{}` once the chat went back; the phone hears the `rewound` event. A rewind is
+acted on once per id (Sent again after a drop, above).
+
+### `chat.picture`
+
+Pictures a tool returned (screenshots an agent took) come in `tool_result` events without their data
+(What events carry, below). The phone asks for one while it shows it: arguments `chatId`, `index` (the
+event's place in the chat) and `image` (the picture's place in the event's `images`, default 0).
+Result: `{"kind":"image","mediaType":"image/png","data":"<base64>"}`, or
+`{"kind":"removed","reason":"expired"}` for one dropped after 30 days or `"gone"` for one deleted or
+unreadable. The host reads it from its encrypted file on each request and keeps no copy for the
+phone. A picture over 12 MiB of base64, or an index with no picture, is answered `failed`. The phone
+shows it only on screen: it never saves or shares it, and drops it when it leaves the screen.
+
+### `chat.sessions`, `session.watch` and `session.unwatch`
+
+A chat's session cards as pictures. `chat.sessions` takes `chatId` and answers the sessions the chat
+owns now:
+
+```json
+{"sessions":[{"sessionId":"…","name":"web-01","kind":"terminal"},{"sessionId":"…","name":"desk","kind":"screen"}]}
+```
+
+`kind` is `terminal` (SSH or a local shell), `screen` (RDP or VNC) or `web`. Only sessions the chat
+owns are listed or shown: never another chat's, the user's own, an outside agent's, or one the user
+took over at the host (it is the user's from then on).
+
+While a session card is on screen the phone watches it: `session.watch` takes `chatId`, `sessionId`
+and optional `maxWidth` (a whole number of pixels, 320 to 2048, default 1024; any other is
+`bad_request`) and answers `{}` (`not_found` for a session the chat does not own). The host then
+takes a picture from the session at once and every 2 seconds, one at a time, and pushes it as
+`session.picture` only when it changed:
+
+```json
+{"kind":"image","mediaType":"image/jpeg","data":"<base64>","width":1024,"height":640}
+{"kind":"text","lines":["$ systemctl status nginx","…"]}
+```
+
+A screen or page comes as a JPEG no wider than `maxWidth`; a terminal comes as the last 24 lines of
+its screen as text, scrubbed of the open vaults' secret values with inline secrets masked. A session
+with no picture yet sends nothing until it has one. When the session leaves the chat (it closed, or
+the user took it over) the host pushes `ended` once and stops. `session.unwatch` takes `sessionId` and
+answers `{}`; the phone sends it as soon as the card leaves the screen. As with chats, the watches and
+unwatches of one session are served in the order they came, so an unwatch sent before the watch was
+answered still ends it. Up to 3 sessions are watched at once per session of the link (`refused`,
+"Watch at most 3 session pictures at once.", past that); watching one again replaces its watch (and
+its width). Every watch ends with the link's session. The host keeps nothing of a picture but a
+digest of the last one sent. The phone never saves or shares a picture.
+
 ### `chat.settings`
 
 Arguments: `chatId`. What the chat's model button, approval mode and "Can reach" show now, built by the
@@ -478,26 +579,43 @@ refused), a note is undone or kept once from any screen or device ("This change 
 already."), and the chat records `memory_undone`, `memory_kept` or `memory_home_answered`. Creating the
 offered vault is done at the host. Answers `{}`.
 
-### `scheduled.list`, `scheduled.set_paused` and `scheduled.run_now`
+### `scheduled.list`
 
-`scheduled.list` takes no arguments and answers `{"scheduled":[...]}`, the signed-in account's
-scheduled chats. `scheduled.set_paused` takes `scheduleId` and `paused` and answers
-`{"scheduled":<the row>}`; `scheduled.run_now` takes `scheduleId`, starts a run with the desktop's own
-plan and vault checks and answers with the run's chat. A row:
+No arguments. The signed-in account's scheduled chats, oldest first:
 
 ```json
-{"id":"…","name":"Backup check","instructions":"Check the backups on nas-01.","provider":"claude",
- "model":"opus","effort":"high","approvalMode":"ask","reach":{"kind":"all"},
- "timing":{"kind":"daily","hour":9,"minute":0},"paused":false,"createdAt":<ms>,"nextRunAt":<ms>,
- "waiting":null,"lastRunChatId":null}
+{"scheduled":[{"id":"…","name":"Backup check","instructions":"Check the backups on nas-01.",
+  "provider":"claude","model":"opus","effort":"high","approvalMode":"ask",
+  "reach":{"kind":"chosen","vaults":[{"id":"…","name":"Work"}]},
+  "timing":{"kind":"daily","hour":9,"minute":0},"paused":false,"createdAt":<ms>,
+  "nextRunAt":<ms or null while paused>,"waiting":null,"lastRunChatId":null}]}
 ```
 
-`name` and `instructions` are scrubbed of secrets. `model` is the model each run starts on and
-`effort` its effort (`low` to `max`); null for either is the provider's default, and older hosts may
-leave `effort` out: read it as null. The phone shows them as the desktop's Scheduled card does: the
-model's name, and the effort only when it is not the provider's default ("Opus · High"). `waiting`
-says what a due run waits for (`{"on":"vaults","vaults":[...]}`, `{"on":"any_vault"}`,
-`{"on":"previous_run","chatId":"…"}` or `{"on":"plan"}`), or null.
+`name` and `instructions` are scrubbed of the open vaults' secret values. `model` is the model each
+run starts on and `effort` its effort (`low` to `max`); null for either is the provider's default,
+and older hosts may leave `effort` out: read it as null. The phone shows them as the desktop's
+Scheduled card does: the model's name, and the effort only when it is not the provider's default
+("Opus · High"). `timing` is as the desktop keeps it: `daily` (`hour`, `minute`), `weekly` (`weekday`
+0 to 6, `hour`, `minute`), `monthly` (`day` 1 to 31, `hour`, `minute`), or `hours` (`every` and
+`from`). `waiting` says what a due run waits for: `{"on":"vaults","vaults":[...]}`,
+`{"on":"any_vault"}`, `{"on":"previous_run","chatId":"…"}` or `{"on":"plan"}` (the plan does not run
+scheduled chats), or null. A scheduled chat's runs are the chats in `chats.list` whose `scheduleId` is
+its `id`.
+
+### `scheduled.set_paused`
+
+Arguments: `id` (the scheduled chat's `id` from `scheduled.list`) and `paused` (`true` to pause,
+`false` to resume). Answers `{"scheduled":<the row>}` as listed. Resuming skips the run times it was
+paused for, as at the desktop. `bad_request` ("No scheduled chat was named.") without `id`,
+`not_found` for a scheduled chat that is not the account's. Acted on once per request id.
+
+### `scheduled.run_now`
+
+Argument: `id`. Starts a run at once, paused or not, as Run now does at the desktop, and answers
+`{"chatId":"…"}`, the run's chat. It is refused (`failed`, with the desktop's words) when the plan
+does not run scheduled chats (Pro and Team do), or when a vault it reaches is not open. The run then
+runs like any run: in the scheduled chat's own approval mode, waiting on the user when it needs them.
+Acted on once per request id, so a run now sent again after a drop starts no second run.
 
 ### Done only at the host
 
