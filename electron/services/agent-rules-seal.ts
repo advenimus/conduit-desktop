@@ -5,12 +5,16 @@
  * (`agent-rules.key` in the data folder, sealed-lines.ts). Only the app holds that key, so it alone
  * makes the tag. At start the rules are checked against their tag:
  * - the tag matches: the rules are kept;
- * - no key yet (the first start of a build that seals them): the rules in the file are adopted and
- *   tagged, with nothing said;
+ * - no key yet and no tag (the first start of a build that seals them): rules that let agents do no
+ *   more than a new install are adopted and tagged, with nothing said. No released version had any
+ *   of these settings, so a file with no tag that widens them was not written by the app: the rules
+ *   go back to the ones that ask most, and the user is told once;
  * - anything else (the rules or their tag were changed outside the app): the rules go back to the
  *   ones that ask most, and the user is told once;
- * - a saved key the key store cannot open: a new key is made, and the rules go back too, since
- *   nothing can say they are the app's;
+ * - a key the key store cannot open or make (a denied keychain prompt, a keyring still locked): the
+ *   app uses the rules that ask most until it quits and tells the user, but leaves the file's rules,
+ *   their tag and the key as they are, so they come back once the key opens. Saving other rules in
+ *   Settings then starts over with a new key;
  * - no key store that protects secrets (Linux without a keyring): nothing can be tagged, so the rules
  *   last only until Conduit quits and every start begins with the ones that ask most, telling the
  *   user when the file held others.
@@ -73,12 +77,10 @@ const widensDefaults = (rules: AgentRules): boolean =>
 export type RulesReset = 'changed' | 'key_lost' | 'no_key_store';
 
 export interface RulesKey {
-  /** Null when no key store protects secrets here, or no key could be made. */
+  /** Null when no key store protects secrets here, or the key could not be opened or made. */
   readonly key: Buffer | null;
   /** The first key was made just now: no rules were ever tagged on this computer. */
   readonly made: boolean;
-  /** The saved key could not be opened, so `key` is a new one. */
-  readonly lost: boolean;
   /** A key store protects secrets here. */
   readonly storeUsable: boolean;
 }
@@ -89,6 +91,8 @@ export interface RulesVerdict {
   readonly reset: RulesReset | null;
   /** The file must be written again: to tag adopted rules, or to drop rules that were reset. */
   readonly write: boolean;
+  /** The rules are held for this run only: the file's rules and tag stay as they are until a key opens. */
+  readonly keepFile: boolean;
 }
 
 export function rulesVerdict(stored: AgentRules, tag: unknown, opened: RulesKey): RulesVerdict {
@@ -96,11 +100,14 @@ export function rulesVerdict(stored: AgentRules, tag: unknown, opened: RulesKey)
     rules: SAFE_AGENT_RULES,
     reset: widensDefaults(stored) ? why : null,
     write: opened.key !== null || !isSafe(stored),
+    keepFile: false,
   });
-  if (opened.key === null) return reset(opened.storeUsable ? 'key_lost' : 'no_key_store');
-  if (opened.lost) return reset('key_lost');
-  if (opened.made && tag === undefined) return { rules: stored, reset: null, write: true };
-  if (typeof tag === 'string' && sameTag(tag, rulesTag(opened.key, stored))) return { rules: stored, reset: null, write: false };
+  if (opened.key === null && opened.storeUsable) {
+    return { rules: SAFE_AGENT_RULES, reset: widensDefaults(stored) ? 'key_lost' : null, write: false, keepFile: true };
+  }
+  if (opened.key === null) return reset('no_key_store');
+  if (opened.made && tag === undefined && !widensDefaults(stored)) return { rules: stored, reset: null, write: true, keepFile: false };
+  if (typeof tag === 'string' && sameTag(tag, rulesTag(opened.key, stored))) return { rules: stored, reset: null, write: false, keepFile: false };
   return reset('changed');
 }
 
@@ -110,19 +117,33 @@ export interface RulesKeyDeps {
   keyFile(): string;
 }
 
-/** The rules key: opened when saved, made when none is or the saved one cannot be opened. Never throws. */
+/**
+ * The rules key: opened when saved, made when none is. A saved key that does not open is left as it
+ * is (the key store may open it at the next start), and `key` is null. Never throws.
+ */
 export async function openRulesKey(deps: RulesKeyDeps): Promise<RulesKey> {
   let usable = false;
   try {
     usable = await deps.storeUsable();
-    if (!usable) return { key: null, made: false, lost: false, storeUsable: false };
-    const saved = fs.existsSync(deps.keyFile());
-    const key = saved ? await openLocalKey(deps.secureStore, deps.keyFile(), `${LOG} the agent settings key could not be opened; a new one is made`) : null;
-    if (key) return { key, made: false, lost: false, storeUsable: true };
-    return { key: await createLocalKey(deps.secureStore, deps.keyFile()), made: !saved, lost: saved, storeUsable: true };
+    if (!usable) return { key: null, made: false, storeUsable: false };
+    if (fs.existsSync(deps.keyFile())) {
+      const key = await openLocalKey(deps.secureStore, deps.keyFile(), `${LOG} the agent settings key could not be opened`);
+      return { key, made: false, storeUsable: true };
+    }
+    return { key: await createLocalKey(deps.secureStore, deps.keyFile()), made: true, storeUsable: true };
   } catch (err) {
     console.warn(`${LOG} the agent settings key could not be made`, { name: err instanceof Error ? err.name : 'Error' });
-    return { key: null, made: false, lost: false, storeUsable: usable };
+    return { key: null, made: false, storeUsable: usable };
+  }
+}
+
+/** A new rules key, in place of one that does not open; null when none can be made. Never throws. */
+export async function newRulesKey(deps: RulesKeyDeps): Promise<Buffer | null> {
+  try {
+    return await createLocalKey(deps.secureStore, deps.keyFile());
+  } catch (err) {
+    console.warn(`${LOG} the agent settings key could not be made`, { name: err instanceof Error ? err.name : 'Error' });
+    return null;
   }
 }
 
@@ -144,8 +165,8 @@ export function rulesNote(reset: RulesReset): RulesNote {
   }
   if (reset === 'key_lost') {
     return {
-      title: TITLE,
-      message: `Conduit could not open the key it checks its agent settings with, so it can't tell whether they were changed while it was closed. ${NOW_SAFE} Turn on what you need in Settings.`,
+      title: 'Agent settings are paused',
+      message: `Conduit could not open the key it checks its agent settings with, so for now it uses the ones that ask most. ${NOW_SAFE} Your saved agent settings are kept and come back once Conduit can open the key. If you change agent settings in Settings, Conduit starts them over with a new key.`,
     };
   }
   return {

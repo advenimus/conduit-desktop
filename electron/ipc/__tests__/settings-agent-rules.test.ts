@@ -118,17 +118,40 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('adopts the rules in the file on the first start that seals them, saying nothing, and keeps them after', async () => {
-    editedWhileClosed(WIDE);
+  it('adopts rules that widen nothing on the first start that seals them, saying nothing, and keeps them after', async () => {
+    editedWhileClosed({ external_agent_mode: 'ask_for_changes', chat_approval_mode: 'ask_for_changes' });
     const first = await checkedStart();
-    expect(first.readSettings()).toMatchObject(WIDE);
+    expect(first.readSettings()).toMatchObject({ allow_external_agents: false, external_agent_mode: 'ask_for_changes', trusted_vaults: [], chat_approval_mode: 'ask_for_changes' });
     expect(await takeNote()).toBeNull();
     expect(typeof onDisk().agent_rules_tag).toBe('string');
     expect(fs.existsSync(path.join(dataDir.current, 'agent-rules.key'))).toBe(true);
 
     const reopened = await checkedStart();
-    expect(reopened.readSettings()).toMatchObject(WIDE);
+    expect(reopened.readSettings()).toMatchObject({ external_agent_mode: 'ask_for_changes', chat_approval_mode: 'ask_for_changes' });
     expect(await takeNote()).toBeNull();
+  });
+
+  it('resets widened rules with no tag and no key, which no released version wrote, and says so once', async () => {
+    editedWhileClosed(WIDE);
+    const first = await checkedStart();
+    expect(first.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ title: 'Agent settings were reset', message: expect.stringContaining('changed while Conduit was closed') });
+    expect(onDisk()).toMatchObject(SAFE);
+
+    const reopened = await checkedStart();
+    expect(reopened.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('resets widened rules written after the key file and the tag were both removed', async () => {
+    const first = await checkedStart();
+    first.writeSettings({ ...first.readSettings(), allow_external_agents: true });
+    fs.rmSync(path.join(dataDir.current, 'agent-rules.key'));
+    const { agent_rules_tag: _tag, ...untagged } = onDisk();
+    fs.writeFileSync(file(), JSON.stringify({ ...untagged, ...WIDE }));
+
+    expect((await checkedStart()).readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ message: expect.stringContaining('changed while Conduit was closed') });
   });
 
   it('keeps what the user saves across a quit and reopen', async () => {
@@ -172,17 +195,41 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(await takeNote()).toMatchObject({ title: 'Agent settings were reset' });
   });
 
-  it('goes back to the rules that ask most when its key cannot be opened, and seals with a new key', async () => {
+  it('uses the rules that ask most for a start whose key does not open, and keeps the saved ones for when it does', async () => {
     const first = await checkedStart();
-    first.writeSettings({ ...first.readSettings(), allow_external_agents: true });
+    first.writeSettings({ ...first.readSettings(), allow_external_agents: true, trusted_vaults: [TRUST] as never });
+    const sealed = onDisk();
+    const keyBefore = fs.readFileSync(path.join(dataDir.current, 'agent-rules.key'));
+
     store.decryptFails = true;
-    const reopened = await checkedStart();
-    expect(reopened.readSettings()).toMatchObject(SAFE);
-    expect(await takeNote()).toMatchObject({ message: expect.stringContaining('could not open the key') });
+    const paused = await checkedStart();
+    expect(paused.readSettings()).toMatchObject(SAFE);
+    expect(await takeNote()).toMatchObject({ title: 'Agent settings are paused', message: expect.stringContaining('could not open the key') });
+    // The app's own writes in this run leave the saved rules, their tag and the key as they were.
+    paused.updateRecentVaults('/vaults/work.conduit');
+    paused.writeSettings({ ...paused.readSettings(), theme: 'light' });
+    expect(onDisk()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST], agent_rules_tag: sealed.agent_rules_tag, theme: 'light' });
+    expect(fs.readFileSync(path.join(dataDir.current, 'agent-rules.key'))).toEqual(keyBefore);
 
     store.decryptFails = false;
-    reopened.writeSettings({ ...reopened.readSettings(), allow_external_agents: true });
-    expect((await checkedStart()).readSettings()).toMatchObject({ allow_external_agents: true });
+    const back = await checkedStart();
+    expect(back.readSettings()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST] });
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('starts the rules over with a new key when the user saves other agent rules while the key does not open', async () => {
+    const first = await checkedStart();
+    first.writeSettings({ ...first.readSettings(), allow_external_agents: true });
+    // The key can never open again (the keychain item that sealed it is gone).
+    fs.writeFileSync(path.join(dataDir.current, 'agent-rules.key'), 'not a sealed key');
+
+    const paused = await checkedStart();
+    expect(paused.readSettings()).toMatchObject(SAFE);
+    await handlers.get('settings_save')!({}, { settings: { ...paused.readSettings(), external_agent_mode: 'ask_for_changes' } });
+
+    const reopened = await checkedStart();
+    expect(reopened.readSettings()).toMatchObject({ allow_external_agents: false, external_agent_mode: 'ask_for_changes' });
+    expect(await takeNote()).toBeNull();
   });
 
   it('keeps the rules only until Conduit quits where no key store protects secrets, and says so', async () => {
