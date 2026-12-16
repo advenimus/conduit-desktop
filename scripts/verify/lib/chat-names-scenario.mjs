@@ -114,7 +114,7 @@ async function renameInHeader(ctx, device, name) {
 async function claudeChatNamed(ctx, device, standIns) {
   await send(ctx, device, APPLE);
   await ctx.ui.waitFor(() => namingRuns(standIns.claude).length === 1 && standIns.claude.state().log.some((e) => e.kind === 'name-held'), { label: 'the naming run waiting on the stand-in' });
-  ctx.checkEqual((await replies(device)).agent, ['ok'], 'the reply came while the name was still being made: naming never holds the chat up');
+  ctx.checkEqual((await replies(device)).agent.length, 1, 'the reply came while the name was still being made: naming never holds the chat up');
   await ctx.ui.waitFor(async () => (await shown(device)).rows.includes(titleOf(APPLE)), { label: 'the chat in the list' });
   ctx.checkEqual((await shown(device)).header, titleOf(APPLE), 'until the name comes, the header shows the first message');
   await ctx.shot(device, 'chat-title-before-dark');
@@ -146,6 +146,7 @@ async function claudeChatNamed(ctx, device, standIns) {
   ctx.check(run.args[0] === '-p' && run.args.includes('--no-session-persistence') && run.args.includes('--strict-mcp-config'), `the naming run was one print-mode run with no MCP server and no saved session: ${run.args.join(' ')}`);
   ctx.checkEqual(run.args[run.args.indexOf('--model') + 1], 'haiku', 'Claude named the chat on the Haiku alias');
   ctx.checkEqual(standIns.claude.state().log.filter((e) => e.kind === 'launch').length, 1, 'naming used no recorded Claude process: the only launch is the chat');
+  ctx.checkEqual(standIns.claude.state().position.segment, 1, 'the naming run left the next recording for the next chat');
 }
 
 /** The user renames a chat while its name is being made: the user's name stays and the made one is dropped. */
@@ -154,7 +155,10 @@ async function userRenameWins(ctx, device, standIns) {
   await ctx.ui.waitForText(device, 'Chat with Claude');
   await send(ctx, device, BANANA);
   await ctx.ui.waitFor(() => namingRuns(standIns.claude).length === 2 && standIns.claude.state().log.filter((e) => e.kind === 'name-held').length === 2, { label: 'the second naming run waiting' });
-  await ctx.ui.waitFor(async () => (await shown(device)).header === titleOf(BANANA), { label: 'the second chat titled by its first message' });
+  await ctx.ui.waitFor(async () => {
+    const now = await shown(device);
+    return now.header === titleOf(BANANA) && now.rows.includes(titleOf(BANANA));
+  }, { label: 'the second chat titled by its first message, in the header and the list' });
   await ctx.shot(device, 'chat-title-before-light');
   const stepsBefore = (await reveals(device)).length;
 
@@ -191,7 +195,7 @@ async function codexChatNamed(ctx, device, standIns) {
 
 /** `vaultKey`: the master password of the device's vault. */
 export async function chatsNamedAfterFirstMessage(ctx, vaultKey) {
-  const standIns = ctx.providerStandIns({ claude: ['fork-rewind', 'fork-rewind'], codex: ['stream-reply'], holdName: true });
+  const standIns = ctx.providerStandIns({ claude: ['thinking-text', 'thinking-text'], codex: ['stream-reply'], holdName: true });
   const device = await ctx.launchDevice('ch80', { env: standIns.env, settings: { name_chats_automatically: true } });
   await ctx.flows.enterLocalMode(device);
   await ctx.flows.createVault(device, vaultAt(ctx, 'ch80'), vaultKey);
