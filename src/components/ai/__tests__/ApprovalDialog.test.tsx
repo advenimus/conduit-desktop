@@ -142,6 +142,25 @@ describe("ApprovalDialog", () => {
       expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
     });
 
+    it("says when the secret goes to its own asset but the agent could read it back there, and how", () => {
+      render(<ApprovalDialog />);
+      ask({ ...TYPE_SECRET, detail: { ...TYPE_SECRET.detail, reason: "command", destination: { ...TYPE_SECRET.detail.destination, name: "web-01" } } });
+      expect(screen.getByText("Type a secret where the agent can read it?")).toBeInTheDocument();
+      expect(screen.getByText(/into their own asset, where it could read them back/)).toBeInTheDocument();
+      expect(screen.getByText("A command's output can show a secret in its command line, so this always asks.")).toBeInTheDocument();
+      expect(screen.queryByText(/they do not belong to/)).not.toBeInTheDocument();
+    });
+
+    it("says why reading a page a secret was typed into asks", () => {
+      render(<ApprovalDialog />);
+      ask({
+        ...REVEAL,
+        request_id: "p1",
+        detail: { type: "tool_call", tool: "website_screenshot", tool_class: "always-ask", target: "portal", summary: null, reason: "page_has_secret" },
+      });
+      expect(screen.getByText("A secret was typed into this page, and this could show it to the agent, so this always asks.")).toBeInTheDocument();
+    });
+
     it("shows the address of a new connection or a web page", () => {
       render(<ApprovalDialog />);
       ask({ ...TYPE_SECRET, detail: { ...TYPE_SECRET.detail, destination: { kind: "new_connection", name: "SSH 203.0.113.5:22", connection_type: "ssh", address: "203.0.113.5:22" } } });
