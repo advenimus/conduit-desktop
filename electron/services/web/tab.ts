@@ -8,6 +8,7 @@
 
 import { WebContentsView } from 'electron';
 import type { CertException } from './cert-exceptions.js';
+import { PageSecret } from './page-secret.js';
 
 export interface WebTabInfo {
   id: string;
@@ -62,17 +63,8 @@ export class WebTab {
   /** An agent ran a script in the page: it could pass on whatever is typed into it. */
   agentScripted = false;
 
-  /** A secret was typed into the page: what an agent reads of it could show the secret. */
-  secretTyped = false;
-
-  /** The values typed into the page, kept only in the main process and only until the next page after it. */
-  typedValues: string[] = [];
-
-  /**
-   * The values typed into the page before this one, kept for one page: a form sent with GET carries
-   * them into the next address.
-   */
-  carriedValues: string[] = [];
+  /** The secrets typed into the page loaded now, and the one before it. */
+  readonly secret = new PageSecret(() => (this.view && !this.view.webContents.isDestroyed() ? this.view.webContents : null));
 
   constructor(id: string, url: string) {
     this.id = id;

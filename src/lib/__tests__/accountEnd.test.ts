@@ -11,6 +11,7 @@ const { useChatListStore } = await import("../../stores/chatListStore");
 const { useChatListUiStore } = await import("../../stores/chatListUiStore");
 const { useScheduledChatsStore } = await import("../../stores/scheduledChatsStore");
 const { useArticleTabsStore } = await import("../../stores/articleTabsStore");
+const { useTerminalChatStore } = await import("../../stores/terminalChatStore");
 const { newTranscript } = await import("../chatEvents");
 const { followAccount } = await import("../accountEnd");
 
@@ -25,6 +26,7 @@ const initial = {
   ui: useChatListUiStore.getState(),
   scheduled: useScheduledChatsStore.getState(),
   articles: useArticleTabsStore.getState(),
+  terminal: useTerminalChatStore.getState(),
 };
 
 let stop = () => {};
@@ -35,6 +37,7 @@ beforeEach(() => {
   useChatListUiStore.setState(initial.ui, true);
   useScheduledChatsStore.setState(initial.scheduled, true);
   useArticleTabsStore.setState(initial.articles, true);
+  useTerminalChatStore.setState(initial.terminal, true);
   stop = followAccount();
 });
 afterEach(() => stop());
@@ -65,6 +68,8 @@ function aAtWork() {
   useChatListUiStore.getState().open({ kind: "rename", entry: { kind: "chat", chat: useChatListStore.getState().items[0] } as never });
   useScheduledChatsStore.setState({ items: [{ id: "s-1", name: "Nightly clinic check" } as never], saving: "saved" });
   useArticleTabsStore.getState().openTab("knowledge", { vaultId: "v-1", articleId: "art-1" });
+  useTerminalChatStore.getState().start("claude");
+  useTerminalChatStore.getState().attach(useTerminalChatStore.getState().openId!, "agent-term-1");
   return shelf;
 }
 
@@ -82,6 +87,7 @@ function expectNothingOfA() {
   expect(useChatListUiStore.getState().dialog).toBeNull();
   expect(useScheduledChatsStore.getState().items).toEqual([]);
   expect(useArticleTabsStore.getState().byHost).toEqual({});
+  expect(useTerminalChatStore.getState()).toMatchObject({ chats: [], openId: null });
 }
 
 describe("when the signed-in account ends", () => {

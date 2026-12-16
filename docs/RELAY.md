@@ -138,7 +138,9 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
   when the next refresh is due, the no-answer grace below) is timed on a clock that only moves
   forward (`performance.now()` on the desktop), never on the wall clock, so setting the computer's
   or phone's clock back or forward neither stalls nor speeds them. Only a timestamp from the relay
-  or the server (`expiresAt`) is read against the wall clock.
+  or the server (`expiresAt`) is read against the wall clock. That clock and timers stop while the
+  computer sleeps, so on a wake (the OS resume signal) an open link is closed and joins again only
+  with a token minted then that lists it as live.
 - Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
   when its `links` does not list the link, or `relay_token` answers `P0002` ("no such pairing"),
   treat it exactly as `4404`: close the link, never dial it again, and handle the removal

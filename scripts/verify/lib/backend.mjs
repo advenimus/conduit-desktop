@@ -159,17 +159,26 @@ async function deleteUser(id) {
   await new Users(adminClient()).delete({ userId: id });
 }
 
+/**
+ * Users deleted at once. A full run makes about 150 users and each delete takes some 300 ms, so one
+ * at a time outlasts the cleanup step's limit (run-context.mjs).
+ */
+const DELETE_AT_ONCE = 8;
+
 /** Deletes every user this process created and their cloud backups. Lease rows go with them. */
 export async function deleteTestUsers() {
   const failures = [];
-  while (created.length > 0) {
-    const { id, email } = created.pop();
-    try {
-      await deleteUser(id);
-    } catch (err) {
-      failures.push(`${email}: ${err.message}`);
+  const worker = async () => {
+    while (created.length > 0) {
+      const { id, email } = created.pop();
+      try {
+        await deleteUser(id);
+      } catch (err) {
+        failures.push(`${email}: ${err.message}`);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: DELETE_AT_ONCE }, worker));
   if (failures.length > 0) throw new Error(`Could not delete test users:\n  ${failures.join('\n  ')}`);
 }
 

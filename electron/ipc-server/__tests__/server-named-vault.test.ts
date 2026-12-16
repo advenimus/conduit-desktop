@@ -106,7 +106,7 @@ function makeState() {
     terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
-    webManager: { listSessions: () => [], getUrl: () => '', getFocusedFrameUrl: () => '' },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [], getUrl: () => '', getFocusedFrameUrl: () => '' },
     destinationPins: { matches: () => false, pin: () => {} },
     commands,
     commandExecutor: {

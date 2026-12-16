@@ -191,6 +191,29 @@ describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
     expect(toasts[0]).toMatchObject({ title: "Startup vault skipped", message: "Conduit started with no vault open. Work opens next time." });
   });
 
+  it("says so when the last team vault could not be reconnected because the team key check failed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    useAuthStore.setState({ isTeamMember: true, authMode: "authenticated" });
+    replies.identity_key_exists = () => {
+      throw new Error("main is busy");
+    };
+    replies.settings_get = () => ({ onboarding_completed: true, last_vault_type: "team", last_team_vault_id: "t1" });
+    replies.vault_startup_plan = () => ({ kind: "automatic" });
+    await runStartupVault();
+    expect(calls).not.toContain("team_vault_open");
+    expect(useVaultStore.getState().autoConnectError).toBe("Conduit couldn't reconnect to your team vault.");
+  });
+
+  it("says so when the vault file Conduit was opened with could not be read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    replies.get_pending_vault_file = () => {
+      throw new Error("main is busy");
+    };
+    replies.vault_startup_plan = () => ({ kind: "hub" });
+    await runStartupVault();
+    expect(toasts).toContainEqual(expect.objectContaining({ type: "warning", title: "Couldn't open the vault file you opened Conduit with" }));
+  });
+
   it("a chosen team vault shows the opening screen with Skip; the last team rule does not", async () => {
     useAuthStore.setState({ isTeamMember: true, authMode: "authenticated" });
     replies.identity_key_exists = () => true;

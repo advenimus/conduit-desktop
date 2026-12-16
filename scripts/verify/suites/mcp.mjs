@@ -968,14 +968,19 @@ async function twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, sec
 
   const typeLogin = (session, login, vault) => () =>
     mcp.callRaw('terminal_send_keys', { connection_id: session, keys: `{{cred:${login.id}}}\\n`, wait_ms: 300, ...(vault ? { vault } : {}) });
-  const own = await askAndAnswer(device, typeLogin(one.id, firstSsh.login), 'Deny');
-  ctx.checkEqual([own.question, own.result.isError], [null, false], 'a secret of the first vault types into its own asset with no question while the second vault is in front');
+  // A terminal may echo what is typed, so its own asset asks too, naming the vault the secret is from.
+  const own = await askAndAnswer(device, typeLogin(one.id, firstSsh.login), 'Allow once');
+  ctx.checkEqual(
+    [own.question?.request?.kind, own.question?.request?.detail?.reason, own.question?.request?.vault?.name, own.result.isError],
+    ['always_ask', 'terminal', 'McpFirst', false],
+    'a secret of the first vault typed into its own asset asks with the terminal reason, naming the first vault while the second is in front, and Allow once types it',
+  );
   await ctx.waitFor(() => firstSsh.server.received().includes(FIRST_TYPED), { timeoutMs: 10_000, label: 'the first vault\'s login reached its own asset' });
   const across = await askAndAnswer(device, typeLogin(one.id, secondSsh.login, SECOND.id), 'Deny');
   ctx.checkEqual([across.question?.request?.kind, across.question?.request?.vault?.name], ['always_ask', 'McpSecond'], 'a secret of the second vault typed into the first vault\'s session always asks, naming its vault');
   ctx.check(across.result.isError && /APPROVAL_DENIED/.test(across.result.text), `Deny refuses: ${across.result.text.slice(0, 160)}`);
   ctx.check(!firstSsh.server.received().includes(SECOND_TYPED), 'Deny typed nothing from the other vault');
-  ctx.step('each vault\'s secret typed into its own asset; a secret from the other vault asked first');
+  ctx.step('each vault\'s secret typed into its own asset after Allow once; a secret from the other vault asked first');
 
   for (const id of [one.id, two.id]) await mcp.callRaw('connection_close', { connection_id: id });
   await firstSsh.server.stop();

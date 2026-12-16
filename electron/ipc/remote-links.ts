@@ -14,6 +14,7 @@ import type { ChatEvent } from '../services/chats/chat-events.js';
 import { isUsable } from '../services/open-vaults.js';
 import { relayLinkUrl } from '../services/pairing/relay-address.js';
 import { RelayLink } from '../services/relay/relay-link.js';
+import { onSystemResume } from '../services/relay/relay-resume.js';
 import { openRelaySocket } from '../services/relay/relay-socket.js';
 import { createHostLinks, type HostLinks } from '../services/remote/host-links.js';
 import { createLastUsedNotes } from '../services/remote/last-used.js';
@@ -197,6 +198,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
         url: relayLinkUrl(base, { host: hostId, link: linkId, role: 'host' }),
         getToken: () => relayToken(linkId),
         openSocket: openRelaySocket,
+        onResume: onSystemResume,
         onFrame: events.onFrame,
         onState: events.onState,
         onPeer: events.onPeer,

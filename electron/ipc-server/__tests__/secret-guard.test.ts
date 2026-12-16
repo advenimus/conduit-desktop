@@ -55,6 +55,7 @@ const state = {
     getFocusedFrameUrl: (): string | null => { throw new Error('not a web session'); },
     agentPage: () => { throw new Error('not a web session'); },
     markAgentPage: () => { throw new Error('not a web session'); },
+    beforeAgentRequest: async () => {},
   },
   // Every destination is pinned on this device: these tests are about refs and scrubbing.
   destinationPins: { matches: () => true, pin: () => {} },

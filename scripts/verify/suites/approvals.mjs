@@ -101,13 +101,23 @@ async function secretIntoOtherAsset(ctx) {
   ctx.check(!other.received().includes(TYPED_SECRET), 'Deny left the other asset untyped');
   ctx.step('typing into another asset asked; Deny typed nothing there');
 
-  const onOwn = await askAndAnswer(device, typeInto(dbSession), 'Deny');
-  ctx.checkEqual(onOwn.question, null, 'typing the credential into the asset that signs in with it asks nothing');
-  ctx.check(!onOwn.result.isError, `typing into its own asset succeeds: ${onOwn.result.text.slice(0, 160)}`);
+  // A terminal may echo what is typed, so even its own asset asks, saying how the agent could read it there.
+  const ownDenied = await askAndAnswer(device, typeInto(dbSession), 'Deny');
+  const ownRequest = ownDenied.question?.request;
+  ctx.check(ownDenied.question !== null, `typing the credential into the terminal of its own asset asks first: ${ownDenied.result.text.slice(0, 200)}`);
+  ctx.checkEqual([ownRequest?.kind, ownRequest?.choices, ownRequest?.detail?.type, ownRequest?.detail?.reason], ['always_ask', ['once', 'deny'], 'type_secret', 'terminal'], 'its own asset asks Once or Deny, saying the terminal could show it');
+  ctx.checkEqual(ownRequest?.detail?.destination?.name, db.name, 'the question names its own asset');
+  ctx.check(ownDenied.result.isError && /APPROVAL_DENIED/.test(ownDenied.result.text), `Deny refuses: ${ownDenied.result.text.slice(0, 160)}`);
+  await ui.sleep(1_000);
+  ctx.check(!own.received().includes(TYPED_SECRET), 'Deny left its own asset untyped');
+
+  const onOwn = await askAndAnswer(device, typeInto(dbSession), 'Allow once');
+  ctx.check(onOwn.question !== null, 'typing into its own asset asks again: Deny was not remembered');
+  ctx.check(!onOwn.result.isError, `Allow once types into its own asset: ${onOwn.result.text.slice(0, 160)}`);
   ctx.check(!onOwn.result.text.includes(TYPED_SECRET), 'what the agent reads back holds no value');
   await ctx.waitFor(() => own.received().includes(TYPED_SECRET), { timeoutMs: OUTPUT_WAIT_MS, label: 'the value reached its own asset' });
   ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
-  ctx.step('typing into its own asset asked nothing and the value arrived');
+  ctx.step('typing into its own asset asked with the terminal reason; Deny typed nothing, Allow once typed it');
 
   for (const id of [dbSession, webSession]) await agent.callToolRaw('connection_close', { connection_id: id });
   await own.stop();
@@ -228,6 +238,116 @@ async function loginPageServer(ctx, label) {
   return { url, stop };
 }
 
+const COPIED_TEXT = 'verify-copied-text-5521';
+/** A single-page admin app: signing in swaps the form for the dashboard with no new page and no new address. */
+const SPA_PAGE = '<!doctype html><title>Admin</title><body>'
+  + '<div id="app"><form id="login" onsubmit="return false"><input id="user" type="text" name="username"><input id="pass" type="password" name="password">'
+  + '<button id="signin" type="submit">Sign in</button></form></div>'
+  + '<button id="show" type="button">Show password</button><button id="hide" type="button">Hide password</button><p id="shown"></p>'
+  + '<button id="copy" type="button" style="position:absolute;left:20px;top:300px;width:160px;height:40px">Copy text</button><p id="status">idle</p>'
+  + '<script>'
+  + 'var $=function(id){return document.getElementById(id)};'
+  + '$("signin").onclick=function(){$("app").textContent="Signed in to the dashboard"};'
+  + '$("show").onclick=function(){var p=$("pass");$("shown").textContent=p?p.value:""};'
+  + '$("hide").onclick=function(){$("shown").textContent=""};'
+  + `$("copy").onclick=function(){navigator.clipboard.writeText(${JSON.stringify(COPIED_TEXT)}).then(function(){$("status").textContent="copied"},function(e){$("status").textContent="refused "+e.name})};`
+  + '</script></body>';
+
+async function pageServer(ctx, label, html) {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(html);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const stop = ctx.run.onCleanup(`stop page server (${label})`, () => new Promise((resolve) => server.close(resolve)));
+  return { url, stop };
+}
+
+/** Runs `code` in the page at `origin` as the page itself would, from outside the app (no agent request). */
+function inPage(ui, device, origin, code) {
+  return ui.mainEval(device, ({ webContents }, a) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(a.origin));
+    if (!wc) throw new Error(`no page at ${a.origin}`);
+    return wc.executeJavaScript(a.code);
+  }, { origin, code }, { label: 'read the page' });
+}
+
+/** The user clicks the page's copy button: a real click on the focused page, as from the mouse. */
+async function userClicksCopy(ui, device, origin) {
+  await inPage(ui, device, origin, 'document.getElementById("status").textContent = "idle"');
+  await ui.mainEval(device, ({ BrowserWindow, webContents }, a) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(a.origin));
+    BrowserWindow.getAllWindows().find((w) => w.isVisible())?.focus();
+    wc.focus();
+    for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x: 100, y: 320, button: 'left', clickCount: 1 });
+  }, { origin }, { label: 'click the copy button' });
+  return ui.waitFor(async () => {
+    const status = await inPage(ui, device, origin, 'document.getElementById("status").textContent');
+    return status === 'idle' ? null : status;
+  }, { timeoutMs: 5_000, label: 'the copy button answered' });
+}
+
+/**
+ * A single-page app the login was filled into: the user's own page is never limited; once an agent
+ * reaches it the page can't write to the clipboard and reads ask while the value is still there (in
+ * the field, or shown as text); once the app signed in with no new page and the value is gone, reads
+ * run with no question and the copy button works again.
+ */
+async function singlePageLogin(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('ap10');
+  await flows.enterLocalMode(device);
+  const vaultPath = vaultAt(ctx, 'ap10');
+  await flows.createVault(device, vaultPath, PASSWORD);
+  const app = await pageServer(ctx, 'single-page app', SPA_PAGE);
+  const site = await flows.addEntry(device, { name: 'ap10 admin app', entry_type: 'web', host: app.url, port: null, username: 'verify-web-user', password: WEB_LOGIN_SECRET });
+  const vault = (await ui.invoke(device, 'open_vaults_list')).vaults.find((v) => v.path === vaultPath);
+  const sessionId = await ui.invoke(device, 'web_session_create', { url: `${app.url}/`, vaultId: vault.id, entryId: site.id });
+  await ui.invoke(device, 'web_session_create_webview', { sessionId, x: 300, y: 80, width: 900, height: 600 });
+  await ctx.waitFor(() => inPage(ui, device, app.url, 'document.getElementById("pass")?.value.length > 0'), { timeoutMs: FILL_WAIT_MS, label: "Conduit's fill on page load" });
+  ctx.step(`the user opened ${site.name} and Conduit filled the login`);
+
+  const readClipboard = () => ui.mainEval(device, ({ clipboard }) => clipboard.readText());
+  ctx.checkEqual(await userClicksCopy(ui, device, app.url), 'copied', "the user's copy button works on their own filled page");
+  ctx.checkEqual(await readClipboard(), COPIED_TEXT, 'the text is on the clipboard');
+  ctx.step('a page only the user uses is not limited');
+
+  const agent = await connectExternalAgent(ctx, device);
+  const { elements } = await agent.callTool('website_get_elements', { connection_id: sessionId });
+  ctx.check(elements.inputs.some((i) => i.selector === 'input#pass' && i.value === '[filled]'), 'the agent sees the password field is filled, with no question');
+  ctx.checkEqual(await userClicksCopy(ui, device, app.url), 'refused NotAllowedError', 'once an agent reached the filled page, the page may not write to the clipboard');
+
+  const shot = await askAndAnswer(device, () => agent.callToolRaw('website_screenshot', { connection_id: sessionId }), 'Deny');
+  ctx.checkEqual([shot.question?.request?.kind, shot.question?.request?.detail?.reason], ['always_ask', 'page_has_secret'], 'a screenshot of the filled page asks, saying a secret was typed there');
+  ctx.check(shot.result.isError && /APPROVAL_DENIED/.test(shot.result.text), `Deny takes no screenshot: ${shot.result.text.slice(0, 160)}`);
+  ctx.step('the filled page: the copy button refused, a screenshot asked and Deny took none');
+
+  await agent.callTool('website_click_element', { connection_id: sessionId, selector: '#show' });
+  await agent.callTool('website_click_element', { connection_id: sessionId, selector: '#signin' });
+  ctx.checkEqual(await inPage(ui, device, app.url, 'location.href'), `${app.url}/`, 'signing in loaded no new page and kept the address');
+  const revealed = await askAndAnswer(device, () => agent.callToolRaw('website_read_content', { connection_id: sessionId }), 'Allow once');
+  ctx.checkEqual(revealed.question?.request?.detail?.reason, 'page_has_secret', 'with the password shown as text, reading the page still asks');
+  ctx.check(!revealed.result.isError && revealed.result.text.includes('Signed in'), `Allow once reads it: ${revealed.result.text.slice(0, 160)}`);
+  ctx.check(!revealed.result.text.includes(WEB_LOGIN_SECRET), 'what the read hands back holds no value');
+  ctx.step('signed in with the password shown as text: a read asked, Allow once read it');
+
+  await agent.callTool('website_click_element', { connection_id: sessionId, selector: '#hide' });
+  const freeShot = await askAndAnswer(device, () => agent.callToolRaw('website_screenshot', { connection_id: sessionId }), 'Deny');
+  ctx.checkEqual(freeShot.question, null, 'with the value gone from the page, a screenshot asks nothing');
+  ctx.check(!freeShot.result.isError, `the screenshot is taken: ${freeShot.result.text.slice(0, 120)}`);
+  const freeRead = await askAndAnswer(device, () => agent.callToolRaw('website_read_content', { connection_id: sessionId }), 'Deny');
+  ctx.checkEqual(freeRead.question, null, 'a read asks nothing');
+  ctx.check(freeRead.result.text.includes('Signed in'), `the read shows the dashboard: ${freeRead.result.text.slice(0, 120)}`);
+  ctx.checkEqual(await userClicksCopy(ui, device, app.url), 'copied', 'the copy button works again');
+  ctx.checkEqual(await readClipboard(), COPIED_TEXT, 'the text is on the clipboard');
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('the value gone with no new page: reads ran with no question and the copy button worked');
+
+  await ui.invoke(device, 'web_session_close', { sessionId });
+  await app.stop();
+}
+
 async function agentTabLogin(ctx) {
   const { flows, ui } = ctx;
   const device = await ctx.launchDevice('ap4');
@@ -245,22 +365,40 @@ async function agentTabLogin(ctx) {
   ctx.step(`the user opened ${site.name} (${saved.url})`);
 
   const agent = await connectExternalAgent(ctx, device);
-  const pageState = async () => (await agent.callTool('website_execute_js', {
-    connection_id: sessionId,
-    code: `({ loaded: document.readyState === 'complete' && !!document.querySelector('#pass'), page: location.origin, filled: document.querySelector('#pass')?.value === ${JSON.stringify(WEB_LOGIN_SECRET)} })`,
-  })).result;
+  const pageScript = { connection_id: sessionId, code: `({ page: location.origin, filled: document.querySelector('#pass')?.value === ${JSON.stringify(WEB_LOGIN_SECRET)} })` };
+  // The element list shows whether a field holds a value, not the value, so it reads a filled page with no question.
+  const passFilled = async () => {
+    const { elements } = await agent.callTool('website_get_elements', { connection_id: sessionId });
+    return elements.inputs.some((i) => i.selector === 'input#pass' && i.value === '[filled]');
+  };
+  const activePage = async () => {
+    const { tabs, active_tab_id: active } = await agent.callTool('website_list_tabs', { connection_id: sessionId });
+    return new URL(tabs.find((t) => t.id === active).url).origin;
+  };
 
   // No call touches the new tab while it loads, so only the tab's opener decides the fill.
   await agent.callTool('website_create_tab', { connection_id: sessionId, url: `${other.url}/login` });
   await ui.sleep(NO_FILL_WAIT_MS);
-  const off = await pageState();
-  ctx.checkEqual([off.loaded, off.page, off.filled], [true, other.url, false], 'a tab the agent opened on another site gets no login');
+  const off = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', pageScript), 'Deny');
+  ctx.checkEqual(off.question, null, 'a page script on a page with no login filled asks nothing');
+  ctx.checkEqual([off.result.data?.result?.page, off.result.data?.result?.filled], [other.url, false], 'a tab the agent opened on another site gets no login');
   ctx.step('agent tab on another site: no login filled');
 
   await agent.callTool('website_create_tab', { connection_id: sessionId, url: `${saved.url}/login` });
-  await ctx.waitFor(async () => (await pageState())?.filled, { timeoutMs: FILL_WAIT_MS, label: 'the agent tab on the saved site is filled' });
-  ctx.checkEqual((await pageState()).page, saved.url, 'a tab the agent opened on the saved site gets the login');
+  await ctx.waitFor(passFilled, { timeoutMs: FILL_WAIT_MS, label: 'the agent tab on the saved site is filled' });
+  ctx.checkEqual(await activePage(), saved.url, 'a tab the agent opened on the saved site gets the login');
   ctx.step('agent tab on the saved site: login filled');
+
+  // Conduit's fill put the login into the page, so a page script there asks while the field holds it.
+  const denied = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', pageScript), 'Deny');
+  ctx.checkEqual([denied.question?.request?.kind, denied.question?.request?.detail?.reason], ['always_ask', 'page_has_secret'], 'a page script on the filled page asks, saying a secret was typed there');
+  ctx.check(denied.result.isError && /APPROVAL_DENIED/.test(denied.result.text), `Deny runs nothing: ${denied.result.text.slice(0, 160)}`);
+  const allowed = await askAndAnswer(device, () => agent.callToolRaw('website_execute_js', pageScript), 'Allow once');
+  ctx.check(allowed.question !== null, 'it asks again: Deny was not remembered');
+  ctx.checkEqual(allowed.result.data?.result?.filled, true, 'Allow once runs the script on the filled page');
+  ctx.check(!allowed.result.text.includes(WEB_LOGIN_SECRET), 'what the script hands back holds no value');
+  ctx.checkEqual(await pendingQuestions(device), [], 'no question is left waiting');
+  ctx.step('a page script on the filled page asked; Deny ran nothing, Allow once ran it');
 
   await ui.invoke(device, 'web_session_close', { sessionId });
   await saved.stop();
@@ -272,10 +410,11 @@ export default {
   title: 'Questions agents raise in the app',
   scenarios: [
     { id: 'question-answered', title: 'An outside program asks to see a secret; Deny and Allow once are answered in the app', needsBackend: false, run: questionAnswered },
-    { id: 'secret-into-other-asset', title: 'Typing a secret into another asset asks first; Deny leaves it untyped; its own asset asks nothing', needsBackend: false, run: secretIntoOtherAsset },
+    { id: 'secret-into-other-asset', title: "Typing a secret into another asset asks first and Deny leaves it untyped; its own asset's terminal asks too, saying why, and Allow once types it", needsBackend: false, run: secretIntoOtherAsset },
     { id: 'external-first-answer', title: 'A question from an external agent pops up from Conduit and the first answer wins', needsBackend: false, run: externalFirstAnswer },
     { id: 'server-trust', title: "An agent's SSH connection to a new server asks first; a changed host key is refused", needsBackend: false, run: serverTrust },
-    { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site', needsBackend: false, run: agentTabLogin },
+    { id: 'agent-tab-login', title: 'A tab an agent opens gets the asset login only on the saved site, and a page script there asks while the field holds it', needsBackend: false, run: agentTabLogin },
+    { id: 'single-page-login', title: 'A single-page app the login was filled into: limits start with an agent, reads ask while the value is in the page, and stop once it signed in and the value is gone', needsBackend: false, run: singlePageLogin },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', needsBackend: false, run: onProviderStandIns(chatModes) },
     { id: 'answer-from-needs-you', title: 'A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view', needsBackend: false, run: onProviderStandIns(answerFromNeedsYou) },

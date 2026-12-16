@@ -476,6 +476,11 @@ export class TerminalManager implements EndsSessions {
     return Array.from(this.sessions.keys());
   }
 
+  /** Ends every CLI agent terminal (terminal chats among them): their programs and what they printed. */
+  closeAgentTerminals(): void {
+    for (const id of [...this.agentSessionIds]) this.close(id);
+  }
+
   isAgentTerminal(sessionId: string): boolean {
     return this.agentSessionIds.has(sessionId);
   }

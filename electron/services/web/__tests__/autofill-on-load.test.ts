@@ -22,7 +22,15 @@ class FakeWebContents extends EventEmitter {
     this.openHandler = fn;
   };
   openHandler: ((details: { url: string; disposition: string }) => unknown) | null = null;
-  executeJavaScriptInIsolatedWorld = async () => undefined;
+  /** Whether the page still holds the password, as Conduit's check finds it. */
+  stillHolds = true;
+  /** Scripts sent to Conduit's own world in the page. */
+  readonly guarded: string[] = [];
+  executeJavaScriptInIsolatedWorld = async (_world: number, scripts: { code: string }[]) => {
+    if (scripts.some(({ code }) => code.startsWith(PRESENCE_START))) return this.stillHolds;
+    this.guarded.push(...scripts.map(({ code }) => code));
+    return undefined;
+  };
   getURL = () => this.url;
   loadURL = async (url: string) => {
     this.url = url;
@@ -83,6 +91,7 @@ vi.mock('electron', () => {
     ipcMain: { handle: (channel: string, fn: (event: unknown, args?: unknown) => Promise<unknown>) => handlers.set(channel, fn) },
     dialog: { showMessageBox: async (...args: unknown[]) => questions.answer(args[args.length - 1] as { message: string; detail: string }) },
     shell: {},
+    clipboard: { readText: async () => '', clear: () => undefined },
     app: { getPath: () => '/tmp', getAppPath: () => '/tmp/app', isPackaged: false },
     session: { defaultSession: { on: () => undefined } },
     BrowserWindow: class { static fromWebContents() { return null; } },
@@ -106,6 +115,7 @@ const { SessionDrivers } = await import('../../session-drivers.js');
 const { OpenVaultRegistry } = await import('../../open-vaults.js');
 const { registerWebHandlers } = await import('../../../ipc/web.js');
 const { runAsCaller } = await import('../../request-caller.js');
+const PRESENCE_START = (await import('../page-secret.js')).presenceScript([]).slice(0, 40);
 
 const SITE = 'https://app.example.com';
 const ELSEWHERE = 'https://elsewhere.example.net/';
@@ -617,5 +627,33 @@ describe("Conduit's own fill and the agent's reads of the page", () => {
     expect(page(sessionId)).toMatchObject({ secretTyped: false, secretInAddress: true });
     firstTab.finishLoad(`${SITE}/home`);
     expect(page(sessionId).secretInAddress).toBe(false);
+  });
+
+  it('limits nothing for the user, and ends the mark once a single-page app signed in with no new page', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    const contents = firstTab as unknown as { id: number };
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+    expect(page(sessionId).secretTyped).toBe(true);
+    expect(firstTab.guarded).toEqual([]);
+    expect(state.webManager.pageHoldsSecret(contents)).toBe(false);
+
+    // Signed in: the login form is gone, the address is the same.
+    firstTab.stillHolds = false;
+    await state.webManager.beforeAgentRequest(sessionId);
+    expect(page(sessionId)).toMatchObject({ secretTyped: false, anyPageHoldsSecret: false });
+    expect(state.webManager.pageHoldsSecret(contents)).toBe(false);
+  });
+
+  it("keeps the mark while the login is still in the page, and starts the limits at an agent's first request", async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    const contents = firstTab as unknown as { id: number };
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+    await state.webManager.beforeAgentRequest(sessionId);
+    expect(page(sessionId).secretTyped).toBe(true);
+    expect(firstTab.guarded).toHaveLength(1);
+    expect(firstTab.guarded[0]).toContain(FAKE_PASSWORD);
+    expect(state.webManager.pageHoldsSecret(contents)).toBe(true);
   });
 });

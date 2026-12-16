@@ -35,7 +35,7 @@ beforeAll(async () => {
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
     sessionDrivers: { isTakenOver: () => false },
-    webManager: { listSessions: () => [] },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [] },
   };
   process.env.CONDUIT_SOCKET_PATH = socketPath.current;
   await startIpcServer();

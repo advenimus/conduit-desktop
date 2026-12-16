@@ -32,7 +32,7 @@ beforeAll(async () => {
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
     sessionDrivers: { isTakenOver: () => false },
-    webManager: { listSessions: () => [] },
+    webManager: { beforeAgentRequest: async () => {}, listSessions: () => [] },
   };
   await startIpcServer();
 });

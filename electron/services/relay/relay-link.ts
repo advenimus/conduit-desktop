@@ -48,6 +48,8 @@ export interface RelayLinkOptions {
   silenceMs?: number;
   /** A clock that only moves forward, for every span the link keeps (monotonic-clock.ts). */
   clock?: () => number;
+  /** Hears the computer wake (relay-resume.ts); returns a stop. */
+  onResume?: (listener: () => void) => () => void;
 }
 
 /** Relay tokens live five minutes; a fresh one goes out with two to spare, or halfway when the relay holds a link for less. */
@@ -83,12 +85,14 @@ export class RelayLink {
   private refreshDue = 0;
   private readonly clock: () => number;
   private readonly budget: TokenBudget;
+  private readonly stopResume: (() => void) | null;
 
   constructor(opts: RelayLinkOptions) {
     this.opts = opts;
     this.random = opts.random ?? Math.random;
     this.clock = opts.clock ?? monotonicNow;
     this.budget = tokenBudget(this.clock);
+    this.stopResume = opts.onResume?.(() => this.resumed()) ?? null;
   }
 
   get state(): RelayLinkState {
@@ -110,6 +114,7 @@ export class RelayLink {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.stopResume?.();
     this.clearTimers();
     this.socket?.close(1000);
     this.socket = null;
@@ -228,6 +233,17 @@ export class RelayLink {
     } else if (msg.type === 'busy') {
       this.scheduleRefresh(typeof msg.retryAfterMs === 'number' ? msg.retryAfterMs : RECONNECT_CAP_MS);
     }
+  }
+
+  /**
+   * The computer woke. Its timers did not run while it slept, so the grace since the last live answer
+   * says nothing about the time that passed: an open link is closed and joins again only with a token
+   * the server mints now that lists it as live. A link still joining mints its token now anyway.
+   */
+  private resumed(): void {
+    if (this.stopped || this.status !== 'open') return;
+    this.socket?.close(1000);
+    this.ended({ detail: 'resumed' });
   }
 
   /** The link is gone on the server: closed here, and never dialled again. */

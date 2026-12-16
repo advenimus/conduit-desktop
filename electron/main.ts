@@ -38,6 +38,7 @@ import { secretClipboard } from './services/secret-clipboard.js';
 import { onVaultsLocking } from './ipc/vault-events.js';
 import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
+import { systemResumed } from './services/relay/relay-resume.js';
 import { installPermissionPolicy } from './services/permission-policy.js';
 import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
@@ -647,8 +648,10 @@ app.whenReady().then(async () => {
     console.log(`[main] Logging to: ${logFile}`);
   }
 
-  installPermissionPolicy(electronSession.defaultSession, isAppUrl, (contents) =>
-    AppState.getInstance().webManager.pageHoldsSecret(contents as { id: number } | null));
+  installPermissionPolicy(electronSession.defaultSession, isAppUrl, {
+    pageHoldsSecret: (contents) => AppState.getInstance().webManager.pageHoldsSecret(contents as { id: number } | null),
+    recheckPage: (contents) => AppState.getInstance().webManager.recheckPage(contents as { id: number } | null),
+  });
   // Before anything acts on what agents may do: only rules the app itself saved are kept.
   await checkAgentRules({
     secureStore: safeStorage,
@@ -671,6 +674,7 @@ app.whenReady().then(async () => {
   onVaultsLocking(() => void secretClipboard().clearHeld());
   app.prependListener('before-quit', (event) => void quitGuard.hold(event));
   powerMonitor.on('shutdown', () => quitGuard.allowQuit());
+  powerMonitor.on('resume', systemResumed);
   appMenu = startAppMenu({
     mac: isMac,
     send: sendMenuAction,

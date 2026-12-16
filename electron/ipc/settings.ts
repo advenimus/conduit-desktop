@@ -26,6 +26,7 @@ import { readLocalBackupSettings, type LegacyLocalBackup, type VaultLocalBackup 
 import {
   AGENT_RULES_KEY_FILE,
   AGENT_RULES_TAG,
+  newRulesKey,
   openRulesKey,
   rulesNote,
   rulesTag,
@@ -261,17 +262,28 @@ function agentRulesOf(settings: AppSettings): AgentRules {
  */
 let heldRules: { readonly file: string; readonly rules: AgentRules } | null = null;
 
-/** The key the app tags the agent rules with; set by `checkAgentRules`, null where no key store protects it. */
-let rules: { readonly file: string; readonly key: Buffer | null } | null = null;
+/**
+ * The key the app tags the agent rules with; set by `checkAgentRules`, null where no key store
+ * protects it or the key did not open. `kept`: what the file held for the rules and their tag when
+ * the key did not open, written back as it was until a key opens or the user starts the rules over.
+ */
+let rules: { readonly file: string; readonly key: Buffer | null; readonly kept: Record<string, unknown> | null; readonly deps: RulesKeyDeps } | null = null;
 let rulesNoteToGive: RulesNote | null = null;
 
-function storedTag(filePath: string): unknown {
+const SEALED_KEYS = ['allow_external_agents', 'external_agent_mode', 'trusted_vaults', 'chat_approval_mode', AGENT_RULES_TAG] as const;
+
+function rawFile(filePath: string): Record<string, unknown> {
   try {
     const raw: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[AGENT_RULES_TAG] : undefined;
+    return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+/** The file's own values for the sealed settings and their tag, only those it holds. */
+function sealedPartOf(raw: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(SEALED_KEYS.filter((k) => k in raw).map((k) => [k, raw[k]]));
 }
 
 /**
@@ -282,9 +294,10 @@ export async function checkAgentRules(deps: RulesKeyDeps): Promise<void> {
   const filePath = settingsPath();
   const stored = readSettingsFile(filePath);
   const opened = await openRulesKey(deps);
-  const verdict = rulesVerdict(agentRulesOf(stored), fs.existsSync(filePath) ? storedTag(filePath) : undefined, opened);
+  const raw = fs.existsSync(filePath) ? rawFile(filePath) : {};
+  const verdict = rulesVerdict(agentRulesOf(stored), raw[AGENT_RULES_TAG], opened);
   const held: AgentRules = { ...verdict.rules, trusted_vaults: [...verdict.rules.trusted_vaults] };
-  rules = { file: filePath, key: opened.key };
+  rules = { file: filePath, key: opened.key, kept: verdict.keepFile ? sealedPartOf(raw) : null, deps };
   heldRules = { file: filePath, rules: held };
   rulesNoteToGive = verdict.reset === null ? null : rulesNote(verdict.reset);
   if (verdict.reset !== null) console.warn('[settings] the agent settings were reset', { why: verdict.reset });
@@ -296,11 +309,31 @@ export function agentRulesKeyFile(): string {
   return path.join(getDataDir(), AGENT_RULES_KEY_FILE);
 }
 
-/** What the file holds for the agent rules' tag: made from the rules once checked, left as it was before. */
+/**
+ * What the file holds for the agent rules and their tag: the tag made from the rules once checked,
+ * the file's own rules and tag while its key does not open, left as it was before the check.
+ */
 function withRulesTag(filePath: string, settings: AppSettings): Record<string, unknown> {
   if (rules?.file !== filePath) return { ...settings };
+  if (rules.kept !== null) {
+    const rest: Record<string, unknown> = { ...settings };
+    for (const k of SEALED_KEYS) delete rest[k];
+    return { ...rest, ...rules.kept };
+  }
   const { [AGENT_RULES_TAG]: _old, ...rest } = settings as AppSettings & Record<string, unknown>;
   return rules.key === null ? rest : { ...rest, [AGENT_RULES_TAG]: rulesTag(rules.key, agentRulesOf(settings)) };
+}
+
+/**
+ * The user saves other agent rules while the key does not open: the rules start over with a new key,
+ * so what they save lasts. Without a new key their change lasts until Conduit quits.
+ */
+async function startRulesOverFor(settings: AppSettings): Promise<void> {
+  const filePath = settingsPath();
+  if (rules?.file !== filePath || rules.kept === null || heldRules?.file !== filePath) return;
+  if (JSON.stringify(agentRulesOf(settings)) === JSON.stringify(heldRules.rules)) return;
+  const key = await newRulesKey(rules.deps);
+  if (key !== null && rules?.file === filePath) rules = { ...rules, key, kept: null };
 }
 
 function withHeldRules(filePath: string, settings: AppSettings): AppSettings {
@@ -497,6 +530,7 @@ export function registerSettingsHandlers(): void {
       memory_home: stored.memory_home,
     };
     const before = stored.allow_external_agents;
+    await startRulesOverFor(settings);
     writeSettings(settings);
     externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);
     refreshWindowBackground(settings);

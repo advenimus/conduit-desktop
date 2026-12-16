@@ -73,7 +73,16 @@ export function signedInApp(signedIn = true) {
     stopBackupsOf: () => undefined,
     setPersonalLockReasonOf: () => undefined,
     mcpConnections: new Map(),
-    terminalManager: { listSessions: () => [], isAgentTerminal: () => false, isConnected: () => false },
+    terminalManager: {
+      listSessions: () => [],
+      isAgentTerminal: () => false,
+      isConnected: () => false,
+      /** Agent terminals (terminal chats among them) still running. */
+      agentTerminals: ['terminal-chat-1'] as string[],
+      closeAgentTerminals(): void {
+        this.agentTerminals = [];
+      },
+    },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
     webManager: { listSessions: () => [] },
