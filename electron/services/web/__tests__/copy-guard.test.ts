@@ -84,4 +84,43 @@ describe("a page's copy guard", () => {
     document.activeElement!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
   });
+
+  it('cancels the copy a copy library makes, whose handler stops the event before it reaches the window', () => {
+    start([SECRET]);
+    // As the copy-to-clipboard package does: a span holding the text, selected, with a handler that stops the copy.
+    const mark = document.createElement('span');
+    mark.textContent = SECRET;
+    document.body.append(mark);
+    let pageHandlerRan = false;
+    mark.addEventListener('copy', (e) => {
+      pageHandlerRan = true;
+      e.stopPropagation();
+    });
+    const range = document.createRange();
+    range.selectNodeContents(mark);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    const { event } = copyEvent();
+    mark.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(pageHandlerRan).toBe(false);
+  });
+
+  it('empties a copy whose handler, added after the guard, puts a typed value in it and stops it on the way', () => {
+    start([SECRET]);
+    const panel = document.createElement('div');
+    const button = document.createElement('button');
+    panel.append(button);
+    document.body.append(panel);
+    panel.addEventListener('copy', (e) => {
+      (e as unknown as { clipboardData: { setData(t: string, v: string): void } }).clipboardData.setData('text/plain', `key: ${SECRET}`);
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    const { event, data } = copyEvent();
+    button.dispatchEvent(event);
+    expect(data.size).toBe(0);
+    expect(event.defaultPrevented).toBe(true);
+  });
 });
