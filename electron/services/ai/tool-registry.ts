@@ -1,10 +1,7 @@
 /**
- * Unified tool registry — single source of truth for all AI-accessible tools.
- *
- * Adding a new tool:
- *   1. Add the IPC handler case in server.ts handleRequest()
- *   2. Add one ToolRegistryEntry to TOOL_REGISTRY below
- *   3. Done — the in-app AI automatically gets the tool
+ * The tool list written into the CLAUDE.md and AGENTS.md of the agents Conduit runs. Agents call the
+ * MCP server's own tools (mcp/src/tools); a drift test keeps this list naming the same tools with the
+ * same required arguments, so a new tool is added in both.
  */
 
 import type { AppState } from '../state.js';
