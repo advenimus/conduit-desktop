@@ -59,8 +59,9 @@ export class WebView2Session extends EventEmitter {
   /** Current URL (tracked via navigation events from the helper) */
   currentUrl = '';
   /**
-   * The helper's number for the document `currentUrl` belongs to, from its last finished navigation;
-   * null until one finished. Every navigation the helper starts moves its own number on at once.
+   * The helper's number for the document `currentUrl` belongs to, from its last `navigation_completed`
+   * that named one; null until then. The helper moves its own number on every event that can show
+   * another document, and refuses a bound script while a navigation is under way.
    */
   document: number | null = null;
   /** Current page title (tracked via title events from the helper) */
