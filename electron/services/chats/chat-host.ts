@@ -335,14 +335,13 @@ export class ChatHost {
   }
 
   /**
-   * The chat could not take its first message (its provider did not start): it ends with the reason
-   * and closes, so it is saved and shown as a failed chat instead of vanishing. False when not open here.
+   * The chat could not take its first message (its provider did not start): it ends with the reason,
+   * which closes it, so it is saved and shown as a failed chat instead of vanishing. False when not open here.
    */
   fail(chatId: string, message: string): boolean {
     const emit = this.providerEmits.get(chatId) ?? this.emitters.get(chatId);
     if (!this.chats.has(chatId) || !emit) return false;
     emit({ type: 'ended', message });
-    this.close(chatId);
     return true;
   }
 
@@ -380,6 +379,8 @@ export class ChatHost {
       if (event.type === 'user_message') this.stillBusy(chatId);
       if (event.type === 'turn_ended') this.idleFrom(chatId);
       this.publish({ chatId, event: shown });
+      // A provider that ended takes no more messages: the chat closes here, so Continue opens it again.
+      if (event.type === 'ended' && this.emitters.get(chatId) === emit && this.chats.has(chatId)) this.close(chatId);
     };
     this.emitters.set(chatId, emit);
     return emit;
