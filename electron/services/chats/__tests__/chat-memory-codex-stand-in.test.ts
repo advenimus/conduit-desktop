@@ -14,6 +14,7 @@ import { ChatHost } from '../chat-host.js';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
 import type { BlockMemories } from '../../memory/memory-block.js';
+import { replyEnded } from '../../ai/codex/__tests__/codex-reply.js';
 
 interface CodexStandIn {
   executable: string;
@@ -105,6 +106,7 @@ describe("a Codex chat's memories (provider stand-ins)", () => {
     const { s, host, events } = codexHost(['resume-part1'], () => MEMORIES);
     const chatId = host.start('codex');
     await host.send(chatId, 'SAY first answer');
+    await replyEnded(() => host.isRunning(chatId));
     await host.send(chatId, 'SAY second answer');
     expect(turnTexts(s)[1]).toBe('SAY second answer');
     expect(events().filter((e) => e.type === 'memories_loaded')).toHaveLength(1);

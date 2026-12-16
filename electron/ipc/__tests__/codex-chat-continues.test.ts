@@ -21,6 +21,7 @@ const { CodexChats } = await import('../../services/ai/codex/codex-chats.js');
 const { AgentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { findInstall } = await import('../../services/ai/providers/provider-check.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
+const { replyEnded } = await import('../../services/ai/codex/__tests__/codex-reply.js');
 
 interface CodexStandIn {
   executable: string;
@@ -74,7 +75,12 @@ function app(standIn: CodexStandIn, data: { dir: string; secureStore: ReturnType
     await saved.status();
   };
   cleanups.push(quit);
-  return { ipc, saved, quit };
+  /** Sends as the chat pane does, then waits for the reply to end. */
+  const say = async (text: string) => {
+    await ipc.invoke('chat_send', { chatId: CHAT_ID, text });
+    await replyEnded(() => host.isRunning(CHAT_ID));
+  };
+  return { ipc, saved, quit, say };
 }
 
 type Event = { type: string; text?: string };
@@ -89,8 +95,8 @@ describe('a saved Codex chat', () => {
 
     const first = app(standIn, data);
     await first.ipc.invoke('chat_start', { provider: 'codex' });
-    await first.ipc.invoke('chat_send', { chatId: CHAT_ID, text: 'SAY first answer' });
-    await first.ipc.invoke('chat_send', { chatId: CHAT_ID, text: 'SAY second answer' });
+    await first.say('SAY first answer');
+    await first.say('SAY second answer');
     await first.quit();
 
     const second = app(standIn, data);
@@ -98,7 +104,7 @@ describe('a saved Codex chat', () => {
     expect(reopened.chat.live).toBe(false);
     expect(userWords(reopened.chat.events)).toEqual(['SAY first answer', 'SAY second answer']);
     await second.ipc.invoke('chat_continue', { chatId: CHAT_ID });
-    await second.ipc.invoke('chat_send', { chatId: CHAT_ID, text: 'SAY third answer after resume' });
+    await second.say('SAY third answer after resume');
     await second.quit();
 
     const requests = (method: string) => standIn.state().log.filter((e) => e.kind === 'client' && e.method === method);

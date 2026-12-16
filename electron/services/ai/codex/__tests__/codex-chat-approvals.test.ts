@@ -15,6 +15,7 @@ import { ChatToolApproval, type DescribedCall } from '../../../chats/chat-tool-a
 import { ToolCallPasses, type PassBook } from '../../../chats/tool-call-passes.js';
 import { toolCallClass } from '../../tool-classes.js';
 import { CodexChats } from '../codex-chats.js';
+import { replied, replyEnded } from './codex-reply.js';
 
 interface CodexStandIn {
   executable: string;
@@ -108,7 +109,7 @@ async function nextQuestion(queue: ApprovalQueue): Promise<Question> {
 }
 
 /** Sends a message; when `answer` is given, waits for its question and answers it. Returns the question. */
-async function turn(chat: { send(text: string): Promise<void> }, queue: ApprovalQueue, text: string, answer?: Answer): Promise<Question | null> {
+async function turn(chat: { send(text: string): Promise<void>; readonly running: boolean }, queue: ApprovalQueue, text: string, answer?: Answer): Promise<Question | null> {
   const sent = chat.send(text);
   let asked: Question | null = null;
   if (answer) {
@@ -116,6 +117,7 @@ async function turn(chat: { send(text: string): Promise<void> }, queue: Approval
     queue.answer(asked.request_id, answer);
   }
   await sent;
+  await replyEnded(() => chat.running);
   expect(queue.listPending()).toEqual([]);
   return asked;
 }
@@ -136,6 +138,7 @@ describe('a Codex chat\'s tool calls', () => {
     expect(events.findIndex((e) => e.type === 'tool_call')).toBeLessThan(events.findIndex((e) => e.type === 'question'));
     queue.answer(asked.request_id, { choice: 'once' });
     await sent;
+    await replyEnded(() => chat.running);
   });
 
   it('ask exactly as the chat\'s mode and This asset answers decide, like a Claude chat\'s', async () => {
@@ -194,23 +197,22 @@ describe('a Codex chat\'s tool calls', () => {
     const chat = await start();
     // A Look runs in this mode; the change after it asks.
     await turn(chat, queue, 'Look at web-01.');
-    let settled = false;
-    const waiting = chat.send('Note that web-01 is patched.').then(() => (settled = true));
+    await chat.send('Note that web-01 is patched.');
     const question = await nextQuestion(queue);
     vi.useFakeTimers();
     await vi.advanceTimersByTimeAsync(3 * 24 * 60 * 60 * 1000);
     vi.useRealTimers();
-    expect(settled).toBe(false);
+    expect(chat.running).toBe(true);
     expect(queue.listPending()).toHaveLength(1);
     queue.answer(question.request_id, { choice: 'once' });
-    await waiting;
+    await replyEnded(() => chat.running);
     expect(answersSent(s)).toEqual([ACCEPT, ACCEPT]);
   });
 
   it('take their question down when Codex stops, and run nothing', async () => {
     const { queue, events, start } = setUp(['process-dies-mid-approval-conduit']);
     const chat = await start();
-    await chat.send('Note that web-01 is patched.');
+    await replied(chat, 'Note that web-01 is patched.');
     const call = (events.find((e) => e.type === 'tool_call') as { id: string }).id;
     await vi.waitFor(() => expect(events.filter((e) => e.type === 'question_taken_down')).toEqual([{ type: 'question_taken_down', id: call, reason: 'process_ended' }]));
     expect(events.filter((e) => e.type === 'question').map((e) => (e as { id: string }).id)).toEqual([call]);
@@ -223,7 +225,7 @@ describe('the other requests Codex makes in a chat', () => {
   it('are said no to, granting nothing and never "always", so the chat never hangs', async () => {
     const { s, events, start } = setUp(['other-requests-declined']);
     const chat = await start();
-    await chat.send('SAY change a file');
+    await replied(chat, 'SAY change a file');
     expect(answersSent(s)).toEqual([
       { decision: 'decline' },
       { permissions: {}, scope: 'turn' },

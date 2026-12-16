@@ -25,10 +25,10 @@ import { MEMORY_OFF_LINE, savedMemoryOff } from '../memory/memory-off.js';
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */
 export interface ProviderChat {
   /**
-   * Sends the user's message; rejects with a message for the user when the chat cannot take it. It may
-   * settle when the provider took the message (Claude) or when the reply ended (Codex); the reply
-   * itself arrives as events either way. `ownWords` is what the user typed, without any context
-   * Conduit put ahead of it.
+   * Sends the user's message; rejects with a message for the user when the chat cannot take it. It
+   * settles once the provider took the message, never waiting for the reply, which arrives as events
+   * and can wait on the user for as long as it takes. `ownWords` is what the user typed, without any
+   * context Conduit put ahead of it.
    */
   send(text: string, ownWords?: string): Promise<void>;
   /** Stops the running reply, if any. */
