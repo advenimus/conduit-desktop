@@ -167,6 +167,22 @@ describe("PaneTabBar strip", () => {
     expect(end.style.width).toBe("0px");
   });
 
+  it("makes the tab peeking at the row's start a cue with no close button to hit, and only that tab", () => {
+    const { bar } = setup();
+    const row = bar.querySelector(".cv-tabs") as HTMLElement;
+    laidOut(row);
+    const peeks = () => [...row.querySelectorAll<HTMLElement>("[data-cv-tab]")].map((t) => t.hasAttribute("data-cv-tab-peek"));
+    act(() => useLayoutStore.getState().setActiveSessionInPane(PANE, "s-rdp"));
+    expect(row.scrollLeft).toBe(240);
+    expect(peeks().slice(-4)).toEqual([false, true, false, false]);
+    row.scrollLeft = 160;
+    fireEvent.scroll(row);
+    expect(peeks().slice(-4)).toEqual([false, false, false, false]);
+    row.scrollLeft = 108;
+    fireEvent.scroll(row);
+    expect(peeks().slice(-4)).toEqual([true, false, false, false]);
+  });
+
   it("settles the row again when it changes size", () => {
     const watched = new Map<Element, ResizeObserverCallback>();
     vi.stubGlobal("ResizeObserver", class {

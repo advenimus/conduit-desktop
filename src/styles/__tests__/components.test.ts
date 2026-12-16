@@ -54,7 +54,8 @@ describe("pane tab bars (spec 3.4)", () => {
     expect(declsOf(".cv-tab .cv-tab-close")).toEqual({ color: "var(--c-tab-fg)" });
     expect(declsOf(".cv-tab[data-active] .cv-tab-close")).toEqual({ color: "var(--c-tab-fg-active)" });
     expect(declsOf(".cv-tab:hover .cv-tab-close")).toEqual({ color: "var(--c-tab-fg-active)" });
-    expect(tabs).not.toMatch(/opacity:\s*0\b|visibility:\s*hidden|display:\s*none/);
+    // The one exception: a tab mostly hidden past the row's start (below).
+    expect(tabs.replace(/\.cv-tab\[data-cv-tab-peek\] \.cv-tab-close \{ visibility: hidden; \}/, "")).not.toMatch(/opacity:\s*0\b|visibility:\s*hidden|display:\s*none/);
   });
 
   it("drops the card and editor action rules", () => {
@@ -141,5 +142,13 @@ describe("the chat title reveal", () => {
       rule.walkDecls((d) => void moved.add(d.prop));
     });
     expect([...moved]).toEqual(["opacity"]);
+  });
+});
+
+describe("a tab mostly hidden past the row's start", () => {
+  it("is no target, hides its close button and shows its surface faintly under the fade", () => {
+    expect(declsOf(".cv-tab[data-cv-tab-peek]")).toEqual({ "pointer-events": "none" });
+    expect(declsOf(".cv-tab[data-cv-tab-peek] .cv-tab-close")).toEqual({ visibility: "hidden" });
+    expect(declsOf(".cv-tab[data-cv-tab-peek] > .cv-tab-fill")).toEqual({ background: "var(--c-tab-hover-bg)" });
   });
 });
