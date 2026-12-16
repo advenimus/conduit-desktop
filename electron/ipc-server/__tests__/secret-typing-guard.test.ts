@@ -6,6 +6,7 @@ import { SessionRegistry, externalAgent, type SessionRecord, type SessionVault }
 import { successResponse } from '../ipc-response.js';
 import { reachedVault } from './reached-vault-fake.js';
 import { DestinationPins, memoryPinStorage } from '../../services/secrets/destination-pin.js';
+import { holdsAnyValue } from '../../services/secrets/secret-variants.js';
 
 
 const ASSET = '10000000-0000-4000-8000-000000000001';
@@ -63,16 +64,18 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
   const pages = new Map<string, string>();
   const frames = new Map<string, string | null>();
   /** What agents did to each web session's page; a new page starts with none. */
-  const marks = new Map<string, { page: number; scripted: boolean; secretTyped: boolean }>();
+  type Mark = { page: number; scripted: boolean; secretTyped: boolean; typed: string[]; carried: string[] };
+  const marks = new Map<string, Mark>();
   const markOf = (id: string) => {
     if (!pages.has(id)) throw new Error('not a web session');
-    if (!marks.has(id)) marks.set(id, { page: 0, scripted: false, secretTyped: false });
+    if (!marks.has(id)) marks.set(id, { page: 0, scripted: false, secretTyped: false, typed: [], carried: [] });
     return marks.get(id)!;
   };
-  /** The page loads another document: nothing of the last one is left. */
+  /** The page loads another document: nothing of the last one is left but the values it carries one page on. */
   const navigate = (id: string, url: string) => {
+    const before = markOf(id);
     pages.set(id, url);
-    marks.set(id, { page: markOf(id).page + 1, scripted: false, secretTyped: false });
+    marks.set(id, { page: before.page + 1, scripted: false, secretTyped: false, typed: [], carried: before.secretTyped ? before.typed : [] });
   };
   const pins = new DestinationPins(memoryPinStorage());
   const sessions = new SessionRegistry();
@@ -94,12 +97,16 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
       getFocusedFrameUrl: (id: string): string | null => (frames.has(id) ? frames.get(id)! : state.webManager.getUrl(id)),
       agentPage: (id: string) => {
         const m = markOf(id);
-        return { key: `${id}#${m.page}`, scripted: m.scripted, secretTyped: m.secretTyped };
+        const secretInAddress = holdsAnyValue(pages.get(id)!, m.carried);
+        return { key: `${id}#${m.page}`, checkable: true, scripted: m.scripted, secretTyped: m.secretTyped, secretInAddress };
       },
-      markAgentPage: (id: string, mark: 'scripted' | 'secret') => {
+      markAgentPage: (id: string, mark: 'scripted' | 'secret', values: readonly string[] = []) => {
         const m = markOf(id);
         if (mark === 'scripted') m.scripted = true;
-        else m.secretTyped = true;
+        else {
+          m.secretTyped = true;
+          m.typed.push(...values);
+        }
       },
     },
     destinationPins: pins,
@@ -1052,7 +1059,7 @@ describe('typing a secret into a page field', () => {
 
   it('asks where Conduit cannot tell one page from the next (WebView2)', async () => {
     const s = onLoginPage();
-    (s.state.webManager as { agentPage: (id: string) => unknown }).agentPage = () => null;
+    (s.state.webManager as { agentPage: (id: string) => unknown }).agentPage = () => ({ key: 'w#wv2', checkable: false, scripted: false, secretTyped: false, secretInAddress: false });
     const next = vi.fn(async () => successResponse({ success: true, filled: true }));
     const pending = guardSecrets(fill, s.state, next, { agent: null }, reachedVault(s.state));
     await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
@@ -1071,5 +1078,42 @@ describe('typing a secret into a page field', () => {
       { session_id: 'w', selector: '#user', value: 'plain' },
       { session_id: 'w', selector: '#user', value: WEB_VALUE, password_field_only: true },
     ]);
+  });
+});
+
+describe('the page after a page a secret was typed into', () => {
+  async function filledThenSent(url: string) {
+    const s = setup();
+    s.open('w', WEB_ASSET, 'web');
+    s.pages.set('w', 'https://portal.example.com/login');
+    const fill = vi.fn(async () => successResponse({ success: true, filled: true }));
+    await guardSecrets({ type: 'WebSessionFillInput', payload: { session_id: 'w', selector: '#pw', value: `{{secret:${WEB_SECRET}}}` } }, s.state, fill, { agent: null }, reachedVault(s.state));
+    s.navigate('w', url);
+    return s;
+  }
+
+  it.each(['WebSessionGetUrl', 'WebSessionGetTitle', 'WebSessionGetTabs', 'WebSessionGetElements', 'WebSessionScreenshot', 'WebSessionReadContent'])(
+    '%s asks when a form sent with GET put the secret in the address',
+    async (type) => {
+      const s = await filledThenSent(`https://portal.example.com/login?user=a&pw=${encodeURIComponent(WEB_VALUE)}`);
+      const next = vi.fn(async () => successResponse({}));
+      const pending = guardSecrets({ type, payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+      await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+      expect(s.approvals.listPending()[0].detail).toMatchObject({ type: 'tool_call', reason: 'page_has_secret' });
+      s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+      expect(await pending).toMatchObject({ payload: { code: 'APPROVAL_DENIED' } });
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is read with no question when its address holds no secret, and the page after it too', async () => {
+    const s = await filledThenSent('https://portal.example.com/home');
+    const next = vi.fn(async () => successResponse({}));
+    await guardSecrets({ type: 'WebSessionGetUrl', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await guardSecrets({ type: 'WebSessionScreenshot', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    s.navigate('w', `https://portal.example.com/x?pw=${encodeURIComponent(WEB_VALUE)}`);
+    await guardSecrets({ type: 'WebSessionGetUrl', payload: { session_id: 'w' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(s.approvals.listPending()).toEqual([]);
   });
 });

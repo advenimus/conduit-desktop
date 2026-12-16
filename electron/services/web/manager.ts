@@ -27,6 +27,7 @@ import * as interaction from './web-interaction.js';
 import { mayAutoFillLogin, mayFillLogin, type AutoFillRule } from './autofill-rule.js';
 import { appLoginPatternMatcher } from './login-pattern-match.js';
 import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-address.js';
+import { holdsAnyValue } from '../secrets/secret-variants.js';
 import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
 import { openDownloadedFile } from '../open-target.js';
 import { currentCaller } from '../request-caller.js';
@@ -41,8 +42,12 @@ type Bounds = { x: number; y: number; width: number; height: number };
 export interface AgentPage {
   /** Changes when the tab loads another page or another tab is in front. */
   readonly key: string;
+  /** False where Conduit can't check a field or tell one page from the next (WebView2). */
+  readonly checkable: boolean;
   readonly scripted: boolean;
   readonly secretTyped: boolean;
+  /** The address or title of a tab of the session holds a value typed into the page before it. */
+  readonly secretInAddress: boolean;
 }
 
 /** The hidden window that holds every view not on screen (see session-host.ts). */
@@ -104,6 +109,8 @@ export class WebSessionManager implements EndsSessions {
    *  Updated when switching/closing tabs. All existing code that does
    *  wv2Sessions.get(sessionId) automatically gets the active tab's session. */
   private wv2Sessions = new Map<string, WebView2Session>();
+  /** WebView2 sessions a secret was typed into (see agentPage). */
+  private wv2SecretTyped = new Set<string>();
   /** Per-tab WebView2 sessions — maps tabId to its own WebView2Session.
    *  Each tab in a WebView2 session gets its own helper process. */
   private wv2TabMap = new Map<string, WebView2Session>();
@@ -402,6 +409,7 @@ export class WebSessionManager implements EndsSessions {
     this.parkedSessions.delete(sessionId);
 
     // WebView2 cleanup — close ALL tab helper processes for this session
+    this.wv2SecretTyped.delete(sessionId);
     if (this.wv2Sessions.has(sessionId)) {
       this.wv2Sessions.delete(sessionId);
       // Remove move/resize listener from the window it was added to
@@ -1062,7 +1070,21 @@ export class WebSessionManager implements EndsSessions {
     const active = this.getActiveTabOrThrow(sessionId);
     const page = () => (wv2 ? wv2.currentUrl : this.pageOf(active));
     const mayFill = () => mayFillLogin({ agentDriven: active.agentDriven, page: page() }, site);
-    return autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, mayFill);
+    return autofill.executeAutofill(wv2, wv2 ? undefined : active, sessionId, username, password, config, this.markedFill(sessionId, wv2 ? null : active, password, mayFill));
+  }
+
+  /**
+   * Conduit's own fill puts the login into a page an agent may read: once a fill is allowed, the page
+   * is marked as holding a secret, in the same turn the fill goes out, so an agent's read of it asks.
+   */
+  private markedFill(sessionId: string, tab: WebTab | null, password: string | null, mayFill: () => boolean | Promise<boolean>): () => Promise<boolean> {
+    return async () => {
+      if (!(await mayFill())) return false;
+      const values = password ? [password] : [];
+      if (tab === null) this.markAgentPage(sessionId, 'secret', values);
+      else this.markTab(tab, 'secret', values);
+      return true;
+    };
   }
 
   /** Fill one Chromium tab on page load (the one whose page loaded), whether or not it is the active tab. */
@@ -1072,8 +1094,9 @@ export class WebSessionManager implements EndsSessions {
   ): Promise<autofill.AutofillResult> {
     const tab = this.getSession(sessionId).getTab(tabId);
     if (!tab) return { success: false, phase: 'error', fieldsFilled: [], error: `Tab not found: ${tabId}` };
-    const mayFill = () => mayAutoFillLogin(() => ({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }), rule, appLoginPatternMatcher());
-    return autofill.executeAutofill(undefined, tab, sessionId, username, password, config, mayFill);
+    // A page an agent ran a script in could pass the login on; the user can still fill it with a click.
+    const mayFill = async () => (await mayAutoFillLogin(() => ({ agentDriven: tab.agentDriven, page: this.pageOf(tab) }), rule, appLoginPatternMatcher())) && !tab.agentScripted;
+    return autofill.executeAutofill(undefined, tab, sessionId, username, password, config, this.markedFill(sessionId, tab, password, mayFill));
   }
 
   async startSelectorPicker(sessionId: string): Promise<PickerResult | null> {
@@ -1152,21 +1175,43 @@ export class WebSessionManager implements EndsSessions {
   }
 
   /**
-   * The page in the active tab as the secret guard sees it; null when Conduit can't tell one page from
-   * the next (WebView2). Read and marked in the same turn the request is handed to the page.
+   * The page in the active tab as the secret guard sees it; null when there is none. Read and marked
+   * in the same turn the request is handed to the page. A WebView2 session can't tell one page from
+   * the next, so a secret typed into it marks the whole session until it closes.
    */
   agentPage(sessionId: string): AgentPage | null {
-    if (this.wv2Sessions.has(sessionId)) return null;
-    const tab = this.getSession(sessionId).getActiveTab();
+    if (this.wv2Sessions.has(sessionId)) {
+      return { key: `${sessionId}#wv2`, checkable: false, scripted: false, secretTyped: this.wv2SecretTyped.has(sessionId), secretInAddress: false };
+    }
+    const session = this.getSession(sessionId);
+    const tab = session.getActiveTab();
     if (!tab) return null;
-    return { key: `${tab.id}#${tab.page}`, scripted: tab.agentScripted, secretTyped: tab.secretTyped };
+    return {
+      key: `${tab.id}#${tab.page}`,
+      checkable: true,
+      scripted: tab.agentScripted,
+      secretTyped: tab.secretTyped,
+      secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.carriedValues) || holdsAnyValue(t.title ?? '', t.carriedValues)),
+    };
   }
 
-  markAgentPage(sessionId: string, mark: 'scripted' | 'secret'): void {
+  /** `values`: the secret values typed, for a 'secret' mark. */
+  markAgentPage(sessionId: string, mark: 'scripted' | 'secret', values: readonly string[] = []): void {
+    if (this.wv2Sessions.has(sessionId)) {
+      if (mark === 'secret') this.wv2SecretTyped.add(sessionId);
+      return;
+    }
     const tab = this.getSession(sessionId).getActiveTab();
-    if (!tab) return;
-    if (mark === 'scripted') tab.agentScripted = true;
-    else tab.secretTyped = true;
+    if (tab) this.markTab(tab, mark, values);
+  }
+
+  private markTab(tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[]): void {
+    if (mark === 'scripted') {
+      tab.agentScripted = true;
+      return;
+    }
+    tab.secretTyped = true;
+    tab.typedValues = [...tab.typedValues, ...values.filter((v) => v !== '')];
   }
 
   async getInteractiveElements(sessionId: string): Promise<unknown> {
@@ -1454,6 +1499,8 @@ export class WebSessionManager implements EndsSessions {
       // A new document: nothing of the last page's scripts or field values is left (Electron keeps no back-forward cache).
       tab.page += 1;
       tab.agentScripted = false;
+      tab.carriedValues = tab.secretTyped ? tab.typedValues : [];
+      tab.typedValues = [];
       tab.secretTyped = false;
       tab.url = url;
       tab.isLoading = false;

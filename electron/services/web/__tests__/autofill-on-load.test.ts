@@ -494,3 +494,64 @@ describe('the Autofill button', () => {
     expect(agentTab.filled).toBe(false);
   });
 });
+
+describe("Conduit's own fill and the agent's reads of the page", () => {
+  const page = (sessionId: string) => state.webManager.agentPage(sessionId)!;
+
+  it('marks a page filled on load as holding a secret, before the fill goes out, until the tab loads another page', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    const marked: boolean[] = [];
+    const run = firstTab.executeJavaScript;
+    firstTab.executeJavaScript = async (script: string) => {
+      if (script.includes(FAKE_PASSWORD)) marked.push(page(sessionId).secretTyped);
+      return run(script);
+    };
+
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    expect(firstTab.filled).toBe(true);
+    expect(marked).toEqual([true]);
+    firstTab.finishLoad(`${SITE}/home`);
+    expect(page(sessionId).secretTyped).toBe(false);
+  });
+
+  it('does not fill on load a page an agent ran a script in', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.url = `${SITE}/login`;
+    firstTab.emit('did-navigate', {}, firstTab.url);
+    state.webManager.markAgentPage(sessionId, 'scripted');
+    firstTab.emit('did-finish-load');
+    await settle();
+
+    expect(firstTab.filled).toBe(false);
+    expect(page(sessionId).secretTyped).toBe(false);
+  });
+
+  it('fills a page an agent ran a script in when the user presses Autofill, and marks it', async () => {
+    ENTRY.config = { autofill: { enabled: true } };
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.url = `${SITE}/login`;
+    firstTab.emit('did-navigate', {}, firstTab.url);
+    state.webManager.markAgentPage(sessionId, 'scripted');
+    firstTab.emit('did-finish-load');
+    await settle();
+
+    const result = await invoke('web_session_autofill', { sessionId, entryId: ENTRY.id });
+
+    expect(result).toMatchObject({ success: true });
+    expect(firstTab.filled).toBe(true);
+    expect(page(sessionId).secretTyped).toBe(true);
+  });
+
+  it('carries the filled password one page on, so a page address that holds it can be told apart', async () => {
+    const { sessionId, firstTab } = await userOpensAsset();
+    firstTab.finishLoad(`${SITE}/login`);
+    await settle();
+
+    firstTab.finishLoad(`${SITE}/search?q=${encodeURIComponent(FAKE_PASSWORD)}`);
+    expect(page(sessionId)).toMatchObject({ secretTyped: false, secretInAddress: true });
+    firstTab.finishLoad(`${SITE}/home`);
+    expect(page(sessionId).secretInAddress).toBe(false);
+  });
+});

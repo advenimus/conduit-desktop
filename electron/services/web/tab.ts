@@ -65,6 +65,15 @@ export class WebTab {
   /** A secret was typed into the page: what an agent reads of it could show the secret. */
   secretTyped = false;
 
+  /** The values typed into the page, kept only in the main process and only until the next page after it. */
+  typedValues: string[] = [];
+
+  /**
+   * The values typed into the page before this one, kept for one page: a form sent with GET carries
+   * them into the next address.
+   */
+  carriedValues: string[] = [];
+
   constructor(id: string, url: string) {
     this.id = id;
     this.url = url;

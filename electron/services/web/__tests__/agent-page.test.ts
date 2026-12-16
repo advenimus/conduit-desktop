@@ -104,7 +104,7 @@ describe('what agents did to the page in a tab', () => {
 
     manager.markAgentPage(sessionId, 'scripted');
     manager.markAgentPage(sessionId, 'secret');
-    expect(manager.agentPage(sessionId)).toEqual({ key: first.key, scripted: true, secretTyped: true });
+    expect(manager.agentPage(sessionId)).toEqual({ key: first.key, checkable: true, scripted: true, secretTyped: true, secretInAddress: false });
 
     page.emit('did-navigate-in-page', {}, 'https://portal.example.com/login#step2');
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true, secretTyped: true });
@@ -113,6 +113,21 @@ describe('what agents did to the page in a tab', () => {
     const next = manager.agentPage(sessionId)!;
     expect(next).toMatchObject({ scripted: false, secretTyped: false });
     expect(next.key).not.toBe(first.key);
+  });
+
+  it('carries the values typed into a page for one page only, so an address that holds one shows', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', ['s3cret pass']);
+    page.load('https://portal.example.com/login?pw=s3cret+pass');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, secretInAddress: true });
+    page.load('https://portal.example.com/home?pw=s3cret+pass');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretInAddress: false });
+  });
+
+  it('carries nothing from a page no secret was typed into', async () => {
+    const { manager, sessionId, page } = await openPage();
+    page.load('https://portal.example.com/login?pw=anything');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretInAddress: false });
   });
 });
 

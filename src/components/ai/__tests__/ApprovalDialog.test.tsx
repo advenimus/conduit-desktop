@@ -158,7 +158,7 @@ describe("ApprovalDialog", () => {
         request_id: "p1",
         detail: { type: "tool_call", tool: "website_screenshot", tool_class: "always-ask", target: "portal", summary: null, reason: "page_has_secret" },
       });
-      expect(screen.getByText("A secret was typed into this page, and this could show it to the agent, so this always asks.")).toBeInTheDocument();
+      expect(screen.getByText("A secret was typed into this page or the one before it, and this could show it to the agent, so this always asks.")).toBeInTheDocument();
     });
 
     it("shows the address of a new connection or a web page", () => {

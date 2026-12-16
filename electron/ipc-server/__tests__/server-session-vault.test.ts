@@ -155,7 +155,7 @@ function makeState() {
       getFocusedFrameUrl: (id: string) => state.webManager.getUrl(id),
       typeText: async (id: string, text: string) => { typed.push({ session: id, text }); },
       fillInput: async (id: string, _selector: string, value: string) => { typed.push({ session: id, text: value }); return true; },
-      agentPage: (id: string) => ({ key: id, scripted: false, secretTyped: false }),
+      agentPage: (id: string) => ({ key: id, checkable: true, scripted: false, secretTyped: false, secretInAddress: false }),
       markAgentPage: () => {},
     },
     closeSessions: async (ids: readonly string[]) => {

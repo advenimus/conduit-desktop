@@ -44,7 +44,9 @@ import type { SessionVault } from '../services/session-record.js';
 type GuardVault = ResolverVault & ScrubVault & DestinationVault & { isUnlocked(): boolean };
 
 export type GuardState = Omit<DestinationState, 'destinationPins' | 'webManager'> & {
-  readonly webManager: DestinationState['webManager'] & { markAgentPage(sessionId: string, mark: 'scripted' | 'secret'): void };
+  readonly webManager: DestinationState['webManager'] & {
+    markAgentPage(sessionId: string, mark: 'scripted' | 'secret', values?: readonly string[]): void;
+  };
   readonly destinationPins: Pick<DestinationPins, 'matches' | 'pin'>;
   readonly approvalQueue: ApprovalQueue;
   readonly openVaults: { list(): readonly { readonly vault: unknown; readonly lockReason?: unknown }[] };
@@ -73,6 +75,12 @@ const NO_REFS: Readonly<Record<string, string>> = {
 
 /** Requests that read what a page holds: its pixels, its text, or whatever a script returns. */
 const PAGE_READS = new Set(['WebSessionScreenshot', 'WebSessionReadContent', 'WebSessionExecuteJs']);
+
+/**
+ * Requests that read a page's address, title or elements: they show no field values, so they ask only
+ * when the address or title holds a value typed into the page before it (a form sent with GET).
+ */
+const ADDRESS_READS = new Set(['WebSessionGetUrl', 'WebSessionGetTitle', 'WebSessionGetTabs', 'WebSessionGetElements']);
 
 /** Typing requests whose text goes into a web page. */
 const PAGE_TYPING = new Set(['WebSessionType', 'WebSessionFillInput']);
@@ -239,9 +247,9 @@ function sessionOf(request: GuardRequest): string | null {
 }
 
 /** Marks the page in front of a web session; false when the session is gone. */
-function markPage(state: GuardState, sessionId: string, mark: 'scripted' | 'secret'): boolean {
+function markPage(state: GuardState, sessionId: string, mark: 'scripted' | 'secret', values: readonly string[] = []): boolean {
   try {
-    state.webManager.markAgentPage(sessionId, mark);
+    state.webManager.markAgentPage(sessionId, mark, values);
     return true;
   } catch {
     return false;
@@ -260,9 +268,11 @@ function runSubstituted(request: GuardRequest, state: GuardState, vault: GuardVa
     if (e instanceof SecretRefError) return Promise.resolve(errorResponse(e.code, e.message));
     throw e;
   }
-  if (PAGE_TYPING.has(request.type) && use.refs.some((ref) => isSecretPart(partOf(ref)))) {
+  const secretRefs = use.refs.filter((ref) => isSecretPart(partOf(ref)));
+  if (PAGE_TYPING.has(request.type) && secretRefs.length > 0) {
     const sessionId = sessionOf(request);
-    if (sessionId === null || !markPage(state, sessionId, 'secret')) {
+    const values = secretRefs.map((ref) => resolveRef(vault, ref).value);
+    if (sessionId === null || !markPage(state, sessionId, 'secret', values)) {
       return Promise.resolve(errorResponse('WEB_ERROR', `The page is gone. ${NOT_TYPED}`));
     }
   }
@@ -346,8 +356,9 @@ function pageOf(state: GuardState, sessionId: string): AgentPage | null {
 }
 
 /**
- * Runs a request that reads a page. A page a secret was typed into is read only after the user
- * allows it; a page script marks the page first, so a secret typed into it afterwards asks. The
+ * Runs a request that reads a page. A page a secret was typed into, or one whose address or title
+ * holds a value typed into the page before it, is read only after the user allows it; a page script
+ * marks the page first, so a secret typed into it afterwards asks. The
  * checks, the mark and the hand-off to `run` happen in one synchronous turn.
  */
 async function readPage(
@@ -363,7 +374,8 @@ async function readPage(
     if (sessionId !== null && request.type === 'WebSessionExecuteJs') markPage(state, sessionId, 'scripted');
     return run(request);
   };
-  if (sessionId === null || page === null || !page.secretTyped) return proceed();
+  const holdsSecret = page !== null && (PAGE_READS.has(request.type) ? page.secretTyped || page.secretInAddress : page.secretInAddress);
+  if (sessionId === null || page === null || !holdsSecret) return proceed();
 
   const questionVault = reached.question();
   if (!questionVault) return errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.');
@@ -404,7 +416,7 @@ export async function guardSecrets(
   }
 
   const own = withoutGuardFields(request);
-  const response = PAGE_READS.has(own.type)
+  const response = PAGE_READS.has(own.type) || ADDRESS_READS.has(own.type)
     ? await readPage(own, state, caller, reached, next)
     : await typeWhereAllowed(own, state, caller, next, reached);
   // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).

@@ -153,8 +153,12 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
   - A username (`{{cred:<id>.username}}`) is not a secret: agents read it with the credential. It
     needs only the asset. Every other part, a short secret, a PIN or a one-time code included,
     follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
-  - After a secret is typed into a page, a page script, a screenshot or a read of the page's text
-    always asks, saying a secret was typed there, until the tab loads another page.
+  - After a secret is typed into a page, by an agent or by the desktop app's own autofill, a page
+    script, a screenshot or a read of the page's text always asks, saying a secret was typed there,
+    until the tab loads another page. On the next page those reads, and reads of its address, title,
+    tabs and elements, also ask when its address or title holds a value typed into the page before
+    it, as typed or percent- or form-encoded. Autofill on page load skips a page an agent ran a
+    script in; the user's Autofill button still fills it.
   - The asset must also match its destination pin on this device. A pin is an HMAC-SHA256, under a
     key derived (HKDF) from the vault key, over the entry's type, address, port, the credential it
     resolves to and that credential's address, and for an embedded secret the entry that owns it.
