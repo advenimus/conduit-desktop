@@ -1663,11 +1663,11 @@ export class WebSessionManager implements EndsSessions {
       if (!isMainFrame) tab.historySpot = historySpot();
     });
 
-    view.webContents.on('did-navigate-in-page', (_event, url) => {
+    view.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       tab.historySpot = historySpot();
       // A single-page app changed its route: a login form it took away may no longer hold the secret.
       void tab.secret.recheck();
-      tab.url = url;
+      if (isMainFrame) tab.url = url;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
       tab.canGoForward = view.webContents.navigationHistory.canGoForward();
       this.emitNavState(sessionId, tab);

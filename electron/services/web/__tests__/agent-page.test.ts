@@ -248,6 +248,14 @@ describe('what agents did to the page in a tab', () => {
     expect(manager.agentPage(otherSession)).toMatchObject({ anyPageHoldsSecret: false });
   });
 
+  it("takes the tab's address from its own in-page routes, not a frame's", async () => {
+    const { manager, sessionId, page } = await openPage();
+    page.emit('did-navigate-in-page', {}, 'https://ads.example.org/frame#2', false);
+    expect(manager.getTabList(sessionId).tabs[0].url).toBe('https://portal.example.com/login');
+    page.emit('did-navigate-in-page', {}, 'https://portal.example.com/login#step2', true);
+    expect(manager.getTabList(sessionId).tabs[0].url).toBe('https://portal.example.com/login#step2');
+  });
+
   it('carries nothing from a page no secret was typed into', async () => {
     const { manager, sessionId, page } = await openPage();
     page.load('https://portal.example.com/login?pw=anything');
