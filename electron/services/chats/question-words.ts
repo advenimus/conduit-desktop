@@ -18,7 +18,7 @@ export const QUESTION_TITLES: Readonly<Record<DetailType, string>> = {
 const SHOWN_TITLE = 'Type a secret where the agent can read it?';
 
 /** Why a secret question always asks, when the secret goes to its own asset or a page holds one. */
-export type SecretReason = ShownReason | 'page_has_secret';
+export type SecretReason = ShownReason | 'page_has_secret' | 'page_given_secret';
 
 export const SECRET_REASON_WHY: Readonly<Record<SecretReason, string>> = {
   command: "A command's output can show a secret in its command line, so this always asks.",
@@ -27,6 +27,7 @@ export const SECRET_REASON_WHY: Readonly<Record<SecretReason, string>> = {
   field: 'Only a password field that Conduit fills itself keeps a secret hidden on a page, so this always asks.',
   page_script: 'The agent ran a script on this page or its site, which could pass on what is typed, so this always asks.',
   page_has_secret: 'A secret was typed into this page or the one before it, and this could show it to the agent, so this always asks.',
+  page_given_secret: 'This page was given a secret, and a script could still read it, so this always asks.',
 };
 
 const SECRET_REASONS: ReadonlySet<string> = new Set(Object.keys(SECRET_REASON_WHY));

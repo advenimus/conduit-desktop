@@ -64,7 +64,7 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
   const pages = new Map<string, string>();
   const frames = new Map<string, string | null>();
   /** What agents did to each web session's page; a new page starts with none. */
-  type Mark = { page: number; scripted: boolean; secretTyped: boolean; asKeys: boolean; typed: string[]; carried: string[] };
+  type Mark = { page: number; scripted: boolean; secretTyped: boolean; given: boolean; asKeys: boolean; typed: string[]; carried: string[] };
   const marks = new Map<string, Mark>();
   /** Sessions where another tab, not the one in front, holds a secret typed into its page. */
   const otherTabs = new Set<string>();
@@ -76,14 +76,14 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
   const editsSent: string[] = [];
   const markOf = (id: string) => {
     if (!pages.has(id)) throw new Error('not a web session');
-    if (!marks.has(id)) marks.set(id, { page: 0, scripted: false, secretTyped: false, asKeys: false, typed: [], carried: [] });
+    if (!marks.has(id)) marks.set(id, { page: 0, scripted: false, secretTyped: false, given: false, asKeys: false, typed: [], carried: [] });
     return marks.get(id)!;
   };
   /** The page loads another document: nothing of the last one is left but the values it carries one page on. */
   const navigate = (id: string, url: string) => {
     const before = markOf(id);
     pages.set(id, url);
-    marks.set(id, { page: before.page + 1, scripted: false, secretTyped: false, asKeys: false, typed: [], carried: before.secretTyped ? before.typed : [] });
+    marks.set(id, { page: before.page + 1, scripted: false, secretTyped: false, given: false, asKeys: false, typed: [], carried: before.secretTyped ? before.typed : [] });
   };
   const pins = new DestinationPins(memoryPinStorage());
   const sessions = new SessionRegistry();
@@ -107,13 +107,14 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
         const m = markOf(id);
         const secretInAddress = holdsAnyValue(pages.get(id)!, m.carried);
         const heldAnywhere = otherTabs.size > 0 || [...marks.values()].some((o) => o.secretTyped || o.carried.length > 0);
-        return { key: `${id}#${m.page}`, checkable: true, scripted: m.scripted, secretTyped: m.secretTyped, secretInAddress, anyPageHoldsSecret: heldAnywhere };
+        return { key: `${id}#${m.page}`, checkable: true, scripted: m.scripted, secretTyped: m.secretTyped, secretGiven: m.given, secretInAddress, anyPageHoldsSecret: heldAnywhere };
       },
       markAgentPage: (id: string, mark: 'scripted' | 'secret', values: readonly string[] = [], how: 'fill' | 'keys' = 'keys') => {
         const m = markOf(id);
         if (mark === 'scripted') m.scripted = true;
         else {
           m.secretTyped = true;
+          m.given = true;
           m.asKeys ||= how === 'keys';
           m.typed.push(...values);
         }
@@ -967,7 +968,7 @@ describe('a page a secret was typed into', () => {
     expect(s.approvals.listPending()[0]).toMatchObject({
       kind: 'always_ask',
       choices: ['once', 'deny'],
-      detail: { type: 'tool_call', tool_class: 'always-ask', target: 'w name', reason: 'page_has_secret' },
+      detail: { type: 'tool_call', tool_class: 'always-ask', target: 'w name', reason: type === 'WebSessionExecuteJs' ? 'page_given_secret' : 'page_has_secret' },
     });
     s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
     const res = await pending;
@@ -1028,7 +1029,7 @@ describe('a page a secret was typed into', () => {
     expect(s.approvals.listPending()).toEqual([]);
   });
 
-  it.each(READS)('%s runs with no question once the filled value is gone, though no new page loaded (a single-page app signed in)', async (type, payload) => {
+  it.each(READS.filter(([type]) => type !== 'WebSessionExecuteJs'))('%s runs with no question once the filled value is gone, though no new page loaded (a single-page app signed in)', async (type, payload) => {
     const s = onLoginPage();
     await fillUnasked(s);
     s.valuesGone.add('w');
@@ -1037,6 +1038,27 @@ describe('a page a secret was typed into', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(s.approvals.listPending()).toEqual([]);
     expect(s.checkedBefore.at(-1)).toBe('w');
+  });
+
+  it('still asks before a page script once the filled value is gone with no new page, saying the page was given a secret a script could still read, until a new page loads', async () => {
+    const s = onLoginPage();
+    await fillUnasked(s);
+    s.valuesGone.add('w');
+    const shot = vi.fn(async () => successResponse({ image: '' }));
+    await guardSecrets({ type: 'WebSessionScreenshot', payload: { session_id: 'w' } }, s.state, shot, { agent: null }, reachedVault(s.state));
+    expect(shot).toHaveBeenCalledTimes(1);
+
+    const next = vi.fn(async () => successResponse({ result: 'h u n t e r 2' }));
+    const pending = guardSecrets({ type: 'WebSessionExecuteJs', payload: READS[0][1] }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ reason: 'page_given_secret' });
+    s.approvals.answer(s.approvals.listPending()[0].request_id, { choice: 'deny', note: null });
+    expect(await pending).toMatchObject({ type: 'Error', payload: { code: 'APPROVAL_DENIED', message: expect.stringContaining('Nothing was run.') } });
+    expect(next).not.toHaveBeenCalled();
+
+    s.navigate('w', 'https://portal.example.com/home');
+    await guardSecrets({ type: 'WebSessionExecuteJs', payload: READS[0][1] }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(next).toHaveBeenCalledTimes(1);
   });
 
   it('still asks after a value typed as keys, which Conduit cannot find again in the page', async () => {
@@ -1087,8 +1109,8 @@ describe('a page a secret was typed into', () => {
     await guardSecrets({ type: 'WebSessionClickElement', payload: { session_id: 'w', selector: '#sign-in' } }, s.state, input, { agent: null }, reachedVault(s.state));
     expect(s.editsSent).toEqual(fillsOwn);
     s.valuesGone.add('w');
-    const next = vi.fn(async () => successResponse({ result: 'dashboard' }));
-    await guardSecrets({ type: 'WebSessionExecuteJs', payload: READS[0][1] }, s.state, next, { agent: null }, reachedVault(s.state));
+    const next = vi.fn(async () => successResponse({ content: 'dashboard' }));
+    await guardSecrets({ type: 'WebSessionReadContent', payload: { session_id: 'w', format: 'text' } }, s.state, next, { agent: null }, reachedVault(s.state));
     expect(next).toHaveBeenCalledTimes(1);
     expect(s.approvals.listPending()).toEqual([]);
   });

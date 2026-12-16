@@ -36,6 +36,7 @@ import { capturePageReliably } from './capture.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { newHistoryEntry, type FillEnd } from './page-secret.js';
 import { ScriptResidue, webOrigin } from './script-residue.js';
+import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { getDataDir } from '../env-config.js';
 
 const PAGE_CLOSED_MESSAGE = 'The page closed itself.';
@@ -50,6 +51,8 @@ export interface AgentPage {
   readonly checkable: boolean;
   readonly scripted: boolean;
   readonly secretTyped: boolean;
+  /** A secret was typed into the page loaded now, whether or not it still shows it; only a new page ends this. */
+  readonly secretGiven: boolean;
   /** The address or title of a tab of the session holds a value typed into the page before it. */
   readonly secretInAddress: boolean;
   /**
@@ -79,6 +82,15 @@ function loginFillEnd(result: autofill.AutofillResult | null, scripted: boolean)
   if (!result.fieldsFilled.includes('password')) return 'nothing';
   return result.passwordField === true && !scripted ? 'password' : 'other';
 }
+
+/**
+ * Whether a service worker handled the load of the page, or controls it: run in Conduit's world, where
+ * the page can't change the answer. A page with no load record counts as one a worker served.
+ */
+export const SERVED_BY_WORKER_SCRIPT = `(function () {
+  var load = performance.getEntriesByType('navigation')[0];
+  return !!navigator.serviceWorker.controller || !load || load.workerStart > 0;
+})();`;
 
 /** The file the origins to clean of agent script residue are kept in (script-residue.ts). */
 export const SCRIPT_RESIDUE_FILE = 'agent-script-sites.json';
@@ -174,13 +186,56 @@ export class WebSessionManager implements EndsSessions {
     this.host = host;
     // A worker an agent's script registers can take over the origin's open pages at once.
     residue.onHeld((origin) => {
-      for (const tab of this.chromiumTabs()) if (webOrigin(this.pageOf(tab) ?? tab.url) === origin) tab.agentScripted = true;
+      for (const tab of this.chromiumTabs()) if (webOrigin(this.pageOf(tab) ?? tab.url) === origin) this.holdForScript(tab, origin);
     });
   }
 
   /** At start: removes what agents' page scripts may have left in sites a run before could not clean. Never rejects. */
   cleanScriptResidue(): Promise<void> {
     return this.residue.cleanLeftOver();
+  }
+
+  /**
+   * The page in the tab counts as one an agent ran a script in, and holds its origin until it is gone:
+   * code the agent left could run in it and leave more, so the origin is cleaned only after it closes.
+   * The hold is taken before the origin is held, so a page is never counted twice.
+   */
+  private holdForScript(tab: WebTab, origin: string | null): void {
+    tab.agentScripted = true;
+    if (tab.scriptHold !== null || origin === null) return;
+    tab.scriptHold = origin;
+    this.residue.scripted(origin);
+  }
+
+  /**
+   * A page loaded while its site was held: code an agent left can reach it only through a service worker
+   * (the agent's script can register none while the site is held, see `refusesWorkerScript`), so a page
+   * whose load no worker handled is let go. The answer is a fact of the page's own load, so a cleaning
+   * that ends meanwhile changes nothing; no answer keeps the hold.
+   */
+  private async letGoUnlessWorkerServed(tab: WebTab): Promise<void> {
+    const page = tab.page;
+    const frame = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null;
+    if (frame === null) return;
+    let served: unknown = true;
+    try {
+      served = await frame.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [{ code: SERVED_BY_WORKER_SCRIPT }]);
+    } catch (err) {
+      console.warn('[web] could not ask a page whether a service worker loaded it', { name: err instanceof Error ? err.name : 'Error' });
+    }
+    if (served !== false || tab.page !== page || tab.ranAgentScript) return;
+    this.releaseScriptHold(tab);
+    tab.agentScripted = false;
+  }
+
+  /**
+   * Whether a request is a service worker script for a site that may hold what an agent's script left:
+   * refused, so neither the agent's script nor code it planted can register a worker there, and the
+   * site's own worker can't update itself, until the site is cleaned.
+   */
+  refusesWorkerScript(url: string, headers: Readonly<Record<string, string>>): boolean {
+    const asked = Object.entries(headers).some(([name, value]) => name.toLowerCase() === 'service-worker' && value === 'script');
+    return asked && this.residue.held(webOrigin(url));
   }
 
   /** The page in the tab no longer holds its origin as one an agent's script ran on. */
@@ -1268,7 +1323,7 @@ export class WebSessionManager implements EndsSessions {
   agentPage(sessionId: string): AgentPage | null {
     if (this.wv2Sessions.has(sessionId)) {
       const typed = this.wv2SecretTyped.has(sessionId);
-      return { key: `${sessionId}#wv2`, checkable: false, scripted: this.wv2Scripted.has(sessionId), secretTyped: typed, secretInAddress: false, anyPageHoldsSecret: this.anyPageHoldsSecret() };
+      return { key: `${sessionId}#wv2`, checkable: false, scripted: this.wv2Scripted.has(sessionId), secretTyped: typed, secretGiven: typed, secretInAddress: false, anyPageHoldsSecret: this.anyPageHoldsSecret() };
     }
     const session = this.getSession(sessionId);
     const tab = session.getActiveTab();
@@ -1278,6 +1333,7 @@ export class WebSessionManager implements EndsSessions {
       checkable: true,
       scripted: tab.agentScripted,
       secretTyped: tab.secret.held,
+      secretGiven: tab.secret.given,
       secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.secret.carried) || holdsAnyValue(t.title ?? '', t.secret.carried)),
       anyPageHoldsSecret: this.anyPageHoldsSecret(),
     };
@@ -1313,12 +1369,8 @@ export class WebSessionManager implements EndsSessions {
   private markTab(sessionId: string, tab: WebTab, mark: 'scripted' | 'secret', values: readonly string[], how: 'fill' | 'keys' = 'keys'): number[] {
     if (mark === 'scripted') {
       // On file before the script runs, so what it leaves is cleaned even after a crash.
-      const origin = webOrigin(this.pageOf(tab) ?? tab.url);
-      if (tab.scriptHold === null && origin !== null) {
-        this.residue.scripted(origin);
-        tab.scriptHold = origin;
-      }
-      tab.agentScripted = true;
+      tab.ranAgentScript = true;
+      this.holdForScript(tab, webOrigin(this.pageOf(tab) ?? tab.url));
       return [];
     }
     const ids = tab.secret.mark(values, how);
@@ -1691,7 +1743,13 @@ export class WebSessionManager implements EndsSessions {
       tab.page += 1;
       this.releaseScriptHold(tab);
       // A page loaded while its site may hold what an agent's script left counts as one an agent ran a script in.
-      tab.agentScripted = this.residue.heldSince(webOrigin(url), tab.loadStart);
+      tab.agentScripted = false;
+      tab.ranAgentScript = false;
+      const origin = webOrigin(url);
+      if (this.residue.heldSince(origin, tab.loadStart)) {
+        this.holdForScript(tab, origin);
+        void this.letGoUnlessWorkerServed(tab);
+      }
       tab.secret.navigated(newEntry);
       tab.url = url;
       tab.isLoading = false;

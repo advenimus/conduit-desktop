@@ -51,8 +51,8 @@ export interface ToolCallDetail {
   summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   schedule?: ScheduleInQuestion;
-  /** Why a call that reads a page always asks: a secret was typed into that page. */
-  reason?: "page_has_secret";
+  /** Why a call on a page always asks: a secret was typed into it and it may show it, or a script could still read one given to it. */
+  reason?: "page_has_secret" | "page_given_secret";
 }
 
 /** A question from the main process's approval queue (electron/services/approval-queue.ts). */

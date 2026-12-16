@@ -23,6 +23,7 @@ import {
   type ShownReason,
 } from '../services/secrets/secret-typing-rule.js';
 import type { AgentPage } from '../services/web/manager.js';
+import type { PageReason } from '../services/approval-queue.js';
 import { describeRequest } from './request-detail.js';
 import { inputMayCarryOut, inputMayEditText, inputMayPaste } from './page-input.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
@@ -81,7 +82,10 @@ const NO_REFS: Readonly<Record<string, string>> = {
 };
 
 /** Requests that read what a page holds: its pixels, its text, or whatever a script returns. */
-const PAGE_READS = new Set(['WebSessionScreenshot', 'WebSessionReadContent', 'WebSessionExecuteJs']);
+const PAGE_READS = new Set(['WebSessionScreenshot', 'WebSessionReadContent']);
+
+/** Requests that run the agent's own code in the page. */
+const PAGE_SCRIPTS = new Set(['WebSessionExecuteJs']);
 
 /**
  * Requests that read a page's address, title or elements: they show no field values, so they ask only
@@ -390,14 +394,29 @@ function pageOf(state: GuardState, sessionId: string): AgentPage | null {
 interface PageAccess {
   /** Whether the page holds a secret this request could show or carry out. */
   reaches(page: AgentPage): boolean;
+  /** Why the question asks, for the question's Why line (question-words.ts). */
+  reason(page: AgentPage): PageReason;
   readonly denied: string;
   readonly nothing: string;
 }
 
 const READ_PAGE: PageAccess = {
   reaches: (page) => page.secretTyped || page.secretInAddress,
+  reason: () => 'page_has_secret',
   denied: 'The user did not allow reading this page, which a secret was typed into.',
   nothing: NOT_READ,
+};
+
+/**
+ * A page script reaches what the page keeps in memory, which no look at the page can see (a removed
+ * field the page still holds, a copy of the value), so it asks on a page given a secret until a new
+ * page loads, even once the page no longer shows the secret.
+ */
+const RUN_SCRIPT: PageAccess = {
+  reaches: (page) => page.secretGiven || page.secretTyped || page.secretInAddress,
+  reason: (page) => (page.secretGiven ? 'page_given_secret' : 'page_has_secret'),
+  denied: 'The user did not allow a script on this page, which was given a secret.',
+  nothing: 'Nothing was run.',
 };
 
 const READ_ADDRESS: PageAccess = { ...READ_PAGE, reaches: (page) => page.secretInAddress };
@@ -406,6 +425,7 @@ const READ_ADDRESS: PageAccess = { ...READ_PAGE, reaches: (page) => page.secretI
 function inputAccess(carriesOut: boolean, pastes: boolean): PageAccess {
   return {
     reaches: (page) => (carriesOut && page.secretTyped) || (pastes && page.anyPageHoldsSecret),
+    reason: () => 'page_has_secret',
     denied: 'The user did not allow this input while a secret is typed into a web page: it could copy or paste that secret.',
     nothing: 'Nothing was sent to the page.',
   };
@@ -413,6 +433,7 @@ function inputAccess(carriesOut: boolean, pastes: boolean): PageAccess {
 
 /** How a request reaches what a page holds; null for a request that reaches none of it. */
 function pageAccessOf(request: GuardRequest): PageAccess | null {
+  if (PAGE_SCRIPTS.has(request.type)) return RUN_SCRIPT;
   if (PAGE_READS.has(request.type)) return READ_PAGE;
   if (ADDRESS_READS.has(request.type)) return READ_ADDRESS;
   const payload = request.payload ?? {};
@@ -458,7 +479,7 @@ async function guardPage(
     kind: 'always_ask',
     vault: questionVault,
     agent_name: agentDisplayName(caller.agent),
-    detail: { ...detail, reason: 'page_has_secret' },
+    detail: { ...detail, reason: access.reason(page) },
   }, caller.signal);
   if (answer.choice === 'deny') {
     const note = answer.note ? ` Their note: ${answer.note}` : '';

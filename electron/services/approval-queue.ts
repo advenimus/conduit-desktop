@@ -78,9 +78,12 @@ export interface ToolCallDetail {
   readonly summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   readonly schedule?: ScheduleInQuestion;
-  /** Why a call that reads a page always asks: a secret was typed into that page. */
-  readonly reason?: 'page_has_secret';
+  /** Why a call on a page always asks: a secret was typed into it and it may show it, or a script could still read one given to it. */
+  readonly reason?: PageReason;
 }
+
+/** Why a call on a web page always asks (question-words.ts says it in words). */
+export type PageReason = 'page_has_secret' | 'page_given_secret';
 
 export type ScheduleAction = 'create' | 'change' | 'pause' | 'resume' | 'delete';
 
