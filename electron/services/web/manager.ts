@@ -17,7 +17,7 @@ import sharp from 'sharp';
 import { WebSession, type WebSessionInfo } from './session.js';
 import { WebTab, type WebTabInfo } from './tab.js';
 import { faviconDataUrl } from './favicon.js';
-import type { DiscoveryResult, FillResult } from './autofill.js';
+import type { DiscoveryResult } from './autofill.js';
 import type { PickerResult } from './picker.js';
 import { resolveWebEngine, type WebEngineType } from './engines/factory.js';
 import { WebView2Session } from './webview2-session.js';
@@ -1054,12 +1054,6 @@ export class WebSessionManager implements EndsSessions {
     const wv2 = this.wv2Sessions.get(sessionId);
     const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
     return autofill.discoverFields(wv2, tab, sessionId);
-  }
-
-  async fillFields(sessionId: string, username: string | null, password: string | null, userSelector: string | null, pwSelector: string | null): Promise<FillResult> {
-    const wv2 = this.wv2Sessions.get(sessionId);
-    const tab = wv2 ? undefined : this.getActiveTabOrThrow(sessionId);
-    return autofill.fillFields(wv2, tab, sessionId, username, password, userSelector, pwSelector);
   }
 
   async clickElement(sessionId: string, selector: string): Promise<boolean> {
