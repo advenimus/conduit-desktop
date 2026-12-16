@@ -49,6 +49,11 @@ export interface AgentPage {
   readonly secretTyped: boolean;
   /** The address or title of a tab of the session holds a value typed into the page before it. */
   readonly secretInAddress: boolean;
+  /**
+   * A tab of the session holds a secret typed into its page, or carries one from the page before it:
+   * the clipboard may hold it too (a site's own copy button), so pasting anywhere in the session asks.
+   */
+  readonly sessionHoldsSecret: boolean;
 }
 
 /** The hidden window that holds every view not on screen (see session-host.ts). */
@@ -1208,7 +1213,8 @@ export class WebSessionManager implements EndsSessions {
    */
   agentPage(sessionId: string): AgentPage | null {
     if (this.wv2Sessions.has(sessionId)) {
-      return { key: `${sessionId}#wv2`, checkable: false, scripted: this.wv2Scripted.has(sessionId), secretTyped: this.wv2SecretTyped.has(sessionId), secretInAddress: false };
+      const typed = this.wv2SecretTyped.has(sessionId);
+      return { key: `${sessionId}#wv2`, checkable: false, scripted: this.wv2Scripted.has(sessionId), secretTyped: typed, secretInAddress: false, sessionHoldsSecret: typed };
     }
     const session = this.getSession(sessionId);
     const tab = session.getActiveTab();
@@ -1219,6 +1225,7 @@ export class WebSessionManager implements EndsSessions {
       scripted: tab.agentScripted,
       secretTyped: tab.secretTyped,
       secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.carriedValues) || holdsAnyValue(t.title ?? '', t.carriedValues)),
+      sessionHoldsSecret: session.tabs.some((t) => t.secretTyped || t.carriedValues.length > 0),
     };
   }
 
