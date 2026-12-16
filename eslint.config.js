@@ -13,7 +13,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["electron/**/*.ts"],
+    files: ["electron/**/*.ts", "relay/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "error",
