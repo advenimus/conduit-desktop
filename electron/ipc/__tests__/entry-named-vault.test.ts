@@ -66,6 +66,20 @@ describe('entry screens act on the vault they name, with another vault in front'
   });
 });
 
+describe('saving a login address pattern', () => {
+  it('refuses one that is not a valid expression or too long, and saves nothing', async () => {
+    const { LOGIN_PATTERN_INVALID_MESSAGE, LOGIN_PATTERN_TOO_LONG_MESSAGE } = await import('../../services/web/login-pattern.js');
+    await expect(invoke('entry_create', { name: 'Web', entry_type: 'web', vaultId: PERSONAL_ID, config: { autofill: { loginUrlPattern: '(' } } })).rejects.toThrow(LOGIN_PATTERN_INVALID_MESSAGE);
+    await expect(invoke('entry_update', { id: 'e1', vaultId: PERSONAL_ID, config: { autofill: { loginUrlPattern: 'x'.repeat(257) } } })).rejects.toThrow(LOGIN_PATTERN_TOO_LONG_MESSAGE);
+    expect(state.log.filter((call) => !call.endsWith('.isUnlocked'))).toEqual([]);
+  });
+
+  it('saves a valid one', async () => {
+    await invoke('entry_update', { id: 'e1', vaultId: PERSONAL_ID, config: { autofill: { loginUrlPattern: '/login' } } });
+    expect(touched(state.log)).toEqual(['A']);
+  });
+});
+
 describe('the team audit log follows the named vault', () => {
   it('a change in the personal vault writes no team audit, though a team vault is in front', async () => {
     await invoke('entry_create', { name: 'New', entry_type: 'ssh', vaultId: PERSONAL_ID });

@@ -14,6 +14,7 @@ import { listedVault, logVaultAudit, vaultFor, type TargetVault } from './named-
 import { entryForWindow, metaForWindow, restoredWindowText } from '../services/window-secrets.js';
 import { isMemoryEntry } from '../services/memory/memory-model.js';
 import { pinSavedEntry } from '../services/secrets/saved-entry-pins.js';
+import { loginPatternInConfig, loginPatternProblem } from '../services/web/login-pattern.js';
 
 type Named<T> = T & { vaultId?: unknown };
 
@@ -35,6 +36,12 @@ function checkConnectionLimit(state: AppState, target: TargetVault<ConduitVault>
 const MEMORY_REFUSAL = 'This entry is a memory. Memories are opened and changed only through Settings, Memory and the chat notes.';
 
 /** The entry `id`, refused when it is a memory: the window never gets or changes one as an entry (spec M4.1). */
+/** A login address pattern that could not run is refused when saved, with the reason. */
+function checkLoginPattern(config: unknown): void {
+  const problem = loginPatternProblem(loginPatternInConfig(config));
+  if (problem !== null) throw new Error(problem);
+}
+
 function entryNotMemory(vault: ConduitVault, id: string): ReturnType<ConduitVault['getEntryMeta']> {
   const meta = vault.getEntryMeta(id);
   if (isMemoryEntry(meta)) throw new Error(MEMORY_REFUSAL);
@@ -79,6 +86,7 @@ export function registerEntryHandlers(): void {
   }>) => {
     const target = vaultFor(state, args);
     checkConnectionLimit(state, target, args.entry_type);
+    checkLoginPattern(args.config);
 
     const { entry, converted } = createWithSecrets(target.vault, {
       name: args.name,
@@ -158,6 +166,7 @@ export function registerEntryHandlers(): void {
     const target = vaultFor(state, args);
     const vault = target.vault;
     const { id, vaultId: _vaultId, ...sent } = args;
+    checkLoginPattern(sent.config);
     const before = entryNotMemory(vault, id);
     const input = restoredWindowText(before, sent);
     const previousName = before.name;

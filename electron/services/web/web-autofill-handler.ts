@@ -194,10 +194,10 @@ export async function executeAutofill(
     multiStepLogin?: boolean;
   },
   /** Checked before every fill, since the page can change while a login is under way. */
-  mayFill: () => boolean,
+  mayFill: () => boolean | Promise<boolean>,
 ): Promise<AutofillResult> {
   const offSite: AutofillResult = { success: false, phase: 'site', fieldsFilled: [], error: 'This page is not on the site saved in the asset' };
-  if (!mayFill()) return offSite;
+  if (!(await mayFill())) return offSite;
   try {
     console.log(`[autofill] executeAutofill session=${sessionId.slice(0, 8)} config=${JSON.stringify({ usernameSelector: config.usernameSelector, passwordSelector: config.passwordSelector, submitSelector: config.submitSelector, multiStepLogin: config.multiStepLogin })}`);
 
@@ -221,7 +221,7 @@ export async function executeAutofill(
         return { success: false, phase: 'discover', fieldsFilled: [], error: 'Could not find username field' };
       }
 
-      if (!mayFill()) return offSite;
+      if (!(await mayFill())) return offSite;
       const fill1 = await fillFields(wv2, tab, sessionId, username, null, userSel, null);
       if (fill1.fieldsFilled.length === 0) {
         return { success: false, phase: 'fill_username', fieldsFilled: [], error: 'Failed to fill username field' };
@@ -242,7 +242,7 @@ export async function executeAutofill(
         return { success: false, phase: 'discover_password', fieldsFilled: fill1.fieldsFilled, error: 'Could not find password field on second page' };
       }
 
-      if (!mayFill()) return { ...offSite, fieldsFilled: fill1.fieldsFilled };
+      if (!(await mayFill())) return { ...offSite, fieldsFilled: fill1.fieldsFilled };
       const fill2 = await fillFields(wv2, tab, sessionId, null, password, null, pwSel2);
       return {
         success: true,
@@ -254,7 +254,7 @@ export async function executeAutofill(
         return { success: false, phase: 'discover', fieldsFilled: [], error: 'Could not find any login fields on this page' };
       }
 
-      if (!mayFill()) return offSite;
+      if (!(await mayFill())) return offSite;
       const fill = await fillFields(wv2, tab, sessionId, username, password, userSel, pwSel);
       return {
         success: fill.fieldsFilled.length > 0,

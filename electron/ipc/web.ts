@@ -14,7 +14,8 @@ import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './
 import { saveAutofillSelectors } from './web-autofill.js';
 import { openingWebUrl } from '../services/session-login.js';
 import { openDownloadedFile } from '../services/open-target.js';
-import { loginPatternOf, pageMatchesLoginPattern } from '../services/web/autofill-rule.js';
+import { usableLoginPattern } from '../services/web/login-pattern.js';
+import { appLoginPatternMatcher } from '../services/web/login-pattern-match.js';
 
 /** Session cards show a page no wider than this. */
 const PREVIEW_MAX_WIDTH = 640;
@@ -189,10 +190,10 @@ export function registerWebHandlers(): void {
     }
 
     // Check URL pattern match
-    const loginPattern = loginPatternOf(config.autofill.loginUrlPattern);
+    const loginPattern = usableLoginPattern(config.autofill.loginUrlPattern);
     if (loginPattern) {
       const currentUrl = state.webManager.getUrl(sessionId);
-      const matches = pageMatchesLoginPattern(currentUrl, loginPattern);
+      const matches = await appLoginPatternMatcher().matches(loginPattern, currentUrl);
       console.log(`[autofill] URL pattern check: pattern=${config.autofill.loginUrlPattern} url=${currentUrl} matches=${matches}`);
       if (!matches) {
         return { success: false, phase: 'url_match', fieldsFilled: [], error: 'Current URL does not match login URL pattern' };

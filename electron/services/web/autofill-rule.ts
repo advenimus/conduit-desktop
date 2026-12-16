@@ -7,10 +7,8 @@
  */
 
 import { pageMatchesSite } from '../secrets/secret-typing-rule.js';
-
-/** Entries are shared, so a pattern is someone else's input: it runs in the main process only within these sizes. */
-export const LOGIN_PATTERN_MAX_LENGTH = 256;
-export const LOGIN_PATTERN_MAX_PAGE_LENGTH = 2048;
+import { usableLoginPattern } from './login-pattern.js';
+import type { LoginPatternMatcher } from './login-pattern-match.js';
 
 export interface FillTarget {
   readonly agentDriven: boolean;
@@ -25,28 +23,18 @@ export interface AutoFillRule {
   readonly loginUrlPattern?: string | null;
 }
 
-/** The entry's login address pattern, or null when it is unset, too long, or not a valid expression. */
-export function loginPatternOf(pattern: string | null | undefined): RegExp | null {
-  if (!pattern || pattern.length > LOGIN_PATTERN_MAX_LENGTH) return null;
-  try {
-    return new RegExp(pattern);
-  } catch {
-    return null;
-  }
-}
-
-/** Whether the page is on the login pattern. A page address longer than the cap matches nothing. */
-export function pageMatchesLoginPattern(page: string | null, pattern: RegExp): boolean {
-  if (!page || page.length > LOGIN_PATTERN_MAX_PAGE_LENGTH) return false;
-  return pattern.test(page);
-}
-
 export function mayFillLogin(target: FillTarget, site: string | null): boolean {
   return !target.agentDriven || pageMatchesSite(target.page, site);
 }
 
-export function mayAutoFillLogin(target: FillTarget, rule: AutoFillRule): boolean {
-  if (!pageMatchesSite(target.page, rule.site)) return false;
-  const pattern = loginPatternOf(rule.loginUrlPattern);
-  return pattern === null || pageMatchesLoginPattern(target.page, pattern);
+/**
+ * `target` is read again after the pattern runs: the fill goes ahead only on the page that was
+ * checked. A pattern that is not usable is not used; one that runs out of time matches nothing.
+ */
+export async function mayAutoFillLogin(target: () => FillTarget, rule: AutoFillRule, matcher: LoginPatternMatcher): Promise<boolean> {
+  const checked = target();
+  if (!pageMatchesSite(checked.page, rule.site)) return false;
+  const pattern = usableLoginPattern(rule.loginUrlPattern);
+  if (pattern !== null && !(await matcher.matches(pattern, checked.page))) return false;
+  return target().page === checked.page;
 }
