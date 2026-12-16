@@ -885,7 +885,8 @@ describe('secret typing rule in the guard', () => {
     it.each(['TerminalExecute', 'TerminalSendKeys', 'TerminalReadScreen', 'TerminalReadBuffer', 'CommandExecute', 'WebSessionReadContent', 'WebSessionGetElements', 'WebSessionExecuteJs', 'WebSessionGetTitle', 'WebSessionGetUrl'])(
       '%s output has vault values swapped for refs',
       async (type) => {
-        const { state } = setup();
+        const { state, pages } = setup();
+        pages.set('x', 'https://portal.example.com/');
         const res = await guardSecrets({ type, payload: { session_id: 'x' } }, state, async () => successResponse({ content: `pw=${VALUE}` }), { agent: null }, reachedVault(state));
         expect(JSON.stringify(res)).not.toContain(VALUE);
         expect(JSON.stringify(res)).toContain(SECRET);
@@ -893,7 +894,8 @@ describe('secret typing rule in the guard', () => {
     );
 
     it('passes a page script whose code is not text on', async () => {
-      const { state } = setup();
+      const { state, pages } = setup();
+      pages.set('w', 'https://portal.example.com/');
       const next = vi.fn(async () => successResponse({ result: null }));
       await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: [`{{secret:${SECRET}}}`] } }, state, next, { agent: null }, reachedVault(state));
       expect(next).toHaveBeenCalledTimes(1);
@@ -1089,6 +1091,19 @@ describe('a page a secret was typed into', () => {
     await guardSecrets({ type: 'WebSessionExecuteJs', payload: READS[0][1] }, s.state, next, { agent: null }, reachedVault(s.state));
     expect(next).toHaveBeenCalledTimes(1);
     expect(s.approvals.listPending()).toEqual([]);
+  });
+
+  it('runs no page script it could not note on the page, so its site is on file before it runs', async () => {
+    const s = onLoginPage();
+    s.state.webManager.markAgentPage = () => {
+      throw new Error('disk full');
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const next = vi.fn(async () => successResponse({ result: 1 }));
+    const res = await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: '1' } }, s.state, next, { agent: null }, reachedVault(s.state));
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'WEB_ERROR' } });
+    expect(next).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it('marks the edits of a later fill into the page before that fill marks its own value', async () => {

@@ -25,7 +25,7 @@ async function confirmScriptedFill(win: BrowserWindow | null): Promise<boolean> 
   const options = {
     type: 'warning' as const,
     message: 'Fill your login into this page?',
-    detail: 'An agent ran a script in this page. The script could send what is typed here somewhere else. Fill it only if you trust what the agent did, or reload the page first.',
+    detail: 'An agent ran a script in this page, or on this site while the page was open. The script could send what is typed here somewhere else. Fill it only if you trust what the agent did, or open the page again once the agent is done with the site.',
     buttons: ['Fill', 'Cancel'],
     defaultId: 1,
     cancelId: 1,

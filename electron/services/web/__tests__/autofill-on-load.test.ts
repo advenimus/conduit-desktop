@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const FAKE_USER = 'fake-user';
 const FAKE_PASSWORD = 'fake-password-for-tests';
@@ -129,6 +132,10 @@ let state: ReturnType<typeof fakeState>;
 vi.mock('../../state.js', () => ({ AppState: { getInstance: () => state } }));
 
 const { WebSessionManager } = await import('../manager.js');
+const { ScriptResidue } = await import('../script-residue.js');
+const residueDir = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-residue-'));
+let residueFiles = 0;
+afterAll(() => fs.rmSync(residueDir, { recursive: true, force: true }));
 const { SessionRegistry } = await import('../../session-record.js');
 const { SessionDrivers } = await import('../../session-drivers.js');
 const { OpenVaultRegistry } = await import('../../open-vaults.js');
@@ -181,7 +188,10 @@ function fakeState() {
     vault: { isUnlocked: () => true },
     teamVaultManager: { getActiveVaultId: () => null as string | null },
     getMainWindow: () => mainWindow,
-    webManager: new WebSessionManager(() => mainWindow as never, { window: () => fakeMainWindow() as never }),
+    webManager: new WebSessionManager(() => mainWindow as never, { window: () => fakeMainWindow() as never }, undefined, new ScriptResidue({
+      file: ((own) => () => own)(path.join(residueDir, `sites-${++residueFiles}.json`)),
+      clear: async () => undefined,
+    })),
   };
 }
 
