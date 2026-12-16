@@ -66,6 +66,7 @@ export function watchAccountEnd(auth: AccountSource, onEnded: (next: string | nu
 }
 
 export type SignOutState = LockAllState & {
+  readonly terminalManager: { closeAgentTerminals(): void };
   readonly appSync: LockAllState['appSync'] & { signedOut(): Promise<void> };
   readonly authService: AccountSource & { signOut(): Promise<void> };
   getMainWindow(): LockedWindow | null;
@@ -92,6 +93,8 @@ export async function signOutOfApp(state: SignOutState, forgetSavedUnlocks?: () 
  */
 export function lockWhenAccountEnds(state: SignOutState): void {
   watchAccountEnd(state.authService, async (next) => {
+    // An agent terminal's program holds a token that could reach the next account's vaults.
+    state.terminalManager.closeAgentTerminals();
     if (next === null) {
       await state.appSync.signedOut().catch((err: unknown) => {
         console.error('[vault-session] sign-out release failed', { name: errName(err) });

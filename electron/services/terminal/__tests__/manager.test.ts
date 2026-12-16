@@ -289,6 +289,16 @@ describe('TerminalManager session ends', () => {
     expect(ended).toEqual([started, unstarted]);
   });
 
+  it('ends every agent terminal on request, and leaves shells and connections open', () => {
+    const shell = manager.createLocalShell(null, null);
+    const agent = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
+    manager.closeAgentTerminals();
+    expect(ended).toEqual([agent]);
+    expect(manager.listSessions()).toEqual([shell]);
+    expect(manager.isAgentTerminal(agent)).toBe(false);
+    expect(manager.terminalChats()).toEqual([]);
+  });
+
   it('reports an SSH session whose connection drops', async () => {
     const id = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
     manager.startReading(id);

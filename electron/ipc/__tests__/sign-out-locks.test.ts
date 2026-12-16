@@ -77,6 +77,20 @@ describe('when the account ends without the Sign Out button', () => {
     expect((await ask(app, 'EntryList', {})).payload).toMatchObject({ code: 'VAULT_LOCKED' });
   });
 
+  it('ends every agent terminal (terminal chats among them), on sign-out and when another account takes over', async () => {
+    const out = signedInApp();
+    watchAccount(out);
+    await out.state.authService.signOut();
+    await settle();
+    expect(out.state.terminalManager.agentTerminals).toEqual([]);
+
+    const other = signedInApp();
+    watchAccount(other);
+    other.state.authService.adopt({ id: 'user-b' });
+    await settle();
+    expect(other.state.terminalManager.agentTerminals).toEqual([]);
+  });
+
   it('another account taking over the app locks the first account\'s vaults', async () => {
     const app = signedInApp();
     watchAccount(app);

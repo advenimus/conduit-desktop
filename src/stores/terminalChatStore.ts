@@ -46,6 +46,8 @@ interface TerminalChatState {
   attach: (id: string, sessionId: string) => void;
   /** Takes the main process's word on which agent terminals work now. */
   setWorking: (work: readonly TerminalChatWork[]) => void;
+  /** The account ended: its terminal chats go, and their programs end (the main process ends them too). */
+  endAccount: () => void;
 }
 
 let started = 0;
@@ -66,6 +68,7 @@ export const useTerminalChatStore = create<TerminalChatState>((set) => ({
     set((s) => ({
       chats: s.chats.map((c) => (c.id === id ? { ...c, sessionId, working: s.workingSessions.has(sessionId), live: s.liveSessions.has(sessionId) } : c)),
     })),
+  endAccount: () => set({ chats: [], openId: null, workingSessions: new Set(), liveSessions: new Set() }),
   setWorking: (work) => {
     const workingSessions = new Set(work.filter((w) => w.working).map((w) => w.sessionId));
     const liveSessions = new Set(work.filter((w) => w.working && w.live).map((w) => w.sessionId));
