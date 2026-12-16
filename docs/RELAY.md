@@ -132,9 +132,18 @@ Clients (the desktop's `electron/services/relay/relay-link.ts` is the reference)
     at 3 minutes, and sending one sets the next at 3 minutes. A `session` or `busy` may bring the
     pending refresh sooner, never later.
 - Liveness: every minted token says whether the link is live. Read the claims part (base64url JSON);
-  when its `links` does not list the link, treat it exactly as `4404`: close the link, never dial it
-  again, and handle the removal (`docs/PAIRING.md`, "Removing a phone"). Together with the bullets
-  above, a removed link is closed within about 3 minutes by the device itself, whatever the relay does.
+  when its `links` does not list the link, or `relay_token` answers `P0002` ("no such pairing"),
+  treat it exactly as `4404`: close the link, never dial it again, and handle the removal
+  (`docs/PAIRING.md`, "Removing a phone"). Together with the bullets above, a removed link is closed
+  within about 3 minutes by the device itself, whatever the relay does.
+- No answer: when `relay_token` gives no answer about the link (the server cannot be reached, any
+  other error, or a token whose claims cannot be read), keep the open link and try the refresh again
+  10 s later, within the token budget. A link is served for at most 5 minutes (one token's life, the
+  desktop's `LIVE_ANSWER_GRACE_MS`) after the last token that listed it as live. Then close it with
+  `1000` and send and accept nothing on it; dial it again only with a token that lists it as live.
+  An honest relay drops a link whose token ran out by then anyway, so this costs a working link
+  nothing, and a relay that keeps forwarding cannot keep a link served without the server. A link
+  that is not open never joins without a live token.
 - Stop on `4409`. On `404` and `4404` the host stops that link until it starts again and asks the
   server which links were removed; the phone joins again with backoff and stops once a fresh token no
   longer lists the link. Keep trying slowly (at the 30 s ceiling) on `403` and `4403`,

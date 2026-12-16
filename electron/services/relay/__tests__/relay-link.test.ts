@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RelayLink, type RelayLinkState, type RelaySocketEvents } from '../relay-link.js';
 import type { RelayGrant } from '../relay-token.js';
+import { LIVE_ANSWER_GRACE_MS } from '../relay-backoff.js';
 
 interface FakeSocket {
   url: string;
@@ -11,7 +12,7 @@ interface FakeSocket {
   closedWith: number | null;
 }
 
-function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; silenceMs?: number } = {}) {
+function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; silenceMs?: number; serverDown?: () => boolean } = {}) {
   const sockets: FakeSocket[] = [];
   let tokenAsks = 0;
   const tokens = [...(opts.tokens ?? [])];
@@ -23,6 +24,7 @@ function harness(opts: { tokens?: (RelayGrant | null)[]; random?: () => number; 
     url: 'ws://relay.test/v1/relay/link?host=h&link=l&role=host',
     getToken: async () => {
       tokenAsks += 1;
+      if (opts.serverDown?.()) return null;
       if (tokens.length > 0) return tokens.shift()!;
       minted += 1;
       return { token: `token-${minted}`, live: true };
@@ -303,6 +305,58 @@ describe('the desktop side of a relay link', () => {
     expect(details).toEqual(['open', 'link']);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(onRefresh.sockets).toHaveLength(1);
+  });
+
+  it('stops for good when the server has no such pairing, on joining or on a refresh', async () => {
+    const onJoin = harness({ tokens: [{ token: null, live: false }] });
+    onJoin.link.start();
+    await flush();
+    expect(onJoin.sockets).toHaveLength(0);
+    expect(onJoin.link.state).toBe('stopped');
+
+    const onRefresh = harness({ tokens: [{ token: 'first', live: true }, { token: null, live: false }], silenceMs: 3_600_000 });
+    onRefresh.link.start();
+    await flush();
+    onRefresh.latest().events.onOpen();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(onRefresh.latest().closedWith).toBe(1000);
+    expect(onRefresh.link.state).toBe('stopped');
+  });
+
+  it('closes an open link once the server has given no answer for one token life, and opens it again on a live answer', async () => {
+    const server = { down: false };
+    const h = harness({ serverDown: () => server.down, silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    server.down = true;
+    await vi.advanceTimersByTimeAsync(LIVE_ANSWER_GRACE_MS - 1);
+    expect(h.latest().closedWith).toBeNull();
+    expect(h.link.state).toBe('open');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.latest().closedWith).toBe(1000);
+    expect(h.link.state).toBe('waiting');
+    expect(h.latest().sent).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(h.sockets).toHaveLength(1);
+    server.down = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.sockets).toHaveLength(2);
+    h.link.stop();
+  });
+
+  it('keeps an open link through a short outage: a failed refresh is tried again within the grace time', async () => {
+    const h = harness({ tokens: [{ token: 'first', live: true }, null], silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    h.latest().events.onOpen();
+    await vi.advanceTimersByTimeAsync(3 * 60_000 + 10_000);
+    expect(h.latest().sent).toEqual([JSON.stringify({ type: 'refresh', token: 'token-1' })]);
+    await vi.advanceTimersByTimeAsync(LIVE_ANSWER_GRACE_MS);
+    expect(h.latest().closedWith).toBeNull();
+    expect(h.sockets).toHaveLength(1);
+    h.link.stop();
   });
 
   it('waits while it has no relay token (signed out, or the server could not give one) and tries again later', async () => {

@@ -34,10 +34,16 @@ describe('minting a relay token for a link', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('has none when the server refuses, cannot be reached or answers oddly', async () => {
+  it('says the link is gone when the server has no such pairing for the account', async () => {
+    const rpc = vi.fn(async (): Promise<RpcResult> => ({ data: null, error: { code: 'P0002', message: 'no such pairing' } }));
+    expect(await relayTokens({ signedIn: () => true, rpc })(LINK)).toEqual({ token: null, live: false });
+  });
+
+  it('has none when the server refuses otherwise, cannot be reached or answers oddly', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const answers: (() => Promise<RpcResult>)[] = [
-      async () => ({ data: null, error: { code: 'P0002', message: 'no such pairing' } }),
+      async () => ({ data: null, error: { code: '55000', message: 'the relay is not set up on this server' } }),
+      async () => ({ data: null, error: { code: '401', message: 'unauthorized' } }),
       async () => Promise.reject(new Error('offline')),
       async () => ({ data: { token: 5 }, error: null }),
       async () => ({ data: null, error: null }),
