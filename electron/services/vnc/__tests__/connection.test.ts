@@ -106,7 +106,7 @@ describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
   const USER = { username: 'ana', password: 'pw' };
 
   // Checking a server-chosen 4096-bit prime took seconds of blocking work in the main process.
-  it('logs in without holding up the main process', async () => {
+  it('logs in to current macOS (its 4096-bit group) without holding up the main process', async () => {
     const server = await serve({ offers: [30], ...USER });
 
     const block = await longestBlock(() => open(server, USER));
@@ -115,15 +115,50 @@ describe('an Apple Remote Desktop login (macOS Screen Sharing)', () => {
     expect(block).toBeLessThan(500);
   });
 
+  const nodePrime = (name: string) => BigInt(`0x${crypto.getDiffieHellman(name).getPrime('hex')}`);
+
+  // The RFC 2409 and RFC 3526 groups, as Node has them: known safe primes, used without a test.
+  it.each(['modp1', 'modp2', 'modp5', 'modp14', 'modp15', 'modp16', 'modp17', 'modp18'])(
+    'logs in over the standard group %s without testing the prime',
+    async (name) => {
+      const checkPrime = vi.spyOn(crypto, 'checkPrime');
+      try {
+        const server = await serve({ offers: [30], ...USER, ardPrime: nodePrime(name) });
+        await open(server, USER);
+        expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
+        expect(checkPrime).not.toHaveBeenCalled();
+      } finally {
+        checkPrime.mockRestore();
+      }
+    },
+  );
+
+  it('logs in over another prime once it passes a primality test, run off the main thread', async () => {
+    const ardPrime = await new Promise<bigint>((resolve, reject) =>
+      crypto.generatePrime(2048, { bigint: true }, (err, prime) => (err ? reject(err) : resolve(prime))),
+    );
+    const checkPrime = vi.spyOn(crypto, 'checkPrime');
+    try {
+      const server = await serve({ offers: [30], ...USER, ardPrime });
+      const block = await longestBlock(() => open(server, USER));
+      expect(server.logins).toEqual([expect.objectContaining({ type: 30, ok: true })]);
+      expect(checkPrime).toHaveBeenCalledTimes(1);
+      expect(block).toBeLessThan(500);
+    } finally {
+      checkPrime.mockRestore();
+    }
+  });
+
   it.each([
-    ['a 1024-bit group', BigInt(`0x${crypto.getDiffieHellman('modp2').getPrime('hex')}`)],
-    ['a 4096-bit prime that is not the macOS group', MACOS_ARD_PRIME - 2n],
-  ])('refuses %s and sends nothing', async (_name, ardPrime) => {
+    ['a composite number', nodePrime('modp2') * nodePrime('modp2'), 'ARD: the Diffie-Hellman prime is not prime'],
+    ['a prime under 512 bits', crypto.generatePrimeSync(384, { bigint: true }), 'ARD: a 384-bit Diffie-Hellman prime'],
+    ['an even number', nodePrime('modp14') + 1n, 'ARD: a 2048-bit Diffie-Hellman prime'],
+  ])('refuses %s and sends nothing', async (_name, ardPrime, reason) => {
     const server = await serve({ offers: [30], ...USER, ardPrime });
 
     const message = await open(server, USER).then(() => 'logged in', (e: Error) => e.message);
 
-    expect(message).toMatch(/^The VNC connection failed: .*ARD/);
+    expect(message).toBe(`The VNC connection failed: ${reason}`);
     expect(server.logins).toEqual([]);
   });
 
