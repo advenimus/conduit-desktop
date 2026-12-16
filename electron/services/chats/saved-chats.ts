@@ -225,7 +225,8 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if (last[0] !== 0x0a) fs.appendFileSync(file, '\n');
   };
 
-  const writeEvents = (header: SavedChatHeader, events: readonly Held[]): void => {
+  const writeEvents = async (header: SavedChatHeader, events: readonly Held[]): Promise<void> => {
+    key ??= await createLocalKey(deps.secureStore, keyFile());
     const file = chatFile(header.chatId);
     const lines = events
       .map(({ at, event }) => sealed(header.chatId, { k: 'e', at, event: shots.store(key as Buffer, header.chatId, event, at) }))
@@ -261,7 +262,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       }
     }
     try {
-      writeEvents(header, [...waiting, ...entries]);
+      await writeEvents(header, [...waiting, ...entries]);
       held.delete(chatId);
       return true;
     } catch (err) {
@@ -483,9 +484,15 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     const kept = [...held];
     held.clear();
     for (const [chatId, events] of kept) {
-      if (!(await write(headers.get(chatId) as SavedChatHeader, events))) continue;
-      const set = marks.get(chatId);
-      if (set) writeMarks(chatId, set);
+      try {
+        await writeEvents(headers.get(chatId) as SavedChatHeader, events);
+        const set = marks.get(chatId);
+        if (set) writeMarks(chatId, set);
+      } catch (err) {
+        console.warn(`${LOG} could not save a chat; chats are kept until the app quits`, { name: errName(err) });
+        state = 'not_saved';
+        held.set(chatId, events);
+      }
     }
   };
 

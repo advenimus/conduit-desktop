@@ -4,7 +4,7 @@ import { openFrame, parseFrame, sealFrame } from '../../pairing/link-frame.js';
 import { generateKeyPair, type KeyPair, type Transport } from '../../pairing/noise.js';
 import type { LinkRecord } from '../../pairing/host-pairing.js';
 import { reconnectHello } from '../../pairing/__tests__/phone.js';
-import { encodeMessage, MessageJoiner } from '../remote-wire.js';
+import { encodeMessage, MessageJoiner, PHONE_MESSAGE_MAX_BYTES } from '../remote-wire.js';
 
 export const LINK_ID = '82da6d77-680c-573a-b61a-43a3d5e9c88c';
 /** The phone's approval key, as its Secure Enclave would hold it; a software key in tests. */
@@ -33,7 +33,7 @@ export function pairedLink(): { link: LinkRecord; phoneKey: KeyPair } {
 export class RemotePhone {
   private transport: Transport | null = null;
   private pending: ReturnType<typeof reconnectHello> | null = null;
-  private readonly joiner = new MessageJoiner(16 * 1024 * 1024);
+  private readonly joiner = new MessageJoiner(PHONE_MESSAGE_MAX_BYTES);
   private n = 0;
 
   constructor(private readonly link: LinkRecord, private readonly key: KeyPair) {}
