@@ -5,7 +5,7 @@
  * Handles both WebView2 (via pipe) and Chromium (via WebContentsView) paths.
  */
 
-import type { WebView2Session } from './webview2-session.js';
+import type { WebView2Scripts, WebView2Session } from './webview2-session.js';
 import type { WebTab } from './tab.js';
 import {
   buildDiscoveryScript,
@@ -17,6 +17,7 @@ import {
 import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { finite } from './page-input-scripts.js';
 import { loginFillScript } from './field-fill.js';
+import { inCheckedDocument } from './page-document.js';
 import {
   buildSelectorPickerScript,
   buildCancelPickerScript,
@@ -70,7 +71,8 @@ export async function fillFields(
 ): Promise<FillResult> {
   if (wv2) {
     console.log(`[autofill] fillFields (wv2) session=${sessionId.slice(0, 8)}`);
-    const raw = await wv2.executeScript(
+    // Into the document the caller just found on the login's site, never the next one.
+    const raw = await wv2.inShownDocument().executeScript(
       buildFillScript(userSelector, pwSelector, username, password),
     );
     return safeParse<FillResult>(raw);
@@ -78,9 +80,11 @@ export async function fillFields(
 
   if (!tab?.view) throw new Error(`No webview for session ${sessionId}`);
   console.log(`[autofill] fillFields session=${sessionId.slice(0, 8)} userSelector=${userSelector ?? 'none'} pwSelector=${pwSelector ? 'set' : 'none'}`);
-  const raw = await tab.view.webContents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [
+  // Into the page the caller just found on the login's site, never the next one (page-document.ts).
+  const contents = tab.view.webContents;
+  const raw = await inCheckedDocument(contents, () => tab.page, () => contents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [
     { code: loginFillScript(userSelector, pwSelector, username, password) },
-  ]) as string;
+  ])) as string;
   const result = JSON.parse(raw) as FillResult;
   if (result.error) {
     console.error(`[autofill] fill script error: ${result.error}`);
@@ -95,7 +99,7 @@ export async function fillFields(
 // ──────────────────────────────────────────────────────────────
 
 export async function clickElement(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   tab: WebTab | undefined,
   sessionId: string,
   selector: string,

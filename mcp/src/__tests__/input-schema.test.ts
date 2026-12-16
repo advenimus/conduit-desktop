@@ -28,6 +28,13 @@ describe('tool arguments against their declared schemas', () => {
     expect(inputProblem(create, { scheduled_chat_id: 's', timing: { kind: 'daily', hour: 24, minute: 0 } })).toBe('arguments.timing.hour must be at most 23');
   });
 
+  it('refuses text shorter or longer than its stated length, and takes a space as a key', () => {
+    const sendKey = schemaOf('website_send_key');
+    expect(inputProblem(sendKey, { connection_id: 'c', key: ' ' })).toBeNull();
+    expect(inputProblem(sendKey, { connection_id: 'c', key: '' })).toBe('arguments.key may not be empty');
+    expect(inputProblem(sendKey, { connection_id: 'c', key: 'k'.repeat(65) })).toBe('arguments.key must have at most 64 characters');
+  });
+
   it('takes an optional argument given as null as left out, and leaves arguments the schema does not name to the tool', () => {
     expect(inputProblem(schemaOf('website_read_content'), { connection_id: 'c', selector: null, extra: 1 })).toBeNull();
   });

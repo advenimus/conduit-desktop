@@ -8,7 +8,7 @@
  */
 
 import type { WebContentsView } from 'electron';
-import type { WebView2Session } from './webview2-session.js';
+import type { WebView2Scripts } from './webview2-session.js';
 import { sendAgentInput } from './agent-input.js';
 import { COPY_GUARD_WORLD } from './copy-guard.js';
 import { fieldFillScript } from './field-fill.js';
@@ -19,7 +19,7 @@ import { finite, wv2ClickScript, wv2DragScript, wv2MoveScript, wv2ScrollScript }
 // ──────────────────────────────────────────────────────────────
 
 export function webClick(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   x: number,
   y: number,
@@ -51,7 +51,7 @@ export function webClick(
 // ──────────────────────────────────────────────────────────────
 
 export async function webTypeText(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   text: string,
 ): Promise<void> {
@@ -86,7 +86,7 @@ export function electronModifiersOf(modifiers: readonly string[]): KeyModifier[]
 }
 
 export function webSendKey(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   key: string,
   modifiers: string[] = [],
@@ -129,7 +129,7 @@ export function webSendKey(
 // ──────────────────────────────────────────────────────────────
 
 export function webMouseMove(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   x: number,
   y: number,
@@ -148,7 +148,7 @@ export function webMouseMove(
 // ──────────────────────────────────────────────────────────────
 
 export function webMouseDrag(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   fromX: number,
   fromY: number,
@@ -185,7 +185,7 @@ export function webMouseDrag(
 // ──────────────────────────────────────────────────────────────
 
 export function webMouseScroll(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   x: number,
   y: number,
@@ -218,7 +218,7 @@ export interface FillDone {
 const PASSWORD_CHECK = `if(onlyPassword&&!(el instanceof HTMLInputElement&&el.type==='password'))return 'not_password';`;
 
 export async function webFillInput(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   selector: string,
   value: string,
@@ -247,7 +247,7 @@ export async function webFillInput(
 const DISCOVER_ELEMENTS_SCRIPT = `(function(){var results={buttons:[],links:[],inputs:[],selects:[]};function getRect(el){var r=el.getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}}function getText(el){return(el.innerText||el.textContent||'').trim().slice(0,100)}document.querySelectorAll('button,[role="button"],input[type="submit"],input[type="button"]').forEach(function(el){if(el.offsetParent===null)return;results.buttons.push({text:getText(el),selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),bounds:getRect(el),disabled:el.disabled||false})});document.querySelectorAll('a[href]').forEach(function(el){if(el.offsetParent===null)return;results.links.push({text:getText(el),href:el.href,bounds:getRect(el)})});document.querySelectorAll('input,textarea').forEach(function(el){if(el.offsetParent===null)return;results.inputs.push({type:el.type||'text',name:el.name||'',placeholder:el.placeholder||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),value:el.value?'[filled]':'',bounds:getRect(el)})});document.querySelectorAll('select').forEach(function(el){if(el.offsetParent===null)return;var opts=Array.from(el.options).map(function(o){return{value:o.value,text:o.text,selected:o.selected}});results.selects.push({name:el.name||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),options:opts,bounds:getRect(el)})});return results})()`;
 
 export async function webGetInteractiveElements(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
 ): Promise<unknown> {
   if (wv2) return wv2.executeScript(DISCOVER_ELEMENTS_SCRIPT);
@@ -260,7 +260,7 @@ export async function webGetInteractiveElements(
 // ──────────────────────────────────────────────────────────────
 
 export async function webExecuteJs(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   code: string,
 ): Promise<unknown> {
@@ -274,7 +274,7 @@ export async function webExecuteJs(
 // ──────────────────────────────────────────────────────────────
 
 export async function webReadContent(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   selector?: string,
   format?: string,

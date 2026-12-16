@@ -5,6 +5,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { TAGS } from './limits.js';
 import { applyTextEdits, MAX_TEXT_EDITS, parseTextEdits } from '../text-edits.js';
 import { LIST_VAULT_PARAM, VAULT_PARAM, vaultArg } from './vault-param.js';
 
@@ -131,7 +132,7 @@ export function kbWriteDefinition() {
             required: ['old_string', 'new_string'],
           },
         },
-        tags: { type: 'array', items: { type: 'string' }, description: 'Tags; a vault playbook applies to assets that share one' },
+        tags: { ...TAGS, description: 'Tags; a vault playbook applies to assets that share one' },
         pinned: { type: 'boolean', description: 'Pin to the top' },
         reason: { type: 'string', description: 'Why you made this change (shown in the article history)' },
         vault: VAULT_PARAM,

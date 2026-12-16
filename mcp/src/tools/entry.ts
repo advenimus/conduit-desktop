@@ -6,6 +6,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { ID, KIND, TAGS } from './limits.js';
 import { applyTextEdits, MAX_TEXT_EDITS, parseTextEdits } from '../text-edits.js';
 import { LIST_VAULT_PARAM, VAULT_PARAM } from './vault-param.js';
 
@@ -39,7 +40,7 @@ export function entryInfoDefinition() {
       type: 'object' as const,
       properties: {
         vault: VAULT_PARAM,
-        entry_id: { type: 'string', description: 'UUID of the entry' },
+        entry_id: { type: 'string', ...ID, description: 'UUID of the entry' },
         include_notes: {
           type: 'boolean',
           description: 'Include the entry notes field (secrets shown as [SECRET_n] tokens). Default: false',
@@ -96,7 +97,7 @@ export function documentReadDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        entry_id: { type: 'string', description: 'UUID of the document entry' },
+        entry_id: { type: 'string', ...ID, description: 'UUID of the document entry' },
         vault: VAULT_PARAM,
       },
       required: ['entry_id'],
@@ -135,7 +136,7 @@ export function entryUpdateNotesDefinition() {
       type: 'object' as const,
       properties: {
         vault: VAULT_PARAM,
-        entry_id: { type: 'string', description: 'UUID of the entry to update' },
+        entry_id: { type: 'string', ...ID, description: 'UUID of the entry to update' },
         notes: { type: 'string', description: 'New markdown notes content (replaces existing notes)' },
       },
       required: ['entry_id', 'notes'],
@@ -168,7 +169,7 @@ export function entryEditNotesDefinition() {
       type: 'object' as const,
       properties: {
         vault: VAULT_PARAM,
-        entry_id: { type: 'string', description: 'UUID of the entry to update' },
+        entry_id: { type: 'string', ...ID, description: 'UUID of the entry to update' },
         edits: {
           type: 'array',
           minItems: 1,
@@ -220,8 +221,7 @@ export function documentCreateDefinition() {
         content: { type: 'string', description: 'Markdown content' },
         folder_id: { type: 'string', description: 'Folder UUID to create the document in (optional, defaults to vault root)' },
         tags: {
-          type: 'array',
-          items: { type: 'string' },
+          ...TAGS,
           description: 'Tags for organization',
         },
         vault: VAULT_PARAM,
@@ -256,7 +256,7 @@ export function documentUpdateDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        entry_id: { type: 'string', description: 'UUID of the document entry to update' },
+        entry_id: { type: 'string', ...ID, description: 'UUID of the document entry to update' },
         content: { type: 'string', description: 'New markdown content (replaces existing content)' },
         name: { type: 'string', description: 'New document name (optional, keeps existing if omitted)' },
         vault: VAULT_PARAM,
@@ -289,6 +289,7 @@ export function entryListDefinition() {
         vault: LIST_VAULT_PARAM,
         entry_type: {
           type: 'string',
+          ...KIND,
           description: 'Filter by entry type: "ssh", "rdp", "vnc", "web", "credential", "document", "command"',
         },
         folder_id: {
@@ -296,12 +297,13 @@ export function entryListDefinition() {
           description: 'Filter to entries inside this folder UUID. Pass empty string for root entries.',
         },
         tags: {
-          type: 'array',
-          items: { type: 'string' },
+          ...TAGS,
           description: 'Filter to entries that have ALL of these tags',
         },
         limit: {
-          type: 'number',
+          type: 'integer',
+          minimum: 0,
+          maximum: 100_000,
           description: 'Maximum number of entries to return (default: no cap)',
         },
       },
@@ -340,10 +342,13 @@ export function entrySearchDefinition() {
         query: { type: 'string', description: 'Search query (matches name and host substrings)' },
         entry_type: {
           type: 'string',
+          ...KIND,
           description: 'Optional filter by entry type ("ssh", "document", etc.)',
         },
         limit: {
-          type: 'number',
+          type: 'integer',
+          minimum: 0,
+          maximum: 100_000,
           description: 'Maximum number of results to return (default: 50)',
         },
       },
@@ -376,14 +381,18 @@ export function sshKeyGenerateDefinition() {
         name: { type: 'string', description: 'Credential name (shown in the vault)' },
         type: {
           type: 'string',
+          enum: ['ed25519', 'rsa', 'ecdsa'],
           description: 'Key type: "ed25519" (recommended), "rsa", or "ecdsa"',
         },
         bits: {
-          type: 'number',
+          type: 'integer',
+          minimum: 0,
+          maximum: 16_384,
           description: 'For RSA: 2048 or 4096 (default 4096). Ignored for ed25519/ecdsa.',
         },
         curve: {
           type: 'string',
+          ...KIND,
           description: 'For ECDSA: "P-256" (default), "P-384", or "P-521". Ignored for other types.',
         },
         comment: {
@@ -391,8 +400,7 @@ export function sshKeyGenerateDefinition() {
           description: 'Optional comment string embedded in the public key (e.g., "user@host")',
         },
         tags: {
-          type: 'array',
-          items: { type: 'string' },
+          ...TAGS,
           description: 'Tags for the new credential',
         },
       },

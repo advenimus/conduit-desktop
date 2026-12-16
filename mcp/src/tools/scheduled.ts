@@ -16,7 +16,7 @@ const SETUP_PARAMS = {
   name: { type: 'string', description: 'A short name the user will recognise, at most 80 characters' },
   instructions: { type: 'string', description: 'What each run should do: the first message of every run, in full' },
   provider: { type: 'string', enum: ['claude', 'codex'], description: 'Which agent runs it: Claude Code or Codex' },
-  model: { type: ['string', 'null'], description: 'The model to use; leave it out or null to let the provider choose' },
+  model: { type: ['string', 'null'], maxLength: 256, description: 'The model to use; leave it out or null to let the provider choose' },
   effort: {
     type: ['string', 'null'],
     enum: ['low', 'medium', 'high', 'xhigh', 'max', null],
@@ -31,7 +31,9 @@ const SETUP_PARAMS = {
   },
   vaults: {
     type: ['string', 'array'],
-    items: { type: 'string' },
+    maxLength: 32,
+    items: { type: 'string', maxLength: 512 },
+    maxItems: 1_000,
     description:
       'The vaults each run can use: "all" for every open vault (including vaults opened later), or a list of open vaults\' ids or names. ' +
       'In a chat that reaches only some vaults, name vaults that chat reaches.',

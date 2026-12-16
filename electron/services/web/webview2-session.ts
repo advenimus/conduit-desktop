@@ -8,7 +8,7 @@
  * Protocol (newline-delimited JSON over named pipe):
  *   Client → Helper:  { type: "navigate", url: "..." }
  *   Helper → Client:  { type: "ready" }
- *                     { type: "navigation_completed", url: "...", is_success: true }
+ *                     { type: "navigation_completed", url: "...", is_success: true, document: 3 }
  *                     { type: "title_changed", title: "..." }
  *                     { type: "new_window", url: "..." }
  *                     { type: "script_result", id: "...", result: ... }
@@ -22,6 +22,15 @@ import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { getWebView2BinaryPath } from './engines/factory.js';
 import { readPipeLines } from './helper-pipe-lines.js';
+import { PageChangedError } from './page-document.js';
+
+/** What the helper answers a script bound to a document it no longer shows. */
+const PAGE_CHANGED_CODE = 'page_changed';
+
+/** Runs scripts in a WebView2 page. */
+export interface WebView2Scripts {
+  executeScript(code: string, timeoutMs?: number): Promise<unknown>;
+}
 
 /** Bounds rectangle for the WebView2 control within the host window */
 export interface WebView2Bounds {
@@ -49,6 +58,11 @@ export class WebView2Session extends EventEmitter {
 
   /** Current URL (tracked via navigation events from the helper) */
   currentUrl = '';
+  /**
+   * The helper's number for the document `currentUrl` belongs to, from its last finished navigation;
+   * null until one finished. Every navigation the helper starts moves its own number on at once.
+   */
+  document: number | null = null;
   /** Current page title (tracked via title events from the helper) */
   currentTitle: string | null = null;
   /** Last-known viewport dimensions for dimension queries */
@@ -187,6 +201,22 @@ export class WebView2Session extends EventEmitter {
   /** Execute JavaScript in the WebView2 page context and return the result.
    *  @param timeoutMs Override the default timeout (e.g. for long-running user interactions) */
   async executeScript(code: string, timeoutMs?: number): Promise<unknown> {
+    return this.runScript(code, undefined, timeoutMs);
+  }
+
+  /**
+   * Scripts that run only in the document shown now, as the last finished navigation says: WebView2
+   * runs a script sent after a navigation starts in the next document, so the helper refuses one
+   * whose document is no longer the one it shows (PageChangedError).
+   */
+  inShownDocument(): WebView2Scripts {
+    const document = this.document;
+    return {
+      executeScript: (code, timeoutMs) => (document === null ? Promise.reject(new PageChangedError()) : this.runScript(code, document, timeoutMs)),
+    };
+  }
+
+  private runScript(code: string, document: number | undefined, timeoutMs?: number): Promise<unknown> {
     const id = randomUUID();
     const timeout = timeoutMs ?? REQUEST_TIMEOUT_MS;
 
@@ -197,7 +227,7 @@ export class WebView2Session extends EventEmitter {
       }, timeout);
 
       this.pendingRequests.set(id, { resolve, reject, timer });
-      this.sendMessage({ type: 'execute_script', id, code });
+      this.sendMessage({ type: 'execute_script', id, code, ...(document === undefined ? {} : { document }) });
     });
   }
 
@@ -344,6 +374,8 @@ export class WebView2Session extends EventEmitter {
 
       case 'navigation_completed':
         this.currentUrl = message.url as string;
+        // A navigation that finished while a later one is under way carries no document.
+        if (typeof message.document === 'number') this.document = message.document;
         this.emit('navigation-completed', {
           url: message.url as string,
           success: message.success as boolean,
@@ -370,7 +402,7 @@ export class WebView2Session extends EventEmitter {
           clearTimeout(pending.timer);
 
           if (message.error) {
-            pending.reject(new Error(message.error as string));
+            pending.reject(message.error === PAGE_CHANGED_CODE ? new PageChangedError() : new Error(message.error as string));
           } else {
             // ExecuteScriptAsync returns JSON-encoded results (e.g. strings
             // are wrapped in quotes: '"hello"'). Unwrap one JSON layer so

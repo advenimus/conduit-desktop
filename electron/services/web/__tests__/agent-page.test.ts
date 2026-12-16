@@ -70,11 +70,25 @@ class FakeWebContents extends EventEmitter {
   answers = true;
   /** A service worker handles the next document's load. */
   nextByWorker = false;
+  /** The main frame is loading: a document, or a navigation to the next one. */
+  loading = false;
+  isLoadingMainFrame = () => this.loading;
+  /** As Electron does: a script sent while the main frame loads runs once it stops, in the document shown then. */
+  private async whenLoaded(): Promise<void> {
+    if (this.url !== '' && !this.loading) return;
+    await new Promise((resolve) => this.once('did-stop-loading', resolve));
+  }
+  /** Called after each script of the page's own world runs. */
+  onScript: (() => void) | null = null;
   executeJavaScript = async (code: string) => {
+    await this.whenLoaded();
     this.sent.push([0, code]);
-    return this.dom.window.eval(code);
+    const result = this.dom.window.eval(code);
+    this.onScript?.();
+    return result;
   };
   executeJavaScriptInIsolatedWorld = async (world: number, scripts: { code: string }[]) => {
+    await this.whenLoaded();
     if (!this.answers) return new Promise(() => undefined);
     let result: unknown;
     for (const { code } of scripts) {
@@ -88,6 +102,26 @@ class FakeWebContents extends EventEmitter {
   /** Runs `code` as the page's own script. */
   inPage(code: string): unknown {
     return this.dom.window.eval(code);
+  }
+
+  /** A link or an address starts loading a new document; it is shown once `finish` is called. */
+  begin(url: string, html = LOGIN_FORM): () => void {
+    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
+    this.loading = true;
+    return () => {
+      this.entries = [...this.entries.slice(0, this.index + 1), url];
+      this.index += 1;
+      this.show(url, html, 0);
+    };
+  }
+
+  /** The page shown is still loading (its images, say); no new document comes. */
+  stillLoading(): () => void {
+    this.loading = true;
+    return () => {
+      this.loading = false;
+      this.emit('did-stop-loading');
+    };
   }
 
   /** A link or an address loads a new document: a new history entry after this one. */
@@ -124,6 +158,7 @@ class FakeWebContents extends EventEmitter {
     this.dom = documentAt(url, html, type, this.nextByWorker);
     this.nextByWorker = false;
     this.emit('did-navigate', {}, url);
+    this.loading = false;
     this.emit('did-stop-loading');
   }
 }
@@ -155,6 +190,8 @@ const { WebSessionManager } = await import('../manager.js');
 const { ScriptResidue } = await import('../script-residue.js');
 const { COPY_GUARD_WORLD, copyGuardScript } = await import('../copy-guard.js');
 const { endCheckScript, LOAD_TYPE_SCRIPT, PAGE_LOOK_MS } = await import('../page-secret.js');
+const { PAGE_CHANGED } = await import('../page-document.js');
+const { WebView2Session } = await import('../webview2-session.js');
 const END_CHECK_START = endCheckScript([], []).slice(0, 40);
 
 function mainWindow() {
@@ -716,5 +753,138 @@ describe("what an agent's page script may leave in a site", () => {
     manager.markAgentPage(sessionId, 'scripted');
     expect(onFile(file)).toEqual([]);
     expect(manager.agentPage(sessionId)).toMatchObject({ scripted: true });
+  });
+});
+
+describe('a request made while the tab loads the next page', () => {
+  const OTHER = 'https://other.example.net/login';
+  const field = (page: FakeWebContents) => page.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value;
+
+  it("runs an agent's script, fill, read, element list and element click only in the page it was checked on, never the next one", async () => {
+    const { manager, sessionId, page } = await openPage();
+    const finish = page.begin(OTHER);
+    const outcomes = [
+      manager.executeJs(sessionId, "document.title = 'ran'"),
+      manager.fillInput(sessionId, '#pw', SECRET, true),
+      manager.readContent(sessionId),
+      manager.getInteractiveElements(sessionId),
+      manager.clickElement(sessionId, '#user'),
+    ].map((run) => run.then(() => 'ran', (err: Error) => err.message));
+    await settled();
+    finish();
+    expect(await Promise.all(outcomes)).toEqual(Array(5).fill(PAGE_CHANGED));
+    expect(page.url).toBe(OTHER);
+    expect(page.dom.window.document.title).toBe('');
+    expect(field(page)).toBe('');
+    expect(manager.agentPage(sessionId)).toMatchObject({ scripted: false, secretTyped: false });
+  });
+
+  it('waits for the page it was checked on to finish loading, and runs there', async () => {
+    const { manager, sessionId, page } = await openPage();
+    const done = page.stillLoading();
+    const ran = manager.executeJs(sessionId, 'location.href');
+    await settled();
+    done();
+    expect(await ran).toBe('https://portal.example.com/login');
+  });
+
+  it("fills a login only into the page found on the login's site, not the page a navigation brings in after", async () => {
+    const { manager, sessionId, page } = await openPage();
+    let finish = () => undefined as void;
+    // The tab starts loading another page once the fields are found, before the fill goes out.
+    page.onScript = () => {
+      page.onScript = null;
+      finish = page.begin(OTHER);
+    };
+    const filled = manager.executeAutofill(sessionId, 'user', SECRET, { usernameSelector: '#user', passwordSelector: '#pw' }, 'https://portal.example.com', async () => true);
+    await settled();
+    finish();
+    const result = await filled;
+    expect(page.url).toBe(OTHER);
+    expect(field(page)).toBe('');
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('a request made while a WebView2 page loads the next one', () => {
+  const LOGIN = 'https://portal.example.com/login';
+  const OTHER = 'https://other.example.net/login';
+
+  /**
+   * The WebView2 helper as WebView2 behaves: a script sent after a navigation starts runs in the next
+   * document; each navigation start numbers a new document, and the helper refuses a script bound to
+   * another number.
+   */
+  class FakeHelper {
+    document = 0;
+    dom = documentAt('about:blank', '', 0);
+    private next: { url: string; waiting: { id: string; code: string }[] } | null = null;
+    constructor(private readonly session: InstanceType<typeof WebView2Session>) {
+      Object.assign(session as object, { pipe: { destroyed: false, write: (json: string) => queueMicrotask(() => this.receive(JSON.parse(json))) } });
+    }
+    private send(message: Record<string, unknown>): void {
+      (this.session as unknown as { processLine(line: string): void }).processLine(JSON.stringify(message));
+    }
+    private receive(message: { type: string; id: string; code: string; document?: number }): void {
+      if (message.type !== 'execute_script') return;
+      if (message.document !== undefined && message.document !== this.document) {
+        this.send({ type: 'script_result', id: message.id, error: 'page_changed' });
+      } else if (this.next) {
+        this.next.waiting.push(message);
+      } else {
+        this.run(message);
+      }
+    }
+    private run({ id, code }: { id: string; code: string }): void {
+      this.send({ type: 'script_result', id, result: JSON.stringify(this.dom.window.eval(code) ?? null) });
+    }
+    begin(url: string): void {
+      this.document += 1;
+      this.next = { url, waiting: [] };
+    }
+    finish(): void {
+      const { url, waiting } = this.next!;
+      this.next = null;
+      this.dom = documentAt(url, LOGIN_FORM, 0);
+      for (const script of waiting) this.run(script);
+      this.send({ type: 'navigation_completed', url, success: true, document: this.document });
+    }
+  }
+
+  async function openWebView2() {
+    const win = mainWindow();
+    const manager = new WebSessionManager(() => win as never, { window: () => mainWindow() as never }, undefined, testResidue().residue);
+    const session = new WebView2Session('wv2-session');
+    const helper = new FakeHelper(session);
+    (manager as unknown as { wv2Sessions: Map<string, unknown> }).wv2Sessions.set(session.sessionId, session);
+    helper.begin(LOGIN);
+    helper.finish();
+    return { manager, sessionId: session.sessionId, session, helper };
+  }
+
+  const field = (helper: FakeHelper) => helper.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value;
+
+  it("fills, types and runs an agent's script only in the page it was checked on, never the next one", async () => {
+    const { manager, sessionId, session, helper } = await openWebView2();
+    expect(session.currentUrl).toBe(LOGIN);
+    helper.begin(OTHER);
+    const outcomes = [
+      manager.fillInput(sessionId, '#pw', SECRET, true),
+      manager.typeText(sessionId, SECRET),
+      manager.executeJs(sessionId, "document.title = 'ran'"),
+    ].map((run) => run.then(() => 'ran', (err: Error) => err.message));
+    await settled();
+    helper.finish();
+    expect(await Promise.all(outcomes)).toEqual(Array(3).fill(PAGE_CHANGED));
+    expect(field(helper)).toBe('');
+    expect(helper.dom.window.document.title).toBe('');
+  });
+
+  it('runs them in the page shown once its navigation finished', async () => {
+    const { manager, sessionId, helper } = await openWebView2();
+    helper.begin(OTHER);
+    helper.finish();
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    expect(field(helper)).toBe(SECRET);
   });
 });
