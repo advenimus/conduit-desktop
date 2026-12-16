@@ -303,10 +303,8 @@ export class Scheduler {
     const kept = this.planKept;
     if (!now && kept !== null && kept.viewer === viewer && this.deps.now() < kept.until) return this.planRefusedFor !== viewer;
     let allowed = false;
-    let answered = false;
     try {
       allowed = await this.deps.plan.runsAllowed();
-      answered = true;
     } catch (err) {
       console.warn(`${LOG} the plan check failed; runs wait`, { name: err instanceof Error ? err.name : 'Error' });
     }
