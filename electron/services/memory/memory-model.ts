@@ -97,7 +97,7 @@ export function memoryTextProblem(text: string): string | null {
 
 const SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 
-/** Who saved or last changed a memory, and when: "Saved by Chris's agent, Dec 12" (spec M4.6). */
+/** Who saved or last changed a memory, and when: "Saved by Chris's agent, Dec 12". */
 export function savedByLabel(editor: MemoryEditor, at: string): string {
   const person = editor.person?.trim();
   const agent = editor.name?.trim();
@@ -109,7 +109,7 @@ export function savedByLabel(editor: MemoryEditor, at: string): string {
   return Number.isNaN(when.getTime()) ? `Saved by ${who}` : `Saved by ${who}, ${SHORT_DATE.format(when)}`;
 }
 
-/** `waiting`: a team memory an agent saved or changed, which waits for a person to keep it (M4.5). */
+/** `waiting`: a team memory an agent saved or changed, which waits for a person to keep it. */
 export type SavedChange = { action: 'saved'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; waiting?: true };
 export type EditedChange = { action: 'edited'; vault: { id: string; name: string }; memory_id: string; text: string; at: string; before: string; waiting?: true };
 /** `last_editor` and `reviewed_at` as the memory had them, so Undo makes it again as it was; `masked`: its text held a plaintext secret the note does not keep. */
@@ -128,17 +128,17 @@ export interface TidyMerge {
   absorbed: ForgottenChange[];
 }
 
-/** One tidy: every merge and every drop, undone together (spec M4.4, M4.5). */
+/** One tidy: every merge and every drop, undone together. */
 export type TidiedChange = { action: 'tidied'; merged: TidyMerge[]; dropped: ForgottenChange[] };
 
 /**
- * One change an agent made, as the chat's note shows it and its Undo reverses it (spec M4.5). It
+ * One change an agent made, as the chat's note shows it and its Undo reverses it. It
  * holds all Undo needs, so Undo works after a restart. `at` is the change's time: Undo refuses
  * once the memory changed again.
  */
 export type MemoryChange = SavedChange | EditedChange | ForgottenChange | TidiedChange;
 
-/** A memory on the Home "Agent learnings" card: opened text, for the window to show (spec M4.5). */
+/** A memory on the Home "Agent learnings" card: opened text, for the window to show. */
 export interface HomeMemory {
   id: string;
   vault: { id: string; name: string };
@@ -150,9 +150,9 @@ export interface HomeMemory {
   person?: string;
   /** When it was saved or last changed. */
   at: string;
-  /** A team memory an agent wrote or changed that no person has kept yet (M4.5). */
+  /** A team memory an agent wrote or changed that no person has kept yet. */
   waitingForReview: boolean;
 }
 
-/** The name the new personal vault is offered with when a user has no memory home (spec M4.9). */
+/** The name the new personal vault is offered with when a user has no memory home. */
 export const HOME_OFFER_NAME = 'My memories';

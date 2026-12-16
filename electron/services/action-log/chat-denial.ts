@@ -5,11 +5,9 @@
  */
 
 import type { DeniedChatCall } from '../chats/chat-tool-approval.js';
-import { ACTION_RECORD_VERSION, type ActionRecord } from './action-record.js';
+import { ACTION_RECORD_VERSION, NAME_MAX, TEXT_MAX, type ActionRecord } from './action-record.js';
 import { redactChatName, type Scrub } from './action-redaction.js';
 
-const NAME_MAX = 64;
-const TEXT_MAX = 400;
 const DENIED_CODE = 'APPROVAL_DENIED';
 
 export interface ChatDenialFacts {

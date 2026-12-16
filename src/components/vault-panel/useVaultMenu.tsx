@@ -86,7 +86,10 @@ export function useVaultMenu(handlers: Handlers): VaultMenu {
   const open = useCallback(
     async (vault: PanelVault, x: number, y: number, anchorRight: boolean) => {
       const canRenameTeamVault = myRole === "admin" || (vault.front && myVaultRole === "admin");
-      const status = useStartupVaultStore.getState().status ?? (await useStartupVaultStore.getState().refresh().catch(() => null));
+      const status = useStartupVaultStore.getState().status ?? (await useStartupVaultStore.getState().refresh().catch((err) => {
+          console.warn("[vaults] could not read the startup vaults", err);
+          return null;
+        }));
       const choice = startupChoice(vault);
       const startsUp = status && choice ? opensAtStartup(status, choice.kind === "personal" ? { path: choice.path } : { teamVaultId: choice.teamVaultId }) : undefined;
       const items = vaultMenuItems(vault, { canRenameTeamVault, revealLabel: revealLabelFor(platformName()), opensAtStartup: startsUp });

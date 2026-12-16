@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { FakeIpc } from './sync-fakes.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
+import type { ChatEvent, ChatEventEnvelope } from '../../services/chats/chat-events.js';
+import type { ProviderChat } from '../../services/chats/chat-host.js';
+import type { ChatIpcDeps } from '../chats.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
@@ -14,6 +17,8 @@ const { registerChatHandlers } = await import('../chats.js');
 const { createSavedChats } = await import('../../services/chats/saved-chats.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
+const { ChatHost, CHAT_IDLE_STOP_MS } = await import('../../services/chats/chat-host.js');
+const { ChatReaches } = await import('../../services/chats/chat-reach.js');
 
 const SAVED = '0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10';
 const OPEN: Record<string, string> = { 'lin-work': 'Work', 'tv-clinic': 'Clinic' };
@@ -38,6 +43,11 @@ function setup() {
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[]) => {}),
   };
+  const { ipc, saved } = registered(host, (chatId) => reaches.get(chatId) ?? null);
+  return { host, ipc, saved, reaches };
+}
+
+function registered(host: ChatIpcDeps['host'], reachOf: (chatId: string) => VaultReach | null) {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-reach-')), 'saved');
   const saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => 1 });
   const ipc = new FakeIpc();
@@ -53,11 +63,11 @@ function setup() {
       now: () => 1,
       lastApprovalMode: () => undefined,
       rememberApprovalMode: vi.fn(),
-      reach: { openVaultName: (id) => OPEN[id] ?? null, of: (chatId) => reaches.get(chatId) ?? null },
+      reach: { openVaultName: (id) => OPEN[id] ?? null, of: reachOf },
     },
     ipc,
   );
-  return { host, ipc, saved, reaches };
+  return { ipc, saved };
 }
 
 describe("a chat's vault reach over IPC", () => {
@@ -104,5 +114,48 @@ describe("a chat's vault reach over IPC", () => {
     await saved.append(SAVED, { type: 'conversation', id: 'c-1', model: null });
     await ipc.invoke('chat_continue', { chatId: SAVED });
     expect(host.resume.mock.calls[0][3]).toContainEqual({ type: 'vault_reach', reach: limited });
+  });
+
+  it("keeps a chosen vault that is not open when the chat changed is quiet, as the phone's change does too", async () => {
+    vi.useFakeTimers();
+    try {
+      const published: ChatEventEnvelope[] = [];
+      const reaches = new ChatReaches();
+      const provider = (_chatId: string, emit: (e: ChatEvent) => void): ProviderChat => ({
+        running: false,
+        async send(text) {
+          emit({ type: 'conversation', id: 'c-1', model: null });
+          emit({ type: 'user_message', text });
+          emit({ type: 'turn_ended', outcome: 'done' });
+        },
+        async interrupt() {},
+        close() {},
+        suspend() {},
+      });
+      const host = new ChatHost(
+        { claude: provider },
+        (envelope) => published.push(envelope),
+        () => 'chat-q',
+        () => {},
+        { claude: async (chatId, emit) => provider(chatId, emit) },
+        {
+          now: () => 1,
+          closeSessions: async () => {},
+          reaches,
+          reopen: async (chatId) => ({ point: { conversationId: 'c-1', model: null }, saved: published.filter((p) => p.chatId === chatId).map((p) => p.event) }),
+        },
+      );
+      const { ipc } = registered(host, (chatId) => reaches.of(chatId));
+      const chatId = host.start('claude', { reach: { kind: 'chosen', vaults: [{ id: 'tv-old', name: 'Old servers' }, { id: 'lin-work', name: 'Work' }] } });
+      await host.send(chatId, 'Check the backups');
+      await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+      await ipc.invoke('chat_set_reach', { chatId, reach: ['tv-old', 'lin-work', 'tv-clinic'] });
+      expect(reaches.of(chatId)).toEqual({
+        kind: 'chosen',
+        vaults: [{ id: 'tv-old', name: 'Old servers' }, { id: 'lin-work', name: 'Work' }, { id: 'tv-clinic', name: 'Clinic' }],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

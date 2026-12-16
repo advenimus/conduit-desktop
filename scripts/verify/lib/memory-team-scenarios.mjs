@@ -1,4 +1,4 @@
-// Team memories (spec M4.6, decisions 11 to 13) on the live app, the provider stand-ins and the
+// Team memories on the live app, the provider stand-ins and the
 // local Appwrite: a team admin, a vault editor and a vault viewer, each on their own device with a
 // personal vault (their memory home) and the team vault open.
 

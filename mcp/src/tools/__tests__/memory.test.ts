@@ -21,16 +21,16 @@ describe('memory tools', () => {
   it('tell the agent what to save, where it lands, and to keep secrets and machine facts out', () => {
     const save = buildToolRegistry().get('memory_save')!.definition.description;
     for (const rule of [
-      /lasting/i, /preferences/i, /one-time task/i, /guess/i, /other apps/i, // decision 19
+      /lasting/i, /preferences/i, /one-time task/i, /guess/i, /other apps/i, // what is worth keeping
       /kb_write/, // a fact about one machine goes to its knowledge base
       /secret_create/, /!!value!!/, // no secrets
       /300 characters/, /one line/i,
-      /about/, /ask the user once/i, // where it lands (decision 7)
-      /saved_to_home_instead/, /team did not get it/i, // a team vault save kept at home (M4.2)
+      /about/, /ask the user once/i, // where it lands
+      /saved_to_home_instead/, /team did not get it/i, // a team vault save kept at home
       /Undo/,
     ]) expect([rule.source, rule.test(save)]).toEqual([rule.source, true]);
     expect(buildToolRegistry().get('memory_forget')!.definition.description).toMatch(/Undo/);
-    // An agent that may not save team memories there may not forget them either (M4.6).
+    // An agent that may not save team memories there may not forget them either.
     expect(buildToolRegistry().get('memory_forget')!.definition.description).toMatch(/team memor.*refused.*tell the user/i);
     expect(buildToolRegistry().get('memory_list')!.definition.description).toMatch(/memories this chat may load/);
   });

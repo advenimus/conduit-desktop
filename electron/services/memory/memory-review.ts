@@ -1,5 +1,5 @@
 /**
- * Team memories waiting for review (spec M4.5): the knowledge base's unseen agent edit rule on
+ * Team memories waiting for review: the knowledge base's unseen agent edit rule on
  * memory records. Pure rules plus the opening of the last kept text; no vault writes here.
  */
 

@@ -1,5 +1,5 @@
 /**
- * MCP requests for memory (spec M4.4), answered for the agent of a Conduit chat from the vaults the
+ * MCP requests for memory, answered for the agent of a Conduit chat from the vaults the
  * chat reaches. Every change adds a note with Undo to the chat. Anything but a Conduit chat is refused.
  */
 
@@ -81,7 +81,7 @@ function noted(state: MemoryRequestState, chatId: string, change: MemoryChange, 
   }
 }
 
-/** A save that finds no memory home is held behind the card offering a personal vault, and refused meanwhile (spec M4.9). */
+/** A save that finds no memory home is held behind the card offering a personal vault, and refused meanwhile. */
 function saveOrOffer(state: MemoryRequestState, chat: ChatRef, ports: MemoryPorts, input: SaveInput, editor: MemoryEditor): SavedMemory {
   try {
     return saveMemory(ports, input, editor);

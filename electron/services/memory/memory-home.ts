@@ -1,5 +1,5 @@
 /**
- * What the Home "Agent learnings" card shows of memory (spec M4.5): the newest memories an agent
+ * What the Home "Agent learnings" card shows of memory: the newest memories an agent
  * wrote or changed in the open vaults, opened here, and Undo for them. The window gets the opened
  * text only through this path, never a sealed value or a key.
  */

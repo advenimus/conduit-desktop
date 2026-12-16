@@ -118,7 +118,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const handleToggleFavorites = () => {
     const next = !showFavoritesOnly;
     setShowFavoritesOnly(next);
-    invoke("ui_state_set", { key: "favorites-filter", value: next }).catch(() => {});
+    invoke("ui_state_set", { key: "favorites-filter", value: next }).catch((err) => console.warn("[vaults] could not keep the favorites filter", err));
   };
 
   const runSelectedCreate = (selected: string | null) => {

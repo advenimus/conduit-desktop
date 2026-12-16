@@ -1,5 +1,5 @@
 /**
- * The user's own changes to memories in Settings, Memory (spec M4.7): edit, delete and move. They
+ * The user's own changes to memories in Settings, Memory: edit, delete and move. They
  * are the user's actions, so nothing asks an agent's approval; a vault the user can only read, or
  * that is locked, refuses them. Text is opened and sealed here, in the main process.
  */
@@ -112,7 +112,7 @@ function aboutAfterMove(ports: MemoryPorts, meta: MemoryMeta, target: MemoryVaul
   return home?.kind === 'open' && home.ref.id === target.id ? 'you' : 'vault';
 }
 
-/** An editor holds the account's name only in a team vault (M4.6): a name it had there stays, and one it lacks is this account's. */
+/** An editor holds the account's name only in a team vault: a name it had there stays, and one it lacks is this account's. */
 function editorAfterMove(ports: MemoryPorts, target: MemoryVaultRef, editor: MemoryEditor): MemoryEditor {
   return target.kind === 'team' && editor.person ? editor : editorIn(ports, target, editor);
 }

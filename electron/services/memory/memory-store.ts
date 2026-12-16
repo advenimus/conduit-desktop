@@ -1,5 +1,5 @@
 /**
- * The main-process memory module (spec M4.12): what a chat loads, and save, forget, list and Undo
+ * The main-process memory module: what a chat loads, and save, forget, list and Undo
  * for an agent in a chat. It reaches vaults through one narrow port: the open vaults the chat
  * reaches (with their lock state), the memory home and a clock. Memory text is opened only here.
  */
@@ -94,7 +94,7 @@ function savedMemory(ports: MemoryPorts, input: SaveInput, editor: MemoryEditor)
 const ABOUT_KEPT = (about: MemoryAbout) =>
   `This memory is about ${about === 'you' ? 'the user' : 'its vault'}, and an edit keeps that. To change what it is about, forget it with memory_forget and save a new memory.`;
 
-/** A save meant for `team` kept in the memory home instead, about the user and naming the team vault (M4.2). */
+/** A save meant for `team` kept in the memory home instead, about the user and naming the team vault. */
 function savedAtHome(ports: MemoryPorts, team: MemoryVaultRef, memoryText: string, editor: MemoryEditor, why: string): SavedMemory {
   const home = homeOf(ports);
   const named = `About the team vault "${team.name}": ${memoryText}`;
@@ -117,7 +117,7 @@ function created(ports: MemoryPorts, target: MemoryVaultRef, memoryText: string,
   return { id, vault, about, status: waiting && status === 'saved' ? 'waiting_for_review' : status, change: { action: 'saved', vault, memory_id: id, text: stored.text, at, ...(waiting ? { waiting: true as const } : {}) } };
 }
 
-/** Personal memories, and memories a person writes, wait for no review (M4.5). */
+/** Personal memories, and memories a person writes, wait for no review. */
 const keptOn = (ref: MemoryVaultRef, editor: MemoryEditor): boolean => ref.kind === 'personal' || editor.kind === 'user';
 const labelOf = (ref: MemoryVaultRef) => ({ id: ref.id, name: ref.name });
 
@@ -222,7 +222,7 @@ export function openedOrNull(ref: MemoryVaultRef, entry: EntryMeta): string | nu
   }
 }
 
-/** What a chat loads when it starts (M4.3): never throws; a vault it cannot read is skipped and counted. */
+/** What a chat loads when it starts: never throws; a vault it cannot read is skipped and counted. */
 export function chatMemories(ports: MemoryPorts): ChatMemories {
   const out: ChatMemories = { vaults: [], count: 0, leftOut: 0, locked: closedSources(ports).length, unreadVaults: 0, unreadable: 0 };
   const read: Candidate[] = [];

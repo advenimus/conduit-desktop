@@ -72,7 +72,7 @@ export interface ChatHostOptions {
   isVaultOpen?(vaultId: string): boolean;
   /** Told when a chat closes here, so what it did while open is forgotten. */
   ended?(chatId: string): void;
-  /** The memories a chat gets with its first message (spec M4.3); absent: chats get none. */
+  /** The memories a chat gets with its first message; absent: chats get none. */
   memories?(chatId: string): BlockMemories;
   /** Whether this computer's "Use memory" switch is on; absent: on. Read when the first message goes out. */
   memoryOn?(): boolean;
@@ -149,6 +149,20 @@ interface FirstMessage {
   sent: { asSent: string; text: string } | null;
 }
 
+/**
+ * What a quiet chat keeps here: its provider, what reads it while it is quiet, and what its saved
+ * record cannot give back when it opens again. Its vault reach stays with the main process's reaches.
+ */
+interface QuietChat {
+  provider: ChatProvider;
+  /** Told again after a rewind to before the first message; the record keeps only its label. */
+  context: ChatContext | null;
+  /** A first message still to send after a rewind, with what goes ahead of it. */
+  first: FirstMessage | null;
+  memoryOff: boolean;
+  memoryOffer: ReturnType<typeof memoryOfferOf>;
+}
+
 const UNREADABLE: BlockMemories = { vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0, failed: true };
 
 const STOPPED_NOTE = 'Stopped';
@@ -186,8 +200,8 @@ export class ChatHost {
   private readonly memoryOffChats = new Set<string>();
   /** Each open chat's lines as its events show them, so it goes quiet only when its record can open it again. */
   private readonly lines = new Map<string, ChatLines>();
-  /** Open chats gone quiet, by provider: nothing else of them is held until they are opened again. */
-  private readonly quiet = new Map<string, ChatProvider>();
+  /** Open chats gone quiet: only this and their reach are held until they are opened again. */
+  private readonly quiet = new Map<string, QuietChat>();
   /** Quiet chats being opened again from their saved record. */
   private readonly waking = new Map<string, Promise<void>>();
 
@@ -216,7 +230,12 @@ export class ChatHost {
    * A chat that was working when Conduit closed was paused: it asks again the questions that were
    * waiting, then tells the agent Conduit restarted, with `ownWords` when the user typed any.
    */
-  async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[] = [], ownWords: string | null = null): Promise<void> {
+  resume(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[] = [], ownWords: string | null = null): Promise<void> {
+    return this.reopenChat(chatId, provider, point, saved, ownWords, null);
+  }
+
+  /** Opens a saved chat again; a quiet chat that cannot open stays quiet, so its next message or change tries again. */
+  private async reopenChat(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[], ownWords: string | null, quiet: QuietChat | null): Promise<void> {
     const resumer = this.resumers[provider];
     if (!resumer) throw new Error(`${PROVIDER_NAMES[provider]} chats cannot continue after a restart yet. Start a new chat to carry on.`);
     if (this.resuming.has(chatId)) throw new Error('This chat is already continuing.');
@@ -240,11 +259,17 @@ export class ChatHost {
       }
       this.providers.set(chatId, provider);
       this.chats.set(chatId, chat);
+      if (quiet?.context) this.contexts.set(chatId, quiet.context);
+      if (quiet?.first) this.firstMessages.set(chatId, { ...quiet.first, sent: null });
       paused = pausedChat(saved);
       if (paused) void this.carryOn(chatId, provider, { id: chatId, name: chatTitleNow(chatId, chatName(provider, firstMessage)) }, paused, ownWords);
       else this.idleFrom(chatId);
     } catch (err) {
       this.forget(chatId);
+      if (quiet && !state.closed) {
+        this.options.reaches?.begin(chatId, savedReach(saved));
+        this.quiet.set(chatId, quiet);
+      }
       throw err;
     } finally {
       this.resuming.delete(chatId);
@@ -299,24 +324,30 @@ export class ChatHost {
     this.idle.set(chatId, timer);
   }
 
-  /** Lets go of everything a chat with no process holds, keeping only that it is open and on which provider. */
+  /** Lets go of everything a chat with no process holds, keeping that it is open, what it can reach, and what its record lacks. */
   private quieten(chatId: string): void {
-    const provider = this.providers.get(chatId)!;
-    this.forget(chatId);
-    this.quiet.set(chatId, provider);
+    const kept: QuietChat = {
+      provider: this.providers.get(chatId)!,
+      context: this.contexts.get(chatId) ?? null,
+      first: this.firstMessages.get(chatId) ?? null,
+      memoryOff: this.memoryOffChats.has(chatId),
+      memoryOffer: this.memoryOffer(chatId),
+    };
+    this.forget(chatId, { keepReach: true });
+    this.quiet.set(chatId, kept);
   }
 
   /** Opens a quiet chat again from its saved record, once however many ask at the same time. */
   private wake(chatId: string): Promise<void> {
     const known = this.waking.get(chatId);
     if (known) return known;
-    const provider = this.quiet.get(chatId);
-    if (provider === undefined || !this.options.reopen) return Promise.resolve();
+    const quiet = this.quiet.get(chatId);
+    if (quiet === undefined || !this.options.reopen) return Promise.resolve();
     const reopen = this.options.reopen;
     const waking = (async () => {
       const { point, saved } = await reopen(chatId);
-      if (!this.quiet.has(chatId)) throw new Error('This chat was closed.');
-      await this.resume(chatId, provider, point, saved);
+      if (this.quiet.get(chatId) !== quiet) throw new Error('This chat was closed.');
+      await this.reopenChat(chatId, quiet.provider, point, saved, null, quiet);
     })().finally(() => this.waking.delete(chatId));
     this.waking.set(chatId, waking);
     return waking;
@@ -492,6 +523,7 @@ export class ChatHost {
   pause(chatId: string, why: VaultLockPause): boolean {
     if (this.quiet.has(chatId) && !this.waking.has(chatId)) {
       this.quiet.delete(chatId);
+      this.options.reaches?.end(chatId);
       this.publish({ chatId, event: { type: 'paused', reason: 'vault_locked', ...why } });
       return true;
     }
@@ -514,11 +546,13 @@ export class ChatHost {
 
   /** Memory is off for the chat: it was started with memory off, or "Use memory" is off on this computer. Nothing loads and every memory tool is refused. */
   isMemoryOff(chatId: string): boolean {
-    return this.memoryOffChats.has(chatId) || this.options.memoryOn?.() === false;
+    return this.memoryOffChats.has(chatId) || this.quiet.get(chatId)?.memoryOff === true || this.options.memoryOn?.() === false;
   }
 
   /** The chat's card offering a personal vault for memories as its events show it; null when it never had one. */
   memoryOffer(chatId: string): ReturnType<typeof memoryOfferOf> {
+    const quiet = this.quiet.get(chatId);
+    if (quiet) return quiet.memoryOffer;
     const transcript = this.transcripts.get(chatId);
     return transcript ? memoryOfferOf(transcript) : null;
   }
@@ -526,7 +560,7 @@ export class ChatHost {
   /** The provider a chat started on; it never changes. */
   providerOf(chatId: string): ChatProvider {
     const quiet = this.quiet.get(chatId);
-    if (quiet !== undefined) return quiet;
+    if (quiet !== undefined) return quiet.provider;
     this.open(chatId);
     return this.providers.get(chatId)!;
   }
@@ -660,8 +694,11 @@ export class ChatHost {
   }
 
   close(chatId: string): void {
-    // A quiet chat holds nothing here; one opening again closes once open, as a chat resuming does.
-    if (this.quiet.delete(chatId) && !this.chats.has(chatId) && !this.resuming.has(chatId)) return;
+    // A quiet chat has no provider chat here; one opening again closes once open, as a chat resuming does.
+    if (this.quiet.delete(chatId) && !this.chats.has(chatId) && !this.resuming.has(chatId)) {
+      this.options.reaches?.end(chatId);
+      return;
+    }
     const chat = this.chats.get(chatId);
     const resuming = this.resuming.get(chatId);
     if (resuming) resuming.closed = true;
@@ -670,7 +707,7 @@ export class ChatHost {
     chat?.close();
   }
 
-  private forget(chatId: string): void {
+  private forget(chatId: string, { keepReach = false }: { keepReach?: boolean } = {}): void {
     this.firstEvents.get(chatId)?.settle();
     this.firstEvents.delete(chatId);
     this.chats.delete(chatId);
@@ -690,7 +727,7 @@ export class ChatHost {
     this.memoryOffChats.delete(chatId);
     this.stopping.delete(chatId);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.
-    this.options.reaches?.end(chatId);
+    if (!keepReach) this.options.reaches?.end(chatId);
     this.options.ended?.(chatId);
   }
 

@@ -136,6 +136,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
   const loadSavedFor = useChatStore((s) => s.loadSavedFor);
   // Each account sees only its own saved chats, so the chat shown follows the signed-in account.
   const userId = useAuthStore((s) => s.user?.id ?? null);
+  const drafts = useMemo(() => chatDrafts(userId), [userId]);
   const chooseModel = useChatStore((s) => s.chooseModel);
   const chooseEffort = useChatStore((s) => s.chooseEffort);
   const chooseMode = useChatStore((s) => s.chooseApprovalMode);
@@ -366,7 +367,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
       )}
       <ChatComposer
         draftKey={chatId ?? "new"}
-        drafts={chatDrafts}
+        drafts={drafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}
         ended={transcript.ended && paused === null}

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Team memories (spec M4.2, M4.6, decisions 11 to 13): who may save them, the team switch, who
+// Team memories: who may save them, the team switch, who
 // saved them, and loading them into the chats of every member whose chat reaches the vault.
 import { afterEach, describe, expect, it } from 'vitest';
 import { readMemory, savedByLabel } from '../memory-model.js';

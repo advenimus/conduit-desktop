@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Undo of a forget makes the memory again as it was (spec M4.1: same text and metadata): who saved
+// Undo of a forget makes the memory again as it was (same text and metadata): who saved
 // it, who changed it last and when, and whether a person kept it. Never "saved by you, now".
 import crypto from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';

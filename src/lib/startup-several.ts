@@ -95,6 +95,6 @@ export async function followSeveral(plan: SeveralPlan, run: StepRunner): Promise
   for (const { step, result } of later) {
     if (await run.askFor(step, result)) await promptToClose();
   }
-  void invoke("vault_startup_done").catch(() => undefined);
+  void invoke("vault_startup_done").catch((err) => console.warn("[startup-vault] could not report the startup done", err));
   await showFirstOpened(plan.steps);
 }

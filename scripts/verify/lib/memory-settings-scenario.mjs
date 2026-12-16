@@ -1,4 +1,4 @@
-// Settings, Memory (spec M4.7) on the live app with the provider stand-ins: an edit there is what the
+// Settings, Memory on the live app with the provider stand-ins: an edit there is what the
 // next chat loads, a move takes a memory out of the first vault's chats, and "Use memory" off stops
 // every chat from loading or saving memories and stays off after a restart.
 

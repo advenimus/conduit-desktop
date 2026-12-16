@@ -97,7 +97,7 @@ function sourceOf(s: Sibling, env: ListEnv): VersionSource {
   return { kind: 'device', deviceUuid: uuid, deviceName: uuid === null ? null : env.names.get(uuid) ?? null };
 }
 
-/** Registers whose values are sealed memory text: the window never gets a sealed value (spec M4.1). */
+/** Registers whose values are sealed memory text: the window never gets a sealed value. */
 const SEALED_REGS: ReadonlySet<string> = new Set([`config.${MEMORY_TEXT_KEY}`, `config.${MEMORY_HISTORY_KEY}`]);
 
 function versionOf(s: Sibling, def: RegisterDef, reg: string, prov: Sibling | null, env: ListEnv): ConflictVersion {

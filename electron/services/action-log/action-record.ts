@@ -13,8 +13,9 @@ import type { Choice } from '../approval-queue.js';
 import type { Caller } from '../request-caller.js';
 
 export const ACTION_RECORD_VERSION = 1;
-const NAME_MAX = 64;
-const TEXT_MAX = 400;
+/** The longest name (agent, tool, request, phone) and text (chat name, vault, asset) a record keeps; the reader refuses longer. */
+export const NAME_MAX = 64;
+export const TEXT_MAX = 400;
 
 export type ActionResult = 'ran' | 'denied' | 'failed' | 'refused';
 

@@ -10,7 +10,7 @@ import type { TrustRecord } from './vault-trust-rules.js';
 export type TeamTrustAnswer = 'allowed' | 'blocked' | 'gone' | 'unknown';
 
 /**
- * Whether this account's agents may save memories in a team vault (spec M4.6): only when its vault
+ * Whether this account's agents may save memories in a team vault: only when its vault
  * role is editor or admin and the team's switch is read and on. 'unknown' until both are read.
  */
 export type TeamMemoryAnswer = 'allowed' | 'read_only' | 'off' | 'unknown';

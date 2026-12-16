@@ -7,6 +7,7 @@ vi.mock("../../../lib/electron", () => ({ invoke, listen: vi.fn(async () => () =
 import LockVaultWarning from "../LockVaultWarning";
 import { confirmLockAll, confirmVaultLock } from "../../../stores/lockWarningStore";
 import { useChatListStore } from "../../../stores/chatListStore";
+import { holdUnsaved, useUnsavedArticlesStore } from "../../../stores/unsavedArticlesStore";
 
 const chat = (chatId: string, title: string) => ({ chatId, provider: "claude", title, createdAt: 0, updatedAt: 0, pinned: false, archived: false, live: true, running: true, paused: false });
 
@@ -24,6 +25,7 @@ const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
 beforeEach(() => {
   invoke.mockReset();
   useChatListStore.setState({ items: [] });
+  useUnsavedArticlesStore.setState({ byEditor: {} });
 });
 
 describe("locking a vault that chats are using", () => {
@@ -123,5 +125,52 @@ describe("locking every open vault at once", () => {
     await act(async () => void (ok = await confirmLockAll(["lin-work"])));
     expect(ok).toBe(true);
     warn.mockRestore();
+  });
+});
+
+describe("locking or closing a vault with unsaved article changes", () => {
+  it("warns first, naming the articles of that vault only, and Cancel keeps the vault and the changes", async () => {
+    answers([]);
+    holdUnsaved("editor-1", { vaultId: "lin-work", name: "Restart nginx" });
+    holdUnsaved("editor-2", { vaultId: "lin-home", name: "NAS notes" });
+    render(<LockVaultWarning />);
+    let done: Promise<boolean> = Promise.resolve(true);
+    act(() => void (done = confirmVaultLock("lin-work", "Work")));
+    await waitFor(() => expect(dialog()).not.toBeNull());
+    const text = dialog()!.textContent ?? "";
+    expect(text).toContain("Lock Work?");
+    expect(text).toContain("1 article in this vault has unsaved changes.");
+    expect(text).toContain("Restart nginx");
+    expect(text).not.toContain("NAS notes");
+    expect(text).toContain("If you lock it, those changes are lost.");
+    expect(text).not.toContain("chat");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await done).toBe(false);
+  });
+
+  it("names chats and articles together, and goes ahead when the user says so", async () => {
+    answers({ "lin-work": [{ chatId: "patch", sessions: [] }] });
+    holdUnsaved("editor-1", { vaultId: "lin-home", name: "NAS notes" });
+    render(<LockVaultWarning />);
+    let done: Promise<boolean> = Promise.resolve(false);
+    act(() => void (done = confirmLockAll(["lin-work", "lin-home"])));
+    await waitFor(() => expect(dialog()).not.toBeNull());
+    const text = dialog()!.textContent ?? "";
+    expect(text).toContain("1 chat is using your vaults right now.");
+    expect(text).toContain("1 article in your vaults has unsaved changes.");
+    expect(text).toContain("If you lock them, those changes are lost.");
+    fireEvent.click(screen.getByRole("button", { name: "Lock and pause 1 chat" }));
+    expect(await done).toBe(true);
+  });
+
+  it("offers to lock and discard when only articles hold it back", async () => {
+    answers([]);
+    holdUnsaved("editor-1", { vaultId: "lin-work", name: "Restart nginx" });
+    render(<LockVaultWarning />);
+    let done: Promise<boolean> = Promise.resolve(false);
+    act(() => void (done = confirmVaultLock("lin-work", "Work")));
+    await waitFor(() => expect(dialog()).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Lock and discard changes" }));
+    expect(await done).toBe(true);
   });
 });

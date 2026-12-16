@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import { chatTitleOf, useChatListStore } from "./chatListStore";
+import { unsavedArticlesIn } from "./unsavedArticlesStore";
 
 /** A chat a lock would pause, with the names of its sessions in the vault. */
 export interface ChatInVault {
@@ -13,10 +14,12 @@ interface Asking {
   /** The one vault the lock is for; null when it locks every open vault. */
   vaultName: string | null;
   chats: ChatInVault[];
+  /** The articles in it with unsaved changes, which the lock drops. */
+  articles: string[];
   answer: (goAhead: boolean) => void;
 }
 
-/** The warning before locking a vault that chats are using; one at a time. */
+/** The warning before locking a vault that chats are using or that holds unsaved article changes; one at a time. */
 interface LockWarningState {
   asking: Asking | null;
 }
@@ -46,8 +49,8 @@ function mergeChats(perVault: readonly ChatUse[][]): ChatUse[] {
   return [...merged].map(([chatId, sessions]) => ({ chatId, sessions: [...sessions] }));
 }
 
-async function askFirst(vaultName: string | null, using: readonly ChatUse[]): Promise<boolean> {
-  await useChatListStore.getState().refresh();
+async function askFirst(vaultName: string | null, using: readonly ChatUse[], articles: string[]): Promise<boolean> {
+  if (using.length > 0) await useChatListStore.getState().refresh();
   const chats = using.map((c) => ({ chatId: c.chatId, title: titleOf(c.chatId), sessions: c.sessions }));
   useLockWarningStore.getState().asking?.answer(false);
   return new Promise<boolean>((resolve) => {
@@ -55,24 +58,26 @@ async function askFirst(vaultName: string | null, using: readonly ChatUse[]): Pr
       useLockWarningStore.setState({ asking: null });
       resolve(goAhead);
     };
-    useLockWarningStore.setState({ asking: { vaultName, chats, answer } });
+    useLockWarningStore.setState({ asking: { vaultName, chats, articles, answer } });
   });
 }
 
 /**
- * Before the user locks one open vault: true to go ahead. When chats are using the vault, the user is
- * warned and names them first; the lock then pauses them.
+ * Before the user locks or closes one open vault: true to go ahead. When chats are using the vault or
+ * articles in it have unsaved changes, the user is warned and names them first; the lock then pauses
+ * the chats and drops the changes.
  */
 export async function confirmVaultLock(vaultId: string, vaultName: string): Promise<boolean> {
+  const articles = unsavedArticlesIn([vaultId]);
   let using: ChatUse[];
   try {
     using = await chatsUsing(vaultId);
   } catch (err) {
     // A lock the user asked for is never held back: the chats still pause as it locks.
     console.warn("[vault] could not check which chats use the vault before locking it", err);
-    return true;
+    using = [];
   }
-  return using.length === 0 ? true : askFirst(vaultName, using);
+  return using.length === 0 && articles.length === 0 ? true : askFirst(vaultName, using, articles);
 }
 
 /** The same warning before every open vault locks at once: each chat that uses any of them, named once. */
@@ -86,5 +91,6 @@ export async function confirmLockAll(vaultIds: readonly string[]): Promise<boole
     ),
   );
   const using = mergeChats(perVault);
-  return using.length === 0 ? true : askFirst(null, using);
+  const articles = unsavedArticlesIn(vaultIds);
+  return using.length === 0 && articles.length === 0 ? true : askFirst(null, using, articles);
 }

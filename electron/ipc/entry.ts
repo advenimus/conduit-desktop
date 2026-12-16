@@ -35,7 +35,7 @@ function checkConnectionLimit(state: AppState, target: TargetVault<ConduitVault>
 
 const MEMORY_REFUSAL = 'This entry is a memory. Memories are opened and changed only through Settings, Memory and the chat notes.';
 
-/** The entry `id`, refused when it is a memory: the window never gets or changes one as an entry (spec M4.1). */
+/** The entry `id`, refused when it is a memory: the window never gets or changes one as an entry. */
 /** A login address pattern that could not run is refused when saved, with the reason. */
 function checkLoginPattern(config: unknown): void {
   const problem = loginPatternProblem(loginPatternInConfig(config));

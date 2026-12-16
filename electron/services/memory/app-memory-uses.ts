@@ -1,4 +1,4 @@
-/** The memory uses of this computer, kept beside the saved chats (spec M4.3). */
+/** The memory uses of this computer, kept beside the saved chats. */
 
 import path from 'node:path';
 import { getDataDir } from '../env-config.js';

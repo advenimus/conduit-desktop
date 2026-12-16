@@ -7,12 +7,11 @@
 // saved before chats had approval modes carries on in Ask). Model and effort take effect from the next
 // message, so while a reply runs the note says what that reply finishes on.
 
-import type { ApprovalMode, ChatEvent, ChatMessage, ChatProvider, ChatTranscript } from './chat-events.js';
+import type { ChatEvent, ChatMessage, ChatProvider, ChatTranscript } from './chat-events.js';
 import { modelLabel } from './chat-model-menu.js';
 import { defaultEffort, effortLabel, type ChatEffort } from './chat-effort.js';
 import { readReach, type VaultReach } from './vault-reach.js';
-
-const MODE_NAMES: Record<ApprovalMode, string> = { ask: 'Ask', ask_for_changes: 'Ask for changes', full_auto: 'Full auto' };
+import { MODE_LABELS } from './approval-mode-words.js';
 
 const RUNNING_ON = 'The reply that is running finishes on';
 const RUNNING_AT = 'The reply that is running finishes at';
@@ -49,7 +48,7 @@ export function changeNote(t: ChatTranscript, event: ChatEvent): string | null {
       return t.running ? `Effort set to ${after}. ${RUNNING_AT} ${before}.` : `Effort set to ${after}`;
     }
     case 'approval_mode':
-      return t.approvalMode === null || t.approvalMode === event.mode ? null : `Approval mode: ${MODE_NAMES[event.mode]}`;
+      return t.approvalMode === null || t.approvalMode === event.mode ? null : `Approval mode: ${MODE_LABELS[event.mode]}`;
     case 'vault_reach': {
       const reach = readReach(event.reach);
       return reachKey(t.reach) === reachKey(reach) ? null : `Can reach: ${reachNames(reach)}`;

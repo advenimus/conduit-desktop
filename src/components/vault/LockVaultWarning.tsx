@@ -20,11 +20,24 @@ function using(count: number, all: boolean): string {
   return count === 1 ? `1 chat is using ${place} right now.` : `${count} chats are using ${place} right now.`;
 }
 
-/** The warning before locking a vault that chats are using: which chats, their sessions in it, and what the lock does. */
+function unsaved(count: number, all: boolean): string {
+  const place = all ? "your vaults" : "this vault";
+  return count === 1 ? `1 article in ${place} has unsaved changes.` : `${count} articles in ${place} have unsaved changes.`;
+}
+
+function lost(all: boolean): string {
+  return `If you lock ${all ? "them" : "it"}, those changes are lost.`;
+}
+
+/**
+ * The warning before locking a vault that chats are using or that holds unsaved article changes: which
+ * chats, their sessions in it, which articles, and what the lock does.
+ */
 export default function LockVaultWarning() {
   const asking = useLockWarningStore((s) => s.asking);
   if (!asking) return null;
-  const { vaultName, chats, answer } = asking;
+  const { vaultName, chats, articles, answer } = asking;
+  const all = vaultName === null;
   return (
     <Dialog
       open
@@ -38,26 +51,43 @@ export default function LockVaultWarning() {
             Cancel
           </Button>
           <Button variant="primary" onClick={() => answer(true)}>
-            Lock and pause {plural(chats.length, "chat", "chats")}
+            {chats.length > 0 ? `Lock and pause ${plural(chats.length, "chat", "chats")}` : "Lock and discard changes"}
           </Button>
         </>
       }
     >
       <div data-cv-lock-warning="" className="flex flex-col gap-3">
-        <p>{using(chats.length, vaultName === null)}</p>
-        <ul className="flex flex-col gap-2">
-          {chats.map((c) => (
-            <li key={c.chatId}>
-              <div className="truncate text-ink">{c.title}</div>
-              {c.sessions.length > 0 && (
-                <div className="text-meta text-ink-muted">
-                  {plural(c.sessions.length, "session", "sessions")} open: {c.sessions.join(", ")}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p>{outcome(chats, vaultName === null)}</p>
+        {chats.length > 0 && (
+          <>
+            <p>{using(chats.length, all)}</p>
+            <ul className="flex flex-col gap-2">
+              {chats.map((c) => (
+                <li key={c.chatId}>
+                  <div className="truncate text-ink">{c.title}</div>
+                  {c.sessions.length > 0 && (
+                    <div className="text-meta text-ink-muted">
+                      {plural(c.sessions.length, "session", "sessions")} open: {c.sessions.join(", ")}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p>{outcome(chats, all)}</p>
+          </>
+        )}
+        {articles.length > 0 && (
+          <>
+            <p>{unsaved(articles.length, all)}</p>
+            <ul className="flex flex-col gap-2">
+              {articles.map((name) => (
+                <li key={name} className="truncate text-ink">
+                  {name}
+                </li>
+              ))}
+            </ul>
+            <p>{lost(all)}</p>
+          </>
+        )}
       </div>
     </Dialog>
   );

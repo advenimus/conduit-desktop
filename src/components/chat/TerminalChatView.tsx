@@ -8,10 +8,10 @@ import { useAgentTerminal } from "./useAgentTerminal";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import type { ChatProvider } from "../../lib/chatEvents";
 import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
+import { APPROVAL_MODES, MODE_LABELS } from "../../../electron/services/chats/approval-mode-words";
 
 const PROVIDER_NAMES = { claude: "Claude", codex: "Codex" } as const;
 const PROGRAM_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
-const MODE_NAMES: Record<string, string> = { ask: "Ask", ask_for_changes: "Ask for changes", full_auto: "Full auto" };
 
 function lacks(name: string): string[] {
   return [
@@ -27,9 +27,13 @@ function useExternalAgentMode(): string | null {
   const [mode, setMode] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    invoke<{ external_agent_mode?: string }>("settings_get")
-      .then((s) => live && setMode(MODE_NAMES[s.external_agent_mode ?? "ask_for_changes"] ?? MODE_NAMES.ask_for_changes))
-      .catch(() => {});
+    invoke<{ external_agent_mode?: unknown }>("settings_get")
+      .then((s) => {
+        // Main sends the mode it reads, so it is always one of the modes.
+        const known = APPROVAL_MODES.find((m) => m === s.external_agent_mode);
+        if (live && known) setMode(MODE_LABELS[known]);
+      })
+      .catch((err) => console.warn("[terminal-chat] could not read the external agent approval mode", err));
     return () => {
       live = false;
     };
@@ -63,7 +67,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
           <EngineLogo type={PROVIDER_ENGINES[provider]} size={12} />
           {name}
         </Tag>
-        {mode && (mode === MODE_NAMES.full_auto ? <Tag tone="warning" data-cv-terminal-chat-mode="">{mode}</Tag> : <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-muted">{mode}</span>)}
+        {mode && (mode === MODE_LABELS.full_auto ? <Tag tone="warning" data-cv-terminal-chat-mode="">{mode}</Tag> : <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-muted">{mode}</span>)}
         <span className="flex-1" />
         <Button size="sm" onClick={onOpenAsNormalChat} title={`Ends this terminal chat and starts a normal chat with ${name}`}>
           Open as a normal chat

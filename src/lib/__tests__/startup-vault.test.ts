@@ -104,6 +104,19 @@ describe("the start unlock prompt after the startup vaults", () => {
     expect(calls).toContain("start_unlock_end");
   });
 
+  it("tells the user when the trusted vaults cannot be listed, so a vault that would have opened is never left locked in silence", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    replies.vault_startup_plan = () => ({ kind: "hub" });
+    replies.start_unlock_begin = () => {
+      throw new Error("main went away");
+    };
+    await runStartupVault();
+    expect(useStartUnlockStore.getState().vaults).toBeNull();
+    expect(toasts).toContainEqual({ type: "warning", title: "Couldn't offer to unlock your trusted vaults", message: "Unlock them from the Vaults pane." });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("nothing trusted: no prompt", async () => {
     replies.vault_startup_plan = () => ({ kind: "hub" });
     replies.start_unlock_begin = () => null;

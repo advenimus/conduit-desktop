@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Memory text is sealed with the vault key (spec M4.1): these tests read the raw storage, never
+// Memory text is sealed with the vault key: these tests read the raw storage, never
 // the module's own view of it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';

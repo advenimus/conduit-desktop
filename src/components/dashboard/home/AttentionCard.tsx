@@ -28,12 +28,20 @@ interface VaultFacts {
   readonly cloudSyncState: CloudSyncState | null;
 }
 
+/** A fact that cannot be read leaves its line off the card; the reason is logged. */
+function orNone<T>(read: Promise<T>, what: string): Promise<T | null> {
+  return read.catch((err) => {
+    console.warn(`[home] could not read ${what}`, err);
+    return null;
+  });
+}
+
 async function factsOf(vault: NamedVault, withAges: boolean): Promise<VaultFacts> {
   const personal = vault.kind === "personal";
   const [passwordAges, localBackupState, cloudSyncState] = await Promise.all([
-    withAges ? dashboardApi.passwordAges(vault.id).catch(() => null) : Promise.resolve(null),
-    personal ? invoke<LocalBackupState>("local_backup_get_state", { vaultId: vault.id }).catch(() => null) : Promise.resolve(null),
-    personal ? invoke<CloudSyncState>("cloud_sync_get_state", { vaultId: vault.id }).catch(() => null) : Promise.resolve(null),
+    withAges ? orNone(dashboardApi.passwordAges(vault.id), "password ages") : Promise.resolve(null),
+    personal ? orNone(invoke<LocalBackupState>("local_backup_get_state", { vaultId: vault.id }), "the local backup state") : Promise.resolve(null),
+    personal ? orNone(invoke<CloudSyncState>("cloud_sync_get_state", { vaultId: vault.id }), "the cloud sync state") : Promise.resolve(null),
   ]);
   return { passwordAges, localBackupState, cloudSyncState };
 }

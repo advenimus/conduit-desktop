@@ -1,4 +1,4 @@
-/** The one set of home offers the app keeps per chat host (spec M4.9): what each chat was offered and what is held for it. */
+/** The one set of home offers the app keeps per chat host: what each chat was offered and what is held for it. */
 
 import { randomUUID } from 'node:crypto';
 import type { ChatEvent } from '../chats/chat-events.js';

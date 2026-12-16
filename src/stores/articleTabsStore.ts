@@ -25,6 +25,8 @@ interface ArticleTabsState {
   activate: (host: string, key: string | null) => void;
   /** Drops an article from every host, for example after it was deleted. */
   closeEverywhere: (tab: ArticleTab) => void;
+  /** The signed-in account ended: every open article closes. */
+  endAccount: () => void;
 }
 
 const EMPTY: ArticleTabs = { open: [], active: null };
@@ -62,6 +64,7 @@ export const useArticleTabsStore = create<ArticleTabsState>((set) => ({
       }
       return { byHost };
     }),
+  endAccount: () => set({ byHost: {} }),
 }));
 
 export const selectArticleTabs = (host: string) => (s: ArticleTabsState): ArticleTabs => s.byHost[host] ?? EMPTY;

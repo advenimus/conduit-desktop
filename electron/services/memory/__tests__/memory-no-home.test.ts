@@ -1,5 +1,5 @@
 // @vitest-environment node
-// A Teams user with no personal vault has no memory home (spec M4.9): "about you" saves are refused
+// A Teams user with no personal vault has no memory home: "about you" saves are refused
 // with a result that tells the agent to say so once in the chat, in every way a save can need the home.
 import { afterEach, describe, expect, it } from 'vitest';
 import { saveMemory } from '../memory-store.js';

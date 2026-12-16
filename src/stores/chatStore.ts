@@ -137,6 +137,13 @@ interface ChatState {
   loadSavedFor: (userId: string | null) => Promise<void>;
   /** What the user typed in the message box and did not send, by chat ("new" for a new chat). */
   composerDrafts: Record<string, string>;
+  /** The signed-in account the chats and unsent text held here belong to; null when none is signed in. */
+  account: string | null;
+  /**
+   * The signed-in account is now `next`. When the one before ended (signed out, or another account took
+   * its place), everything held for it goes: the chat shown, the chats out of sight, unsent text.
+   */
+  followAccount: (next: string | null, ended: boolean) => void;
   /** Deletes saved chats no key opens, so new chats are saved again. */
   startOverSaved: () => Promise<void>;
   /**
@@ -208,6 +215,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   providerCarried: false,
   savedFor: undefined,
   composerDrafts: {},
+  account: null,
   fillDraft: (text) => set((s) => ({ refill: { text, key: (s.refill?.key ?? 0) + 1 } })),
 
   rewindPlan: async (messageId) => {
@@ -462,6 +470,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!(await get().loadSaved()) && get().savedFor === userId) set({ savedFor: undefined });
   },
 
+  followAccount: (next, ended) => {
+    if (!ended) {
+      set({ account: next });
+      return;
+    }
+    // A read still on its way finds the pane changed, so it shows nothing of the account that ended.
+    set((s) => ({
+      account: next,
+      chatId: null,
+      transcript: freshTranscript(nextProvider(s.transcript.provider), s.lastMode),
+      context: null,
+      pending: null,
+      sendError: null,
+      paused: null,
+      parked: {},
+      composerDrafts: {},
+      refill: null,
+      providerCarried: false,
+      savedFor: undefined,
+      saving: null,
+      draft: s.draft + 1,
+    }));
+  },
+
   startOverSaved: async () => {
     await invoke("chat_saved_start_over");
     await get().loadSaved();
@@ -674,11 +706,20 @@ export async function startChatAbout(target: AssetTarget): Promise<void> {
   }));
 }
 
-/** The message box's unsent text by chat, kept in the store so it outlasts the pane being drawn again. */
-export const chatDrafts = {
-  get: (key: string): string | undefined => useChatStore.getState().composerDrafts[key],
-  set: (key: string, text: string): void => useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } })),
-};
+/**
+ * The message box's unsent text by chat for one account, kept in the store so it outlasts the pane
+ * being drawn again. Text a box of an account that ended keeps (as it closes, or a send that fails
+ * late) is dropped, so it never shows to the next account.
+ */
+export function chatDrafts(account: string | null) {
+  const mine = () => useChatStore.getState().account === account;
+  return {
+    get: (key: string): string | undefined => (mine() ? useChatStore.getState().composerDrafts[key] : undefined),
+    set: (key: string, text: string): void => {
+      if (mine()) useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } }));
+    },
+  };
+}
 
 /** Feeds the store from the main process; call once while the chat pane is mounted. */
 export function listenForChatEvents(): UnlistenFn {

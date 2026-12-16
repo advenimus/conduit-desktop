@@ -110,7 +110,7 @@ export type ChatEvent =
    */
   | { type: 'paused'; reason: 'vault_locked'; vault: PausedVault; cause: VaultLockCause; closed: { id: string; name: string }[] }
   /**
-   * The memories the chat got with its first message (spec M4.3): how many, and how many vaults in its
+   * The memories the chat got with its first message: how many, and how many vaults in its
    * reach were locked or could not be read, so their memories were left out, and how many more the
    * load cap left out (absent when none, and in chats saved before the cap).
    */
@@ -121,7 +121,7 @@ export type ChatEvent =
   | { type: 'memory_undone'; id: string }
   /** The user kept the team memory the note `id` saved or changed, which was waiting for review. */
   | { type: 'memory_kept'; id: string }
-  /** Conduit offers a small personal vault for memories about the user (spec M4.9); `id` names the card. */
+  /** Conduit offers a small personal vault for memories about the user; `id` names the card. */
   | { type: 'memory_home_offered'; id: string }
   /** The user answered the card `id`: Not now, or the vault was made and is the memory home. */
   | { type: 'memory_home_answered'; id: string; answer: 'declined' | 'created' };

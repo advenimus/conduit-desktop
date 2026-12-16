@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { autoDeleteDays, expiredChats } from '../chat-auto-delete.js';
+import { AUTO_DELETE_CHOICES, autoDeleteDays, expiredChats } from '../chat-auto-delete.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 3, 12);
@@ -26,5 +26,9 @@ describe('auto-delete of old chats', () => {
   it('reads the setting as one of the offered times, and anything else as off', () => {
     expect([30, 90, 180, 365].map(autoDeleteDays)).toEqual([30, 90, 180, 365]);
     expect([0, 7, -30, '30', null, undefined, Number.NaN].map(autoDeleteDays)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it('reads every time Settings offers as that time, so a choice there always deletes', () => {
+    expect(AUTO_DELETE_CHOICES.map((c) => autoDeleteDays(c.days))).toEqual(AUTO_DELETE_CHOICES.map((c) => c.days));
   });
 });

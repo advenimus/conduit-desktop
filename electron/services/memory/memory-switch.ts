@@ -1,5 +1,5 @@
 /**
- * The "Use memory" switch in Settings, Memory (spec M4.7): off, no chat on this computer loads or
+ * The "Use memory" switch in Settings, Memory: off, no chat on this computer loads or
  * saves memories, and the memories stay. Pure: no Node or DOM imports, so the window shares the wording.
  */
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useId } from "react";
 import { useEntryStore } from "../../stores/entryStore";
 import { vaultEntriesOf } from "../../stores/vault-entries";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -16,6 +16,7 @@ import ArticleHeader from "../knowledge/ArticleHeader";
 import { articleOf, KIND_META, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
 import { formatSecretRef, hasUnseenAgentEdit } from "../../lib/kb";
+import { dropUnsaved, holdUnsaved } from "../../stores/unsavedArticlesStore";
 
 interface DocumentViewProps {
   entryId: string;
@@ -45,11 +46,27 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const isDirty = isEditing && draftContent !== savedContent;
+  const isDirty = entry !== undefined && isEditing && draftContent !== savedContent;
   const keepsLineBreaks = article !== null && keepsSingleLineBreaks(article.kb.kind);
   // An article's header shows its kind's glyph, as its sub-tab does.
   const headerIcon = article ? (KIND_META[article.kb.kind] ?? KIND_META.facts).icon : FileTextIcon;
   useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
+  // A draft lives only while its article can be read: a lock or close of its vault drops it, as a lock
+  // drops every session, and the editor that goes with it has no unsaved changes left to report.
+  useEffect(() => {
+    if (!entry) setIsEditing(false);
+  }, [entry]);
+  const reportDirty = useRef(onDirtyChange);
+  reportDirty.current = onDirtyChange;
+  useEffect(() => () => reportDirty.current?.(false), []);
+  const editor = useId();
+  const draftVault = vaultId ?? frontId;
+  const draftName = entry?.name ?? "";
+  useEffect(() => {
+    if (!isDirty) return;
+    holdUnsaved(editor, { vaultId: draftVault, name: draftName });
+    return () => dropUnsaved(editor);
+  }, [isDirty, editor, draftVault, draftName]);
 
   // Sync draft when saved content changes externally (e.g. after save)
   useEffect(() => {

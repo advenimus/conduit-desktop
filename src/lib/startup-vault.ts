@@ -77,7 +77,7 @@ function toastMissing(fileName: string, name: string): void {
 
 /** Cancel on a fallback dialog of an automatic attempt: no vault opens, and a way to stop it for good. */
 export function toastStartupOpenCancelled(name: string, kind: StartupFallback["kind"], vaultId?: string): void {
-  void invoke("vault_startup_done", vaultId ? { vaultId } : undefined).catch(() => undefined);
+  void invoke("vault_startup_done", vaultId ? { vaultId } : undefined).catch((err) => console.warn("[startup-vault] could not report the startup done", err));
   toast.info(`${name} didn't open`, {
     // A stale saved password was already forgotten, so the next start asks instead of trying again.
     message: kind === "stale" ? "Automatic unlock is off. Conduit will ask for the master password at the next start." : "It will try again at the next start.",
@@ -104,7 +104,7 @@ async function tryAutomatically(path: string, name: string, vaultId?: string): P
     cancelled = true;
     startup.setOpening(null);
     toastSkipped(name);
-    void invoke("vault_startup_cancel", vaultId ? { vaultId } : {}).catch(() => undefined);
+    void invoke("vault_startup_cancel", vaultId ? { vaultId } : {}).catch((err) => console.warn("[startup-vault] could not report the startup cancelled", err));
   };
   startup.setOpening({ text: `Opening ${name}...`, cancellable: true });
   try {
@@ -261,7 +261,7 @@ async function follow(plan: StartupPlan, settings: StartupSettings): Promise<voi
 async function openPendingFile(): Promise<boolean> {
   const pendingFile = await invoke<string | null>("get_pending_vault_file").catch(() => null);
   if (!pendingFile) return false;
-  void invoke("vault_startup_done").catch(() => undefined);
+  void invoke("vault_startup_done").catch((err) => console.warn("[startup-vault] could not report the startup done", err));
   const vaultState = useVaultStore.getState();
   await vaultState.openVault(pendingFile);
   document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
@@ -302,15 +302,32 @@ export async function runStartupVault(): Promise<void> {
 
 /** Main lists the trusted vaults once per app start; null when already asked or nothing is trusted. */
 async function beginStartUnlock(): Promise<readonly StartUnlockVault[] | null> {
-  const listed = await invoke<unknown>("start_unlock_begin").catch(() => null);
+  let listed: unknown;
+  try {
+    listed = await invoke<unknown>("start_unlock_begin");
+  } catch (err) {
+    startUnlockFailed(err);
+    return null;
+  }
   return Array.isArray(listed) ? (listed as StartUnlockVault[]) : null;
+}
+
+/** A trusted vault that would have opened stays locked: the user is told, so it is never silent. */
+function startUnlockFailed(err: unknown): void {
+  console.warn("[startup-vault] could not list the trusted vaults to unlock", err);
+  toast.warning("Couldn't offer to unlock your trusted vaults", "Unlock them from the Vaults pane.");
 }
 
 /** After the startup vaults: the prompt, if a trusted vault is still locked. */
 async function offerStartUnlock(listed: readonly StartUnlockVault[] | null): Promise<void> {
   startUnlockPaths = new Set();
   if (listed === null) return;
-  const reply = await invoke<unknown>("start_unlock_vaults").catch(() => null);
+  let reply: unknown = null;
+  try {
+    reply = await invoke<unknown>("start_unlock_vaults");
+  } catch (err) {
+    startUnlockFailed(err);
+  }
   const vaults = Array.isArray(reply) ? (reply as StartUnlockVault[]) : [];
   if (vaults.some((v) => !v.open)) useStartUnlockStore.setState({ vaults, errors: {}, busy: false });
   else await useStartUnlockStore.getState().skip();

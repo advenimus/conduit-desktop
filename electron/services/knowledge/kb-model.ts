@@ -56,7 +56,7 @@ function parseConfig(config: unknown): Record<string, unknown> | null {
   return isPlainObject(config) ? config : null;
 }
 
-/** KB contract 1.3: `kb` or `embedded` holds an object; apps with memory also hide `memory` (spec M4.1). */
+/** KB contract 1.3: `kb` or `embedded` holds an object; apps with memory also hide `memory`. */
 export function isHiddenConfig(config: unknown): boolean {
   const c = parseConfig(config);
   return !!c && (isPlainObject(c.kb) || isPlainObject(c.embedded) || isPlainObject(c[MEMORY_META_KEY]));

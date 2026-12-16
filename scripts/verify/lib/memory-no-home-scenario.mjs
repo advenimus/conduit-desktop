@@ -1,4 +1,4 @@
-// A Teams user with no personal vault (spec M4.9) on the live app, the provider stand-ins and the
+// A Teams user with no personal vault on the live app, the provider stand-ins and the
 // local Appwrite: the agent's "about you" save is refused and the chat shows a card; Not now stops it
 // for that chat; in another chat Create makes the vault "My memories" through the app's own new-vault
 // flow, it becomes the memory home, the waiting save lands in it and a new chat loads it.

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// An agent's memory change in a team vault, as the team audit log gets it (spec M4.6).
+// An agent's memory change in a team vault, as the team audit log gets it.
 import { describe, expect, it } from 'vitest';
 import { memoryAuditEvents } from '../memory-audit.js';
 import type { MemoryChange } from '../memory-model.js';

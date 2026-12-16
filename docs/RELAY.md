@@ -105,7 +105,8 @@ relay's memory with replies.
 Close codes: `1000` a lookup's time is over or its host left, `4401` token ran out or refused, `4403` plan without pairing, `4404` link removed,
 `4409` replaced by a newer socket, `1011` the relay failed on a message, `1012` relay restarting,
 `1013` reader too slow, `1008` unknown control message, too many control messages or too many
-pings, `1009` frame too big.
+pings, `1009` frame too big. The codes a client acts on are in `relay/src/__vectors__/close-codes.json`, which the relay's
+and the desktop's tests check their own codes against.
 
 `4404` on an open link, or `404` on the upgrade of a link a client already kept, means the pairing may
 have been removed. Anything on the path can answer `404`, so a client asks the server before it drops

@@ -58,6 +58,8 @@ interface ChatListState {
    */
   mark: (chatId: string, change: { pinned?: boolean; archived?: boolean; name?: string; closeSessions?: boolean }) => Promise<void>;
   remove: (chatId: string, closeSessions?: boolean) => Promise<void>;
+  /** The signed-in account ended: its chats and its search go, and a list or search still on its way is dropped. */
+  endAccount: () => void;
 }
 
 let refreshes = 0;
@@ -107,6 +109,12 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
   remove: async (chatId, closeSessions) => {
     await invoke("chat_delete", closeSessions === undefined ? { chatId } : { chatId, closeSessions });
     await get().refresh();
+  },
+
+  endAccount: () => {
+    refreshes += 1;
+    searches += 1;
+    set({ items: [], query: "", matches: null, snippets: {} });
   },
 }));
 

@@ -1,5 +1,5 @@
 /**
- * What the Settings, Memory page shows (spec M4.7). Pure: no Node or DOM imports, so the window
+ * What the Settings, Memory page shows. Pure: no Node or DOM imports, so the window
  * shares the shapes. The text is opened in the main process; no sealed value or key is in here.
  */
 

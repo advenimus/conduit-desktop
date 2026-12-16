@@ -1,5 +1,5 @@
 /**
- * A chat with memory off (spec M4.7): the line its first message carries, the refusal every memory
+ * A chat with memory off: the line its first message carries, the refusal every memory
  * tool gives, and the choice as a saved chat holds it. Pure: no Node or DOM imports, so the window
  * shares the wording.
  */

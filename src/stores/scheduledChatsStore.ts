@@ -38,6 +38,8 @@ interface ScheduledChatsState {
   /** Starts a run at once; resolves to its chat. */
   runNow: (id: string) => Promise<string>;
   remove: (id: string) => Promise<void>;
+  /** The signed-in account ended: its scheduled chats go, and a list still on its way is dropped. */
+  endAccount: () => void;
 }
 
 let refreshes = 0;
@@ -103,6 +105,12 @@ export const useScheduledChatsStore = create<ScheduledChatsState>((set, get) => 
   remove: async (id) => {
     await invoke("scheduled_delete", { id });
     await get().refresh();
+  },
+
+  endAccount: () => {
+    refreshes += 1;
+    waitingOnUnlock = new Set();
+    set({ items: [], saving: null });
   },
 }));
 
