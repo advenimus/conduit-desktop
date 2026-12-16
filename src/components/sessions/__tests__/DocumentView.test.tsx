@@ -10,6 +10,7 @@ vi.mock("../../markdown/MarkdownRenderer", () => ({
 }));
 
 const { useEntryStore } = await import("../../../stores/entryStore");
+const { useVaultStore } = await import("../../../stores/vaultStore");
 const { default: DocumentView } = await import("../DocumentView");
 const { IconSlot } = await import("../../ui");
 
@@ -79,5 +80,37 @@ describe("DocumentView", () => {
     expect(bar.className).toContain("flex-nowrap");
     expect(screen.getByRole("button", { name: "Table" }).className).toContain("hidden @xl:inline-flex");
     expect(screen.getByRole("button", { name: "More formatting" })).toBeInTheDocument();
+  });
+});
+
+describe("DocumentView of a vault that is not in front", () => {
+  const doc = (content: string) => ({ id: "d1", name: "Runbook", entry_type: "document", folder_id: null, parent_entry_id: null, updated_at: new Date().toISOString(), config: { content } });
+  const vaultView = (id: string, name: string) => ({ id, kind: "personal", name: null, teamId: null, path: `/v/${name}.conduit`, displayName: name, unlocked: true, lockedReason: null });
+
+  function inFront(front: "L-work" | "L-lab") {
+    const lab = { entries: [doc("Lab steps")], hiddenEntries: [], folders: [] };
+    const work = { entries: [], hiddenEntries: [], folders: [] };
+    const [shown, byVault] = front === "L-lab" ? [lab, { "L-work": work }] : [work, { "L-lab": lab }];
+    useEntryStore.setState({ ...shown, byVault, shownVaultId: front } as never);
+    useVaultStore.setState({ activeVaultId: front, openVaults: [vaultView("L-work", "Work"), vaultView("L-lab", "Lab")] } as never);
+  }
+
+  it("reads its own vault's copy and asks to switch while another vault is in front", () => {
+    inFront("L-work");
+    render(<DocumentView entryId="d1" vaultId="L-lab" isActive />);
+    expect(screen.getByText("Runbook is in Lab")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Switch to Lab" })).toBeInTheDocument();
+    expect(screen.queryByText("Document not found")).toBeNull();
+  });
+
+  it("saves into its own vault", async () => {
+    inFront("L-lab");
+    const updateEntry = vi.fn(async () => null);
+    useEntryStore.setState({ updateEntry } as never);
+    render(<DocumentView entryId="d1" vaultId="L-lab" isActive />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Article text" }), { target: { value: "New steps" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(updateEntry).toHaveBeenCalledWith("d1", { config: { content: "New steps" } }, "L-lab"));
   });
 });

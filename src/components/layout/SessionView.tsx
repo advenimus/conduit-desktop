@@ -127,7 +127,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
         <WebView sessionId={session.id} entryId={session.entryId} isActive={isActive} />
       );
     case "document":
-      return <DocumentView entryId={session.entryId!} isActive={isActive} />;
+      return <DocumentView entryId={session.entryId!} vaultId={session.vaultId} isActive={isActive} />;
     case "command":
       return (
         <CommandView sessionId={session.id} entryId={session.entryId!} isActive={isActive} />

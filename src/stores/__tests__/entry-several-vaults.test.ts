@@ -105,6 +105,14 @@ describe("an entry acts in its own vault, not the vault in front", () => {
     expect(callsTo("ssh_session_create")).toEqual([{ sshAuthMethod: null, vaultId: "lin-B", entryId: "b1" }]);
   });
 
+  it("opens a document of another vault as a tab that belongs to that vault", async () => {
+    useEntryStore.setState((s) => ({
+      byVault: { ...s.byVault, "lin-B": { ...s.byVault["lin-B"], entries: [...s.byVault["lin-B"].entries, entry("b2", "Notes", { entry_type: "document" })] } },
+    }));
+    await useEntryStore.getState().openEntry("b2", "lin-B");
+    expect(useSessionStore.getState().sessions).toEqual([expect.objectContaining({ id: "b2", type: "document", vaultId: "lin-B" })]);
+  });
+
   it("saves an edit in the entry's vault and updates that vault's list only", async () => {
     await useEntryStore.getState().updateEntry("b1", { name: "hd-backup-2" }, "lin-B");
 

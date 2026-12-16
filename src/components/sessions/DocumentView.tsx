@@ -1,11 +1,17 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useEntryStore } from "../../stores/entryStore";
+import { vaultEntriesOf } from "../../stores/vault-entries";
+import { useVaultStore } from "../../stores/vaultStore";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
+import { bringVaultToFront } from "../../lib/vaultFront";
+import { errorText } from "../../lib/errorText";
+import { toast } from "../common/Toast";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import type { ToolbarAction } from "../markdown/markdownToolbar";
 import FormattingBar from "../markdown/FormattingBar";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons";
-import { Button, IconSlot, SECTION_LABEL_CLASS } from "../ui";
+import { Button, EmptyState, IconSlot, SECTION_LABEL_CLASS } from "../ui";
 import ArticleHeader from "../knowledge/ArticleHeader";
 import { articleOf, KIND_META, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
@@ -13,13 +19,22 @@ import { formatSecretRef, hasUnseenAgentEdit } from "../../lib/kb";
 
 interface DocumentViewProps {
   entryId: string;
+  /** The document's vault; the vault in front when left out. */
+  vaultId?: string | null;
   isActive: boolean;
   /** Told whenever the editor gains or loses unsaved changes (article sub-tabs ask before closing). */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export default function DocumentView({ entryId, isActive, onDirtyChange }: DocumentViewProps) {
-  const entry = useEntryStore((s) => s.entries.find((e) => e.id === entryId) ?? s.hiddenEntries.find((e) => e.id === entryId));
+export default function DocumentView({ entryId, vaultId = null, isActive, onDirtyChange }: DocumentViewProps) {
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const entry = useEntryStore((s) => {
+    const own = vaultEntriesOf(s, vaultId, frontId);
+    return own.entries.find((e) => e.id === entryId) ?? own.hiddenEntries.find((e) => e.id === entryId);
+  });
+  // The editor and the article's actions act on the vault in front, so they show only while this one is.
+  const inFront = useEntryStore((s) => vaultId === null || (frontId === vaultId && (s.shownVaultId ?? frontId) === vaultId));
+  const vaultName = useVaultStore((s) => (vaultId === null ? null : namedOpenVaults(s.openVaults).find((v) => v.id === vaultId)?.name ?? null));
   const updateEntry = useEntryStore((s) => s.updateEntry);
   const article = articleOf(entry);
 
@@ -51,11 +66,11 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
   const handleSave = async () => {
     if (article) {
       // Article saves go through the knowledge store so they get a revision and encrypt secrets.
-      if ((await kbCall("kb_update", { id: entryId, content: draftContent }, "Couldn't save the article")) === null) return;
+      if ((await kbCall("kb_update", { id: entryId, content: draftContent }, "Couldn't save the article", vaultId)) === null) return;
     } else {
       await updateEntry(entryId, {
         config: { ...(entry?.config ?? {}), content: draftContent },
-      });
+      }, vaultId ?? undefined);
     }
     setIsEditing(false);
   };
@@ -117,6 +132,30 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
     return null;
   }
 
+  if (!inFront) {
+    const showVault = async () => {
+      try {
+        await bringVaultToFront(vaultId);
+      } catch (err) {
+        toast.error(`Couldn't switch to ${vaultName ?? "its vault"}`, errorText(err, "Try again."));
+      }
+    };
+    return (
+      <div className="flex flex-1 items-center justify-center bg-editor" data-cv-doc-elsewhere={vaultId ?? ""}>
+        <EmptyState
+          icon={headerIcon}
+          title={`${entry.name} is in ${vaultName ?? "another vault"}`}
+          description={isDirty ? "Your unsaved changes are kept" : `Switch to ${vaultName ?? "its vault"} to read or edit it`}
+          action={
+            <Button size="sm" onClick={() => void showVault()}>
+              Switch to {vaultName ?? "its vault"}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
   // View mode
   if (!isEditing) {
     return (
@@ -132,7 +171,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
           </Button>
         </div>
 
-        {article && <ArticleHeader entry={entry} kb={article.kb} />}
+        {article && <ArticleHeader entry={entry} kb={article.kb} vaultId={vaultId} />}
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 allow-select">

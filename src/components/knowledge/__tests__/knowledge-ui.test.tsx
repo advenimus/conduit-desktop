@@ -9,7 +9,7 @@ vi.mock("../../../lib/electron", () => ({
 const { useEntryStore } = await import("../../../stores/entryStore");
 const { useSessionStore } = await import("../../../stores/sessionStore");
 const { useVaultStore } = await import("../../../stores/vaultStore");
-const { useArticleTabsStore } = await import("../../../stores/articleTabsStore");
+const { useArticleTabsStore, articleTabKey } = await import("../../../stores/articleTabsStore");
 const { invoke } = await import("../../../lib/electron");
 const { default: KnowledgePanel } = await import("../KnowledgePanel");
 const { default: EntrySidePanel } = await import("../EntrySidePanel");
@@ -51,6 +51,7 @@ beforeEach(() => {
     useEntryStore.setState({
       entries: [asset as never],
       hiddenEntries: [overview, steps, network, playbook, archived] as never[],
+      shownVaultId: "lin-A",
       folders: [{ id: "f1", name: "Client X", parent_id: null, sort_order: 0, icon: null, color: null, created_at: "", updated_at: "" }],
       loadAll: vi.fn(async () => undefined),
     });
@@ -88,7 +89,7 @@ describe("KnowledgePanel", () => {
   it("opens an article as a sub-tab of the asset's Info tab, not a new pane tab", async () => {
     render(<KnowledgePanel target={{ entryId: "a1" }} />);
     fireEvent.click(screen.getByText("Restart steps"));
-    await waitFor(() => expect(useArticleTabsStore.getState().byHost["dashboard::a1"]).toEqual({ open: ["k2"], active: "k2" }));
+    await waitFor(() => expect(useArticleTabsStore.getState().byHost["dashboard::a1"]).toEqual({ open: [{ vaultId: "lin-A", articleId: "k2" }], active: articleTabKey({ vaultId: "lin-A", articleId: "k2" }) }));
     expect(useSessionStore.getState().sessions).toEqual([]);
   });
 });

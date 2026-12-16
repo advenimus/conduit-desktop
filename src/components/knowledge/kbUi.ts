@@ -94,12 +94,13 @@ export async function openArticle(id: string, host?: string, vaultId?: string): 
     toast.error("Couldn't open the article", errorText(err, "Its vault could not be shown."));
     return;
   }
-  const entry = useEntryStore.getState().hiddenEntries.find((e) => e.id === id);
+  const { hiddenEntries, shownVaultId } = useEntryStore.getState();
+  const entry = hiddenEntries.find((e) => e.id === id);
   if (!entry) {
     toast.error("Couldn't open the article", "It is not in the vault any more.");
     return;
   }
   const target = host ?? ownerHost(entry);
-  useArticleTabsStore.getState().openTab(target, id);
+  useArticleTabsStore.getState().openTab(target, { vaultId: shownVaultId, articleId: id });
   focusSession(target);
 }

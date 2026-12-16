@@ -190,7 +190,7 @@ describe("articles from a vault that is not in front", () => {
   it("brings the article's vault to front, then opens it", async () => {
     const activateVault = setupTwo([], [waitingIn("L2", "Lab runbook", minutesAgo(5))]);
     fireEvent.click(await screen.findByText("Lab runbook"));
-    await waitFor(() => expect(useArticleTabsStore.getState().byHost[KNOWLEDGE_SESSION_ID]?.open).toContain("L2-Lab runbook"));
+    await waitFor(() => expect(useArticleTabsStore.getState().byHost[KNOWLEDGE_SESSION_ID]?.open).toContainEqual({ vaultId: "L2", articleId: "L2-Lab runbook" }));
     expect(activateVault).toHaveBeenCalledWith("L2");
     expect(toastError).not.toHaveBeenCalled();
   });
