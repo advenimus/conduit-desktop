@@ -118,8 +118,11 @@ function Header({ transcript, open, title, titleMade, chatId, busy, needsYou, pa
   );
 }
 
-/** The chat in the pinned Chat tab: the conversation with the agent, streaming as it comes. */
-export default function ChatView() {
+/**
+ * The chat in the pinned Chat tab: the conversation with the agent, streaming as it comes. `visible`:
+ * the tab is shown; a newest-chat load that got no answer is asked again when it is shown again.
+ */
+export default function ChatView({ visible = true }: { visible?: boolean }) {
   const chatId = useChatStore((s) => s.chatId);
   // Message ids repeat from chat to chat (m0, m1...), so the messages are drawn afresh for each chat shown.
   const shownChat = useChatStore((s) => s.draft);
@@ -170,7 +173,7 @@ export default function ChatView() {
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void loadSavedFor(userId);
-  }, [loadSavedFor, userId]);
+  }, [loadSavedFor, userId, visible]);
 
   const startInTerminal = () => startTerminal(transcript.provider);
   /** A model of the other provider, offered only before the chat starts: the new chat switches to it. */

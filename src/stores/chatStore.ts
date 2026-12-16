@@ -458,7 +458,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   loadSavedFor: async (userId) => {
     if (get().savedFor === userId) return;
     set({ savedFor: userId });
-    // A load that got no answer is asked again the next time the pane asks for this account.
+    // A load that got no answer is asked again the next time the pane asks, when the Chat tab shows again.
     if (!(await get().loadSaved()) && get().savedFor === userId) set({ savedFor: undefined });
   },
 
