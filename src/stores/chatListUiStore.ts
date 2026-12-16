@@ -18,6 +18,8 @@ interface ChatListUiState {
   close: () => void;
   toggleScheduled: () => void;
   toggleArchived: () => void;
+  /** The signed-in account ended: a dialog about one of its chats closes. */
+  endAccount: () => void;
 }
 
 export const useChatListUiStore = create<ChatListUiState>((set) => ({
@@ -28,4 +30,5 @@ export const useChatListUiStore = create<ChatListUiState>((set) => ({
   close: () => set({ dialog: null }),
   toggleScheduled: () => set((s) => ({ showScheduled: !s.showScheduled })),
   toggleArchived: () => set((s) => ({ showArchived: !s.showArchived })),
+  endAccount: () => set({ dialog: null }),
 }));

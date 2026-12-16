@@ -82,6 +82,7 @@ import { closeActiveTab } from "./lib/closeTab";
 import { lockAllVaultsAsked, runMenuAction } from "./lib/menuActions";
 import MenuDialogs from "./components/menu/MenuDialogs";
 import { useMenuReport } from "./hooks/useMenuReport";
+import { followAccount } from "./lib/accountEnd";
 
 /**
  * Notification controllers — manage toast + update state and push to overlay window.
@@ -195,6 +196,7 @@ function App() {
   }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
   const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
+  const accountId = useAuthStore((s) => s.user?.id ?? null);
   // Derive a stable key from profile tier/team status so the tier capabilities
   // effect re-runs when the profile loads (fixes race condition for team members).
   const profileTierKey = useAuthStore((s) => {
@@ -373,6 +375,9 @@ function App() {
     };
     setup();
   }, [isAuthenticated, authMode, profileTierKey]);
+
+  // Follows the account as it changes, not after a draw: the next account's chat pane loads as it mounts.
+  useEffect(() => followAccount(), []);
 
   // Initialize team features when authenticated
   useEffect(() => {
@@ -925,8 +930,9 @@ function App() {
       </>
     );
 
+    // Drawn afresh for each account, so text typed in it for one account never shows to the next.
     return (
-      <div data-cv-app-shell="" className="flex flex-col h-screen bg-editor text-ink">
+      <div key={accountId ?? ""} data-cv-app-shell="" className="flex flex-col h-screen bg-editor text-ink">
         <div data-cv-top-banners="" className="contents">
           {authMode === 'cached' && <OfflineBanner />}
           <SyncBanners />
