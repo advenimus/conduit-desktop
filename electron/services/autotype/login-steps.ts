@@ -2,11 +2,12 @@
 
 export type LoginFields = 'username' | 'password' | 'username_tab_password';
 
-export type LoginStep = { text: string } | { tab: true };
+/** `secret`: the text is a secret a page it is typed into then holds (page-secret.ts); a username is not. */
+export type LoginStep = { text: string; secret?: true } | { tab: true };
 
 function part(value: string | undefined, name: 'username' | 'password'): LoginStep {
   if (value === undefined || value === '') throw new Error(`No ${name} available`);
-  return { text: value };
+  return name === 'password' ? { text: value, secret: true } : { text: value };
 }
 
 export function loginSteps(login: { username?: string; password?: string }, fields: LoginFields): LoginStep[] {

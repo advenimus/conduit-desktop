@@ -9,11 +9,11 @@ describe("the keys typed for an entry's login", () => {
   });
 
   it('types the password', () => {
-    expect(loginSteps(login, 'password')).toEqual([{ text: 'pw-1' }]);
+    expect(loginSteps(login, 'password')).toEqual([{ text: 'pw-1', secret: true }]);
   });
 
   it('types the username, Tab, then the password', () => {
-    expect(loginSteps(login, 'username_tab_password')).toEqual([{ text: 'ana' }, { tab: true }, { text: 'pw-1' }]);
+    expect(loginSteps(login, 'username_tab_password')).toEqual([{ text: 'ana' }, { tab: true }, { text: 'pw-1', secret: true }]);
   });
 
   it('refuses to type a part the login does not have', () => {
