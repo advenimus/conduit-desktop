@@ -19,6 +19,11 @@ vi.mock("../../../common/Toast", () => ({ toast: { error: toastError, success: v
 vi.mock("../../../../lib/openDashboard", () => ({ openKnowledgeView: vi.fn(), openDashboardForEntry: vi.fn(), openFolderView: vi.fn() }));
 
 const { default: AgentLearningsCard, useAgentLearnings } = await import("../AgentLearningsCard");
+const { openKnowledgeView } = await import("../../../../lib/openDashboard");
+const { useVaultStore } = await import("../../../../stores/vaultStore");
+const { useEntryStore } = await import("../../../../stores/entryStore");
+const { useArticleTabsStore } = await import("../../../../stores/articleTabsStore");
+const { KNOWLEDGE_SESSION_ID } = await import("../../../../lib/dashboardSessions");
 
 function Card() {
   return <AgentLearningsCard learnings={useAgentLearnings()} />;
@@ -162,5 +167,53 @@ describe("memories on the Agent learnings card", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory_home_list", expect.anything()));
     act(() => listeners.get("chat:event")!({ payload: { chatId: "c1", event: { type: "memory_changed" } } }));
     expect(await screen.findByText("Saved just now")).toBeInTheDocument();
+  });
+});
+
+describe("articles from a vault that is not in front", () => {
+  const waitingIn = (vaultId: string, name: string, at: string) => ({ ...article(name, at), id: `${vaultId}-${name}` });
+
+  /** Work in front, Lab behind; activateVault moves the lists as the real one does once the vault is in front. */
+  function setupTwo(work: ReturnType<typeof article>[], lab: ReturnType<typeof article>[], labStillHas = lab) {
+    setup([], [{ id: "L1", name: "Work", hiddenEntries: work }, { id: "L2", name: "Lab", hiddenEntries: lab }]);
+    const activateVault = vi.fn(async (id: string) => {
+      const lists = id === "L2" ? { entries: [], hiddenEntries: labStillHas, folders: [] } : { entries: [], hiddenEntries: work, folders: [] };
+      useEntryStore.setState({ ...lists, shownVaultId: id });
+      useVaultStore.setState({ activeVaultId: id });
+    });
+    useVaultStore.setState({ activateVault } as never);
+    useArticleTabsStore.setState({ byHost: {} });
+    vi.mocked(openKnowledgeView).mockClear();
+    return activateVault;
+  }
+
+  it("brings the article's vault to front, then opens it", async () => {
+    const activateVault = setupTwo([], [waitingIn("L2", "Lab runbook", minutesAgo(5))]);
+    fireEvent.click(await screen.findByText("Lab runbook"));
+    await waitFor(() => expect(useArticleTabsStore.getState().byHost[KNOWLEDGE_SESSION_ID]?.open).toContain("L2-Lab runbook"));
+    expect(activateVault).toHaveBeenCalledWith("L2");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("says so when the article is gone by the time it opens", async () => {
+    setupTwo([], [waitingIn("L2", "Lab runbook", minutesAgo(5))], []);
+    fireEvent.click(await screen.findByText("Lab runbook"));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Couldn't open the article", "It is not in the vault any more."));
+    expect(useArticleTabsStore.getState().byHost[KNOWLEDGE_SESSION_ID]).toBeUndefined();
+  });
+
+  it("Review brings the vault with articles to review to front before the Knowledge view opens", async () => {
+    const activateVault = setupTwo([], [waitingIn("L2", "Lab runbook", minutesAgo(5))]);
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    await waitFor(() => expect(openKnowledgeView).toHaveBeenCalled());
+    expect(activateVault).toHaveBeenCalledWith("L2");
+  });
+
+  it("Review keeps the vault in front while it has articles to review", async () => {
+    const activateVault = setupTwo([waitingIn("L1", "Work runbook", minutesAgo(50))], [waitingIn("L2", "Lab runbook", minutesAgo(5))]);
+    expect(await screen.findByText("2 articles to review")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    await waitFor(() => expect(openKnowledgeView).toHaveBeenCalled());
+    expect(activateVault).not.toHaveBeenCalled();
   });
 });

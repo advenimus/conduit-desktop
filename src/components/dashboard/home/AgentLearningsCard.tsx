@@ -1,4 +1,8 @@
 import { useMemo } from "react";
+import { useVaultStore } from "../../../stores/vaultStore";
+import { bringVaultToFront } from "../../../lib/vaultFront";
+import { errorText } from "../../../lib/errorText";
+import { toast } from "../../common/Toast";
 import { openKnowledgeView } from "../../../lib/openDashboard";
 import { needsReview, readKb } from "../../../lib/kb";
 import { useHomeMemories } from "../../../lib/memoryHome";
@@ -16,6 +20,7 @@ export type AgentLearnings = ReturnType<typeof useAgentLearnings>;
 /** What agents recently wrote into the knowledge base and memory of every open vault, and which articles wait for review. */
 export function useAgentLearnings() {
   const homeVaults = useHomeVaults();
+  const frontId = useVaultStore((s) => s.activeVaultId);
   const { memories, undo } = useHomeMemories();
 
   const { articles, waiting } = useMemo(() => {
@@ -31,7 +36,22 @@ export function useAgentLearnings() {
     () => (waiting.length > 0 ? mergeLearnings(waiting, [], SHOWN) : mergeLearnings(articles, memories, SHOWN)),
     [waiting, articles, memories],
   );
-  return { homeVaults, recent, unseen: waiting.length, undo };
+  // The Knowledge view shows the vault in front: it stays while it has articles to review, else the newest one's vault comes to front.
+  const reviewVaultId = useMemo(() => {
+    if (waiting.length === 0 || waiting.some((a) => a.home.vault.id === frontId)) return null;
+    return waiting.reduce((newest, a) => (a.at > newest.at ? a : newest)).home.vault.id;
+  }, [waiting, frontId]);
+  return { homeVaults, recent, unseen: waiting.length, reviewVaultId, undo };
+}
+
+async function openReview(vaultId: string | null): Promise<void> {
+  try {
+    await bringVaultToFront(vaultId);
+  } catch (err) {
+    toast.error("Couldn't show the articles to review", errorText(err, "Their vault could not be shown."));
+    return;
+  }
+  openKnowledgeView();
 }
 
 /**
@@ -39,7 +59,7 @@ export function useAgentLearnings() {
  * lists only those and Home puts it first (DashboardOverview); otherwise it is the last list, of the newest learnings.
  */
 export default function AgentLearningsCard({ learnings }: { learnings: AgentLearnings }) {
-  const { homeVaults, recent, unseen, undo } = learnings;
+  const { homeVaults, recent, unseen, reviewVaultId, undo } = learnings;
   if (recent.length === 0) return null;
   const several = homeVaults.length > 1;
   const contextOf = (a: Extract<(typeof recent)[number], { kind: "article" }>["item"]): string | null => {
@@ -53,7 +73,7 @@ export default function AgentLearningsCard({ learnings }: { learnings: AgentLear
       title={unseen ? "Needs review" : "Agent learnings"}
       description={unseen ? `${unseen} ${unseen === 1 ? "article" : "articles"} to review` : "Knowledge and memories agents wrote"}
       actions={
-        <Button size="sm" onClick={openKnowledgeView}>
+        <Button size="sm" onClick={() => void openReview(reviewVaultId)}>
           {unseen ? "Review" : "All knowledge"}
         </Button>
       }
@@ -67,7 +87,13 @@ export default function AgentLearningsCard({ learnings }: { learnings: AgentLear
             onUndo={() => void undo(row.item)}
           />
         ) : (
-          <ArticleRow key={`${row.item.home.vault.id}:${row.item.entry.id}`} entry={row.item.entry} kb={row.item.kb} context={contextOf(row.item)} />
+          <ArticleRow
+            key={`${row.item.home.vault.id}:${row.item.entry.id}`}
+            entry={row.item.entry}
+            kb={row.item.kb}
+            context={contextOf(row.item)}
+            vaultId={row.item.home.vault.id}
+          />
         ),
       )}
     </HomeSection>

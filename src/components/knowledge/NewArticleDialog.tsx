@@ -36,7 +36,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
         content: TEMPLATES[kind],
       });
       await loadAll();
-      openArticle(created.id, host);
+      await openArticle(created.id, host);
       onClose();
     } catch (err) {
       toast.error(errorText(err, "Couldn't create the article"));

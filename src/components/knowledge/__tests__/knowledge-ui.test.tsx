@@ -85,11 +85,11 @@ describe("KnowledgePanel", () => {
     expect(screen.getByText("Nginx front end")).toBeInTheDocument();
   });
 
-  it("opens an article as a sub-tab of the asset's Info tab, not a new pane tab", () => {
+  it("opens an article as a sub-tab of the asset's Info tab, not a new pane tab", async () => {
     render(<KnowledgePanel target={{ entryId: "a1" }} />);
     fireEvent.click(screen.getByText("Restart steps"));
+    await waitFor(() => expect(useArticleTabsStore.getState().byHost["dashboard::a1"]).toEqual({ open: ["k2"], active: "k2" }));
     expect(useSessionStore.getState().sessions).toEqual([]);
-    expect(useArticleTabsStore.getState().byHost["dashboard::a1"]).toEqual({ open: ["k2"], active: "k2" });
   });
 });
 
