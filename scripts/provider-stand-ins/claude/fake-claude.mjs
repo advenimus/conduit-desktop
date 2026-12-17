@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { pinnedVersions } from '../errors.mjs';
-import { writeStateFile } from '../state-file.mjs';
+import { appendChange, readStateFile, takeNext } from '../state-file.mjs';
 import { authStatusJson } from './auth-status.mjs';
 import { hostMcpServers, launchDifferences, parseLaunchArgs } from './launch.mjs';
 import { materializer, replaceText } from './materialize.mjs';
@@ -39,21 +39,15 @@ if (launchArgs.includes('--version') || launchArgs.includes('-v')) {
   process.exit(0);
 }
 
-const readState = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-const writeState = (state) => writeStateFile(stateFile, state);
-function updateState(fn) {
-  const state = readState();
-  fn(state);
-  writeState(state);
-  return state;
-}
+const readState = () => readStateFile(stateFile);
 
 if (launchArgs[0] === 'auth' && launchArgs[1] === 'status') {
   if (!stateFile || !launchArgs.includes('--json')) {
     process.stderr.write('[claude stand-in] only `claude auth status --json` is answered\n');
     process.exit(2);
   }
-  const { tapes } = updateState((s) => s.log.push({ kind: 'auth-status', args: launchArgs }));
+  log({ kind: 'auth-status', args: launchArgs });
+  const { tapes } = readState();
   const configDir = process.env.CLAUDE_CONFIG_DIR ?? '';
   process.stdout.write(`${authStatusJson(tapes[0], { configDir, projectsDir: `${configDir}/projects` })}\n`);
   process.exit(0);
@@ -70,15 +64,13 @@ if (stateFile && (launchArgs.includes('-p') || launchArgs.includes('--print'))) 
   const out = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
   const problems = claudeNamingProblems(launchArgs);
   if (problems.length > 0) {
-    updateState((s) => {
-      s.diverged ??= `the naming run: ${problems.join('; ')}`;
-    });
+    appendChange(stateFile, { diverged: `the naming run: ${problems.join('; ')}` });
     out({ type: 'result', subtype: 'success', is_error: true, result: `Claude stand-in: ${problems.join('; ')}` });
     process.exit(EXIT_DIVERGED);
   }
   const session = randomUUID();
   out({ type: 'system', subtype: 'init', session_id: session, tools: [], mcp_servers: [], model: 'claude-haiku-stand-in' });
-  await waitWhileNameHeld(readState, updateState, log);
+  await waitWhileNameHeld(stateFile, log);
   if (readState().nameToolCall === true) {
     log({ kind: 'name-tool-call' });
     out({ type: 'assistant', session_id: session, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_name_1', name: 'Read', input: { file_path: NAMING_TOOL_FILE } }] } });
@@ -96,9 +88,7 @@ let peer;
 let sessionId = '';
 
 async function diverge(message) {
-  updateState((s) => {
-    s.diverged ??= message;
-  });
+  appendChange(stateFile, { diverged: message });
   process.stderr.write(`[claude stand-in] ${message}\n`);
   if (peer) {
     await peer.send({
@@ -120,7 +110,7 @@ function serversWithEnvHidden(servers) {
 }
 
 function log(entry) {
-  updateState((s) => s.log.push(entry));
+  appendChange(stateFile, { log: entry });
 }
 
 async function main() {
@@ -135,13 +125,10 @@ async function main() {
   const state = readState();
   const tapes = state.tapes.map((t) => loadClaudeTape(t));
   const segments = tapes.flatMap((tape, tapeIndex) => segmentTape(tape).map((segment) => ({ ...segment, tape, tapeIndex })));
-  const index = state.position.segment;
+  const index = takeNext(stateFile, 'segment');
   peer = new StdioPeer({ onControl: (msg) => void answerControl(msg), onUnknown: (what) => void diverge(`the host sent ${what}`) });
   if (index >= segments.length) await diverge(`the recordings hold ${segments.length} provider process(es); the host started one more`);
-  updateState((s) => {
-    s.position.segment = index + 1;
-    s.log.push({ kind: 'launch', pid: process.pid, args: launchArgs });
-  });
+  log({ kind: 'launch', pid: process.pid, args: launchArgs });
   const segment = segments[index];
   const init = await peer.initRequest;
   log({
@@ -192,7 +179,6 @@ class Chat {
     // Each listed recording has its own ids: recordings reuse placeholder ids, so two recordings (or one
     // listed twice) are two separate conversations, while the processes of one recording share them.
     state.ids[segment.tapeIndex] ??= {};
-    this.allIds = state.ids;
     this.ids = state.ids[segment.tapeIndex];
     this.tape = segment.tape;
     this.partial = flags.has('include-partial-messages');
@@ -202,9 +188,7 @@ class Chat {
   }
 
   saveIds() {
-    updateState((s) => {
-      s.ids = this.allIds;
-    });
+    appendChange(stateFile, { ids: { [this.segment.tapeIndex]: this.ids } });
   }
 
   async start(initMsg) {
@@ -379,9 +363,7 @@ class Chat {
 
   /** The input closed while a call was due: Claude Code refuses it without asking, and the turn ends. */
   async refuse(asked, turn) {
-    updateState((s) => {
-      s.diverged ??= `the input closed while ${asked.toolName} waited for the host; the call was refused`;
-    });
+    appendChange(stateFile, { diverged: `the input closed while ${asked.toolName} waited for the host; the call was refused` });
     await peer.send({
       type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: REFUSAL, is_error: true, tool_use_id: asked.toolUseID }] },
       parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(), timestamp: new Date().toISOString(), tool_use_result: REFUSAL,

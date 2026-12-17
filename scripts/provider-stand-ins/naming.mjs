@@ -4,6 +4,7 @@
 // settings or a saved session fails loudly, as a chat started without Conduit's options does.
 
 import { parseLaunchArgs } from './claude/launch.mjs';
+import { readStateFile, takeNext } from './state-file.mjs';
 
 const HOLD_POLL_MS = 50;
 const TITLE_WORDS = 4;
@@ -71,13 +72,11 @@ export async function readInput() {
 
 /**
  * With `holdName`, each naming reply waits until the scenario releases it (oldest first), so it can act
- * while the name is being made. `updateState` takes the run's place in line.
+ * while the name is being made.
  */
-export async function waitWhileNameHeld(readState, updateState, log) {
-  if (readState().holdName !== true) return;
-  const ticket = updateState((s) => {
-    s.namesHeld = (s.namesHeld ?? 0) + 1;
-  }).namesHeld;
+export async function waitWhileNameHeld(stateFile, log) {
+  if (readStateFile(stateFile).holdName !== true) return;
+  const ticket = takeNext(stateFile, 'name') + 1;
   log({ kind: 'name-held' });
-  while ((readState().namesReleased ?? 0) < ticket) await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
+  while ((readStateFile(stateFile).namesReleased ?? 0) < ticket) await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
 }

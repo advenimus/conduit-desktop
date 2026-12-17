@@ -6,10 +6,9 @@
 // the real app-server did after a restart: the open turn reads `interrupted` and the question is not
 // asked again. It never contacts a provider.
 
-import fs from 'node:fs';
 import readline from 'node:readline';
 import { pinnedVersions } from '../errors.mjs';
-import { writeStateFile } from '../state-file.mjs';
+import { appendChange, readStateFile, takeNext } from '../state-file.mjs';
 import { compareClientMessage } from './match.mjs';
 import { configReadAnswer, loadCodexTape, modelListAnswer } from './tape.mjs';
 import { runTerminal } from '../terminal.mjs';
@@ -28,16 +27,11 @@ if (args.includes('--version') || args.includes('-V')) {
   process.stdout.write(`${version}\n`);
   process.exit(0);
 }
-const readState = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-function updateState(fn) {
-  const state = readState();
-  fn(state);
-  writeStateFile(stateFile, state);
-  return state;
-}
+const readState = () => readStateFile(stateFile);
+const log = (entry) => appendChange(stateFile, { log: entry });
 
 if (stateFile && args.length === 0) {
-  await runTerminal({ program: 'codex', log: (entry) => updateState((s) => s.log.push(entry)) });
+  await runTerminal({ program: 'codex', log });
 }
 if (!stateFile || args[0] !== 'app-server') {
   process.stderr.write('[codex stand-in] only `codex app-server` and `codex --version` are answered\n');
@@ -47,9 +41,7 @@ if (!stateFile || args[0] !== 'app-server') {
 const send = (msg) => new Promise((resolve) => process.stdout.write(`${JSON.stringify(msg)}\n`, () => resolve()));
 
 async function diverge(message, replyTo) {
-  updateState((s) => {
-    s.diverged ??= message;
-  });
+  appendChange(stateFile, { diverged: message });
   process.stderr.write(`[codex stand-in] ${message}\n`);
   if (replyTo !== undefined) await send({ id: replyTo, error: { code: -32600, message: `Codex stand-in: ${message}` } });
   process.exit(EXIT_DIVERGED);
@@ -102,7 +94,7 @@ class Inbox {
         return;
       }
       if (answersOutsideRecording(msg)) {
-        updateState((st) => st.log.push({ kind: 'client', method: msg.method, params: hideEnv(msg.params ?? {}), outsideRecording: true }));
+        log({ kind: 'client', method: msg.method, params: hideEnv(msg.params ?? {}), outsideRecording: true });
         void send({ id: msg.id, result: OUTSIDE_RECORDING[msg.method]() });
         return;
       }
@@ -126,7 +118,7 @@ class Inbox {
 /** A held reply waits before its first part until the scenario releases it. */
 async function waitWhileHeld() {
   if (readState().hold !== 'reply') return;
-  updateState((s) => s.log.push({ kind: 'held' }));
+  log({ kind: 'held' });
   while (readState().hold === 'reply') await new Promise((resolve) => setTimeout(resolve, HOLD_POLL_MS));
 }
 
@@ -138,7 +130,6 @@ async function waitWhileHeld() {
  */
 async function nameAChat() {
   const inbox = new Inbox();
-  const log = (entry) => updateState((s) => s.log.push(entry));
   const note = (method, params) => send({ method, params });
   for (;;) {
     const msg = await inbox.next();
@@ -155,7 +146,7 @@ async function nameAChat() {
       log({ kind: 'name', args, prompt, pid: process.pid });
       await send({ id: msg.id, result: { turn: { id: 'naming-turn' } } });
       await note('item/started', { threadId: NAMING_THREAD, item: { type: 'userMessage', id: 'u1' } });
-      await waitWhileNameHeld(readState, updateState, log);
+      await waitWhileNameHeld(stateFile, log);
       if (readState().nameToolCall === true) {
         log({ kind: 'name-tool-call' });
         await note('rawResponseItem/completed', { threadId: NAMING_THREAD, item: { type: 'custom_tool_call', call_id: 'call_name_1', name: 'exec', input: `text(await tools.read_file(${JSON.stringify(NAMING_TOOL_FILE)}))` } });
@@ -173,14 +164,11 @@ async function nameAChat() {
 const NAMING_THREAD = '00000000-0000-4000-8000-000000000999';
 
 async function main() {
-  const state = readState();
-  const index = state.position.tape;
-  if (index >= state.tapes.length) await diverge(`the recordings hold ${state.tapes.length} app-server process(es); the client started one more`);
-  const tape = loadCodexTape(state.tapes[index]);
-  updateState((s) => {
-    s.position.tape = index + 1;
-    s.log.push({ kind: 'launch', pid: process.pid, tape: tape.name, args });
-  });
+  const { tapes, exposeMcpConfig } = readState();
+  const index = takeNext(stateFile, 'tape');
+  if (index >= tapes.length) await diverge(`the recordings hold ${tapes.length} app-server process(es); the client started one more`);
+  const tape = loadCodexTape(tapes[index]);
+  log({ kind: 'launch', pid: process.pid, tape: tape.name, args });
   const inbox = new Inbox();
   const clientIds = new Map();
 
@@ -198,16 +186,14 @@ async function main() {
         await diverge(`recording "${tape.name}": ${problems.join('; ')}`, actual.method !== undefined ? actual.id : undefined);
       }
       if (step.msg.method !== undefined && step.msg.id !== undefined) clientIds.set(step.msg.id, actual.id);
-      updateState((s) =>
-        s.log.push({
-          kind: 'client',
-          method: actual.method ?? null,
-          answered: actual.method === undefined ? actual.id : undefined,
-          params: actual.method !== undefined ? hideEnv(actual.params ?? {}) : undefined,
-          result: actual.method === undefined ? actual.result : undefined,
-          ...(s.exposeMcpConfig && actual.method?.startsWith('thread/') ? { mcpServersWithEnv: mcpServersOf(actual.params) } : {}),
-        }),
-      );
+      log({
+        kind: 'client',
+        method: actual.method ?? null,
+        answered: actual.method === undefined ? actual.id : undefined,
+        params: actual.method !== undefined ? hideEnv(actual.params ?? {}) : undefined,
+        result: actual.method === undefined ? actual.result : undefined,
+        ...(exposeMcpConfig && actual.method?.startsWith('thread/') ? { mcpServersWithEnv: mcpServersOf(actual.params) } : {}),
+      });
     } else if (step.msg?.sig ?? step.sig) {
       process.kill(process.pid, step.msg?.sig ?? step.sig);
       await new Promise(() => {});
