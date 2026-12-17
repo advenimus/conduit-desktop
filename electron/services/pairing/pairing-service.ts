@@ -97,7 +97,8 @@ interface Run {
   readonly account: string;
   readonly machine: HostPairing;
   readonly link: HostLinkHandle;
-  readonly timer: unknown;
+  /** The code's expiry timer, set again on each wake for the wall time left. */
+  timer: unknown;
   readonly stopWake: () => void;
   /** When the code lapses, on the local clock. */
   readonly expiresAt: number;
@@ -119,6 +120,9 @@ interface Run {
 export const PHONE_WAIT_GRACE_MS = 30_000;
 
 const settled = (r: Run): boolean => r.done || r.saving;
+
+/** When a phone that confirmed stops waiting for `linked`, on the local clock. */
+const handOverEnd = (r: Run): number => r.expiresAt + PHONE_WAIT_GRACE_MS;
 
 const failed = (reason: PairingFailure): PairingWindowView => ({ phase: 'failed', reason, message: pairingMessage(reason) });
 
@@ -199,8 +203,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     }
     // The phone keeps the link only on `linked`, and the relay drops a frame with nobody on the other
     // side: it goes out only while the phone is on the link, else waits for it until the phone stops waiting.
-    const wait = Math.max(0, r.expiresAt + PHONE_WAIT_GRACE_MS - deps.now());
-    r.handOver = { frame: r.machine.finishLink(), link, deadline: deps.setTimer(() => void giveUp(r), wait) };
+    r.handOver = { frame: r.machine.finishLink(), link, deadline: handOverTimer(r) };
     await handOver(r);
   }
 
@@ -241,17 +244,37 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     void react(r);
   }
 
+  /** Runs `expire` on the first moment past the code's life, counted from now on the local clock. */
+  function expiryTimer(r: Run): unknown {
+    return deps.setTimer(() => expire(r), Math.max(0, r.expiresAt - deps.now()) + 1);
+  }
+
+  /** Runs `giveUp` once the phone stopped waiting, counted from now on the local clock. */
+  function handOverTimer(r: Run): unknown {
+    return deps.setTimer(() => void giveUp(r), Math.max(0, handOverEnd(r) - deps.now()));
+  }
+
   /**
    * Timers do not run while the computer sleeps, but the code's life and the phone's wait are wall
-   * time: on a wake, one that ran out meanwhile ends now, not when its timer comes round.
+   * time: on a wake, one that ran out meanwhile ends now, and one still running is timed again from
+   * the time left, so it ends on time rather than late by the time slept.
    */
   function woke(r: Run): void {
     if (r.done) return;
     const now = deps.now();
-    if (r.handOver) {
-      if (now >= r.expiresAt + PHONE_WAIT_GRACE_MS) void giveUp(r);
+    const h = r.handOver;
+    if (h) {
+      if (now >= handOverEnd(r)) {
+        void giveUp(r);
+      } else {
+        deps.clearTimer(h.deadline);
+        r.handOver = { ...h, deadline: handOverTimer(r) };
+      }
     } else if (now > r.expiresAt) {
       expire(r);
+    } else {
+      deps.clearTimer(r.timer);
+      r.timer = expiryTimer(r);
     }
   }
 
@@ -306,13 +329,11 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
         else if (state === 'waiting' && detail === 'plan') void close(r, failed('plan'), true);
       },
     });
-    const timer = deps.setTimer(() => {
-      if (holder.run) expire(holder.run);
-    }, lifetime + 1);
     const stopWake = deps.onResume(() => {
       if (holder.run) woke(holder.run);
     });
-    const r: Run = { id: started.id, account, machine, link, timer, stopWake, expiresAt, done: false, saving: false, peerUp: false, opened: false, handOver: null };
+    const r: Run = { id: started.id, account, machine, link, timer: null, stopWake, expiresAt, done: false, saving: false, peerUp: false, opened: false, handOver: null };
+    r.timer = expiryTimer(r);
     holder.run = r;
     run = r;
     link.start();
