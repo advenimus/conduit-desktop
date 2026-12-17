@@ -378,6 +378,12 @@ async function closeToTrayKeepsTrustedOpen(ctx) {
 
 const IDLE_MINUTES = 5;
 const IDLE_CHECK_WINDOW_MS = 40_000;
+const LOCK_LOG_MS = 10_000;
+
+// A vault reads as locked as soon as its key is gone; the main log names the trigger only once the
+// whole lock, final publish included, has finished.
+const autoLockLogged = (ctx, device, trigger, label) =>
+  ctx.waitFor(() => fs.readFileSync(device.mainLog, 'utf8').includes(`vault locked automatically { trigger: '${trigger}' }`), { timeoutMs: LOCK_LOG_MS, label });
 
 /**
  * With the idle lock on, locking the screen locks the untrusted vault and keeps the trusted one
@@ -389,6 +395,7 @@ async function screenLockKeepsTrustedOpen(ctx) {
   await emitLockScreen(device);
   await ctx.waitFor(async () => !(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file })), { timeoutMs: 10_000, label: 'the untrusted vault locked by the screen lock' });
   await checkKeptAndLocked(ctx, world, 'screen locked');
+  await autoLockLogged(ctx, device, 'lock-screen', 'the main log naming the screen lock');
   ctx.step('the screen lock locked the untrusted vault and kept the trusted one open');
 
   await ctx.ui.invoke(device, 'vault_unlock', { filePath: world.locked.file, masterPassword: PASSWORD });
@@ -396,9 +403,7 @@ async function screenLockKeepsTrustedOpen(ctx) {
   await stubSystemIdle(device, IDLE_MINUTES * 60 + 60);
   await ctx.waitFor(async () => (await idleChecks(device)) > 0 && !(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file })), { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'the idle lock past the limit' });
   await checkKeptAndLocked(ctx, world, 'idle past the limit');
-  const log = fs.readFileSync(device.mainLog, 'utf8');
-  ctx.check(log.includes("vault locked automatically { trigger: 'lock-screen' }"), 'the main log names the screen lock');
-  ctx.check(log.includes("vault locked automatically { trigger: 'idle' }"), 'the main log names the idle lock');
+  await autoLockLogged(ctx, device, 'idle', 'the main log naming the idle lock');
   ctx.step('idle past the limit locked the untrusted vault again and kept the trusted one open');
 }
 
