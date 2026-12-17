@@ -95,6 +95,8 @@ cd relay && npx vitest run   # relay service tests (also run by the root vitest)
 
 # TypeScript check
 npx tsc --noEmit
+npm run typecheck:relay   # relay/ and its tests (own tsconfig)
+npm run typecheck:server  # appwrite/ and its tests (own tsconfig)
 
 # Lint
 npm run lint

@@ -53,6 +53,19 @@ jobs:
           npm ci
           npm run build
 
+      # ── Type-check relay and server function (own tsconfigs, outside the app's tsc) ──
+      - name: Type-check relay
+        working-directory: relay
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Type-check server function
+        working-directory: appwrite
+        run: |
+          npm ci
+          npm run typecheck
+
       # ── Build app ──────────────────────────────────────────────────────
       - name: Build app
         run: npm run build

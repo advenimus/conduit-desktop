@@ -39,6 +39,8 @@
     "verify:data": "node scripts/verify/run.mjs backup copies lifecycle password resilience",
     "test:server": "cd appwrite && npm test",
     "test:relay": "cd relay && npm test",
+    "typecheck:relay": "cd relay && npm run typecheck",
+    "typecheck:server": "cd appwrite && npm run typecheck",
     "test:perf": "cross-env CONDUIT_PERF=1 vitest run electron/services/sync --no-file-parallelism -t \"budget|quickly|in reasonable time|in a bounded time\"",
     "test:mutation": "stryker run stryker/security.config.mjs",
     "test:mutation:report": "stryker run stryker/report.config.mjs",
