@@ -208,19 +208,18 @@ export class PersonalVaultRuntime {
       return;
     }
     const { client, lease, host } = this.deps;
+    // The user answered: the server's answer decides, so the unanswered timeout must not fire while it is asked.
+    this.displacement.cancelReconnectTimer();
     // [Use here instead] is a user choice, so it claims an unowned vault.
     const args = acquireArgsFor(host, { ...this.ids, sessionNonce: this.deps.config.sessionNonce, facts: this.facts(), takeover: true, claim: true });
     const result = await client.acquire(args);
     if (this.inactive() || this.signOutRelease !== null) return this.takeoverAnsweredTooLate(result);
     lease.onAcquire(result, host.clock.now());
     this.updateBadge();
-    if (result.kind === 'unconfirmed') return this.takeoverUnconfirmed(result.reason);
+    if (result.kind === 'unconfirmed') return this.takeoverNotGranted(result.kind, result.reason);
+    if (result.kind === 'denied') return this.takeoverNotGranted(result.kind, result.cause);
     if (result.kind === 'not-owner') return this.displace('not_owner', null, { minVersion: null, released: result.released });
     if (result.kind === 'update-required') return this.displace('update_required', null, { minVersion: result.minVersion, released: false });
-    if (result.kind !== 'granted') {
-      host.logger.warn(`${P} take-over after reconnect not granted; the conflict stays open`, { result: result.kind });
-      return;
-    }
     this.endConflict();
     recordLastLimit(this.deps.replica, host, result.limit);
     await writeOwnerClaim(host, this.deps.replica, this.engine, this.effectiveLimit().limit);
@@ -384,12 +383,13 @@ export class PersonalVaultRuntime {
 
   /**
    * 6.3 step 5: a server error is never a denial. The user did answer, so no "unanswered" soft
-   * lock; the device stays unconfirmed (claims apply) and the next denied retry asks again.
+   * lock; the device stays unconfirmed (claims apply) and the next denied retry asks again. A
+   * refused take-over goes the same way: the dialog closed with the answer.
    */
-  private takeoverUnconfirmed(reason: string): void {
+  private takeoverNotGranted(result: 'unconfirmed' | 'denied', reason: string): void {
     this.endConflict();
     guarded(this.deps.host.logger, 'conflict re-arm', () => this.heartbeat?.conflictAnswered());
-    this.deps.host.logger.warn(`${P} take-over after reconnect got no server answer; continuing unconfirmed`, { reason });
+    this.deps.host.logger.warn(`${P} take-over after reconnect not granted; continuing unconfirmed`, { result, reason });
   }
 
   /**

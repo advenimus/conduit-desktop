@@ -914,7 +914,7 @@ If the publish failed, the changes stay in this device's working copy and publis
 - Cache sanity: `loadCachedTierCapabilities` (`DESK/electron/services/auth/supabase.ts:705-721`) [V] computes `Date.now() - timestamp`, so a future timestamp never expires. Reject timestamps more than 5 minutes in the future, in both the cache and `local.json`.
 - **Packaged builds ignore `CONDUIT_ENV`.** `getEnvConfig` honors it with no `isPackaged` check (`DESK/electron/services/env-config.ts:55-66`) [V], which lets a packaged app talk to a user-run local Supabase that returns `limit: -1`.
 - **Offline at unlock:** open anyway; the lease is unconfirmed, retried every 60 s; badge "Offline: device check paused". Claims apply per 6.7.
-- **Reachable again:** if another device holds a live lease: "This vault is also open on MacBook." [Use here instead] [Lock here]; with no answer after 60 s this device soft-locks (its data is already safe in W). Otherwise take the slot silently.
+- **Reachable again:** if another device holds a live lease: "This vault is also open on MacBook." [Use here instead] [Lock here]; with no answer after 60 s this device soft-locks (its data is already safe in W). An answer stops the countdown: [Use here instead] then follows the server's answer, and if the take-over is not granted the device stays unconfirmed until the next refused retry asks again. Otherwise take the slot silently.
 - **Cold start with no profile** (critic B1) [V]: enforcement never needs the profile; the server decides, and the table above covers the rest.
 - **Deviation from the red team:** a cached Pro value (at most 7 days, not future-dated) may raise the limit, so Pro users behind firewalls that block Supabase keep multi-device use for a week.
 

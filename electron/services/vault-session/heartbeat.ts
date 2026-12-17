@@ -116,7 +116,7 @@ export class HeartbeatLoop {
   }
 
   /**
-   * The user answered a reconnect conflict but the take-over got no server answer: the next
+   * The user answered a reconnect conflict but the take-over got no grant: the next
    * denied retry reports the conflict again instead of leaving this device unconfirmed for good.
    */
   conflictAnswered(): void {
