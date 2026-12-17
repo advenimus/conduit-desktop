@@ -9,9 +9,10 @@ interface CodexStandIn {
   state(): { position: { tape: number }; diverged: string | null; log: Array<Record<string, unknown>> };
   close(): void;
   release(): void;
+  releaseName(): void;
 }
 const { createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs' as string)) as {
-  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[]; holdReply?: boolean; exposeMcpConfig?: boolean }): CodexStandIn;
+  createCodexStandIn(opts: { tapes: string[]; userMcpServers?: string[]; holdReply?: boolean; exposeMcpConfig?: boolean; holdName?: boolean }): CodexStandIn;
 };
 
 // Provider wire messages are untyped JSON that the tests read several levels deep.
@@ -147,6 +148,27 @@ describe('the Codex stand-in app-server', () => {
     await server.waitFor((m) => m.method === 'turn/completed');
     expect(server.received.some((m) => m.method === 'item/agentMessage/delta')).toBe(true);
     expect(s.state().diverged).toBeNull();
+  });
+
+  it('keeps every change while its processes and the scenario change its state at the same time', async () => {
+    const s = createCodexStandIn({ tapes: ['stream-reply', 'stream-reply'], holdReply: true, holdName: true });
+    standIns.push(s);
+    const servers = [appServer(s), appServer(s)];
+    await Promise.all(servers.map(start));
+    const ROUNDS = 40;
+    const PER_ROUND = 10;
+    for (let round = 0; round < ROUNDS; round++) {
+      const asked = servers.map((server) => Array.from({ length: PER_ROUND }, () => server.request('model/list', {})));
+      s.releaseName();
+      if (round === ROUNDS / 2) s.release();
+      await Promise.all(asked.flat());
+    }
+    const state = s.state() as ReturnType<CodexStandIn['state']> & { namesReleased?: number; hold?: string | null };
+    expect(state.log.filter((e) => e.method === 'model/list')).toHaveLength(ROUNDS * PER_ROUND * servers.length);
+    expect(state.namesReleased).toBe(ROUNDS);
+    expect(state.hold).toBeNull();
+    expect(state.position.tape).toBe(2);
+    expect(new Set(state.log.filter((e) => e.kind === 'launch').map((e) => e.pid)).size).toBe(2);
   });
 
   it('fails loudly when a chat leaves out a setting the recording sent', async () => {
