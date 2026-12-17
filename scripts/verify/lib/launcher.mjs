@@ -13,11 +13,12 @@ import cp from 'node:child_process';
 import os from 'node:os';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { BrowserWindow, Notification, Tray, View, app, globalShortcut, ipcMain } from 'electron';
+import { BrowserWindow, Notification, Tray, View, app, globalShortcut, ipcMain, powerMonitor } from 'electron';
 import { clockFromLaunchEnv } from './movable-clock.mjs';
 import { installProviderRedirect } from './provider-redirect.mjs';
 import { installRealProviderHome } from './real-provider-home.mjs';
 import { installFakeTouchId } from './fake-touch-id.mjs';
+import { installFixedIdle } from './fixed-idle.mjs';
 
 const appData = process.env.CV_APPDATA;
 const mainJs = process.env.CV_MAIN_JS;
@@ -69,6 +70,9 @@ if (process.env.CV_HOSTNAME) {
   cp.execFileSync = (file, args, options) =>
     String(file).endsWith('scutil') && Array.isArray(args) && args.includes('ComputerName') ? \`\${fixed}\\n\` : execFileSync(file, args, options);
 }
+// The system idle time starts at 0 instead of the real machine's, so an idle lock or an inactive
+// lease never depends on whether someone is at the Mac; the harness sets it with stubSystemIdle.
+globalThis.__cvIdle = installFixedIdle(powerMonitor);
 const execSync = cp.execSync;
 cp.execSync = (command, options) =>
   typeof command === 'string' && command.startsWith('ps -axww') ? '' : execSync(command, options);
@@ -233,6 +237,7 @@ export function writeLauncher(root, { version }) {
   fs.copyFileSync(path.join(HERE, 'provider-redirect.mjs'), path.join(dir, 'provider-redirect.mjs'));
   fs.copyFileSync(path.join(HERE, 'real-provider-home.mjs'), path.join(dir, 'real-provider-home.mjs'));
   fs.copyFileSync(path.join(HERE, 'fake-touch-id.mjs'), path.join(dir, 'fake-touch-id.mjs'));
+  fs.copyFileSync(path.join(HERE, 'fixed-idle.mjs'), path.join(dir, 'fixed-idle.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));
   // The RDP engine looks for its helper under <appPath>/freerdp-helper/bundle.
