@@ -114,6 +114,7 @@ export class PersonalVaultRuntime {
       displace: (by) => void this.displace('owner_claim', by),
       current: () => deps.replica?.state() ?? null,
       inLane: (fn) => (this.engine === null ? Promise.resolve().then(fn) : this.engine.exclusive(fn)),
+      askServer: () => this.heartbeat?.beatNow() ?? Promise.resolve(null),
     });
     this.displacement = new Displacement({
       lineageId: deps.lineageId,

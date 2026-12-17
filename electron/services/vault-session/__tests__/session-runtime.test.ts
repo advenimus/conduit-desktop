@@ -12,8 +12,9 @@ import { RECONNECT_ANSWER_MS } from '../displacement.js';
 import { PersonalVaultRuntime, SERVER_SIDE_FILES_WINDOW_MS, type RuntimeDeps } from '../session-runtime.js';
 import { QUIT_RELEASE_TIMEOUT_MS, SessionClient, markerToJson, type AcquireResult } from '../session-client.js';
 import type { SessionRowView } from '../../sync/host.js';
-import { makeTestSessionHost, rpcOk, type TestSessionHost } from './session-fakes.js';
-import { granted as grantedAnswer, denied as deniedAnswer } from './heartbeat-harness.js';
+import type { RpcResult } from '../host.js';
+import { makeTestSessionHost, rpcOk, type RpcHandler, type TestSessionHost } from './session-fakes.js';
+import { granted as grantedAnswer, denied as deniedAnswer, displacedAnswer, offline as offlineAnswer } from './heartbeat-harness.js';
 import { row } from './stale-fixtures.js';
 import { LINEAGE, NONCE, OTHER, OWN, RuntimeEngine, RuntimeReplica, USER, presence, stateWithClaim, withOwnClaim } from './runtime-fakes.js';
 
@@ -198,6 +199,86 @@ describe('PersonalVaultRuntime claims and conflicts', () => {
     expect(r.engine.calls).toContain('exclusive');
     expect(r.t.access.log).toEqual([]);
     await r.runtime.lock();
+  });
+
+  describe('a confirmed device asks the server before it honors another device\'s claim (6.7)', () => {
+    const MAC_STUDIO = 'Mac Studio';
+    const sessionRow = (status: string) => ({
+      device_id: OTHER,
+      device_name: MAC_STUDIO,
+      platform: 'macos',
+      file_name: 'Vault.conduit',
+      file_id: null,
+      location: null,
+      last_active_at: null,
+      busy: { sessions: 0, jobs: 0 },
+      status,
+      heartbeat_at: null,
+      flags: {},
+      written_vv: null,
+      written_at: null,
+      pending_changes: false,
+      abandoned: false,
+    });
+
+    /** Confirmed; the sessions list is the take-over's answer, where the other device was displaced. */
+    function confirmedWithClaim(beat: RpcHandler): Rig {
+      const r = rig();
+      r.t.rpc.handle('vault_session_heartbeat', beat);
+      r.t.rpc.handle('vault_session_release', () => rpcOk(null));
+      r.runtime.start(granted(1, [row({ deviceId: OTHER, deviceName: MAC_STUDIO, status: 'displaced' })]));
+      const state = stateWithClaim(presence(MAC_STUDIO, r.t.clock.now()), true);
+      r.replica.current = state;
+      r.runtime.signals().afterMerge(state);
+      return r;
+    }
+
+    it('the claimant took the vault over at the server: the notice is the take-over', async () => {
+      const r = confirmedWithClaim(() => displacedAnswer('takeover', MAC_STUDIO));
+      await r.t.clock.advance(0);
+      await flushAsync();
+      expect(r.t.rpc.callsOf('vault_session_heartbeat')).toHaveLength(1);
+      expect(r.t.sessionEvents.of('vault:session-displaced')).toMatchObject([{ reason: 'takeover', byDeviceName: MAC_STUDIO }]);
+    });
+
+    it('the server still has this device and not the claimant: the claim displaces', async () => {
+      const r = confirmedWithClaim(() => rpcOk({ status: 'ok', limit: 1, sessions: [sessionRow('displaced')], server_now: new Date(r.t.clock.now()).toISOString() }));
+      await r.t.clock.advance(0);
+      await flushAsync();
+      expect(r.t.rpc.callsOf('vault_session_heartbeat')).toHaveLength(1);
+      expect(r.t.sessionEvents.of('vault:session-displaced')).toMatchObject([{ reason: 'owner_claim', byDeviceName: MAC_STUDIO }]);
+    });
+
+    it('the server has both devices active: the server decides, no displacement', async () => {
+      const r = confirmedWithClaim(() => rpcOk({ status: 'ok', limit: 1, sessions: [sessionRow('active')], server_now: new Date(r.t.clock.now()).toISOString() }));
+      await r.t.clock.advance(0);
+      await flushAsync();
+      expect(r.t.rpc.callsOf('vault_session_heartbeat')).toHaveLength(1);
+      expect(r.t.sessionEvents.of('vault:session-displaced')).toEqual([]);
+      expect(r.runtime.isSoftLocked()).toBe(false);
+      await r.runtime.lock();
+    });
+
+    it('the server does not answer: the claim displaces', async () => {
+      const r = confirmedWithClaim(() => offlineAnswer());
+      await r.t.clock.advance(0);
+      await flushAsync();
+      expect(r.t.rpc.callsOf('vault_session_heartbeat')).toHaveLength(1);
+      expect(r.t.sessionEvents.of('vault:session-displaced')).toMatchObject([{ reason: 'owner_claim', byDeviceName: MAC_STUDIO }]);
+    });
+
+    it('merges while the server is asked share one heartbeat', async () => {
+      let answer: (v: RpcResult) => void = () => undefined;
+      const r = confirmedWithClaim(() => new Promise<RpcResult>((resolve) => (answer = resolve)));
+      await r.t.clock.advance(0);
+      r.runtime.signals().afterMerge(r.replica.current);
+      await r.t.clock.advance(0);
+      await flushAsync();
+      expect(r.t.rpc.callsOf('vault_session_heartbeat')).toHaveLength(1);
+      answer(displacedAnswer('takeover', MAC_STUDIO));
+      await flushAsync();
+      expect(r.t.sessionEvents.of('vault:session-displaced')).toMatchObject([{ reason: 'takeover' }]);
+    });
   });
 
   it('no displacement when this device holds the claim or claims do not apply', async () => {
