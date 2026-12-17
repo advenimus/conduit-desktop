@@ -101,6 +101,8 @@ export class PersonalVaultRuntime {
   /** The ownership last reported to the renderer (JSON), so only changes are sent. */
   private reportedOwnership = 'null';
   private signOutRelease: Promise<void> | null = null;
+  /** The pending flag the lock, quit or displacement release decided; W may be closed after it. */
+  private finalPending: boolean | null = null;
 
   constructor(private readonly deps: RuntimeDeps) {
     this.ids = { vaultKey: deps.lineageId, deviceId: deps.config.deviceUuid };
@@ -122,6 +124,7 @@ export class PersonalVaultRuntime {
       host: deps.host,
       finalSync: deps.shared ? () => runFinalCycle(this.parts(), 'displaced') : null,
       release: async (pending) => {
+        this.finalPending = pending;
         await releaseLease(this.parts(), pending, RPC_TIMEOUT_MS);
       },
       teardown: () => this.teardownAll(),
@@ -419,8 +422,10 @@ export class PersonalVaultRuntime {
     return factsFromHint(hint, this.deps.fileName);
   }
 
+  /** Unreadable counts as pending, as in the final cycle: a release cannot keep the server's flag. */
   private pendingPublish(): boolean {
-    return readOr(this.deps.host.logger, 'pending flag', () => this.deps.replica?.local().pendingPublish ?? false, false);
+    if (this.finalPending !== null) return this.finalPending;
+    return readOr(this.deps.host.logger, 'pending flag', () => this.deps.replica?.local().pendingPublish ?? false, true);
   }
 
   /** Offline badge (shared vaults, signed in, lease not confirmed). */
@@ -482,6 +487,7 @@ export class PersonalVaultRuntime {
     this.displacement.cancelReconnectTimer();
     guarded(host.logger, 'stale wait', () => this.staleWait?.dispose());
     const final = await runFinalCycle(this.parts(), kind);
+    this.finalPending = final.pendingPublish;
     await stopRunning(this.parts());
     this.displacement.cancelReconnectTimer();
     const released = await releaseLease(this.parts(), final.pendingPublish, releaseTimeoutMs);

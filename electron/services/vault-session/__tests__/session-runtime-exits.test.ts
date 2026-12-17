@@ -201,6 +201,52 @@ describe('a take-over answer that arrives after the session stopped', () => {
     expect(r.replica.local()).toBe(localBefore);
   });
 
+  it.each([
+    ['left changes unpublished', { published: false, timedOut: true, pendingPublish: true, marker: null }, true],
+    ['published', { published: true, timedOut: false, pendingPublish: false, marker: null }, false],
+  ] as const)('the release of a grant after a lock that %s reports the lock\'s pending flag and unacknowledged marker', async (_label, final, pending) => {
+    const r = rig();
+    r.replica.throwsWhenClosed = true;
+    const { answering, answer } = await askingTakeover(r);
+    r.engine.final = final;
+    r.lease.markerPublished(MARKER);
+    await r.runtime.lock();
+    answer(grantedAnswer(LATE_LEASE));
+    await answering;
+    const late = releases(r).filter((a) => a.p_lease_id === LATE_LEASE);
+    expect(late).toHaveLength(1);
+    expect(late[0]).toMatchObject({ p_pending: pending, p_written_vv: { '9': [800, 0] } });
+  });
+
+  it('the release of a grant during a displacement that could not save reports pending', async () => {
+    const r = rig();
+    r.replica.throwsWhenClosed = true;
+    const { answering, answer } = await askingTakeover(r);
+    r.engine.final = { published: false, timedOut: true, pendingPublish: true, marker: null };
+    void r.runtime.answerConflict('lock-here');
+    await r.t.clock.advance(20_000);
+    expect(r.runtime.isSoftLocked()).toBe(true);
+    answer(grantedAnswer(LATE_LEASE));
+    await answering;
+    expect(releases(r).filter((a) => a.p_lease_id === LATE_LEASE)).toEqual([expect.objectContaining({ p_pending: true })]);
+  });
+
+  it('a heartbeat re-acquire granted after a lock is released with the lock\'s pending flag', async () => {
+    const r = rig();
+    r.replica.throwsWhenClosed = true;
+    const late = deferred<RpcResult>();
+    r.t.rpc.handle('vault_session_acquire', () => late.promise);
+    r.t.rpc.handle('vault_session_release', () => rpcOk(null));
+    r.runtime.start({ kind: 'unconfirmed', reason: 'network', detail: 'network' });
+    await r.t.clock.advance(OFFLINE_RETRY_MS);
+    expect(r.t.rpc.callsOf('vault_session_acquire')).toHaveLength(1);
+    r.engine.final = { published: false, timedOut: true, pendingPublish: true, marker: null };
+    await r.runtime.lock();
+    late.resolve(grantedAnswer(LATE_LEASE));
+    await r.t.clock.advance(10);
+    expect(releases(r).filter((a) => a.p_lease_id === LATE_LEASE)).toEqual([expect.objectContaining({ p_pending: true })]);
+  });
+
   it('a grant while a displacement runs is given back and writes no owner claim', async () => {
     const r = rig();
     const { answering, answer } = await askingTakeover(r);
