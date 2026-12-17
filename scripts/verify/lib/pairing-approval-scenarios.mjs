@@ -47,6 +47,8 @@ async function listedQuestion(session, requestId) {
 }
 
 const bound = (q, over = {}) => ({ requestId: q.requestId, call: q.call, offer: q.offer.id, ...over });
+/** The same tag with its first character changed, never to itself (a tag starts with any base64url character). */
+const otherTag = (tag) => `${tag[0] === 'x' ? 'y' : 'x'}${tag.slice(1)}`;
 const errorOf = (answer) => (answer.ok ? 'taken' : answer.error);
 const STILL_WAITING_MS = 1_500;
 const within = (running, ms) => Promise.race([running, new Promise((r) => setTimeout(() => r('still waiting'), ms))]);
@@ -67,7 +69,7 @@ export async function approveFromTheRemote(ctx) {
   const refused = { code: 'refused', message: 'That answer is not for this question.' };
   const wrong = {
     otherId: errorOf(await session.request('question.answer', bound(shown, { requestId: 'not-this-question', choice: 'once' }))),
-    otherCall: errorOf(await session.request('question.answer', bound(shown, { call: `x${shown.call.slice(1)}`, choice: 'once' }))),
+    otherCall: errorOf(await session.request('question.answer', bound(shown, { call: otherTag(shown.call), choice: 'once' }))),
     unknownOffer: errorOf(await session.request('question.answer', bound(shown, { offer: 'never-offered', choice: 'once' }))).code,
   };
   ctx.checkEqual(wrong, { otherId: refused, otherCall: refused, unknownOffer: 'expired' }, 'the host refuses an answer for another id, another call, or with an offer it never made');

@@ -49,7 +49,10 @@ conduit-pair-v1:<base64url, no padding, of 104 bytes>
 
 The code is good for five minutes. The phone refuses to start with an expired code. The host
 refuses a first message after the expiry by its own clock, and the server refuses to confirm the
-pairing after the expiry by its clock, so a phone that ignores the expiry gets nowhere.
+pairing after the expiry by its clock, so a phone that ignores the expiry gets nowhere. The expiry
+and the phone's wait for `linked` (step 7) are wall time: when the computer wakes from a sleep past
+either, the host ends the pairing at once and says why, rather than when a timer that stood still
+through the sleep comes round.
 
 ## The link through the relay
 

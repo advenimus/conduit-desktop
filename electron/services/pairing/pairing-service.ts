@@ -46,6 +46,8 @@ export interface PairingServiceDeps {
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
+  /** Hears the computer wake (relay-resume.ts); returns a stop. */
+  onResume(listener: () => void): () => void;
   emit(view: PairingWindowView): void;
   /** A phone was paired to `account`: its link is kept and the pairing's own relay link is closed. */
   onPaired?(account: string): void;
@@ -96,6 +98,7 @@ interface Run {
   readonly machine: HostPairing;
   readonly link: HostLinkHandle;
   readonly timer: unknown;
+  readonly stopWake: () => void;
   /** When the code lapses, on the local clock. */
   readonly expiresAt: number;
   done: boolean;
@@ -150,6 +153,7 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     if (r.done) return;
     r.done = true;
     deps.clearTimer(r.timer);
+    r.stopWake();
     if (r.handOver) deps.clearTimer(r.handOver.deadline);
     r.handOver = null;
     r.link.stop();
@@ -231,6 +235,26 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
     await close(r, failed('link-broken'), false);
   }
 
+  function expire(r: Run): void {
+    if (settled(r)) return;
+    send(r, r.machine.end('expired'));
+    void react(r);
+  }
+
+  /**
+   * Timers do not run while the computer sleeps, but the code's life and the phone's wait are wall
+   * time: on a wake, one that ran out meanwhile ends now, not when its timer comes round.
+   */
+  function woke(r: Run): void {
+    if (r.done) return;
+    const now = deps.now();
+    if (r.handOver) {
+      if (now >= r.expiresAt + PHONE_WAIT_GRACE_MS) void giveUp(r);
+    } else if (now > r.expiresAt) {
+      expire(r);
+    }
+  }
+
   async function stopCurrent(): Promise<void> {
     const r = run;
     if (!r || r.saving) return;
@@ -283,12 +307,12 @@ export function createPairingService(deps: PairingServiceDeps): PairingService {
       },
     });
     const timer = deps.setTimer(() => {
-      const r = holder.run;
-      if (!r || settled(r)) return;
-      send(r, r.machine.end('expired'));
-      void react(r);
+      if (holder.run) expire(holder.run);
     }, lifetime + 1);
-    const r: Run = { id: started.id, account, machine, link, timer, expiresAt, done: false, saving: false, peerUp: false, opened: false, handOver: null };
+    const stopWake = deps.onResume(() => {
+      if (holder.run) woke(holder.run);
+    });
+    const r: Run = { id: started.id, account, machine, link, timer, stopWake, expiresAt, done: false, saving: false, peerUp: false, opened: false, handOver: null };
     holder.run = r;
     run = r;
     link.start();
