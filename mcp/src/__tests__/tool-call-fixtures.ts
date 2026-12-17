@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import type { InputSchema } from '../input-schema.js';
 import { linkedApp } from './linked-app.js';
 
 export interface SentRequest {
@@ -39,10 +40,8 @@ export const TOOL_ARGS: Record<string, Record<string, unknown>> = {
   kb_import_notes: { entry_id: 'e1', articles: [{ title: 'A', kind: 'facts', content: TEXT }] },
 };
 
-type PropertySchema = { type?: string | readonly string[]; enum?: readonly unknown[] };
-
 /** A value for every required argument of `schema`. */
-export function fillRequired(schema: { properties?: Record<string, PropertySchema>; required?: readonly string[] }): Record<string, unknown> {
+export function fillRequired(schema: InputSchema): Record<string, unknown> {
   const args: Record<string, unknown> = {};
   for (const name of schema.required ?? []) {
     const prop = schema.properties?.[name] ?? {};

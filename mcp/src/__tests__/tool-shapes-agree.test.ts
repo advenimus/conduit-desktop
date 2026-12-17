@@ -49,14 +49,14 @@ function probes(schema: InputSchema, optional: boolean): Probe[] {
     out.push({ label: `${longest} characters`, value: 'x'.repeat(longest) });
   }
   if (kinds.includes('array') && schema.items) {
-    const item = types(schema.items).includes('object') ? fillRequired(schema.items as never) : probes(schema.items, false).at(-1)?.value;
+    const item = types(schema.items).includes('object') ? fillRequired(schema.items) : probes(schema.items, false).at(-1)?.value;
     if ((schema.minItems ?? 0) < 1) out.push({ label: 'no items', value: [] });
     const most = schema.maxItems ?? UNSTATED_ITEMS;
     out.push({ label: `${most} items`, value: Array.from({ length: most }, () => item) });
     for (const p of probes(schema.items, false).filter((p) => p.value !== null)) out.push({ label: `one item: ${p.label}`, value: [p.value] });
   }
   if (kinds.includes('object') && schema.properties) {
-    const base = fillRequired(schema as never);
+    const base = fillRequired(schema);
     const required = new Set(schema.required ?? []);
     for (const [name, part] of Object.entries(schema.properties)) {
       for (const p of probes(part, !required.has(name))) out.push({ label: `${name} ${p.label}`, value: { ...base, [name]: p.value } });
@@ -80,7 +80,7 @@ describe('every value a tool says it takes, the app takes', () => {
     const refused: string[] = [];
     for (const [tool, entry] of buildToolRegistry()) {
       const schema = entry.definition.inputSchema as InputSchema;
-      const base = { ...fillRequired(entry.definition.inputSchema), ...TOOL_ARGS[tool] };
+      const base = { ...fillRequired(schema), ...TOOL_ARGS[tool] };
       const required = new Set(schema.required ?? []);
       for (const [name, property] of Object.entries(schema.properties ?? {})) {
         for (const probe of probes(property, !required.has(name))) {
@@ -107,7 +107,7 @@ describe('every value a tool says it takes, the app takes', () => {
     const unused: string[] = [];
     for (const [tool, entry] of buildToolRegistry()) {
       const schema = entry.definition.inputSchema as InputSchema;
-      const base = { ...fillRequired(entry.definition.inputSchema), ...TOOL_ARGS[tool], ...TAKEN_TOGETHER[tool] };
+      const base = { ...fillRequired(schema), ...TOOL_ARGS[tool], ...TAKEN_TOGETHER[tool] };
       expect([tool, inputProblem(schema, base)]).toEqual([tool, null]);
       const required = new Set(schema.required ?? []);
       for (const [name, property] of Object.entries(schema.properties ?? {})) {
