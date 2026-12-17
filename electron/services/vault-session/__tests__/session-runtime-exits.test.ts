@@ -1,7 +1,8 @@
 // @vitest-environment node
 // The runtime's exits (spec 6.4, 6.6 steps 2-3, 6.8, 9.5): a displaced device always sends
 // vault_session_release with its lease id, however the displacement was detected; a lock leaves
-// no reconnect timer behind; a conflict answer after the soft lock never takes over.
+// no reconnect timer behind; a conflict answer after the soft lock never takes over, and a
+// take-over answer that arrives after a lock, displacement or sign-out applies nothing.
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { makeTempRoot } from '../../sync/__tests__/host-fakes.js';
@@ -10,8 +11,10 @@ import { HEARTBEAT_MS, OFFLINE_RETRY_MS } from '../heartbeat.js';
 import { LeaseTracker } from '../lease.js';
 import { PersonalVaultRuntime, type RuntimeDeps } from '../session-runtime.js';
 import { SessionClient, type AcquireResult } from '../session-client.js';
-import { denied, granted as grantedAnswer } from './heartbeat-harness.js';
+import { deferred, denied, granted as grantedAnswer } from './heartbeat-harness.js';
 import { LINEAGE, NONCE, OWN, RuntimeEngine, RuntimeReplica, USER } from './runtime-fakes.js';
+import { TS } from './session-client-fixtures.js';
+import type { RpcResult } from '../host.js';
 import { makeTestSessionHost, rpcOk, type TestSessionHost } from './session-fakes.js';
 
 const LEASE = '55555555-5555-4555-8555-555555555555';
@@ -26,6 +29,7 @@ interface Rig {
   readonly t: TestSessionHost;
   readonly lease: LeaseTracker;
   readonly engine: RuntimeEngine;
+  readonly replica: RuntimeReplica;
   readonly runtime: PersonalVaultRuntime;
 }
 
@@ -36,6 +40,7 @@ function rig(): Rig {
   t.knobs.userId = USER;
   const lease = new LeaseTracker();
   const engine = new RuntimeEngine();
+  const replica = new RuntimeReplica();
   const deps: RuntimeDeps = {
     host: t.host,
     config: { syncRoot: root, machineDir: root, dataDir: root, deviceUuid: OWN, sessionNonce: NONCE },
@@ -44,11 +49,11 @@ function rig(): Rig {
     fileName: 'Vault.conduit',
     client: new SessionClient(t.rpc, t.host),
     lease,
-    replica: new RuntimeReplica().asReplica(),
+    replica: replica.asReplica(),
   };
   const runtime = new PersonalVaultRuntime(deps);
   runtime.attachEngine(engine.asEngine());
-  return { t, lease, engine, runtime };
+  return { t, lease, engine, replica, runtime };
 }
 
 const granted: AcquireResult = { kind: 'granted', leaseId: LEASE, limit: 1, sessions: [], serverNowMs: null, deviceCap: null, ownership: null };
@@ -157,5 +162,71 @@ describe('lock and conflict answers', () => {
     await r.runtime.answerConflict('use-here');
     expect(r.t.rpc.callsOf('vault_session_acquire')).toHaveLength(before);
     expect(r.lease.state().kind).not.toBe('confirmed');
+  });
+});
+
+describe('a take-over answer that arrives after the session stopped', () => {
+  const LATE_LEASE = '55555555-5555-4555-8555-555555555557';
+  const notOwner = rpcOk({ granted: false, reason: 'not_owner', released: false, holders: [], sessions: [], server_now: TS });
+
+  /** A reconnect conflict is shown, then [Use here instead] waits on an acquire the test answers. */
+  async function askingTakeover(r: Rig): Promise<{ readonly answering: Promise<void>; readonly answer: (res: RpcResult) => void }> {
+    r.t.rpc.enqueue('vault_session_acquire', denied());
+    r.t.rpc.handle('vault_session_release', () => rpcOk(null));
+    r.runtime.start({ kind: 'unconfirmed', reason: 'network', detail: 'network' });
+    await r.t.clock.advance(OFFLINE_RETRY_MS);
+    expect(r.t.sessionEvents.of('vault:session-conflict')).toHaveLength(1);
+    const late = deferred<RpcResult>();
+    r.t.rpc.handle('vault_session_acquire', () => late.promise);
+    const answering = r.runtime.answerConflict('use-here');
+    await r.t.clock.advance(10);
+    expect(r.t.rpc.callsOf('vault_session_acquire').at(-1)?.args.p_takeover).toBe(true);
+    return { answering, answer: late.resolve };
+  }
+
+  it.each([
+    ['a lock', (r: Rig) => r.runtime.lock()],
+    ['a sign-out', (r: Rig) => r.runtime.signedOut()],
+  ])('a grant after %s is given back, and no lease, limit or owner claim is kept', async (_label, stop) => {
+    const r = rig();
+    const { answering, answer } = await askingTakeover(r);
+    await stop(r);
+    const leaseBefore = r.lease.state();
+    const localBefore = r.replica.local();
+    answer(grantedAnswer(LATE_LEASE));
+    await answering;
+    expect(releases(r).filter((a) => a.p_lease_id === LATE_LEASE)).toHaveLength(1);
+    expect(r.lease.state()).toEqual(leaseBefore);
+    expect(r.replica.writes).toEqual([]);
+    expect(r.replica.local()).toBe(localBefore);
+  });
+
+  it('a grant while a displacement runs is given back and writes no owner claim', async () => {
+    const r = rig();
+    const { answering, answer } = await askingTakeover(r);
+    void r.runtime.answerConflict('lock-here');
+    await r.t.clock.advance(10);
+    answer(grantedAnswer(LATE_LEASE));
+    await answering;
+    await r.t.clock.advance(20_000);
+    expect(r.t.sessionEvents.last('vault:session-displaced')).toMatchObject({ reason: 'yielded' });
+    expect(releases(r).filter((a) => a.p_lease_id === LATE_LEASE)).toHaveLength(1);
+    expect(r.lease.state().kind).not.toBe('confirmed');
+    expect(r.replica.writes).toEqual([]);
+  });
+
+  it('a not-owner refusal after a lock starts no displacement of the locked vault', async () => {
+    const r = rig();
+    const { answering, answer } = await askingTakeover(r);
+    await r.runtime.lock();
+    const ownerCheck = r.replica.local().ownerCheck;
+    answer(notOwner);
+    await answering;
+    await r.t.clock.advance(20_000);
+    expect(r.t.sessionEvents.of('vault:session-displacing')).toEqual([]);
+    expect(r.t.sessionEvents.of('vault:session-displaced')).toEqual([]);
+    expect(r.t.access.log).toEqual([]);
+    expect(r.runtime.isSoftLocked()).toBe(false);
+    expect(r.replica.local().ownerCheck).toBe(ownerCheck);
   });
 });

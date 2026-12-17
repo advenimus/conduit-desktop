@@ -15,7 +15,7 @@ import type { SessionClientPort, SessionIds } from './session-client.js';
 import type { StaleWait } from './stale-wait.js';
 import type { SessionHost } from './host.js';
 import { FINAL_SYNC_BACKSTOP_MS, STEP_BACKSTOP_MS } from './displacement.js';
-import { P, guarded, settleWithin } from './session-runtime-parts.js';
+import { P, errorMeta, guarded, settleWithin } from './session-runtime-parts.js';
 
 export interface CloseParts {
   readonly host: SessionHost;
@@ -66,6 +66,17 @@ export async function releaseLease(parts: CloseParts, pending: boolean, timeoutM
   }
   if (marker !== null) lease.markerAcknowledged(marker);
   return true;
+}
+
+/** A lease granted after this vault stopped belongs to nobody: give it back instead of holding the vault for 90 s. */
+export async function releaseLateGrant(parts: Pick<CloseParts, 'host' | 'ids' | 'client'>, leaseId: string, pending: boolean): Promise<void> {
+  const { host, client, ids } = parts;
+  try {
+    const res = await client.release({ ...ids, leaseId, marker: null, pending });
+    host.logger.info(`${P} released a lease granted after the vault closed`, { result: res.kind });
+  } catch (err) {
+    host.logger.error(`${P} release of a late grant threw`, errorMeta(err));
+  }
 }
 
 /** Stops everything that runs for this vault (stale wait, engine, heartbeat, Realtime). Idempotent. */
