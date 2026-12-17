@@ -109,7 +109,9 @@ and a minimal environment (`CONDUIT_ENV=preview`, `CONDUIT_DEV_SERVER_URL=<priva
 The launcher (`lib/launcher.mjs`) also keeps test instances from touching the real machine: it no-ops the
 `conduit://` protocol registration, keeps the global picker shortcut from registering with the OS (the
 harness can run it through `globalThis.__cvShortcut`), and blanks the `ps` scan of the
-startup stale-MCP reaper so a test app never signals processes outside its sandbox. The launcher has no
+startup stale-MCP reaper so a test app never signals processes outside its sandbox. It also fixes the
+system idle time at 0 from launch (`lib/fixed-idle.mjs`), so the idle auto-lock and a lease's activity
+flag never read how long the real Mac has been left alone. The launcher has no
 `dev-app-update.yml` and no `freerdp-helper/`, so the updater and the FreeRDP auto-build fail fast and
 harmlessly (RDP cannot be tested this way). Test windows do appear on screen.
 
@@ -665,10 +667,11 @@ A local edit publishes 2 s after the last edit, so `killDevice` right after an e
 after the "Saved as a separate vault." toast's [Open it] or a recent vault clicked in the hub; returns
 the unlock outcome), `recentlyDeletedIpc(d)` / `waitRecentlyDeleted(d, pred)` (poll
 `sync_recently_deleted`; the panel itself loads once when it opens), and the idle auto-lock's inputs:
-`stubSystemIdle(d, seconds)` replaces `powerMonitor.getSystemIdleTime` in the device's main process,
-`idleChecks(d)` counts the reads made by the idle lock (`ipc/vault-idle.js`; the session host reads it
-too and is counted apart), `emitLockScreen(d)` emits powerMonitor `lock-screen`. The idle lock checks
-every 30 s, so a threshold test waits up to one interval per step.
+`stubSystemIdle(d, seconds)` sets the system idle time the device's main process reads (0 from launch,
+see the launcher above) and returns the idle-lock checks so far, `idleChecks(d)` counts the reads made
+by the idle lock since launch (`ipc/vault-idle.js`; the session host reads it too and is counted apart),
+`emitLockScreen(d)` emits powerMonitor `lock-screen`. The idle lock checks every 30 s, so a threshold
+test waits up to one interval per step, for `idleChecks` to pass the count `stubSystemIdle` returned.
 
 ### Vault inspection (`lib/vault-inspect.mjs`)
 

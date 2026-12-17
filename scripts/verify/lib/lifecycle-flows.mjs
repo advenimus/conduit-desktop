@@ -56,26 +56,22 @@ export function waitRecentlyDeleted(device, pred, { timeoutMs = 30_000, label = 
 }
 
 /**
- * Replaces powerMonitor.getSystemIdleTime in the device's main process with a fixed `seconds`.
- * The idle auto-lock (ipc/vault-idle.js) and the session host both read it; calls are counted
- * per caller from the stack. Returns the idle-lock checks that read it so far.
+ * Sets the system idle time the device's main process reads (powerMonitor.getSystemIdleTime, fixed
+ * at 0 from launch by lib/fixed-idle.mjs) to `seconds`. Returns the idle-lock checks that read it
+ * so far, so a wait for a check of the new value waits for idleChecks to pass that count.
  */
 export function stubSystemIdle(device, seconds) {
-  return mainEval(device, ({ powerMonitor }, s) => {
-    const probe = (globalThis.__cvIdle ??= { seconds: 0, idleLock: 0, other: 0 });
+  return mainEval(device, (_electron, s) => {
+    const probe = globalThis.__cvIdle;
+    if (!probe) throw new Error('the launcher did not fix the system idle time');
     probe.seconds = s;
-    powerMonitor.getSystemIdleTime = () => {
-      if (/[\\/]vault-idle\.js:/.test(new Error().stack ?? '')) probe.idleLock += 1;
-      else probe.other += 1;
-      return probe.seconds;
-    };
     return probe.idleLock;
   }, seconds, { label: 'stub system idle time' });
 }
 
-/** Idle auto-lock checks that read the stubbed idle time (0 before stubSystemIdle). */
+/** Idle auto-lock checks that read the fixed idle time since launch. */
 export function idleChecks(device) {
-  return mainEval(device, () => globalThis.__cvIdle?.idleLock ?? 0, undefined, { label: 'read idle checks' });
+  return mainEval(device, () => globalThis.__cvIdle.idleLock, undefined, { label: 'read idle checks' });
 }
 
 /** The OS screen lock as powerMonitor reports it. */

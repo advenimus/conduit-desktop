@@ -160,6 +160,38 @@ describe('verify launcher', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('fixes the system idle time before the app loads, so no device reads the real machine idle time', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
+    try {
+      const dir = writeLauncher(root, { version: '1.0.0' });
+      expect(fs.readFileSync(path.join(dir, 'fixed-idle.mjs'), 'utf8')).toBe(
+        fs.readFileSync(path.join(__dirname, '..', 'verify', 'lib', 'fixed-idle.mjs'), 'utf8'),
+      );
+      const src = fs.readFileSync(path.join(dir, 'main.mjs'), 'utf8');
+      expect(src).toContain("import { installFixedIdle } from './fixed-idle.mjs';");
+      const installed = src.indexOf('globalThis.__cvIdle = installFixedIdle(powerMonitor);');
+      expect(installed).toBeGreaterThan(-1);
+      expect(installed).toBeLessThan(src.indexOf('await import(pathToFileURL(mainJs).href)'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+const { installFixedIdle } = (await import('../verify/lib/fixed-idle.mjs' as string)) as {
+  installFixedIdle(pm: { getSystemIdleTime(): number }): { seconds: number; idleLock: number; other: number };
+};
+
+describe('verify fixed idle time', () => {
+  it('answers 0 from the start, then the value the harness sets, and counts reads per caller', () => {
+    const pm = { getSystemIdleTime: () => 3_600 };
+    const probe = installFixedIdle(pm);
+    expect(pm.getSystemIdleTime()).toBe(0);
+    probe.seconds = 360;
+    expect(pm.getSystemIdleTime()).toBe(360);
+    expect(probe).toEqual({ seconds: 360, idleLock: 0, other: 2 });
+  });
 });
 
 describe('verify redact', () => {

@@ -34,7 +34,7 @@ import type { StaleWait } from './stale-wait.js';
 import { NO_DISPLACED_DETAIL, type DisplacedDetail, type DisplacementReason, type Holder, type SessionConfig, type SessionHost } from './host.js';
 import { ClaimsWatch, writeOwnerClaim, writeOwnerTag, writeReleasedTag } from './session-runtime-claims.js';
 import { ownerHint } from './owner-tag.js';
-import { closeWorkingCopy, releaseLease, runFinalCycle, stopRunning, teardown, type CloseParts } from './session-runtime-close.js';
+import { closeWorkingCopy, releaseLateGrant, releaseLease, runFinalCycle, stopRunning, teardown, type CloseParts } from './session-runtime-close.js';
 import { startServerLinks, startStaleWait } from './session-runtime-links.js';
 import {
   P,
@@ -208,6 +208,7 @@ export class PersonalVaultRuntime {
     // [Use here instead] is a user choice, so it claims an unowned vault.
     const args = acquireArgsFor(host, { ...this.ids, sessionNonce: this.deps.config.sessionNonce, facts: this.facts(), takeover: true, claim: true });
     const result = await client.acquire(args);
+    if (this.inactive() || this.signOutRelease !== null) return this.takeoverAnsweredTooLate(result);
     lease.onAcquire(result, host.clock.now());
     this.updateBadge();
     if (result.kind === 'unconfirmed') return this.takeoverUnconfirmed(result.reason);
@@ -386,6 +387,15 @@ export class PersonalVaultRuntime {
     this.endConflict();
     guarded(this.deps.host.logger, 'conflict re-arm', () => this.heartbeat?.conflictAnswered());
     this.deps.host.logger.warn(`${P} take-over after reconnect got no server answer; continuing unconfirmed`, { reason });
+  }
+
+  /**
+   * The vault locked, closed, was displaced or signed out while the take-over was asked: the
+   * answer belongs to a session that no longer runs, so nothing of it applies.
+   */
+  private async takeoverAnsweredTooLate(result: AcquireResult): Promise<void> {
+    this.deps.host.logger.info(`${P} take-over answer after the vault closed ignored`, { result: result.kind });
+    if (result.kind === 'granted') await releaseLateGrant(this.parts(), result.leaseId, this.pendingPublish());
   }
 
   private onPublished(marker: AppDot): void {

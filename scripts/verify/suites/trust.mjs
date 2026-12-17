@@ -400,8 +400,8 @@ async function screenLockKeepsTrustedOpen(ctx) {
 
   await ctx.ui.invoke(device, 'vault_unlock', { filePath: world.locked.file, masterPassword: PASSWORD });
   ctx.checkEqual(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file }), true, 'the untrusted vault is open again');
-  await stubSystemIdle(device, IDLE_MINUTES * 60 + 60);
-  await ctx.waitFor(async () => (await idleChecks(device)) > 0 && !(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file })), { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'the idle lock past the limit' });
+  const checksBefore = await stubSystemIdle(device, IDLE_MINUTES * 60 + 60);
+  await ctx.waitFor(async () => (await idleChecks(device)) > checksBefore && !(await ctx.ui.invoke(device, 'vault_is_unlocked', { filePath: world.locked.file })), { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'the idle lock past the limit' });
   await checkKeptAndLocked(ctx, world, 'idle past the limit');
   await autoLockLogged(ctx, device, 'idle', 'the main log naming the idle lock');
   ctx.step('idle past the limit locked the untrusted vault again and kept the trusted one open');

@@ -302,8 +302,8 @@ async function idleAutoLock(ctx) {
   await waitLease(ctx, user.email, uuid, 'active', RELEASE_MS);
 
   const limitS = IDLE_MINUTES * 60;
-  await stubSystemIdle(a2, limitS - 1);
-  await ctx.waitFor(async () => (await idleChecks(a2)) >= 1, { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'an idle check below the limit' });
+  const checksBefore = await stubSystemIdle(a2, limitS - 1);
+  await ctx.waitFor(async () => (await idleChecks(a2)) > checksBefore, { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'an idle check below the limit' });
   ctx.check(await ctx.ui.invoke(a2, 'vault_is_unlocked'), `idle ${limitS - 1} s: still unlocked`);
   const t0 = Date.now();
   await stubSystemIdle(a2, limitS);
