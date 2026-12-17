@@ -3,11 +3,11 @@
 // the sessions of the reference screens (Terminal, Runbook, web-01, Intranet Status split right).
 
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { createVault, refreshEntries, waitForScreen, waitForUnlockOutcome } from './flows.mjs';
 import { clickSelector, clickText, invoke, sleep, stubFileDialogs, typeInto, waitFor, waitForText, withTimeout } from './ui.mjs';
 import { SELECTORS } from './selectors.mjs';
+import { htmlPage, startPageServer } from './page-server.mjs';
 
 export const VAULT_PASSWORD = 'restyle-reference-pw-1';
 export const ACME = 'Acme Infrastructure';
@@ -25,16 +25,8 @@ main{padding:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 
 /** Serves the "Intranet Status (test page)" on 127.0.0.1; closed at run cleanup. Returns {url, close}. */
 export async function startTestSite(run) {
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(TEST_PAGE);
-  });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const close = run.onCleanup('stop the restyle test page', () => new Promise((resolve) => server.close(() => resolve())));
-  return { url: `http://127.0.0.1:${server.address().port}/`, close };
+  const site = await startPageServer(run, 'stop the restyle test page', htmlPage(TEST_PAGE, 'text/html; charset=utf-8'));
+  return { url: `${site.url}/`, close: site.stop };
 }
 
 /** The device's own vault folder (a run-wide folder would clash between the dark and light devices). */

@@ -1,7 +1,6 @@
 // Questions an agent's action raises in the app, and the user's answers. An outside program is the
 // agent; the answers are clicks in the app's own dialog.
 
-import http from 'node:http';
 import { QUESTION_DIALOG, answerQuestion, askAndAnswer, pendingQuestions, waitForQuestion } from '../lib/approval-flows.mjs';
 import { EXTERNAL_AGENT_NAME, connectExternalAgent } from '../lib/external-agents.mjs';
 import { startRecordingSsh } from '../lib/recording-ssh.mjs';
@@ -12,6 +11,7 @@ import { chatModes, codexChatModes } from '../lib/chat-modes-scenario.mjs';
 import { answerFromNeedsYou } from '../lib/needs-you-scenario.mjs';
 import { answerFromNotification } from '../lib/tray-chat-scenario.mjs';
 import { agentActivity } from '../lib/agent-activity.mjs';
+import { htmlPage, startPageServer } from '../lib/page-server.mjs';
 
 const PASSWORD = 'verify-approvals-password-1';
 const SECRET = 'verify-approvals-secret-3318';
@@ -227,15 +227,8 @@ const LOGIN_PAGE = '<!doctype html><title>Sign in</title><form><input id="user" 
 const FILL_WAIT_MS = 15_000;
 const NO_FILL_WAIT_MS = 4_000;
 
-async function loginPageServer(ctx, label) {
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html' });
-    res.end(LOGIN_PAGE);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  const stop = ctx.run.onCleanup(`stop login page server (${label})`, () => new Promise((resolve) => server.close(resolve)));
-  return { url, stop };
+function loginPageServer(ctx, label) {
+  return startPageServer(ctx.run, `stop login page server (${label})`, htmlPage(LOGIN_PAGE));
 }
 
 const COPIED_TEXT = 'verify-copied-text-5521';
@@ -253,15 +246,8 @@ const SPA_PAGE = '<!doctype html><title>Admin</title><body>'
   + `$("copy").onclick=function(){navigator.clipboard.writeText(${JSON.stringify(COPIED_TEXT)}).then(function(){$("status").textContent="copied"},function(e){$("status").textContent="refused "+e.name})};`
   + '</script></body>';
 
-async function pageServer(ctx, label, html) {
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html' });
-    res.end(html);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  const stop = ctx.run.onCleanup(`stop page server (${label})`, () => new Promise((resolve) => server.close(resolve)));
-  return { url, stop };
+function pageServer(ctx, label, html) {
+  return startPageServer(ctx.run, `stop page server (${label})`, htmlPage(html));
 }
 
 /** Runs `code` in the page at `origin` as the page itself would, from outside the app (no agent request). */
@@ -450,8 +436,8 @@ const SITE_PAGE = (body) => `<!doctype html><title>Router</title><body>${body}<s
 const RESIDUE_LOGIN = '<form method="post" action="/signin"><input id="user" type="text" name="username">'
   + '<input id="pass" type="password" name="password"><button id="go" type="submit">Sign in</button></form>';
 
-async function residueServer(ctx) {
-  const server = http.createServer((req, res) => {
+function residueServer(ctx) {
+  return startPageServer(ctx.run, 'stop page server (script residue)', (req, res) => {
     const js = (body) => {
       res.writeHead(200, { 'content-type': 'text/javascript' });
       res.end(body);
@@ -466,10 +452,6 @@ async function residueServer(ctx) {
     }
     res.end(SITE_PAGE(req.url.startsWith('/login') ? RESIDUE_LOGIN : '<p>About this router</p>'));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  const stop = ctx.run.onCleanup('stop page server (script residue)', () => new Promise((resolve) => server.close(resolve)));
-  return { url, stop };
 }
 
 /** Runs `code` as the page's own script in the page whose address starts with `prefix`, or is it when it ends in a slash. */

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -11,7 +11,7 @@ interface RunContext {
   runDir: string;
   deviceRoot(name: string): string;
   claimDevice(name: string, owner: string): void;
-  onCleanup(label: string, fn: () => void): void;
+  onCleanup(label: string, fn: () => unknown): () => Promise<void>;
   runCleanup(): Promise<unknown>;
 }
 
@@ -202,6 +202,22 @@ describe('verify run context', () => {
     } finally {
       fs.rmSync(run.runDir, { recursive: true, force: true });
       fs.rmSync(run.tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("bounds a scenario's own early stop of a cleanup step by the same limit as run cleanup", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const run = createRunContext();
+    try {
+      const stop = run.onCleanup('a server that never closes', () => new Promise(() => {}));
+      const stopped = expect(stop()).rejects.toThrow('cleanup "a server that never closes" timed out after 45000 ms');
+      await vi.advanceTimersByTimeAsync(45_000);
+      await stopped;
+      await stop();
+    } finally {
+      vi.useRealTimers();
+      await run.runCleanup();
+      fs.rmSync(run.runDir, { recursive: true, force: true });
     }
   });
 

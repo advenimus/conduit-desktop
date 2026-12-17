@@ -86,7 +86,7 @@ function createCleanupRegistry(log) {
     return async () => {
       if (task.done) return;
       task.done = true;
-      await fn();
+      await withTimeout(Promise.resolve().then(fn), CLEANUP_STEP_TIMEOUT_MS, `cleanup "${label}"`);
     };
   }
 
