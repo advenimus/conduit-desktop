@@ -991,6 +991,10 @@ instructions.
 - All devices run on one machine, so they share the sync identity's hardware hint (`hw_hint`, the
   macOS IOPlatformUUID); each still gets its own device id.
 - Native web views do not appear in page screenshots.
+- Serve a page the app's browser opens with `startPageServer(ctx.run, label, handler)` (`lib/page-server.mjs`;
+  `htmlPage(html)` is a handler for one fixed page). The browser opens connections before it has a
+  request for them, and a plain `server.close()` waits on such a connection forever; `stop()` closes
+  them all.
 - A device root (`/tmp/cv-<id>/<name>`) lives for the whole run, so a later scenario that launches the
   same name would get the earlier sign-in, settings, recent vaults and device id. `ctx.launchDevice`
   therefore refuses a name another scenario of the run already launched (a relaunch inside the same

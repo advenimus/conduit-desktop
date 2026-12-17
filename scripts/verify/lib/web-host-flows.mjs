@@ -2,23 +2,17 @@
 // (the main window, the hidden host, or no window), and what the host costs.
 
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { invoke, mainEval } from './ui.mjs';
+import { htmlPage, startPageServer } from './page-server.mjs';
 
 const COUNTER_PAGE = '<!doctype html><title>Live counter</title><body style="margin:0;background:#1d6b3a;color:#fff;font:48px sans-serif">'
   + '<div id="n">0</div><script>let n=0;setInterval(()=>{n++;document.getElementById("n").textContent=String(n)},100)</script></body>';
 
 /** A local page whose number goes up ten times a second. Stopped when the scenario ends. */
 export async function counterPage(ctx, label) {
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html' });
-    res.end(COUNTER_PAGE);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${server.address().port}/`;
-  const stop = ctx.run.onCleanup(`stop counter page (${label})`, () => new Promise((resolve) => server.close(resolve)));
-  return { url, stop };
+  const page = await startPageServer(ctx.run, `stop counter page (${label})`, htmlPage(COUNTER_PAGE));
+  return { url: `${page.url}/`, stop: page.stop };
 }
 
 /**
