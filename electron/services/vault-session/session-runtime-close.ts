@@ -68,11 +68,17 @@ export async function releaseLease(parts: CloseParts, pending: boolean, timeoutM
   return true;
 }
 
-/** A lease granted after this vault stopped belongs to nobody: give it back instead of holding the vault for 90 s. */
-export async function releaseLateGrant(parts: Pick<CloseParts, 'host' | 'ids' | 'client'>, leaseId: string, pending: boolean): Promise<void> {
-  const { host, client, ids } = parts;
+/**
+ * A lease granted after this vault stopped belongs to nobody: give it back instead of holding the
+ * vault for 90 s. The grant took over this device's session row, so this release is the one that
+ * leaves the row's marker and pending flag.
+ */
+export async function releaseLateGrant(parts: Pick<CloseParts, 'host' | 'ids' | 'client' | 'lease'>, leaseId: string, pending: boolean): Promise<void> {
+  const { host, client, ids, lease } = parts;
+  const marker = lease.markerToSend();
   try {
-    const res = await client.release({ ...ids, leaseId, marker: null, pending });
+    const res = await client.release({ ...ids, leaseId, marker, pending });
+    if (res.kind === 'ok' && marker !== null) lease.markerAcknowledged(marker);
     host.logger.info(`${P} released a lease granted after the vault closed`, { result: res.kind });
   } catch (err) {
     host.logger.error(`${P} release of a late grant threw`, errorMeta(err));

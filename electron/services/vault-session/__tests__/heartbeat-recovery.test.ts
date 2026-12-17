@@ -219,4 +219,29 @@ describe('HeartbeatLoop: lost, displaced, offline, sleep', () => {
     expect(releases[0].args).toMatchObject({ p_lease_id: LEASE_2, p_written_vv: null, p_pending: false });
     expect(h.lease.leaseId()).toBeNull();
   });
+
+  it('a grant released after stop carries the unacknowledged marker and reports pending when the context is unknown', async () => {
+    const late = deferred<RpcResult>();
+    h.t.rpc.handle('vault_session_acquire', () => late.promise);
+    h.t.rpc.enqueue('vault_session_release', rpcOk(null));
+    h.lease.onAcquire({ kind: 'unconfirmed', reason: 'network', detail: 'network' }, h.t.clock.now());
+    h.lease.markerPublished({ dev: 42, ms: 1000, c: 1 });
+    let contextGone = false;
+    h.loop = h.makeLoop({
+      context: () => {
+        if (contextGone) throw new Error('replica closed');
+        return h.ctx;
+      },
+    });
+    h.loop.start();
+    const run = h.loop.beatNow();
+    h.loop.stop();
+    contextGone = true;
+    late.resolve(granted(LEASE_2));
+    await run;
+    const releases = h.t.rpc.callsOf('vault_session_release');
+    expect(releases).toHaveLength(1);
+    expect(releases[0].args).toMatchObject({ p_lease_id: LEASE_2, p_written_vv: { '42': [1000, 1] }, p_pending: true });
+    expect(h.lease.markerToSend()).toBeNull();
+  });
 });

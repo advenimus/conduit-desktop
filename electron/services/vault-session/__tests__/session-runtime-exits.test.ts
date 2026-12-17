@@ -11,7 +11,7 @@ import { HEARTBEAT_MS, OFFLINE_RETRY_MS } from '../heartbeat.js';
 import { LeaseTracker } from '../lease.js';
 import { PersonalVaultRuntime, type RuntimeDeps } from '../session-runtime.js';
 import { SessionClient, type AcquireResult } from '../session-client.js';
-import { deferred, denied, granted as grantedAnswer } from './heartbeat-harness.js';
+import { deferred, denied, granted as grantedAnswer, okBeat } from './heartbeat-harness.js';
 import { LINEAGE, NONCE, OWN, RuntimeEngine, RuntimeReplica, USER } from './runtime-fakes.js';
 import { TS } from './session-client-fixtures.js';
 import type { RpcResult } from '../host.js';
@@ -151,6 +151,46 @@ describe('lock and conflict answers', () => {
     expect(r.t.sessionEvents.of('vault:session-displaced')).toEqual([]);
   });
 
+  it('[Use here instead] in the last seconds of the 60 s window follows the server answer, not the timeout', async () => {
+    const r = rig();
+    const late = deferred<RpcResult>();
+    r.t.rpc.enqueue('vault_session_acquire', denied());
+    r.t.rpc.handle('vault_session_acquire', (args) => (args.p_takeover === true ? late.promise : denied()));
+    r.t.rpc.handle('vault_session_release', () => rpcOk(null));
+    r.t.rpc.handle('vault_session_heartbeat', () => okBeat());
+    r.runtime.start({ kind: 'unconfirmed', reason: 'network', detail: 'network' });
+    await r.t.clock.advance(OFFLINE_RETRY_MS);
+    expect(r.t.sessionEvents.of('vault:session-conflict')).toHaveLength(1);
+    await r.t.clock.advance(RECONNECT_ANSWER_MS - 5_000);
+    const answering = r.runtime.answerConflict('use-here');
+    await r.t.clock.advance(10_000);
+    late.resolve(grantedAnswer('55555555-5555-4555-8555-555555555558'));
+    await answering;
+    await r.t.clock.advance(20_000);
+    expect(r.t.sessionEvents.of('vault:session-displacing')).toEqual([]);
+    expect(r.t.sessionEvents.of('vault:session-displaced')).toEqual([]);
+    expect(r.t.access.log).toEqual([]);
+    expect(r.runtime.isSoftLocked()).toBe(false);
+    expect(r.lease.leaseId()).toBe('55555555-5555-4555-8555-555555555558');
+    expect(r.lease.isConfirmed(r.t.clock.now())).toBe(true);
+    expect(releases(r)).toEqual([]);
+  });
+
+  it('a refused take-over is no unanswered timeout: the next denied retry asks again', async () => {
+    const r = rig();
+    r.t.rpc.enqueue('vault_session_acquire', denied());
+    r.t.rpc.handle('vault_session_acquire', () => denied());
+    r.runtime.start({ kind: 'unconfirmed', reason: 'network', detail: 'network' });
+    await r.t.clock.advance(OFFLINE_RETRY_MS);
+    expect(r.t.sessionEvents.of('vault:session-conflict')).toHaveLength(1);
+    await r.runtime.answerConflict('use-here');
+    expect(r.t.rpc.callsOf('vault_session_acquire').at(-1)?.args.p_takeover).toBe(true);
+    await r.t.clock.advance(RECONNECT_ANSWER_MS);
+    expect(r.t.sessionEvents.of('vault:session-displaced')).toEqual([]);
+    expect(r.runtime.isSoftLocked()).toBe(false);
+    expect(r.t.sessionEvents.of('vault:session-conflict')).toHaveLength(2);
+  });
+
   it('[Use here instead] after the 60 s soft lock sends no take-over', async () => {
     const r = rig();
     r.t.rpc.enqueue('vault_session_acquire', denied(), grantedAnswer('55555555-5555-4555-8555-555555555556'));
@@ -199,6 +239,52 @@ describe('a take-over answer that arrives after the session stopped', () => {
     expect(r.lease.state()).toEqual(leaseBefore);
     expect(r.replica.writes).toEqual([]);
     expect(r.replica.local()).toBe(localBefore);
+  });
+
+  it.each([
+    ['left changes unpublished', { published: false, timedOut: true, pendingPublish: true, marker: null }, true],
+    ['published', { published: true, timedOut: false, pendingPublish: false, marker: null }, false],
+  ] as const)('the release of a grant after a lock that %s reports the lock\'s pending flag and unacknowledged marker', async (_label, final, pending) => {
+    const r = rig();
+    r.replica.throwsWhenClosed = true;
+    const { answering, answer } = await askingTakeover(r);
+    r.engine.final = final;
+    r.lease.markerPublished(MARKER);
+    await r.runtime.lock();
+    answer(grantedAnswer(LATE_LEASE));
+    await answering;
+    const late = releases(r).filter((a) => a.p_lease_id === LATE_LEASE);
+    expect(late).toHaveLength(1);
+    expect(late[0]).toMatchObject({ p_pending: pending, p_written_vv: { '9': [800, 0] } });
+  });
+
+  it('the release of a grant during a displacement that could not save reports pending', async () => {
+    const r = rig();
+    r.replica.throwsWhenClosed = true;
+    const { answering, answer } = await askingTakeover(r);
+    r.engine.final = { published: false, timedOut: true, pendingPublish: true, marker: null };
+    void r.runtime.answerConflict('lock-here');
+    await r.t.clock.advance(20_000);
+    expect(r.runtime.isSoftLocked()).toBe(true);
+    answer(grantedAnswer(LATE_LEASE));
+    await answering;
+    expect(releases(r).filter((a) => a.p_lease_id === LATE_LEASE)).toEqual([expect.objectContaining({ p_pending: true })]);
+  });
+
+  it('a heartbeat re-acquire granted after a lock is released with the lock\'s pending flag', async () => {
+    const r = rig();
+    r.replica.throwsWhenClosed = true;
+    const late = deferred<RpcResult>();
+    r.t.rpc.handle('vault_session_acquire', () => late.promise);
+    r.t.rpc.handle('vault_session_release', () => rpcOk(null));
+    r.runtime.start({ kind: 'unconfirmed', reason: 'network', detail: 'network' });
+    await r.t.clock.advance(OFFLINE_RETRY_MS);
+    expect(r.t.rpc.callsOf('vault_session_acquire')).toHaveLength(1);
+    r.engine.final = { published: false, timedOut: true, pendingPublish: true, marker: null };
+    await r.runtime.lock();
+    late.resolve(grantedAnswer(LATE_LEASE));
+    await r.t.clock.advance(10);
+    expect(releases(r).filter((a) => a.p_lease_id === LATE_LEASE)).toEqual([expect.objectContaining({ p_pending: true })]);
   });
 
   it('a grant while a displacement runs is given back and writes no owner claim', async () => {
