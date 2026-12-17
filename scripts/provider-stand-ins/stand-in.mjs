@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { loadClaudeTape } from './claude/tape.mjs';
 import { loadCodexTape } from './codex/tape.mjs';
 import { StandInError } from './errors.mjs';
-import { writeStateFile } from './state-file.mjs';
+import { appendChange, createStateFile, readStateFile } from './state-file.mjs';
 
 export { standInTitle } from './naming.mjs';
 
@@ -51,12 +51,9 @@ function handle({ dir, ownsDir, executable, stateFile, extra }) {
     executable,
     ...extra,
     /** Lets the oldest naming reply held by `holdName` go on; a later naming run is held again. */
-    releaseName: () => {
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      writeStateFile(stateFile, { ...state, namesReleased: (state.namesReleased ?? 0) + 1 });
-    },
+    releaseName: () => appendChange(stateFile, { release: 'name' }),
     /** What the stand-in has replayed so far: { tapes, position, diverged, log }. */
-    state: () => JSON.parse(fs.readFileSync(stateFile, 'utf8')),
+    state: () => readStateFile(stateFile),
     close() {
       if (!ownsDir) return;
       // A process still running would write its state into the folder as it is removed.
@@ -94,7 +91,7 @@ export function createClaudeStandIn({ tapes, dir, name = 'claude', exposeMcpConf
   const stateFile = path.join(root, `${name}-state.json`);
   const executable = path.join(root, 'bin', name);
   fs.mkdirSync(configDir, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify({ tapes, position: { segment: 0 }, ids: {}, diverged: null, log: [], holdName, nameToolCall, ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
+  createStateFile(stateFile, { tapes, position: { segment: 0 }, ids: {}, diverged: null, log: [], holdName, nameToolCall, ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) });
   writeExecutable(executable, { CLAUDE_CONFIG_DIR: configDir }, FAKE_CLAUDE, stateFile);
   return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { configDir } });
 }
@@ -116,8 +113,8 @@ export function createCodexStandIn({ tapes, dir, name = 'codex', userMcpServers 
   const stateFile = path.join(root, `${name}-state.json`);
   const executable = path.join(root, 'bin', name);
   fs.mkdirSync(codexHome, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify({ tapes, userMcpServers, hold: holdReply ? 'reply' : null, holdName, nameToolCall, position: { tape: 0 }, diverged: null, log: [], ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) }, null, 2));
+  createStateFile(stateFile, { tapes, userMcpServers, hold: holdReply ? 'reply' : null, holdName, nameToolCall, position: { tape: 0 }, diverged: null, log: [], ...(exposeMcpConfig ? { exposeMcpConfig: true } : {}) });
   writeExecutable(executable, { CODEX_HOME: codexHome }, FAKE_CODEX, stateFile);
-  const release = () => writeStateFile(stateFile, { ...JSON.parse(fs.readFileSync(stateFile, 'utf8')), hold: null });
+  const release = () => appendChange(stateFile, { release: 'reply' });
   return handle({ dir: root, ownsDir: !dir, executable, stateFile, extra: { codexHome, release } });
 }
