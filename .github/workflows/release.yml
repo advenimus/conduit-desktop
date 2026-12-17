@@ -407,7 +407,12 @@ jobs:
           npm ci
           npm run build
 
-      # The relay and the server function have their own tsconfig (tests included), outside the app's tsc.
+      # MCP tests, the relay and the server function have their own tsconfig (tests included), outside the app's tsc.
+      - name: Type-check MCP server with its tests
+        if: matrix.platform == 'linux'
+        working-directory: mcp
+        run: npm run typecheck
+
       - name: Type-check relay
         if: matrix.platform == 'linux'
         working-directory: relay

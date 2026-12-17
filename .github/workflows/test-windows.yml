@@ -53,7 +53,11 @@ jobs:
           npm ci
           npm run build
 
-      # ── Type-check relay and server function (own tsconfigs, outside the app's tsc) ──
+      # ── Type-check MCP tests, relay and server function (own tsconfigs, outside the app's tsc) ──
+      - name: Type-check MCP server with its tests
+        working-directory: mcp
+        run: npm run typecheck
+
       - name: Type-check relay
         working-directory: relay
         run: |
