@@ -166,7 +166,7 @@ describe('the agent helper only talks to this user\'s Conduit app', () => {
     });
     const received = await otherProgram(() => '');
     const client = await ConduitClient.connect();
-    const reveal = client.credentialGet('c1', { reveal: true, purpose: 'read it out' });
+    const reveal = client.credentialGet('c1', { purpose: 'read it out' });
     await vi.waitFor(() => expect(received).toHaveLength(1));
     expect(limits.mock.calls.map(([ms]) => ms)).toEqual([10_000]);
     sockets[0].emit('timeout');

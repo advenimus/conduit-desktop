@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ConduitClient } from '../ipc-client.js';
+import { type InputSchema } from '../input-schema.js';
 import { buildToolRegistry } from '../tool-registry.js';
 import { TOOL_CLASSES, toolCallClass, type ToolClass } from '../tool-classes.js';
 import { fillRequired, startStandInApp, TOOL_ARGS, type StandInApp } from './tool-call-fixtures.js';
@@ -28,7 +29,7 @@ describe('tool classes reach the main process unchanged', () => {
   for (const [tool, entry] of registry) {
     it(`${tool}: the requests it sends carry its class`, async () => {
       const client = await ConduitClient.connect();
-      const args = { ...fillRequired(entry.definition.inputSchema), ...TOOL_ARGS[tool] };
+      const args = { ...fillRequired(entry.definition.inputSchema as InputSchema), ...TOOL_ARGS[tool] };
       for (const targetIsOwn of [true, false]) {
         app.take();
         await entry.handler(client, args).catch(() => null);

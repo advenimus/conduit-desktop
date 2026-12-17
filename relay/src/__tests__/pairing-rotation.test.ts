@@ -65,6 +65,7 @@ async function computer() {
     now: () => Date.now(),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    onResume: () => () => {},
     emit: (view) => void views.push(view),
     onPaired: (account) => void paired.push(account),
   };

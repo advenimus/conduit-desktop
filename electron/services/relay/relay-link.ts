@@ -243,11 +243,12 @@ export class RelayLink {
 
   /**
    * The computer woke. Its timers did not run while it slept, so the grace since the last live answer
-   * says nothing about the time that passed: an open link is closed and joins again only with a token
-   * the server mints now that lists it as live. A link still joining mints its token now anyway.
+   * says nothing about the time that passed: a link with a socket, open or still joining, is closed and
+   * joins again only with a token the server mints now that lists it as live. A link still asking for
+   * its token starts the grace when the answer comes.
    */
   private resumed(): void {
-    if (this.stopped || this.status !== 'open') return;
+    if (this.stopped || this.socket === null) return;
     this.socket?.close(1000);
     this.ended({ detail: 'resumed' });
   }

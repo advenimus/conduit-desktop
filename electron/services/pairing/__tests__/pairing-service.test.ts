@@ -118,9 +118,10 @@ function world(opts: { rpc?: Partial<Record<string, (args: Record<string, unknow
       t.fn();
     }
   };
-  /** The computer sleeps for `ms`: the wall clock moves on, no timer runs, then it wakes. */
+  /** The computer sleeps for `ms`: the wall clock moves on, timers stand still (so each is due `ms` later), then it wakes. */
   const sleep = (ms: number) => {
     clock.now += ms;
+    for (const t of timers) t.at += ms;
     for (const listener of [...wakeListeners]) listener();
   };
   return { service, calls, views, kept, removed, relays, qrTexts, clock, advance, sleep, paired, pendingTimers: () => timers.length, wakeListeners: () => wakeListeners.size, last: () => views.at(-1)! };
@@ -225,13 +226,20 @@ describe('pairing a phone from the host app', () => {
     expect(w.wakeListeners()).toBe(0);
   });
 
-  it('keeps showing the code on a wake within its life, and still ends it on time', async () => {
+  it('keeps showing the code on a wake within its life, and still ends it on time, not late by the time slept', async () => {
     const w = world();
     await w.service.start();
-    w.sleep(200_000);
+    w.advance(60_000);
+    w.sleep(100_000);
     expect(w.last().phase).toBe('showing');
-    w.advance(100_001);
+    w.sleep(40_000);
+    expect(w.last().phase).toBe('showing');
+    w.advance(100_000);
+    expect(w.last().phase).toBe('showing');
+    w.advance(1);
     await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'expired' }));
+    expect(w.relays[0].stopped).toBe(true);
+    expect(w.pendingTimers()).toBe(0);
     expect(w.wakeListeners()).toBe(0);
   });
 
@@ -605,6 +613,29 @@ describe('pairing a phone from the host app', () => {
     expect(w.removed).toEqual([PAIRING_ID]);
     expect(w.pendingTimers()).toBe(0);
     expect(w.wakeListeners()).toBe(0);
+  });
+
+  it('ends an unfinished hand-over when the phone stops waiting, not late by the time slept, after a wake within its wait', async () => {
+    const w = world({
+      rpc: {
+        pairing_confirm: () => {
+          w.relays[0].state('waiting', 'closed 1006');
+          return { data: { id: PAIRING_ID, status: 'active' }, error: null };
+        },
+        pairing_remove: () => ({ data: { id: PAIRING_ID, status: 'removed' }, error: null }),
+      },
+    });
+    const { phone, relay } = await showAndScan(w);
+    relay.deliver(phone.confirm());
+    await w.service.confirm(true);
+    w.sleep(100_000);
+    w.advance(229_999);
+    expect(w.last()).toEqual({ phase: 'saving' });
+    w.advance(1);
+    await vi.waitFor(() => expect(w.last()).toMatchObject({ phase: 'failed', reason: 'link-broken' }));
+    expect(w.calls.map((c) => c.fn)).toEqual(['pairing_start', 'pairing_confirm', 'pairing_remove']);
+    expect(w.removed).toEqual([PAIRING_ID]);
+    expect(w.pendingTimers()).toBe(0);
   });
 
   it('gives up at once when the relay removes the link during the hand-over, and keeps the keys while the server cannot end it', async () => {

@@ -52,7 +52,8 @@ refuses a first message after the expiry by its own clock, and the server refuse
 pairing after the expiry by its clock, so a phone that ignores the expiry gets nowhere. The expiry
 and the phone's wait for `linked` (step 7) are wall time: when the computer wakes from a sleep past
 either, the host ends the pairing at once and says why, rather than when a timer that stood still
-through the sleep comes round.
+through the sleep comes round. On a wake before either, the host times it again from the wall time
+left, so it still ends on time.
 
 ## The link through the relay
 

@@ -445,6 +445,30 @@ describe('the desktop side of a relay link', () => {
     expect(h.wakes.size).toBe(0);
   });
 
+  it('after a wake while its socket is still joining, serves nothing until the server says again that the link is live', async () => {
+    const h = harness({ silenceMs: 3_600_000 });
+    h.link.start();
+    await flush();
+    const joining = h.latest();
+    expect(h.link.state).toBe('connecting');
+    const asked = h.asks();
+    h.wake();
+    expect(joining.closedWith).toBe(1000);
+    expect(h.link.state).toBe('waiting');
+    joining.events.onOpen();
+    joining.events.onMessage(Buffer.from([1]), true);
+    expect(h.link.state).toBe('waiting');
+    expect(h.frames).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.asks()).toBeGreaterThan(asked);
+    expect(h.sockets).toHaveLength(2);
+    h.latest().events.onOpen();
+    h.latest().events.onMessage(Buffer.from([2]), true);
+    expect(h.frames).toEqual([Buffer.from([2])]);
+    h.link.stop();
+  });
+
   it('a wake leaves a link that is not open as it is', async () => {
     const h = harness({ tokens: [null] });
     h.link.start();
