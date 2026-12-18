@@ -16,6 +16,7 @@ Major dependency upgrades to resolve remaining moderate vulnerabilities and mode
 | 5 | eslint, typescript-eslint | 8.x / 7.x | 10.0.2 / 8.56.1 | Done |
 | 6 | electron | 34.x | 35.7.5 | Done |
 | 7 | electron, better-sqlite3, nan (override) | 41.10.4 / 12.8.0 / 2.26.2 | 44.4.5 / 13.0.3 / 2.29.0 | Done |
+| 8 | electron (security patch) | 44.4.5 | 44.13.3 | Done (open CVEs listed in Phase 8) |
 
 ## Verification Gate (after each phase)
 
@@ -69,7 +70,7 @@ Electron 41 reached end of life on 2026-08-25. 44 is supported until 2027-03-02.
 - `better-sqlite3` 12 → 13: 12.x does not compile against the V8 in Electron 42+. 13 uses N-API and ships prebuilds for every platform, so the same binary also loads in plain Node (the vault tests now run under Vitest).
 - `overrides.nan` 2.26.2 → 2.29.0: older nan fails against the V8 in Electron 42+. electron-builder rebuilds the optional `cpu-features` (ssh2) and fails packaging when that build fails.
 - `postinstall` runs `install-electron`: from Electron 42, `npm install` no longer downloads the Electron binary, and `stamp-electron-dev.cjs` needs it.
-- Clipboard: Electron 44 made the main-process `clipboard` async (W3C `ClipboardItem`) and removed `availableFormats`/`readBuffer`. `electron/services/rdp/clipboard-files.ts` and `session.ts` were migrated. Every Electron clipboard call goes through `clipboardCall()`, which keeps the event loop awake and times out: on Linux the promises can stall until something wakes the main loop (electron/electron#54296, fixed on the 44-x-y branch after 44.4.5; the wrapper stays harmless once that ships). The macOS file write now goes through Electron because the old osascript `writeObjects` dropped items on macOS 27. The Linux xclip write now ignores stdio; before, the forked xclip kept the pipe open, so every write blocked the main thread for 5s and reported failure.
+- Clipboard: Electron 44 made the main-process `clipboard` async (W3C `ClipboardItem`) and removed `availableFormats`/`readBuffer`. `electron/services/rdp/clipboard-files.ts` and `session.ts` were migrated. Every Electron clipboard call goes through `clipboardCall()`, which keeps the event loop awake and times out: on Linux the promises can stall until something wakes the main loop (electron/electron#54296, fixed in 44.5.0 by #54308; the wrapper stays as a harmless guard). The macOS file write now goes through Electron because the old osascript `writeObjects` dropped items on macOS 27. The Linux xclip write now ignores stdio; before, the forked xclip kept the pipe open, so every write blocked the main thread for 5s and reported failure.
 - Web tabs use `webContents.navigationHistory` and the `did-start-navigation` details object (the old calls are deprecated).
 - Linux: `roundedCorners: false` on the frameless transparent windows, since Electron 43 rounds frameless windows by default.
 - CI and CONTRIBUTING move to Node 22 (Electron and better-sqlite3 13 require it).
@@ -77,6 +78,17 @@ Electron 41 reached end of life on 2026-08-25. 44 is supported until 2027-03-02.
 - Accepted behavior changes: macOS 13+ is required (44); file dialogs without `defaultPath` open in Downloads (43).
 - Follow-ups in the same pass: `sharp` 0.35.4 (fixes GHSA-rgj7-g3m4-5g8c) and `electron-builder` 26.16.1 (fixes `CSC_LINK` keychain signing on macOS 27, #10066; npm's `latest` tag still points at 26.15.x, so the range is pinned to `^26.16.1`). `scripts/afterPack.cjs` now drops other platforms' prebuilt native binaries (`scripts/prune-native-prebuilds.cjs`), which more than offsets Electron 44's larger framework.
 - Next: `safeStorage` sync methods are deprecated in 45 and removed in 46. The async API exists from 42.
+
+### Phase 8: Electron 44.4.5 → 44.13.3 (security)
+
+Web tabs load any site in a Chromium `WebContentsView`, so Chromium security backports reach users only through an Electron bump.
+
+- 44.13.0 (Chromium 152.0.7977.169, Node 24.24.0) carries the backports for CVE-2026-147916 and CVE-2026-147941 (ANGLE, `patches/angle/cherry-pick-f42ad8acfff2.patch` and `cherry-pick-e844f408463a.patch`) and CVE-2026-148031 (GPU, `patches/chromium/cherry-pick-b60b30bf328e.patch`), plus every security backport since 44.4.5.
+- CVE-2026-148058 (Network use after free, Chromium bug 580617849, rated Low by Chrome) has no backport in any 44.x or 45.x release as of 2026-12-17. Electron 46 is on Chromium 160, past the Chrome 159.0.8154.58 fix; revisit when 46 is stable.
+- 44.13.1 and 44.13.2 add only patch files: three FFmpeg mov/opus demuxer fixes (Chromium bugs 567936264, 589666180) and two Blink layout fixes ("eagerly detach LayoutObjects on moveBefore() and slot moves", which covers CVE-2026-153307, Chromium bug 581885400). The Chrome 158 and 159 CVEs published 2026-12-16 that desktop Electron ships were already backported in 44.13.0, except CVE-2026-141800 and CVE-2026-141806 (FileSystem, Chromium bugs 576632066 and 569370393, rated Low by Chrome, 9.6 by CVSS, need the user to act on a crafted page). Neither bug ID is in any 44.x patch set; 45.8.1 (Chromium 156.0.8078.157) has both fixes in its base.
+- 44.13.3 adds two patch files: V8 `cherry-pick-c00d450dc609` (CVE-2026-143945, critical use after free in `JSON.parse`, V8 bug 567483993) and FFmpeg `cherry-pick-69fcec9338cd` (Ogg demuxer, Chromium bug 589800522). The V8 bug reaches both the main process (Node runs on Chromium's V8) and any page in a web tab.
+- Still open on 44.13.3 (as of 2026-12-18): CVE-2026-155242 (FileAPI use after free, Chrome critical, Chromium bug 589815779) and CVE-2026-155243 (XSLT use after free, High, bug 573566109). Neither bug ID is in any 44.x patch set and the vulnerable code is in Chromium 152. 45.8.2 has the FileAPI fix in its base but not the XSLT fix.
+- Same Node ABI (`NODE_MODULE_VERSION` 149), so native modules load unchanged. 44.5.0 to 44.13.3 has no breaking changes. Behavior fixes near code this app uses: draggable regions no longer apply under child `WebContentsView`s (#55819), macOS `autoUpdater` resumes downloads (#54204), and Linux re-added `WebContentsView`s stay on top (#54798).
 
 ## Rollback
 
@@ -96,7 +108,7 @@ macOS identifies an app for the Local Network permission partly by a fingerprint
 
 `scripts/afterPack.cjs` rewrites that UUID to a value derived from `com.conduit.app` before electron-builder signs, and `scripts/stamp-electron-dev.cjs` does the same for the npm Electron.app using `com.conduit.app.dev`. The grant then follows Conduit (or Conduit Dev), not the Electron version.
 
-Verified: Electron `41.0.3` produces `4C4C4450-5555-3144-A175-A5A5EB513DF3`; Electron `41.10.4` produces `4C4C4461-5555-3144-A1D9-15C795D7EB04`; Electron `44.4.5` produces `4C4C44F8-5555-3144-A1B8-270B7145EDA0`. Without the rewrite, a patch-level Electron bump is enough to change the identity.
+Verified: Electron `41.0.3` produces `4C4C4450-5555-3144-A175-A5A5EB513DF3`; Electron `41.10.4` produces `4C4C4461-5555-3144-A1D9-15C795D7EB04`; Electron `44.4.5` produces `4C4C44F8-5555-3144-A1B8-270B7145EDA0`; Electron `44.13.0` produces `4C4C4481-5555-3144-A121-8523BF416D97`; Electron `44.13.2` produces `4C4C4485-5555-3144-A11B-77CEBBDC4941`; Electron `44.13.3` produces `4C4C44A7-5555-3144-A134-F395154C59C7`. Without the rewrite, a patch-level Electron bump is enough to change the identity.
 
 When the fingerprint changes, macOS can treat the build as a different program. The app disappears from System Settings › Privacy & Security › Local Network, and there is no supported way to reset that permission or put the entry back by hand.
 
