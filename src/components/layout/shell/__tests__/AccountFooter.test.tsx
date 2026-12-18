@@ -1,11 +1,8 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../../lib/openDashboard", () => ({ openKnowledgeView: vi.fn() }));
-
 import AccountFooter from "../AccountFooter";
 import { useAuthStore } from "../../../../stores/authStore";
-import { openKnowledgeView } from "../../../../lib/openDashboard";
 
 function setup(mode: "authenticated" | "cached" | "local") {
   useAuthStore.setState({
@@ -33,7 +30,7 @@ afterEach(() => {
 });
 
 describe("AccountFooter", () => {
-  it("is one 32px band under a hairline, level with the vault footer: the email, then Knowledge and Settings (Home is a pinned tab), then Sign Out", () => {
+  it("is one 32px band under a hairline, level with the vault footer: the email, then Settings (Home is a pinned tab; Knowledge sits in the vault footer), then Sign Out", () => {
     setup("authenticated");
     expect(footer().className).toContain("border-t");
     expect(footer().className).toContain("border-divider");
@@ -41,16 +38,14 @@ describe("AccountFooter", () => {
     expect(footer().querySelectorAll(".border-t")).toHaveLength(0);
     expect(buttonsIn(footer()).map(describeButton)).toEqual([
       { text: "ops@example.com", title: "Account settings", aria: undefined },
-      { title: "Knowledge", aria: "Knowledge", text: undefined },
       { title: "Settings (Ctrl+,)", aria: "Settings", text: undefined },
       { title: "Sign out", aria: "Sign out", text: undefined },
     ]);
   });
 
-  it("goes to Knowledge from its button and has no Home button", () => {
+  it("has no Knowledge or Home button", () => {
     setup("authenticated");
-    fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
-    expect(openKnowledgeView).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Knowledge" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Home" })).toBeNull();
   });
 
