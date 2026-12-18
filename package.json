@@ -88,7 +88,7 @@
     "autoprefixer": "^10.4.19",
     "concurrently": "^9.2.1",
     "cross-env": "^10.1.0",
-    "electron": "44.13.2",
+    "electron": "44.13.3",
     "electron-builder": "^26.16.1",
     "eslint": "^10.0.2",
     "fast-check": "^4.10.2",
