@@ -11,9 +11,11 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import type { SyncStateResponse, SyncStatus } from "../../../types/sync";
 import type { EntryMeta, FolderData } from "../../../types/entry";
+import { openKnowledgeView } from "../../../lib/openDashboard";
 
 const showContextMenu = vi.hoisted(() => vi.fn(async (..._args: unknown[]): Promise<string | null> => null));
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu }));
+vi.mock("../../../lib/openDashboard", () => ({ openKnowledgeView: vi.fn() }));
 
 // Stores read settings through window.electron while these modules load.
 vi.hoisted(() => {
@@ -435,7 +437,7 @@ describe("VaultPanel footer", () => {
     expect(footer().textContent).not.toMatch(/entries|entry/);
   });
 
-  it("keeps only what describes the vaults: the count and the sync buttons, on one row", () => {
+  it("keeps only what describes the vaults: the count, Knowledge and the sync buttons, on one row", () => {
     setup({ signedIn: "authenticated" });
     expect(footer().className).toContain("border-divider");
     expect([...footer().children]).toHaveLength(1);
@@ -443,14 +445,31 @@ describe("VaultPanel footer", () => {
     expect(row.className).toContain("h-8");
     expect(row.firstElementChild?.firstElementChild?.textContent).toBe("2 entries");
     expect(buttonsIn(row).map(describeButton)).toEqual([
+      { aria: "Knowledge", title: "Knowledge", text: undefined, pressed: undefined },
       { aria: "Sync for Acme Infrastructure: Up to date", title: expect.stringContaining("Up to date"), text: undefined, pressed: undefined },
     ]);
   });
 
-  it("leaves Home, Knowledge, Settings, the account and Sign Out to the account footer under the chats", () => {
+  it("opens Knowledge from the first icon after the count", () => {
+    setup();
+    const row = footer().firstElementChild as HTMLElement;
+    expect(buttonsIn(row)[0]).toBe(screen.getByRole("button", { name: "Knowledge" }));
+    expect(row.firstElementChild?.firstElementChild?.nextElementSibling).toBe(buttonsIn(row)[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
+    expect(openKnowledgeView).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Knowledge reachable with no vault open", () => {
+    setup();
+    act(() => useVaultStore.setState({ openVaults: [], isUnlocked: false } as never));
+    expect(footer().querySelector("[data-cv-vaults-count]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Knowledge" })).toBeInTheDocument();
+  });
+
+  it("leaves Home, Settings, the account and Sign Out to the account footer under the chats", () => {
     setup({ signedIn: "authenticated" });
     expect(document.querySelector("[data-sidebar-panel]")!.querySelector("[data-cv-account-footer]")).toBeNull();
-    for (const name of ["Home", "Knowledge", "Settings", "Sign out", "ops@example.com", "Sign in to start a free Pro trial"]) {
+    for (const name of ["Home", "Settings", "Sign out", "ops@example.com", "Sign in to start a free Pro trial"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryByRole("heading", { name: "Sign out of Conduit?" })).toBeNull();

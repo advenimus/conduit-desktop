@@ -21,6 +21,7 @@ import PersonalSyncIndicator from "../sync/PersonalSyncIndicator";
 import { showContextMenu } from "../../utils/contextMenu";
 import { useFrontVaultName, useOpenVaultCount } from "../vault-panel/useFrontVaultName";
 import { withShortcut } from "../../lib/shortcutLabel";
+import { openKnowledgeView } from "../../lib/openDashboard";
 import { blankAreaMenu, headerCreateMenu, parseCreateAction, runCreateAction } from "../entries/createMenu";
 
 const CREATE_DISABLED_REASON = "View-only access";
@@ -317,7 +318,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
           )}
         </div>
       )}
-      {/* Footer: what describes the vaults. Home, Settings and the account sit under the chats. */}
+      {/* Footer: what describes the vaults, and Knowledge. Settings and the account sit under the chats. */}
       <div data-cv-sidebar-footer className="shrink-0 border-t border-divider">
         <div className="flex h-8 items-center justify-between gap-1 px-2">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -328,6 +329,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
                   : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
               </span>
             )}
+            <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
             <PersonalSyncIndicator />
             <CloudSyncIndicator />
             <TeamSyncIndicator />
