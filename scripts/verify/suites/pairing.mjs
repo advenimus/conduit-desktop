@@ -365,7 +365,7 @@ export default {
     },
     {
       id: 'host-pushes-through-the-server',
-      title: 'A question waiting at the host makes the server push to the paired phone, and a token APNs refuses is dropped',
+      title: 'The host pushes only while the user is away: nothing while at it, a held question when the screen locks; the server pushes and drops a token APNs refuses',
       needsBackend: true,
       run: hostPushesThroughTheServer,
     },

@@ -668,7 +668,7 @@ after the "Saved as a separate vault." toast's [Open it] or a recent vault click
 the unlock outcome), `recentlyDeletedIpc(d)` / `waitRecentlyDeleted(d, pred)` (poll
 `sync_recently_deleted`; the panel itself loads once when it opens), and the idle auto-lock's inputs:
 `stubSystemIdle(d, seconds)` sets the system idle time the device's main process reads (0 from launch,
-see the launcher above) and returns the idle-lock checks so far, `idleChecks(d)` counts the reads made
+see the launcher above; `getSystemIdleState`, which phone pushes read, answers from the same seconds) and returns the idle-lock checks so far, `idleChecks(d)` counts the reads made
 by the idle lock since launch (`ipc/vault-idle.js`; the session host reads it too and is counted apart),
 `emitLockScreen(d)` emits powerMonitor `lock-screen`. The idle lock checks every 30 s, so a threshold
 test waits up to one interval per step, for `idleChecks` to pass the count `stubSystemIdle` returned.

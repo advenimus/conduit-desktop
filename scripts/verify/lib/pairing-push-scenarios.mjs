@@ -1,9 +1,12 @@
 // Push scenarios of the pairing suite: the paired phone says where it takes pushes and gets back the
 // lookup credential its notification extensions join the relay with; a lookup reads one question on
-// its own lane while the phone app's session stays open; the host's question reaches the server's
-// push sender (docs/REMOTE_LINK.md, Pushes to the phone; docs/RELAY.md, Lookups).
+// its own lane while the phone app's session stays open; the host pushes only while the user is away
+// from it, and its question reaches the server's push sender (docs/REMOTE_LINK.md, Pushes to the
+// phone; docs/RELAY.md, Lookups).
 
+import { createHash } from 'node:crypto';
 import { rows, userDb } from './backend.mjs';
+import { emitLockScreen, stubSystemIdle } from './lifecycle-flows.mjs';
 import { pendingQuestions } from './approval-flows.mjs';
 import { stackEnv } from './appwrite-stack.mjs';
 import { connectExternalAgent } from './external-agents.mjs';
@@ -16,6 +19,25 @@ const UNKNOWN_DEVICE_TOKEN = 'f0'.repeat(32);
 const QUESTION_MS = 15_000;
 const DROPPED_MS = 20_000;
 const ALREADY = { code: 'already_answered', message: 'Already answered.' };
+/** System idle time from which the host counts the user as away (AWAY_AFTER_SECONDS in phone-push.ts). */
+const AWAY_SECONDS = 180;
+const PUSH_MS = 15_000;
+
+/** How many pushes the host asked the server for this minute: the server's own count of `push_send` calls for the account. */
+async function pushesAsked(user) {
+  const key = createHash('sha256').update(`push:${user.id}`).digest('hex').slice(0, 32);
+  return Number((await rows('rate_limits', { key }))[0]?.hits ?? 0);
+}
+
+async function waitPushes(ctx, user, count, label) {
+  await ctx.waitFor(async () => (await pushesAsked(user)) >= count, { timeoutMs: PUSH_MS, label });
+  ctx.checkEqual(await pushesAsked(user), count, label);
+}
+
+async function deny(ctx, device, { running, question }) {
+  await ctx.ui.invoke(device, 'approval_respond', { request_id: question.request_id, choice: 'deny' });
+  await running.catch(() => {});
+}
 
 async function hostWithPhone(ctx, name) {
   const relay = await startScenarioRelay(ctx);
@@ -79,11 +101,28 @@ export async function hostPushesThroughTheServer(ctx) {
   const { user, device, kept, agent } = await hostWithPhone(ctx, 'pa61');
   await registerPush(user, kept);
   ctx.checkEqual((await rows('pairing_push', { pairing_id: kept.link })).length, 1, 'the server keeps where the phone takes pushes for this pairing');
-  if (!stackEnv().CONDUIT_APNS_KEY) {
+
+  // The launcher fixes the system idle time at 0: the user is at the host until the scenario says otherwise.
+  await deny(ctx, device, await asking(ctx, device, agent));
+  await stubSystemIdle(device, AWAY_SECONDS);
+  const away = await asking(ctx, device, agent);
+  await waitPushes(ctx, user, 1, 'only the question asked while away is pushed; the one asked and answered at the host sent nothing, not even its answer');
+  ctx.step('a question asked and answered while the user was at the host pushed nothing; one asked after three idle minutes was pushed');
+
+  if (stackEnv().CONDUIT_APNS_KEY) {
+    await ctx.waitFor(async () => (await rows('pairing_push', { pairing_id: kept.link })).length === 0, { timeoutMs: DROPPED_MS, label: 'APNs refuses the unknown device token' });
+    ctx.step('the push reached APNs, which refused the unknown token, and the server dropped it');
+  } else {
     ctx.step('APNs is not set up on this stack (appwrite/scripts/local-push.ts), so what reaches APNs is not checked here; the fixed texts are pinned by the server tests');
-    return;
   }
-  await asking(ctx, device, agent);
-  await ctx.waitFor(async () => (await rows('pairing_push', { pairing_id: kept.link })).length === 0, { timeoutMs: DROPPED_MS, label: 'APNs refuses the unknown device token' });
-  ctx.step('the host asked the server to push when the question started waiting; APNs refused the unknown token and the server dropped it');
+
+  await stubSystemIdle(device, 0);
+  await deny(ctx, device, away);
+  await waitPushes(ctx, user, 2, 'the answer to a pushed question is pushed while the user is at the host');
+  const held = await asking(ctx, device, agent);
+  ctx.checkEqual(await pushesAsked(user), 2, 'a question that starts waiting while the user is at the host is not pushed');
+  await emitLockScreen(device);
+  await waitPushes(ctx, user, 3, 'the question still waiting is pushed once the screen locks');
+  await deny(ctx, device, held);
+  ctx.step('an answer to a pushed question went out at the host; a question held while the user was there was pushed when the screen locked');
 }
