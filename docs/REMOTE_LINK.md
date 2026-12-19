@@ -220,9 +220,12 @@ cannot report and the system sleeping. At the computer:
   back), once the idle time then passes three minutes. A `needs` that fails while the user is away and
   stays away is also tried 1, 5, 15 and 60 minutes after the failure, all such questions together;
   a fresh failure (not one of these tries) starts the schedule again at 1 minute, and a push that gets
-  through with nothing failed left ends it. The tries stop once none is held, the user is back (the idle rule takes over) or a signal sends
-  them, and after the last the question waits for the next lock, sleep or wake. So a failing server
-  is never tried in a loop. This applies to a `needs` sent while the user was away too.
+  through with nothing failed left ends it. The tries stop once none is held, the user is back (the
+  idle rule takes over) or a signal sends them; after the last, the question waits for the next lock,
+  sleep or wake. When any other push gets through while the user is away, every question still held
+  after such a failure (its last try used or not) goes once at that moment, to the host ids it
+  missed; that send getting through or failing starts nothing more. So a failing server is never
+  tried in a loop. This applies to a `needs` sent while the user was away too.
 - `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
   phone takes the notification away and corrects its icon count. For any other question that is
   answered (held, or never pushed), a quiet `answered` goes only when the count of questions waiting
@@ -248,7 +251,9 @@ though the phone may alert again. An `answered` push is sent at priority 5, with
 
 On the phone:
 
-- **While the app is in use**, a push shows nothing only when a window of the app is fully active and the app's link to that push's host is up and not refused for the plan; the app already shows it. Otherwise it shows as before.
+- **While the app is in use**, a push shows nothing only when a window of the app is fully active
+  and the app's link to that push's host is up and not refused for the plan; the app already shows
+  it. Otherwise it shows as before.
 - **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
   `answered` push it removes that question's other notifications, and every earlier `answered` one.
   Where the build holds Apple's notification filtering entitlement it shows the `answered` push not
