@@ -214,12 +214,14 @@ cannot report and the system sleeping. At the computer:
   the screen lock is not reported, so there only the idle time counts.
 - A held question is either delivered or still held. A `needs` the server did not take (the system
   went to sleep before it left, the network was down, the server refused it) is held again for the
-  host ids it did not reach, and only those are sent it again. It is tried again at most once per
-  signal: at the next lock or sleep; at a wake with the user away (including a wake that came while
-  the push was on its way); and, while the user is at the computer (at a wake, or when the failure
-  comes back), once the idle time then passes three minutes. A `needs` that fails while the user is
-  away and stays away waits for the next lock, sleep or wake, so a failing server is never tried in a
-  loop. This applies to a `needs` sent while the user was away too.
+  host ids it did not reach, and only those are sent it again. It goes again at the next lock or
+  sleep; at a wake with the user away (a wake that came while the push was on its way sends only that
+  question again, once); and, while the user is at the computer (at a wake, or when the failure comes
+  back), once the idle time then passes three minutes. A `needs` that fails while the user is away and
+  stays away is also tried 1, 5, 15 and 60 minutes after the failure, all such questions together;
+  the tries stop once none is held, the user is back (the idle rule takes over) or a signal sends
+  them, and after the last the question waits for the next lock, sleep or wake. So a failing server
+  is never tried in a loop. This applies to a `needs` sent while the user was away too.
 - `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
   phone takes the notification away and corrects its icon count. For any other question that is
   answered (held, or never pushed), a quiet `answered` goes only when the count of questions waiting
