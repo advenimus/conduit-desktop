@@ -201,7 +201,19 @@ When the phone is away the host cannot tell it anything over the link, so the se
 | `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
 | `done` | Your agent is done | A scheduled chat's run finishes its reply (once per run; later turns in that chat push like any chat's) |
 
-The host asks only while it serves paired phones of the signed-in account on a plan with pairing.
+The host asks only while it serves paired phones of the signed-in account on a plan with pairing,
+and only while the user is away from it: at the computer it already shows what happened, so a push
+there would only buzz the phone. The user is at the computer when the system idle time is under
+three minutes and the screen is not locked; anything else is away, including an idle state the system
+cannot report and the system sleeping. At the computer:
+
+- `needs`, `replied` and `done` are not sent. A `replied` or `done` skipped this way is dropped.
+- A question that starts waiting is held. If it still waits when the user goes away (idle past three
+  minutes, the screen locks, or the system sleeps) its `needs` goes out then, once, with the app icon
+  count of that moment. Answered before that, it is never pushed.
+- `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
+  phone takes the notification away and corrects its icon count.
+
 The server sends to each phone paired to that host that registered a device token and wants that
 kind (`pairing_push_register`, below); an `answered` push goes to the phones that want `needs`.
 
@@ -220,6 +232,7 @@ takes the earlier one's place. An `answered` push is sent at priority 5, with no
 
 On the phone:
 
+- **While the app is open on screen**, a push shows no banner and plays no sound; the app already shows it.
 - **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
   `answered` push it removes that question's other notifications, and every earlier `answered` one.
   Where the build holds Apple's notification filtering entitlement it shows the `answered` push not
