@@ -5,7 +5,8 @@
 // phone; docs/RELAY.md, Lookups).
 
 import { createHash } from 'node:crypto';
-import { rows, userDb } from './backend.mjs';
+import fs from 'node:fs';
+import { rows, shiftBack, userDb } from './backend.mjs';
 import { emitLockScreen, stubSystemIdle } from './lifecycle-flows.mjs';
 import { pendingQuestions } from './approval-flows.mjs';
 import { stackEnv } from './appwrite-stack.mjs';
@@ -22,16 +23,43 @@ const ALREADY = { code: 'already_answered', message: 'Already answered.' };
 /** System idle time from which the host counts the user as away (AWAY_AFTER_SECONDS in phone-push.ts). */
 const AWAY_SECONDS = 180;
 const PUSH_MS = 15_000;
+/** The server's push limit window (`push_send`, rate-limit.ts); a count is read only within one. */
+const PUSH_WINDOW_S = 60;
+/** HOLD_LOG in phone-push.ts. */
+const HOLD_LOG = '[remote] holding a phone push while the user is at the computer';
 
-/** How many pushes the host asked the server for this minute: the server's own count of `push_send` calls for the account. */
-async function pushesAsked(user) {
-  const key = createHash('sha256').update(`push:${user.id}`).digest('hex').slice(0, 32);
-  return Number((await rows('rate_limits', { key }))[0]?.hits ?? 0);
+/**
+ * Pushes the host asked the server for, from the server's own count of the account's `push_send`
+ * calls (its rate-limit row). `startPushCount` ends the row's window, so the next call opens a fresh
+ * one at 1: each count covers only pushes since its start, and every count below is read within
+ * seconds of its first push, far inside one window.
+ */
+const pushKey = (user) => createHash('sha256').update(`push:${user.id}`).digest('hex').slice(0, 32);
+
+async function startPushCount(user) {
+  const key = pushKey(user);
+  await shiftBack('rate_limits', 'window_start', { key }, PUSH_WINDOW_S);
+  return { key, windowStart: (await rows('rate_limits', { key }))[0]?.window_start ?? null };
 }
 
-async function waitPushes(ctx, user, count, label) {
-  await ctx.waitFor(async () => (await pushesAsked(user)) >= count, { timeoutMs: PUSH_MS, label });
-  ctx.checkEqual(await pushesAsked(user), count, label);
+async function pushesSince(mark) {
+  const row = (await rows('rate_limits', { key: mark.key }))[0];
+  return !row || row.window_start === mark.windowStart ? 0 : Number(row.hits);
+}
+
+async function waitPushes(ctx, mark, count, label) {
+  await ctx.waitFor(async () => (await pushesSince(mark)) >= count, { timeoutMs: PUSH_MS, label });
+  ctx.checkEqual(await pushesSince(mark), count, label);
+}
+
+const holds = (device) => fs.readFileSync(device.mainLog, 'utf8').split(HOLD_LOG).length - 1;
+
+/** Asks while the user is at the host and waits for the host to say in its log that it held the push. */
+async function askingHeld(ctx, device, agent) {
+  const before = holds(device);
+  const asked = await asking(ctx, device, agent);
+  await ctx.waitFor(() => holds(device) > before, { timeoutMs: QUESTION_MS, label: 'the host holds the push' });
+  return asked;
 }
 
 async function deny(ctx, device, { running, question }) {
@@ -103,11 +131,12 @@ export async function hostPushesThroughTheServer(ctx) {
   ctx.checkEqual((await rows('pairing_push', { pairing_id: kept.link })).length, 1, 'the server keeps where the phone takes pushes for this pairing');
 
   // The launcher fixes the system idle time at 0: the user is at the host until the scenario says otherwise.
-  await deny(ctx, device, await asking(ctx, device, agent));
+  let mark = await startPushCount(user);
+  await deny(ctx, device, await askingHeld(ctx, device, agent));
   await stubSystemIdle(device, AWAY_SECONDS);
   const away = await asking(ctx, device, agent);
-  await waitPushes(ctx, user, 1, 'only the question asked while away is pushed; the one asked and answered at the host sent nothing, not even its answer');
-  ctx.step('a question asked and answered while the user was at the host pushed nothing; one asked after three idle minutes was pushed');
+  await waitPushes(ctx, mark, 1, 'only the question asked while away is pushed; the one held and answered at the host sent nothing, not even its answer');
+  ctx.step('a question held and answered while the user was at the host pushed nothing; one asked after three idle minutes was pushed');
 
   if (stackEnv().CONDUIT_APNS_KEY) {
     await ctx.waitFor(async () => (await rows('pairing_push', { pairing_id: kept.link })).length === 0, { timeoutMs: DROPPED_MS, label: 'APNs refuses the unknown device token' });
@@ -117,12 +146,14 @@ export async function hostPushesThroughTheServer(ctx) {
   }
 
   await stubSystemIdle(device, 0);
+  mark = await startPushCount(user);
   await deny(ctx, device, away);
-  await waitPushes(ctx, user, 2, 'the answer to a pushed question is pushed while the user is at the host');
-  const held = await asking(ctx, device, agent);
-  ctx.checkEqual(await pushesAsked(user), 2, 'a question that starts waiting while the user is at the host is not pushed');
+  await waitPushes(ctx, mark, 1, 'the answer to a pushed question is pushed while the user is at the host');
+  mark = await startPushCount(user);
+  const held = await askingHeld(ctx, device, agent);
+  ctx.checkEqual(await pushesSince(mark), 0, 'a question the host held while the user is there is not pushed');
   await emitLockScreen(device);
-  await waitPushes(ctx, user, 3, 'the question still waiting is pushed once the screen locks');
+  await waitPushes(ctx, mark, 1, 'the question still waiting is pushed once the screen locks');
   await deny(ctx, device, held);
   ctx.step('an answer to a pushed question went out at the host; a question held while the user was there was pushed when the screen locked');
 }
