@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWAY_AFTER_SECONDS, phonePushes, type IdleState, type PhonePush } from '../phone-push.js';
+import { AWAY_AFTER_SECONDS, RETRY_AFTER_MINUTES, phonePushes, type IdleState, type PhonePush } from '../phone-push.js';
 
 const HOST = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 // Captured before any test fakes timers: a flush always waits one real task.
@@ -412,7 +412,8 @@ describe('pushes only while the user is away from this computer', () => {
       await w.flush();
       expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
       expect(w.resumeListeners.size).toBe(1);
-      expect(vi.getTimerCount()).toBe(0);
+      // Only the first of the tries after a failure while away.
+      expect(vi.getTimerCount()).toBe(1);
       w.state.deliver = async () => true;
       w.resume();
       await w.flush();
@@ -522,10 +523,10 @@ describe('pushes only while the user is away from this computer', () => {
       w.presence.state = 'locked';
       w.goAway();
       await w.flush();
-      expect(vi.getTimerCount()).toBe(0);
       w.state.deliver = async () => true;
       w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
       w.resume();
+      // The idle timer, in place of the tries after a failure while away.
       expect(vi.getTimerCount()).toBe(1);
       w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
       await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
@@ -554,18 +555,146 @@ describe('pushes only while the user is away from this computer', () => {
       ]);
     });
 
-    it('holds a question asked while away whose needs did not go out, without a timer that would try again on its own', async () => {
+    it('a failure after a wake sends only its own question again', async () => {
+      const w = world();
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = (push) =>
+        push.kind === 'needs' && push.requestId === 'q-2' && !w.sent.slice(0, -1).some((p) => p.kind === 'needs' && p.requestId === 'q-2')
+          ? new Promise<boolean>((resolve) => (settle = resolve))
+          : Promise.resolve(false);
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.pushes.asked('q-2');
+      await w.flush();
+      w.resume();
+      await w.flush();
+      settle(false);
+      await w.flush();
+      expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-1', 'q-2', 'q-1', 'q-2']);
+    });
+  });
+
+  describe('a needs that fails while the user stays away', () => {
+    const minutes = (m: number) => m * 60 * 1000;
+    const needsSent = (w: ReturnType<typeof world>) => w.sent.filter((p) => p.kind === 'needs').map((p) => (p.kind === 'needs' ? p.requestId : ''));
+
+    it('is tried again at 1, 5, 15 and 60 minutes after the failure, then waits for the next lock, sleep or wake', async () => {
+      expect(RETRY_AFTER_MINUTES).toEqual([1, 5, 15, 60]);
       const w = world();
       w.state.deliver = async () => false;
       w.pushes.asked('q-1');
       await w.flush();
+      expect(vi.getTimerCount()).toBe(1);
+      const tries: number[] = [];
+      let last = 0;
+      for (let minute = 1; minute <= 600; minute++) {
+        await vi.advanceTimersByTimeAsync(minutes(1));
+        await w.flush();
+        if (needsSent(w).length !== last) tries.push(minute);
+        last = needsSent(w).length;
+      }
+      expect(tries).toEqual([1, 5, 15, 60]);
       expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 2 * 1000);
-      expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(6);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('keeps one timer for every question held after a failure', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      await vi.advanceTimersByTimeAsync(30_000);
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1', 'q-2', 'q-1', 'q-2']);
+    });
+
+    it('stops trying as soon as nothing failed is held', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.watching()).toBe(0);
+      await vi.advanceTimersByTimeAsync(minutes(120));
+      expect(needsSent(w)).toEqual(['q-1']);
+    });
+
+    it('hands over to the idle timer when the user comes back', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      await vi.advanceTimersByTimeAsync(minutes(1));
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1']);
+      expect(vi.getTimerCount()).toBe(1);
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1', 'q-1']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('starts the tries again from the first after a signal sends them', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      await vi.advanceTimersByTimeAsync(minutes(5));
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(3);
+      w.goAway();
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(minutes(1));
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(5);
+    });
+  });
+
+  describe('the push queue', () => {
+    it('keeps sending after a push that throws, and holds the question that could not go out', async () => {
+      const w = world();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      w.state.waiting = () => {
+        throw new TypeError('broken count');
+      };
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.waiting = async () => 0;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-2']);
+      expect(warn).toHaveBeenCalledWith('[remote] could not send a push to the paired phones', { name: 'TypeError' });
+      w.resume();
+      await w.flush();
+      expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-2', 'q-1']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('counts a send that throws or rejects as not gone out', async () => {
+      const w = world();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      w.state.deliver = () => Promise.reject(new TypeError('broken send'));
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(warn).toHaveBeenCalledWith('[remote] could not send a push to the paired phones', { name: 'TypeError' });
       w.state.deliver = async () => true;
       w.resume();
       await w.flush();
       expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
     });
   });
 });

@@ -13,8 +13,9 @@
  * past the threshold, the screen locks or the system sleeps) if it still waits. A held question is
  * either delivered or still held: a needs that did not go out is held again for the host ids it
  * missed and sent at the next lock, sleep, wake with the user away, or idle timeout after the user
- * was here; never in a loop while the user stays away. Answered follows every needs that went out,
- * wherever the user is, and any other answer that changes the count the phones were last given.
+ * was here, and while the user stays away at RETRY_AFTER_MINUTES; never in a loop. Answered follows
+ * every needs that went out, wherever the user is, and any other answer that changes the count the
+ * phones were last given.
  */
 
 import type { ChatEvent } from '../chats/chat-events.js';
@@ -32,6 +33,9 @@ export type IdleState = 'active' | 'idle' | 'locked' | 'unknown';
 
 /** System idle time from which the user counts as away from this computer. */
 export const AWAY_AFTER_SECONDS = 180;
+
+/** When a needs that failed while the user stays away is tried again, in minutes after the failure. */
+export const RETRY_AFTER_MINUTES: readonly number[] = [1, 5, 15, 60];
 
 export interface Presence {
   /** `powerMonitor.getSystemIdleState(thresholdSeconds)`. */
@@ -64,6 +68,7 @@ export interface PhonePushes {
 
 const REMEMBERED_MAX = 500;
 const MS_PER_SECOND = 1_000;
+const MS_PER_MINUTE = 60_000;
 /** The server's bound on the app icon count (`push_send` `p_badge`). */
 const MAX_BADGE = 999;
 
@@ -86,6 +91,7 @@ function boundedMap<V>() {
       return v;
     },
     has: (k: string): boolean => items.has(k),
+    entries: (): Array<[string, V]> => [...items],
     get size(): number {
       return items.size;
     },
@@ -116,13 +122,21 @@ interface SendOptions {
   then?: (failed: readonly string[]) => void;
 }
 
+/** A held question: the host ids it has yet to reach (null for every one), and whether it is held because its needs failed while the user was away. */
+interface Held {
+  readonly only: readonly string[] | null;
+  readonly failedAway: boolean;
+}
+
+const errName = (err: unknown) => (err instanceof Error ? err.name : 'Error');
+const SEND_FAILED = '[remote] could not send a push to the paired phones';
+
 export function phonePushes(deps: PhonePushDeps): PhonePushes {
   const told = boundedSet();
   const wrote = boundedSet();
   const runs = boundedSet();
-  // Questions not yet pushed: started waiting while the user was here, or whose needs did not go out
-  // (with the host ids it did not reach; null for every host).
-  const held = boundedMap<readonly string[] | null>();
+  // Questions not yet pushed: started waiting while the user was here, or whose needs did not go out.
+  const held = boundedMap<Held>();
   // The count the phones were last given: null before any, 'unsure' when that push did not go out.
   let given: number | null | 'unsure' = null;
   let dispatched = 0;
@@ -133,61 +147,103 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
     const hosts = only ? deps.hostIds().filter((h) => only.includes(h)) : deps.hostIds();
     if (hosts.length === 0) return false;
     queue = queue.then(async () => {
-      const badge = await deps.waiting().then(
-        (n) => Math.min(Math.max(0, Math.floor(n)), MAX_BADGE),
-        (err: unknown) => {
-          console.warn('[remote] could not count the waiting questions for the phone icon', { name: err instanceof Error ? err.name : 'Error' });
-          return undefined;
-        },
-      );
-      if (options.onlyIf && !options.onlyIf(badge)) {
-        options.then?.([]);
-        return;
+      try {
+        const badge = await deps.waiting().then(
+          (n) => Math.min(Math.max(0, Math.floor(n)), MAX_BADGE),
+          (err: unknown) => {
+            console.warn('[remote] could not count the waiting questions for the phone icon', { name: errName(err) });
+            return undefined;
+          },
+        );
+        if (options.onlyIf && !options.onlyIf(badge)) {
+          options.then?.([]);
+          return;
+        }
+        const seq = ++dispatched;
+        if (badge !== undefined) given = badge;
+        const sends = hosts.map((hostId) =>
+          Promise.resolve()
+            .then(() => deps.send({ ...push(hostId), ...(badge !== undefined ? { badge } : {}) }))
+            .catch((err: unknown) => {
+              console.warn(SEND_FAILED, { name: errName(err) });
+              return false;
+            }),
+        );
+        void Promise.all(sends).then((results) => {
+          const failed = hosts.filter((_, i) => !results[i]);
+          if (failed.length > 0 && badge !== undefined && seq === dispatched) given = 'unsure';
+          options.then?.(failed);
+        });
+      } catch (err) {
+        console.warn(SEND_FAILED, { name: errName(err) });
+        options.then?.(hosts);
       }
-      const seq = ++dispatched;
-      if (badge !== undefined) given = badge;
-      const sends = hosts.map((hostId) => deps.send({ ...push(hostId), ...(badge !== undefined ? { badge } : {}) }));
-      void Promise.all(sends).then((results) => {
-        const failed = hosts.filter((_, i) => !results[i]);
-        if (failed.length > 0 && badge !== undefined && seq === dispatched) given = 'unsure';
-        options.then?.(failed);
-      });
     });
     return true;
   };
   const away = () => deps.presence.idleState(AWAY_AFTER_SECONDS) !== 'active';
 
-  // Lock, sleep and wake are watched while a question is held or a needs is on the way; the idle
-  // timer runs while a question is held and the user is here. A needs that fails with the user away
-  // waits for the next lock, sleep or wake, so a failing server is never tried in a loop.
+  // Lock, sleep and wake are watched while a question is held or a needs is on the way. The idle
+  // timer runs while a question is held and the user is here. A needs that fails while the user is
+  // away is tried again only at RETRY_AFTER_MINUTES, then waits for the next lock, sleep or wake.
   let inFlight = 0;
   let wakes = 0;
   let unlisten: (() => void) | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  // The next of RETRY_AFTER_MINUTES; past the last, no more tries until a signal or the user's return.
+  let retryStep = 0;
+  const failedAway = () => held.entries().some(([, h]) => h.failedAway);
+  const stopRetry = () => {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+  };
+  const resetRetry = () => {
+    stopRetry();
+    retryStep = 0;
+  };
   const tidy = () => {
-    if (held.size === 0 && timer !== null) {
-      clearTimeout(timer);
-      timer = null;
+    if (held.size === 0 && idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
     }
+    if (!failedAway()) stopRetry();
     if (held.size === 0 && inFlight === 0) {
       unlisten?.();
       unlisten = null;
     } else listen();
   };
-  const wentAway = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    held.drain().forEach(([requestId, only]) => needs(requestId, only));
+  const sendHeld = (entries: Array<[string, Held]>) => {
+    entries.forEach(([requestId]) => held.take(requestId));
+    entries.forEach(([requestId, h]) => needs(requestId, h.only));
     tidy();
   };
+  const wentAway = () => {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+    resetRetry();
+    sendHeld(held.entries());
+  };
   const awaitIdle = () => {
-    if (timer !== null || held.size === 0) return;
+    resetRetry();
+    if (idleTimer !== null || held.size === 0) return;
     const remaining = Math.max(1, AWAY_AFTER_SECONDS - Math.floor(deps.presence.idleSeconds()));
-    timer = setTimeout(() => {
-      timer = null;
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
       check();
     }, remaining * MS_PER_SECOND);
-    timer.unref?.();
+    idleTimer.unref?.();
+  };
+  const awaitRetry = () => {
+    if (retryTimer !== null || retryStep >= RETRY_AFTER_MINUTES.length) return;
+    const minutes = RETRY_AFTER_MINUTES[retryStep] - (retryStep > 0 ? RETRY_AFTER_MINUTES[retryStep - 1] : 0);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      retryStep += 1;
+      if (!away()) awaitIdle();
+      else sendHeld(held.entries().filter(([, h]) => h.failedAway));
+    }, minutes * MS_PER_MINUTE);
+    retryTimer.unref?.();
   };
   function check(): void {
     if (away()) wentAway();
@@ -213,9 +269,16 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
         inFlight -= 1;
         // No longer told: answered meanwhile, so nothing is left to hold.
         if (failed.length > 0 && told.has(requestId)) {
-          held.set(requestId, failed);
-          if (wakes !== wakesAtSend) check();
-          else if (!away()) awaitIdle();
+          if (!away()) {
+            held.set(requestId, { only: failed, failedAway: false });
+            awaitIdle();
+          } else if (wakes !== wakesAtSend) {
+            // The wake that would have sent it again came while it was on the way.
+            needs(requestId, failed);
+          } else {
+            held.set(requestId, { only: failed, failedAway: true });
+            awaitRetry();
+          }
         }
         tidy();
       },
@@ -232,7 +295,7 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
         needs(requestId);
         return;
       }
-      held.set(requestId, null);
+      held.set(requestId, { only: null, failedAway: false });
       console.info(HOLD_LOG);
       listen();
       awaitIdle();
