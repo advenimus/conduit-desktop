@@ -213,9 +213,13 @@ cannot report and the system sleeping. At the computer:
   once, with the app icon count of that moment. Answered before that, it is never pushed. On Linux
   the screen lock is not reported, so there only the idle time counts.
 - A held question is either delivered or still held. A `needs` the server did not take (the system
-  went to sleep before it left, the network was down, the server refused it) is held again and goes
-  out when the system wakes with the user away, or at the next lock, sleep or idle past three minutes.
-  This applies to a `needs` sent while the user was away too.
+  went to sleep before it left, the network was down, the server refused it) is held again for the
+  host ids it did not reach, and only those are sent it again. It is tried again at most once per
+  signal: at the next lock or sleep; at a wake with the user away (including a wake that came while
+  the push was on its way); and, while the user is at the computer (at a wake, or when the failure
+  comes back), once the idle time then passes three minutes. A `needs` that fails while the user is
+  away and stays away waits for the next lock, sleep or wake, so a failing server is never tried in a
+  loop. This applies to a `needs` sent while the user was away too.
 - `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
   phone takes the notification away and corrects its icon count. For any other question that is
   answered (held, or never pushed), a quiet `answered` goes only when the count of questions waiting
@@ -234,12 +238,14 @@ the app is closed, the count of the host that pushed last; once the app is open 
 its hosts again. A push from an older host carries no `aps.badge` and leaves the icon as it is.
 
 A question's pushes share one `apns-collapse-id`, and a chat's replies share another, so a later push
-takes the earlier one's place. An `answered` push is sent at priority 5, with no sound and the
+takes the earlier one's place. A `needs` sent again (above), or sent twice because the server took it
+but its reply was lost, replaces the first notification for that question rather than adding one,
+though the phone may alert again. An `answered` push is sent at priority 5, with no sound and the
 `passive` interruption level.
 
 On the phone:
 
-- **While the app is open on screen**, a push shows no banner and plays no sound; the app already shows it.
+- **While the app is in use**, a push shows nothing only when a window of the app is fully active and the app's link to that push's host is up and not refused for the plan; the app already shows it. Otherwise it shows as before.
 - **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
   `answered` push it removes that question's other notifications, and every earlier `answered` one.
   Where the build holds Apple's notification filtering entitlement it shows the `answered` push not
