@@ -5,7 +5,7 @@
  * A pairing removed on the server is dropped here with its keys, and the window's list is told.
  */
 
-import { app } from 'electron';
+import { app, powerMonitor } from 'electron';
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { writeAction } from '../services/action-log/action-sink.js';
@@ -20,7 +20,7 @@ import { createHostLinks, type HostLinks } from '../services/remote/host-links.j
 import { createLastUsedNotes } from '../services/remote/last-used.js';
 import { remoteActionRecord } from '../services/remote/remote-action.js';
 import { onQuestionPushes, onQuestionsChanged } from '../services/remote/question-changes.js';
-import { phonePushes, type PhonePush } from '../services/remote/phone-push.js';
+import { phonePushes, type PhonePush, type Presence } from '../services/remote/phone-push.js';
 import { AppState } from '../services/state.js';
 import { vaultNameOf } from '../services/vault-name.js';
 import { appChatDeps } from './chats.js';
@@ -102,24 +102,48 @@ function appHostState(state: AppState): HostUnlockState {
   });
 }
 
-/** Hands one push to the server, which tells the phones; a push that does not go out is only noted. */
-function sendPhonePush(state: AppState, push: PhonePush): void {
+/** Hands one push to the server, which tells the phones; resolves whether it took it. A push that does not go out is noted. */
+function sendPhonePush(state: AppState, push: PhonePush): Promise<boolean> {
   const args = {
     p_host_id: push.hostId,
     p_kind: push.kind,
     ...('requestId' in push ? { p_request_id: push.requestId } : { p_chat_id: push.chatId }),
     ...(push.badge !== undefined ? { p_badge: push.badge } : {}),
   };
-  void state.authService
+  return state.authService
     .getDb()
     .rpc('push_send', args)
     .then(
       ({ error }) => {
         if (error) console.warn('[remote] the server did not send a push to the paired phones', { code: error.code ?? 'error' });
+        return !error;
       },
-      (err: unknown) => console.warn('[remote] could not ask the server to push to the paired phones', { name: err instanceof Error ? err.name : 'Error' }),
+      (err: unknown) => {
+        console.warn('[remote] could not ask the server to push to the paired phones', { name: err instanceof Error ? err.name : 'Error' });
+        return false;
+      },
     );
 }
+
+/** Whether the user is at this computer, from powerMonitor as the idle auto-lock (vault-idle.ts) reads it. */
+const systemPresence: Presence = {
+  idleState: (threshold) => powerMonitor.getSystemIdleState(threshold),
+  idleSeconds: () => powerMonitor.getSystemIdleTime(),
+  onAway: (listener) => {
+    powerMonitor.on('lock-screen', listener);
+    powerMonitor.on('suspend', listener);
+    return () => {
+      powerMonitor.removeListener('lock-screen', listener);
+      powerMonitor.removeListener('suspend', listener);
+    };
+  },
+  onResume: (listener) => {
+    powerMonitor.on('resume', listener);
+    return () => {
+      powerMonitor.removeListener('resume', listener);
+    };
+  },
+};
 
 /** `memory`: the desktop's own answers to a chat's memory notes and offer card, shared with its window. */
 export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = {}): void {
@@ -181,6 +205,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     hostIds: () => holder.links?.hostIds() ?? [],
     waiting: async () => (await chats.summary()).needsYou.length,
     send: (push) => sendPhonePush(state, push),
+    presence: systemPresence,
   });
   const hostLinks = createHostLinks({
     account,

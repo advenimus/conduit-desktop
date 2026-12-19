@@ -201,7 +201,36 @@ When the phone is away the host cannot tell it anything over the link, so the se
 | `replied` | Your agent replied | A turn ends in a chat after a message the phone sent or a chat it started |
 | `done` | Your agent is done | A scheduled chat's run finishes its reply (once per run; later turns in that chat push like any chat's) |
 
-The host asks only while it serves paired phones of the signed-in account on a plan with pairing.
+The host asks only while it serves paired phones of the signed-in account on a plan with pairing,
+and only while the user is away from it: at the computer it already shows what happened, so a push
+there would only buzz the phone. The user is at the computer when the system idle time is under
+three minutes and the screen is not locked; anything else is away, including an idle state the system
+cannot report and the system sleeping. At the computer:
+
+- `needs`, `replied` and `done` are not sent. A `replied` or `done` skipped this way is dropped.
+- A question that starts waiting is held. If it still waits when the user goes away (idle past three
+  minutes, the screen locks on macOS and Windows, or the system sleeps) its `needs` goes out then,
+  once, with the app icon count of that moment. Answered before that, it is never pushed. On Linux
+  the screen lock is not reported, so there only the idle time counts.
+- A held question is either delivered or still held. A `needs` the server did not take (the system
+  went to sleep before it left, the network was down, the server refused it) is held again for the
+  host ids it did not reach, and only those are sent it again. It goes again at the next lock or
+  sleep; at a wake with the user away (a wake that came while the push was on its way sends only that
+  question again, once); and, while the user is at the computer (at a wake, or when the failure comes
+  back), once the idle time then passes three minutes. A `needs` that fails while the user is away and
+  stays away is also tried 1, 5, 15 and 60 minutes after the failure, all such questions together;
+  a fresh failure (not one of these tries) starts the schedule again at 1 minute, and a push that gets
+  through with nothing failed left ends it. The tries stop once none is held, the user is back (the
+  idle rule takes over) or a signal sends them; after the last, the question waits for the next lock,
+  sleep or wake. When any other push gets through while the user is away, every question still held
+  after such a failure (its last try used or not) goes once at that moment, to the host ids it
+  missed; that send getting through or failing starts nothing more. So a failing server is never
+  tried in a loop. This applies to a `needs` sent while the user was away too.
+- `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
+  phone takes the notification away and corrects its icon count. For any other question that is
+  answered (held, or never pushed), a quiet `answered` goes only when the count of questions waiting
+  now differs from the last count this computer gave the phones, so the icon never stays too high.
+
 The server sends to each phone paired to that host that registered a device token and wants that
 kind (`pairing_push_register`, below); an `answered` push goes to the phones that want `needs`.
 
@@ -215,11 +244,16 @@ the app is closed, the count of the host that pushed last; once the app is open 
 its hosts again. A push from an older host carries no `aps.badge` and leaves the icon as it is.
 
 A question's pushes share one `apns-collapse-id`, and a chat's replies share another, so a later push
-takes the earlier one's place. An `answered` push is sent at priority 5, with no sound and the
+takes the earlier one's place. A `needs` sent again (above), or sent twice because the server took it
+but its reply was lost, replaces the first notification for that question rather than adding one,
+though the phone may alert again. An `answered` push is sent at priority 5, with no sound and the
 `passive` interruption level.
 
 On the phone:
 
+- **While the app is in use**, a push shows nothing only when a window of the app is fully active
+  and the app's link to that push's host is up and not refused for the plan; the app already shows
+  it. Otherwise it shows as before.
 - **Whatever the push says**, the service extension shows only the fixed text of its kind. For an
   `answered` push it removes that question's other notifications, and every earlier `answered` one.
   Where the build holds Apple's notification filtering entitlement it shows the `answered` push not

@@ -180,17 +180,25 @@ describe('verify launcher', () => {
 });
 
 const { installFixedIdle } = (await import('../verify/lib/fixed-idle.mjs' as string)) as {
-  installFixedIdle(pm: { getSystemIdleTime(): number }): { seconds: number; idleLock: number; other: number };
+  installFixedIdle(pm: { getSystemIdleTime(): number; getSystemIdleState(threshold: number): string }): { seconds: number; idleLock: number; other: number };
 };
 
 describe('verify fixed idle time', () => {
   it('answers 0 from the start, then the value the harness sets, and counts reads per caller', () => {
-    const pm = { getSystemIdleTime: () => 3_600 };
+    const pm = { getSystemIdleTime: () => 3_600, getSystemIdleState: () => 'locked' };
     const probe = installFixedIdle(pm);
     expect(pm.getSystemIdleTime()).toBe(0);
     probe.seconds = 360;
     expect(pm.getSystemIdleTime()).toBe(360);
     expect(probe).toEqual({ seconds: 360, idleLock: 0, other: 2 });
+  });
+
+  it('answers the idle state from the same seconds, never locked', () => {
+    const pm = { getSystemIdleTime: () => 3_600, getSystemIdleState: () => 'locked' };
+    const probe = installFixedIdle(pm);
+    expect(pm.getSystemIdleState(180)).toBe('active');
+    probe.seconds = 180;
+    expect([pm.getSystemIdleState(180), pm.getSystemIdleState(181)]).toEqual(['idle', 'active']);
   });
 });
 

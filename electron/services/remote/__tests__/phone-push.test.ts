@@ -1,24 +1,57 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
-import { phonePushes, type PhonePush } from '../phone-push.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AWAY_AFTER_SECONDS, phonePushes, type IdleState, type PhonePush } from '../phone-push.js';
 
 const HOST = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+// Captured before any test fakes timers: a flush always waits one real task.
+const realSetTimeout = globalThis.setTimeout;
 
-function world(hosts: string[] = [HOST]) {
+function world(hosts: string[] = [HOST], presence: { state: IdleState; idle: number } = { state: 'idle', idle: AWAY_AFTER_SECONDS }) {
   const sent: PhonePush[] = [];
   const badges: Array<number | undefined> = [];
-  const state: { hosts: string[]; waiting: () => Promise<number> } = { hosts, waiting: async () => 0 };
+  const state: { hosts: string[]; waiting: () => Promise<number>; deliver: (push: PhonePush) => Promise<boolean> } = {
+    hosts,
+    waiting: async () => 0,
+    deliver: async () => true,
+  };
+  const awayListeners = new Set<() => void>();
+  const resumeListeners = new Set<() => void>();
+  const thresholds: number[] = [];
   const pushes = phonePushes({
     hostIds: () => state.hosts,
     waiting: () => state.waiting(),
-    send: ({ badge, ...push }) => {
-      sent.push(push as PhonePush);
+    send: (push) => {
+      const { badge, ...rest } = push;
+      sent.push(rest as PhonePush);
       badges.push(badge);
+      return state.deliver(push);
+    },
+    presence: {
+      idleState: (threshold) => {
+        thresholds.push(threshold);
+        return presence.state;
+      },
+      idleSeconds: () => presence.idle,
+      onAway: (listener) => {
+        awayListeners.add(listener);
+        return () => awayListeners.delete(listener);
+      },
+      onResume: (listener) => {
+        resumeListeners.add(listener);
+        return () => resumeListeners.delete(listener);
+      },
     },
   });
   // Pushes leave once the count is taken; every step of that is already settled by the next task.
-  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-  return { pushes, sent, badges, state, flush };
+  const flush = () => new Promise<void>((resolve) => realSetTimeout(resolve, 0));
+  const goAway = () => [...awayListeners].forEach((listener) => listener());
+  const resume = () => [...resumeListeners].forEach((listener) => listener());
+  const watching = () => awayListeners.size + resumeListeners.size + vi.getTimerCount();
+  return { pushes, sent, badges, state, flush, presence, awayListeners, resumeListeners, goAway, resume, watching, thresholds };
+}
+
+function present() {
+  return { state: 'active' as IdleState, idle: 0 };
 }
 
 describe('what this computer tells its paired phones by push', () => {
@@ -159,5 +192,585 @@ describe('what this computer tells its paired phones by push', () => {
     await w.flush();
     expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'answered']);
     expect(w.badges).toEqual([1, 0]);
+  });
+});
+
+describe('pushes only while the user is away from this computer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('asks the system whether its idle time passed the away threshold', () => {
+    const w = world([HOST], present());
+    w.pushes.asked('q-1');
+    expect(w.thresholds).toEqual([AWAY_AFTER_SECONDS]);
+  });
+
+  it('sends nothing at the computer: no needs, replied or done', async () => {
+    const w = world([HOST], present());
+    w.pushes.asked('q-1');
+    w.pushes.phoneWrote('c1');
+    w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+    w.pushes.chatEvent('run-1', { type: 'scheduled_run', schedule_id: 's1', due: 1 });
+    w.pushes.chatEvent('run-1', { type: 'turn_ended', outcome: 'done' });
+    await w.flush();
+    expect(w.sent).toEqual([]);
+  });
+
+  it('says in the log that it holds a question while the user is at the computer', () => {
+    const w = world([HOST], present());
+    w.pushes.asked('q-1');
+    expect(console.info).toHaveBeenCalledWith('[remote] holding a phone push while the user is at the computer');
+  });
+
+  it.each<IdleState>(['idle', 'locked', 'unknown'])('counts the system reading %s as away and pushes', async (state) => {
+    const w = world([HOST], { state, idle: 0 });
+    w.pushes.asked('q-1');
+    w.pushes.phoneWrote('c1');
+    w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+    await w.flush();
+    expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'replied']);
+  });
+
+  it('drops a replied or done skipped at the computer; going away later does not send it', async () => {
+    const w = world([HOST], present());
+    w.pushes.phoneWrote('c1');
+    w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+    w.pushes.chatEvent('run-1', { type: 'scheduled_run', schedule_id: 's1', due: 1 });
+    w.pushes.chatEvent('run-1', { type: 'turn_ended', outcome: 'done' });
+    w.presence.state = 'idle';
+    w.goAway();
+    w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+    w.pushes.chatEvent('run-1', { type: 'turn_ended', outcome: 'done' });
+    await w.flush();
+    expect(w.sent).toEqual([]);
+  });
+
+  it('pushes a question still waiting when the screen locks or the system sleeps, once, with the count of then', async () => {
+    const w = world([HOST], present());
+    let waiting = 1;
+    w.state.waiting = async () => waiting;
+    w.pushes.asked('q-1');
+    await w.flush();
+    expect(w.sent).toEqual([]);
+    expect(w.awayListeners.size).toBe(1);
+    waiting = 3;
+    w.presence.state = 'locked';
+    w.goAway();
+    w.goAway();
+    await w.flush();
+    expect(w.sent).toEqual([{ hostId: HOST, kind: 'needs', requestId: 'q-1' }]);
+    expect(w.badges).toEqual([3]);
+    expect(w.watching()).toBe(0);
+    w.pushes.answered('q-1');
+    await w.flush();
+    expect(w.sent.at(-1)).toEqual({ hostId: HOST, kind: 'answered', requestId: 'q-1' });
+  });
+
+  it('pushes a waiting question once the idle time passes the threshold, checking again if the user came back', async () => {
+    const w = world([HOST], { state: 'active', idle: 30 });
+    w.pushes.asked('q-1');
+    w.pushes.asked('q-2');
+    await vi.advanceTimersByTimeAsync((AWAY_AFTER_SECONDS - 30) * 1000 - 1);
+    expect(w.sent).toEqual([]);
+    // The user touched the computer 10 seconds ago: still here, so wait out the rest again.
+    w.presence.idle = 10;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.sent).toEqual([]);
+    expect(vi.getTimerCount()).toBe(1);
+    w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+    await vi.advanceTimersByTimeAsync((AWAY_AFTER_SECONDS - 10) * 1000);
+    await w.flush();
+    expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : null))).toEqual(['q-1', 'q-2']);
+    expect(w.watching()).toBe(0);
+  });
+
+  it('never pushes needs for a question answered before the user went away', async () => {
+    const w = world([HOST], present());
+    w.pushes.asked('q-1');
+    w.pushes.answered('q-1');
+    expect(w.watching()).toBe(0);
+    w.presence.state = 'idle';
+    w.goAway();
+    await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+    await w.flush();
+    expect(w.sent.filter((p) => p.kind === 'needs')).toEqual([]);
+  });
+
+  it('still says a pushed question was answered while the user is at the computer', async () => {
+    const w = world();
+    w.pushes.asked('q-1');
+    w.presence.state = 'active';
+    w.presence.idle = 0;
+    w.pushes.answered('q-1');
+    await w.flush();
+    expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'answered']);
+  });
+
+  it('keeps one watch for several waiting questions and ends it when the last is answered', () => {
+    const w = world([HOST], present());
+    w.pushes.asked('q-1');
+    w.pushes.asked('q-2');
+    expect([vi.getTimerCount(), w.awayListeners.size, w.resumeListeners.size]).toEqual([1, 1, 1]);
+    w.pushes.answered('q-1');
+    expect([vi.getTimerCount(), w.awayListeners.size, w.resumeListeners.size]).toEqual([1, 1, 1]);
+    w.pushes.answered('q-2');
+    expect(w.watching()).toBe(0);
+  });
+
+  it('pushes a waiting question to the host ids paired when the user goes away, and none with no phone', async () => {
+    const w = world([HOST], present());
+    w.pushes.asked('q-1');
+    w.state.hosts = [];
+    w.presence.state = 'idle';
+    w.goAway();
+    await w.flush();
+    expect(w.sent).toEqual([]);
+    expect(w.watching()).toBe(0);
+    w.pushes.answered('q-1');
+    await w.flush();
+    expect(w.sent).toEqual([]);
+  });
+
+  describe('the icon count stays right when a question is answered at the computer', () => {
+    it('corrects the count with a quiet answered when a held question is answered and the count changed', async () => {
+      const w = world();
+      let waiting = 1;
+      w.state.waiting = async () => waiting;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.presence.state = 'active';
+      waiting = 2;
+      w.pushes.asked('q-2');
+      waiting = 1;
+      w.pushes.answered('q-1');
+      await w.flush();
+      waiting = 0;
+      w.pushes.answered('q-2');
+      await w.flush();
+      expect(w.sent).toEqual([
+        { hostId: HOST, kind: 'needs', requestId: 'q-1' },
+        { hostId: HOST, kind: 'answered', requestId: 'q-1' },
+        { hostId: HOST, kind: 'answered', requestId: 'q-2' },
+      ]);
+      expect(w.badges).toEqual([1, 1, 0]);
+    });
+
+    it('sends nothing for an unpushed question whose answer leaves the count the phone already has', async () => {
+      const w = world();
+      let waiting = 1;
+      w.state.waiting = async () => waiting;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.presence.state = 'active';
+      waiting = 2;
+      w.pushes.asked('q-2');
+      waiting = 1;
+      w.pushes.answered('q-2');
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
+    });
+
+    it('sends nothing for an unpushed question when this computer never gave the phones a count', async () => {
+      const w = world([HOST], present());
+      w.state.waiting = async () => 1;
+      w.pushes.asked('q-1');
+      w.state.waiting = async () => 0;
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.sent).toEqual([]);
+    });
+
+    it('corrects the count when the last push carrying one did not go out', async () => {
+      const w = world();
+      w.state.waiting = async () => 1;
+      w.state.deliver = async () => false;
+      w.pushes.phoneWrote('c1');
+      w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.presence.state = 'active';
+      w.pushes.asked('q-1');
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['replied', 'answered']);
+    });
+  });
+
+  describe('a held question is either delivered or still held', () => {
+    it('holds a question again when its needs did not go out, and sends it when the system wakes with the user away', async () => {
+      const w = world([HOST], present());
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
+      expect(w.resumeListeners.size).toBe(1);
+      // Only the first of the tries after a failure while away.
+      expect(vi.getTimerCount()).toBe(1);
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.sent.at(-1)).toEqual({ hostId: HOST, kind: 'answered', requestId: 'q-1' });
+    });
+
+    it('keeps holding on wake while the user is at the computer, and sends at the next away signal', async () => {
+      const w = world([HOST], present());
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.presence.state = 'active';
+      w.resume();
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
+      w.presence.state = 'locked';
+      w.goAway();
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+    });
+
+    it('does not hold again a question answered while its needs was on the way', async () => {
+      const w = world([HOST], present());
+      let fail: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (fail = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.pushes.answered('q-1');
+      fail(false);
+      await w.flush();
+      expect(w.watching()).toBe(0);
+      w.resume();
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'answered']);
+    });
+
+    it('sends again at once when the system woke while the needs was on the way and the send then failed, the user away', async () => {
+      const w = world([HOST], present());
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (settle = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      expect(w.resumeListeners.size).toBe(1);
+      w.resume();
+      w.state.deliver = async () => true;
+      settle(false);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('waits out the idle time when the system woke during the send and the user is at the computer when it fails', async () => {
+      const w = world([HOST], present());
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (settle = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      w.resume();
+      w.state.deliver = async () => true;
+      settle(false);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
+      expect(vi.getTimerCount()).toBe(1);
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+    });
+
+    it('waits out the idle time when the send fails with the user back at the computer', async () => {
+      const w = world([HOST], present());
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (settle = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'locked';
+      w.goAway();
+      await w.flush();
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      w.state.deliver = async () => true;
+      settle(false);
+      await w.flush();
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+    });
+
+    it('arms the idle timer on a wake at the computer, so a question held after a failure goes out once the user leaves', async () => {
+      const w = world([HOST], present());
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      w.presence.state = 'locked';
+      w.goAway();
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      w.resume();
+      // The idle timer, in place of the tries after a failure while away.
+      expect(vi.getTimerCount()).toBe(1);
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('sends again only to the host ids whose push did not go out, and tells every host of the answer', async () => {
+      const OTHER = 'aaaaaaaa-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+      const w = world([HOST, OTHER]);
+      w.state.deliver = async (push) => push.hostId === HOST;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.sent.map((p) => `${p.kind} ${p.hostId === HOST ? 'host' : 'other'}`)).toEqual([
+        'needs host',
+        'needs other',
+        'needs other',
+        'answered host',
+        'answered other',
+      ]);
+    });
+
+    it('a failure after a wake sends only its own question again', async () => {
+      const w = world();
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = (push) =>
+        push.kind === 'needs' && push.requestId === 'q-2' && !w.sent.slice(0, -1).some((p) => p.kind === 'needs' && p.requestId === 'q-2')
+          ? new Promise<boolean>((resolve) => (settle = resolve))
+          : Promise.resolve(false);
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.pushes.asked('q-2');
+      await w.flush();
+      w.resume();
+      await w.flush();
+      settle(false);
+      await w.flush();
+      expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-1', 'q-2', 'q-1', 'q-2']);
+    });
+  });
+
+  describe('a needs that fails while the user stays away', () => {
+    const minutes = (m: number) => m * 60 * 1000;
+    const needsSent = (w: ReturnType<typeof world>) => w.sent.filter((p) => p.kind === 'needs').map((p) => (p.kind === 'needs' ? p.requestId : ''));
+
+    it('is tried again at 1, 5, 15 and 60 minutes after the failure, then waits for the next lock, sleep or wake', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(vi.getTimerCount()).toBe(1);
+      const tries: number[] = [];
+      let last = 0;
+      for (let minute = 1; minute <= 600; minute++) {
+        await vi.advanceTimersByTimeAsync(minutes(1));
+        await w.flush();
+        if (needsSent(w).length !== last) tries.push(minute);
+        last = needsSent(w).length;
+      }
+      expect(tries).toEqual([1, 5, 15, 60]);
+      expect(vi.getTimerCount()).toBe(0);
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(6);
+      expect(w.watching()).toBe(0);
+    });
+
+    /** The minutes, of the next `span`, in which a needs for `requestId` went out. */
+    async function triesOf(w: ReturnType<typeof world>, requestId: string, span: number): Promise<number[]> {
+      const count = () => needsSent(w).filter((id) => id === requestId).length;
+      const tries: number[] = [];
+      let last = count();
+      for (let minute = 1; minute <= span; minute++) {
+        await vi.advanceTimersByTimeAsync(minutes(1));
+        await w.flush();
+        if (count() !== last) tries.push(minute);
+        last = count();
+      }
+      return tries;
+    }
+
+    it('gives a later failure its own full schedule after a retry got through', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.deliver = async () => true;
+      expect(await triesOf(w, 'q-1', 10)).toEqual([1]);
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(await triesOf(w, 'q-2', 600)).toEqual([1, 5, 15, 60]);
+    });
+
+    it('gives a later failure its own full schedule after an earlier one used all its tries', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(await triesOf(w, 'q-1', 600)).toEqual([1, 5, 15, 60]);
+      w.state.deliver = async () => true;
+      w.pushes.phoneWrote('c1');
+      w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+      await w.flush();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(await triesOf(w, 'q-2', 600)).toEqual([1, 5, 15, 60]);
+    });
+
+    it('sends a question held after a failure once, right away, when another push gets through while the user is away', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(await triesOf(w, 'q-1', 600)).toEqual([1, 5, 15, 60]);
+      w.state.deliver = async () => true;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(needsSent(w).slice(-2)).toEqual(['q-2', 'q-1']);
+      expect(await triesOf(w, 'q-1', 600)).toEqual([]);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('does not start another round when the question it sent again fails, nor when a retry gets through', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(await triesOf(w, 'q-1', 600)).toEqual([1, 5, 15, 60]);
+      w.state.deliver = async (push) => push.kind === 'needs' && push.requestId === 'q-2';
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(needsSent(w).slice(-2)).toEqual(['q-2', 'q-1']);
+      expect(await triesOf(w, 'q-1', 600)).toEqual([]);
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      expect(needsSent(w).filter((id) => id === 'q-1')).toHaveLength(7);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('keeps one timer for every question held after a failure, started again by each fresh failure', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      await vi.advanceTimersByTimeAsync(30_000);
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1', 'q-2']);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1', 'q-2', 'q-1', 'q-2']);
+    });
+
+    it('stops trying as soon as nothing failed is held', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.watching()).toBe(0);
+      await vi.advanceTimersByTimeAsync(minutes(120));
+      expect(needsSent(w)).toEqual(['q-1']);
+    });
+
+    it('hands over to the idle timer when the user comes back', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      await vi.advanceTimersByTimeAsync(minutes(1));
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1']);
+      expect(vi.getTimerCount()).toBe(1);
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1', 'q-1']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('starts the tries again from the first after a signal sends them', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      await vi.advanceTimersByTimeAsync(minutes(5));
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(3);
+      w.goAway();
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(minutes(1));
+      await w.flush();
+      expect(needsSent(w)).toHaveLength(5);
+    });
+  });
+
+  describe('the push queue', () => {
+    it('keeps sending after a push that throws, and holds the question that could not go out', async () => {
+      const w = world();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      w.state.waiting = () => {
+        throw new TypeError('broken count');
+      };
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(w.sent).toEqual([]);
+      expect(warn).toHaveBeenCalledWith('[remote] could not send a push to the paired phones', { name: 'TypeError' });
+      w.state.waiting = async () => 0;
+      w.pushes.asked('q-2');
+      await w.flush();
+      // q-2 getting through sends the held q-1 with it.
+      expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-2', 'q-1']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('counts a send that throws or rejects as not gone out', async () => {
+      const w = world();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      w.state.deliver = () => Promise.reject(new TypeError('broken send'));
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(warn).toHaveBeenCalledWith('[remote] could not send a push to the paired phones', { name: 'TypeError' });
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
+    });
   });
 });
