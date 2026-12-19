@@ -219,7 +219,8 @@ cannot report and the system sleeping. At the computer:
   question again, once); and, while the user is at the computer (at a wake, or when the failure comes
   back), once the idle time then passes three minutes. A `needs` that fails while the user is away and
   stays away is also tried 1, 5, 15 and 60 minutes after the failure, all such questions together;
-  the tries stop once none is held, the user is back (the idle rule takes over) or a signal sends
+  a fresh failure (not one of these tries) starts the schedule again at 1 minute, and a push that gets
+  through with nothing failed left ends it. The tries stop once none is held, the user is back (the idle rule takes over) or a signal sends
   them, and after the last the question waits for the next lock, sleep or wake. So a failing server
   is never tried in a loop. This applies to a `needs` sent while the user was away too.
 - `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
