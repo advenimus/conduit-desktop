@@ -209,10 +209,17 @@ cannot report and the system sleeping. At the computer:
 
 - `needs`, `replied` and `done` are not sent. A `replied` or `done` skipped this way is dropped.
 - A question that starts waiting is held. If it still waits when the user goes away (idle past three
-  minutes, the screen locks, or the system sleeps) its `needs` goes out then, once, with the app icon
-  count of that moment. Answered before that, it is never pushed.
+  minutes, the screen locks on macOS and Windows, or the system sleeps) its `needs` goes out then,
+  once, with the app icon count of that moment. Answered before that, it is never pushed. On Linux
+  the screen lock is not reported, so there only the idle time counts.
+- A held question is either delivered or still held. A `needs` the server did not take (the system
+  went to sleep before it left, the network was down, the server refused it) is held again and goes
+  out when the system wakes with the user away, or at the next lock, sleep or idle past three minutes.
+  This applies to a `needs` sent while the user was away too.
 - `answered` still goes for every question that was pushed as `needs`, wherever the user is, so the
-  phone takes the notification away and corrects its icon count.
+  phone takes the notification away and corrects its icon count. For any other question that is
+  answered (held, or never pushed), a quiet `answered` goes only when the count of questions waiting
+  now differs from the last count this computer gave the phones, so the icon never stays too high.
 
 The server sends to each phone paired to that host that registered a device token and wants that
 kind (`pairing_push_register`, below); an `answered` push goes to the phones that want `needs`.
