@@ -459,6 +459,101 @@ describe('pushes only while the user is away from this computer', () => {
       expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'answered']);
     });
 
+    it('sends again at once when the system woke while the needs was on the way and the send then failed, the user away', async () => {
+      const w = world([HOST], present());
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (settle = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      expect(w.resumeListeners.size).toBe(1);
+      w.resume();
+      w.state.deliver = async () => true;
+      settle(false);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('waits out the idle time when the system woke during the send and the user is at the computer when it fails', async () => {
+      const w = world([HOST], present());
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (settle = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'idle';
+      w.goAway();
+      await w.flush();
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      w.resume();
+      w.state.deliver = async () => true;
+      settle(false);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs']);
+      expect(vi.getTimerCount()).toBe(1);
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+    });
+
+    it('waits out the idle time when the send fails with the user back at the computer', async () => {
+      const w = world([HOST], present());
+      let settle: (ok: boolean) => void = () => undefined;
+      w.state.deliver = () => new Promise<boolean>((resolve) => (settle = resolve));
+      w.pushes.asked('q-1');
+      w.presence.state = 'locked';
+      w.goAway();
+      await w.flush();
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      w.state.deliver = async () => true;
+      settle(false);
+      await w.flush();
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+    });
+
+    it('arms the idle timer on a wake at the computer, so a question held after a failure goes out once the user leaves', async () => {
+      const w = world([HOST], present());
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      w.presence.state = 'locked';
+      w.goAway();
+      await w.flush();
+      expect(vi.getTimerCount()).toBe(0);
+      w.state.deliver = async () => true;
+      w.presence = Object.assign(w.presence, { state: 'active', idle: 0 });
+      w.resume();
+      expect(vi.getTimerCount()).toBe(1);
+      w.presence = Object.assign(w.presence, { state: 'idle', idle: AWAY_AFTER_SECONDS });
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_SECONDS * 1000);
+      await w.flush();
+      expect(w.sent.map((p) => p.kind)).toEqual(['needs', 'needs']);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('sends again only to the host ids whose push did not go out, and tells every host of the answer', async () => {
+      const OTHER = 'aaaaaaaa-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+      const w = world([HOST, OTHER]);
+      w.state.deliver = async (push) => push.hostId === HOST;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      w.pushes.answered('q-1');
+      await w.flush();
+      expect(w.sent.map((p) => `${p.kind} ${p.hostId === HOST ? 'host' : 'other'}`)).toEqual([
+        'needs host',
+        'needs other',
+        'needs other',
+        'answered host',
+        'answered other',
+      ]);
+    });
+
     it('holds a question asked while away whose needs did not go out, without a timer that would try again on its own', async () => {
       const w = world();
       w.state.deliver = async () => false;
