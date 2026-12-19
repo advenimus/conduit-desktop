@@ -102,22 +102,26 @@ function appHostState(state: AppState): HostUnlockState {
   });
 }
 
-/** Hands one push to the server, which tells the phones; a push that does not go out is only noted. */
-function sendPhonePush(state: AppState, push: PhonePush): void {
+/** Hands one push to the server, which tells the phones; resolves whether it took it. A push that does not go out is noted. */
+function sendPhonePush(state: AppState, push: PhonePush): Promise<boolean> {
   const args = {
     p_host_id: push.hostId,
     p_kind: push.kind,
     ...('requestId' in push ? { p_request_id: push.requestId } : { p_chat_id: push.chatId }),
     ...(push.badge !== undefined ? { p_badge: push.badge } : {}),
   };
-  void state.authService
+  return state.authService
     .getDb()
     .rpc('push_send', args)
     .then(
       ({ error }) => {
         if (error) console.warn('[remote] the server did not send a push to the paired phones', { code: error.code ?? 'error' });
+        return !error;
       },
-      (err: unknown) => console.warn('[remote] could not ask the server to push to the paired phones', { name: err instanceof Error ? err.name : 'Error' }),
+      (err: unknown) => {
+        console.warn('[remote] could not ask the server to push to the paired phones', { name: err instanceof Error ? err.name : 'Error' });
+        return false;
+      },
     );
 }
 
@@ -131,6 +135,12 @@ const systemPresence: Presence = {
     return () => {
       powerMonitor.removeListener('lock-screen', listener);
       powerMonitor.removeListener('suspend', listener);
+    };
+  },
+  onResume: (listener) => {
+    powerMonitor.on('resume', listener);
+    return () => {
+      powerMonitor.removeListener('resume', listener);
     };
   },
 };

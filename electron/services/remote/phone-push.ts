@@ -9,9 +9,11 @@
  *
  * The phone is pushed only while the user is away from this computer: at it (system idle under
  * AWAY_AFTER_SECONDS and the screen not locked), the computer already shows it. Replied and done are
- * then dropped. A question that starts waiting then is pushed once the user goes away (idle past the
- * threshold, the screen locks or the system sleeps) if it still waits; answered follows every needs
- * that went out, wherever the user is.
+ * then dropped. A question that starts waiting then is held and pushed once the user goes away (idle
+ * past the threshold, the screen locks or the system sleeps) if it still waits. A held question is
+ * either delivered or still held: a needs that did not go out is held again and sent when the system
+ * wakes with the user away, or at the next away signal. Answered follows every needs that went out,
+ * wherever the user is, and any other answer that changes the count the phones were last given.
  */
 
 import type { ChatEvent } from '../chats/chat-events.js';
@@ -37,6 +39,8 @@ export interface Presence {
   idleSeconds(): number;
   /** Subscribes to the screen locking and the system going to sleep; returns the unsubscribe function. */
   onAway(listener: () => void): () => void;
+  /** Subscribes to the system waking from sleep; returns the unsubscribe function. */
+  onResume(listener: () => void): () => void;
 }
 
 export interface PhonePushDeps {
@@ -44,7 +48,8 @@ export interface PhonePushDeps {
   hostIds(): readonly string[];
   /** How many questions wait here, counted as `host.summary` counts its Needs you. */
   waiting(): Promise<number>;
-  send(push: PhonePush): void;
+  /** Resolves whether the server took the push; never rejects. */
+  send(push: PhonePush): Promise<boolean>;
   presence: Presence;
 }
 
@@ -61,8 +66,19 @@ const MS_PER_SECOND = 1_000;
 /** The server's bound on the app icon count (`push_send` `p_badge`). */
 const MAX_BADGE = 999;
 
+/** The line the main log gets each time a question is held (the live pairing suite waits for it). */
+export const HOLD_LOG = '[remote] holding a phone push while the user is at the computer';
+
+interface BoundedSet {
+  add(v: string): void;
+  take(v: string): boolean;
+  readonly size: number;
+  /** Empties the set; returns what it held, oldest first. */
+  drain(): string[];
+}
+
 /** A set that forgets its oldest entries past the bound. */
-function boundedSet(): { add(v: string): void; take(v: string): boolean } {
+function boundedSet(): BoundedSet {
   const items = new Set<string>();
   return {
     add(v) {
@@ -71,78 +87,124 @@ function boundedSet(): { add(v: string): void; take(v: string): boolean } {
       if (items.size > REMEMBERED_MAX) items.delete(items.values().next().value as string);
     },
     take: (v) => items.delete(v),
+    get size() {
+      return items.size;
+    },
+    drain() {
+      const all = [...items];
+      items.clear();
+      return all;
+    },
   };
+}
+
+interface SendOptions {
+  /** Checked with the count taken for this push; false sends nothing. */
+  onlyIf?: (badge: number | undefined) => boolean;
+  /** Told whether every host's push went out. */
+  then?: (delivered: boolean) => void;
 }
 
 export function phonePushes(deps: PhonePushDeps): PhonePushes {
   const told = boundedSet();
   const wrote = boundedSet();
   const runs = boundedSet();
+  // Questions that started waiting while the user was here, or whose needs did not go out.
+  const held = boundedSet();
+  // The count the phones were last given: null before any, 'unsure' when that push did not go out.
+  let given: number | null | 'unsure' = null;
+  let dispatched = 0;
   // One push at a time, so a count taken later never goes out before one taken earlier.
   let queue: Promise<void> = Promise.resolve();
-  const send = (push: (hostId: string) => PhonePush): boolean => {
+  const send = (push: (hostId: string) => PhonePush, options: SendOptions = {}): boolean => {
     const hosts = deps.hostIds();
     if (hosts.length === 0) return false;
     queue = queue.then(async () => {
       const badge = await deps.waiting().then(
-        (n) => ({ badge: Math.min(Math.max(0, Math.floor(n)), MAX_BADGE) }),
+        (n) => Math.min(Math.max(0, Math.floor(n)), MAX_BADGE),
         (err: unknown) => {
           console.warn('[remote] could not count the waiting questions for the phone icon', { name: err instanceof Error ? err.name : 'Error' });
-          return {};
+          return undefined;
         },
       );
-      for (const hostId of hosts) deps.send({ ...push(hostId), ...badge });
+      if (options.onlyIf && !options.onlyIf(badge)) return;
+      const seq = ++dispatched;
+      if (badge !== undefined) given = badge;
+      const sends = hosts.map((hostId) => deps.send({ ...push(hostId), ...(badge !== undefined ? { badge } : {}) }));
+      void Promise.all(sends).then((results) => {
+        const delivered = results.every(Boolean);
+        if (!delivered && badge !== undefined && seq === dispatched) given = 'unsure';
+        options.then?.(delivered);
+      });
     });
     return true;
   };
   const away = () => deps.presence.idleState(AWAY_AFTER_SECONDS) !== 'active';
-  const needs = (requestId: string) => {
-    if (send((hostId) => ({ hostId, kind: 'needs', requestId }))) told.add(requestId);
-  };
 
-  // Questions that started waiting while the user was here, watched for the user going away only while there are any.
-  const held = new Set<string>();
-  let watch: { timer: ReturnType<typeof setTimeout> | null; unsubscribe: () => void } | null = null;
-  const unwatch = () => {
-    if (watch === null) return;
-    if (watch.timer !== null) clearTimeout(watch.timer);
-    watch.unsubscribe();
-    watch = null;
+  let unlisten: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stopWatching = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    unlisten?.();
+    unlisten = null;
   };
   const wentAway = () => {
-    unwatch();
-    const waiting = [...held];
-    held.clear();
-    waiting.forEach(needs);
+    stopWatching();
+    held.drain().forEach(needs);
+  };
+  // Lock, sleep and wake are the signals; the idle timer runs only from a hold made while the user was here.
+  const listen = () => {
+    if (unlisten !== null) return;
+    const offAway = deps.presence.onAway(wentAway);
+    const offResume = deps.presence.onResume(() => {
+      if (away()) wentAway();
+    });
+    unlisten = () => {
+      offAway();
+      offResume();
+    };
   };
   const awaitIdle = () => {
-    if (watch === null) return;
+    if (timer !== null) return;
     const remaining = Math.max(1, AWAY_AFTER_SECONDS - Math.floor(deps.presence.idleSeconds()));
-    watch.timer = setTimeout(() => {
-      if (watch !== null) watch.timer = null;
+    timer = setTimeout(() => {
+      timer = null;
       if (away()) wentAway();
       else awaitIdle();
     }, remaining * MS_PER_SECOND);
-    watch.timer.unref?.();
+    timer.unref?.();
   };
-  const hold = (requestId: string) => {
-    held.delete(requestId);
-    held.add(requestId);
-    if (held.size > REMEMBERED_MAX) held.delete(held.values().next().value as string);
-    if (watch !== null) return;
-    watch = { timer: null, unsubscribe: deps.presence.onAway(wentAway) };
-    awaitIdle();
-  };
+  function needs(requestId: string): void {
+    const sent = send((hostId) => ({ hostId, kind: 'needs', requestId }), {
+      then: (delivered) => {
+        // Answered meanwhile when no longer told: nothing left to hold.
+        if (!delivered && told.take(requestId)) {
+          held.add(requestId);
+          listen();
+        }
+      },
+    });
+    if (sent) told.add(requestId);
+  }
 
   return {
     asked(requestId) {
       if (deps.hostIds().length === 0) return;
-      if (away()) needs(requestId);
-      else hold(requestId);
+      if (away()) {
+        needs(requestId);
+        return;
+      }
+      held.add(requestId);
+      console.info(HOLD_LOG);
+      listen();
+      awaitIdle();
     },
     answered(requestId) {
-      if (held.delete(requestId) && held.size === 0) unwatch();
-      if (told.take(requestId)) send((hostId) => ({ hostId, kind: 'answered', requestId }));
+      if (held.take(requestId) && held.size === 0) stopWatching();
+      const answeredPush = (hostId: string): PhonePush => ({ hostId, kind: 'answered', requestId });
+      if (told.take(requestId)) send(answeredPush);
+      else send(answeredPush, { onlyIf: (badge) => badge !== undefined && given !== null && badge !== given });
     },
     phoneWrote(chatId) {
       wrote.add(chatId);
