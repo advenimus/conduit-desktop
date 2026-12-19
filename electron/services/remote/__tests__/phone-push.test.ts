@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AWAY_AFTER_SECONDS, RETRY_AFTER_MINUTES, phonePushes, type IdleState, type PhonePush } from '../phone-push.js';
+import { AWAY_AFTER_SECONDS, phonePushes, type IdleState, type PhonePush } from '../phone-push.js';
 
 const HOST = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 // Captured before any test fakes timers: a flush always waits one real task.
@@ -579,7 +579,6 @@ describe('pushes only while the user is away from this computer', () => {
     const needsSent = (w: ReturnType<typeof world>) => w.sent.filter((p) => p.kind === 'needs').map((p) => (p.kind === 'needs' ? p.requestId : ''));
 
     it('is tried again at 1, 5, 15 and 60 minutes after the failure, then waits for the next lock, sleep or wake', async () => {
-      expect(RETRY_AFTER_MINUTES).toEqual([1, 5, 15, 60]);
       const w = world();
       w.state.deliver = async () => false;
       w.pushes.asked('q-1');
@@ -602,7 +601,50 @@ describe('pushes only while the user is away from this computer', () => {
       expect(w.watching()).toBe(0);
     });
 
-    it('keeps one timer for every question held after a failure', async () => {
+    /** The minutes, of the next `span`, in which a needs for `requestId` went out. */
+    async function triesOf(w: ReturnType<typeof world>, requestId: string, span: number): Promise<number[]> {
+      const count = () => needsSent(w).filter((id) => id === requestId).length;
+      const tries: number[] = [];
+      let last = count();
+      for (let minute = 1; minute <= span; minute++) {
+        await vi.advanceTimersByTimeAsync(minutes(1));
+        await w.flush();
+        if (count() !== last) tries.push(minute);
+        last = count();
+      }
+      return tries;
+    }
+
+    it('gives a later failure its own full schedule after a retry got through', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      w.state.deliver = async () => true;
+      expect(await triesOf(w, 'q-1', 10)).toEqual([1]);
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(await triesOf(w, 'q-2', 600)).toEqual([1, 5, 15, 60]);
+    });
+
+    it('gives a later failure its own full schedule after an earlier one used all its tries', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(await triesOf(w, 'q-1', 600)).toEqual([1, 5, 15, 60]);
+      w.state.deliver = async () => true;
+      w.pushes.phoneWrote('c1');
+      w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+      await w.flush();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(await triesOf(w, 'q-2', 600)).toEqual([1, 5, 15, 60]);
+    });
+
+    it('keeps one timer for every question held after a failure, started again by each fresh failure', async () => {
       const w = world();
       w.state.deliver = async () => false;
       w.pushes.asked('q-1');
@@ -611,6 +653,9 @@ describe('pushes only while the user is away from this computer', () => {
       w.pushes.asked('q-2');
       await w.flush();
       expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await w.flush();
+      expect(needsSent(w)).toEqual(['q-1', 'q-2']);
       await vi.advanceTimersByTimeAsync(30_000);
       await w.flush();
       expect(needsSent(w)).toEqual(['q-1', 'q-2', 'q-1', 'q-2']);

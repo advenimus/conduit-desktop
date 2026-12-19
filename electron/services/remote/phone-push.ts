@@ -191,7 +191,8 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
   let unlisten: (() => void) | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
-  // The next of RETRY_AFTER_MINUTES; past the last, no more tries until a signal or the user's return.
+  // The next of RETRY_AFTER_MINUTES in this failure episode; past the last, no more tries until a
+  // signal, the user's return, a push that gets through or a fresh failure.
   let retryStep = 0;
   const failedAway = () => held.entries().some(([, h]) => h.failedAway);
   const stopRetry = () => {
@@ -213,9 +214,9 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
       unlisten = null;
     } else listen();
   };
-  const sendHeld = (entries: Array<[string, Held]>) => {
+  const sendHeld = (entries: Array<[string, Held]>, retry = false) => {
     entries.forEach(([requestId]) => held.take(requestId));
-    entries.forEach(([requestId, h]) => needs(requestId, h.only));
+    entries.forEach(([requestId, h]) => needs(requestId, h.only, retry));
     tidy();
   };
   const wentAway = () => {
@@ -241,7 +242,10 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
       retryTimer = null;
       retryStep += 1;
       if (!away()) awaitIdle();
-      else sendHeld(held.entries().filter(([, h]) => h.failedAway));
+      else sendHeld(
+        held.entries().filter(([, h]) => h.failedAway),
+        true,
+      );
     }, minutes * MS_PER_MINUTE);
     retryTimer.unref?.();
   };
@@ -261,7 +265,8 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
       offResume();
     };
   }
-  function needs(requestId: string, only: readonly string[] | null = null): void {
+  /** `retry`: sent by the tries after a failure while away, which go on with their schedule when it fails again. */
+  function needs(requestId: string, only: readonly string[] | null = null, retry = false): void {
     const wakesAtSend = wakes;
     const sent = send((hostId) => ({ hostId, kind: 'needs', requestId }), {
       ...(only ? { only } : {}),
@@ -277,9 +282,11 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
             needs(requestId, failed);
           } else {
             held.set(requestId, { only: failed, failedAway: true });
+            // A fresh failure starts a new episode, so a restart always needs a new question or a signal.
+            if (!retry) resetRetry();
             awaitRetry();
           }
-        }
+        } else if (failed.length === 0 && !failedAway()) resetRetry();
         tidy();
       },
     });
