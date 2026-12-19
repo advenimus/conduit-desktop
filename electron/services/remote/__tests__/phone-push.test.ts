@@ -644,6 +644,38 @@ describe('pushes only while the user is away from this computer', () => {
       expect(await triesOf(w, 'q-2', 600)).toEqual([1, 5, 15, 60]);
     });
 
+    it('sends a question held after a failure once, right away, when another push gets through while the user is away', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(await triesOf(w, 'q-1', 600)).toEqual([1, 5, 15, 60]);
+      w.state.deliver = async () => true;
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(needsSent(w).slice(-2)).toEqual(['q-2', 'q-1']);
+      expect(await triesOf(w, 'q-1', 600)).toEqual([]);
+      expect(w.watching()).toBe(0);
+    });
+
+    it('does not start another round when the question it sent again fails, nor when a retry gets through', async () => {
+      const w = world();
+      w.state.deliver = async () => false;
+      w.pushes.asked('q-1');
+      await w.flush();
+      expect(await triesOf(w, 'q-1', 600)).toEqual([1, 5, 15, 60]);
+      w.state.deliver = async (push) => push.kind === 'needs' && push.requestId === 'q-2';
+      w.pushes.asked('q-2');
+      await w.flush();
+      expect(needsSent(w).slice(-2)).toEqual(['q-2', 'q-1']);
+      expect(await triesOf(w, 'q-1', 600)).toEqual([]);
+      w.state.deliver = async () => true;
+      w.resume();
+      await w.flush();
+      expect(needsSent(w).filter((id) => id === 'q-1')).toHaveLength(7);
+      expect(w.watching()).toBe(0);
+    });
+
     it('keeps one timer for every question held after a failure, started again by each fresh failure', async () => {
       const w = world();
       w.state.deliver = async () => false;
@@ -717,13 +749,12 @@ describe('pushes only while the user is away from this computer', () => {
       };
       w.pushes.asked('q-1');
       await w.flush();
+      expect(w.sent).toEqual([]);
+      expect(warn).toHaveBeenCalledWith('[remote] could not send a push to the paired phones', { name: 'TypeError' });
       w.state.waiting = async () => 0;
       w.pushes.asked('q-2');
       await w.flush();
-      expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-2']);
-      expect(warn).toHaveBeenCalledWith('[remote] could not send a push to the paired phones', { name: 'TypeError' });
-      w.resume();
-      await w.flush();
+      // q-2 getting through sends the held q-1 with it.
       expect(w.sent.map((p) => (p.kind === 'needs' ? p.requestId : p.kind))).toEqual(['q-2', 'q-1']);
       expect(w.watching()).toBe(0);
     });

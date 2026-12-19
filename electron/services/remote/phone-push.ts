@@ -120,6 +120,8 @@ interface SendOptions {
   onlyIf?: (badge: number | undefined) => boolean;
   /** Told the host ids whose push did not go out; empty when every one did. */
   then?: (failed: readonly string[]) => void;
+  /** A needs sent again for a question held after a failure: its getting through sends nothing else. */
+  retry?: boolean;
 }
 
 /** A held question: the host ids it has yet to reach (null for every one), and whether it is held because its needs failed while the user was away. */
@@ -173,6 +175,7 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
           const failed = hosts.filter((_, i) => !results[i]);
           if (failed.length > 0 && badge !== undefined && seq === dispatched) given = 'unsure';
           options.then?.(failed);
+          if (failed.length === 0 && !options.retry) gotThrough();
         });
       } catch (err) {
         console.warn(SEND_FAILED, { name: errName(err) });
@@ -249,6 +252,10 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
     }, minutes * MS_PER_MINUTE);
     retryTimer.unref?.();
   };
+  // The server takes pushes again: what failed while the user was away goes now, once, as a retry.
+  function gotThrough(): void {
+    if (away() && failedAway()) sendHeld(held.entries().filter(([, h]) => h.failedAway), true);
+  }
   function check(): void {
     if (away()) wentAway();
     else awaitIdle();
@@ -270,6 +277,7 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
     const wakesAtSend = wakes;
     const sent = send((hostId) => ({ hostId, kind: 'needs', requestId }), {
       ...(only ? { only } : {}),
+      retry,
       then: (failed) => {
         inFlight -= 1;
         // No longer told: answered meanwhile, so nothing is left to hold.
