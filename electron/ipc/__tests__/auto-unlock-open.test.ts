@@ -18,14 +18,13 @@ const WORK = '/v/Work.conduit';
 interface World {
   read: ReadResult;
   entries: number;
+  otherVaultEntries: number;
   user: string | null;
   initialized: boolean;
   current: string;
   prepared: string[];
   opens: PersonalOpenRequest[];
   failWith: unknown[];
-  held: number;
-  heldAtOpen: number[];
   startup: StartupVault | null;
 }
 
@@ -35,15 +34,20 @@ let attempt: StartupAttempt;
 function deps(): AutoUnlockDeps {
   return {
     store: {
-      status: () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
+      status: async () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
       dir: () => '/x',
       sealPassword: async () => ({ ok: true }),
-      readPassword: () => w.read,
+      readPassword: async () => w.read,
       hasEntry: () => w.entries > 0,
-      removeEntry: () => false,
-      removeAll: () => {
-        const n = w.entries;
+      removeEntry: (l) => {
+        if (l !== 'L1' || w.entries === 0) return false;
         w.entries = 0;
+        return true;
+      },
+      removeAll: () => {
+        const n = w.entries + w.otherVaultEntries;
+        w.entries = 0;
+        w.otherVaultEntries = 0;
         return n;
       },
       removeAllExcept: () => 0,
@@ -52,21 +56,16 @@ function deps(): AutoUnlockDeps {
     readStartup: () => w.startup,
     authInitialized: () => w.initialized,
     userId: () => w.user,
-    currentPath: () => w.current,
     prepare: async (p) => {
       w.prepared.push(p);
       w.current = p;
     },
     open: async (req, onRefused) => {
       w.opens.push(req);
-      w.heldAtOpen.push(w.held);
       const err = w.failWith.shift();
       if (err === undefined) return {};
       await onRefused(err);
       throw err instanceof Error ? new Error(err.message) : err;
-    },
-    holdMcp: () => {
-      w.held += 1;
     },
   };
 }
@@ -78,14 +77,13 @@ beforeEach(() => {
   w = {
     read: { kind: 'ok', password: 'saved-pw', userId: 'user-a' },
     entries: 1,
+    otherVaultEntries: 0,
     user: 'user-a',
     initialized: true,
     current: '/v/Default.conduit',
     prepared: [],
     opens: [],
     failWith: [],
-    held: 0,
-    heldAtOpen: [],
     startup: { kind: 'personal', path: WORK, lineageId: 'L1' },
   };
   attempt = new StartupAttempt(Date.now);
@@ -93,22 +91,11 @@ beforeEach(() => {
 });
 
 describe('vault_auto_unlock first try', () => {
-  it('opens the startup vault with the saved password, source auto_unlock, and holds MCP', async () => {
+  it('opens the startup vault with the saved password, source auto_unlock', async () => {
     expect(await run()).toEqual({ ok: true });
     expect(w.prepared).toEqual([WORK]);
     expect(w.opens).toEqual([{ path: WORK, password: 'saved-pw', previousPassword: null, takeover: false, recoverWorkingCopy: false, source: 'auto_unlock' }]);
-    expect(w.held).toBe(1);
     expect(attempt.attemptKind()).toBeNull();
-  });
-
-  it('holds MCP before the open starts, since the vault is readable before the open returns', async () => {
-    expect(await run()).toEqual({ ok: true });
-    expect(w.heldAtOpen).toEqual([1]);
-  });
-
-  it('a typed password in a fallback never holds MCP', async () => {
-    await run({ password: 'typed' });
-    expect(w.held).toBe(0);
   });
 
   it('forces takeover off even when asked', async () => {
@@ -150,6 +137,13 @@ describe('vault_auto_unlock first try', () => {
     expect(w.opens).toHaveLength(1);
   });
 
+  it('a stale saved password forgets that vault\'s saved unlock only; another vault keeps its own', async () => {
+    w.otherVaultEntries = 1;
+    w.failWith = [new Error(INVALID_PASSWORD_MESSAGE)];
+    expect(await run()).toEqual({ ok: false, fallback: 'stale' });
+    expect([w.entries, w.otherVaultEntries]).toEqual([0, 1]);
+  });
+
   it('changed elsewhere forgets the entry and still sends the structured error', async () => {
     w.failWith = [changedElsewhereError({ changedByDeviceName: 'Mac', changedMs: 1, needsPreviousPassword: false, deleteBiometric: false })];
     const err = (await run().catch((e: unknown) => e)) as Error;
@@ -188,17 +182,17 @@ describe('vault_auto_unlock retries (spec 4.3, 3.6)', () => {
 
   it('a take-over retry reuses the held password and may take over', async () => {
     expect(await run({ takeover: true })).toEqual({ ok: true });
-    expect(w.heldAtOpen).toEqual([1, 2]);
     expect(w.opens[1]).toMatchObject({ password: 'saved-pw', takeover: true, source: 'auto_unlock' });
   });
 
-  it('a typed password uses the held saved password as the previous one', async () => {
+  it('a typed password opens the startup vault the call names, with the held saved password as the previous one', async () => {
     expect(await run({ password: 'new-pw' })).toEqual({ ok: true });
-    expect(w.opens[1]).toMatchObject({ password: 'new-pw', previousPassword: 'saved-pw', source: 'vault_unlock' });
+    expect(w.opens[1]).toMatchObject({ path: WORK, password: 'new-pw', previousPassword: 'saved-pw', source: 'vault_unlock' });
   });
 
-  it('a retry is refused once another vault is current', async () => {
+  it('a retry opens the startup vault the call names, whichever vault the window shows', async () => {
     w.current = '/v/Other.conduit';
-    expect(await run({ takeover: true })).toEqual({ ok: false, fallback: 'not-allowed' });
+    expect(await run({ takeover: true })).toEqual({ ok: true });
+    expect(w.opens[1]).toMatchObject({ path: WORK, password: 'saved-pw', takeover: true });
   });
 });

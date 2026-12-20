@@ -22,16 +22,16 @@ export async function reviewSideFileWal(): Promise<void> {
 async function handleResult(result: ConfirmSideFilesResult): Promise<void> {
   switch (result.kind) {
     case "confirmed":
-      toast.success("Syncing resumed.");
+      toast.success("Syncing resumed");
       break;
     case "held-open":
-      toast.info("Syncing resumed. Review the changes the older Conduit made.");
+      toast.info("Syncing resumed", "Review the changes the older Conduit made.");
       break;
     case "review-first":
       await reviewSideFileWal();
       break;
     case "changed":
-      toast.warning("The older Conduit's files changed. Check that it is closed, then try again.");
+      toast.warning("The older Conduit's files changed", "Check that it is closed, then try again.");
       break;
   }
   await useSyncStore.getState().refresh();

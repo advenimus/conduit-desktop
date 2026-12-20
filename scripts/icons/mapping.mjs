@@ -20,6 +20,9 @@ export const ICON_MAPPING = Object.freeze([
   row("login", "login-outline-rounded"),
   row("logout", "logout-outline-rounded"),
   row("restore", "settings-backup-restore-outline-rounded"),
+  row("rewind", "history-outline-rounded"),
+  row("undo", "undo-outline-rounded"),
+  row("compose", "edit-square-outline-rounded"),
   row("settings", "settings-outline-rounded"),
   row("eye", "visibility-outline-rounded"),
   row("eyeOff", "visibility-off-outline-rounded"),
@@ -40,7 +43,9 @@ export const ICON_MAPPING = Object.freeze([
   row("infoCircle", "info-outline-rounded"),
   row("circleCheck", "check-circle-outline-rounded"),
   row("circleX", "cancel-outline-rounded"),
+  row("circleStop", "stop-circle-outline-rounded"),
   row("ban", "block-outline-rounded"),
+  row("hand", "back-hand-outline-rounded"),
   row("loader", "progress-activity-outline-rounded"),
   row("wifiOff", "wifi-off-outline-rounded"),
 
@@ -87,6 +92,8 @@ export const ICON_MAPPING = Object.freeze([
   row("starFilled", "star-rounded", true),
   row("pin", "keep-outline-rounded"),
   row("pinFilled", "keep-rounded", true),
+  row("archive", "archive-outline-rounded"),
+  row("archiveRestore", "unarchive-outline-rounded"),
 
   // Data
   row("database", "database-outline-rounded"),
@@ -95,6 +102,7 @@ export const ICON_MAPPING = Object.freeze([
   row("clock", "schedule-outline-rounded"),
   row("tag", "sell-outline-rounded"),
   row("notes", "sticky-note-2-outline-rounded"),
+  row("bookmark", "bookmark-outline-rounded"),
 
   // Communication
   row("mail", "mail-outline-rounded"),
@@ -108,8 +116,6 @@ export const ICON_MAPPING = Object.freeze([
   row("cloudSync", "sync-outline-rounded"),
 
   // AI and automation
-  row("robot", "smart-toy-outline-rounded"),
-  row("sparkles", "wand-stars-outline-rounded"),
   row("tool", "build-outline-rounded"),
   row("stack", "stacks-outline-rounded"),
   row("bolt", "bolt-outline-rounded"),
@@ -117,6 +123,7 @@ export const ICON_MAPPING = Object.freeze([
 
   // Media and controls
   row("playerPlay", "play-arrow-outline-rounded"),
+  row("pauseCircle", "pause-circle-outline-rounded"),
   row("playerStop", "stop-outline-rounded"),
   row("playerStopFilled", "stop-rounded", true),
   row("playerSkipForward", "skip-next-outline-rounded"),
@@ -156,6 +163,8 @@ export const ICON_MAPPING = Object.freeze([
   row("menu", "menu-outline-rounded"),
   row("splitHorizontal", "splitscreen-right-outline-rounded"),
   row("splitVertical", "splitscreen-bottom-outline-rounded"),
+  row("sidebarShow", "left-panel-open-outline-rounded"),
+  row("sidebarHide", "left-panel-close-outline-rounded"),
   row("ellipsis", "more-horiz-outline-rounded"),
 
   // Editing

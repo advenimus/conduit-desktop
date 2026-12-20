@@ -58,8 +58,11 @@ export interface CloudBackupEntry {
 
 export type { CloudManifest } from './cloud-manifest.js';
 
+export type CloudSyncNotify = (state: CloudSyncState) => void;
+
 export class CloudSyncService {
   private authService: AuthService;
+  private readonly notify: CloudSyncNotify;
   private userId: string | null = null;
   private vaultId: string | null = null;
   private masterPasswordBuf: Buffer | null = null;
@@ -78,8 +81,10 @@ export class CloudSyncService {
     notice: null,
   };
 
-  constructor(authService: AuthService) {
+  /** `notify` tells the window about state changes (default: always the main window). */
+  constructor(authService: AuthService, notify?: CloudSyncNotify) {
     this.authService = authService;
+    this.notify = notify ?? sendToMainWindow;
   }
 
   /**
@@ -350,8 +355,8 @@ export class CloudSyncService {
    * Reads the manifest (if present) to discover per-vault backup folders.
    * Falls back to the single-vault legacy layout when no manifest exists.
    */
-  async listAllVaultBackups(): Promise<CloudBackupEntry[]> {
-    const uid = this.userId;
+  async listAllVaultBackups(userId?: string): Promise<CloudBackupEntry[]> {
+    const uid = userId ?? this.userId;
     if (!uid) return [];
 
     const db = this.authService.getDb();
@@ -764,10 +769,7 @@ export class CloudSyncService {
   }
 
   private notifyRenderer(): void {
-    const win = AppState.getInstance().getMainWindow();
-    if (win) {
-      win.webContents.send('cloud-sync:state-changed', this.state);
-    }
+    this.notify(this.state);
   }
 
   private clearDebounce(): void {
@@ -776,4 +778,10 @@ export class CloudSyncService {
       this.debounceTimer = null;
     }
   }
+}
+
+export const CLOUD_SYNC_STATE_EVENT = 'cloud-sync:state-changed';
+
+function sendToMainWindow(state: CloudSyncState): void {
+  AppState.getInstance().getMainWindow()?.webContents.send(CLOUD_SYNC_STATE_EVENT, state);
 }

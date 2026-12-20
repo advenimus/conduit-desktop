@@ -1,17 +1,19 @@
 import { AlertTriangleIcon, CloudOffIcon, DevicesIcon, LoaderIcon, WifiOffIcon } from "../../lib/icons";
 import type { IconComponent } from "../../lib/icons";
+import { Tag } from "../ui";
 import { useSyncStore } from "../../stores/syncStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { activeStatus } from "../../stores/sync-reducers";
 import type { SyncStatus } from "../../types/sync";
+import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
 import { statusDetail, statusLabel, statusTone, type StatusTone } from "./sync-copy";
 
 const TONE_CLASS: Readonly<Record<StatusTone, string>> = {
-  ok: "text-success",
-  busy: "text-link",
+  ok: "text-ink-muted",
+  busy: "text-ink-muted",
   warn: "text-warning",
   error: "text-danger",
-  off: "text-ink-faint",
+  off: "text-ink-muted",
 };
 
 function iconFor(status: SyncStatus, killSwitch: boolean): IconComponent {
@@ -29,6 +31,7 @@ function openSyncSettings(): void {
 /** Sidebar status of personal-vault sync: Up to date, Syncing, Waiting, Paused, "3 to review". */
 export default function PersonalSyncIndicator() {
   const vaultType = useVaultStore((s) => s.vaultType);
+  const vaultName = useFrontVaultName();
   const state = useSyncStore((s) => s.state);
   const status = activeStatus(state);
   if (vaultType !== "personal" || state === null || status === null) return null;
@@ -45,9 +48,9 @@ export default function PersonalSyncIndicator() {
       <button
         type="button"
         onClick={openSyncSettings}
-        className={`inline-flex size-toolbar shrink-0 items-center justify-center rounded hover:bg-toolbar-hover ${TONE_CLASS[statusTone(status, killSwitch)]}`}
-        title={detail ? `${label}. ${detail}` : label}
-        aria-label={`Sync: ${label}`}
+        className={`inline-flex size-toolbar shrink-0 items-center justify-center rounded-md transition-colors hover:bg-toolbar-hover ${TONE_CLASS[statusTone(status, killSwitch)]}`}
+        title={`${vaultName ? `${vaultName}: ` : ""}${detail ? `${label}. ${detail}` : label}`}
+        aria-label={vaultName ? `Sync for ${vaultName}: ${label}` : `Sync: ${label}`}
       >
         <Icon size={16} className={spinning ? "animate-spin" : undefined} />
       </button>
@@ -56,10 +59,10 @@ export default function PersonalSyncIndicator() {
           type="button"
           onClick={() => useSyncStore.getState().openView({ kind: "review", row: null })}
           data-cv-review-button
-          className="h-5 shrink-0 rounded px-1.5 text-badge font-semibold text-warning bg-warning-bg hover:underline"
+          className="inline-flex shrink-0 rounded transition-opacity hover:opacity-80"
           title="Review changes from your other devices"
         >
-          {review} to review
+          <Tag tone="warning">{review} to review</Tag>
         </button>
       )}
     </div>

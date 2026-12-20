@@ -29,7 +29,7 @@ export async function announceResolvedBySave(entryId: string, before: Map<string
   try {
     const after = fieldLabels(await syncApi.listConflicts(), entryId);
     const resolved = [...before].filter(([reg]) => !after.has(reg)).map(([, label]) => label);
-    if (resolved.length > 0) toast.success("Saved. Conflict resolved.", `Your values are now used for: ${resolved.join(", ")}.`);
+    if (resolved.length > 0) toast.success("Conflict resolved", `Your values are now used for: ${resolved.join(", ")}.`);
     await useSyncStore.getState().refresh();
   } catch (err) {
     console.error("[sync] Failed to check conflicts after save:", err);

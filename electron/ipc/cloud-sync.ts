@@ -24,10 +24,13 @@ import {
   optionalVaultName,
   requireSignedInUser,
   requireStoragePath,
+  restoreTargetFor,
   vaultHasContent,
 } from './backup-restore-app.js';
 import { handleChannel, type ChannelOptions } from './sync-errors.js';
 import type { IpcArgs } from './sync-args.js';
+import { personalTarget, unlockedPersonalTarget } from './personal-target.js';
+import type { CloudSyncService } from '../services/vault/cloud-sync.js';
 
 const RESTORE_CHANNEL_OPTIONS: ChannelOptions = { prefix: '[cloud-sync]', genericMessage: RESTORE_GENERIC_MESSAGE };
 /** A whole-file cloud restore turns cloud backup back on (it was on when the backup was made). */
@@ -49,28 +52,38 @@ async function requireRestorePlan(state: AppState): Promise<{ readonly id: strin
   return user;
 }
 
-/** Latest cloud copy of the most recently backed-up vault, into the default vault path. */
+/** Latest cloud copy of the most recently backed-up vault: into that vault when it is open, else the default vault path. */
 async function restoreLatestCloudVault(state: AppState, a: IpcArgs): Promise<RestoreResult> {
   const user = await requireRestorePlan(state);
   const request = parseRestoreRequest(a);
   const password = backupPasswordOf(request);
-  const bytes = await downloadForRestore(() => state.cloudSync.downloadVault(password, user.id));
-  const vaultPath = state.getDefaultVaultPath();
+  const bytes = await downloadForRestore(() => state.backupAccount.cloudSync.downloadVault(password, user.id));
+  const vaultPath = await restoreTargetFor(state, bytes, state.getDefaultVaultPath(), namedLineage(a));
   const host = appRestoreHost(state, CLOUD_RESTORE_HOST_OPTIONS);
   return restoreBackup(host, { bytes, vaultPath, request, source: 'cloud_vault_restore' });
 }
 
-/** One backup snapshot, into the recent vault with its name (or a new file of that name). */
+/** One backup snapshot, into the vault it came from when open, else the recent vault with its name (or a new file of that name). */
 async function restoreCloudBackup(state: AppState, a: IpcArgs): Promise<RestoreResult> {
   const user = await requireRestorePlan(state);
   const storagePath = requireStoragePath(a.storagePath, user.id);
   const vaultName = optionalVaultName(a.vaultName);
   const request = parseRestoreRequest(a);
   const password = backupPasswordOf(request);
-  const bytes = await downloadForRestore(() => state.cloudSync.downloadBackup(storagePath, password));
-  const vaultPath = cloudRestoreTarget(state, vaultName);
+  const bytes = await downloadForRestore(() => state.backupAccount.cloudSync.downloadBackup(storagePath, password));
+  const vaultPath = await restoreTargetFor(state, bytes, cloudRestoreTarget(state, vaultName), namedLineage(a));
   const host = appRestoreHost(state, CLOUD_RESTORE_HOST_OPTIONS);
   return restoreBackup(host, { bytes, vaultPath, request, source: 'cloud_backup_restore' });
+}
+
+/** The vault the restore request names (the vault on screen): it breaks a tie between open copies of one vault. */
+function namedLineage(a: IpcArgs): string | null {
+  return typeof a.vaultId === 'string' && a.vaultId !== '' ? a.vaultId : null;
+}
+
+/** The cloud backup of the personal vault a call names. */
+function cloudOf(state: AppState, args: unknown): CloudSyncService {
+  return state.backupSlotOf(personalTarget(state, args).vault).cloudSync;
 }
 
 export function registerCloudSyncHandlers(): void {
@@ -80,90 +93,88 @@ export function registerCloudSyncHandlers(): void {
   ipcMain.handle('cloud_vault_exists', async () => {
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) return false;
-    return state.cloudSync.hasCloudVault(authState.user.id);
+    return state.backupAccount.cloudSync.hasCloudVault(authState.user.id);
   });
 
-  /** Get the current cloud sync state. */
-  ipcMain.handle('cloud_sync_get_state', async () => {
-    return state.cloudSync.getState();
+  /** The cloud backup state of the personal vault named; with none named (or a team vault), cloud backup is off. */
+  ipcMain.handle('cloud_sync_get_state', async (_e, args: unknown) => {
+    try {
+      return cloudOf(state, args).getState();
+    } catch {
+      return state.backupAccount.cloudSync.getState();
+    }
   });
 
-  /** Enable cloud sync, store preference, do initial upload. */
-  ipcMain.handle('cloud_sync_enable', async () => {
+  /** Enable cloud backup of the vault named: store the preference in it, configure, first upload. */
+  ipcMain.handle('cloud_sync_enable', async (_e, args: unknown) => {
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) {
       throw new Error('Not authenticated');
     }
-    if (!state.vault.isUnlocked() || !state.currentMasterPassword) {
-      throw new Error('Vault is locked');
-    }
+    const target = unlockedPersonalTarget(state, args, 'turn on cloud backup');
+    const slot = state.backupSlotOf(target.vault);
+    if (!slot.currentMasterPassword) throw new Error('Vault is locked');
 
     // Plan gate: whole-file cloud backup is a Pro and Team feature.
     requireCloudBackupPlan(await reloadedAuthState(state), readSettings(), CLOUD_BACKUP_PLAN_MESSAGE);
 
-    // Store preference in vault_meta
-    state.vault.setCloudSyncEnabled(true);
-
-    // Configure sync service
-    state.cloudSync.configure({
+    target.vault.setCloudSyncEnabled(true);
+    slot.cloudSync.configure({
       userId: authState.user.id,
-      vaultId: state.vault.getVaultId(),
-      masterPassword: state.currentMasterPassword,
-      vaultPath: state.currentVaultPath,
+      vaultId: target.vault.getVaultId(),
+      masterPassword: slot.currentMasterPassword,
+      vaultPath: target.path,
       enabled: true,
-      snapshot: backupSnapshot(state),
+      snapshot: backupSnapshot(state, target.lineageId) ?? undefined,
     });
+    rebuildMutationCallback(state, target.vault);
 
-    // Rebuild mutation hook to include cloud sync
-    rebuildMutationCallback(state);
-
-    if (vaultHasContent(state.vault)) await state.cloudSync.syncNow();
+    if (vaultHasContent(target.vault)) await slot.cloudSync.syncNow();
   });
 
-  /** Disable cloud sync, clear preference. */
-  ipcMain.handle('cloud_sync_disable', async () => {
-    if (state.vault.isUnlocked()) {
-      state.vault.setCloudSyncEnabled(false);
-    }
-    state.cloudSync.disable();
-    rebuildMutationCallback(state);
+  /** Disable cloud backup of the vault named, and clear its preference. */
+  ipcMain.handle('cloud_sync_disable', async (_e, args: unknown) => {
+    const target = personalTarget(state, args);
+    if (target.vault.isUnlocked()) target.vault.setCloudSyncEnabled(false);
+    state.backupSlotOf(target.vault).cloudSync.disable();
+    rebuildMutationCallback(state, target.vault);
   });
 
-  /** Force immediate sync. */
-  ipcMain.handle('cloud_sync_now', async () => {
-    await state.cloudSync.syncNow();
+  /** Back up the vault named now. */
+  ipcMain.handle('cloud_sync_now', async (_e, args: unknown) => {
+    await cloudOf(state, args).syncNow();
   });
 
   /** Restore the latest cloud copy (plan checked; rollback or new vault when the engine runs it). */
   handleChannel(ipcMain, 'cloud_vault_restore', (a) => restoreLatestCloudVault(state, a), RESTORE_CHANNEL_OPTIONS);
 
-  /** Delete the cloud vault from storage and disable sync. */
-  ipcMain.handle('cloud_vault_delete', async () => {
-    await state.cloudSync.deleteCloudVault();
-    state.cloudSync.disable();
-    rebuildMutationCallback(state);
-    if (state.vault.isUnlocked()) {
-      state.vault.setCloudSyncEnabled(false);
-    }
+  /** Delete the cloud copy of the vault named from storage, and turn its cloud backup off. */
+  ipcMain.handle('cloud_vault_delete', async (_e, args: unknown) => {
+    const target = personalTarget(state, args);
+    const { cloudSync } = state.backupSlotOf(target.vault);
+    await cloudSync.deleteCloudVault();
+    cloudSync.disable();
+    rebuildMutationCallback(state, target.vault);
+    if (target.vault.isUnlocked()) target.vault.setCloudSyncEnabled(false);
   });
 
-  /** List versioned backup snapshots (current vault only). */
-  ipcMain.handle('cloud_backup_list', async () => {
-    return state.cloudSync.listBackups();
+  /** Versioned backup snapshots of the vault named. */
+  ipcMain.handle('cloud_backup_list', async (_e, args: unknown) => {
+    return cloudOf(state, args).listBackups();
   });
 
-  /** List versioned backup snapshots from ALL cloud-backed vaults. */
+  /** Versioned backup snapshots of every cloud-backed vault of the account. */
   ipcMain.handle('cloud_backup_list_all', async () => {
     const authState = state.authService.getAuthState();
     if (!authState.isAuthenticated || !authState.user) {
       return [];
     }
-    return state.cloudSync.listAllVaultBackups();
+    return state.backupAccount.cloudSync.listAllVaultBackups(authState.user.id);
   });
 
   /** Get the user's backup retention days from their tier. */
   ipcMain.handle('cloud_backup_get_retention', async () => {
-    return state.cloudSync.getBackupRetentionDays();
+    return state.backupAccount.cloudSync.getBackupRetentionDays();
   });
 
   /** Restore one backup snapshot (plan checked; rollback or new vault when the engine runs it). */

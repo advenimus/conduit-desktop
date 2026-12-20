@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (backup, copies, lifecycle, mcp, ownership, password, resilience, smoke, sync; 50 scenarios) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 12 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 205 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -18,6 +18,11 @@ troubleshooting:
 |---|---|---|
 | `verify-sync` (`.claude/skills/verify-sync/SKILL.md`) | `sync` | `npm run verify:sync` |
 | `verify-mcp` (`.claude/skills/verify-mcp/SKILL.md`) | `mcp` | `npm run verify:mcp` |
+| `verify-agents` (`.claude/skills/verify-agents/SKILL.md`) | `approvals`, `external-agents` | `npm run verify:agents` |
+| `verify-chats` (`.claude/skills/verify-chats/SKILL.md`) | `chats` | `npm run verify:chats` |
+| `verify-scheduled` (`.claude/skills/verify-scheduled/SKILL.md`) | `scheduled` | `npm run verify:scheduled` |
+| `verify-trust` (`.claude/skills/verify-trust/SKILL.md`) | `trust` | `npm run verify:trust` |
+| `verify-pairing` (`.claude/skills/verify-pairing/SKILL.md`) | `pairing` | `npm run verify:pairing` |
 | `verify-ownership` (`.claude/skills/verify-ownership/SKILL.md`) | `ownership` | `npm run verify:ownership` |
 | `verify-data` (`.claude/skills/verify-data/SKILL.md`) | `backup`, `copies`, `lifecycle`, `password`, `resilience` | `npm run verify:data`, or `node scripts/verify/run.mjs <suite>` |
 
@@ -25,9 +30,62 @@ Smoke has no skill of its own (`node scripts/verify/run.mjs smoke`).
 
 ## What it proves
 
+A scenario marked pending is a skeleton a later change builds: it never runs, shows `PENDING` and does
+not fail the run (unless `--strict`).
+
+**approvals** (questions agents raise in the app; `npm run verify:agents`, under a minute with external-agents)
+- `question-answered`: an outside program reads a credential without its value (nothing asked), then asks to see it; the app's dialog names the program, the credential and the reason; Deny refuses with `APPROVAL_DENIED`, Allow once returns the value.
+- Pending: `secret-into-other-asset`, `external-first-answer`.
+
+**external-agents** (programs outside Conduit using its tools)
+- `outside-program-connects`: an outside program, its MCP server started by the harness and not the app, lists the vault tools and reads the vault; its MCP server exits when it disconnects.
+- Pending: `switch-off-refuses`, `one-mode-for-all`.
+
 **smoke** (harness health)
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
 - `ipc-and-mcp`: in local mode an entry is created, renamed and deleted, and an MCP client on the device sees each change.
+- `agent-panel-settings`: settings saved while the agent panel existed load without its keys.
+
+**terminals** (many terminal tabs; `node scripts/verify/run.mjs terminals`, under 30 s)
+- `many-tabs`: 25 local shell tabs idle cheaply, each draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back.
+
+**chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, under 15 s)
+- `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
+- `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
+- `model-per-chat`: a Claude chat changes model mid-chat; switching to Codex starts a linked new chat on a chosen model that carries a summary, and the Codex chat changes model mid-chat; each change shows a note.
+- `saved-across-restart`: a chat is saved encrypted as it goes and is back in the Chat tab after a quit and restart, read with no password.
+- `two-chats-at-once`: a Codex chat keeps running while a Claude chat is open from the list; switching keeps both, and the list pins and finds them.
+- `rewind-branch`: rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker, and switching back resumes the original.
+- `codex-rewind-branch`: the same in a Codex chat: the rewind forks the Codex thread at the turn before the message with the full settings, and switching back resumes the original thread.
+- Pending: a tool call asks, paused after a restart, a Codex chat across a restart, locking a vault a chat uses.
+
+**memory** (memory in chats on the provider stand-ins; `node scripts/verify/run.mjs memory`, under a minute)
+- `save-load-undo`: the chat's agent saves a memory and the chat shows "Memory saved" with the text, the vault and Undo; a new chat shows "1 memory loaded"; Undo removes it and the next chat loads none.
+- `forget-and-undo`: the agent forgets a memory with a "Memory forgotten" note; Undo brings it back for the next chat.
+- `password-change`: a memory saved before a master password change of its synced vault still loads after it.
+- `home-card`: a memory the agent saved shows on Home's Agent learnings card with its text, agent and Undo; Undo there removes it and the next chat loads none.
+- `second-device`: a memory saved on one Pro device reaches the second through sync; a chat there loads it and none of its lists shows it.
+- `team-memories`: a team admin, a vault editor and a vault viewer on three devices. The editor's agent saves a team memory (the server row and the team audit row hold no memory text); the viewer's new chat loads it with who saved it; the viewer's agent save goes to the viewer's memory home; members cannot change "Agents can save team memories" and nobody can set it with a row update; the admin turns it off in Settings, Team; the editor's next agent save goes home with the message and its forget is refused.
+- `codex-chat`: a Codex chat loads a memory a Claude chat saved, ahead of everything else in its first message; its own agent saves one with a note and Undo; a later Claude chat loads both.
+- `scheduled-run`: a scheduled run loads the memories there are when it starts, and a memory its agent saves shows as a note in the run's chat.
+
+**pairing** (phones paired to a host, through the real relay service; `npm run verify:pairing`, about a minute)
+- `stand-in-link`: a stand-in remote and the host device's main process pass frames unchanged through the relay with one user's session, and never to another user.
+- `relay-needs-a-relay-token`: the relay refuses no token, a malformed or forged one, or the account's own JWT (401), a plan without pairing (403), a removed or wrong-host link (404), and another link's token (401); a signed-out session mints no token.
+- `relay-needs-fresh-tokens`: a link that sends no fresh relay token in time closes with 4401, a refreshed one stays, a fresh token after a removal closes the link with 4404, and a signed-out user's link closes within one hold.
+- Runs too: the app pairs the stand-in phone with a QR code and the same short code on both sides, an expired code pairs nothing, a frame sent again is refused, a paired phone holds no device slot, and a second computer can start pairing seconds after the first.
+- Pending: the host link's reconnect in the app, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
+
+**scheduled** (scheduled chats on the provider stand-ins, with the movable clock; `npm run verify:scheduled`, under 20 s)
+- `moved-clock-chat-replies`: a stand-in chat device launched a day ahead reads the moved time, a chat replies and is dated a day ahead, and after an 8 hour sleep (suspend, then resume) it replies again.
+- `refuses-device-without-stand-ins`: a scheduled chat scenario cannot start a device without the stand-ins env, even with a moved clock.
+- Pending: a run fires on time, pauses on "needs you", always-ask in a run, runs with the window closed, catch-up once after a sleep and a restart, waiting on an unlock, agent schedule changes always ask, the user creates one with no question, the paid plan gate and a plan ending.
+
+**trust** (trusted vaults and running from the tray; `npm run verify:trust`, under a minute)
+- `close-to-tray`: closing the window keeps the app running and locks an untrusted vault (an outside program is told it is locked); the tray menu's Show Conduit opens the window again.
+- `restart`: quit and start again gives a new process with its data kept and the vault locked.
+- `move-the-clock`: the main process's clock moves 30 days, an 8 hour sleep reports suspend and resume, and a restart keeps the moved time.
+- Pending: the trust checks (grant and remove, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy).
 
 **sync** (personal vault sync and device limits, `docs/MULTI_DEVICE_SYNC.md`)
 - `free-takeover-server`: on Free, device B opens a vault A has open, is offered a take-over, takes it and gets A's data; A is locked out and offered "Use here instead".
@@ -45,7 +103,7 @@ Smoke has no skill of its own (`node scripts/verify/run.mjs smoke`).
 - `writes-sync`: on Pro, MCP note and document writes show on the device and reach a second device.
 - `has-conflict`: a same-field conflict makes `entry_info` report `has_conflict: true` until it is resolved in the review panel.
 - `locked-and-elsewhere`: a locked vault returns `code: VAULT_LOCKED`; after a Free take-over from another device it returns `reason: open_elsewhere` and the device shows the locked-out dialog.
-- `audit`: every MCP call of the run is in the MCP audit log, in order, with the right outcome; secrets such as `api_key` show as `[REDACTED]`.
+- `audit`: MCP calls are in the app's encrypted agent activity log, in order, with their results; a locked vault's records are hidden; a secret such as an `api_key` value never reaches it.
 
 **ownership** (vault ownership and plan limits, `docs/PLAN_ENFORCEMENT.md`; `npm run verify:ownership`, about 3 minutes)
 - Owner and grace banners, grace ending with [Make my own copy], release and hand-over, release surviving a background re-acquire, the owner tag signed out and offline, the account device cap, the minimum app version, and the cloud backup plan gate. Details and wording: `.claude/skills/verify-ownership/SKILL.md`.
@@ -84,6 +142,9 @@ Smoke has no skill of its own (`node scripts/verify/run.mjs smoke`).
 - `offline-takeover-reconnect`: on Free, A's link is cut after its offline edits publish; B (its own drive folder, fed A's file) is offered a take-over because the server still sees A, takes it and has A's offline edits. A keeps working, unaware, until its link returns; its next heartbeat (about 30 s) shows "This vault is now open on ..." with "Your changes from this device were saved.", A soft-locks, reports its final save (row still displaced by B's take-over), and its shared file holds every edit, including one made after the take-over.
 - `cached-pro-offline`: a Pro user signs in once online on two devices, which then relaunch with the backend cut (cached auth mode). While a signed-out device holds the owner claim, the device with an 8-day-old cached tier and the one with a cache dated a day ahead get the one-device take-over dialog (limit 1, source `default`); the device with the normal cache opens with no prompt (limit -1, source `tier-cache`) and its edit reaches the online device, the only one with a server lease.
 - `team-vault-regression`: a Team user creates a team vault on A (identity key, `team_vault_create`), adds entries that reach `vault_entries`, and B (identity key recovered with the passphrase) opens it and gets them by team sync. No personal-sync lineage folder, sync lineage in the team vault file, running personal sync or `personal_vault_sessions` row appears for it; after "Lock Current Vault" both devices reopen the personal vault and its edits sync both ways.
+- `team-same-account-live`: a Team user has one team vault open on two devices of the same account. A's edit, B's new entry and folder, and B's delete each reach the other device in a few seconds, well under team sync's 5-minute reconcile (30 s limit; about 2.5 s each live). A's own edit coming back from the server leaves A's entry unchanged (same host and `updated_at`).
+- `team-key-rotation` checks that an editor can reopen a cached team credential after the owner rotates the key and send an updated password back to the owner.
+- `team-offline`: a Team user has one team vault open on r7a (behind a cut-able proxy) and r7b. r7b's entry with a linked credential reaches r7a with the link. r7a deletes a folder: its entry is deleted on the server and gone on r7b. With r7a's link cut, r7a edits two entries and deletes one while r7b deletes another; team sync on r7a shows offline and the server has none of r7a's changes. Once the link returns, r7a's edits and delete reach the server and r7b, and r7b's delete reaches r7a (its reconcile, as Realtime missed it). With the link cut again, r7a edits an entry and quits; relaunched with the link back, it reopens the team vault and the edit reaches the server and r7b.
 - `import-export`: on Pro, `export_execute` writes a folder, a credential, an SSH entry using it and a web entry; the preview reads it and a wrong passphrase cannot. Imported into another vault that has an open same-field conflict on both devices, the entries arrive with new ids, the folder, the remapped credential and their secrets, sync to the other device, and the conflict stays open with both values.
 
 ## Prerequisites (the harness checks or fixes these itself)
@@ -91,7 +152,7 @@ Smoke has no skill of its own (`node scripts/verify/run.mjs smoke`).
 | Need | What the harness does |
 |---|---|
 | macOS or Linux, Node 20+ | Preflight fails fast with a clear message otherwise. |
-| Docker running | Preflight runs `docker info`; if it fails, start Docker Desktop and rerun. |
+| Docker running | Preflight runs `docker info`; if it fails, start OrbStack and rerun. |
 | Local Appwrite at localhost:8085 (project `conduit-dev`) | Made once with `npm run appwrite:setup` (`docs/LOCAL_APPWRITE.md`); the harness reads `conduit-dev.env` in the stack folder and refuses any endpoint that is not localhost. If the stack is down it runs `docker compose up -d` in the stack folder and waits up to 3 minutes. |
 | Current server code | When anything under `appwrite/` changed since the last deploy (stamp file `.deployed-conduit-dev` in the stack folder), it redeploys the schema, the seed rows (tiers, `app_config`) and the `api` function. There is no SQL, no dump and no schema check. |
 | Electron, playwright-core, MCP SDK | Preflight finds them or says what to install. |
@@ -112,9 +173,9 @@ node scripts/verify/run.mjs --help
 ```
 
 Exit code 0 means every phase, scenario and cleanup step passed; 1 means something failed; 2 means
-bad arguments. Suites run in file-name order: backup, copies, lifecycle, mcp, password, resilience,
-smoke, sync (sync last, so its `file-safety` watch also sees what the other suites left in the cloud
-folder). Test windows appear on screen: leave them alone.
+bad arguments. Suites run in file-name order: approvals, backup, chats, copies, external-agents, lifecycle,
+mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust (sync after the others but terminals and trust, so its `file-safety` watch also sees what the suites before it
+left in the cloud folder). Test windows appear on screen: leave them alone.
 
 The run id looks like `20260926-163755-1596d7`; the first output line prints it. Device roots live
 in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/cv-1596d7`), and
@@ -122,7 +183,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 12 minutes for all 41 scenarios (two consecutive full runs: 735.5 s and 738.9 s). Setup is
+About 38 minutes for all 198 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s
@@ -195,8 +256,8 @@ on macOS): `find /tmp/ -maxdepth 1 -name 'cv-*'` prints nothing and
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` at preflight | Docker Desktop is off | Start Docker Desktop, wait until `docker info` answers, rerun. |
-| appwrite phase fails, or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`. Run `npm run appwrite:stop` and rerun; the harness starts it again. Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` at preflight | OrbStack is off | Start OrbStack, wait until `docker info` answers, rerun. |
+| appwrite phase fails, or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`. Run `npm run appwrite:stop` and rerun; the harness starts it again. Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | Run `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. The function's deployment and execution logs are in the console (http://localhost:8085). |
 | `No user_profiles row ... is the api function deployed with its users.*.create event?` | The function is not deployed or failed | `npm run appwrite:deploy`, then check the function's executions in the console. |
 | Port 8085 busy | Another Appwrite stack is running | `lsof -nP -iTCP:8085 -sTCP:LISTEN`. Ask the user before stopping another stack. Vite ports are picked automatically. |

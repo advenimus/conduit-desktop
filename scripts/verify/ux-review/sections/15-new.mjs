@@ -1,0 +1,31 @@
+import { shot } from '../shotlib.mjs';
+import { dispatchDocumentEvent, sleep } from '../../lib/ui.mjs';
+import { clickInTopDialog } from '../../lib/restyle-data.mjs';
+const dlgText = (d) => d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText ?? null);
+export default async (h) => {
+  const { d } = h;
+  const out = {};
+  await dispatchDocumentEvent(d, 'conduit:new-entry');
+  await sleep(800);
+  out.picker = await dlgText(d);
+  await shot(h, 'new-entry-picker');
+  await clickInTopDialog(d, 'Password').catch((e) => out.pickErr = e.message);
+  await sleep(700);
+  out.pw = await dlgText(d);
+  await shot(h, 'new-login-general');
+  // submit empty to see validation
+  await d.page.evaluate(() => [...document.querySelectorAll('[data-dialog-content] button')].find((b) => /^(Create|Save)$/.test(b.innerText.trim()))?.click());
+  await sleep(500);
+  out.emptySubmit = await dlgText(d);
+  await shot(h, 'new-login-empty-submit');
+  await clickInTopDialog(d, 'Credentials');
+  await sleep(400);
+  await clickInTopDialog(d, 'Enter setup key').catch((e) => out.totpErr = e.message);
+  await sleep(500);
+  await shot(h, 'new-login-totp');
+  out.totp = await dlgText(d);
+  await clickInTopDialog(d, 'Cancel').catch(() => {});
+  await sleep(400);
+  out.afterCancel = await dlgText(d);
+  return out;
+};

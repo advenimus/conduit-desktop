@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useVaultStore, type CloudBackupEntry } from "../../stores/vaultStore";
 import { useAuthStore } from "../../stores/authStore";
-import { CloudOffIcon, LockIcon } from "../../lib/icons";
-import { Badge, Button, Dialog, DialogFooter, DialogHeader, ListRow, Spinner, TextInput } from "../ui";
+import { Tag, Button, Dialog, DialogFooter, DialogHeader, EmptyState, ListRow, SECTION_LABEL_CLASS, Spinner, TextInput, cx } from "../ui";
 import { errorText } from "../../lib/errorText";
 
 function formatBytes(bytes: number): string {
@@ -178,7 +177,7 @@ export default function BackupManagerDialog({ onClose }: Props) {
   return (
     <Dialog
       open
-      title="Backup Manager"
+      title="Cloud backups"
       width={672}
       layer="sync"
       onClose={onClose}
@@ -187,15 +186,12 @@ export default function BackupManagerDialog({ onClose }: Props) {
     >
       <DialogHeader />
 
-      <div className="flex h-[400px] border-y border-divider">
-        <div className="w-48 border-r border-divider overflow-y-auto p-2 flex-shrink-0">
+      <div className="flex h-100 border-y border-divider">
+        <div className="w-48 shrink-0 overflow-y-auto border-r border-divider p-2">
           {loadingBackups ? (
-            <Spinner size={12} text="Loading..." className="p-2 text-label text-ink-muted" />
+            <Spinner size={16} text="Loading..." className="p-2 text-meta text-ink-muted" />
           ) : vaultGroups.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 p-4 text-center">
-              <CloudOffIcon size={20} className="text-ink-faint" />
-              <span className="text-label text-ink-muted">No backups found</span>
-            </div>
+            <EmptyState compact title="No backups yet" />
           ) : (
             <div className="space-y-0.5">
               {vaultGroups.map((group) => {
@@ -205,14 +201,13 @@ export default function BackupManagerDialog({ onClose }: Props) {
                   <ListRow
                     key={group.vaultId}
                     selected={group.vaultId === selectedVaultId}
-                    leading="database"
-                    description={isCurrent ? `(current) ${count}` : count}
+                    description={isCurrent ? `Open now, ${count}` : count}
                     onClick={() => {
                       setSelectedVaultId(group.vaultId);
                       cancelRestore();
                     }}
                   >
-                    <span className="font-medium">{group.vaultName}</span>
+                    {group.vaultName}
                   </ListRow>
                 );
               })}
@@ -220,32 +215,30 @@ export default function BackupManagerDialog({ onClose }: Props) {
           )}
         </div>
 
-        <div className="flex-1 min-w-0 overflow-y-auto p-4 flex flex-col">
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">
           {!selectedGroup ? (
-            <div className="flex-1 flex items-center justify-center">
-              <span className="text-label text-ink-muted">Select a vault to view backups</span>
-            </div>
+            <EmptyState compact title="Choose a vault to see its backups" />
           ) : (
             <>
-              <div className="flex items-center gap-2 mb-4">
+              <div className="mb-4 flex items-center gap-2">
                 <h3 className="text-body font-semibold text-ink">{selectedGroup.vaultName}</h3>
-                {selectedGroup.vaultName === currentVaultName && <Badge>(current)</Badge>}
+                {selectedGroup.vaultName === currentVaultName && <Tag>Open now</Tag>}
               </div>
 
-              <div className="space-y-4 flex-1">
+              <div className="flex-1 space-y-4">
                 {dateGroups.map((group) => (
                   <div key={group.label}>
-                    <h4 className="text-meta font-semibold text-ink-muted mb-2">{group.label}</h4>
-                    <div className="space-y-1.5">
+                    <p className={cx("mb-1", SECTION_LABEL_CLASS)}>{group.label}</p>
+                    <div>
                       {group.backups.map((backup) => (
-                        <div key={backup.path} className="py-2 px-3 rounded-md bg-well text-label">
+                        <div key={backup.path} className={cx("rounded-md", restorePath === backup.path ? "bg-well p-2" : "px-2 hover:bg-hover")}>
                           {restorePath === backup.path ? (
                             <div className="space-y-2">
                               <div className="flex items-center justify-between">
-                                <span className="text-ink-secondary">{formatTime(backup.created_at)}</span>
-                                <span className="text-ink-muted">{formatBytes(backup.size)}</span>
+                                <span className="tabular-nums text-ink">{formatTime(backup.created_at)}</span>
+                                <span className="text-meta text-ink-muted">{formatBytes(backup.size)}</span>
                               </div>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-2">
                                 <div className="flex-1">
                                   <TextInput
                                     type="password"
@@ -254,13 +247,12 @@ export default function BackupManagerDialog({ onClose }: Props) {
                                     onKeyDown={(e) => e.key === "Enter" && handleRestore()}
                                     placeholder="Master password"
                                     autoFocus
-                                    leading={<LockIcon size={12} />}
                                   />
                                 </div>
-                                <Button variant="primary" size="sm" onClick={handleRestore} disabled={restoring || !restorePassword}>
-                                  {restoring ? "..." : "Confirm"}
+                                <Button variant="primary" onClick={handleRestore} disabled={restoring || !restorePassword} loading={restoring}>
+                                  Confirm
                                 </Button>
-                                <Button variant="ghost" size="sm" onClick={cancelRestore}>
+                                <Button variant="ghost" onClick={cancelRestore}>
                                   Cancel
                                 </Button>
                               </div>
@@ -271,15 +263,14 @@ export default function BackupManagerDialog({ onClose }: Props) {
                               )}
                             </div>
                           ) : (
-                            <div className="flex items-center justify-between">
+                            <div className="flex h-row-lg items-center justify-between">
                               <div className="flex items-center gap-3">
-                                <span className="text-ink-secondary">{formatTime(backup.created_at)}</span>
-                                {backup.size > 0 && <span className="text-ink-muted">{formatBytes(backup.size)}</span>}
+                                <span className="tabular-nums text-ink">{formatTime(backup.created_at)}</span>
+                                {backup.size > 0 && <span className="text-meta text-ink-muted">{formatBytes(backup.size)}</span>}
                               </div>
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                icon="restore"
                                 onClick={() => {
                                   setRestorePath(backup.path);
                                   setRestoreVaultName(backup.vaultName);
@@ -299,9 +290,7 @@ export default function BackupManagerDialog({ onClose }: Props) {
               </div>
 
               {retentionLabel && (
-                <div className="mt-4 pt-3 border-t border-divider">
-                  <span className="text-badge text-ink-muted">{retentionLabel}</span>
-                </div>
+                <p className="mt-4 text-meta text-ink-muted">{retentionLabel}</p>
               )}
             </>
           )}
@@ -309,7 +298,9 @@ export default function BackupManagerDialog({ onClose }: Props) {
       </div>
 
       <DialogFooter divided>
-        <Button onClick={onClose}>Close</Button>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
       </DialogFooter>
     </Dialog>
   );

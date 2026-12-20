@@ -17,16 +17,16 @@ interface Fields {
   recent_vaults: string[];
   last_vault_path: string | null;
   theme: string;
-  startup_vault?: import('../startup-vault-core.js').StartupVault | null;
+  startup_vault?: import('../startup-plan.js').StoredStartup;
 }
 
 const A = '/v/a.conduit';
 const B = '/v/b.conduit';
 
-function harness(initial: Fields, removeBiometric: (p: string) => Promise<void> = async () => undefined) {
+function harness(initial: Fields, removeBiometric: (p: string) => Promise<void> = async () => undefined, endTrust: (p: string | null) => void = () => undefined) {
   let stored = initial;
   const removeAll = vi.fn();
-  const forgetAll = vi.fn(() => 1);
+  const forgetAll = vi.fn((_keep: readonly string[]) => 1);
   const deps: RecentVaultDeps<Fields> = {
     read: () => stored,
     write: (s) => {
@@ -34,7 +34,8 @@ function harness(initial: Fields, removeBiometric: (p: string) => Promise<void> 
     },
     removeBiometric: vi.fn(removeBiometric),
     removeAllBiometric: removeAll,
-    forgetAllAutoUnlock: forgetAll,
+    forgetAutoUnlockExcept: forgetAll,
+    endTrust: vi.fn(endTrust),
   };
   return { deps, stored: () => stored, removeAll, forgetAll };
 }
@@ -53,6 +54,23 @@ describe('recent vault removal', () => {
     expect(await removeRecentVault(h.deps, A)).toEqual([B]);
     expect(h.deps.removeBiometric).toHaveBeenCalledWith(A);
     expect(h.stored().recent_vaults).toEqual([B]);
+  });
+
+  it('ends trust of the vault at that file first, and of every personal vault when the list is cleared', async () => {
+    const h = harness({ recent_vaults: [A, B], last_vault_path: B, theme: 'x' });
+    await removeRecentVault(h.deps, A);
+    expect(h.deps.endTrust).toHaveBeenCalledWith(A);
+    clearRecentVaults(h.deps);
+    expect(h.deps.endTrust).toHaveBeenLastCalledWith(null);
+  });
+
+  it('a vault whose trust cannot be cleared stays on the list and the removal fails', async () => {
+    const h = harness({ recent_vaults: [A, B], last_vault_path: A, theme: 'x' }, undefined, () => {
+      throw new Error('settings not written');
+    });
+    await expect(removeRecentVault(h.deps, A)).rejects.toThrow('settings not written');
+    expect(() => clearRecentVaults(h.deps)).toThrow('settings not written');
+    expect(h.stored().recent_vaults).toEqual([A, B]);
   });
 
   it('a failed biometric cleanup never fails the removal', async () => {
@@ -107,6 +125,26 @@ describe('the startup vault leaving the recent list (docs/AUTO_UNLOCK.md 3.7)', 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(await removeRecentVault(h.deps, A)).toEqual([]);
     warn.mockRestore();
+  });
+});
+
+describe('one of several startup vaults leaving the recent list', () => {
+  const a = { kind: 'personal' as const, path: A, lineageId: 'L1' };
+  const b = { kind: 'personal' as const, path: B, lineageId: 'L2' };
+  const team = { kind: 'team' as const, teamVaultId: 't' };
+
+  it('Remove drops that vault only, and only its saved unlock goes', async () => {
+    const h = harness({ recent_vaults: [A, B], last_vault_path: A, theme: 'x', startup_vault: [a, team, b] });
+    await removeRecentVault(h.deps, A);
+    expect(h.stored().startup_vault).toEqual([team, b]);
+    expect(h.forgetAll).toHaveBeenCalledWith(['L2']);
+  });
+
+  it('Clear All keeps the team vault and forgets every saved unlock', () => {
+    const h = harness({ recent_vaults: [A, B], last_vault_path: A, theme: 'x', startup_vault: [a, team, b] });
+    clearRecentVaults(h.deps);
+    expect(h.stored().startup_vault).toEqual(team);
+    expect(h.forgetAll).toHaveBeenCalledWith([]);
   });
 });
 

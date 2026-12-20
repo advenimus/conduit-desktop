@@ -45,7 +45,7 @@ export interface ConflictVersion {
   readonly source: VersionSource;
   /** Display time: ms for app dots, lt for pseudo siblings (0 = unknown). */
   readonly timeMs: number;
-  /** null when masked (secrets) or redacted. Reveal secrets with conflicts.revealSecret(). */
+  /** null when masked (secrets) or redacted. Secrets are read with conflicts.revealSecret() in the main process only (sync_copy_secret copies them). */
   readonly value: SyncValue;
   readonly masked: boolean;
   readonly vhash: string;

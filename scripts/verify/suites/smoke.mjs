@@ -3,6 +3,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { REPO } from '../lib/run-context.mjs';
 
 const VAULT_PASSWORD = 'verify-smoke-password-1';
 
@@ -35,7 +37,7 @@ async function twoDevices(ctx) {
 
   await flows.enterLocalMode(b);
   const hubText = await ui.bodyText(b);
-  ctx.check(hubText.includes('Open Vault File') && hubText.includes('New Vault'), 'device b shows the vault hub actions');
+  ctx.check(hubText.includes('Open vault file') && hubText.includes('New vault'), 'device b shows the vault hub actions');
   await ctx.shot(b, 'hub-local-mode');
 }
 
@@ -64,11 +66,72 @@ async function ipcAndMcp(ctx) {
   await ctx.shot(device, 'after-ipc-edits');
 }
 
+async function agentPanelSettings(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('r', { settings: { default_engine: 'gemini', engine_picker_completed: true, removed_agent_notice: 'Gemini CLI' } });
+  await flows.enterLocalMode(device);
+  const saved = await ui.invoke(device, 'settings_get');
+  for (const key of ['default_engine', 'engine_picker_completed', 'removed_agent_notice']) {
+    ctx.check(!(key in saved), `the old agent panel setting ${key} is dropped on load`);
+  }
+  ctx.check(saved.analytics_opt_out === true, 'the other saved settings load as they were');
+}
+
+/** In the device's main process: the user's install paths start the stand-ins, and an Agent SDK chat replays a recording. */
+async function standInsInDevice(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['resume-after-restart'], codex: ['stream-reply'] });
+  const device = await ctx.launchDevice('sp', { env: standIns.env });
+  const sdk = pathToFileURL(path.join(REPO, 'node_modules', '@anthropic-ai', 'claude-agent-sdk', 'sdk.mjs')).href;
+  const seen = await ctx.ui.mainEval(device, async (_electron, { sdkUrl, cwd }) => {
+    const cp = process.getBuiltinModule('node:child_process');
+    const versions = [
+      cp.execFileSync('/opt/homebrew/bin/codex', ['--version'], { encoding: 'utf8' }).trim(),
+      cp.execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim(),
+    ];
+    const { query } = await globalThis.__cvImport(sdkUrl);
+    let close;
+    const open = new Promise((resolve) => (close = resolve));
+    async function* prompt() {
+      yield { type: 'user', message: { role: 'user', content: 'Remember the code word PELICAN. Reply ok.' }, parent_tool_use_id: null };
+      await open;
+    }
+    const q = query({
+      prompt: prompt(),
+      options: {
+        pathToClaudeCodeExecutable: `${process.env.HOME}/.local/bin/claude`,
+        cwd,
+        env: { HOME: process.env.HOME, PATH: '/usr/bin:/bin', TMPDIR: process.env.TMPDIR },
+        settingSources: [],
+        tools: [],
+        strictMcpConfig: true,
+        settings: { disableClaudeAiConnectors: true },
+        includePartialMessages: true,
+        permissionMode: 'default',
+        canUseTool: async (_name, input) => ({ behavior: 'allow', updatedInput: input }),
+        mcpServers: { conduit: { type: 'stdio', command: 'node', args: [] } },
+      },
+    });
+    const replies = [];
+    for await (const m of q) {
+      if (m.type === 'assistant') for (const b of m.message.content) if (b.type === 'text') replies.push(b.text);
+      if (m.type === 'result') close();
+    }
+    return { versions, replies, spawns: globalThis.__cvProviderSpawns.map((s) => [s.program, s.command]) };
+  }, { sdkUrl: sdk, cwd: device.home }, { label: 'run the provider stand-ins', timeoutMs: 30_000 });
+
+  ctx.checkEqual(seen.versions, ['codex-cli 0.173.0', '2.1.335 (Claude Code)'], 'the device runs the stand-ins for the user\'s install paths');
+  ctx.checkEqual(seen.replies, ['ok'], 'an Agent SDK chat in the device replays the recorded reply');
+  ctx.checkEqual(seen.spawns.map(([program]) => program), ['codex', 'claude', 'claude'], 'every provider start went to a stand-in');
+  ctx.checkEqual(standIns.claude.state().diverged, null, 'the chat matched the recording');
+}
+
 export default {
   id: 'smoke',
   title: 'Harness smoke test',
   scenarios: [
     { id: 'two-devices', title: 'Free user creates a cloud-folder vault; a second device in local mode shows the hub', run: twoDevices },
     { id: 'ipc-and-mcp', title: 'Local-mode device: entry create/edit/delete over IPC, seen by an MCP client', run: ipcAndMcp },
+    { id: 'agent-panel-settings', title: 'Settings saved while the agent panel existed load without its keys', run: agentPanelSettings },
+    { id: 'provider-stand-ins', title: 'A device launched with provider stand-ins runs them for every Claude and Codex start; an Agent SDK chat replays a recording', needsBackend: false, run: standInsInDevice },
   ],
 };

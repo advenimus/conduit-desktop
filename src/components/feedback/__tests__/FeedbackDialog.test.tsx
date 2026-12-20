@@ -35,14 +35,14 @@ describe("FeedbackDialog", () => {
   it("keeps the bug report's title, fields, system info, checkbox, screenshots and footer", async () => {
     await mount("bug");
     const panel = topPanel();
-    expect(panel.querySelector("h2")).toHaveTextContent("Submit a Bug");
+    expect(panel.querySelector("h2")).toHaveTextContent("Submit a bug");
     expect(panel).toHaveStyle({ maxWidth: "512px" });
     expect(screen.getByLabelText("Title")).toHaveAttribute("placeholder", "Brief summary of the issue");
     expect(screen.getByLabelText("Description")).toHaveAttribute("placeholder", "Steps to reproduce, expected vs actual behavior...");
-    expect(panel).toHaveTextContent("System Information");
+    expect(panel).toHaveTextContent("System information");
     expect(panel).toHaveTextContent("Conduit v1.2.3");
     expect(screen.getByLabelText("Include recent application logs")).toBeChecked();
-    expect(screen.getByRole("button", { name: "Attach Screenshots" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Attach screenshots" })).toBeEnabled();
     const footer = [...panel.querySelectorAll("[data-cv-dialog-footer] button")].map((b) => b.textContent);
     expect(footer).toEqual(["Cancel", "Submit"]);
   });
@@ -50,10 +50,10 @@ describe("FeedbackDialog", () => {
   it("shows the sign-in note and disables the fields when signed out", async () => {
     useAuthStore.setState({ isAuthenticated: false, authMode: "local" });
     await mount("feedback");
-    expect(topPanel().querySelector("h2")).toHaveTextContent("Submit Feedback");
-    expect(screen.getByText("Sign in to submit feedback. You can sign in from the account menu.")).toBeInTheDocument();
+    expect(topPanel().querySelector("h2")).toHaveTextContent("Submit feedback");
+    expect(screen.getByText("Sign in from the account menu to submit feedback.")).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toBeDisabled();
-    expect(screen.queryByText("Attach Screenshots")).toBeNull();
+    expect(screen.queryByText("Attach screenshots")).toBeNull();
   });
 
   it("submits with Cmd+Enter", async () => {

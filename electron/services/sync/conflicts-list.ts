@@ -5,6 +5,7 @@
  * Import through conflicts.ts.
  */
 
+import { MEMORY_HISTORY_KEY, MEMORY_TEXT_KEY } from '../memory/memory-model.js';
 import { DOCUMENT_CONTENT_REG, LIFE_DEAD, LIFE_LIVE, SYNC_ROW, isContentTbl, registerDef, registerLabel, regKey } from './catalog.js';
 import {
   LIFE_REG,
@@ -96,9 +97,12 @@ function sourceOf(s: Sibling, env: ListEnv): VersionSource {
   return { kind: 'device', deviceUuid: uuid, deviceName: uuid === null ? null : env.names.get(uuid) ?? null };
 }
 
-function versionOf(s: Sibling, def: RegisterDef, prov: Sibling | null, env: ListEnv): ConflictVersion {
+/** Registers whose values are sealed memory text: the window never gets a sealed value. */
+const SEALED_REGS: ReadonlySet<string> = new Set([`config.${MEMORY_TEXT_KEY}`, `config.${MEMORY_HISTORY_KEY}`]);
+
+function versionOf(s: Sibling, def: RegisterDef, reg: string, prov: Sibling | null, env: ListEnv): ConflictVersion {
   const redacted = isRedacted(s);
-  const masked = def.secret;
+  const masked = def.secret || SEALED_REGS.has(reg);
   return {
     id: identityKey(s),
     dev: s.dev,
@@ -120,7 +124,7 @@ function versionOf(s: Sibling, def: RegisterDef, prov: Sibling | null, env: List
 /** Siblings whose value this replica lacks are placeholders, not versions the user can pick. */
 function versionsOf(reg: string, sibs: readonly Sibling[], def: RegisterDef, env: ListEnv): ConflictVersion[] {
   const prov = provisional(reg, sibs);
-  return sortByRankDesc(sibs.filter((s) => !isValueUnknown(s))).map((s) => versionOf(s, def, prov, env));
+  return sortByRankDesc(sibs.filter((s) => !isValueUnknown(s))).map((s) => versionOf(s, def, reg, prov, env));
 }
 
 /** A secret sibling's plaintext under any ring key (null for a cleared secret); undefined when unreadable. */
@@ -169,7 +173,7 @@ function fieldOf(c: ConflictedRegister, env: ListEnv): FieldConflict {
 function lifeVersions(c: ConflictedRegister, value: string, env: ListEnv): ConflictVersion[] {
   const sibs = c.reg.sibs.filter((s) => isEligible(s) && s.value === value);
   const prov = provisional(LIFE_REG, c.reg.sibs);
-  return sortByRankDesc(sibs).map((s) => versionOf(s, c.def, prov, env));
+  return sortByRankDesc(sibs).map((s) => versionOf(s, c.def, c.reg.key.reg, prov, env));
 }
 
 /** Live entries and folders whose container chain passes through `folder`. */

@@ -3,6 +3,18 @@ import { ConduitDb } from '../../src/client/index.ts';
 
 const answering = (status: number, body: string) => new ConduitDb(async () => ({ status, body }));
 
+it('sends the team vault key version on the request without adding a column to the row', async () => {
+  const calls: unknown[] = [];
+  const db = new ConduitDb(async (body) => {
+    calls.push(JSON.parse(body));
+    return { status: 200, body: '{}' };
+  });
+  const row = { password_encrypted: 'example' };
+  await db.from('vault_password_history').upsert(row).keyVersion(3);
+  expect(calls[0]).toMatchObject({ key_version: 3 });
+  expect(calls[0]).toHaveProperty('rows', row);
+});
+
 describe('client error handling', () => {
   it('an empty 500 is an error, never a success', async () => {
     const r = await answering(500, '').from('tiers').select('*');

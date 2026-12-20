@@ -16,7 +16,7 @@ export type StartupPlan =
   | { readonly kind: 'hub'; readonly skipped?: { readonly name: string | null }; readonly missing?: { readonly fileName: string; readonly path: string } }
   | { readonly kind: 'automatic' }
   | { readonly kind: 'team'; readonly teamVaultId: string }
-  | { readonly kind: 'personal'; readonly path: string; readonly name: string; readonly auto: boolean };
+  | { readonly kind: 'personal'; readonly path: string; readonly name: string; readonly auto: boolean; readonly vaultId: string | null };
 
 export const ATTEMPT_LIFETIME_MS = 10 * 60_000;
 const VAULT_EXTENSION = /\.conduit$/i;
@@ -43,49 +43,37 @@ export function vaultDisplayName(filePath: string): string {
   return path.basename(filePath).replace(VAULT_EXTENSION, '');
 }
 
-type StartupField = { readonly startup_vault?: StartupVault | null };
+type StartupItem = Exclude<StartupVault, { readonly kind: 'hub' }>;
+type StartupField = { readonly startup_vault?: StartupVault | readonly StartupItem[] | null };
+
+/** None or one vault keeps the single form, so a setting saved before several could open reads the same both ways. */
+export function encodeStartupVaults(list: readonly StartupItem[] | null): StartupVault | readonly StartupItem[] | null {
+  if (list === null) return null;
+  if (list.length === 0) return { kind: 'hub' };
+  return list.length === 1 ? list[0] : list;
+}
+
+function listOf(stored: StartupVault | readonly StartupItem[]): readonly StartupItem[] {
+  if (Array.isArray(stored)) return stored;
+  const single = stored as StartupVault;
+  return single.kind === 'hub' ? [] : [single];
+}
+
+const personalAt = (vaultPath: string | null) => (v: StartupItem) => v.kind === 'personal' && (vaultPath === null || v.path === vaultPath);
 
 /** The file at `from` is now at `to` (rename, or a move sync followed): a personal startup vault follows it. */
 export function withStartupPathMoved<S extends StartupField>(settings: S, from: string, to: string): S {
   const sv = settings.startup_vault;
-  if (sv?.kind !== 'personal' || sv.path !== from) return settings;
-  return { ...settings, startup_vault: { ...sv, path: to } };
+  if (sv === null || sv === undefined || !listOf(sv).some(personalAt(from))) return settings;
+  const moved = listOf(sv).map((v) => (personalAt(from)(v) ? { ...v, path: to } : v));
+  return { ...settings, startup_vault: encodeStartupVaults(moved) };
 }
 
-/** `vaultPath` left the recent list: a personal startup vault at that path becomes the Vault Hub. */
+/** `vaultPath` left the recent list (null: every recent vault did): its personal startup vaults stop opening at start. */
 export function withStartupCleared<S extends StartupField>(settings: S, vaultPath: string | null): S {
   const sv = settings.startup_vault;
-  if (sv?.kind !== 'personal' || (vaultPath !== null && sv.path !== vaultPath)) return settings;
-  return { ...settings, startup_vault: { kind: 'hub' } };
-}
-
-export interface PlanInput {
-  readonly skipRequested: boolean;
-  readonly startupVault: StartupVault | null;
-  readonly lastVaultType: string | null;
-  readonly fileExists: boolean;
-  /** lineageForPath(path) equals the stored lineage; false when either is unknown. */
-  readonly lineageMatches: boolean;
-  readonly launchHasUrl: boolean;
-  readonly entryExists: boolean;
-  readonly storeUsable: boolean;
-}
-
-/** Steps b to f of spec 4.2 (the one-shot, step a, is the attempt's). */
-export function decidePlan(input: PlanInput): StartupPlan {
-  const sv = input.startupVault;
-  if (input.skipRequested) {
-    if (sv?.kind === 'personal') return { kind: 'hub', skipped: { name: vaultDisplayName(sv.path) } };
-    if (sv?.kind === 'team' || (sv === null && input.lastVaultType === 'team')) return { kind: 'hub', skipped: { name: null } };
-    return { kind: 'hub' };
-  }
-  if (sv === null) return { kind: 'automatic' };
-  if (sv.kind === 'hub') return { kind: 'hub' };
-  if (sv.kind === 'team') return { kind: 'team', teamVaultId: sv.teamVaultId };
-  const name = vaultDisplayName(sv.path);
-  if (!input.fileExists) return { kind: 'hub', missing: { fileName: path.basename(sv.path), path: sv.path } };
-  const auto = input.lineageMatches && !input.launchHasUrl && input.entryExists && input.storeUsable;
-  return { kind: 'personal', path: sv.path, name, auto };
+  if (sv === null || sv === undefined || !listOf(sv).some(personalAt(vaultPath))) return settings;
+  return { ...settings, startup_vault: encodeStartupVaults(listOf(sv).filter((v) => !personalAt(vaultPath)(v))) };
 }
 
 type Phase = 'armed' | 'used' | 'open' | 'done';

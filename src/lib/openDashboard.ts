@@ -1,6 +1,6 @@
 import { useSessionStore } from "../stores/sessionStore";
 import { useEntryStore } from "../stores/entryStore";
-import { KNOWLEDGE_SESSION_ID, KNOWLEDGE_TITLE, entryInfoSessionId, folderViewSessionId } from "./dashboardSessions";
+import { AGENT_ACTIVITY_SESSION_ID, AGENT_ACTIVITY_TITLE, KNOWLEDGE_SESSION_ID, KNOWLEDGE_TITLE, entryInfoSessionId, folderViewSessionId } from "./dashboardSessions";
 import { focusSession } from "./focusSession";
 
 export function openDashboardForEntry(entryId: string): void {
@@ -17,7 +17,7 @@ export function openDashboardForEntry(entryId: string): void {
   addSession({
     id: dashboardSessionId,
     type: "dashboard",
-    title: `${entry.name} (Info)`,
+    title: entry.name,
     status: "connected",
     entryId,
   });
@@ -52,4 +52,14 @@ export function openKnowledgeView(): void {
     return;
   }
   addSession({ id: KNOWLEDGE_SESSION_ID, type: "dashboard", title: KNOWLEDGE_TITLE, status: "connected" });
+}
+
+/** Opens the Agent activity view, or focuses it when it is open. */
+export function openAgentActivityView(): void {
+  const { sessions, addSession } = useSessionStore.getState();
+  if (sessions.some((s) => s.id === AGENT_ACTIVITY_SESSION_ID)) {
+    focusSession(AGENT_ACTIVITY_SESSION_ID);
+    return;
+  }
+  addSession({ id: AGENT_ACTIVITY_SESSION_ID, type: "dashboard", title: AGENT_ACTIVITY_TITLE, status: "connected" });
 }

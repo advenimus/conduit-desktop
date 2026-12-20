@@ -25,4 +25,6 @@ export interface UpdateState {
 export interface OverlayState {
   toasts: SerializedToast[];
   update: UpdateState | null;
+  /** A dialog is open in the window: the stack moves to the left, away from the dialog's footer buttons. */
+  dialogOpen?: boolean;
 }

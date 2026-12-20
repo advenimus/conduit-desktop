@@ -6,9 +6,9 @@
 # Dependencies built:
 #   1. OpenSSL 3.x   (TLS/crypto for RDP)
 #   2. FFmpeg minimal (H.264 codec for GFX pipeline)
-#   3. FreeRDP 3.15   (with BUILTIN_CHANNELS=ON for RDPDR)
+#   3. FreeRDP 3.34   (with BUILTIN_CHANNELS=ON for RDPDR)
 #
-# Usage: bash build-freerdp.sh [--clean]
+# Usage: bash build-freerdp.sh [--clean | --print-stamp]
 #
 # Local builds share one copy of the deps across checkouts and worktrees
 # (~/Library/Caches/conduit-freerdp on macOS, $XDG_CACHE_HOME/conduit-freerdp
@@ -17,11 +17,15 @@
 #
 set -e
 
-OPENSSL_VERSION="3.4.1"
-FFMPEG_VERSION="7.1"
-FREERDP_VERSION="3.15.0"
+OPENSSL_VERSION="3.4.8"
+FFMPEG_VERSION="9.1"
+FREERDP_VERSION="3.34.2"
+# Every source archive is checked against these before it is unpacked.
+OPENSSL_SHA256="9de9ce2f29e584044ae07ab93fc601637be01fdc91d109c5a655ec7419e6022b"
+FFMPEG_SHA256="a7a5c7219a9232e2017f7584922b50e96c1d6d7b55737184f94e394a229d13c7"
+FREERDP_SHA256="190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94"
 # Bump when build flags below change, so shared caches rebuild.
-DEPS_CACHE_REVISION=1
+DEPS_CACHE_REVISION=4
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOCAL_DEPS="$SCRIPT_DIR/deps"
@@ -36,9 +40,24 @@ NCPU=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 # Platform-specific library extension
 if [ "$OS" = "Darwin" ]; then
     LIB_EXT="dylib"
+    source "$SCRIPT_DIR/scripts/macos-min-version.sh"
 else
     LIB_EXT="so"
 fi
+
+DEPS_STAMP="openssl${OPENSSL_VERSION}-ffmpeg${FFMPEG_VERSION}-freerdp${FREERDP_VERSION}-r${DEPS_CACHE_REVISION}"
+if [ "$OS" = "Darwin" ]; then DEPS_STAMP="$DEPS_STAMP-macos$MACOSX_DEPLOYMENT_TARGET"; fi
+STAMP_NAME=".conduit-deps-version"
+
+# The app and the build scripts compare against this without building.
+if [ "${1:-}" = "--print-stamp" ]; then
+    echo "$DEPS_STAMP"
+    exit 0
+fi
+
+deps_stamp_matches() {
+    [ "$(cat "$1/$STAMP_NAME" 2>/dev/null)" = "$DEPS_STAMP" ]
+}
 
 # FreeRDP 3 installs libfreerdp3; some 3.x builds name it libfreerdp0.
 freerdp_installed() {
@@ -51,7 +70,8 @@ if [ -n "${CONDUIT_FREERDP_DEPS_DIR:-}" ]; then
     DEPS_DIR="$CONDUIT_FREERDP_DEPS_DIR"
 elif [ -n "${GITHUB_ACTIONS:-}" ]; then
     DEPS_DIR="$LOCAL_DEPS"
-elif [ -d "$LOCAL_DEPS" ] && [ ! -L "$LOCAL_DEPS" ] && freerdp_installed "$LOCAL_DEPS/install"; then
+elif [ -d "$LOCAL_DEPS" ] && [ ! -L "$LOCAL_DEPS" ] && freerdp_installed "$LOCAL_DEPS/install" \
+    && deps_stamp_matches "$LOCAL_DEPS/install"; then
     # A complete in-tree build from before the shared cache existed.
     DEPS_DIR="$LOCAL_DEPS"
 else
@@ -60,7 +80,7 @@ else
     else
         CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}"
     fi
-    DEPS_DIR="$CACHE_ROOT/conduit-freerdp/openssl${OPENSSL_VERSION}-ffmpeg${FFMPEG_VERSION}-freerdp${FREERDP_VERSION}-r${DEPS_CACHE_REVISION}-${OS}-${ARCH}"
+    DEPS_DIR="$CACHE_ROOT/conduit-freerdp/${DEPS_STAMP}-${OS}-${ARCH}"
 fi
 
 # OpenSSL's shared-library link splits --prefix on spaces (e.g. "SSD Storage").
@@ -91,7 +111,7 @@ link_local_deps() {
         [ "$(readlink "$LOCAL_DEPS")" = "$DEPS_DIR" ] && return
         rm "$LOCAL_DEPS"
     elif [ -e "$LOCAL_DEPS" ]; then
-        echo "Removing incomplete in-tree deps at $LOCAL_DEPS"
+        echo "Removing outdated or incomplete in-tree deps at $LOCAL_DEPS"
         rm -rf "$LOCAL_DEPS"
     fi
     ln -s "$DEPS_DIR" "$LOCAL_DEPS"
@@ -112,7 +132,7 @@ acquire_lock() {
         echo "Another build (pid ${holder:-unknown}) is using $DEPS_DIR; waiting..."
         sleep 10
     done
-    echo $ > "$LOCK_DIR/pid"
+    echo $$ > "$LOCK_DIR/pid"
     trap 'rm -rf "$LOCK_DIR"' EXIT
 }
 
@@ -141,13 +161,32 @@ if [ "$ARCH" = "x86_64" ] && ! command -v nasm &>/dev/null; then
     echo "Warning: nasm not found, OpenSSL will build without x86 assembly optimizations"
 fi
 
+# The per-library "already built" checks below look only for a file, so an
+# install from other versions (a CI cache restored by prefix, an old in-tree
+# deps folder) would be kept. Start over unless it carries this stamp.
+if [ -d "$PREFIX" ] && ! deps_stamp_matches "$PREFIX"; then
+    echo "Dependencies in $DEPS_DIR are not $DEPS_STAMP; rebuilding them"
+    rm -rf "$PREFIX" "$DEPS_DIR/openssl-src" "$DEPS_DIR/ffmpeg-src" \
+        "$DEPS_DIR/freerdp-src" "$DEPS_DIR/freerdp-build"
+fi
+
 mkdir -p "$DEPS_DIR" "$PREFIX"
+echo "$DEPS_STAMP" > "$PREFIX/$STAMP_NAME"
 
 # ── Helper to download + extract ─────────────────────────────────────
+
+sha256_of() {
+    if command -v sha256sum &>/dev/null; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
 
 download_extract() {
     local url="$1"
     local dest="$2"
+    local expected="$3"
     local tarball="$DEPS_DIR/$(basename "$url")"
 
     if [ -d "$dest" ]; then
@@ -156,7 +195,14 @@ download_extract() {
     fi
 
     echo "  Downloading: $url"
-    curl -L "$url" -o "$tarball"
+    curl -fL "$url" -o "$tarball"
+    local actual
+    actual="$(sha256_of "$tarball")"
+    if [ "$actual" != "$expected" ]; then
+        rm -f "$tarball"
+        echo "Error: $(basename "$url") has SHA-256 $actual, expected $expected. Refusing to build from it."
+        exit 1
+    fi
     mkdir -p "$dest"
     tar xzf "$tarball" -C "$dest" --strip-components=1
     rm "$tarball"
@@ -176,7 +222,8 @@ build_openssl() {
     echo "[1/3] Building OpenSSL ${OPENSSL_VERSION}..."
     download_extract \
         "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" \
-        "$SRC"
+        "$SRC" \
+        "$OPENSSL_SHA256"
 
     cd "$SRC"
 
@@ -231,7 +278,8 @@ build_ffmpeg() {
     echo "[2/3] Building FFmpeg ${FFMPEG_VERSION} (minimal)..."
     download_extract \
         "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.gz" \
-        "$SRC"
+        "$SRC" \
+        "$FFMPEG_SHA256"
 
     cd "$SRC"
 
@@ -252,7 +300,7 @@ build_ffmpeg() {
         EXTRA_LDFLAGS="$EXTRA_LDFLAGS -arch arm64"
     fi
 
-    # Fix FFmpeg 7.1 CABAC assembly error on ARM64 (Apple Clang rejects "I" constraint
+    # Fix FFmpeg CABAC assembly error (still present in 9.1) on ARM64 (Apple Clang rejects "I" constraint
     # for values like 512, 1152 in inline asm operands). Replace constraint "I" with "i"
     # only in operand positions (preceded by ] from symbolic name bracket), not in
     # assembly template strings. This is safe because ] doesn't appear in ARM64 asm.
@@ -310,7 +358,8 @@ build_freerdp() {
     echo "[3/3] Building FreeRDP ${FREERDP_VERSION} (BUILTIN_CHANNELS=ON)..."
     download_extract \
         "https://github.com/FreeRDP/FreeRDP/releases/download/${FREERDP_VERSION}/freerdp-${FREERDP_VERSION}.tar.gz" \
-        "$SRC"
+        "$SRC" \
+        "$FREERDP_SHA256"
 
     # Point cmake to our local deps ONLY — exclude system/Homebrew paths
     export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib64/pkgconfig"

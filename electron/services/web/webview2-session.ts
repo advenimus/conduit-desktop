@@ -8,7 +8,7 @@
  * Protocol (newline-delimited JSON over named pipe):
  *   Client → Helper:  { type: "navigate", url: "..." }
  *   Helper → Client:  { type: "ready" }
- *                     { type: "navigation_completed", url: "...", is_success: true }
+ *                     { type: "navigation_completed", url: "...", is_success: true, document: 3, id: "<navigate id>" }
  *                     { type: "title_changed", title: "..." }
  *                     { type: "new_window", url: "..." }
  *                     { type: "script_result", id: "...", result: ... }
@@ -21,6 +21,16 @@ import { connect, type Socket } from 'node:net';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { getWebView2BinaryPath } from './engines/factory.js';
+import { readPipeLines } from './helper-pipe-lines.js';
+import { PageChangedError } from './page-document.js';
+
+/** What the helper answers a script bound to a document it no longer shows. */
+const PAGE_CHANGED_CODE = 'page_changed';
+
+/** Runs scripts in a WebView2 page. */
+export interface WebView2Scripts {
+  executeScript(code: string, timeoutMs?: number): Promise<unknown>;
+}
 
 /** Bounds rectangle for the WebView2 control within the host window */
 export interface WebView2Bounds {
@@ -48,6 +58,12 @@ export class WebView2Session extends EventEmitter {
 
   /** Current URL (tracked via navigation events from the helper) */
   currentUrl = '';
+  /**
+   * The helper's number for the document `currentUrl` belongs to, from its last `navigation_completed`
+   * that named one; null until then. The helper moves its own number on every event that can show
+   * another document, and refuses a bound script while a navigation is under way.
+   */
+  document: number | null = null;
   /** Current page title (tracked via title events from the helper) */
   currentTitle: string | null = null;
   /** Last-known viewport dimensions for dimension queries */
@@ -58,8 +74,9 @@ export class WebView2Session extends EventEmitter {
   private process: ChildProcess | null = null;
   private pipe: Socket | null = null;
   private pipeName: string;
-  private readBuffer = '';
   private pendingRequests = new Map<string, PendingRequest>();
+  /** Navigate requests waiting for their navigation to end, by request id. */
+  private navigations = new Map<string, () => void>();
   private _closed = false;
 
   constructor(sessionId: string) {
@@ -148,6 +165,26 @@ export class WebView2Session extends EventEmitter {
     this.sendMessage({ type: 'navigate', url });
   }
 
+  /**
+   * Navigates and resolves once the helper says this navigation ended (loaded, failed, or turned
+   * out to be within the page), or after `waitMs`, whichever comes first. The end of a navigation
+   * started before this one does not count.
+   */
+  navigateAndWait(url: string, waitMs: number): Promise<void> {
+    const id = randomUUID();
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.navigations.delete(id);
+        resolve();
+      }, waitMs);
+      this.navigations.set(id, () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      this.sendMessage({ type: 'navigate', url, id });
+    });
+  }
+
   /** Store relative bounds and send screen-absolute coordinates to the helper.
    *  @param relativeBounds Bounds relative to the Electron content area (DIP)
    *  @param screenBounds Absolute screen coordinates to send to the helper (DIP)
@@ -187,6 +224,22 @@ export class WebView2Session extends EventEmitter {
   /** Execute JavaScript in the WebView2 page context and return the result.
    *  @param timeoutMs Override the default timeout (e.g. for long-running user interactions) */
   async executeScript(code: string, timeoutMs?: number): Promise<unknown> {
+    return this.runScript(code, undefined, timeoutMs);
+  }
+
+  /**
+   * Scripts that run only in the document shown now, as the last finished navigation says: WebView2
+   * runs a script sent after a navigation starts in the next document, so the helper refuses one
+   * whose document is no longer the one it shows (PageChangedError).
+   */
+  inShownDocument(): WebView2Scripts {
+    const document = this.document;
+    return {
+      executeScript: (code, timeoutMs) => (document === null ? Promise.reject(new PageChangedError()) : this.runScript(code, document, timeoutMs)),
+    };
+  }
+
+  private runScript(code: string, document: number | undefined, timeoutMs?: number): Promise<unknown> {
     const id = randomUUID();
     const timeout = timeoutMs ?? REQUEST_TIMEOUT_MS;
 
@@ -197,7 +250,7 @@ export class WebView2Session extends EventEmitter {
       }, timeout);
 
       this.pendingRequests.set(id, { resolve, reject, timer });
-      this.sendMessage({ type: 'execute_script', id, code });
+      this.sendMessage({ type: 'execute_script', id, code, ...(document === undefined ? {} : { document }) });
     });
   }
 
@@ -307,10 +360,7 @@ export class WebView2Session extends EventEmitter {
   private setupPipeHandlers(): void {
     if (!this.pipe) return;
 
-    this.pipe.on('data', (data: Buffer) => {
-      this.readBuffer += data.toString('utf-8');
-      this.processReadBuffer();
-    });
+    readPipeLines(this.pipe, (line) => this.processLine(line));
 
     this.pipe.on('error', (err) => {
       console.error(`[WebView2] Pipe error for session ${this.sessionId.slice(0, 8)}:`, err);
@@ -323,22 +373,15 @@ export class WebView2Session extends EventEmitter {
     });
   }
 
-  /** Process the read buffer, extracting complete newline-delimited JSON messages */
-  private processReadBuffer(): void {
-    let newlineIdx: number;
-
-    while ((newlineIdx = this.readBuffer.indexOf('\n')) !== -1) {
-      const line = this.readBuffer.slice(0, newlineIdx).trim();
-      this.readBuffer = this.readBuffer.slice(newlineIdx + 1);
-
-      if (!line) continue;
-
-      try {
-        const message = JSON.parse(line);
-        this.handleMessage(message);
-      } catch (err) {
-        console.warn(`[WebView2] Failed to parse message: ${line}`, err);
-      }
+  /** Handles one newline-delimited JSON message */
+  private processLine(raw: string): void {
+    const line = raw.trim();
+    if (!line) return;
+    try {
+      const message = JSON.parse(line);
+      this.handleMessage(message);
+    } catch (err) {
+      console.warn(`[WebView2] Failed to parse message: ${line}`, err);
     }
   }
 
@@ -354,12 +397,19 @@ export class WebView2Session extends EventEmitter {
 
       case 'navigation_completed':
         this.currentUrl = message.url as string;
+        // A navigation that finished while a later one is under way carries no document.
+        if (typeof message.document === 'number') this.document = message.document;
         this.emit('navigation-completed', {
           url: message.url as string,
           success: message.success as boolean,
           canGoBack: (message.can_go_back as boolean) ?? false,
           canGoForward: (message.can_go_forward as boolean) ?? false,
         });
+        if (typeof message.id === 'string') {
+          const ended = this.navigations.get(message.id);
+          this.navigations.delete(message.id);
+          ended?.();
+        }
         break;
 
       case 'title_changed':
@@ -380,7 +430,7 @@ export class WebView2Session extends EventEmitter {
           clearTimeout(pending.timer);
 
           if (message.error) {
-            pending.reject(new Error(message.error as string));
+            pending.reject(message.error === PAGE_CHANGED_CODE ? new PageChangedError() : new Error(message.error as string));
           } else {
             // ExecuteScriptAsync returns JSON-encoded results (e.g. strings
             // are wrapped in quotes: '"hello"'). Unwrap one JSON layer so
@@ -492,8 +542,6 @@ export class WebView2Session extends EventEmitter {
     }
     this.pipe = null;
 
-    // Clear read buffer
-    this.readBuffer = '';
 
     // Mark as closed and emit
     if (!this._closed) {

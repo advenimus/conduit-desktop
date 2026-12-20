@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { ConduitClient } from '../../ipc-client.js';
 import { documentRead, documentUpdate, entryEditNotes, entryInfo, entryUpdateNotes } from '../entry.js';
 
-const NOTES = '## Access\nroot: !!hunter2!!\nport: 22\n';
+// The app masks notes before they reach the MCP server and restores tokens on write.
+const NOTES = '## Access\nroot: [SECRET_1]\nport: 22\n';
 
 function makeClient(notes: string | null, content: string | null = null) {
   const entryUpdateNotesFn = vi.fn(async (id: string) => ({ id, name: 'Server', updated_at: 'now' }));
@@ -18,7 +19,7 @@ function makeClient(notes: string | null, content: string | null = null) {
 }
 
 describe('entry_info notes', () => {
-  it('shows secrets as numbered tokens', async () => {
+  it('passes the notes on as the app sent them', async () => {
     const { client } = makeClient(NOTES);
     const out = (await entryInfo(client, { entry_id: 'e1', include_notes: true })) as { notes: string };
     expect(out.notes).toBe('## Access\nroot: [SECRET_1]\nport: 22\n');
@@ -32,8 +33,8 @@ describe('entry_edit_notes', () => {
       entry_id: 'e1',
       edits: [{ old_string: 'port: 22', new_string: 'port: 2222' }],
     })) as Record<string, unknown>;
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: !!hunter2!!\nport: 2222\n');
-    expect(out).toMatchObject({ id: 'e1', replacements: 1, secrets_removed: 0 });
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: [SECRET_1]\nport: 2222\n', undefined);
+    expect(out).toMatchObject({ id: 'e1', replacements: 1 });
   });
 
   it('rewrites a line that holds a secret by reusing its token', async () => {
@@ -42,13 +43,13 @@ describe('entry_edit_notes', () => {
       entry_id: 'e1',
       edits: [{ old_string: 'root: [SECRET_1]', new_string: 'root (sudo): [SECRET_1]' }],
     });
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot (sudo): !!hunter2!!\nport: 22\n');
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot (sudo): [SECRET_1]\nport: 22\n', undefined);
   });
 
   it('writes nothing when an edit fails', async () => {
     const { client, entryUpdateNotesFn } = makeClient(NOTES);
     await expect(
-      entryEditNotes(client, { entry_id: 'e1', edits: [{ old_string: 'hunter2', new_string: 'x' }] }),
+      entryEditNotes(client, { entry_id: 'e1', edits: [{ old_string: 'port: 23', new_string: 'x' }] }),
     ).rejects.toThrow(/not found/);
     expect(entryUpdateNotesFn).not.toHaveBeenCalled();
   });
@@ -56,7 +57,7 @@ describe('entry_edit_notes', () => {
   it('works on an entry with no notes yet', async () => {
     const { client, entryUpdateNotesFn } = makeClient(null);
     await entryEditNotes(client, { entry_id: 'e1', edits: [{ old_string: '', new_string: '# Server' }] });
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '# Server');
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '# Server', undefined);
   });
 
   it('rejects a missing or malformed edits list', async () => {
@@ -69,28 +70,27 @@ describe('entry_edit_notes', () => {
 });
 
 describe('entry_update_notes', () => {
-  it('restores tokens from the current notes', async () => {
+  it('sends the notes with their tokens for the app to restore', async () => {
     const { client, entryUpdateNotesFn } = makeClient(NOTES);
-    const out = (await entryUpdateNotes(client, { entry_id: 'e1', notes: '## Access\nroot: [SECRET_1]\n' })) as Record<string, unknown>;
-    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: !!hunter2!!\n');
-    expect(out.secrets_removed).toBe(0);
+    await entryUpdateNotes(client, { entry_id: 'e1', notes: '## Access\nroot: [SECRET_1]\n' });
+    expect(entryUpdateNotesFn).toHaveBeenCalledWith('e1', '## Access\nroot: [SECRET_1]\n', undefined);
   });
 
-  it('refuses the old [REDACTED] marker instead of saving it over the password', async () => {
+  it('refuses notes that are not a string', async () => {
     const { client, entryUpdateNotesFn } = makeClient(NOTES);
-    await expect(entryUpdateNotes(client, { entry_id: 'e1', notes: 'root: [REDACTED]' })).rejects.toThrow(/\[REDACTED\]/);
+    await expect(entryUpdateNotes(client, { entry_id: 'e1', notes: 5 as never })).rejects.toThrow(/notes must be a string/);
     expect(entryUpdateNotesFn).not.toHaveBeenCalled();
   });
 });
 
 describe('document_read and document_update', () => {
-  const CONTENT = 'API key: !!abc123!!';
+  const CONTENT = 'API key: [SECRET_1]';
 
-  it('round-trips a document secret through its token', async () => {
+  it('round-trips a document token as the app sent it', async () => {
     const { client, documentUpdateFn } = makeClient(null, CONTENT);
     const read = (await documentRead(client, { entry_id: 'd1' })) as { content: string };
     expect(read.content).toBe('API key: [SECRET_1]');
     await documentUpdate(client, { entry_id: 'd1', content: `${read.content}\nRotated: 2026-10` });
-    expect(documentUpdateFn).toHaveBeenCalledWith('d1', 'API key: !!abc123!!\nRotated: 2026-10', null);
+    expect(documentUpdateFn).toHaveBeenCalledWith('d1', 'API key: [SECRET_1]\nRotated: 2026-10', null, undefined);
   });
 });

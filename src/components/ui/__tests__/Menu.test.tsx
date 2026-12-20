@@ -58,8 +58,8 @@ describe("Menu", () => {
     expect(del.className).toContain("text-danger");
     // The active danger item sits on the danger tint, as in the native popup menu (spec 7.7), not the accent one.
     expect(del.className).toContain("focus:bg-(--c-menu-danger-hover-bg)");
-    expect(del.className).not.toContain("focus:bg-(--c-menu-selection-bg)");
-    expect(screen.getByRole("menuitem", { name: "New Vault" }).className).toContain("focus:bg-(--c-menu-selection-bg)");
+    expect(del.className).not.toContain("focus:bg-(--c-menu-hover-bg)");
+    expect(screen.getByRole("menuitem", { name: "New Vault" }).className).toContain("focus:bg-(--c-menu-hover-bg)");
     expect(document.querySelector("[data-context-menu]")).not.toBeNull();
   });
 
@@ -90,6 +90,42 @@ describe("Menu", () => {
     expect(document.activeElement).toBe(lock);
     fireEvent.keyDown(lock, { key: "n" });
     expect(document.activeElement).toBe(newVault);
+  });
+
+  it("focuses the checked item on open, not the first one", () => {
+    render(
+      <Menu aria-label="Approval mode">
+        <button type="button" role="menuitemradio" aria-checked={false} tabIndex={-1}>Ask</button>
+        <button type="button" role="menuitemradio" aria-checked tabIndex={-1}>Ask for changes</button>
+        <button type="button" role="menuitemradio" aria-checked={false} tabIndex={-1}>Full auto</button>
+      </Menu>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Ask for changes" }));
+  });
+
+  it("a checked item is a menuitemcheckbox that keeps the menu open and joins arrow-key moves", () => {
+    const onClose = vi.fn();
+    const onToggle = vi.fn();
+    render(
+      <Menu aria-label="Filters" onClose={onClose}>
+        <MenuItem onSelect={() => {}}>Reset</MenuItem>
+        <MenuItem keepOpen checked onSelect={onToggle}>Created entry</MenuItem>
+        <MenuItem keepOpen checked={false} onSelect={() => {}}>Deleted entry</MenuItem>
+      </Menu>,
+    );
+    const on = screen.getByRole("menuitemcheckbox", { name: "Created entry" });
+    const off = screen.getByRole("menuitemcheckbox", { name: "Deleted entry" });
+    expect(on).toHaveAttribute("aria-checked", "true");
+    expect(off).toHaveAttribute("aria-checked", "false");
+    expect(on.querySelector("svg")).not.toBeNull();
+    expect(off.querySelector("svg")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Reset" })).not.toHaveAttribute("aria-checked");
+    expect(document.activeElement).toBe(on);
+    fireEvent.keyDown(on, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(off);
+    fireEvent.click(on);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("leaves keys typed into a field inside the menu alone (a custom model id input)", () => {

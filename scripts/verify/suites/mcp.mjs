@@ -1,11 +1,15 @@
 // MCP tools against real devices: the tool list, no daily quota, writes that sync to a second
-// device, the has_conflict flag, locked and open-elsewhere errors, and the MCP audit log.
+// device, the has_conflict flag, locked and open-elsewhere errors, and the agent activity log.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { askAndAnswer } from '../lib/approval-flows.mjs';
+import { activityFilesHold, activitySavedOnDisk, agentActivity } from '../lib/agent-activity.mjs';
 import { evaluateIn } from '../lib/selectors.mjs';
 import { setSidebar } from '../lib/restyle-data.mjs';
-import { createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
+import { addVaultMember, createTeamVault, ensureIdentityKey, openTeamVault } from '../lib/team.mjs';
+import { startRecordingSsh } from '../lib/recording-ssh.mjs';
+import { storedEntry } from '../lib/stored-secrets.mjs';
 
 const PASSWORD = 'verify-mcp-password-1';
 const REQUIRED_TOOLS = ['entry_list', 'entry_info', 'entry_search', 'entry_update_notes', 'entry_edit_notes', 'document_create', 'document_update', 'credential_list'];
@@ -18,32 +22,10 @@ const TAKEOVER_TITLE = 'Vault open on another device';
 const OPEN_ELSEWHERE = 'open_elsewhere';
 const VAULT_LOCKED = 'VAULT_LOCKED';
 
-/** Every tool call made through tracked clients, in order, for the audit scenario. */
-const auditTrail = [];
-
-function auditLogPath(device) {
-  return path.join(device.home, '.config', 'conduit', 'audit.log');
-}
-
-function outcomeOf(res) {
-  if (!res.isError) return 'success';
-  return /Rate limit exceeded/.test(res.text) ? 'rate_limited' : 'error';
-}
-
-/** An MCP client whose calls land in auditTrail. call() throws on a tool error. */
+/** An MCP client. call() throws on a tool error. */
 async function trackedMcp(ctx, device) {
   const mcp = await ctx.connectMcp(device);
-  const auditPath = auditLogPath(device);
-  async function callRaw(tool, args = {}) {
-    try {
-      const res = await mcp.callToolRaw(tool, args);
-      auditTrail.push({ device: device.name, auditPath, tool, outcome: outcomeOf(res) });
-      return res;
-    } catch (err) {
-      auditTrail.push({ device: device.name, auditPath, tool, outcome: 'unknown' });
-      throw err;
-    }
-  }
+  const callRaw = (tool, args = {}) => mcp.callToolRaw(tool, args);
   async function call(tool, args) {
     const res = await callRaw(tool, args);
     if (res.isError) throw new Error(`${device.name}: MCP ${tool} failed: ${res.text.slice(0, 400)}`);
@@ -199,7 +181,7 @@ async function writesSync(ctx) {
 
   const onA = await ui.invoke(a, 'entry_get', { id: entry.id });
   ctx.checkEqual(onA.notes, notes, 'm3a entry store (IPC entry_get) has the edited MCP notes with the secret ref intact');
-  const secretOnA = await ui.invoke(a, 'entry_get_full', { id: secretRef.id });
+  const secretOnA = await storedEntry(a, secretRef.id);
   ctx.checkEqual([secretOnA.password, secretOnA.parent_entry_id, secretOnA.config?.embedded?.owner_id], ['mcp-verify-secret', entry.id, entry.id], 'm3a holds the value in an encrypted secret owned by the entry');
   const docOnA = await ui.invoke(a, 'entry_get', { id: doc.id });
   ctx.checkEqual([docOnA.name, docOnA.entry_type, docOnA.config?.content], [docName, 'document', docV2], 'm3a entry store has the MCP document');
@@ -212,9 +194,9 @@ async function writesSync(ctx) {
     const [e, d, sec] = await Promise.all([
       ui.invoke(b, 'entry_get', { id: entry.id }),
       ui.invoke(b, 'entry_get', { id: doc.id }),
-      ui.invokeResult(b, 'entry_get_full', { id: secretRef.id }),
+      storedEntry(b, secretRef.id),
     ]);
-    return e.notes === notes && d.name === docName && d.config?.content === docV2 && sec.ok && sec.value?.password === 'mcp-verify-secret';
+    return e.notes === notes && d.name === docName && d.config?.content === docV2 && sec?.password === 'mcp-verify-secret';
   }, { timeoutMs: SYNC_DEADLINE_MS, intervalMs: 500, label: 'm3b receives the MCP notes, the encrypted secret and the document' });
   ctx.step(`m3b received all four MCP writes ${((Date.now() - wroteAt) / 1000).toFixed(1)} s after the last one`);
   // The value lives only in an encrypted column: no vault file, working copy, journal or log holds it.
@@ -319,23 +301,14 @@ async function lockedAndElsewhere(ctx) {
   await ctx.shot(a, 'displaced');
 }
 
-function readAudit(file) {
-  if (!fs.existsSync(file)) return [];
-  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
-}
-
-/** auditTrail grouped by audit log file (one per device HOME). */
-function trailsByLog() {
-  const byLog = new Map();
-  for (const call of auditTrail) byLog.set(call.auditPath, [...(byLog.get(call.auditPath) ?? []), call]);
-  return byLog;
-}
+const AUDIT_TOOLS = ['entry_search', 'entry_info', 'entry_list'];
 
 async function auditLog(ctx) {
   const { flows } = ctx;
   const device = await ctx.launchDevice('m6');
   await flows.enterLocalMode(device);
-  await flows.createVault(device, path.join(ctx.cloudDir, 'McpAudit.conduit'), PASSWORD);
+  const vaultFile = path.join(ctx.cloudDir, 'McpAudit.conduit');
+  await flows.createVault(device, vaultFile, PASSWORD);
   const mcp = await trackedMcp(ctx, device);
   const probeKey = `probe-${ctx.run.shortId}-not-a-real-key`;
   await mcp.call('entry_search', { query: 'audit-probe', api_key: probeKey });
@@ -344,29 +317,26 @@ async function auditLog(ctx) {
   await flows.lockVault(device);
   ctx.check(lockedError(await mcp.callRaw('entry_list', {})) !== null, 'entry_list on the locked vault fails with VAULT_LOCKED');
 
-  const own = readAudit(auditLogPath(device));
-  ctx.check(own.length === 3, `the MCP audit log (${auditLogPath(device)}) has the 3 calls: ${JSON.stringify(own).slice(0, 600)}`);
-  ctx.checkEqual(own[0].parameters, { query: 'audit-probe', api_key: '[REDACTED]' }, 'secret-looking parameters are redacted');
-  ctx.check(!fs.readFileSync(auditLogPath(device), 'utf8').includes(probeKey), 'the probe key value never reaches the audit log');
-  ctx.checkEqual([own[1].result.type, own[2].result.type], ['error', 'error'], 'failed calls are logged as errors');
-  ctx.check(own[2].result.message.includes(VAULT_LOCKED), `the locked call's audit message names ${VAULT_LOCKED}`);
-  for (const e of own) {
-    ctx.check(e.client === 'mcp-client' && Number.isFinite(e.duration_ms) && !Number.isNaN(Date.parse(e.timestamp)), `audit line is well formed: ${JSON.stringify(e)}`);
-  }
+  const whileLocked = await agentActivity(device);
+  ctx.checkEqual(whileLocked.page.items.map((r) => r.tool), ['entry_list'], 'while the vault is locked, only the call made with no vault open shows');
+  ctx.checkEqual(whileLocked.page.hiddenLocked, 2, "the locked vault's 2 calls are hidden");
+  ctx.step('vault locked: its activity is hidden, the call made while locked shows');
 
-  let checked = 0;
-  for (const [file, calls] of trailsByLog()) {
-    const name = calls[0].device;
-    if (calls.some((c) => c.outcome === 'unknown')) {
-      ctx.step(`${name}: skipped, a call timed out so its outcome is unknown`);
-      continue;
-    }
-    const logged = readAudit(file).map((e) => ({ tool: e.tool, outcome: e.result.type }));
-    ctx.checkEqual(logged, calls.map((c) => ({ tool: c.tool, outcome: c.outcome })), `${name}: the audit log matches every MCP call made on it`);
-    checked += calls.length;
-    ctx.step(`${name}: ${calls.length} calls, all in ${path.relative(ctx.run.tmpRoot, file)}`);
+  await flows.openVault(device, vaultFile, PASSWORD, { expect: 'unlocked' });
+  const { status, page } = await agentActivity(device);
+  ctx.checkEqual(status, 'saved', 'the log is saved on this computer');
+  const calls = page.items.filter((r) => AUDIT_TOOLS.includes(r.tool)).reverse();
+  ctx.checkEqual(calls.map((r) => [r.tool, r.result]), [['entry_search', 'ran'], ['entry_info', 'failed'], ['entry_list', 'refused']], 'the log has the 3 calls, in order, with their results');
+  ctx.checkEqual(calls[2].error_code, VAULT_LOCKED, `the locked call's record names ${VAULT_LOCKED}`);
+  ctx.checkEqual(calls[0].summary, 'audit-probe', 'the search text is kept');
+  ctx.checkEqual([calls[0].vault?.name, calls[2].vault], ['McpAudit', null], 'each call names the vault open at the time');
+  for (const r of calls) {
+    ctx.check(Number.isFinite(r.at) && r.agent.self_declared === (r.agent.caller === 'outside') && r.chat_id === null, `record is well formed: ${JSON.stringify(r)}`);
   }
-  ctx.step(`${checked} MCP calls across this run are in the audit logs`);
+  ctx.check(!JSON.stringify(page).includes(probeKey), 'the probe key value never reaches the log');
+  ctx.check(activitySavedOnDisk(device), 'the log has a file on disk');
+  ctx.checkEqual([activityFilesHold(device, probeKey), activityFilesHold(device, 'audit-probe'), activityFilesHold(device, 'entry_search')], [false, false, false], 'the file on disk holds nothing readable');
+  ctx.step(`${calls.length} MCP calls are in the encrypted agent activity log`);
 }
 
 const SESSION_IN_USE = 'SESSION_IN_USE';
@@ -422,7 +392,68 @@ async function twoAgents(ctx) {
   ctx.step('after agent A exited, B used and closed its old shell');
 }
 
-// Secrets the agent must never see. They live encrypted in hidden credentials; notes, MCP output, errors and the audit log must not hold them.
+const SESSION_TAKEN_OVER = 'SESSION_TAKEN_OVER';
+const WATCH_ONLY = 'An agent is driving this session. You can watch; take over to use it.';
+
+/** Types into the session's terminal with real key presses, as the user would. */
+async function userTypes(device, sessionId, line) {
+  await device.page.evaluate((id) => {
+    const view = [...document.querySelectorAll('[data-cv-driven-session]')].find((el) => el.getAttribute('data-cv-driven-session') === id);
+    view?.querySelector('textarea')?.focus();
+  }, sessionId);
+  await device.page.keyboard.type(line);
+  await device.page.keyboard.press('Enter');
+}
+
+async function takeOver(ctx) {
+  const { flows, ui } = ctx;
+  const device = await ctx.launchDevice('tk1');
+  await flows.enterLocalMode(device);
+  await flows.createVault(device, path.join(ctx.cloudDir, 'McpTakeOver.conduit'), PASSWORD);
+  const agent = await ctx.connectMcp(device);
+  const pane = async () => (await agent.callToolRaw('terminal_read_pane', { connection_id: shell })).text;
+
+  const { session_id: shell } = await agent.callTool('local_shell_create', {});
+  const before = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-before' });
+  ctx.check(!before.isError && before.text.includes('agent-before'), `the agent runs a command in the shell it opened: ${before.text.slice(0, 200)}`);
+  await ui.waitFor(() => ui.exists(device, `[data-tabbar] [data-cv-tab="${shell}"]`), { timeoutMs: 15_000, label: 'a tab for the agent\'s shell' });
+  ctx.check(!(await ui.exists(device, `[data-tabbar] [data-cv-tab="${shell}"][data-active]`)), 'the agent\'s shell did not take the open tab');
+  await ui.clickSelector(device, `[data-tabbar] [data-cv-tab="${shell}"]`);
+  await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="agent"]`), { timeoutMs: 15_000, label: 'the tab says the agent is driving' });
+  ctx.step('the agent opened a shell behind the open tab; the user opened it and its tab says the agent is driving');
+
+  const written = await ui.invokeResult(device, 'terminal_write', { sessionId: shell, data: [...'echo user-ipc\r'].map((c) => c.charCodeAt(0)) });
+  ctx.check(!written.ok && written.error.includes(WATCH_ONLY), `the main process refuses the window's input: ${written.error}`);
+  await userTypes(device, shell, 'echo user-keys-while-watching');
+  await ui.sleep(800);
+  ctx.check(!(await pane()).includes('user-keys-while-watching'), 'the user\'s key presses never reach the shell while the agent drives');
+  ctx.step('while the agent drives, the user only watches: IPC input refused, key presses go nowhere');
+
+  await ui.clickText(device, 'Take over', { selector: `[data-cv-driven-session="${shell}"] [data-cv-session-driver] button` });
+  await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="user"]`), { timeoutMs: 10_000, label: 'the tab says the user has control' });
+  const listed = (await ui.invoke(device, 'open_sessions_list')).find((s) => s.sessionId === shell);
+  ctx.checkEqual(listed?.takenOver, true, 'the Open sessions list marks the session taken over');
+  const refused = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-during' });
+  ctx.check(refused.isError && refused.data?.code === SESSION_TAKEN_OVER, `the agent's acting request is refused after Take over: ${refused.text.slice(0, 300)}`);
+  ctx.check(/took over this session/.test(refused.text), 'the refusal says the user took the session over');
+  const keys = await agent.callToolRaw('terminal_send_keys', { connection_id: shell, keys: 'x' });
+  ctx.check(keys.isError && keys.data?.code === SESSION_TAKEN_OVER, 'the agent cannot send keys either');
+  await userTypes(device, shell, 'echo user-drives-now');
+  await ctx.waitFor(async () => (await pane()).includes('user-drives-now'), { timeoutMs: 10_000, intervalMs: 250, label: 'the user\'s typing reaches the shell after Take over' });
+  ctx.check(!(await pane()).includes('agent-during'), 'the refused command never ran');
+  ctx.step(`after Take over the user types and the agent is refused with ${SESSION_TAKEN_OVER}; reading still works`);
+
+  await ui.clickText(device, 'Hand back', { selector: `[data-cv-driven-session="${shell}"] [data-cv-session-driver] button` });
+  await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="agent"]`), { timeoutMs: 10_000, label: 'the tab says the agent drives again' });
+  const after = await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo agent-after' });
+  ctx.check(!after.isError && after.text.includes('agent-after'), `the agent's request works again after Hand back: ${after.text.slice(0, 200)}`);
+  const again = await ui.invokeResult(device, 'terminal_write', { sessionId: shell, data: [120] });
+  ctx.check(!again.ok && again.error.includes(WATCH_ONLY), 'the user only watches again');
+  await agent.callTool('connection_close', { connection_id: shell });
+  ctx.step('after Hand back the agent works in the shell again and the user only watches');
+}
+
+// Secrets the agent must never see. They live encrypted in hidden credentials; notes, MCP output, errors and the agent activity log must not hold them.
 const NOTE_SECRETS = ['verify-root-pw-7731', 'verify-db-pw-4402', 'verify-api-key-9915'];
 // Notes writes allow 30 calls a minute with a burst of 5 (mcp/src/rate-limiter.ts).
 const NOTES_WRITE_GAP_MS = 2_100;
@@ -475,7 +506,7 @@ async function notesSecrets(ctx) {
   await flows.updateEntry(device, entry.id, { notes: NOTES_V1 });
   const mcp = await trackedMcp(ctx, device);
   const stored = async () => (await ui.invoke(device, 'entry_get', { id: entry.id })).notes;
-  const valueOf = async (id) => (await ui.invoke(device, 'entry_get_full', { id })).password;
+  const valueOf = async (id) => (await storedEntry(device, id))?.password ?? null;
   const noSecretIn = (label, text) => {
     const leaked = NOTE_SECRETS.filter((v) => text.includes(v));
     ctx.checkEqual(leaked, [], `${label} shows no secret value`);
@@ -572,18 +603,21 @@ async function notesSecrets(ctx) {
   ctx.checkEqual((await ui.invoke(device, 'entry_get', { id: doc.id })).config?.content, `API key: ${docRef.raw}\nRotated: 2026-10`, 'document_update kept the ref');
   ctx.step('blank notes filled; document secret encrypted and kept through read and update');
 
-  // 10. An agent types a secret by ref; what it reads back shows the ref, not the value.
+  // 10. An agent types a secret by ref; what it reads back shows the ref, not the value. A local shell
+  // is not the secret's asset, so the user is asked first.
   const { session_id: shell } = await mcp.call('local_shell_create', {});
-  const counted = await mcp.callRaw('terminal_execute', { connection_id: shell, command: `printf '%s' ${root.raw} | wc -c` });
+  const typedOff = await askAndAnswer(device, () => mcp.callRaw('terminal_execute', { connection_id: shell, command: `printf '%s' ${root.raw} | wc -c` }), 'Allow once');
+  ctx.checkEqual([typedOff.question?.request.kind, typedOff.question?.request.detail.type], ['always_ask', 'type_secret'], 'typing into a local shell asks first');
+  const counted = typedOff.result;
   ctx.check(!counted.isError && new RegExp(`\\b${NOTE_SECRETS[0].length}\\b`).test(counted.text), `the shell got the real value (length ${NOTE_SECRETS[0].length}): ${counted.text.slice(-200)}`);
-  const echoed = await mcp.callRaw('terminal_execute', { connection_id: shell, command: `echo ${root.raw}` });
+  const echoed = (await askAndAnswer(device, () => mcp.callRaw('terminal_execute', { connection_id: shell, command: `echo ${root.raw}` }), 'Allow once')).result;
   noSecretIn('terminal_execute output', echoed.text);
   ctx.check(echoed.text.includes(root.id), `the echoed value comes back as the ref: ${echoed.text.slice(-200)}`);
   const pane = await mcp.callRaw('terminal_read_pane', { connection_id: shell });
   noSecretIn('terminal_read_pane', pane.text);
   const js = await mcp.callRaw('website_execute_js', { connection_id: shell, code: `'${root.raw}'` });
   ctx.check(js.isError && /SECRET_REF_ERROR|page scripts/.test(js.text), `page scripts refuse refs: ${js.text.slice(0, 160)}`);
-  ctx.step('typed a secret into a shell by ref; output and screen show only the ref');
+  ctx.step('typed a secret into a shell by ref after Allow once; output and screen show only the ref');
 
   // 11. credential_read gives refs; a plain value needs the user's Allow in the reveal dialog.
   const cred = await mcp.call('credential_read', { credential_id: root.id });
@@ -611,11 +645,11 @@ async function notesSecrets(ctx) {
   ctx.checkEqual(shown.chips, ['root', 'api key'], 'entry info shows a chip for each secret, by name');
   await ctx.shot(device, 'mcp-notes-edited');
 
-  // 13. The audit log has every call but none of the stored secret values the agent never wrote.
-  const audit = fs.readFileSync(auditLogPath(device), 'utf8');
-  const neverWritten = NOTE_SECRETS.slice(0, 2).filter((v) => audit.includes(v));
-  ctx.checkEqual(neverWritten, [], 'audit log has no secret value that only the user typed');
-  ctx.step('entry info page shows chips; audit log has no user-typed secret');
+  // 13. The activity log has none of the stored secret values the agent never wrote.
+  const logged = JSON.stringify(await agentActivity(device));
+  const neverWritten = NOTE_SECRETS.slice(0, 2).filter((v) => logged.includes(v) || activityFilesHold(device, v));
+  ctx.checkEqual(neverWritten, [], 'agent activity log has no secret value that only the user typed');
+  ctx.step('entry info page shows chips; agent activity log has no user-typed secret');
 }
 
 /** What the renderer's entry store holds: lists show `entries`; articles and secrets live in `hiddenEntries`. */
@@ -722,8 +756,8 @@ async function knowledgeSync(ctx) {
   const [ref] = secretRefsIn(onA.content);
   ctx.check(!!ref && !onA.content.includes(KB_SYNC_SECRET), `the article on k1a holds a ref, not the value: ${onA.content}`);
   await ctx.waitFor(async () => {
-    const [article, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: art.id }), ui.invokeResult(b, 'entry_get_full', { id: ref.id })]);
-    return article.ok && article.value.config?.content === onA.content && secret.ok && secret.value.password === KB_SYNC_SECRET;
+    const [article, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: art.id }), storedEntry(b, ref.id)]);
+    return article.ok && article.value.config?.content === onA.content && secret?.password === KB_SYNC_SECRET;
   }, { timeoutMs: SYNC_DEADLINE_MS, intervalMs: 500, label: 'k1b receives the article and its secret' });
   ctx.step('k1b received the article and decrypts its embedded secret');
   const fromB = await mcpB.call('kb_context', { entry_id: entry.id });
@@ -790,7 +824,7 @@ async function knowledgeTeam(ctx) {
   const [ref] = secretRefsIn(notes);
   ctx.check(!!ref, `the team asset's notes hold a secret ref: ${notes}`);
   await ui.invoke(a, 'team_vault_sync_now');
-  await ui.invoke(a, 'team_vault_add_member', { teamVaultId: vault.id, userId: member.id, role: 'editor' }, { timeoutMs: 60_000 });
+  await addVaultMember(a, vault.id, member.id, 'editor');
   ctx.step('k2a created an asset with a secret chip and an article in the team vault, then added k2b');
 
   const serverRows = async () => {
@@ -807,12 +841,179 @@ async function knowledgeTeam(ctx) {
   await openTeamVault(b, vault.id);
   await flows.refreshEntries(b);
   await ctx.waitFor(async () => {
-    const [art, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: article.id }), ui.invokeResult(b, 'entry_get_full', { id: ref.id })]);
-    return art.ok && art.value.parent_entry_id === asset.id && art.value.config?.kb?.kind === 'facts' && secret.ok && secret.value.password === KB_TEAM_SECRET;
+    const [art, secret] = await Promise.all([ui.invokeResult(b, 'entry_get', { id: article.id }), storedEntry(b, ref.id)]);
+    return art.ok && art.value.parent_entry_id === asset.id && art.value.config?.kb?.kind === 'facts' && secret?.password === KB_TEAM_SECRET;
   }, { timeoutMs: 60_000, intervalMs: 1_000, label: 'k2b gets the article under its asset and decrypts the chip' });
   const listed = (await flows.listEntries(b)).filter((e) => !e.config?.kb && !e.config?.embedded).map((e) => e.name);
   ctx.checkEqual(listed, ['team-web-01'], 'k2b lists only the asset; the article and the secret stay hidden');
   ctx.step('k2b opened the team vault: the article sits under its asset and the chip decrypts');
+}
+
+/** The error code of a refused tool call, or null when it ran. */
+function errorCode(res) {
+  return res.isError ? res.data?.code ?? res.text : null;
+}
+
+const FIRST_TYPED = 'v2-first-typed-7731';
+const SECOND_TYPED = 'v2-second-typed-7732';
+
+async function sshServer(ctx, label) {
+  const server = await startRecordingSsh();
+  const stop = ctx.run.onCleanup(`stop recording SSH server (${label})`, () => server.close());
+  return { ...server, stop };
+}
+
+/** A login and an SSH asset that signs in with it, on a local recording server, in the vault in front. */
+async function sshAsset(ctx, device, tag, password) {
+  const server = await sshServer(ctx, tag);
+  server.trustOn(device);
+  const login = await ctx.flows.addEntry(device, { name: `${tag} login`, entry_type: 'credential', host: null, port: null, username: 'svc', password });
+  const asset = await ctx.flows.addEntry(device, { name: `${tag}-ssh`, host: '127.0.0.1', port: server.port, credential_id: login.id });
+  return { server, login, asset };
+}
+
+/** Two personal vaults open on one device: an agent names each, and a missing or wrong vault is refused. */
+async function twoVaults(ctx) {
+  const { flows, ui } = ctx;
+  const user = await ctx.createUser('free');
+  const [device] = await signedInDevices(ctx, user, ['v2']);
+  const firstPath = await createSharedVault(ctx, device, 'McpFirst.conduit');
+  const first = await flows.addEntry(device, { name: 'first-web-01', host: '10.91.0.1' });
+  const firstSsh = await sshAsset(ctx, device, 'first', FIRST_TYPED);
+  const secondPath = path.join(ctx.cloudDir, 'McpSecond.conduit');
+  await ui.invoke(device, 'vault_create', { filePath: secondPath, masterPassword: PASSWORD });
+  const second = await flows.addEntry(device, { name: 'second-web-01', host: '10.91.0.2' });
+  const secondSsh = await sshAsset(ctx, device, 'second', SECOND_TYPED);
+  const report = await ui.invoke(device, 'open_vaults_list');
+  const idOf = (p) => report.vaults.find((v) => v.path === p)?.id;
+  const [firstId, secondId] = [idOf(firstPath), idOf(secondPath)];
+  ctx.check(!!firstId && !!secondId && firstId !== secondId, `the device holds both vaults open: ${JSON.stringify(report.vaults.map((v) => v.path))}`);
+  const FIRST = { id: firstId, name: 'McpFirst' };
+  const SECOND = { id: secondId, name: 'McpSecond' };
+  const mcp = await trackedMcp(ctx, device);
+
+  const found = await mcp.call('entry_search', { query: 'web-01' });
+  ctx.checkEqual(found.entries.map((e) => [e.name, e.vault]).sort(), [['first-web-01', FIRST], ['second-web-01', SECOND]], 'a search with no vault covers both vaults, each hit naming its vault');
+  ctx.checkEqual(found.skipped_vaults, [], 'no open vault was skipped');
+
+  ctx.checkEqual((await mcp.call('entry_info', { entry_id: first.id, vault: firstId })).vault, FIRST, 'entry_info names the vault by id');
+  ctx.checkEqual((await mcp.call('entry_info', { entry_id: second.id, vault: 'McpSecond' })).name, 'second-web-01', 'entry_info names the vault by name');
+  ctx.step('the agent read an entry of each vault by naming it');
+
+  const missing = await mcp.callRaw('entry_info', { entry_id: first.id });
+  ctx.checkEqual(errorCode(missing), 'VAULT_REQUIRED', 'leaving out vault with two vaults open is refused');
+  ctx.check(missing.text.includes(firstId) && missing.text.includes(secondId), `the refusal lists both open vaults: ${missing.text.slice(0, 300)}`);
+  ctx.checkEqual(errorCode(await mcp.callRaw('entry_info', { entry_id: first.id, vault: secondId })), 'NOT_FOUND', 'an entry of the other vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('entry_info', { entry_id: first.id, vault: 'No such vault' })), 'VAULT_NOT_OPEN', 'a vault that is not open is refused');
+  ctx.step('a missing vault, a wrong vault and a vault that is not open were each refused');
+
+  const saved = await mcp.call('entry_update_notes', { entry_id: first.id, vault: firstId, notes: 'Written by an agent in the first vault' });
+  ctx.checkEqual(saved.vault, FIRST, 'a notes write says which vault it changed');
+  const created = await mcp.call('credential_create', { name: 'v2-login', username: 'ops', password: 'pw-v2', vault: 'McpFirst' });
+  ctx.checkEqual(created.vault, FIRST, 'credential_create says which vault it saved to');
+  const creds = await mcp.call('credential_list', {});
+  ctx.checkEqual(creds.credentials.filter((c) => c.name === 'v2-login').map((c) => c.vault), [FIRST], 'the new credential is listed in the first vault only');
+  const notes = await mcp.call('entry_info', { entry_id: first.id, vault: firstId, include_notes: true });
+  ctx.checkEqual(notes.notes, 'Written by an agent in the first vault', 'the write landed in the first vault while the second is in front');
+  ctx.step('writes named the vault they changed');
+
+  await twoVaultsKnowledge(ctx, mcp, { first, second, FIRST, SECOND });
+  await twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, secondSsh });
+}
+
+/** Documents and knowledge articles in two open vaults: each call names its vault; a knowledge search covers both. */
+async function twoVaultsKnowledge(ctx, mcp, { first, second, FIRST, SECOND }) {
+  const doc = await mcp.call('document_create', { name: 'v2-runbook', content: 'Restart the second web server.', vault: 'McpSecond' });
+  ctx.checkEqual(doc.vault, SECOND, 'document_create says which vault it saved to');
+  const read = await mcp.call('document_read', { entry_id: doc.id, vault: SECOND.id });
+  ctx.checkEqual([read.content, read.vault], ['Restart the second web server.', SECOND], 'document_read reads the document from the vault it names');
+  ctx.checkEqual(errorCode(await mcp.callRaw('document_read', { entry_id: doc.id })), 'VAULT_REQUIRED', 'document_read without vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('document_update', { entry_id: doc.id, content: 'x', vault: FIRST.id })), 'NOT_FOUND', 'a document of the other vault is not changed');
+  ctx.step('the agent wrote and read a document by naming its vault');
+
+  const article = (entry, vault, text) => mcp.call('kb_write', { scope: 'asset', entry_id: entry.id, kind: 'troubleshooting', title: `v2 dns ${text}`, content: `Flush dns on ${text}.`, vault });
+  const a1 = await article(first, FIRST.id, 'first');
+  const a2 = await article(second, 'McpSecond', 'second');
+  ctx.checkEqual([a1.vault, a2.vault], [FIRST, SECOND], 'kb_write says which vault each article was saved to');
+  const hits = await mcp.call('kb_search', { query: 'v2 dns' });
+  ctx.checkEqual(hits.results.map((h) => [h.title, h.vault]).sort(), [['v2 dns first', FIRST], ['v2 dns second', SECOND]], 'kb_search with no vault covers both vaults, each hit naming its vault');
+  ctx.checkEqual(hits.skipped_vaults, [], 'no open vault was skipped by kb_search');
+  ctx.checkEqual((await mcp.call('kb_read', { article_id: a2.id, vault: 'McpSecond' })).vault, SECOND, 'kb_read reads the article from the vault it names');
+  ctx.checkEqual(errorCode(await mcp.callRaw('kb_read', { article_id: a1.id })), 'VAULT_REQUIRED', 'kb_read without vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('kb_read', { article_id: a1.id, vault: SECOND.id })), 'NOT_FOUND', 'an article of the other vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('kb_log', { entry_id: first.id, text: 'x' })), 'VAULT_REQUIRED', 'kb_log without vault is refused');
+  ctx.step('knowledge calls named their vault, a search covered both, and a missing or wrong vault was refused');
+}
+
+/** Sessions of two open vaults: each is opened from its vault, listed with it, and types its own vault's secrets. */
+async function twoVaultSessions(ctx, device, mcp, { FIRST, SECOND, firstSsh, secondSsh }) {
+  const saved = (await mcp.call('connection_list', {})).connections.filter((c) => c.status === 'disconnected' && c.name.endsWith('-ssh'));
+  ctx.checkEqual(saved.map((c) => [c.name, c.vault]).sort(), [['first-ssh', FIRST], ['second-ssh', SECOND]], 'the list shows each saved asset with its vault');
+
+  ctx.checkEqual(errorCode(await mcp.callRaw('connection_open_entry', { entry_id: firstSsh.asset.id })), 'VAULT_REQUIRED', 'opening an asset without naming its vault is refused');
+  ctx.checkEqual(errorCode(await mcp.callRaw('connection_open_entry', { entry_id: firstSsh.asset.id, vault: SECOND.id })), 'NOT_FOUND', 'an asset of the other vault is refused');
+  const one = await mcp.call('connection_open_entry', { entry_id: firstSsh.asset.id, vault: FIRST.id });
+  const two = await mcp.call('connection_open_entry', { entry_id: secondSsh.asset.id, vault: 'McpSecond' });
+  ctx.checkEqual([one.vault, two.vault], [FIRST, SECOND], 'each opened session says which vault it came from');
+  ctx.step('the agent opened an SSH session from each vault');
+
+  const open = (await mcp.call('connection_list', {})).connections.filter((c) => c.status === 'connected');
+  ctx.checkEqual(
+    [one.id, two.id].map((id) => open.find((c) => c.id === id)).map((c) => [c?.entry_id, c?.vault]),
+    [[firstSsh.asset.id, FIRST], [secondSsh.asset.id, SECOND]],
+    'the list shows each open session with the vault and entry it was opened from',
+  );
+  ctx.checkEqual(errorCode(await mcp.callRaw('terminal_execute', { connection_id: one.id, command: 'true', vault: SECOND.id })), 'WRONG_VAULT', 'naming a vault that is not the session\'s is refused');
+  ctx.step('the list names each session\'s vault; a wrong vault was refused');
+
+  const typeLogin = (session, login, vault) => () =>
+    mcp.callRaw('terminal_send_keys', { connection_id: session, keys: `{{cred:${login.id}}}\\n`, wait_ms: 300, ...(vault ? { vault } : {}) });
+  // A terminal may echo what is typed, so its own asset asks too, naming the vault the secret is from.
+  const own = await askAndAnswer(device, typeLogin(one.id, firstSsh.login), 'Allow once');
+  ctx.checkEqual(
+    [own.question?.request?.kind, own.question?.request?.detail?.reason, own.question?.request?.vault?.name, own.result.isError],
+    ['always_ask', 'terminal', 'McpFirst', false],
+    'a secret of the first vault typed into its own asset asks with the terminal reason, naming the first vault while the second is in front, and Allow once types it',
+  );
+  await ctx.waitFor(() => firstSsh.server.received().includes(FIRST_TYPED), { timeoutMs: 10_000, label: 'the first vault\'s login reached its own asset' });
+  const across = await askAndAnswer(device, typeLogin(one.id, secondSsh.login, SECOND.id), 'Deny');
+  ctx.checkEqual([across.question?.request?.kind, across.question?.request?.vault?.name], ['always_ask', 'McpSecond'], 'a secret of the second vault typed into the first vault\'s session always asks, naming its vault');
+  ctx.check(across.result.isError && /APPROVAL_DENIED/.test(across.result.text), `Deny refuses: ${across.result.text.slice(0, 160)}`);
+  ctx.check(!firstSsh.server.received().includes(SECOND_TYPED), 'Deny typed nothing from the other vault');
+  ctx.step('each vault\'s secret typed into its own asset after Allow once; a secret from the other vault asked first');
+
+  for (const id of [one.id, two.id]) await mcp.callRaw('connection_close', { connection_id: id });
+  await firstSsh.server.stop();
+  await secondSsh.server.stop();
+}
+
+/** A session the far side ends leaves the open-session list, and its asset is listed as saved again. */
+async function sessionEnds(ctx) {
+  const { ui } = ctx;
+  const user = await ctx.createUser('free');
+  const [device] = await signedInDevices(ctx, user, ['se']);
+  await createSharedVault(ctx, device, 'McpSessionEnds.conduit');
+  const { server, asset } = await sshAsset(ctx, device, 'ends', 'pw-session-ends-4410');
+  const mcp = await trackedMcp(ctx, device);
+  const openIds = async () => (await ui.invoke(device, 'open_sessions_list')).map((s) => s.sessionId);
+  const listed = async () => (await mcp.call('connection_list', {})).connections.filter((c) => c.entry_id === asset.id).map((c) => [c.id, c.status]);
+
+  const opened = await mcp.call('connection_open_entry', { entry_id: asset.id });
+  ctx.check((await openIds()).includes(opened.id), 'the Open sessions list shows the agent\'s SSH session');
+  ctx.checkEqual(await listed(), [[opened.id, 'connected']], 'connection_list shows the session open');
+  ctx.step('an agent opened an SSH session on the recording server');
+
+  server.dropClients();
+  await ctx.waitFor(async () => !(await openIds()).includes(opened.id), { timeoutMs: 15_000, intervalMs: 250, label: 'the dropped session leaves the Open sessions list' });
+  ctx.checkEqual(await listed(), [[asset.id, 'disconnected']], 'connection_list lists the asset as saved again');
+  ctx.step('the server dropped the connection: the session left the Open sessions list and connection_list');
+
+  const again = await mcp.call('connection_open_entry', { entry_id: asset.id });
+  ctx.checkEqual(await listed(), [[again.id, 'connected']], 'the agent opens the asset again from its saved entry');
+  await mcp.callRaw('connection_close', { connection_id: again.id });
+  await ctx.waitFor(async () => !(await openIds()).includes(again.id), { timeoutMs: 5_000, intervalMs: 250, label: 'the closed session leaves the Open sessions list' });
+  ctx.step('the agent reopened the asset and closed it');
+  await server.stop();
 }
 
 export default {
@@ -829,6 +1030,9 @@ export default {
     { id: 'knowledge', title: 'Free user: an agent imports notes, writes, logs, verifies and searches knowledge; articles stay out of lists', run: knowledgeBase },
     { id: 'knowledge-sync', title: 'Pro user: an article and its secret reach a second device; concurrent edits resolve to one article', run: knowledgeSync },
     { id: 'knowledge-team', title: 'Team vault: articles and chips upload encrypted and a second member gets them', run: knowledgeTeam },
-    { id: 'audit', title: 'Every MCP call of the run is in the MCP audit log, secrets redacted', run: auditLog },
+    { id: 'two-vaults', title: 'Two vaults open on one device: an agent names each vault, opens a session from each, and a missing or wrong vault is refused', run: twoVaults },
+    { id: 'take-over', title: 'Take over: the user only watches an agent\'s shell, then drives it while the agent is refused, and Hand back gives it to the agent again', needsBackend: false, run: takeOver },
+    { id: 'session-ends', title: 'Free user: an SSH session the server drops leaves the Open sessions list, and connection_list lists its asset as saved again', run: sessionEnds },
+    { id: 'audit', title:"MCP calls are in the app's encrypted agent activity log with their results; a locked vault's activity is hidden; no secret reaches it", run: auditLog },
   ],
 };

@@ -11,6 +11,31 @@ function harnessControl(labelText: string): Element | null {
   return label?.querySelector("input, textarea, select") ?? null;
 }
 
+describe("FormField required marker", () => {
+  it("marks a required field with one red asterisk after the label text, hidden from screen readers", () => {
+    render(
+      <FormField label="Name" required>
+        <TextInput />
+      </FormField>,
+    );
+    const mark = document.querySelector("[data-cv-required]") as HTMLElement;
+    expect(mark.textContent).toBe("*");
+    expect(mark.className).toContain("text-danger");
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(mark.previousSibling?.textContent).toBe("Name");
+    expect(screen.getByLabelText(/Name/)).toBeTruthy();
+  });
+
+  it("draws no marker on an optional field", () => {
+    render(
+      <FormField label="Notes">
+        <TextInput />
+      </FormField>,
+    );
+    expect(document.querySelector("[data-cv-required]")).toBeNull();
+  });
+});
+
 describe("FormField", () => {
   it("nests the control inside the label after a first span that holds the label text", () => {
     render(
@@ -153,6 +178,18 @@ describe("Select", () => {
     expect(select.className).toContain("appearance-none");
     fireEvent.change(select, { target: { value: "15" } });
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it("is 160 wide in a row of filters and shrinks with the others when the row is short, unlike sm", () => {
+    render(
+      <>
+        <Select aria-label="Kind" width="filter"><option>All kinds</option></Select>
+        <Select aria-label="Scope" width="sm"><option>Everywhere</option></Select>
+      </>,
+    );
+    const wrapper = (name: string) => document.querySelector(`select[aria-label="${name}"]`)!.parentElement!.className.split(" ");
+    expect(wrapper("Kind")).toEqual(expect.arrayContaining(["min-w-0", "flex-[0_1_10rem]"]));
+    expect(wrapper("Scope")).toEqual(expect.arrayContaining(["w-40", "shrink-0"]));
   });
 });
 

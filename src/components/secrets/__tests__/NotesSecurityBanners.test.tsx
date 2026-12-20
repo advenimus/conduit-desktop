@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../lib/electron", () => ({
   invoke: vi.fn(async () => 2),
@@ -7,6 +7,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 const { useEntryStore } = await import("../../../stores/entryStore");
+const { useVaultStore } = await import("../../../stores/vaultStore");
 const { default: NotesSecurityBanners } = await import("../NotesSecurityBanners");
 const { invoke } = await import("../../../lib/electron");
 
@@ -16,13 +17,17 @@ const base = {
   credential_type: null, created_at: "x", updated_at: "x",
 };
 
+beforeEach(() => {
+  act(() => useVaultStore.setState({ openVaults: [{ id: "lin-A", kind: "personal", name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: "lin-A" }));
+});
+
 describe("NotesSecurityBanners", () => {
   it("offers to encrypt plaintext secrets", async () => {
     act(() => useEntryStore.setState({ hiddenEntries: [], loadAll: vi.fn(async () => undefined) }));
     render(<NotesSecurityBanners entry={{ ...base, notes: "a: !!x!! b: !!y!!" } as never} />);
     expect(screen.getByText("2 secrets in these notes are stored unencrypted.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Encrypt now" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("secret_encrypt_entry", { id: "a1" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("secret_encrypt_entry", { id: "a1", vaultId: "lin-A" }));
   });
 
   it("counts unused secrets and asks before deleting them", async () => {
@@ -32,6 +37,6 @@ describe("NotesSecurityBanners", () => {
     expect(screen.getByText("1 encrypted secret is no longer used in any notes.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clean up" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("secret_cleanup_orphans", { owner_id: "a1" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("secret_cleanup_orphans", { owner_id: "a1", vaultId: "lin-A" }));
   });
 });

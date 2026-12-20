@@ -2,7 +2,25 @@ import { visit, SKIP } from "unist-util-visit";
 import type { Plugin } from "unified";
 import type { Text, Parent } from "mdast";
 
-const SECRET_RE = /!!(.+?)!!/g;
+/** A !!secret!! the user is typing, or a [SECRET_n] token the main process left for a plain-text secret it keeps. */
+const SECRET_RE = /!!(.+?)!!|\[SECRET_(\d+)\]/g;
+
+type SecretNode = { type: string; data: Record<string, unknown>; children: Text[] };
+
+function secretNode(typed: string | undefined, token: string): SecretNode {
+  if (typed !== undefined) {
+    return {
+      type: "secret",
+      data: { hName: "span", hProperties: { className: "conduit-secret", "data-secret": typed } },
+      children: [{ type: "text", value: typed } as Text],
+    };
+  }
+  return {
+    type: "secret",
+    data: { hName: "span", hProperties: { className: "conduit-secret-token", "data-secret-token": token } },
+    children: [],
+  };
+}
 
 const remarkSecret: Plugin = () => {
   return (tree) => {
@@ -12,31 +30,15 @@ const remarkSecret: Plugin = () => {
       const value = node.value;
       SECRET_RE.lastIndex = 0;
 
-      const matches: { start: number; end: number; secret: string }[] = [];
+      const nodes: (Text | SecretNode)[] = [];
+      let lastEnd = 0;
       let match: RegExpExecArray | null;
       while ((match = SECRET_RE.exec(value)) !== null) {
-        matches.push({ start: match.index, end: match.index + match[0].length, secret: match[1] });
+        if (match.index > lastEnd) nodes.push({ type: "text", value: value.slice(lastEnd, match.index) } as Text);
+        nodes.push(secretNode(match[1], match[0]));
+        lastEnd = match.index + match[0].length;
       }
-
-      if (matches.length === 0) return;
-
-      const nodes: (Text | { type: string; data: Record<string, unknown>; children: Text[] })[] = [];
-      let lastEnd = 0;
-
-      for (const m of matches) {
-        if (m.start > lastEnd) {
-          nodes.push({ type: "text", value: value.slice(lastEnd, m.start) } as Text);
-        }
-        nodes.push({
-          type: "secret",
-          data: {
-            hName: "span",
-            hProperties: { className: "conduit-secret", "data-secret": m.secret },
-          },
-          children: [{ type: "text", value: m.secret } as Text],
-        });
-        lastEnd = m.end;
-      }
+      if (nodes.length === 0) return;
 
       if (lastEnd < value.length) {
         nodes.push({ type: "text", value: value.slice(lastEnd) } as Text);

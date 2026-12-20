@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Checkbox, FormField, PasswordInput, Radio, RadioGroup, SearchInput, Select, Slider, Switch, Textarea, TextInput } from "..";
+import { Checkbox, ChoiceCard, ChoiceGroup, FormField, PasswordInput, Radio, RadioGroup, SearchInput, Select, Slider, Switch, Textarea, TextInput } from "..";
 import { SearchIcon } from "../../../lib/icons";
 import { Demo, GallerySection } from "./Section";
 
@@ -36,6 +36,13 @@ function TextFields() {
           <option value="0">Never</option>
         </Select>
       </FormField>
+      <div className="col-span-2 flex items-center gap-2">
+        {(["sm", "md", "lg"] as const).map((width) => (
+          <Select key={width} aria-label={`Select ${width}`} width={width} defaultValue="a">
+            <option value="a">Width {width}</option>
+          </Select>
+        ))}
+      </div>
       <FormField label="Notes" className="col-span-2">
         <Textarea placeholder="Write something" defaultValue={"Line one\nLine two"} />
       </FormField>
@@ -48,6 +55,7 @@ function Toggles() {
   const [local, setLocal] = useState(true);
   const [conflict, setConflict] = useState("keep");
   const [scale, setScale] = useState(100);
+  const [scheme, setScheme] = useState("modern");
   return (
     <>
       <Demo label="Checkbox: checked, unchecked, focus, disabled">
@@ -77,10 +85,17 @@ function Toggles() {
         </RadioGroup>
       </Demo>
       <Demo label="Switch: on, off, focus, disabled">
-        <Switch checked={local} onChange={setLocal} label="Local Backup" />
-        <Switch checked={!local} onChange={(v) => setLocal(!v)} label="Cloud Backup" />
+        <Switch checked={local} onChange={setLocal} label="Local backup" />
+        <Switch checked={!local} onChange={(v) => setLocal(!v)} label="Cloud backup" />
         <Switch checked onChange={() => {}} label="Focused switch" data-gallery-focus="" />
         <Switch checked={false} onChange={() => {}} label="Disabled switch" disabled />
+      </Demo>
+      <Demo label="ChoiceCard: neutral selection, a stronger hairline and a check" className="block">
+        <ChoiceGroup aria-label="Color scheme" value={scheme} onChange={setScheme} columns={3} className="max-w-[560px]">
+          <ChoiceCard value="modern" label="Modern" description="Graphite neutrals" />
+          <ChoiceCard value="slate" label="Slate" description="Cool blue greys" />
+          <ChoiceCard value="hover" label="Hovered" data-gallery-hover="" />
+        </ChoiceGroup>
       </Demo>
       <Demo label="Slider">
         <div className="w-72">

@@ -1,16 +1,14 @@
 import { useMemo } from "react";
 import { hasUnseenAgentEdit, readKb } from "../../lib/kb";
-import { NotesIcon } from "../../lib/icons";
-import { useEntryStore } from "../../stores/entryStore";
+import type { EntryMeta } from "../../types/entry";
 
 export interface KnowledgeCount {
   count: number;
   unseen: boolean;
 }
 
-/** Articles per asset (by parent) and per folder (folder articles), for the sidebar badges. */
-export function useKnowledgeCounts(): Map<string, KnowledgeCount> {
-  const hiddenEntries = useEntryStore((s) => s.hiddenEntries);
+/** Articles per asset (by parent) and per folder (folder articles) of one vault, and whether an agent edit waits for review. */
+export function useKnowledgeCounts(hiddenEntries: readonly EntryMeta[]): Map<string, KnowledgeCount> {
   return useMemo(() => {
     const counts = new Map<string, KnowledgeCount>();
     for (const e of hiddenEntries) {
@@ -25,17 +23,12 @@ export function useKnowledgeCounts(): Map<string, KnowledgeCount> {
   }, [hiddenEntries]);
 }
 
+/** In a tree row only an agent edit waiting for review shows, as one dot; counts belong on the entry and folder pages. */
 export default function KnowledgeBadge({ info }: { info: KnowledgeCount | undefined }) {
-  if (!info) return null;
+  if (!info?.unseen) return null;
   return (
-    <span
-      className="flex shrink-0 items-center gap-0.5 text-meta text-ink-faint"
-      title={`${info.count} knowledge ${info.count === 1 ? "article" : "articles"}${info.unseen ? ", agent edits to review" : ""}`}
-      data-cv-kb-badge={info.count}
-    >
-      <NotesIcon size={12} />
-      {info.count}
-      {info.unseen && <span className="size-1.5 rounded-full bg-info" />}
+    <span className="flex size-4 shrink-0 items-center justify-center" title="Agent edits to review" data-cv-kb-unseen="">
+      <span className="size-1.5 rounded-full bg-info" />
     </span>
   );
 }

@@ -1,0 +1,168 @@
+{
+  "about": "Words the host sends a phone, from the same pure modules as the desktop: approval modes with hints (host.info newChat.modes, chat.settings modes), New chat examples, a question card's title and Why line for given question fields (each question's title and why; an always-ask question's detail `reason` gives its Why line, and a type_secret `reason` its title, while an unknown reason is ignored), and how a failed answer's message splits at the Details marker (note: the message; text and detail: the two parts).",
+  "modes": [
+    {
+      "value": "ask",
+      "label": "Ask",
+      "hint": "Every action needs your OK, even looking."
+    },
+    {
+      "value": "ask_for_changes",
+      "label": "Ask for changes",
+      "hint": "Looking is free. Changing things needs your OK."
+    },
+    {
+      "value": "full_auto",
+      "label": "Full auto",
+      "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+    }
+  ],
+  "examples": [
+    "List my SSH hosts",
+    "Open a host and check its disk space",
+    "Find the login for my router"
+  ],
+  "questions": [
+    {
+      "kind": "normal",
+      "mode": "ask_for_changes",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This chat is in Ask for changes, so changes need your OK."
+    },
+    {
+      "kind": "normal",
+      "mode": "ask",
+      "detail": {
+        "type": "tool_call",
+        "tool": "connection_open_entry",
+        "target": "NAS"
+      },
+      "title": "Open a session to NAS?",
+      "why": "This chat is in Ask, so every action needs your OK."
+    },
+    {
+      "kind": "normal",
+      "mode": null,
+      "detail": {
+        "type": "tool_call",
+        "tool": "some_new_tool",
+        "target": null
+      },
+      "title": "Use some new tool?",
+      "why": "This chat asks before this action."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "credential_delete",
+        "target": "Router admin"
+      },
+      "title": "Delete the credential Router admin?",
+      "why": "This action always asks."
+    },
+    {
+      "kind": "normal",
+      "mode": "ask",
+      "detail": {
+        "type": "tool_call",
+        "tool": "scheduled_chat_update",
+        "target": null,
+        "schedule": {
+          "action": "pause",
+          "current_name": "Backup check",
+          "name": "Backup check"
+        }
+      },
+      "title": "Pause the scheduled chat \"Backup check\"?",
+      "why": "This chat is in Ask, so every action needs your OK."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "ask",
+      "detail": {
+        "type": "reveal"
+      },
+      "title": "Show a secret to an agent?",
+      "why": "This action always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "type_secret"
+      },
+      "title": "Type a secret outside its asset?",
+      "why": "This action always asks."
+    },
+    {
+      "kind": "normal",
+      "mode": "ask",
+      "detail": {
+        "type": "tool_call"
+      },
+      "title": "Allow an external agent's action?",
+      "why": "This chat is in Ask, so every action needs your OK."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "type_secret",
+        "reason": "command"
+      },
+      "title": "Type a secret where the agent can read it?",
+      "why": "A command's output can show a secret in its command line, so this always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "ask_for_changes",
+      "detail": {
+        "type": "type_secret",
+        "reason": "field"
+      },
+      "title": "Type a secret where the agent can read it?",
+      "why": "Only a password field that Conduit fills itself keeps a secret hidden on a page, so this always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "type_secret",
+        "reason": "some_later_reason"
+      },
+      "title": "Type a secret outside its asset?",
+      "why": "This action always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "website_execute_js",
+        "target": "Portal",
+        "reason": "page_has_secret"
+      },
+      "title": "Run a script in the page on Portal?",
+      "why": "A secret was typed into this page or the one before it, and this could show it to the agent, so this always asks."
+    }
+  ],
+  "details": [
+    {
+      "note": "Claude Code stopped.",
+      "text": "Claude Code stopped.",
+      "detail": null
+    },
+    {
+      "note": "Claude Code stopped.\n\nDetails: exit code 1\nstack",
+      "text": "Claude Code stopped.",
+      "detail": "exit code 1\nstack"
+    }
+  ]
+}

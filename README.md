@@ -38,28 +38,33 @@ Conduit does not ship its own AI. You bring your own: **Claude Code** (Anthropic
 
 ## MCP Quick Start
 
-Register Conduit's MCP server with Claude Code:
+Register Conduit's MCP server with Claude Code. The server runs in Conduit's agent helper, a small program that ships inside the app, so you do not need Node.js:
 
 ```bash
 # macOS
-claude mcp add conduit -- node "/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js" \
+claude mcp add conduit \
   --env CONDUIT_SOCKET_PATH="$HOME/Library/Application Support/conduit/conduit.sock" \
-  --env CONDUIT_ENV="production"
+  --env CONDUIT_ENV="production" \
+  -- "/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp"
 ```
 
 ```bash
 # Windows (PowerShell)
-claude mcp add conduit -- node "C:\Users\<you>\AppData\Local\Programs\Conduit\resources\mcp\dist\index.js" `
+claude mcp add conduit `
   --env CONDUIT_SOCKET_PATH="\\.\pipe\conduit" `
-  --env CONDUIT_ENV="production"
+  --env CONDUIT_ENV="production" `
+  -- "C:\Users\<you>\AppData\Local\Programs\Conduit\resources\agent-helper\conduit-mcp.exe"
 ```
 
 ```bash
 # Linux
-claude mcp add conduit -- node "/opt/Conduit/resources/mcp/dist/index.js" \
+claude mcp add conduit \
   --env CONDUIT_SOCKET_PATH="$XDG_RUNTIME_DIR/conduit/conduit.sock" \
-  --env CONDUIT_ENV="production"
+  --env CONDUIT_ENV="production" \
+  -- "/opt/Conduit/resources/agent-helper/conduit-mcp"
 ```
+
+Conduit's MCP setup dialog shows the exact command for your install.
 
 Then in any Claude Code session:
 
@@ -138,15 +143,15 @@ Supported agents:
 - Per-tool and per-category approval with color-coded badges (read, execute, write, credential)
 - Sensitive argument masking (passwords and tokens redacted in prompts)
 - 120-second auto-deny timeout for unattended prompts
-- Rate limiting and full audit logging
+- Rate limiting and an encrypted agent activity log (Settings > Agent activity)
 
 <img src="readme/mcp-approval-dialog.gif" alt="MCP approval dialog" width="600">
 
 ---
 
-### Agent chat panel
+### Agent chats
 
-Conduit's in-app chat panel hosts **Claude Code and Codex sessions** side-by-side with your connections. The chat UI is a thin shell — the agent binaries run locally, authenticate with their own providers, and drive Conduit through the same MCP endpoint an external agent would use.
+Conduit's chats host **Claude Code and Codex sessions** side-by-side with your connections. The chat UI is a thin shell — the agent binaries run locally, authenticate with their own providers, and drive Conduit through the same MCP endpoint an external agent would use.
 
 <img src="readme/ai-chat-panel.png" alt="Agent chat panel">
 
@@ -182,7 +187,7 @@ Zero-knowledge credential sharing. The server stores ciphertext; keys never leav
 - Folder-level roles (admin / editor / viewer)
 - VEK rotation when members are removed
 - 2-year audit retention, offline change queue
-- 6-word BIP39 recovery passphrase
+- 140-bit recovery code
 
 ---
 
@@ -218,9 +223,9 @@ Download the latest release from [GitHub Releases](https://github.com/advenimus/
 
 Want new features early? Install the newest pre-release from [GitHub Releases](https://github.com/advenimus/conduit-desktop/releases), or turn on **Get beta updates** in Settings > General. See [the beta channel](docs/BETA_CHANNEL.md).
 
-- **macOS** — `.dmg`, Apple Silicon and Intel
-- **Windows** — `.exe`, Windows 10/11 (x64 and ARM64)
-- **Linux** — `.AppImage` or `.deb`, x64 and ARM64
+- **macOS** — `.dmg`, Apple Silicon, macOS 13.5 or later
+- **Windows** — `.exe`, Windows 10/11 (x64)
+- **Linux** — `.AppImage` or `.deb`, x64
 
 ---
 

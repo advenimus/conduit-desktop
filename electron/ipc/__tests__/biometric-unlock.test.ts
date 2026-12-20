@@ -32,10 +32,8 @@ vi.mock('../../services/vault/migration.js', () => ({ migrateToConduit: () => un
 const { changedElsewhereError, INVALID_PASSWORD_MESSAGE } = await import('../../services/vault-session/open-errors.js');
 let openError: Error = new Error('unset');
 const fakeState = {
-  currentVaultPath: '/cloud/Vault.conduit',
   appSync: {
     lineageForPath: async () => 'L1',
-    currentLineageId: () => null,
     openPersonalVault: async () => {
       throw openError;
     },
@@ -53,7 +51,7 @@ beforeEach(() => {
 });
 
 async function unlockError(): Promise<Error> {
-  return (await handlers.get('biometric_unlock')!(null, {}).catch((e: unknown) => e)) as Error;
+  return (await handlers.get('biometric_unlock')!(null, { vaultPath: '/cloud/Vault.conduit' }).catch((e: unknown) => e)) as Error;
 }
 
 describe('biometric_unlock after a password change elsewhere (spec 4.8, 6.3)', () => {

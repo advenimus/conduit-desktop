@@ -1,0 +1,745 @@
+{
+  "about": "chat.settings: the header state, memory tag, title, modes and paused banner the host adds for given chat events (electron/services/remote/remote-chat-settings.ts chatState). The chat is folded as the desktop folds it, ended unless live.",
+  "cases": [
+    {
+      "name": "running here",
+      "provider": "claude",
+      "live": true,
+      "busy": true,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        }
+      ],
+      "state": {
+        "status": "running",
+        "continuable": false,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "a question waits",
+      "provider": "claude",
+      "live": true,
+      "busy": true,
+      "questions": 1,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "tool_call",
+          "id": "t1",
+          "name": "mcp__conduit__terminal_execute",
+          "input": {}
+        },
+        {
+          "type": "question",
+          "id": "t1",
+          "tool": "mcp__conduit__terminal_execute",
+          "input": {
+            "command": "systemctl restart nginx"
+          },
+          "kind": "normal",
+          "vault": {
+            "id": "lin-work",
+            "name": "Work"
+          },
+          "detail": {
+            "tool_class": "act",
+            "target": "web-01",
+            "summary": "systemctl restart nginx"
+          }
+        }
+      ],
+      "state": {
+        "status": "needs_you",
+        "continuable": false,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "ready",
+      "provider": "claude",
+      "live": true,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "text_delta",
+          "text": "All fine."
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "state": {
+        "status": "ready",
+        "continuable": false,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "ended, can continue",
+      "provider": "claude",
+      "live": false,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "state": {
+        "status": "ended",
+        "continuable": true,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "ended, cannot continue",
+      "provider": "claude",
+      "live": false,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "state": {
+        "status": "ended",
+        "continuable": false,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "paused: Conduit closed with an approval waiting",
+      "provider": "claude",
+      "live": false,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "tool_call",
+          "id": "t1",
+          "name": "mcp__conduit__terminal_execute",
+          "input": {}
+        },
+        {
+          "type": "question",
+          "id": "t1",
+          "tool": "mcp__conduit__terminal_execute",
+          "input": {
+            "command": "systemctl restart nginx"
+          },
+          "kind": "normal",
+          "vault": {
+            "id": "lin-work",
+            "name": "Work"
+          },
+          "detail": {
+            "tool_class": "act",
+            "target": "web-01",
+            "summary": "systemctl restart nginx"
+          }
+        }
+      ],
+      "state": {
+        "status": "paused",
+        "continuable": true,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": {
+          "title": "Paused because Conduit closed",
+          "lines": [
+            "One approval was waiting: systemctl restart nginx on web-01. It will be asked again.",
+            "Nothing restarts by itself."
+          ],
+          "vault": null
+        }
+      }
+    },
+    {
+      "name": "paused: vault locked, still locked",
+      "provider": "claude",
+      "live": false,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "paused",
+          "reason": "vault_locked",
+          "vault": {
+            "id": "lin-home",
+            "name": "Home",
+            "kind": "personal",
+            "path": null
+          },
+          "cause": "locked",
+          "closed": [
+            {
+              "id": "s1",
+              "name": "web-01"
+            }
+          ]
+        }
+      ],
+      "state": {
+        "status": "paused",
+        "continuable": true,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": {
+          "title": "Paused because Home is locked",
+          "lines": [
+            "The session to web-01 closed. The agent will be told and can open a new one.",
+            "Unlock Home to carry on.",
+            "Nothing restarts by itself."
+          ],
+          "vault": {
+            "name": "Home",
+            "open": false
+          }
+        }
+      }
+    },
+    {
+      "name": "paused: vault locked, open again",
+      "provider": "claude",
+      "live": false,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "paused",
+          "reason": "vault_locked",
+          "vault": {
+            "id": "lin-work",
+            "name": "Work",
+            "kind": "personal",
+            "path": null
+          },
+          "cause": "locked",
+          "closed": []
+        }
+      ],
+      "state": {
+        "status": "paused",
+        "continuable": true,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": {
+          "title": "Paused because Work was locked",
+          "lines": [
+            "Work is open again.",
+            "Nothing restarts by itself."
+          ],
+          "vault": {
+            "name": "Work",
+            "open": true
+          }
+        }
+      }
+    },
+    {
+      "name": "paused: vault opened on another device",
+      "provider": "claude",
+      "live": false,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "paused",
+          "reason": "vault_locked",
+          "vault": {
+            "id": "lin-home",
+            "name": "Home",
+            "kind": "personal",
+            "path": null
+          },
+          "cause": "open_elsewhere",
+          "closed": []
+        }
+      ],
+      "state": {
+        "status": "paused",
+        "continuable": true,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": {
+          "title": "Paused because Home is locked",
+          "lines": [
+            "Home was opened on another device, so it locked here. Its sessions stay open.",
+            "Unlock Home to carry on.",
+            "Nothing restarts by itself."
+          ],
+          "vault": {
+            "name": "Home",
+            "open": false
+          }
+        }
+      }
+    },
+    {
+      "name": "memory off for this chat",
+      "provider": "claude",
+      "live": true,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "memory_off"
+        },
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "state": {
+        "status": "ready",
+        "continuable": false,
+        "memory": "off_chat",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "memory off in Settings",
+      "provider": "claude",
+      "live": true,
+      "busy": false,
+      "questions": 0,
+      "useMemory": false,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "state": {
+        "status": "ready",
+        "continuable": false,
+        "memory": "off_settings",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "no title yet",
+      "provider": "claude",
+      "live": true,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "title": null,
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [],
+      "state": {
+        "status": "ready",
+        "continuable": false,
+        "memory": "on",
+        "title": "Chat",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
+          },
+          {
+            "value": "full_auto",
+            "label": "Full auto",
+            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    }
+  ]
+}

@@ -13,6 +13,8 @@
  *     0x02 BITMAP_UPDATE → [x:u16-LE][y:u16-LE][w:u16-LE][h:u16-LE][rgba_data...]
  *     0x03 DISCONNECTED → JSON {"error":null|"..."}
  *     0x04 RESIZED      → JSON {"width":N,"height":N}
+ *     0x0E CERT_VERIFY  → JSON {"id":N,"host","port","hop","changed","pem",...}; answered with
+ *                         {"type":"cert_response","id":N,"accept":bool} on stdin
  *     0xFF ERROR        → JSON {"message":"...","code"?:N,"phase"?:"gateway"|"target"}
  */
 
@@ -40,6 +42,9 @@ import type {
 import { getFreeRdpBinaryPath } from './factory.js';
 import { buildHelperConnectConfig, parseHelperError, parseHelperJson } from './helper-protocol.js';
 import { formatRdpConnectError } from '../connect-error.js';
+import { answerHelperCertificate } from './cert-answer.js';
+import { getDataDir } from '../../env-config.js';
+import type { IdentityCheck } from '../../host-trust/host-trust.js';
 
 /* Binary protocol message types */
 const MSG_CONNECTED = 0x01;
@@ -55,6 +60,7 @@ const MSG_CLIPBOARD_NATIVE = 0x0A;
 const MSG_CURSOR_SET = 0x0B;
 const MSG_CURSOR_NULL = 0x0C;
 const MSG_CURSOR_DEFAULT = 0x0D;
+const MSG_CERT_VERIFY = 0x0E;
 const MSG_ERROR = 0xFF;
 
 /* Parse state machine for reassembling binary frames from stdout */
@@ -96,6 +102,12 @@ export class FreeRdpEngine implements RdpEngine {
   private connectResolve: ((dims: DesktopDimensions) => void) | null = null;
   private connectReject: ((err: Error) => void) | null = null;
 
+  private checkIdentity: IdentityCheck | undefined;
+  /** Ends an open certificate question when the connection closes. */
+  private certAbort = new AbortController();
+  /** Why the last certificate was not trusted; replaces the helper's TLS error. */
+  private certRefusal: string | null = null;
+
   get connected(): boolean {
     return this._connected;
   }
@@ -129,6 +141,9 @@ export class FreeRdpEngine implements RdpEngine {
     this.onCursor = onCursor ?? null;
     this.onCursorNull = onCursorNull ?? null;
     this.onCursorDefault = onCursorDefault ?? null;
+    this.checkIdentity = config.checkIdentity;
+    this.certAbort = new AbortController();
+    this.certRefusal = null;
 
     const binaryPath = getFreeRdpBinaryPath();
     const binaryDir = dirname(binaryPath);
@@ -169,6 +184,7 @@ export class FreeRdpEngine implements RdpEngine {
       console.log(`[FreeRDP] Process exited: code=${code}, signal=${signal}`);
       this._connected = false;
       this.process = null;
+      this.certAbort.abort();
 
       if (this.connectReject) {
         this.connectReject(new Error(`FreeRDP process exited unexpectedly (code=${code})`));
@@ -194,7 +210,7 @@ export class FreeRdpEngine implements RdpEngine {
      * to FreeRDP (not the resolved IP) so TLS certificate CN matching works.
      * FreeRDP's own getaddrinfo() works now that we call WSAStartup() early.
      * Behind a gateway the target is often an internal name only the gateway resolves. */
-    const helperConfig = buildHelperConnectConfig(config);
+    const helperConfig = buildHelperConnectConfig(config, join(getDataDir(), 'freerdp'));
     if (!config.gateway) {
       await resolveHostname(helperConfig.host); // diagnostic logging only
     }
@@ -266,6 +282,7 @@ export class FreeRdpEngine implements RdpEngine {
   }
 
   async close(): Promise<void> {
+    this.certAbort.abort();
     if (this.process) {
       this.sendCommand(JSON.stringify({ type: 'disconnect' }));
 
@@ -524,9 +541,14 @@ export class FreeRdpEngine implements RdpEngine {
         break;
       }
 
+      case MSG_CERT_VERIFY: {
+        void this.answerCertificate(payload);
+        break;
+      }
+
       case MSG_ERROR: {
         const info = parseHelperError(payload);
-        const message = formatRdpConnectError(info);
+        const message = this.certRefusal ?? formatRdpConnectError(info);
         console.error(`[FreeRDP] Error: ${message}`);
 
         if (this.connectReject) {
@@ -540,5 +562,18 @@ export class FreeRdpEngine implements RdpEngine {
       default:
         console.warn(`[FreeRDP] Unknown message type: 0x${type.toString(16)}`);
     }
+  }
+
+  /** The helper waits on stdin until it gets an answer, so every request with an id gets one. */
+  private async answerCertificate(payload: Buffer): Promise<void> {
+    const answer = await answerHelperCertificate(payload, this.checkIdentity, this.certAbort.signal);
+    this.certRefusal = answer.refusal;
+    if (answer.id === null) {
+      console.error('[FreeRDP] Certificate question without an id; stopping the helper');
+      this.process?.kill();
+      return;
+    }
+    console.log(`[FreeRDP] Certificate question ${answer.id}: ${answer.accept ? 'trusted' : 'not trusted'}`);
+    this.sendCommand(JSON.stringify({ type: 'cert_response', id: answer.id, accept: answer.accept }));
   }
 }

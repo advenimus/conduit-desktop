@@ -47,12 +47,12 @@ afterEach(() => {
 });
 
 describe("create menu items", () => {
-  it("nests every entry type under New Entry, grouped like the type picker", () => {
+  it("nests every entry type under New entry, grouped like the type picker", () => {
     const menu = newEntrySubmenu();
-    expect(menu).toMatchObject({ id: "new_entry", label: "New Entry", icon: "plus" });
+    expect(menu).toMatchObject({ id: "new_entry", label: "New entry", icon: "plus" });
     expect(shape(menu.children!)).toEqual(TYPED_IDS);
     expect(menu.children!.filter((i) => !i.type).map((i) => i.label)).toEqual([
-      "SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH Key",
+      "SSH", "RDP", "VNC", "Web", "RD Gateway", "Document", "Command", "Password", "SSH key",
     ]);
   });
 
@@ -62,22 +62,22 @@ describe("create menu items", () => {
     for (const icon of icons) expect(SEMANTIC_ICON_NAMES).toContain(icon);
   });
 
-  it("offers New Entry and New Folder on blank space, and only a view-only note to viewers", () => {
+  it("offers New entry and New folder on blank space, and only a view-only note to viewers", () => {
     expect(shape(blankAreaMenu(true))).toEqual(["new_entry", "new_folder"]);
-    expect(blankAreaMenu(true)[1]).toMatchObject({ label: "New Folder", icon: "folderPlus" });
+    expect(blankAreaMenu(true)[1]).toMatchObject({ label: "New folder", icon: "folderPlus" });
     expect(blankAreaMenu(false)).toEqual([{ id: "view_only", label: "View-only access", type: "header" }]);
   });
 
-  it("lists the typed entries flat in the header menu, then the type picker and New Folder", () => {
+  it("lists the typed entries flat in the header menu, then the type picker and New folder", () => {
     const menu = headerCreateMenu();
     expect(shape(menu)).toEqual([...TYPED_IDS, "sep", "new_entry:pick", "new_folder"]);
-    expect(menu.find((i) => i.id === "new_entry:pick")?.label).toBe("Choose Type…");
+    expect(menu.find((i) => i.id === "new_entry:pick")?.label).toBe("Choose type…");
     expect(menu.every((i) => !i.children)).toBe(true);
   });
 
-  it("builds a create submenu for an entry's folder with the types and New Folder", () => {
-    const menu = newHereSubmenu("New in This Folder");
-    expect(menu).toMatchObject({ id: "new_here", label: "New in This Folder" });
+  it("builds a create submenu for an entry's folder with the types and New folder", () => {
+    const menu = newHereSubmenu("New in this folder");
+    expect(menu).toMatchObject({ id: "new_here", label: "New in this folder" });
     expect(shape(menu.children!)).toEqual([...TYPED_IDS, "sep", "new_folder"]);
   });
 });

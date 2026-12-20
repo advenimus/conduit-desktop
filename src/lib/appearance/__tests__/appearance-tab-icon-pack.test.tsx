@@ -37,7 +37,7 @@ describe("Appearance tab: Icon pack section", () => {
     expect(tab.firstElementChild).toBe(section());
     const label = section().querySelector("label");
     expect(label?.textContent).toBe("Icon pack");
-    expect([...tab.querySelectorAll("label")].map((l) => l.textContent?.trim())).toEqual(["Icon pack", "Color Scheme", "Brightness", "UI Scale"]);
+    expect([...tab.querySelectorAll("label")].map((l) => l.textContent?.trim())).toEqual(["Icon pack", "Color scheme", "Mode", "Zoom"]);
 
     const group = within(section()).getByRole("radiogroup");
     expect(group).toHaveAttribute("aria-labelledby", label?.id);

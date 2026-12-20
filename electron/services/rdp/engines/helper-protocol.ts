@@ -13,7 +13,11 @@ export interface HelperGatewayConfig {
   bypassLocal: boolean;
 }
 
-export function buildHelperConnectConfig(config: RdpEngineConfig): Record<string, unknown> & { host: string; gateway?: HelperGatewayConfig } {
+/** configDir: FreeRDP's config folder, so it never reads a certificate store of its own from elsewhere. */
+export function buildHelperConnectConfig(
+  config: RdpEngineConfig,
+  configDir: string,
+): Record<string, unknown> & { host: string; gateway?: HelperGatewayConfig } {
   const gw = config.gateway;
   return {
     host: config.hostname || config.host,
@@ -34,6 +38,7 @@ export function buildHelperConnectConfig(config: RdpEngineConfig): Record<string
     desktopScaleFactor: config.desktopScaleFactor ?? 100,
     deviceScaleFactor: config.deviceScaleFactor ?? 100,
     enableClipboard: config.enableClipboard ?? true,
+    configDir,
     ...(gw
       ? {
           gateway: {
@@ -80,5 +85,35 @@ export function parseHelperError(payload: Buffer): RdpConnectErrorInfo {
     message: errorMessageOf(json, payload),
     ...(typeof code === 'number' && Number.isInteger(code) && code >= 0 ? { code } : {}),
     ...(isRdpErrorPhase(phase) ? { phase } : {}),
+  };
+}
+
+/** A CERT_VERIFY frame: a certificate FreeRDP could not verify. The helper waits for a cert_response with its id. */
+export interface HelperCertRequest {
+  id: number;
+  host: string;
+  port: number;
+  hop: 'gateway' | 'target';
+  /** FreeRDP's own store held another certificate for this host. */
+  changed: boolean;
+  /** The server's public certificate; empty when the helper could not send it. */
+  pem: string;
+}
+
+/** null when the frame has no usable id, host or port. */
+export function parseHelperCertRequest(payload: Buffer): HelperCertRequest | null {
+  const json = parseHelperJson(payload);
+  if (!json) return null;
+  const { id, host, port, hop, changed, pem } = json;
+  if (typeof id !== 'number' || !Number.isInteger(id)) return null;
+  if (typeof host !== 'string' || !host) return null;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  return {
+    id,
+    host,
+    port,
+    hop: hop === 'gateway' ? 'gateway' : 'target',
+    changed: changed === true,
+    pem: typeof pem === 'string' ? pem : '',
   };
 }

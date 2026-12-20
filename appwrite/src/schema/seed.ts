@@ -11,7 +11,8 @@ export const SEED_TIERS = [
       mcp_enabled: true, personal_sync: 'on', shared_vaults: false, max_connections: -1, mcp_daily_quota: -1,
       max_cloud_backups: 3, cli_agents_enabled: true, cloud_sync_enabled: false, backup_retention_days: 1,
       beta_features_enabled: false, vault_max_open_devices: 1, chat_cloud_sync_enabled: false,
-      max_cloud_backup_vaults: 0, account_max_active_devices: 5,
+      max_cloud_backup_vaults: 0, account_max_active_devices: 5, scheduled_chats_enabled: false,
+      pairing_enabled: false,
     },
     sort_order: 0,
     is_active: true,
@@ -31,7 +32,8 @@ export const SEED_TIERS = [
       mcp_enabled: true, personal_sync: 'on', shared_vaults: false, max_connections: -1, mcp_daily_quota: -1,
       max_cloud_backups: 25, cli_agents_enabled: true, cloud_sync_enabled: true, backup_retention_days: 14,
       beta_features_enabled: false, vault_max_open_devices: -1, chat_cloud_sync_enabled: true,
-      max_cloud_backup_vaults: 10, account_max_active_devices: 5,
+      max_cloud_backup_vaults: 10, account_max_active_devices: 5, scheduled_chats_enabled: true,
+      pairing_enabled: true,
     },
     sort_order: 1,
     is_active: true,
@@ -52,6 +54,7 @@ export const SEED_TIERS = [
       mcp_daily_quota: -1, max_cloud_backups: -1, cli_agents_enabled: true, cloud_sync_enabled: true,
       backup_retention_days: 180, beta_features_enabled: true, vault_max_open_devices: -1,
       chat_cloud_sync_enabled: true, max_cloud_backup_vaults: -1, account_max_active_devices: 5,
+      scheduled_chats_enabled: true, pairing_enabled: true,
     },
     sort_order: 2,
     is_active: true,
@@ -70,3 +73,13 @@ export const SEED_CONFIG = [
   { key: 'vault_release_cooldown_days', value: 7 },
   { key: 'account_max_active_devices_fallback', value: 5 },
 ] as const;
+
+/**
+ * A tier row that already exists keeps every feature value it has; seeding only adds the keys it
+ * lacks, so a new tier key reaches an existing project. Null when nothing is missing.
+ */
+export function withSeedFeatures(stored: unknown, seed: Readonly<Record<string, unknown>>): Record<string, unknown> | null {
+  const current = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  const added = Object.keys(seed).filter((k) => !(k in current));
+  return added.length === 0 ? null : { ...current, ...Object.fromEntries(added.map((k) => [k, seed[k]])) };
+}

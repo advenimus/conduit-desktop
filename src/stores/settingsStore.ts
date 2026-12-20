@@ -4,6 +4,8 @@
  */
 
 import { create } from "zustand";
+import { APPROVAL_MODES } from "../lib/approvalModes";
+import type { ApprovalMode } from "../lib/chatEvents";
 import { invoke } from "../lib/electron";
 import type {
   RdpGlobalDefaults,
@@ -18,6 +20,7 @@ import {
   HARDCODED_SSH_DEFAULTS,
 } from "../types/entry";
 import { sanitizeFontFamily } from "../lib/terminalFont";
+import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from "../lib/chatContext";
 
 function loadTerminalDefaults(saved: unknown): TerminalGlobalDefaults {
   const merged = { ...HARDCODED_TERMINAL_DEFAULTS, ...(saved as Partial<TerminalGlobalDefaults> | undefined) };
@@ -29,8 +32,13 @@ interface SettingsState {
   sessionDefaultsWeb: WebGlobalDefaults;
   sessionDefaultsTerminal: TerminalGlobalDefaults;
   sessionDefaultsSsh: SshGlobalDefaults;
+  /** What a new chat starts on (Settings > Chats and agents > New chats). */
+  chatDefaults: ChatDefaults;
+  externalAgentMode: ApprovalMode | null;
   loaded: boolean;
   refresh: () => Promise<void>;
+  /** Settles once the first load has finished, loaded or not. */
+  ready: () => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -38,7 +46,10 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   sessionDefaultsWeb: { ...HARDCODED_WEB_DEFAULTS },
   sessionDefaultsTerminal: { ...HARDCODED_TERMINAL_DEFAULTS },
   sessionDefaultsSsh: { ...HARDCODED_SSH_DEFAULTS },
+  chatDefaults: NO_CHAT_DEFAULTS,
+  externalAgentMode: null,
   loaded: false,
+  ready: () => firstLoad,
 
   refresh: async () => {
     try {
@@ -57,6 +68,8 @@ export const useSettingsStore = create<SettingsState>((set) => ({
           ...HARDCODED_SSH_DEFAULTS,
           ...(settings.session_defaults_ssh as Partial<SshGlobalDefaults> | undefined),
         },
+        chatDefaults: readChatDefaults(settings.chat_defaults),
+        externalAgentMode: APPROVAL_MODES.find((mode) => mode === settings.external_agent_mode) ?? null,
         loaded: true,
       });
     } catch (err) {
@@ -66,4 +79,4 @@ export const useSettingsStore = create<SettingsState>((set) => ({
 }));
 
 // Auto-load on import
-useSettingsStore.getState().refresh();
+const firstLoad: Promise<void> = useSettingsStore.getState().refresh();

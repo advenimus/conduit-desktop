@@ -34,7 +34,7 @@ import type { StaleWait } from './stale-wait.js';
 import { NO_DISPLACED_DETAIL, type DisplacedDetail, type DisplacementReason, type Holder, type SessionConfig, type SessionHost } from './host.js';
 import { ClaimsWatch, writeOwnerClaim, writeOwnerTag, writeReleasedTag } from './session-runtime-claims.js';
 import { ownerHint } from './owner-tag.js';
-import { closeWorkingCopy, releaseLease, runFinalCycle, stopRunning, teardown, type CloseParts } from './session-runtime-close.js';
+import { closeWorkingCopy, releaseLateGrant, releaseLease, runFinalCycle, stopRunning, teardown, type CloseParts } from './session-runtime-close.js';
 import { startServerLinks, startStaleWait } from './session-runtime-links.js';
 import {
   P,
@@ -101,6 +101,8 @@ export class PersonalVaultRuntime {
   /** The ownership last reported to the renderer (JSON), so only changes are sent. */
   private reportedOwnership = 'null';
   private signOutRelease: Promise<void> | null = null;
+  /** The pending flag the lock, quit or displacement release decided; W may be closed after it. */
+  private finalPending: boolean | null = null;
 
   constructor(private readonly deps: RuntimeDeps) {
     this.ids = { vaultKey: deps.lineageId, deviceId: deps.config.deviceUuid };
@@ -114,6 +116,7 @@ export class PersonalVaultRuntime {
       displace: (by) => void this.displace('owner_claim', by),
       current: () => deps.replica?.state() ?? null,
       inLane: (fn) => (this.engine === null ? Promise.resolve().then(fn) : this.engine.exclusive(fn)),
+      askServer: () => this.heartbeat?.beatNow() ?? Promise.resolve(null),
     });
     this.displacement = new Displacement({
       lineageId: deps.lineageId,
@@ -121,6 +124,7 @@ export class PersonalVaultRuntime {
       host: deps.host,
       finalSync: deps.shared ? () => runFinalCycle(this.parts(), 'displaced') : null,
       release: async (pending) => {
+        this.finalPending = pending;
         await releaseLease(this.parts(), pending, RPC_TIMEOUT_MS);
       },
       teardown: () => this.teardownAll(),
@@ -204,18 +208,18 @@ export class PersonalVaultRuntime {
       return;
     }
     const { client, lease, host } = this.deps;
+    // The user answered: the server's answer decides, so the unanswered timeout must not fire while it is asked.
+    this.displacement.cancelReconnectTimer();
     // [Use here instead] is a user choice, so it claims an unowned vault.
     const args = acquireArgsFor(host, { ...this.ids, sessionNonce: this.deps.config.sessionNonce, facts: this.facts(), takeover: true, claim: true });
     const result = await client.acquire(args);
+    if (this.inactive() || this.signOutRelease !== null) return this.takeoverAnsweredTooLate(result);
     lease.onAcquire(result, host.clock.now());
     this.updateBadge();
-    if (result.kind === 'unconfirmed') return this.takeoverUnconfirmed(result.reason);
+    if (result.kind === 'unconfirmed') return this.takeoverNotGranted(result.kind, result.reason);
+    if (result.kind === 'denied') return this.takeoverNotGranted(result.kind, result.cause);
     if (result.kind === 'not-owner') return this.displace('not_owner', null, { minVersion: null, released: result.released });
     if (result.kind === 'update-required') return this.displace('update_required', null, { minVersion: result.minVersion, released: false });
-    if (result.kind !== 'granted') {
-      host.logger.warn(`${P} take-over after reconnect not granted; the conflict stays open`, { result: result.kind });
-      return;
-    }
     this.endConflict();
     recordLastLimit(this.deps.replica, host, result.limit);
     await writeOwnerClaim(host, this.deps.replica, this.engine, this.effectiveLimit().limit);
@@ -379,12 +383,22 @@ export class PersonalVaultRuntime {
 
   /**
    * 6.3 step 5: a server error is never a denial. The user did answer, so no "unanswered" soft
-   * lock; the device stays unconfirmed (claims apply) and the next denied retry asks again.
+   * lock; the device stays unconfirmed (claims apply) and the next denied retry asks again. A
+   * refused take-over goes the same way: the dialog closed with the answer.
    */
-  private takeoverUnconfirmed(reason: string): void {
+  private takeoverNotGranted(result: 'unconfirmed' | 'denied', reason: string): void {
     this.endConflict();
     guarded(this.deps.host.logger, 'conflict re-arm', () => this.heartbeat?.conflictAnswered());
-    this.deps.host.logger.warn(`${P} take-over after reconnect got no server answer; continuing unconfirmed`, { reason });
+    this.deps.host.logger.warn(`${P} take-over after reconnect not granted; continuing unconfirmed`, { result, reason });
+  }
+
+  /**
+   * The vault locked, closed, was displaced or signed out while the take-over was asked: the
+   * answer belongs to a session that no longer runs, so nothing of it applies.
+   */
+  private async takeoverAnsweredTooLate(result: AcquireResult): Promise<void> {
+    this.deps.host.logger.info(`${P} take-over answer after the vault closed ignored`, { result: result.kind });
+    if (result.kind === 'granted') await releaseLateGrant(this.parts(), result.leaseId, this.pendingPublish());
   }
 
   private onPublished(marker: AppDot): void {
@@ -408,8 +422,10 @@ export class PersonalVaultRuntime {
     return factsFromHint(hint, this.deps.fileName);
   }
 
+  /** Unreadable counts as pending, as in the final cycle: a release cannot keep the server's flag. */
   private pendingPublish(): boolean {
-    return readOr(this.deps.host.logger, 'pending flag', () => this.deps.replica?.local().pendingPublish ?? false, false);
+    if (this.finalPending !== null) return this.finalPending;
+    return readOr(this.deps.host.logger, 'pending flag', () => this.deps.replica?.local().pendingPublish ?? false, true);
   }
 
   /** Offline badge (shared vaults, signed in, lease not confirmed). */
@@ -471,6 +487,7 @@ export class PersonalVaultRuntime {
     this.displacement.cancelReconnectTimer();
     guarded(host.logger, 'stale wait', () => this.staleWait?.dispose());
     const final = await runFinalCycle(this.parts(), kind);
+    this.finalPending = final.pendingPublish;
     await stopRunning(this.parts());
     this.displacement.cancelReconnectTimer();
     const released = await releaseLease(this.parts(), final.pendingPublish, releaseTimeoutMs);

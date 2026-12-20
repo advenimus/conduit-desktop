@@ -8,14 +8,18 @@
  */
 
 import type { WebContentsView } from 'electron';
-import type { WebView2Session } from './webview2-session.js';
+import type { WebView2Scripts } from './webview2-session.js';
+import { sendAgentInput } from './agent-input.js';
+import { COPY_GUARD_WORLD } from './copy-guard.js';
+import { fieldFillScript } from './field-fill.js';
+import { finite, wv2ClickScript, wv2DragScript, wv2MoveScript, wv2ScrollScript } from './page-input-scripts.js';
 
 // ──────────────────────────────────────────────────────────────
 //  Click
 // ──────────────────────────────────────────────────────────────
 
 export function webClick(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   x: number,
   y: number,
@@ -23,23 +27,22 @@ export function webClick(
   doubleClick = false,
 ): void {
   if (wv2) {
-    const clickCount = doubleClick ? 2 : 1;
-    const btnCode = button === 'right' ? 2 : button === 'middle' ? 1 : 0;
-    const init = JSON.stringify({ bubbles: true, clientX: x, clientY: y, button: btnCode });
-    wv2.executeScript(`(function(){var el=document.elementFromPoint(${x},${y});if(el){for(var i=0;i<${clickCount};i++){el.dispatchEvent(new MouseEvent('click',${init}))}}})()`).catch(() => {});
+    wv2.executeScript(wv2ClickScript(x, y, button, doubleClick)).catch(() => {});
     return;
   }
+  finite(x, 'x');
+  finite(y, 'y');
 
   if (!view) throw new Error('No webview available');
   const btnMap = { left: 'left', right: 'right', middle: 'middle' } as const;
   const electronBtn = btnMap[button] ?? 'left';
 
-  view.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: electronBtn, clickCount: 1 });
-  view.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: electronBtn, clickCount: 1 });
+  sendAgentInput(view.webContents, { type: 'mouseDown', x, y, button: electronBtn, clickCount: 1 });
+  sendAgentInput(view.webContents, { type: 'mouseUp', x, y, button: electronBtn, clickCount: 1 });
 
   if (doubleClick) {
-    view.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: electronBtn, clickCount: 2 });
-    view.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: electronBtn, clickCount: 2 });
+    sendAgentInput(view.webContents, { type: 'mouseDown', x, y, button: electronBtn, clickCount: 2 });
+    sendAgentInput(view.webContents, { type: 'mouseUp', x, y, button: electronBtn, clickCount: 2 });
   }
 }
 
@@ -48,7 +51,7 @@ export function webClick(
 // ──────────────────────────────────────────────────────────────
 
 export async function webTypeText(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   text: string,
 ): Promise<void> {
@@ -67,8 +70,23 @@ export async function webTypeText(
 //  Send key
 // ──────────────────────────────────────────────────────────────
 
+export type KeyModifier = 'shift' | 'control' | 'alt' | 'meta';
+
+/** The modifiers a key press is sent with; names it does not know are dropped. */
+export function electronModifiersOf(modifiers: readonly string[]): KeyModifier[] {
+  const out: KeyModifier[] = [];
+  for (const m of modifiers) {
+    const lower = m.toLowerCase();
+    if (lower === 'ctrl' || lower === 'control') out.push('control');
+    else if (lower === 'shift') out.push('shift');
+    else if (lower === 'alt') out.push('alt');
+    else if (lower === 'meta' || lower === 'cmd' || lower === 'command') out.push('meta');
+  }
+  return out;
+}
+
 export function webSendKey(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   key: string,
   modifiers: string[] = [],
@@ -95,22 +113,14 @@ export function webSendKey(
 
   if (!view) throw new Error('No webview available');
 
-  const electronModifiers: Array<'shift' | 'control' | 'alt' | 'meta'> = [];
-  for (const m of modifiers) {
-    const lower = m.toLowerCase();
-    if (lower === 'ctrl' || lower === 'control') electronModifiers.push('control');
-    else if (lower === 'shift') electronModifiers.push('shift');
-    else if (lower === 'alt') electronModifiers.push('alt');
-    else if (lower === 'meta' || lower === 'cmd' || lower === 'command') electronModifiers.push('meta');
-  }
-
+  const electronModifiers = electronModifiersOf(modifiers);
   const keyCode = key as string;
 
   if (action === 'down' || action === 'press') {
-    view.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers: electronModifiers });
+    sendAgentInput(view.webContents, { type: 'keyDown', keyCode, modifiers: electronModifiers });
   }
   if (action === 'up' || action === 'press') {
-    view.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers: electronModifiers });
+    sendAgentInput(view.webContents, { type: 'keyUp', keyCode, modifiers: electronModifiers });
   }
 }
 
@@ -119,18 +129,18 @@ export function webSendKey(
 // ──────────────────────────────────────────────────────────────
 
 export function webMouseMove(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   x: number,
   y: number,
 ): void {
   if (wv2) {
-    wv2.executeScript(`(function(){var el=document.elementFromPoint(${x},${y});if(el)el.dispatchEvent(new MouseEvent('mousemove',${JSON.stringify({ bubbles: true, clientX: x, clientY: y })}))})()`).catch(() => {});
+    wv2.executeScript(wv2MoveScript(x, y)).catch(() => {});
     return;
   }
 
   if (!view) throw new Error('No webview available');
-  view.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+  sendAgentInput(view.webContents, { type: 'mouseMove', x: finite(x, 'x'), y: finite(y, 'y') });
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -138,7 +148,7 @@ export function webMouseMove(
 // ──────────────────────────────────────────────────────────────
 
 export function webMouseDrag(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   fromX: number,
   fromY: number,
@@ -147,34 +157,27 @@ export function webMouseDrag(
   button: 'left' | 'right' | 'middle' = 'left',
 ): void {
   if (wv2) {
-    // WebView2: JS-emulated drag via dispatchEvent sequence
-    const btnIdx = button === 'right' ? 2 : button === 'middle' ? 1 : 0;
-    const steps = 10;
-    const moves = Array.from({ length: steps }, (_, i) => {
-      const t = (i + 1) / steps;
-      return `el.dispatchEvent(new MouseEvent('mousemove',{...init,clientX:${Math.round(fromX + (toX - fromX) * t)},clientY:${Math.round(fromY + (toY - fromY) * t)}}));`;
-    }).join('');
-    const script = `(function(){var el=document.elementFromPoint(${fromX},${fromY});if(!el)return;var init={bubbles:true,button:${btnIdx}};el.dispatchEvent(new MouseEvent('mousedown',{...init,clientX:${fromX},clientY:${fromY}}));${moves}el.dispatchEvent(new MouseEvent('mouseup',{...init,clientX:${toX},clientY:${toY}}));})()`;
-    wv2.executeScript(script).catch(() => {});
+    wv2.executeScript(wv2DragScript(fromX, fromY, toX, toY, button)).catch(() => {});
     return;
   }
+  for (const [value, name] of [[fromX, 'from_x'], [fromY, 'from_y'], [toX, 'to_x'], [toY, 'to_y']] as const) finite(value, name);
 
   if (!view) throw new Error('No webview available');
 
   const wc = view.webContents;
   const steps = 10;
 
-  wc.sendInputEvent({ type: 'mouseMove', x: fromX, y: fromY });
-  wc.sendInputEvent({ type: 'mouseDown', x: fromX, y: fromY, button, clickCount: 1 });
+  sendAgentInput(wc, { type: 'mouseMove', x: fromX, y: fromY });
+  sendAgentInput(wc, { type: 'mouseDown', x: fromX, y: fromY, button, clickCount: 1 });
 
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const ix = Math.round(fromX + (toX - fromX) * t);
     const iy = Math.round(fromY + (toY - fromY) * t);
-    wc.sendInputEvent({ type: 'mouseMove', x: ix, y: iy, button });
+    sendAgentInput(wc, { type: 'mouseMove', x: ix, y: iy, button });
   }
 
-  wc.sendInputEvent({ type: 'mouseUp', x: toX, y: toY, button, clickCount: 1 });
+  sendAgentInput(wc, { type: 'mouseUp', x: toX, y: toY, button, clickCount: 1 });
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -182,7 +185,7 @@ export function webMouseDrag(
 // ──────────────────────────────────────────────────────────────
 
 export function webMouseScroll(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   x: number,
   y: number,
@@ -190,55 +193,51 @@ export function webMouseScroll(
   deltaY: number,
 ): void {
   if (wv2) {
-    wv2.executeScript(`window.scrollBy(${deltaX},${deltaY})`).catch(() => {});
+    wv2.executeScript(wv2ScrollScript(deltaX, deltaY)).catch(() => {});
     return;
   }
+  for (const [value, name] of [[x, 'x'], [y, 'y'], [deltaX, 'delta_x'], [deltaY, 'delta_y']] as const) finite(value, name);
 
   if (!view) throw new Error('No webview available');
-  view.webContents.sendInputEvent({ type: 'mouseWheel', x, y, deltaX, deltaY });
+  sendAgentInput(view.webContents, { type: 'mouseWheel', x, y, deltaX, deltaY });
 }
 
 // ──────────────────────────────────────────────────────────────
 //  Fill input (CSS selector)
 // ──────────────────────────────────────────────────────────────
 
+/** Whether a field was filled; 'not_password' when only a password field may be and this is not one. */
+export type FillOutcome = boolean | 'not_password';
+
+export interface FillDone {
+  readonly outcome: FillOutcome;
+  /** The value went into a password field, and Conduit's world noted it (field-fill.ts). */
+  readonly passwordField: boolean;
+}
+
+const PASSWORD_CHECK = `if(onlyPassword&&!(el instanceof HTMLInputElement&&el.type==='password'))return 'not_password';`;
+
 export async function webFillInput(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   selector: string,
   value: string,
-): Promise<boolean> {
+  passwordFieldOnly = false,
+): Promise<FillDone> {
+  const onlyPassword = passwordFieldOnly ? 'true' : 'false';
   if (wv2) {
     const result = await wv2.executeScript(
-      `(function(){var el=document.querySelector(${JSON.stringify(selector)});if(!el)return false;var v=${JSON.stringify(value)};var s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')||Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');if(s&&s.set){s.set.call(el,v)}else{el.value=v}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`,
+      `(function(){var onlyPassword=${onlyPassword};var el=document.querySelector(${JSON.stringify(selector)});if(!el)return false;${PASSWORD_CHECK}var v=${JSON.stringify(value)};var s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value')||Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value');if(s&&s.set){s.set.call(el,v)}else{el.value=v}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`,
     );
-    return result as boolean;
+    return { outcome: result as FillOutcome, passwordField: false };
   }
 
   if (!view) throw new Error('No webview available');
-
-  const escaped = selector.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  const escapedValue = value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
-  const result = await view.webContents.executeJavaScript(`(function() {
-    var el = document.querySelector('${escaped}');
-    if (!el) return false;
-    var nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype, 'value'
-    ) || Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype, 'value'
-    );
-    if (nativeSetter && nativeSetter.set) {
-      nativeSetter.set.call(el, '${escapedValue}');
-    } else {
-      el.value = '${escapedValue}';
-    }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`);
-
-  return result as boolean;
+  const done = (await view.webContents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [{ code: fieldFillScript(selector, value, passwordFieldOnly) }])) as {
+    filled: FillOutcome;
+    password: boolean;
+  };
+  return { outcome: done.filled, passwordField: done.password === true };
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -248,7 +247,7 @@ export async function webFillInput(
 const DISCOVER_ELEMENTS_SCRIPT = `(function(){var results={buttons:[],links:[],inputs:[],selects:[]};function getRect(el){var r=el.getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}}function getText(el){return(el.innerText||el.textContent||'').trim().slice(0,100)}document.querySelectorAll('button,[role="button"],input[type="submit"],input[type="button"]').forEach(function(el){if(el.offsetParent===null)return;results.buttons.push({text:getText(el),selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),bounds:getRect(el),disabled:el.disabled||false})});document.querySelectorAll('a[href]').forEach(function(el){if(el.offsetParent===null)return;results.links.push({text:getText(el),href:el.href,bounds:getRect(el)})});document.querySelectorAll('input,textarea').forEach(function(el){if(el.offsetParent===null)return;results.inputs.push({type:el.type||'text',name:el.name||'',placeholder:el.placeholder||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),value:el.value?'[filled]':'',bounds:getRect(el)})});document.querySelectorAll('select').forEach(function(el){if(el.offsetParent===null)return;var opts=Array.from(el.options).map(function(o){return{value:o.value,text:o.text,selected:o.selected}});results.selects.push({name:el.name||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),options:opts,bounds:getRect(el)})});return results})()`;
 
 export async function webGetInteractiveElements(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
 ): Promise<unknown> {
   if (wv2) return wv2.executeScript(DISCOVER_ELEMENTS_SCRIPT);
@@ -261,7 +260,7 @@ export async function webGetInteractiveElements(
 // ──────────────────────────────────────────────────────────────
 
 export async function webExecuteJs(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   code: string,
 ): Promise<unknown> {
@@ -275,7 +274,7 @@ export async function webExecuteJs(
 // ──────────────────────────────────────────────────────────────
 
 export async function webReadContent(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
   selector?: string,
   format?: string,

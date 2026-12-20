@@ -4,7 +4,6 @@ import { render, act, cleanup } from "@testing-library/react";
 import { freezeHolders, isFrozen } from "../../lib/native-freeze";
 import QuickConnect from "../connections/QuickConnect";
 import SettingsDialog from "../settings/SettingsDialog";
-import CredentialManager from "../vault/CredentialManager";
 import EntryDialog from "../entries/EntryDialog";
 import FolderDialog from "../entries/FolderDialog";
 import UnlockDialog from "../vault/UnlockDialog";
@@ -46,13 +45,12 @@ const IPC_RESULTS: Readonly<Record<string, unknown>> = {
 const noop = () => {};
 
 /**
- * The 24 overlay flags App.tsx folds into its `legacy` freeze (spec 4.9, D-28), each with the overlay
+ * The 23 overlay flags App.tsx folds into its `legacy` freeze (spec 4.9, D-28), each with the overlay
  * it opens. Rendered alone, without App.tsx, every one must hold a freeze of its own.
  */
 const OVERLAYS: ReadonlyArray<readonly [flag: string, element: () => ReactElement]> = [
   ["showQuickConnect", () => <QuickConnect onClose={noop} />],
   ["showSettings", () => <SettingsDialog initialTab="general" onClose={noop} />],
-  ["showCredentials", () => <CredentialManager onClose={noop} />],
   ["showEntryDialog", () => <EntryDialog folderId={null} onClose={noop} />],
   ["showFolderDialog", () => <FolderDialog parentId={null} onClose={noop} />],
   ["showUnlockDialog", () => <UnlockDialog onSuccess={noop} onCancel={noop} />],
@@ -70,8 +68,8 @@ const OVERLAYS: ReadonlyArray<readonly [flag: string, element: () => ReactElemen
   ["showVaultSettings", () => <VaultSettingsDialog initialTab="members" onClose={noop} />],
   ["showExportDialog", () => <ExportDialog onClose={noop} />],
   ["showVaultImportDialog", () => <VaultImportDialog onClose={noop} />],
-  ["showRenameVaultDialog", () => <RenameVaultDialog onClose={noop} />],
-  ["showChangePasswordDialog", () => <ChangePasswordDialog onClose={noop} />],
+  ["showRenameVaultDialog", () => <RenameVaultDialog vault={{ kind: "personal" as const, vaultId: "lin-acme", teamVaultId: null, name: "Acme", front: true }} onClose={noop} />],
+  ["showChangePasswordDialog", () => <ChangePasswordDialog vaultId="lin-acme" onClose={noop} />],
   ["feedbackType", () => <FeedbackDialog type="bug" onClose={noop} />],
   ["showWhatsNew", () => <WhatsNewDialog onClose={noop} />],
 ];
@@ -92,9 +90,9 @@ afterEach(() => {
 });
 
 describe("every App.tsx overlay holds its own freeze (spec 4.9)", () => {
-  it("lists the 24 overlay flags of App.tsx", () => {
-    expect(OVERLAYS).toHaveLength(24);
-    expect(new Set(OVERLAYS.map(([flag]) => flag)).size).toBe(24);
+  it("lists the 23 overlay flags of App.tsx", () => {
+    expect(OVERLAYS).toHaveLength(23);
+    expect(new Set(OVERLAYS.map(([flag]) => flag)).size).toBe(23);
   });
 
   it.each(OVERLAYS)("%s: its overlay freezes the native views while open, and only while open", async (_flag, element) => {

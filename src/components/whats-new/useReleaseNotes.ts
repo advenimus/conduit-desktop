@@ -1,6 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { ReleaseNotesManifest, ReleaseEntry } from '../../types/whats-new';
 import { errorText } from '../../lib/errorText';
+import { invoke } from '../../lib/electron';
+import { releasesUpTo } from '../../lib/updateChannel';
+import type { ResolvedMode } from '../../lib/appearance/useAppearance';
+import held from '../../../release-notes/held.json';
+import history from '../../../release-notes/manifest.json';
+import { bundledDemo } from './bundledDemos';
 
 const PUBLISHED_BASE = 'https://raw.githubusercontent.com/advenimus/conduit-desktop/main/release-notes';
 const LOCAL_BASE = './release-notes';
@@ -13,8 +19,18 @@ export function releaseNotesBase(isDev: boolean, conduitEnv: string | undefined)
 const MEDIA_BASE = releaseNotesBase(import.meta.env.DEV, import.meta.env.CONDUIT_ENV);
 const MANIFEST_URL = `${MEDIA_BASE}/manifest.json`;
 
-export function getMediaUrl(version: string): string {
-  return `${MEDIA_BASE}/v${version}/demo.gif`;
+// Older clients read the public manifest without filtering out upcoming releases.
+function sharedBetaEntry(version: string): ReleaseEntry | undefined {
+  return (held as ReleaseNotesManifest).releases.find(
+    entry => version.startsWith(`${entry.version}-beta.`) && entry.betaVersions?.includes(version),
+  );
+}
+
+/** The release's capture in the window's mode; a release recorded only in dark shows the dark one. */
+export function getMediaUrl(release: Pick<ReleaseEntry, "version" | "hasLightMedia">, mode: ResolvedMode): string {
+  const file = mode === "light" && release.hasLightMedia ? "demo-light.gif" : "demo.gif";
+  const source = sharedBetaEntry(release.version)?.version ?? release.version;
+  return bundledDemo(source, file) ?? `${MEDIA_BASE}/v${source}/${file}`;
 }
 
 interface ReleaseNotesResult {
@@ -54,10 +70,18 @@ async function readJson(res: Response): Promise<unknown> {
 }
 
 async function fetchManifest(): Promise<void> {
-  // Cache-bust with timestamp to avoid GitHub CDN stale responses
-  const url = `${MANIFEST_URL}?_t=${Date.now()}`;
-  console.log('[whats-new] Fetching manifest:', url);
   try {
+    const version = await invoke<string>('app_get_version');
+    const shared = sharedBetaEntry(version);
+    if (shared) {
+      // Use the build's history so even an offline first launch opens the correct card.
+      const older = releasesUpTo(version, (history as ReleaseNotesManifest).releases).filter(r => r.version !== version);
+      cachedReleases = [{ ...shared, version }, ...older.slice(0, 4)];
+      cachedError = null;
+      return;
+    }
+    const url = `${MANIFEST_URL}?_t=${Date.now()}`;
+    console.log('[whats-new] Fetching manifest:', url);
     const res = await fetch(url, { cache: 'no-store' });
     console.log('[whats-new] Response status:', res.status);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -67,7 +91,7 @@ async function fetchManifest(): Promise<void> {
       console.warn('[whats-new] Invalid manifest format');
       throw new Error('Invalid manifest format');
     }
-    cachedReleases = data.releases.slice(0, 5);
+    cachedReleases = releasesUpTo(version, data.releases).slice(0, 5);
     cachedError = null;
     console.log('[whats-new] Loaded', cachedReleases.length, 'releases');
   } catch (err) {

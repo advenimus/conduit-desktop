@@ -52,3 +52,68 @@ describe('LocalBackupService', () => {
     service.disable();
   });
 });
+
+describe('local backups of several open vaults in one folder', () => {
+  function serviceFor(vaultId: string, backupPath: string, content: string) {
+    const vaultPath = path.join(root, `${vaultId}.conduit`);
+    fs.writeFileSync(vaultPath, content);
+    const service = new LocalBackupService(() => undefined);
+    service.configure({ masterPassword: `pw-${vaultId}`, vaultId, vaultPath, enabled: true, backupPath, retentionDays: 30 });
+    return service;
+  }
+
+  it('two vaults backing up in the same second each keep their own file, and each lists only its own', async () => {
+    const backupPath = path.join(root, 'backups');
+    const a = serviceFor('vault-a', backupPath, 'vault A');
+    const b = serviceFor('vault-b', backupPath, 'vault B');
+    await Promise.all([a.backupNow(), b.backupNow()]);
+    expect(fs.readdirSync(backupPath).filter((n) => n.endsWith('.enc'))).toHaveLength(2);
+    const [ofA] = a.listBackups();
+    const [ofB] = b.listBackups();
+    expect(a.listBackups()).toHaveLength(1);
+    expect(decryptFromLocalBackup(fs.readFileSync(ofA.fullPath), 'pw-vault-a').toString()).toBe('vault A');
+    expect(decryptFromLocalBackup(fs.readFileSync(ofB.fullPath), 'pw-vault-b').toString()).toBe('vault B');
+    a.disable();
+    b.disable();
+  });
+
+  it('backups made before vaults were named in the file stay listed for every vault', () => {
+    const backupPath = path.join(root, 'backups');
+    fs.mkdirSync(backupPath, { recursive: true });
+    fs.writeFileSync(path.join(backupPath, 'conduit-vault-2026-01-01_10-00-00.enc'), 'old');
+    const a = serviceFor('vault-a', backupPath, 'vault A');
+    expect(a.listBackups().map((e) => e.name)).toEqual(['conduit-vault-2026-01-01_10-00-00.enc']);
+    a.disable();
+  });
+
+  it('a backup cut short (the app quit while writing) leaves no backup file that could be restored', async () => {
+    const backupPath = path.join(root, 'backups');
+    const a = serviceFor('vault-a', backupPath, 'vault A');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      throw new Error('quit');
+    });
+    await a.backupNow();
+    rename.mockRestore();
+    expect(a.listBackups()).toEqual([]);
+    expect(fs.readdirSync(backupPath).every((n) => n.endsWith('.tmp'))).toBe(true);
+    expect(a.getState().status).toBe('error');
+    a.disable();
+  });
+
+  it('pruning old backups removes only this vault\'s', async () => {
+    const backupPath = path.join(root, 'backups');
+    fs.mkdirSync(backupPath, { recursive: true });
+    const old = new Date(Date.now() - 40 * 24 * 60 * 60 * 1000);
+    const ofA = path.join(backupPath, 'conduit-vault-vault-a-2026-01-01_10-00-00.enc');
+    const ofB = path.join(backupPath, 'conduit-vault-vault-b-2026-01-01_10-00-00.enc');
+    for (const file of [ofA, ofB]) {
+      fs.writeFileSync(file, 'old');
+      fs.utimesSync(file, old, old);
+    }
+    const a = serviceFor('vault-a', backupPath, 'vault A');
+    await vi.waitFor(() => expect(fs.existsSync(ofA)).toBe(false));
+    expect(fs.existsSync(ofB)).toBe(true);
+    a.disable();
+  });
+});

@@ -1,15 +1,17 @@
 import './app-identity.js';
-import { app, BaseWindow, BrowserWindow, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, Menu, MenuItem, Tray, nativeImage, nativeTheme, ipcMain, shell, screen } from 'electron';
+import { app, BaseWindow, BrowserWindow, dialog, globalShortcut, KeyboardEvent as ElectronKeyboardEvent, MenuItem, powerMonitor, Tray, nativeImage, nativeTheme, ipcMain, safeStorage, shell, screen, session as electronSession } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import fixPath from 'fix-path';
 import { registerIpcHandlers } from './ipc/index.js';
+import { startTeamTrust } from './ipc/team-trust-ipc.js';
 import { setupAutoUpdater, stopPeriodicUpdateChecks, downloadedVersion } from './ipc/updater.js';
 import { OverlayManager } from './services/overlay/overlay-manager.js';
 import { logger } from './services/logger.js';
 import { AppState } from './services/state.js';
-import { writeAgentInstructions } from './services/agent-instructions.js';
+import { surfaceMainWindow } from './services/main-window.js';
+import { getExternalAgentHelperPath, writeAgentInstructions } from './services/agent-instructions.js';
 import {
   disableLocalNetworkWarnings,
   ensureLocalNetworkAccess,
@@ -17,16 +19,32 @@ import {
   localNetworkWarningsEnabled,
 } from './services/local-network.js';
 import { readAll, writeAll } from './ipc/ui-state.js';
-import { readSettings } from './ipc/settings.js';
+import { agentRulesKeyFile, checkAgentRules, readSettings } from './ipc/settings.js';
+import { readKeyStore } from './services/secure-store/key-store.js';
 import { windowBackground } from './services/appearance-palette.js';
-import { lockVaultFromMain } from './ipc/vault.js';
+import { lockWhenAwayFromMain } from './ipc/vault.js';
+import { lockAndHideOnClose } from './ipc/window-close-lock.js';
+import { currentQuitLine, reapplyNeedsYouBadge, runFromTray } from './ipc/tray.js';
+import { startAppMenu, type AppMenu } from './ipc/app-menu.js';
+import { deliverMenuAction } from './services/menu/menu-delivery.js';
+import { createQuitGuard } from './services/quit-guard.js';
+import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
+import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
+import { startKeepAwake } from './services/app-keep-awake.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
+import { startTrustEnding } from './ipc/vault-trust.js';
 import { appQuitFlush } from './services/vault/app-quit-flush.js';
+import { secretClipboard } from './services/secret-clipboard.js';
+import { onVaultsLocking } from './ipc/vault-events.js';
 import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
+import { systemResumed } from './services/relay/relay-resume.js';
+import { installPermissionPolicy } from './services/permission-policy.js';
+import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
-import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteSecondInstance } from './ipc/startup-vault.js';
-import { installZoomKeys, registerAppZoomKeyHandler, stepAppZoom } from './ipc/zoom-keys.js';
+import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteMainWindowShown, noteSecondInstance } from './ipc/startup-vault.js';
+import { sweepUnprotectedSecrets } from './ipc/key-store.js';
+import { installZoomKeys, stepAppZoom } from './ipc/zoom-keys.js';
 import { SKIP_SWITCH } from './services/vault/startup-modifiers.js';
 import { reportFullScreen, titleBarOptions } from './window-title-bar.js';
 
@@ -34,15 +52,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const isDev = !app.isPackaged;
-
-function isAppUrl(url: string): boolean {
-  try {
-    if (isDev) return new URL(url).origin === new URL(devServerUrl()).origin;
-    return fileURLToPath(url).startsWith(path.join(__dirname, '../dist'));
-  } catch {
-    return false;
-  }
-}
 
 // Fix process.env.PATH for packaged apps on macOS/Linux.
 // Packaged Electron apps launched from Finder inherit a minimal PATH that
@@ -72,6 +81,10 @@ if (!process.env.SHELL) {
 // errors that fire for every sub-resource on sites with untrusted certs).
 // Level 3 = FATAL only.  Our own console.log/warn output is unaffected.
 app.commandLine.appendSwitch('log-level', '3');
+
+// Every renderer runs in Chromium's sandbox, whatever its webPreferences say: the app's pages reach the
+// main process only through the preload's IPC bridge, and web sessions get nothing.
+app.enableSandbox();
 
 // Prevent uncaught errors from crashing the app
 process.on('uncaughtException', (err) => {
@@ -109,7 +122,7 @@ let pendingDeepLinkUrl: string | null = null;
 let pendingFilePath: string | null = null;
 let appReady = false;
 
-/** Handle incoming deep link URL (conduit://auth/callback#user_id=...&session=...) */
+/** Handle incoming deep link URL (conduit://auth/callback#user_id=...&session=...[&state=...]) */
 function handleDeepLink(url: string) {
   console.log('[main] Deep link received:', describeDeepLink(url));
 
@@ -133,12 +146,13 @@ function processDeepLink(url: string) {
   const params = new URLSearchParams(url.substring(hashIndex + 1));
   const userId = params.get('user_id');
   const session = params.get('session');
+  const signInState = params.get('state');
 
   console.log('[main] Parsed deep link — has user_id:', !!userId, 'has session:', !!session);
 
   if (userId && session) {
     const state = AppState.getInstance();
-    state.authService.handleDeepLinkSession(userId, session).catch((err) => {
+    state.authService.handleDeepLinkSession(userId, session, signInState).catch((err) => {
       console.error('[main] Failed to handle the session handoff:', err);
     });
   }
@@ -148,7 +162,7 @@ function processDeepLink(url: string) {
   // on a different Space — bounce the dock instead so the user notices but
   // their current Space is preserved. The window is also setVisibleOnAllWorkspaces
   // so the next user-initiated action surfaces it on the current Space.
-  const win = mainWindowRef;
+  const win = currentMainWindow();
   if (win) {
     if (win.isMinimized()) win.restore();
     if (isMac) {
@@ -172,7 +186,7 @@ if (!gotTheLock) {
   }
   if (devProtocolArgs) {
     // Best effort: a hard Ctrl-C can kill Electron first; focus reclaim covers that.
-    app.on('before-quit', () => {
+    onQuitting(() => {
       app.removeAsDefaultProtocolClient('conduit', process.execPath, devProtocolArgs);
     });
   }
@@ -187,15 +201,7 @@ if (!gotTheLock) {
     if (fileArg) handleFileOpen(fileArg);
     noteSecondInstance(commandLine);
 
-    // Focus existing window, or recreate if it was destroyed
-    const win = mainWindowRef;
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-    } else {
-      createWindow();
-    }
+    showMainWindow();
   });
 }
 
@@ -220,7 +226,7 @@ function handleFileOpen(filePath: string) {
 }
 
 function processFileOpen(filePath: string) {
-  const win = mainWindowRef;
+  const win = currentMainWindow();
   if (win) {
     if (win.isMinimized()) win.restore();
     if (isMac) {
@@ -239,13 +245,30 @@ app.on('open-file', (event, filePath) => {
 });
 
 // Keep a reference to prevent GC
-import { isQuitting, setIsQuitting } from './services/app-lifecycle.js';
+import { isQuitting, relaunchOnQuit, setIsQuitting, setRelaunchOnQuit } from './services/app-lifecycle.js';
 let tray: Tray | null = null;
+const windowCloseAction = systemCloseAction();
 let pickerWindow: BrowserWindow | null = null;
 let pickerOverlay: OverlayManager | null = null;
 let overlayManager: OverlayManager | null = null;
-let mainWindowRef: BrowserWindow | null = null;
 let stopIdleLock: (() => void) | null = null;
+let stopTrustEnding: (() => void) | null = null;
+
+function currentMainWindow(): BrowserWindow | null {
+  return AppState.getInstance().getMainWindow();
+}
+
+/** Brings the main window forward, or opens a new one and makes it the main window everywhere. */
+function showMainWindow(): BrowserWindow {
+  const state = AppState.getInstance();
+  const shown = state.mainWindow.get();
+  const win = surfaceMainWindow(state.mainWindow, openMainWindow);
+  // macOS does not always report 'show' for a window shown while the app is in the background.
+  state.webManager.showParkedViews(win);
+  // A new window counts its show from ready-to-show.
+  if (win === shown) noteMainWindowShown(win);
+  return win;
+}
 
 function getTrayIcon(): Electron.NativeImage {
   const base = isDev
@@ -312,7 +335,7 @@ function createPickerWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -341,6 +364,11 @@ function createPickerWindow() {
     pickerWindow?.show();
   });
 
+  installExternalLinkGuard(pickerWindow.webContents, {
+    isOwnUrl: isAppUrl,
+    openExternal: (url) => shell.openExternal(url),
+  });
+
   // The picker's toasts draw in an overlay of their own, over the picker.
   pickerOverlay = new OverlayManager(pickerWindow, { placement: 'cover' });
 
@@ -358,56 +386,14 @@ function createPickerWindow() {
   });
 }
 
-function createTray(mainWindow: BrowserWindow) {
+function createTray() {
   tray = new Tray(getTrayIcon());
   tray.setToolTip('Conduit');
-
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: 'Show Conduit',
-      click: () => {
-        if (mainWindow.isDestroyed()) return;
-        if (isMac) app.dock?.show().catch(() => {});
-        if (mainWindow.isVisible()) {
-          mainWindow.focus();
-        } else {
-          mainWindow.show();
-        }
-      },
-    },
-    {
-      label: 'Credential Picker',
-      accelerator: 'CmdOrCtrl+Shift+Space',
-      click: () => createPickerWindow(),
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit',
-      click: () => app.quit(),
-    },
-  ]);
-
-  if (isMac) {
-    // macOS: context menu on click is the standard tray behavior
-    tray.setContextMenu(contextMenu);
-  } else {
-    // Windows/Linux: left-click shows the window, right-click shows context menu.
-    // Using setContextMenu on Windows makes left-click open the menu instead of
-    // showing the window, so we handle right-click manually.
-    tray.on('right-click', () => {
-      tray?.popUpContextMenu(contextMenu);
-    });
-  }
+  runFromTray({ tray, platform: process.platform, startAtLogin: systemStartAtLogin(), showMainWindow, picker: createPickerWindow });
 
   tray.on('click', () => {
-    if (mainWindow.isDestroyed()) return;
     if (isMac) app.dock?.show().catch(() => {});
-    if (mainWindow.isVisible()) {
-      mainWindow.focus();
-    } else {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 
   // Windows/Linux: swap tray icon when system theme changes
@@ -419,10 +405,43 @@ function createTray(mainWindow: BrowserWindow) {
 }
 
 function sendMenuAction(action: string) {
-  if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-    mainWindowRef.webContents.send('menu-action', action);
-  }
+  deliverMenuAction(action, currentMainWindow(), () => {
+    if (isMac) app.dock?.show().catch(() => {});
+    return showMainWindow();
+  });
 }
+
+/** Runs when the app really quits; a quit the user declined at the question leaves these running. */
+function onQuitting(fn: () => void): void {
+  app.on('before-quit', (event) => {
+    if (!event.defaultPrevented) fn();
+  });
+}
+
+let appMenu: AppMenu | null = null;
+
+/** The question before a quit that would stop running chats or close sessions. */
+async function confirmQuit(line: string): Promise<boolean> {
+  const win = currentMainWindow();
+  const options = {
+    type: 'warning' as const,
+    message: 'Quit Conduit?',
+    detail: line,
+    buttons: ['Quit', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  };
+  const { response } = win && win.isVisible() ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return response === 0;
+}
+
+const quitGuard = createQuitGuard({
+  quitLine: currentQuitLine,
+  confirm: confirmQuit,
+  isQuitting,
+  quit: () => app.quit(),
+  declined: () => setRelaunchOnQuit(false),
+});
 
 // The current dev items, unchanged, after Home and a separator.
 function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
@@ -433,7 +452,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
     { role: 'toggleDevTools' },
     { type: 'separator' },
     {
-      label: 'Actual Size',
+      label: 'Actual size',
       accelerator: 'CmdOrCtrl+0',
       click: (_mi: MenuItem, win: BaseWindow | undefined, _ev: ElectronKeyboardEvent) => {
         const bw = win as BrowserWindow | undefined;
@@ -441,7 +460,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
       },
     },
     {
-      label: 'Zoom In',
+      label: 'Zoom in',
       accelerator: 'CmdOrCtrl+Plus',
       click: (_mi: MenuItem, win: BaseWindow | undefined, _ev: ElectronKeyboardEvent) => {
         const bw = win as BrowserWindow | undefined;
@@ -449,7 +468,7 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
       },
     },
     {
-      label: 'Zoom Out',
+      label: 'Zoom out',
       accelerator: 'CmdOrCtrl+-',
       click: (_mi: MenuItem, win: BaseWindow | undefined, _ev: ElectronKeyboardEvent) => {
         const bw = win as BrowserWindow | undefined;
@@ -460,246 +479,10 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
     { role: 'togglefullscreen' },
     { type: 'separator' },
     {
-      label: 'Trigger Test Toast',
+      label: 'Trigger test toast',
       click: () => sendMenuAction('dev:test-toast'),
     },
   ];
-}
-
-function buildAppMenu() {
-  const template: Electron.MenuItemConstructorOptions[] = [
-    // macOS app menu
-    ...(isMac
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              {
-                label: 'Settings',
-                accelerator: 'CmdOrCtrl+,',
-                click: () => sendMenuAction('settings'),
-              },
-              { type: 'separator' as const },
-              { role: 'hide' as const },
-              { role: 'hideOthers' as const },
-              { role: 'unhide' as const },
-              { type: 'separator' as const },
-              { role: 'quit' as const },
-            ],
-          } as Electron.MenuItemConstructorOptions,
-        ]
-      : []),
-    // File menu
-    {
-      label: 'File',
-      submenu: [
-        {
-          label: 'New Vault',
-          click: () => sendMenuAction('new-vault'),
-        },
-        {
-          label: 'Open Vault...',
-          accelerator: 'CmdOrCtrl+O',
-          click: () => sendMenuAction('open-vault'),
-        },
-        { type: 'separator' },
-        {
-          label: 'New Entry',
-          accelerator: 'CmdOrCtrl+E',
-          click: () => sendMenuAction('new-entry'),
-        },
-        {
-          label: 'New Folder',
-          accelerator: 'CmdOrCtrl+Shift+N',
-          click: () => sendMenuAction('new-folder'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Export',
-          click: () => sendMenuAction('export-vault'),
-        },
-        {
-          label: 'Import',
-          submenu: [
-            {
-              label: 'From Conduit Export...',
-              click: () => sendMenuAction('import-export'),
-            },
-            { type: 'separator' },
-            {
-              label: 'From Remote Desktop Manager...',
-              click: () => sendMenuAction('import-rdm'),
-            },
-          ],
-        },
-        { type: 'separator' },
-        {
-          label: 'Vault Management',
-          submenu: [
-            {
-              label: 'Save Vault',
-              accelerator: 'CmdOrCtrl+S',
-              click: () => sendMenuAction('save-vault'),
-            },
-            { type: 'separator' },
-            {
-              label: 'Switch Vault...',
-              click: () => sendMenuAction('switch-vault'),
-            },
-            {
-              label: 'Lock Vault',
-              accelerator: 'CmdOrCtrl+Shift+L',
-              click: () => sendMenuAction('lock-vault'),
-            },
-            {
-              label: 'Rename Vault...',
-              click: () => sendMenuAction('rename-vault'),
-            },
-            { type: 'separator' },
-            {
-              label: 'Change Password...',
-              click: () => sendMenuAction('change-vault-password'),
-            },
-          ],
-        },
-        { type: 'separator' },
-        {
-          label: 'Sign Out',
-          click: () => sendMenuAction('sign-out'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Settings',
-          accelerator: 'CmdOrCtrl+,',
-          click: () => sendMenuAction('settings'),
-        },
-        { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
-      ],
-    },
-    // Edit menu — required on macOS for Cmd+C/V/X/A to reach the renderer
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' },
-      ],
-    },
-    // View menu: Home in every build, the dev tools only in dev builds
-    {
-      label: 'View',
-      submenu: [
-        {
-          label: 'Home',
-          accelerator: 'CmdOrCtrl+Shift+H',
-          click: () => sendMenuAction('home'),
-        },
-        ...(isDev ? devViewMenuItems() : []),
-      ],
-    },
-    // Tools menu
-    {
-      label: 'Tools',
-      submenu: [
-        {
-          label: 'Password Generator',
-          accelerator: 'CmdOrCtrl+G',
-          click: () => sendMenuAction('password-generator'),
-        },
-        {
-          label: 'SSH Key Generator',
-          click: () => sendMenuAction('ssh-key-generator'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Close All Sessions',
-          click: async () => {
-            // Force-close all sessions on the main process (terminals, web, RDP, VNC)
-            await AppState.getInstance().closeAllSessions();
-            // Notify renderer to clear UI state
-            sendMenuAction('close-all-sessions');
-          },
-        },
-      ],
-    },
-    // Window menu (macOS only — on Windows these actions are on the title bar)
-    ...(isMac
-      ? [
-          {
-            label: 'Window',
-            submenu: [
-              { role: 'minimize' as const },
-              { role: 'zoom' as const },
-              { type: 'separator' as const },
-              { role: 'front' as const },
-            ],
-          },
-        ]
-      : []),
-    // Help menu
-    {
-      label: 'Help',
-      submenu: [
-        {
-          label: 'Conduit Help',
-          accelerator: 'F1',
-          click: () => {
-            const docsUrl = isDev
-              ? 'https://preview.conduitdesktop.com/docs'
-              : 'https://conduitdesktop.com/docs';
-            shell.openExternal(docsUrl);
-          },
-        },
-        {
-          label: 'Getting Started',
-          click: () => sendMenuAction('replay-onboarding'),
-        },
-        {
-          label: "What's New",
-          click: () => sendMenuAction('whats-new'),
-        },
-        { type: 'separator' },
-        {
-          label: 'Submit a Bug...',
-          click: () => sendMenuAction('submit-bug'),
-        },
-        {
-          label: 'Submit Feedback...',
-          click: () => sendMenuAction('submit-feedback'),
-        },
-        { type: 'separator' },
-        {
-          label: downloadedVersion
-            ? `Restart to Update to v${downloadedVersion}`
-            : 'Check for Updates...',
-          click: () => {
-            if (downloadedVersion) {
-              // Update already downloaded — restart to install
-              const win = mainWindowRef;
-              if (win) {
-                win.webContents.send('menu-action', 'install-update');
-              }
-            } else {
-              sendMenuAction('check-for-updates');
-            }
-          },
-        },
-        { type: 'separator' },
-        {
-          label: 'About Conduit',
-          click: () => sendMenuAction('about'),
-        },
-      ],
-    },
-  ];
-
-  const menu = Menu.buildFromTemplate(template);
-  Menu.setApplicationMenu(menu);
 }
 
 function createWindow(): BrowserWindow {
@@ -748,7 +531,7 @@ function createWindow(): BrowserWindow {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -760,6 +543,8 @@ function createWindow(): BrowserWindow {
     }
     if (saved?.isMaximized) mainWindow.maximize();
     mainWindow.show();
+    noteMainWindowShown(mainWindow);
+    reapplyNeedsYouBadge();
   });
 
   // macOS: keep the dock icon and Foreground activation policy in sync
@@ -788,23 +573,25 @@ function createWindow(): BrowserWindow {
 
     if (!isQuitting()) {
       event.preventDefault();
-      // Lock the vault (backend) before hiding, then notify renderer
-      lockVaultFromMain('window-close').then((closed) => {
-        const teamOpen = AppState.getInstance().teamVaultManager.getActiveVault() !== null;
-        if (!mainWindow.isDestroyed() && (closed || teamOpen)) {
-          mainWindow.webContents.send('vault-locked-by-system', { reason: 'window-closed' });
-        }
-        mainWindow.hide();
-      }).catch((err) => {
-        console.error('[main] Failed to lock vault on hide:', err);
-        mainWindow.hide();
-      });
+      const webManager = AppState.getInstance().webManager;
+      const hidingWebViews = {
+        isDestroyed: () => mainWindow.isDestroyed(),
+        webContents: mainWindow.webContents,
+        hide: () => {
+          webManager.parkViewsOnScreen(mainWindow);
+          // A Linux desktop with no tray would leave a hidden window no way back, so it is minimised instead.
+          if (windowCloseAction.now() === 'minimize') mainWindow.minimize();
+          else mainWindow.hide();
+          windowCloseAction.check();
+        },
+      };
+      void lockAndHideOnClose(hidingWebViews, { lockWhenAway: lockWhenAwayFromMain });
     }
   });
 
   attachStartupWindow(mainWindow);
   reportFullScreen(mainWindow);
-  installZoomKeys(mainWindow);
+  installZoomKeys(mainWindow, isDev);
   installExternalLinkGuard(mainWindow.webContents, {
     isOwnUrl: isAppUrl,
     openExternal: (url) => shell.openExternal(url),
@@ -819,6 +606,41 @@ function createWindow(): BrowserWindow {
   return mainWindow;
 }
 
+/** The main window plus what hangs off it. Only showMainWindow calls this, so the reference follows. */
+function openMainWindow(): BrowserWindow {
+  const mainWindow = createWindow();
+
+  // Toasts float in their own transparent window above native WebContentsViews and WebView2 popups.
+  overlayManager?.destroy();
+  overlayManager = new OverlayManager(mainWindow);
+
+  // Web views wait in the hidden session host while the window is hidden or gone.
+  AppState.getInstance().webManager.watchMainWindow(mainWindow);
+
+  // Forward window resize events to renderer so web views can re-sync bounds
+  mainWindow.on('resize', () => {
+    mainWindow.webContents.send('window-resized');
+  });
+
+  // Hide orphaned web session views when the renderer reloads (HMR, manual reload, crash recovery).
+  // Native WebContentsViews survive renderer reloads but React state resets, leaving them orphaned.
+  let rendererLoaded = false;
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (rendererLoaded) {
+      console.log('[main] Renderer reloaded — hiding orphaned web session views');
+      const state = AppState.getInstance();
+      state.webManager.hideAll();
+      // Clear stale toasts from overlay window
+      if (overlayManager) {
+        overlayManager.pushState({ toasts: [], update: null });
+      }
+    }
+    rendererLoaded = true;
+  });
+
+  return mainWindow;
+}
+
 app.whenReady().then(async () => {
   // Initialize production logging
   const logFile = await logger.init();
@@ -826,7 +648,24 @@ app.whenReady().then(async () => {
     console.log(`[main] Logging to: ${logFile}`);
   }
 
+  installPermissionPolicy(electronSession.defaultSession, isAppUrl, {
+    pageHoldsSecret: (contents) => AppState.getInstance().webManager.pageHoldsSecret(contents as { id: number } | null),
+    recheckPage: (contents) => AppState.getInstance().webManager.recheckPage(contents as { id: number } | null),
+  });
+  // Sites an agent's page script ran on that a run before could not clean; their pages count as scripted until done.
+  void AppState.getInstance().webManager.cleanScriptResidue();
+  electronSession.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    callback(AppState.getInstance().webManager.refusesWorkerScript(details.url, details.requestHeaders) ? { cancel: true } : {});
+  });
+  // Before anything acts on what agents may do: only rules the app itself saved are kept.
+  await checkAgentRules({
+    secureStore: safeStorage,
+    storeUsable: async () => (await readKeyStore(safeStorage, process.platform)).usable,
+    keyFile: agentRulesKeyFile,
+  });
+
   initStartupVault({ switchSet: app.commandLine.hasSwitch(SKIP_SWITCH) });
+  sweepUnprotectedSecrets();
   if (process.argv.some((arg) => arg.startsWith('conduit://'))) noteLaunchUrl();
 
   // Personal-vault sync needs app 'ready' (powerMonitor, window focus) and must exist before IPC.
@@ -837,7 +676,20 @@ app.whenReady().then(async () => {
   }
 
   registerIpcHandlers();
-  buildAppMenu();
+  onVaultsLocking(() => void secretClipboard().clearHeld());
+  app.prependListener('before-quit', (event) => void quitGuard.hold(event));
+  powerMonitor.on('shutdown', () => quitGuard.allowQuit());
+  powerMonitor.on('resume', systemResumed);
+  appMenu = startAppMenu({
+    mac: isMac,
+    send: sendMenuAction,
+    openHelp: () => shell.openExternal(isDev ? 'https://preview.conduitdesktop.com/docs' : 'https://conduitdesktop.com/docs'),
+    devViewItems: () => (isDev ? devViewMenuItems() : []),
+    updateVersion: () => downloadedVersion,
+  });
+  onQuitting(startTeamTrust(AppState.getInstance()));
+  startAppScheduler();
+  onQuitting(startKeepAwake(AppState.getInstance()));
 
   // Fire anonymous telemetry — no-op if POSTHOG_API_KEY isn't set or if
   // the user has opted out in Settings.
@@ -863,12 +715,13 @@ app.whenReady().then(async () => {
       refreshAgentMcpConfigs,
       reapStaleConduitMcpProcesses,
     } = await import('./services/mcp-migration.js');
-    const currentMcpPath = app.isPackaged
+    const currentMcpScript = app.isPackaged
       ? path.join(process.resourcesPath, 'mcp', 'dist', 'index.js')
       : path.resolve(app.getAppPath(), 'mcp', 'dist', 'index.js');
-    migrateStaleConduitMcpEntries(currentMcpPath);
-    refreshAgentMcpConfigs(currentMcpPath);
-    reapStaleConduitMcpProcesses(currentMcpPath);
+    const externalHelper = getExternalAgentHelperPath();
+    migrateStaleConduitMcpEntries(externalHelper);
+    refreshAgentMcpConfigs(externalHelper);
+    reapStaleConduitMcpProcesses(currentMcpScript);
   } catch (err) {
     console.warn('[main] MCP migration failed:', err);
   }
@@ -878,7 +731,7 @@ app.whenReady().then(async () => {
     import('./services/rdp/engines/build-helper.js').then(({ startupFreeRdpCheck, watchFreeRdpSources }) => {
       startupFreeRdpCheck();
       const stopWatching = watchFreeRdpSources();
-      app.on('before-quit', stopWatching);
+      onQuitting(stopWatching);
     }).catch((err) => {
       console.warn('[main] Failed to start FreeRDP background build:', err);
     });
@@ -893,36 +746,26 @@ app.whenReady().then(async () => {
 
   // The window background follows the scheme when the OS or the chosen theme flips the mode (spec 7.2).
   nativeTheme.on('updated', () => {
-    if (!mainWindowRef || mainWindowRef.isDestroyed()) return;
-    mainWindowRef.setBackgroundColor(windowBackground(readSettings(), nativeTheme.shouldUseDarkColors));
+    currentMainWindow()?.setBackgroundColor(windowBackground(readSettings(), nativeTheme.shouldUseDarkColors));
   });
 
   // Live UI scale adjustment from settings
   ipcMain.on('set-zoom-factor', (_event, factor: number) => {
-    if (mainWindowRef && !mainWindowRef.isDestroyed() && factor >= 0.75 && factor <= 1.5) {
-      mainWindowRef.webContents.setZoomFactor(factor);
-      mainWindowRef.webContents.send('zoom-factor-changed', factor);
+    const win = currentMainWindow();
+    if (win && factor >= 0.75 && factor <= 1.5) {
+      win.webContents.setZoomFactor(factor);
+      win.webContents.send('zoom-factor-changed', factor);
     }
   });
-
-  registerAppZoomKeyHandler(isDev);
 
   ipcMain.handle('get-zoom-factor', () => {
-    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-      return mainWindowRef.webContents.getZoomFactor();
-    }
-    return 1;
+    return currentMainWindow()?.webContents.getZoomFactor() ?? 1;
   });
 
-  const mainWindow = createWindow();
-  mainWindowRef = mainWindow;
-  AppState.getInstance().setMainWindow(mainWindow);
-  createTray(mainWindow);
-  stopIdleLock = startVaultIdleLock(() => mainWindowRef);
-
-  // ── Notification overlay (transparent BrowserWindow) ──
-  // Floats above native WebContentsViews and WebView2 popups.
-  overlayManager = new OverlayManager(mainWindow);
+  showMainWindow();
+  createTray();
+  stopIdleLock = startVaultIdleLock(currentMainWindow);
+  stopTrustEnding = startTrustEnding(AppState.getInstance());
 
   // ── Credential Picker IPC + global shortcut ─────────────────────
   ipcMain.handle('picker_close', () => {
@@ -935,11 +778,7 @@ app.whenReady().then(async () => {
     if (pickerWindow && !pickerWindow.isDestroyed()) {
       pickerWindow.close();
     }
-    if (mainWindow.isVisible()) {
-      mainWindow.focus();
-    } else {
-      mainWindow.show();
-    }
+    showMainWindow();
   });
 
   try {
@@ -949,27 +788,6 @@ app.whenReady().then(async () => {
   } catch (err) {
     console.warn('[main] Failed to register global shortcut for picker:', err);
   }
-
-  // Forward window resize events to renderer so web views can re-sync bounds
-  mainWindow.on('resize', () => {
-    mainWindow.webContents.send('window-resized');
-  });
-
-  // Hide orphaned web session views when the renderer reloads (HMR, manual reload, crash recovery).
-  // Native WebContentsViews survive renderer reloads but React state resets, leaving them orphaned.
-  let rendererLoaded = false;
-  mainWindow.webContents.on('did-finish-load', () => {
-    if (rendererLoaded) {
-      console.log('[main] Renderer reloaded — hiding orphaned web session views');
-      const state = AppState.getInstance();
-      state.webManager.hideAll();
-      // Clear stale toasts from overlay window
-      if (overlayManager) {
-        overlayManager.pushState({ toasts: [], update: null });
-      }
-    }
-    rendererLoaded = true;
-  });
 
   // Pull-model IPC: renderer asks for pending vault file on mount
   ipcMain.handle('get_pending_vault_file', () => {
@@ -999,8 +817,8 @@ app.whenReady().then(async () => {
       .then((status) => {
         const appName = localNetworkAppName(app.isPackaged);
         console.log(`[main] macOS local network access: ${status} (${appName})`);
-        if (status === 'denied' && localNetworkWarningsEnabled() && mainWindowRef && !mainWindowRef.isDestroyed()) {
-          mainWindowRef.webContents.send('local-network:blocked', { appName });
+        if (status === 'denied' && localNetworkWarningsEnabled()) {
+          currentMainWindow()?.webContents.send('local-network:blocked', { appName });
         }
       })
       .catch((err) => {
@@ -1026,25 +844,21 @@ app.whenReady().then(async () => {
       console.error('[updater] setupAutoUpdater failed:', err);
     });
 
-    // Rebuild menu when update is downloaded (dynamic label: "Restart to Update to vX.Y.Z")
+    // Rebuild menu when update is downloaded (dynamic label: "Restart to update to vX.Y.Z")
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     app.on('conduit:update-downloaded' as any, () => {
-      buildAppMenu();
+      appMenu?.refresh();
     });
   }
 
   app.on('activate', () => {
     if (isMac) app.dock?.show().catch(() => {});
-    const win = mainWindowRef;
-    if (win && !win.isDestroyed()) {
-      win.show();
-      win.focus();
-    } else if (BrowserWindow.getAllWindows().length === 0) {
-      const newWin = createWindow();
-      mainWindowRef = newWin;
-      AppState.getInstance().setMainWindow(newWin);
-    }
+    showMainWindow();
   });
+});
+
+app.on('will-quit', () => {
+  if (relaunchOnQuit()) app.relaunch();
 });
 
 app.on('window-all-closed', () => {
@@ -1052,11 +866,16 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', (event) => {
+  // The quit guard ran first and is asking the user; nothing below may start closing things.
+  if (event.defaultPrevented) return;
   setIsQuitting(true);
   // The first quit with a personal vault open waits for one bounded flush and lease release.
   if (appQuitFlush().beforeQuit(event)) return;
+  if (secretClipboard().beforeQuit(event, () => app.quit())) return;
   stopIdleLock?.();
   stopIdleLock = null;
+  stopTrustEnding?.();
+  stopTrustEnding = null;
   stopPeriodicUpdateChecks();
   globalShortcut.unregisterAll();
 
@@ -1080,6 +899,9 @@ app.on('before-quit', (event) => {
   try {
     const state = AppState.getInstance();
     state.webManager.destroyAll();
+    stopAppScheduler();
+    state.chatRecorder.stop();
+    state.chatHost.closeAll();
     state.mcpGatekeeper.shutdown();
     state.vaultLock.cleanup();
     state.networkLock.cleanup();

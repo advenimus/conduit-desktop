@@ -1,13 +1,11 @@
 /* Global rules (spec 2.7, 2.8). Element rules sit in @layer base so Tailwind utilities can still refine them. */
 
-/* Muted, faint and link text fail AA on a selected row, so the row re-scopes them. Tailwind utilities read the
+/* Muted and link text fail AA on a selected row, so the row re-scopes them. Tailwind utilities read the
    --color-* theme variables, which resolve on :root, so both names must be redeclared here. Rows only: a
    selected tab sits on its own surface, and the Home tab icon keeps --c-accent-text (spec 3.4). */
 :where([role="option"][aria-selected="true"], [role="treeitem"][aria-selected="true"], [role="row"][aria-selected="true"], [role="gridcell"][aria-selected="true"], [data-selected]) {
   --c-ink-muted: var(--c-ink-secondary);
   --color-ink-muted: var(--c-ink-secondary);
-  --c-ink-faint: var(--c-ink-secondary);
-  --color-ink-faint: var(--c-ink-secondary);
   --c-accent-text: var(--c-ink);
   --color-link: var(--c-ink);
   --c-accent-text-hover: var(--c-ink);
@@ -29,6 +27,17 @@
     user-select: none;
   }
 
+  /* The shell is exactly the window. A box that outgrows it is cut off, and the window itself never scrolls
+     or rubber-bands: clip, unlike hidden, also refuses the scroll that focus() and scrollIntoView() make. */
+  html:has([data-cv-app-shell]),
+  html:has([data-cv-app-shell]) body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  [data-cv-app-shell] {
+    overflow: clip;
+  }
+
   [data-os="macos"] body {
     -webkit-font-smoothing: antialiased;
   }
@@ -46,15 +55,26 @@
   }
 
   /* Drawn inside the element: an outside ring would be clipped by the tab strips, the side bar header and scrolling lists. */
-  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="treeitem"],
+  :where(button, [role="button"], [role="tab"], [role="treeitem"],
     [role="switch"], [role="radio"], a, summary, [tabindex],
     input:not([data-bare]), select, textarea):focus-visible {
     outline: 1px solid var(--c-focus);
     outline-offset: -1px;
   }
+  /* An icon-only button is small, so its ring is 2px, still inside the edge. */
+  [data-cv-icon-button]:focus-visible {
+    outline-width: 2px;
+    outline-offset: -2px;
+  }
   /* Choice cards too: the checked card's border is the accent, which the inset ring would cover exactly. */
   :where([data-cv-text-button], input[type="checkbox"], input[type="radio"], [data-cv-choice]):focus-visible {
     outline-offset: 2px;
+  }
+  /* Menu items and list options show focus as the neutral hover fill the pointer gives them, never a ring
+     (they are buttons with tabindex, so the first rule would ring them). Item utilities such as the danger fill still win. */
+  :where([role^="menuitem"], [role="option"]):focus-visible {
+    outline: none;
+    background-color: var(--c-menu-hover-bg);
   }
 
   ::-webkit-scrollbar {
@@ -102,7 +122,7 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.95);
+    transform: translateY(8px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -117,7 +137,7 @@
   }
   to {
     opacity: 0;
-    transform: translateY(8px) scale(0.95);
+    transform: translateY(8px) scale(0.98);
   }
 }
 
@@ -136,6 +156,24 @@
   }
   to {
     transform: translateX(-100%);
+  }
+}
+
+@keyframes cv-rise-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes cv-rise-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
   }
 }
 
@@ -170,14 +208,42 @@
   }
 }
 
+/* A chat title a small model made: the old title fades, then the new one comes in word by word. */
+@keyframes cv-title-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cv-title-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cv-title-wipe {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+/* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
 @layer utilities {
   .animate-toast-in {
-    animation: toast-in 0.2s ease-out;
+    animation: toast-in var(--c-motion-open) var(--c-ease-out);
   }
   .animate-toast-out {
-    animation: toast-out 0.2s ease-in forwards;
+    animation: toast-out var(--c-motion-close) var(--c-ease-out) forwards;
   }
-  /* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
   .animate-sidebar-in {
     animation: sidebar-in var(--c-motion-open) var(--c-ease-out);
   }
@@ -190,7 +256,26 @@
   .animate-pop-out {
     animation: cv-pop-out var(--c-motion-close) var(--c-ease-out) forwards;
   }
+  .animate-rise-in {
+    animation: cv-rise-in var(--c-motion-open) var(--c-ease-out);
+  }
+  .animate-rise-out {
+    animation: cv-rise-out var(--c-motion-close) var(--c-ease-out) forwards;
+  }
   .animate-indeterminate {
     animation: indeterminate 1.5s ease-in-out infinite;
+  }
+  .animate-title-out {
+    animation: cv-title-out var(--c-motion-fast) var(--c-ease-out) forwards;
+  }
+  .animate-title-in {
+    animation: cv-title-in var(--c-motion-close) var(--c-ease-out) both;
+  }
+  /* A soft edge three times narrower than the mask slides from the box's left to its right; the length comes inline. */
+  .animate-title-wipe {
+    mask-image: linear-gradient(to right, #000 33.33%, transparent 66.67%);
+    mask-size: 300% 100%;
+    mask-repeat: no-repeat;
+    animation: cv-title-wipe var(--c-motion-close) linear both;
   }
 }

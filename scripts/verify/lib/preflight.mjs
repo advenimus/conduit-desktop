@@ -4,15 +4,15 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { REPO } from './run-context.mjs';
-import { runCommand } from './proc.mjs';
+import { docker } from './docker.mjs';
 import { electronBinary } from './launcher.mjs';
 
 const MIN_NODE_MAJOR = 20;
 
 async function dockerRunning() {
-  const res = await runCommand('docker', ['info', '--format', '{{.ServerVersion}}'], { allowFailure: true, timeoutMs: 30_000, label: 'docker info' })
+  const res = await docker(['info', '--format', '{{.ServerVersion}}'], { allowFailure: true, timeoutMs: 30_000, label: 'docker info' })
     .catch((err) => ({ code: 1, stderr: err.message }));
-  if (res.code !== 0) throw new Error('Docker is not running (local Appwrite needs it). Start Docker Desktop and rerun.');
+  if (res.code !== 0) throw new Error('Docker is not running (local Appwrite needs it). Start OrbStack and rerun.');
   return res.stdout.trim();
 }
 

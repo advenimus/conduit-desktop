@@ -113,13 +113,12 @@ describe('team-crypto', () => {
   });
 
   describe('recovery passphrase', () => {
-    it('should generate a 6-word passphrase', () => {
-      const passphrase = generateRecoveryPassphrase();
-      const words = passphrase.split(' - ');
-      expect(words.length).toBe(6);
-      words.forEach((word) => {
-        expect(word.length).toBeGreaterThan(0);
-      });
+    it('holds at least 128 bits of entropy: 28 symbols drawn evenly from 32, in groups of 4', () => {
+      const samples = Array.from({ length: 2000 }, () => generateRecoveryPassphrase());
+      for (const code of samples) expect(code).toMatch(/^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){6}$/);
+      const symbolsAt = (i: number) => new Set(samples.map((code) => code.replaceAll('-', '')[i]));
+      const perSymbol = Math.log2(Math.min(...Array.from({ length: 28 }, (_, i) => symbolsAt(i).size)));
+      expect(28 * perSymbol).toBeGreaterThanOrEqual(128);
     });
 
     it('should generate different passphrases', () => {

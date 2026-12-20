@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, c
             data-value={option.value}
             onClick={() => onChange(option.value)}
             className={cx(
-              "inline-flex h-control-sm items-center gap-1 rounded px-2 text-label disabled:opacity-40",
+              "inline-flex h-control-sm items-center gap-1 rounded px-2 text-meta disabled:opacity-40",
               checked ? "bg-selected text-ink" : "text-ink-muted hover:text-ink",
             )}
           >

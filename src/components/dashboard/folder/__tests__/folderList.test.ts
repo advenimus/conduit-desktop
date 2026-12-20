@@ -6,7 +6,7 @@ import {
   collectFolderItems,
   filterFolderItems,
   openAllIds,
-  rowDescription,
+  rowDescriptionParts,
   sortFolderItems,
   type FolderListItem,
   type SortContext,
@@ -61,14 +61,14 @@ describe("collectFolderItems", () => {
   });
 });
 
-describe("rowDescription", () => {
+describe("rowDescriptionParts", () => {
   it("joins the host of connection types and the sub-folder path", () => {
     const list = items();
-    expect(rowDescription(byId(list, "w1"))).toBe("web01.example.com");
-    expect(rowDescription(byId(list, "w2"))).toBe("web02.example.com · in Web");
-    expect(rowDescription(byId(list, "e1"))).toBe("https://lb.example.com · in Web / Edge");
-    expect(rowDescription(byId(list, "cred"))).toBe("in Web");
-    expect(rowDescription(byId(list, "doc"))).toBeNull();
+    expect(rowDescriptionParts(byId(list, "w1"))).toEqual({ host: "web01.example.com", where: null });
+    expect(rowDescriptionParts(byId(list, "w2"))).toEqual({ host: "web02.example.com", where: "in Web" });
+    expect(rowDescriptionParts(byId(list, "e1"))).toEqual({ host: "https://lb.example.com", where: "in Web / Edge" });
+    expect(rowDescriptionParts(byId(list, "cred"))).toEqual({ host: null, where: "in Web" });
+    expect(rowDescriptionParts(byId(list, "doc"))).toEqual({ host: null, where: null });
   });
 });
 

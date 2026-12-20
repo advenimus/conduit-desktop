@@ -28,7 +28,7 @@ export default function TotpCountdown({ remaining, period }: { remaining: number
           style={{ transition: "stroke-dashoffset 1s linear" }}
         />
       </svg>
-      <span className={cx("text-label tabular-nums", isLow ? "text-danger" : "text-ink-muted")}>{remaining}s</span>
+      <span className={cx("text-meta tabular-nums", isLow ? "text-danger" : "text-ink-muted")}>{remaining}s</span>
     </div>
   );
 }

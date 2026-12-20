@@ -9,7 +9,6 @@ import {
   bodyText,
   clickSelector,
   clickText,
-  dispatchDocumentEvent,
   exists,
   invoke,
   mainEval,
@@ -21,14 +20,15 @@ import {
   withTimeout,
 } from './ui.mjs';
 
-const HUB_TEXT = 'Select a vault to get started';
+// With no vault open the window keeps its shell and the Vaults pane says this; the screen is still called 'hub'.
+const HUB_TEXT = 'Open or create a vault to get started';
 const AUTH_TEXT = 'Continue without signing in';
 const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const CONFIRM_INPUT = 'input[placeholder="Confirm master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 const UNLOCK_TIMEOUT_MS = 60_000;
 
-/** 'loading' | 'auth' | 'hub' | 'main'. The hub may have a dialog on top of it. */
+/** 'loading' | 'auth' | 'hub' (no vault open) | 'main'. The no-vault screen may have a dialog on top of it. */
 export async function currentScreen(device) {
   const text = await bodyText(device, { timeoutMs: 10_000 });
   if (text.includes(AUTH_TEXT)) return 'auth';
@@ -49,7 +49,7 @@ export function openDialogs(device) {
   return withTimeout(titles, 10_000, `${device.name}: read dialogs`);
 }
 
-/** "Continue without signing in" on the sign-in screen, then the vault hub. */
+/** "Continue without signing in" on the sign-in screen, then the no-vault screen. */
 export async function enterLocalMode(device) {
   await waitForScreen(device, 'auth');
   await clickText(device, AUTH_TEXT, { exact: true, selector: 'button' });
@@ -57,18 +57,60 @@ export async function enterLocalMode(device) {
 }
 
 /**
- * Signs `user` in the way the website does: a password session on the local Appwrite, then the
- * conduit://auth/callback deep link handed to the app's open-url handler. Resolves on the vault hub.
+ * Opens the website's sign-in page the way the Sign in button does, with the browser held back, and
+ * returns the state the app put on its address (the website echoes it on the handoff link).
  */
-export async function signIn(device, user) {
+async function openSignInPage(device) {
+  await mainEval(device, ({ shell }) => {
+    globalThis.__verifyOpenExternal = shell.openExternal;
+    globalThis.__verifyOpened = [];
+    shell.openExternal = async (url) => {
+      globalThis.__verifyOpened.push(url);
+    };
+  }, undefined, { label: 'hold the browser' });
+  let opened = [];
+  try {
+    await invoke(device, 'auth_open_login');
+  } finally {
+    opened = await mainEval(device, ({ shell }) => {
+      shell.openExternal = globalThis.__verifyOpenExternal;
+      return globalThis.__verifyOpened;
+    }, undefined, { label: 'release the browser' });
+  }
+  const state = opened.length ? new URL(opened[opened.length - 1]).searchParams.get('state') : null;
+  if (!state) throw new Error(`${device.name}: the sign-in page opened with no state`);
+  return state;
+}
+
+/**
+ * Hands `user`'s session to the app the way the website does: a password session on the local
+ * Appwrite, then the conduit://auth/callback link echoing the sign-in's state, through open-url. When
+ * the app asks before switching accounts, the user agrees.
+ */
+export async function handOverSignIn(device, user) {
   const { userId, sessionSecret } = await passwordSession(user);
-  const url = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}`;
-  await mainEval(device, ({ app }, link) => {
+  const state = await openSignInPage(device);
+  const url = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}&state=${state}`;
+  await mainEval(device, ({ app, dialog }, link) => {
+    if (!globalThis.__verifyAgreesToSignIn) {
+      globalThis.__verifyAgreesToSignIn = true;
+      const real = dialog.showMessageBox;
+      dialog.showMessageBox = async (...args) => {
+        const options = args.find((a) => a && typeof a === 'object' && typeof a.message === 'string');
+        if (options?.message.startsWith('Sign in to Conduit as ')) return { response: 0, checkboxChecked: false };
+        return real.apply(dialog, args);
+      };
+    }
     app.emit('open-url', { preventDefault() {} }, link);
   }, url, { label: 'deliver auth deep link' });
+}
+
+/** Signs `user` in through handOverSignIn. Resolves on the no-vault screen. */
+export async function signIn(device, user) {
+  await handOverSignIn(device, user);
   const state = await waitFor(async () => {
     const s = await invoke(device, 'auth_get_state', undefined, { timeoutMs: 10_000 });
-    return s?.isAuthenticated && s.profile ? s : null;
+    return s?.isAuthenticated && s.profile && s.user?.email?.toLowerCase() === user.email.toLowerCase() ? s : null;
   }, { timeoutMs: 30_000, label: `${device.name}: signed in as ${user.email}` });
   await waitForScreen(device, 'hub');
   return { email: state.user?.email ?? null, tier: state.profile?.tier?.name ?? null };
@@ -79,7 +121,7 @@ export async function signOut(device) {
 }
 
 async function dismissBiometricOffer(device, text) {
-  if (text.includes('Not Now')) await clickText(device, 'Not Now', { exact: true, selector: 'button', timeoutMs: 5_000 });
+  if (text.includes('Not now')) await clickText(device, 'Not now', { exact: true, selector: 'button', timeoutMs: 5_000 });
 }
 
 /**
@@ -96,8 +138,18 @@ export function waitForUnlockOutcome(device, { timeoutMs = UNLOCK_TIMEOUT_MS } =
       return (await readSyncState(device))?.vault ? { outcome: 'unlocked' } : null;
     }
     const dialogs = await openDialogs(device);
-    // `text` was read before the dialog check and can predate the dialog: read it again.
-    if (dialogs.length > 0) return { outcome: 'dialog', dialogs, text: await bodyText(device, { timeoutMs: 10_000 }) };
+    if (dialogs.length > 0) {
+      // `text` was read before the dialog check and can predate both the dialog and the hub leaving: a
+      // dialog the open vault raises right after unlocking (such as Syncing paused) is not an outcome.
+      // The unlock form closes only after the open call returns, so the Hub can still show beside it; a
+      // vault that sync_get_state already names has finished opening, so its dialog is not an outcome.
+      const fresh = await bodyText(device, { timeoutMs: 10_000 });
+      if (await invoke(device, 'vault_is_unlocked', undefined, { timeoutMs: 10_000 })) {
+        if ((await readSyncState(device))?.vault) return { outcome: 'unlocked' };
+        if (!fresh.includes(HUB_TEXT)) return null;
+      }
+      return { outcome: 'dialog', dialogs, text: fresh };
+    }
     if (!text.includes('Please wait...') && (await existsIn(device, SELECTORS.dialogError, { scope: '[data-dialog-content]' }))) {
       return { outcome: 'error', text };
     }
@@ -113,14 +165,14 @@ async function expectUnlocked(device, action) {
   return res;
 }
 
-/** Hub "New Vault" with the save dialog answered `filePath`, then the create form. */
+/** "New vault" in the Vaults pane with no vault open, the save dialog answered `filePath`, then the create form. */
 export async function createVault(device, filePath, password) {
   if (fs.existsSync(filePath)) {
     throw new Error(`createVault: ${filePath} already exists, so the hub would open it instead; another scenario or suite used this folder`);
   }
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, filePath);
-  await clickText(device, 'New Vault', { exact: true, selector: 'button' });
+  await clickText(device, 'New vault', { exact: true, selector: 'button' });
   await waitForText(device, 'Set a master password');
   await typeInto(device, PASSWORD_INPUT, password);
   await typeInto(device, CONFIRM_INPUT, password);
@@ -129,24 +181,35 @@ export async function createVault(device, filePath, password) {
 }
 
 /**
- * Hub "Open Vault File" with the open dialog answered `filePath`, then the unlock form.
+ * "Open vault file" in the Vaults pane with no vault open, the open dialog answered `filePath`, then the unlock form.
  * Returns the outcome (see waitForUnlockOutcome) instead of throwing, so sync scenarios can
  * assert on take-over and error dialogs. Pass {expect: 'unlocked'} to throw on anything else.
  */
 export async function openVault(device, filePath, password, { expect } = {}) {
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, filePath);
-  await clickText(device, 'Open Vault File', { exact: true, selector: 'button' });
-  await waitForText(device, 'Unlock Vault');
+  await clickText(device, 'Open vault file', { exact: true, selector: 'button' });
+  await waitForText(device, 'Unlock vault');
   await typeInto(device, PASSWORD_INPUT, password);
   await clickSelector(device, SUBMIT);
   if (expect === 'unlocked') return expectUnlocked(device, `open ${filePath}`);
   return waitForUnlockOutcome(device);
 }
 
-/** Locks through the renderer (same path as the menu), then waits for the hub. */
+/**
+ * Locks every vault the way Lock all vaults does once the user has said go (the store action, awaited,
+ * so the window has finished updating), which leaves the window in the app with locked rows and the
+ * Vaults pane's no-vault block, where the flows that open a vault again start. The warning before it and the menu item
+ * have their own scenario in the chats suite.
+ */
 export async function lockVault(device) {
-  await dispatchDocumentEvent(device, 'conduit:lock-vault');
+  await withTimeout(
+    device.page.evaluate(`import('/src/stores/vaultStore.ts').then(async (m) => {
+      await m.useVaultStore.getState().lockAllVaults();
+    })`),
+    60_000,
+    `${device.name}: lock every vault`,
+  );
   await waitForScreen(device, 'hub');
 }
 

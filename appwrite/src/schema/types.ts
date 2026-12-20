@@ -42,6 +42,8 @@ export interface ForeignKey {
 
 export interface TableSpec {
   name: string;
+  /** Only the authenticated service may query this table, including duplicate checks. */
+  serviceOnly?: boolean;
   /** Primary key columns. A single key column is stored as the row's $id. */
   primaryKey: readonly string[];
   columns: Record<string, ColumnSpec>;

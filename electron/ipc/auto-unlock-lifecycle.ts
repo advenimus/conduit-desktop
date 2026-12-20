@@ -1,12 +1,13 @@
 /**
  * What happens to a saved unlock when the rest of the app changes (docs/AUTO_UNLOCK.md 3.6, 3.7):
- * password changes re-seal it, sign-out and any change of account forget it, release and Make my
- * own copy move or drop it. Everything here is best effort: it logs, tells the renderer, and never
+ * password changes re-seal that vault's, sign-out and any change of account forget them all, release
+ * and Make my own copy move or drop that vault's. Other vaults that open at start keep theirs. Everything here is best effort: it logs, tells the renderer, and never
  * throws into the flow that called it.
  */
 
 import type { AutoUnlockStore } from '../services/vault/auto-unlock-store.js';
-import { vaultDisplayName, type StartupVault } from './startup-vault-core.js';
+import { vaultDisplayName } from './startup-vault-core.js';
+import { encodeStartupVaults, parseStartupVaults, savedUnlockLineages, type StartupItem, type StartupVaults, type StoredStartup } from './startup-plan.js';
 
 export type ForgetReason = 'sign-out' | 'account' | 'release' | 'own-copy';
 
@@ -17,12 +18,11 @@ export type AutoUnlockEvent =
 
 export interface LifecycleDeps {
   readonly store: AutoUnlockStore;
-  readStartup(): StartupVault | null;
-  writeStartup(next: StartupVault | null): void;
+  /** settings.startup_vault as stored. */
+  readStartup(): StoredStartup;
+  writeStartup(next: StoredStartup): void;
   notify(event: AutoUnlockEvent): void;
   lineageForPath(vaultPath: string): Promise<string | null>;
-  currentLineageId(): string | null;
-  currentPath(): string;
   userId(): string | null;
 }
 
@@ -32,28 +32,54 @@ function errName(err: unknown): string {
   return err instanceof Error ? err.name : 'Error';
 }
 
-function savedStartup(deps: LifecycleDeps): { readonly path: string; readonly lineageId: string } | null {
-  const sv = deps.readStartup();
-  if (sv?.kind !== 'personal' || sv.lineageId === null) return null;
-  return deps.store.hasEntry(sv.lineageId) ? { path: sv.path, lineageId: sv.lineageId } : null;
+type PersonalItem = Extract<StartupItem, { readonly kind: 'personal' }>;
+
+function readList(deps: LifecycleDeps): StartupVaults {
+  return parseStartupVaults(deps.readStartup());
 }
 
-/** Captured before a password change: the open vault has the saved unlock. */
-export function savedUnlockForCurrent(deps: LifecycleDeps): boolean {
+function writeList(deps: LifecycleDeps, list: StartupVaults): void {
+  deps.writeStartup(encodeStartupVaults(list));
+}
+
+function itemAt(list: StartupVaults, vaultPath: string): PersonalItem | null {
+  return (list ?? []).find((o): o is PersonalItem => o.kind === 'personal' && o.path === vaultPath) ?? null;
+}
+
+/** The vault at `vaultPath` opens at start and has a saved unlock. */
+function savedAt(deps: LifecycleDeps, vaultPath: string): PersonalItem | null {
+  const item = itemAt(readList(deps), vaultPath);
+  return item !== null && item.lineageId !== null && deps.store.hasEntry(item.lineageId) ? item : null;
+}
+
+/** Forgets one vault's saved unlock; true when it had one. */
+function forgetItem(deps: LifecycleDeps, item: PersonalItem | null): boolean {
+  return item?.lineageId != null && deps.store.removeEntry(item.lineageId);
+}
+
+/** Captured before a password change: the vault at `vaultPath` has a saved unlock. */
+export function savedUnlockAt(deps: LifecycleDeps, vaultPath: string): boolean {
   try {
-    return savedStartup(deps)?.path === deps.currentPath();
+    return savedAt(deps, vaultPath) !== null;
   } catch (err) {
     console.warn(`${LOG} could not check the saved unlock`, { name: errName(err) });
     return false;
   }
 }
 
-async function currentLineage(deps: LifecycleDeps): Promise<string | null> {
+/** The vault's lineage now (a private vault's follows its salt), else the lineage it opened with. */
+async function lineageNow(deps: LifecycleDeps, vault: ChangedVault): Promise<string> {
   try {
-    return (await deps.lineageForPath(deps.currentPath())) ?? deps.currentLineageId();
+    return (await deps.lineageForPath(vault.path)) ?? vault.lineageId;
   } catch {
-    return deps.currentLineageId();
+    return vault.lineageId;
   }
+}
+
+/** The open vault whose password changed: its file and the lineage it is open under. */
+export interface ChangedVault {
+  readonly path: string;
+  readonly lineageId: string;
 }
 
 /**
@@ -61,19 +87,23 @@ async function currentLineage(deps: LifecycleDeps): Promise<string | null> {
  * the vault's current lineage (a private vault's lineage follows its salt) and move the startup
  * vault to it. A refused seal forgets the old entry and says so.
  */
-export async function resealAfterPasswordChange(deps: LifecycleDeps, wasOn: boolean, next: string): Promise<void> {
+export async function resealAfterPasswordChange(deps: LifecycleDeps, vault: ChangedVault, wasOn: boolean, next: string): Promise<void> {
   if (!wasOn) return;
-  const name = vaultDisplayName(deps.currentPath());
+  const vaultPath = vault.path;
+  const name = vaultDisplayName(vaultPath);
+  const list = readList(deps);
+  const before = itemAt(list, vaultPath);
   try {
-    const lineageId = await currentLineage(deps);
-    if (lineageId === null) throw new Error('the vault lineage is unknown');
-    const sealed = await deps.store.sealPassword(lineageId, deps.userId(), next);
+    const lineageId = await lineageNow(deps, vault);
+    const others = savedUnlockLineages((list ?? []).filter((o) => o !== before));
+    const sealed = await deps.store.sealPassword(lineageId, deps.userId(), next, others);
     if (!sealed.ok) throw new Error(`seal refused: ${sealed.reason}`);
-    deps.writeStartup({ kind: 'personal', path: deps.currentPath(), lineageId });
+    const moved: StartupItem = { kind: 'personal', path: vaultPath, lineageId };
+    writeList(deps, (list ?? [moved]).map((o) => (o === before ? moved : o)));
     console.info(`${LOG} saved unlock updated after a password change`);
     deps.notify({ kind: 'resealed', name });
   } catch (err) {
-    deps.store.removeAll();
+    forgetItem(deps, before);
     console.warn(`${LOG} saved unlock could not follow the password change; forgotten`, { name: errName(err), message: err instanceof Error ? err.message : '' });
     deps.notify({ kind: 'reseal-failed', name });
   }
@@ -96,10 +126,11 @@ export function forgetAll(deps: LifecycleDeps, reason: 'sign-out' | 'account'): 
 /** The open vault was released: it stops opening at startup here and its saved unlock goes. */
 export function afterRelease(deps: LifecycleDeps, releasedPath: string): void {
   try {
-    const sv = deps.readStartup();
-    if (sv?.kind !== 'personal' || sv.path !== releasedPath) return;
-    deps.store.removeAll();
-    deps.writeStartup({ kind: 'hub' });
+    const list = readList(deps);
+    const item = itemAt(list, releasedPath);
+    if (item === null) return;
+    forgetItem(deps, item);
+    writeList(deps, (list ?? []).filter((o) => o !== item));
     deps.notify({ kind: 'forgotten', reason: 'release', name: vaultDisplayName(releasedPath) });
   } catch (err) {
     console.warn(`${LOG} release follow-up failed`, { name: errName(err) });
@@ -109,10 +140,12 @@ export function afterRelease(deps: LifecycleDeps, releasedPath: string): void {
 /** Make my own copy of the startup vault: the copy opens at startup instead, with no saved unlock. */
 export function afterOwnCopy(deps: LifecycleDeps, originalPath: string, copy: { readonly path: string; readonly lineageId: string }): void {
   try {
-    const sv = deps.readStartup();
-    if (sv?.kind !== 'personal' || sv.path !== originalPath) return;
-    const hadSaved = deps.store.removeAll() > 0;
-    deps.writeStartup({ kind: 'personal', path: copy.path, lineageId: copy.lineageId });
+    const list = readList(deps);
+    const item = itemAt(list, originalPath);
+    if (item === null) return;
+    const hadSaved = forgetItem(deps, item);
+    const mine: StartupItem = { kind: 'personal', path: copy.path, lineageId: copy.lineageId };
+    writeList(deps, (list ?? []).map((o) => (o === item ? mine : o)));
     if (hadSaved) deps.notify({ kind: 'forgotten', reason: 'own-copy', name: vaultDisplayName(originalPath) });
   } catch (err) {
     console.warn(`${LOG} own copy follow-up failed`, { name: errName(err) });

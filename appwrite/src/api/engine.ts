@@ -5,9 +5,10 @@ import { checkRow, coerce, defaultFor, rowIdFor, singleKey } from './codec.ts';
 import type { Ctx } from './context.ts';
 import { ApiError, denied } from './errors.ts';
 import { type Filter, type Order, type Row, sortRows, validateFilters, validateOrder } from './filters.ts';
-import { policyFor } from './policies.ts';
+import { type TablePolicy, policyFor } from './policies.ts';
 import { type Projection, parseSelect, project } from './select.ts';
 import { type Effects, hooksFor, insertScopes } from './triggers.ts';
+import { checkQueryKey, guardVaultChange } from './vault-version.ts';
 
 export type SingleMode = 'one' | 'maybe' | undefined;
 
@@ -26,6 +27,7 @@ export interface QueryRequest {
   values?: unknown;
   onConflict?: string;
   ignoreDuplicates?: boolean;
+  key_version?: number;
   /** Write requests return rows only when the client chained .select(). */
   returning?: boolean;
 }
@@ -97,6 +99,23 @@ export class Engine {
       throw new ApiError('42P01', `relation "public.${String(req.table)}" does not exist`);
     }
     const spec = tableSpec(req.table);
+    if (spec.serviceOnly && !this.ctx.isService) throw new ApiError('42501', 'service access required');
+    if (!this.ctx.isService && (spec.name === 'team_vault_members' || spec.name === 'vault_key_wraps')) {
+      // Shipped desktops require these reads before removal and local rekey, but
+      // ignore errors on their subsequent writes. The write fence also covers offline clients.
+      if (spec.name === 'team_vault_members' && req.op === 'select' && typeof req.select === 'string' && Array.isArray(req.filters)) {
+        const hasVault = req.filters.some((f) => f?.column === 'team_vault_id' && f.op === 'eq');
+        const own = req.filters.some((f) => f?.column === 'user_id' && f.op === 'eq' && f.value === this.ctx.uid);
+        const role = req.select.trim() === 'role' && req.single === 'one' && req.filters.length === 2 && own;
+        const list = req.select.trim() === 'user_id' && req.filters.length === 1;
+        if (hasVault && (role || list)) {
+          throw new ApiError('42501', 'Update Conduit before managing a team vault.', 403, null, 'vault_client_update_required');
+        }
+      }
+      if (req.op !== 'select' && !(spec.name === 'team_vault_members' && req.op === 'update')) {
+        throw new ApiError('42501', 'Update Conduit to change vault membership and keys together.', 403, null, 'vault_client_update_required');
+      }
+    }
     switch (req.op) {
       case 'select':
         return this.select(spec, req);
@@ -121,10 +140,28 @@ export class Engine {
   }
 
   async visible(spec: TableSpec, filters: readonly Filter[], order: readonly Order[] = []): Promise<Row[]> {
-    const rows = await this.uow.list(spec, filters, { order });
+    if (this.ctx.isService) return this.uow.list(spec, filters, { order });
+    const policy = policyFor(spec.name);
+    const check = policy.select;
+    if (!check) return [];
     const out: Row[] = [];
-    for (const r of rows) if (await this.canSee(spec, r)) out.push(r);
+    for (const r of await this.scoped(spec, policy, filters, order)) if (await check(r, this.ctx)) out.push(r);
     return out;
+  }
+
+  /**
+   * The rows a signed-in caller's request may touch: the request's filters plus the table's scope,
+   * read in the database. The row rules still decide each row.
+   */
+  private async scoped(spec: TableSpec, policy: TablePolicy, filters: readonly Filter[], order: readonly Order[]): Promise<Row[]> {
+    const sets = policy.scope ? await policy.scope(this.ctx) : [[]];
+    if (sets.length === 1) return this.uow.list(spec, [...filters, ...sets[0]!], { order });
+    const found = new Map<string, Row>();
+    for (const extra of sets) {
+      const rows = await this.uow.list(spec, [...filters, ...extra]);
+      for (const r of rows) found.set(rowIdFor(spec, r), r);
+    }
+    return sortRows(spec, [...found.values()], order);
   }
 
   async shape(rows: Row[], p: Projection): Promise<Row[]> {
@@ -203,11 +240,12 @@ export class Engine {
 
   // ---- writes ------------------------------------------------------------------------------------
 
-  async insertRow(spec: TableSpec, input: Row, opts: { asService?: boolean } = {}): Promise<Row> {
+  async insertRow(spec: TableSpec, input: Row, opts: { asService?: boolean; query?: QueryRequest } = {}): Promise<Row> {
     const row: Row = { ...input };
     for (const [name, col] of Object.entries(spec.columns)) {
       if (!(name in row)) row[name] = defaultFor(col, this.uow.now);
     }
+    await guardVaultChange(this.ctx, spec.name, row);
     for (const scope of [...insertScopes(spec.name, row), ...this.uniqueScopes(spec, row)]) await this.uow.guard(scope);
     const hooks = hooksFor(spec.name);
     const final = hooks.beforeInsert ? await hooks.beforeInsert(row, this.ctx) : row;
@@ -215,6 +253,7 @@ export class Engine {
       const check = policyFor(spec.name).insert;
       if (!check || !(await check(final, this.ctx))) throw denied(spec.name);
     }
+    if (opts.query) await checkQueryKey(this.ctx, spec.name, row, input, opts.query.key_version);
     checkRow(spec, final);
     await this.checkUnique(spec, final, null);
     await this.checkForeignKeys(spec, final, null);
@@ -223,7 +262,8 @@ export class Engine {
     return final;
   }
 
-  async updateRow(spec: TableSpec, oldRow: Row, patch: Row, opts: { asService?: boolean } = {}): Promise<Row> {
+  async updateRow(spec: TableSpec, oldRow: Row, patch: Row, opts: { asService?: boolean; query?: QueryRequest } = {}): Promise<Row> {
+    await guardVaultChange(this.ctx, spec.name, oldRow);
     const merged: Row = { ...oldRow, ...patch };
     const selfId = rowIdFor(spec, oldRow);
     const before = new Set(this.uniqueScopes(spec, oldRow));
@@ -235,6 +275,7 @@ export class Engine {
       const check = policy.updateCheck ?? policy.update;
       if (!check || !(await check(final, this.ctx))) throw denied(spec.name);
     }
+    if (opts.query) await checkQueryKey(this.ctx, spec.name, oldRow, patch, opts.query.key_version);
     checkRow(spec, final);
     if (rowIdFor(spec, final) !== selfId) throw new ApiError('42501', `the key of ${spec.name} cannot change`);
     await this.checkUnique(spec, final, selfId);
@@ -245,6 +286,7 @@ export class Engine {
   }
 
   async deleteRow(spec: TableSpec, row: Row): Promise<void> {
+    await guardVaultChange(this.ctx, spec.name, row);
     this.uow.stage('delete', spec, row);
     const key = singleKey(spec);
     if (key) {
@@ -291,16 +333,16 @@ export class Engine {
     const inputs = (Array.isArray(req.rows) ? req.rows : [req.rows]).map((r) => coerceInput(spec, r));
     const out: Row[] = [];
     if (req.op === 'insert') {
-      for (const input of inputs) out.push(await this.insertRow(spec, input));
+      for (const input of inputs) out.push(await this.insertRow(spec, input, { query: req }));
       return this.returning(spec, req, out);
     }
     const target = req.onConflict ? req.onConflict.split(',').map((c) => c.trim()).filter(Boolean) : [...spec.primaryKey];
-    for (const c of target) if (!(c in spec.columns)) throw new ApiError('42703', `column ${spec.name}.${c} does not exist`);
+    for (const c of target) if (!Object.hasOwn(spec.columns, c)) throw new ApiError('42703', `column ${spec.name}.${c} does not exist`);
     for (const input of inputs) {
       const proposed: Row = { ...input };
       for (const [name, col] of Object.entries(spec.columns)) if (!(name in proposed)) proposed[name] = defaultFor(col, this.uow.now);
       if (target.some((c) => proposed[c] === null || proposed[c] === undefined)) {
-        out.push(await this.insertRow(spec, input));
+        out.push(await this.insertRow(spec, input, { query: req }));
         continue;
       }
       if (!enforcedByIndex(spec, target)) {
@@ -308,7 +350,7 @@ export class Engine {
       }
       const existing = await this.uow.first(spec, target.map((c) => ({ column: c, op: 'eq' as const, value: proposed[c] })));
       if (!existing) {
-        out.push(await this.insertRow(spec, input));
+        out.push(await this.insertRow(spec, input, { query: req }));
         continue;
       }
       if (req.ignoreDuplicates) continue;
@@ -319,19 +361,24 @@ export class Engine {
           throw new ApiError('42501', `new row violates row-level security policy (USING expression) for table "${spec.name}"`);
         }
       }
-      out.push(await this.updateRow(spec, existing, input));
+      out.push(await this.updateRow(spec, existing, input, { query: req }));
     }
     return this.returning(spec, req, out);
   }
 
   private async targets(spec: TableSpec, req: QueryRequest, using: 'update' | 'delete'): Promise<Row[]> {
     const filters = normalizeFilters(spec, validateFilters(spec, req.filters));
-    let rows = await this.uow.list(spec, filters);
-    if (!this.ctx.isService) {
-      const check = policyFor(spec.name)[using];
-      const kept: Row[] = [];
-      for (const r of rows) if (check && (await this.canSee(spec, r)) && (await check(r, this.ctx))) kept.push(r);
-      rows = kept;
+    let rows: Row[];
+    if (this.ctx.isService) {
+      rows = await this.uow.list(spec, filters);
+    } else {
+      const policy = policyFor(spec.name);
+      const check = policy[using];
+      if (!check || !policy.select) return [];
+      rows = [];
+      for (const r of await this.scoped(spec, policy, filters, [])) {
+        if ((await policy.select(r, this.ctx)) && (await check(r, this.ctx))) rows.push(r);
+      }
     }
     const order = validateOrder(spec, req.order);
     const sorted = sortRows(spec, rows, order);
@@ -341,13 +388,17 @@ export class Engine {
   private async update(spec: TableSpec, req: QueryRequest): Promise<QueryResult> {
     const patch = coerceInput(spec, req.values);
     const out: Row[] = [];
-    for (const row of await this.targets(spec, req, 'update')) out.push(await this.updateRow(spec, row, patch));
+    for (const row of await this.targets(spec, req, 'update')) out.push(await this.updateRow(spec, row, patch, { query: req }));
     return this.returning(spec, req, out);
   }
 
   private async remove(spec: TableSpec, req: QueryRequest): Promise<QueryResult> {
     const rows = await this.targets(spec, req, 'delete');
-    for (const row of rows) await this.deleteRow(spec, row);
+    for (const row of rows) {
+      await guardVaultChange(this.ctx, spec.name, row);
+      await checkQueryKey(this.ctx, spec.name, row, null, req.key_version);
+      await this.deleteRow(spec, row);
+    }
     return this.returning(spec, req, rows);
   }
 }

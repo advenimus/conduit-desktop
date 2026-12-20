@@ -1,0 +1,10 @@
+{
+  "comment": "The WebSocket close codes the relay sends and what each means; docs/RELAY.md states them. The relay, the desktop and the phone each check theirs against this file.",
+  "session": 4401,
+  "plan": 4403,
+  "link": 4404,
+  "replaced": 4409,
+  "policy": 1008,
+  "restart": 1012,
+  "slow_reader": 1013
+}

@@ -20,6 +20,10 @@ export interface Team {
   max_seats: number;
   created_at: string;
   updated_at: string;
+  /** Whether a team admin lets members trust the team's vaults for agents; null on a team older than the setting. */
+  agent_trust_allowed?: boolean | null;
+  /** Whether a team admin lets agents save team memories; null on a team older than the setting, which means on. */
+  agent_memory_allowed?: boolean | null;
 }
 
 export interface TeamMember {
@@ -322,7 +326,7 @@ export class TeamService {
 
   // ---------- Audit ----------
 
-  /** Record an audit event. */
+  /** Records an audit event; rejects with the server's `code` when it refuses the row. */
   async recordAuditEvent(event: {
     teamId: string;
     teamVaultId?: string;
@@ -336,7 +340,7 @@ export class TeamService {
     if (!state.isAuthenticated || !state.user) return;
 
     const db = this.getDb();
-    await db
+    const { error } = await db
       .from('vault_audit_log')
       .insert({
         team_id: event.teamId,
@@ -349,6 +353,7 @@ export class TeamService {
         target_name: event.targetName ?? null,
         details: event.details ?? {},
       });
+    if (error) throw Object.assign(new Error(error.message), { code: error.code });
   }
 
   /** Fetch audit log entries for the team. */

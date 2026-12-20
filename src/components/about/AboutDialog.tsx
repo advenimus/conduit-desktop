@@ -24,19 +24,17 @@ export default function AboutDialog({ onClose }: AboutDialogProps) {
         <IconButton icon="close" label="Close" onClick={onClose} />
       </div>
 
-      <div className="flex flex-col items-center gap-4 px-6 pb-6">
-        <img src={appIcon} alt="Conduit" className="h-20 w-20 rounded-lg" />
-        <div className="text-center">
-          <h1 className="text-display text-ink">Conduit</h1>
-          {version && (
-            <p className="mt-1 flex items-center justify-center gap-2 text-body text-ink-muted">
-              Version {version}
-              <BetaPill version={version} />
-            </p>
-          )}
-        </div>
-        <p className="text-center text-body text-ink-muted">AI-Powered Remote Connection Manager</p>
-        <Button variant="link" size="lg" onClick={() => invoke("auth_open_website")}>
+      <div className="flex flex-col items-center px-6 pb-8 text-center">
+        <img src={appIcon} alt="" className="size-12" />
+        <h1 className="mt-4 text-title font-semibold text-ink">Conduit</h1>
+        {version && (
+          <p className="mt-1 flex items-center justify-center gap-2 text-meta tabular-nums text-ink-muted">
+            Version {version}
+            <BetaPill version={version} />
+          </p>
+        )}
+        <p className="mt-4 text-body text-ink-secondary">Chat with your AI agent. You stay in charge.</p>
+        <Button variant="link" className="mt-4" onClick={() => invoke("auth_open_website")}>
           conduitdesktop.com
         </Button>
       </div>

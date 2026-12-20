@@ -79,6 +79,13 @@ export async function createTeamVault(device, team, name, { description } = {}) 
   return vault;
 }
 
+/** Adds a vault member the way the vault's Members does: with the safety number it shows for them. */
+export async function addVaultMember(device, teamVaultId, userId, role) {
+  const [status] = await invoke(device, 'team_identity_key_statuses', { userIds: [userId] });
+  if (!status?.fingerprint) throw new Error(`${device.name}: no usable identity key for ${userId} (${status?.state ?? 'unknown'})`);
+  await invoke(device, 'team_vault_add_member', { teamVaultId, userId, role, fingerprint: status.fingerprint }, { timeoutMs: 60_000 });
+}
+
 /**
  * team_vault_open through the app IPC. The renderer is not told; for the UI path dispatch
  * 'conduit:team-vault-unlock' with {id, name} (what the sidebar and hub do) instead.

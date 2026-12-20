@@ -5,8 +5,8 @@ const release = (version: string) => ({ version, date: "2026-10-16", title: "t",
 
 describe("isPrereleaseVersion (shared with the main process)", () => {
   it("tells beta builds from regular ones", () => {
-    expect(isPrereleaseVersion("0.19.0-beta.1")).toBe(true);
-    expect(isPrereleaseVersion("0.19.0")).toBe(false);
+    expect(isPrereleaseVersion("1.0.0-beta.1")).toBe(true);
+    expect(isPrereleaseVersion("1.0.0")).toBe(false);
   });
 });
 
@@ -16,15 +16,15 @@ describe("updateCheckToast", () => {
   });
 
   it("says the update is downloading", () => {
-    expect(updateCheckToast({ version: "0.19.0-beta.1", downloaded: false }, "0.18.1")).toEqual({
-      title: "Conduit 0.19.0-beta.1 is available",
+    expect(updateCheckToast({ version: "1.0.0-beta.1", downloaded: false }, "0.18.1")).toEqual({
+      title: "Conduit 1.0.0-beta.1 is available",
       message: "It's downloading now. You'll be asked to restart when it's ready.",
     });
   });
 
   it("says a downloaded update is ready", () => {
-    expect(updateCheckToast({ version: "0.19.0", downloaded: true }, "0.18.1")).toEqual({
-      title: "Conduit 0.19.0 is ready",
+    expect(updateCheckToast({ version: "1.0.0", downloaded: true }, "0.18.1")).toEqual({
+      title: "Conduit 1.0.0 is ready",
       message: "Restart Conduit to install it.",
     });
   });
@@ -33,7 +33,7 @@ describe("updateCheckToast", () => {
 describe("whatsNewAutoOpen", () => {
   it("skips a version already seen", () => {
     expect(whatsNewAutoOpen("0.18.1", "0.18.1", null)).toBe("skip");
-    expect(whatsNewAutoOpen("0.19.0-beta.1", "0.19.0-beta.1", [release("0.19.0-beta.1")])).toBe("skip");
+    expect(whatsNewAutoOpen("1.0.0-beta.1", "1.0.0-beta.1", [release("1.0.0-beta.1")])).toBe("skip");
   });
 
   it("opens for a regular release without looking at the manifest", () => {
@@ -42,14 +42,14 @@ describe("whatsNewAutoOpen", () => {
   });
 
   it("opens for a beta that has its own manifest entry", () => {
-    expect(whatsNewAutoOpen("0.19.0-beta.1", "0.18.1", [release("0.19.0-beta.1"), release("0.18.1")])).toBe("open");
+    expect(whatsNewAutoOpen("1.0.0-beta.1", "0.18.1", [release("1.0.0-beta.1"), release("0.18.1")])).toBe("open");
   });
 
   it("marks a beta without a manifest entry as seen instead of opening", () => {
-    expect(whatsNewAutoOpen("0.19.0-beta.1", "0.18.1", [release("0.18.1")])).toBe("mark-seen");
+    expect(whatsNewAutoOpen("1.0.0-beta.1", "0.18.1", [release("0.18.1")])).toBe("mark-seen");
   });
 
   it("tries again next launch when the manifest could not load for a beta", () => {
-    expect(whatsNewAutoOpen("0.19.0-beta.1", "0.18.1", null)).toBe("skip");
+    expect(whatsNewAutoOpen("1.0.0-beta.1", "0.18.1", null)).toBe("skip");
   });
 });

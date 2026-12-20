@@ -11,6 +11,7 @@ import { MCP_TOOL_COMMANDS } from "../mcpCommands";
 import { freezeHolders } from "../../../lib/native-freeze";
 
 const writeText = vi.fn();
+const LAUNCH = { command: "/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp", args: [], env: {} };
 
 function panel(): HTMLElement {
   const el = document.querySelector<HTMLElement>("[data-dialog-content]");
@@ -21,7 +22,7 @@ function panel(): HTMLElement {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) =>
-    channel === "engine_get_mcp_path" ? "/opt/conduit-mcp" : channel === "engine_get_socket_path" ? "/tmp/conduit.sock" : null,
+    channel === "engine_get_mcp_launch" ? LAUNCH : channel === "engine_get_socket_path" ? "/tmp/conduit.sock" : null,
   );
   writeText.mockReset();
   writeText.mockResolvedValue(undefined);
@@ -39,10 +40,10 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
   it("is a Dialog on the sync layer with today's title, width and footer", async () => {
     render(<McpSetupDialog onClose={() => {}} />);
     const el = panel();
-    expect(el.querySelector("h2")).toHaveTextContent("Register MCP Tools");
+    expect(el.querySelector("h2")).toHaveTextContent("Register MCP tools");
     expect(el).toHaveStyle({ maxWidth: "448px" });
     expect(el.parentElement).toHaveAttribute("data-cv-layer", "sync");
-    expect(el.querySelector("[data-cv-dialog-footer]")).toHaveTextContent("Got it");
+    expect(el.querySelector("[data-cv-dialog-footer]")).toHaveTextContent("Done");
     await screen.findAllByRole("button", { name: "Copy command" });
   });
 
@@ -53,7 +54,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     expect(document.querySelector(".animate-spin.border-2")).toBeNull();
   });
 
-  it("closes on Escape, on a scrim click, with its close button and with Got it", () => {
+  it("closes on Escape, on a scrim click, with its close button and with Done", () => {
     const onClose = vi.fn();
     render(<McpSetupDialog onClose={onClose} />);
     fireEvent.keyDown(document.body, { key: "Escape" });
@@ -67,7 +68,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(3);
 
-    fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(4);
   });
 
@@ -84,10 +85,19 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     const buttons = await screen.findAllByRole("button", { name: "Copy command" });
     expect(buttons).toHaveLength(MCP_TOOL_COMMANDS.length);
     const codes = [...panel().querySelectorAll("code")];
-    expect(codes.map((c) => c.textContent)).toEqual(MCP_TOOL_COMMANDS.map((t) => t.command("/opt/conduit-mcp", "/tmp/conduit.sock")));
+    expect(codes.map((c) => c.textContent)).toEqual(MCP_TOOL_COMMANDS.map((t) => t.command(LAUNCH, "/tmp/conduit.sock")));
     for (const code of codes) expect(code.parentElement).toHaveClass("bg-code");
     for (const tool of MCP_TOOL_COMMANDS) expect(screen.getByText(tool.label)).toBeInTheDocument();
     expect(buttons[0]).toHaveAttribute("title", "Copy command");
+  });
+
+  it("tells agents to start the server with Conduit's agent helper, so no Node.js is needed", async () => {
+    render(<McpSetupDialog onClose={() => {}} />);
+    await screen.findAllByRole("button", { name: "Copy command" });
+    for (const code of panel().querySelectorAll("code")) {
+      expect(code.textContent).not.toContain("ELECTRON_RUN_AS_NODE");
+      expect(code.textContent).toMatch(/ -- "\/Applications\/Conduit\.app\/Contents\/Resources\/agent-helper\/conduit-mcp"$/);
+    }
   });
 
   it("copies a command, confirms with a toast and marks the button as copied", async () => {
@@ -96,7 +106,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     await act(async () => {
       fireEvent.click(first);
     });
-    expect(writeText).toHaveBeenCalledWith(MCP_TOOL_COMMANDS[0].command("/opt/conduit-mcp", "/tmp/conduit.sock"));
+    expect(writeText).toHaveBeenCalledWith(MCP_TOOL_COMMANDS[0].command(LAUNCH, "/tmp/conduit.sock"));
     expect(toast.success).toHaveBeenCalledWith("Command copied");
     await waitFor(() => expect(screen.getAllByRole("button", { name: "Copy command" })[0]).toHaveClass("text-success"));
   });

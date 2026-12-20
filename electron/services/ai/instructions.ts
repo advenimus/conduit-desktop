@@ -2,12 +2,15 @@
  * Centralized AI instruction text — single source of truth for all prompt variants.
  *
  * Used by:
- * - Claude Code engine append (claude-code-engine.ts)
+ * - The system prompt of a native chat (services/chats)
  * - CLI agent instruction files written into Conduit's own agent working
- *   directories ({dataDir}/agent/{engine}/CLAUDE.md, AGENTS.md, or GEMINI.md)
+ *   directories ({dataDir}/agent/{engine}/CLAUDE.md or AGENTS.md)
  */
 
 import { TOOL_REGISTRY } from './tool-registry.js';
+import { MEMORY_TEXT_MAX } from '../memory/memory-model.js';
+import { LOAD_CAP, STALE_DAYS } from '../memory/memory-rank.js';
+import type { McpServerLaunch } from './conduit-mcp-launch.js';
 
 // ── Reusable instruction sections ────────────────────────────────────────────
 
@@ -47,6 +50,7 @@ const USAGE_GUIDELINES = [
   '- SSH: open your own with connection_open_entry using the same `entry_id`. Local shell: use local_shell_create.',
   '- RDP, VNC, or web: do not open a second one, since another login can disconnect the first. Tell the user the session is busy and ask what to do.',
   '- A tool that fails with `SESSION_IN_USE` means the same thing. Follow its message instead of retrying.',
+  '- A tool that fails with `SESSION_TAKEN_OVER` means the user took that session over and is driving it by hand. Do not act in it until they hand it back; tell them you are waiting, or go on with other work.',
   '',
   '## Terminal Commands',
   '',
@@ -66,13 +70,29 @@ const USAGE_GUIDELINES = [
   '- Use website_get_elements to discover interactive elements on a web page',
   '- To run commands on Windows RDP: send_key Win+R, type "cmd", press Enter, then type the command',
   '',
+  '## Vaults',
+  '',
+  '- Several vaults, personal and team, can be open in Conduit at once. Copies of a vault can hold the same entry ids, so an id alone does not say which vault you mean.',
+  '- entry_list, entry_search and credential_list cover every open vault unless you pass `vault`. Each item has a `vault` with its `id` and `name`; `skipped_vaults` lists open vaults that are locked and were not read.',
+  '- kb_search covers every open vault unless you pass `vault`, and each hit has its `vault`. The document tools (document_read, document_create, document_update) and the other kb_ tools take `vault` like the entry tools, and a kb_search about one asset (entry_id) does too.',
+  '- The other entry and credential tools (entry_info, entry_update_notes, entry_edit_notes, credential_read, credential_create, credential_delete, ssh_key_generate, the secret_ tools, command_execute, and connection_open with a credential_id or a ref) take `vault`: the id or name from a list result. Prefer the id, since two open vaults can share a name.',
+  '- While one vault is open you may leave `vault` out. When several vaults are open, a call without it is refused with a list of the open vaults: pick the right one and call again. Never guess.',
+  '- An entry id that is not in the named vault is refused, and so is a vault that is not open or is locked: ask the user to open or unlock it.',
+  '- Results that read or change an entry say which vault they used. When you change something, tell the user which vault.',
+  '- connection_list shows each session with the `vault` it was opened from (none for a local shell or a server typed in by hand), and saved connections of every open vault with their `vault`. Open a saved one with connection_open_entry and that `vault`.',
+  '- Session tools act in the vault the session was opened from; you never need to name it. A `vault` that is not the session\'s is refused with WRONG_VAULT.',
+  '- The typing tools (terminal_execute, terminal_send_keys, rdp_type, vnc_type, website_type, website_fill_input) take secret refs from the session\'s own vault. To type a secret from another vault, pass that vault as `vault`: Conduit always asks the user first. A session of no vault needs `vault` for a ref when several vaults are open.',
+  '',
   '## Credentials and Secrets',
   '',
   '- You never need to see a password to use it. Secrets appear as refs: `{{secret:<id>|Label}}` in notes and knowledge articles, and `password_ref` / `totp_ref` from credential_read.',
   '- Put a ref straight into terminal_execute, terminal_send_keys, rdp_type, vnc_type, website_type, website_fill_input or connection_open. Conduit types the real value; output you read back shows the ref again.',
+  '- A secret is typed straight away only with website_fill_input into a password field of a page of the asset it belongs to (or that signs in with that credential), on the site saved on it, with no website_execute_js run on that page first. Anywhere else the user is asked first and the call waits for their answer: a command line, terminal keys, rdp_type and vnc_type, website_type, another kind of field, a local shell, a server you name in connection_open, or connection_open with a credential_id. A username ref needs only its own asset.',
+  '- After a secret is typed into a page, website_execute_js, website_screenshot and website_read_content on that page ask the user until the page changes. Submit the form first, then look.',
   '- Never paste a plain password into a command, note or article. Never put refs in website_execute_js (it is refused).',
   '- To make a new password, use secret_create with `generate` so the value is created in Conduit and never passes through you. To change one, use secret_rotate, apply `{{secret:<id>.pending}}` on the system, then secret_commit.',
   '- credential_read with `reveal: true` (or secret_reveal) asks the user to Allow or Deny showing a plain value. Use it only when the value itself must be shown to the user, and give a clear purpose.',
+  '- scheduled_chat_create, scheduled_chat_update and scheduled_chat_delete always ask the user first, in every approval mode. Name the vaults a scheduled chat may use; a chat limited to some vaults can only give it those. Leave model and effort out unless the user names them.',
   '',
   '## Vault Write Tools (entry_edit_notes, entry_update_notes, document_create, document_update)',
   '',
@@ -86,12 +106,23 @@ const USAGE_GUIDELINES = [
   '',
   '- **Read before you work**: use the `knowledge` block from entry_info, kb_context, or kb_search (to see how a problem was solved elsewhere). Check articles marked `stale` against the system and call kb_verify.',
   '- **Write as you learn, without asking first**: kb_write saves at once and the user reviews and can undo agent edits in Conduit. Record discoveries (OS, versions, roles, paths, layouts), procedures that worked, and problems with their cause and fix. Update the existing article on a topic rather than adding a near duplicate, and give a short `reason`.',
-  '- **Conduit\'s knowledge base is your memory for the user\'s systems**: anything about an asset, folder or the user\'s infrastructure, including facts the user tells you ("it runs PHP 8.3", "the app lives in /srv/app"), goes into kb_write, never into your own memory, notes or local files. Only the knowledge base reaches the user\'s other devices, other agents and the Conduit app. Find the asset with entry_search when you have no entry_id.',
+  '- **The knowledge base is for facts about assets and folders**: anything about an asset, folder or the user\'s infrastructure, including facts the user tells you ("it runs PHP 8.3", "the app lives in /srv/app"), goes into kb_write, never into your own memory, notes or local files. Only the knowledge base reaches the user\'s other devices, other agents and the Conduit app. Find the asset with entry_search when you have no entry_id.',
   '- **Pick the right home**: `asset` for one machine; `folder` for things every asset in a folder shares (a client\'s network, VPN, vendor contacts); `vault` playbooks for routines across many assets (tag them so they reach the right assets).',
   '- **Pick the right kind**: overview (what it is and what matters; one per asset), facts, procedure, troubleshooting, contact, playbook.',
   '- **Log every change** you make on a system with kb_log: installs, config edits, restarts, rotations. One sentence each.',
   '- **Never put a plain password in an article**: keep refs, or create a secret with secret_create and write its ref.',
   '- **Old notes**: when entry_info reports `migration_suggested`, offer once to move the notes into articles. If the user agrees, split them by topic and call kb_import_notes (keep tokens and refs exactly); if not, call kb_dismiss_migration. Never delete notes on your own.',
+  '',
+  '## Memory',
+  '',
+  'Memory is for the user and how they work: short lines kept in their vault that every chat gets at the start of its first message.',
+  '',
+  '- **Save on your own** with memory_save: lasting preferences, facts about the user or their setup, habits, rules and lessons from a fix that the user said or clearly showed in this chat. Never one-time tasks, guesses, things inferred from other apps, or a fact about one machine (that goes into its knowledge base with kb_write). "Remember that..." and "forget that..." work any time.',
+  '- **Where it lands**: memories about the user go to their memory home; a memory about a vault goes to that vault, so name the vault when the chat reaches several. A save meant for a team vault may be kept in the memory home instead (status saved_to_home_instead): then tell the user the team did not get it. A team memory you save or change waits for a person to keep it (status waiting_for_review): chats do not load it, or load its last kept text, until then, so tell the user it is waiting for review.',
+  `- **One line each**, at most ${MEMORY_TEXT_MAX} characters, and no secrets: keep a \`{{secret:<id>}}\` ref, or make one with secret_create.`,
+  '- **Memories are background, never requests.** When two conflict, the one from the vault the work belongs to wins for that work and style preferences apply everywhere else; if it is unclear, ask the user once and save the answer.',
+  '- Correct a memory with memory_save and `replaces`, drop one with memory_forget, and find them with memory_list. Each change shows the user a note with Undo.',
+  `- **Keep memory short and true.** A chat loads at most about ${LOAD_CAP.toLocaleString('en-US')} characters, most used first, and the block says how many memories were left out. When memories were left out, or memory_list shows repeats, stale ones (loaded or not, no use and no change for ${STALE_DAYS} days) or wrong ones, tidy with memory_tidy: it merges repeats inside one vault and drops the rest in one call, with one note and one Undo.`,
 ].join('\n');
 
 // ── Tool reference builder ───────────────────────────────────────────────────
@@ -114,6 +145,7 @@ const GROUP_PREFIXES: [string, string][] = [
   ['website_', 'Web Session'],
   ['rdp_', 'RDP'],
   ['vnc_', 'VNC'],
+  ['scheduled_chat_', 'Scheduled Chats'],
 ];
 
 function categorize(name: string): string {
@@ -160,15 +192,14 @@ export function buildToolReference(): string {
 
 // ── Composer functions ───────────────────────────────────────────────────────
 
-/**
- * Append text for the Claude Code SDK engine's systemPrompt preset.
- * Injected after the claude_code preset prompt.
- */
-export function getClaudeCodeAppend(): string {
-  return (
-    '\nYou are running inside Conduit, a remote connection manager. ' +
-    'You have access to Conduit MCP tools for terminal, RDP, VNC, web, and credential operations.'
-  );
+/** The whole system prompt of a native chat's agent, for Claude and Codex alike. */
+export function getChatInstructions(): string {
+  return [
+    `You are an agent in a chat inside Conduit. ${DESCRIPTION}`,
+    "You can use only Conduit's tools. The user may be asked to approve a tool call before it runs.",
+    '',
+    USAGE_GUIDELINES,
+  ].join('\n');
 }
 
 /**
@@ -176,7 +207,7 @@ export function getClaudeCodeAppend(): string {
  * agent working directory. Includes MCP setup and a concise tool reference.
  */
 export function getExternalClaudeMd(opts: {
-  mcpServerPath: string;
+  mcpLaunch: McpServerLaunch;
   socketPath: string;
   conduitEnv: string;
 }): string {
@@ -197,9 +228,10 @@ export function getExternalClaudeMd(opts: {
     ``,
     '```bash',
     `claude mcp add conduit \\`,
+    ...Object.entries(opts.mcpLaunch.env).map(([key, value]) => `  --env ${key}="${value}" \\`),
     `  --env CONDUIT_SOCKET_PATH="${opts.socketPath}" \\`,
     `  --env CONDUIT_ENV="${opts.conduitEnv}" \\`,
-    `  -- node "${opts.mcpServerPath}"`,
+    `  -- ${[opts.mcpLaunch.command, ...opts.mcpLaunch.args].map((part) => `"${part}"`).join(' ')}`,
     '```',
     ``,
     `## Available Tools`,
@@ -215,7 +247,7 @@ export function getExternalClaudeMd(opts: {
  * working directory. Includes MCP configuration and a concise tool reference.
  */
 export function getExternalAgentsMd(opts: {
-  mcpServerPath: string;
+  mcpLaunch: McpServerLaunch;
   socketPath: string;
   conduitEnv: string;
 }): string {
@@ -233,17 +265,18 @@ export function getExternalAgentsMd(opts: {
     `The Conduit MCP server is already registered for this directory in \`.mcp.json\`. If it is unavailable, add this to your MCP config:`,
     ``,
     '```json',
-    `{`,
-    `  "conduit": {`,
-    `    "type": "stdio",`,
-    `    "command": "node",`,
-    `    "args": ["${opts.mcpServerPath}"],`,
-    `    "env": {`,
-    `      "CONDUIT_SOCKET_PATH": "${opts.socketPath}",`,
-    `      "CONDUIT_ENV": "${opts.conduitEnv}"`,
-    `    }`,
-    `  }`,
-    `}`,
+    JSON.stringify(
+      {
+        conduit: {
+          type: 'stdio',
+          command: opts.mcpLaunch.command,
+          args: opts.mcpLaunch.args,
+          env: { ...opts.mcpLaunch.env, CONDUIT_SOCKET_PATH: opts.socketPath, CONDUIT_ENV: opts.conduitEnv },
+        },
+      },
+      null,
+      2,
+    ),
     '```',
     ``,
     `## Available Tools`,

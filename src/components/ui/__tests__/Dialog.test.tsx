@@ -15,6 +15,24 @@ function panel(): HTMLElement {
   return el;
 }
 
+describe("Dialog close button", () => {
+  it("sits on the title line when the header has a description, and stays centred without one", () => {
+    const { unmount } = render(
+      <Dialog open onClose={() => {}} title="New scheduled chat" description="It runs by itself on a timer.">
+        <p>Body</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole("button", { name: "Close" }).className).toContain("self-start");
+    unmount();
+    render(
+      <Dialog open onClose={() => {}} title="Rename vault">
+        <p>Body</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole("button", { name: "Close" }).className).not.toContain("self-start");
+  });
+});
+
 describe("Dialog markup (harness contract)", () => {
   it("renders a labelled role=dialog panel with an h2 title and the footer as its last child", () => {
     render(

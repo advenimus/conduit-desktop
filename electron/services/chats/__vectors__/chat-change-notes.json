@@ -1,0 +1,110 @@
+{
+  "about": "The faint lines a chat shows when its model, effort, approval mode or vault reach changes. Each case folds `events` into a new transcript on `provider` (model null, no effort, mode null, all open vaults) and expects the note lines it shows, in order. Shared with the phone.",
+  "cases": [
+    {
+      "name": "settings a chat starts with are not changes",
+      "provider": "claude",
+      "events": [
+        { "type": "approval_mode", "mode": "ask" },
+        { "type": "effort", "current": "high" },
+        { "type": "vault_reach", "reach": { "kind": "chosen", "vaults": [{ "id": "v1", "name": "Work" }] } },
+        { "type": "user_message", "text": "hi" },
+        { "type": "model", "current": "sonnet", "choices": [{ "value": "sonnet", "label": "Sonnet" }, { "value": "opus", "label": "Opus" }] }
+      ],
+      "notes": []
+    },
+    {
+      "name": "a model switch between replies",
+      "provider": "claude",
+      "events": [
+        { "type": "user_message", "text": "hi" },
+        { "type": "model", "current": "sonnet", "choices": [{ "value": "sonnet", "label": "Sonnet" }, { "value": "opus", "label": "Opus" }] },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "model", "current": "opus", "choices": [{ "value": "sonnet", "label": "Sonnet" }, { "value": "opus", "label": "Opus" }], "switched": true }
+      ],
+      "notes": ["Switched to Opus"]
+    },
+    {
+      "name": "a model switch while a reply runs",
+      "provider": "claude",
+      "events": [
+        { "type": "user_message", "text": "hi" },
+        { "type": "model", "current": "sonnet", "choices": [{ "value": "sonnet", "label": "Sonnet" }, { "value": "opus", "label": "Opus" }] },
+        { "type": "model", "current": "opus", "choices": [{ "value": "sonnet", "label": "Sonnet" }, { "value": "opus", "label": "Opus" }], "switched": true }
+      ],
+      "notes": ["Switched to Opus. The reply that is running finishes on Sonnet."]
+    },
+    {
+      "name": "a Codex chat switches model; its first model comes from its conversation",
+      "provider": "codex",
+      "events": [
+        { "type": "conversation", "id": "thread-1", "model": "gpt-6-luna" },
+        { "type": "user_message", "text": "hi" },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "model", "current": "gpt-6.1-sol", "choices": [], "switched": true },
+        { "type": "conversation", "id": "thread-1", "model": "gpt-6.1-sol" }
+      ],
+      "notes": ["Switched to gpt-6.1-sol"]
+    },
+    {
+      "name": "the same model again shows nothing",
+      "provider": "claude",
+      "events": [
+        { "type": "user_message", "text": "hi" },
+        { "type": "model", "current": "sonnet", "choices": [{ "value": "sonnet", "label": "Sonnet" }] },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "model", "current": "sonnet", "choices": [{ "value": "sonnet", "label": "Sonnet" }], "switched": true }
+      ],
+      "notes": []
+    },
+    {
+      "name": "effort changes, back to the provider's default, and while a reply runs",
+      "provider": "claude",
+      "events": [
+        { "type": "user_message", "text": "hi" },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "effort", "current": "high" },
+        { "type": "effort", "current": null },
+        { "type": "user_message", "text": "more" },
+        { "type": "effort", "current": "max" }
+      ],
+      "notes": ["Effort set to High", "Effort set to Default", "Effort set to Max. The reply that is running finishes at Default."]
+    },
+    {
+      "name": "a Codex chat's default effort is Medium",
+      "provider": "codex",
+      "events": [
+        { "type": "user_message", "text": "hi" },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "effort", "current": "medium" },
+        { "type": "effort", "current": "xhigh" }
+      ],
+      "notes": ["Effort set to Extra high"]
+    },
+    {
+      "name": "approval mode and reach changes",
+      "provider": "codex",
+      "events": [
+        { "type": "approval_mode", "mode": "ask" },
+        { "type": "user_message", "text": "hi" },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "approval_mode", "mode": "ask" },
+        { "type": "approval_mode", "mode": "full_auto" },
+        { "type": "vault_reach", "reach": { "kind": "chosen", "vaults": [{ "id": "v1", "name": "Work" }, { "id": "v2", "name": "Lab" }] } },
+        { "type": "vault_reach", "reach": { "kind": "chosen", "vaults": [{ "id": "v1", "name": "Work" }, { "id": "v2", "name": "Lab" }] } },
+        { "type": "vault_reach", "reach": { "kind": "all" } }
+      ],
+      "notes": ["Approval mode: Full auto", "Can reach: Work, Lab", "Can reach: All open vaults"]
+    },
+    {
+      "name": "a chat saved before approval modes carries on in Ask without a note",
+      "provider": "claude",
+      "events": [
+        { "type": "user_message", "text": "hi" },
+        { "type": "turn_ended", "outcome": "done" },
+        { "type": "approval_mode", "mode": "ask" }
+      ],
+      "notes": []
+    }
+  ]
+}

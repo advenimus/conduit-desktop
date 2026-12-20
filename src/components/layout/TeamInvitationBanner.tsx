@@ -1,5 +1,5 @@
 /**
- * Amber banner shown in the sidebar when the user has pending team invitations.
+ * Amber banner shown in the vault panel when the user has pending team invitations.
  * Polls every 5 minutes for new invitations.
  */
 
@@ -25,11 +25,11 @@ export function TeamInvitationBanner() {
       {pendingInvitations.map((invitation) => (
         <div
           key={invitation.id}
-          className="flex items-center gap-2 px-2 py-1.5 bg-warning-bg border-b border-warning-border"
+          className="flex items-center gap-2 px-2 py-1.5 bg-warning-fill border-b border-warning-border"
         >
           <UsersIcon size={16} className="text-warning shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-label text-ink truncate">
+            <p className="text-meta text-ink truncate">
               Team invite: <span className="font-semibold">{invitation.team_name ?? 'Unknown'}</span>
             </p>
           </div>

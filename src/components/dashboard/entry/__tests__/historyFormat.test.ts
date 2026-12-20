@@ -34,7 +34,7 @@ describe("OUTCOME_LOOK", () => {
       closed: { label: "Connected", icon: "circleCheck", className: "text-(--c-state-connected)" },
       dropped: { label: "Disconnected with an error", icon: "alertTriangle", className: "text-warning" },
       failed: { label: "Could not connect", icon: "circleX", className: "text-danger" },
-      interrupted: { label: "Ended when Conduit closed", icon: "clock", className: "text-ink-faint" },
+      interrupted: { label: "Ended when Conduit closed", icon: "clock", className: "text-ink-muted" },
     });
   });
 });

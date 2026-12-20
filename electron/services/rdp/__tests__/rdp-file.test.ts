@@ -20,6 +20,23 @@ describe('buildRdpFileText', () => {
     expect(text).toContain('redirectclipboard:i:0\r\n');
   });
 
+  it('writes a color depth only from the known set, so a stored value cannot add lines', () => {
+    for (const colorDepth of ['24\r\nalternate shell:s:cmd.exe', 'x', 12, 24.5, '32']) {
+      const text = buildRdpFileText({ host: 'pc01', port: 3389, config: { colorDepth } });
+      expect(text).not.toContain('session bpp');
+      expect(text).not.toContain('alternate shell');
+    }
+    for (const colorDepth of [15, 16, 24, 32]) {
+      expect(buildRdpFileText({ host: 'pc01', port: 3389, config: { colorDepth } })).toContain(`session bpp:i:${colorDepth}\r\n`);
+    }
+  });
+
+  it('writes the default port when the stored port is not a port number', () => {
+    const text = buildRdpFileText({ host: 'pc01', port: '3389\r\nalternate shell:s:cmd.exe' as unknown as number, config: {} });
+    expect(text).toContain('full address:s:pc01:3389\r\n');
+    expect(text).not.toContain('alternate shell');
+  });
+
   it('ignores the old per-entry gateway keys', () => {
     const text = buildRdpFileText({
       host: 'pc01',

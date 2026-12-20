@@ -1,16 +1,20 @@
-import { useVaultStore } from "../../stores/vaultStore";
+import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { invoke } from "../../lib/electron";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode, RefObject } from "react";
 import {
-  ArrowsExchangeIcon, CheckIcon, ChevronRightIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon, UsersIcon
+  CheckIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon
 } from "../../lib/icons";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
+import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
+import { vaultFileName } from "../vault-panel/panel-vaults";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
-import { Menu, MenuHeader, MenuSeparator, cx } from "../ui";
+import { openVaultFile } from "./open-vault-file";
+import { openTeamVault } from "./open-team-vault";
+import { confirmVaultLock } from "../../stores/lockWarningStore";
+import { Menu, MenuHeader, MenuSeparator, Popover, cx } from "../ui";
+import SeePlansLink from "../upgrade/SeePlansLink";
 
 interface VaultMenuRowProps extends ComponentPropsWithRef<"button"> {
   /** The 16px leading slot: the current vault's check, or the row's icon. Empty keeps the names aligned. */
@@ -29,8 +33,8 @@ function VaultMenuRow({ lead, className, children, onMouseEnter, ...rest }: Vaul
         e.currentTarget.focus();
       }}
       className={cx(
-        "mx-1 flex h-6 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body text-ink-secondary",
-        "focus:bg-(--c-menu-selection-bg) focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
+        "mx-1 flex h-7 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body text-ink-secondary",
+        "focus:bg-(--c-menu-hover-bg) focus:text-ink",
         className,
       )}
       {...rest}
@@ -44,58 +48,49 @@ function VaultMenuRow({ lead, className, children, onMouseEnter, ...rest }: Vaul
 const currentMark = <CheckIcon size={16} className="text-ink-secondary" />;
 
 interface VaultSwitcherMenuProps {
+  /** The button that opens the menu; the menu lines up with its right edge and focus returns to it. */
+  anchorRef: RefObject<HTMLElement | null>;
+  open: boolean;
   onClose: () => void;
-  onNeedDeviceSetup: () => void;
-  onTeamVaultUnlock: (vault: TeamVaultSummary) => void;
 }
 
-export default function VaultSwitcherMenu({
-  onClose,
-  onNeedDeviceSetup,
-  onTeamVaultUnlock,
-}: VaultSwitcherMenuProps) {
-  const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault } =
+/** Opens in a popover: Escape and a press outside close it, and the arrow keys work from the first one. */
+export default function VaultSwitcherMenu({ anchorRef, open, onClose }: VaultSwitcherMenuProps) {
+  return (
+    <Popover anchorRef={anchorRef} open={open} onClose={onClose} placement="bottom-end" padding={false} className="w-80 overflow-hidden">
+      <VaultSwitcherItems onClose={onClose} />
+    </Popover>
+  );
+}
+
+function memberCountText(count: number): string {
+  return `${count} ${count === 1 ? "member" : "members"}`;
+}
+
+function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
+  const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault, openVaults, activeVaultId } =
     useVaultStore();
   const { teamVaults, myRole, team } = useTeamStore();
   const { isTeamMember, authMode } = useAuthStore();
-  const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false);
+  const personalId = useVaultStore(personalInFront);
+  const autoUnlockOn = useStartupVaultStore((s) => autoUnlockOnFor(s.status, personalId));
 
-  const otherVaults = recentVaults
+  const openPaths = openVaults.flatMap((v) => (v.kind === "personal" && v.path ? [v.path] : []));
+  const openTeamIds = new Set(openVaults.filter((v) => v.kind === "team").map((v) => v.id));
+  const otherVaults = [...new Set([...openPaths, ...recentVaults])]
     .filter((p) => p !== currentVaultPath)
     .slice(0, 5);
+  const openMark = <span className="ml-auto flex-shrink-0 text-meta text-ink-muted">Open</span>;
 
+  // Opening or choosing a vault never locks or closes another one.
   const handlePersonalVault = async (vaultPath: string) => {
     onClose();
-    // If currently in a team vault, close it first
-    if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    }
-    await useVaultStore.getState().openVault(vaultPath);
-    document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
+    await openVaultFile(vaultPath);
   };
 
   const handleTeamVault = async (vault: TeamVaultSummary) => {
     onClose();
-    // Check identity key first
-    try {
-      const exists = await invoke<boolean>("identity_key_exists");
-      if (!exists) {
-        onNeedDeviceSetup();
-        return;
-      }
-    } catch {
-      onNeedDeviceSetup();
-      return;
-    }
-
-    // Lock personal vault if unlocked
-    if (vaultType === "personal" && isUnlocked) {
-      await useVaultStore.getState().lockVault();
-    } else if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    }
-
-    onTeamVaultUnlock(vault);
+    await openTeamVault(vault);
   };
 
   const handleNewVault = () => {
@@ -113,16 +108,17 @@ export default function VaultSwitcherMenu({
     document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
   };
 
+  const front = openVaults.find((v) => v.id === activeVaultId);
+  const frontPath = front?.path ?? currentVaultPath;
+  const frontName = front?.displayName || front?.name || (frontPath ? vaultFileName(frontPath) : "this vault");
+
+  /** Locks the vault in front only; other open vaults stay open. */
   const handleLock = async () => {
     onClose();
-    if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    } else {
-      await useVaultStore.getState().lockVault();
-    }
+    if (activeVaultId === null) return;
+    if (!(await confirmVaultLock(activeVaultId, frontName))) return;
+    await useVaultStore.getState().lockOneVault(activeVaultId);
     useEntryStore.setState({ entries: [], folders: [] });
-    const { useAiStore } = await import("../../stores/aiStore");
-    useAiStore.getState().resetConversationState();
   };
 
 
@@ -130,12 +126,8 @@ export default function VaultSwitcherMenu({
   const isSignedIn = authMode === "authenticated" || authMode === "cached";
 
   return (
-    <Menu
-      data-context-menu
-      autoFocus={false}
-      className="absolute top-full left-0 z-50 mt-1 w-[280px] overflow-hidden rounded-lg border border-overlay-border bg-overlay shadow-overlay"
-    >
-      <MenuHeader>Personal Vaults</MenuHeader>
+    <Menu data-context-menu onClose={onClose}>
+      <MenuHeader>Personal vaults</MenuHeader>
 
       {/* Current vault */}
       {currentVaultPath && (
@@ -150,15 +142,16 @@ export default function VaultSwitcherMenu({
             }
           }}
         >
-          <span className={cx("min-w-0 truncate", isPersonalActive && "font-semibold text-ink")}>
+          <span className={cx("min-w-0 truncate", isPersonalActive && "text-ink")}>
             {currentVaultPath.split(/[/\\]/).pop()?.replace(".conduit", "") ?? "Vault"}
           </span>
           {isNetworkVault && isPersonalActive && (
-            <span title="Network vault"><NetworkIcon size={12} className="text-ink-faint flex-shrink-0" /></span>
+            <span title="Network vault"><NetworkIcon size={16} className="shrink-0 text-ink-muted" /></span>
           )}
+          {openPaths.includes(currentVaultPath) && openMark}
           {autoUnlockOn && isPersonalActive && (
             <span title={INDICATOR_TEXT} className="inline-flex">
-              <LockOpenIcon size={12} className="text-ink-faint flex-shrink-0" />
+              <LockOpenIcon size={16} className="shrink-0 text-ink-muted" />
               <span className="sr-only">{INDICATOR_TEXT}</span>
             </span>
           )}
@@ -177,23 +170,24 @@ export default function VaultSwitcherMenu({
             title={vaultPath}
           >
             <span className="min-w-0 truncate">{fileName}</span>
+            {openPaths.includes(vaultPath) && openMark}
           </VaultMenuRow>
         );
       })}
 
       {/* New / Open vault */}
       <VaultMenuRow lead={<PlusIcon size={16} />} onClick={handleNewVault}>
-        New Vault...
+        New vault...
       </VaultMenuRow>
       <VaultMenuRow lead={<FolderOpenIcon size={16} />} onClick={handleOpenVault}>
-        Open Vault File...
+        Open vault file...
       </VaultMenuRow>
 
       {/* Team Vaults section */}
       {isSignedIn && (
         <>
           <MenuSeparator />
-          <MenuHeader>Team Vaults</MenuHeader>
+          <MenuHeader>Team vaults</MenuHeader>
 
           {isTeamMember && team ? (
             <>
@@ -215,42 +209,32 @@ export default function VaultSwitcherMenu({
                       }}
                       title={vault.description ?? vault.name}
                     >
-                      <UsersIcon size={16} className="text-ink-muted flex-shrink-0" />
-                      <span className={cx("min-w-0 flex-1 truncate", isActive && "font-semibold text-ink")}>
+                      <span className={cx("min-w-0 flex-1 truncate", isActive && "text-ink")}>
                         {vault.name}
                       </span>
-                      <span className="text-badge text-ink-faint tabular-nums flex-shrink-0">
-                        {vault.member_count}
+                      {openTeamIds.has(vault.id) && openMark}
+                      <span className="flex-shrink-0 text-meta text-ink-muted tabular-nums">
+                        {memberCountText(vault.member_count)}
                       </span>
                     </VaultMenuRow>
                   );
                 })
               ) : (
-                <div className="px-3 py-1.5 text-label text-ink-muted">
-                  No team vaults yet.{" "}
-                  {myRole === "admin"
-                    ? "Create a shared vault for your team."
-                    : "A team admin can create shared vaults for your team."}
-                </div>
+                <p className="flex min-h-7 items-center px-3 text-meta text-ink-muted">
+                  {myRole === "admin" ? "No team vaults yet" : "A team admin can create team vaults"}
+                </p>
               )}
 
               {myRole === "admin" && (
                 <VaultMenuRow lead={<PlusIcon size={16} />} onClick={handleCreateTeamVault}>
-                  Create Team Vault...
+                  Create team vault...
                 </VaultMenuRow>
               )}
             </>
           ) : (
-            <VaultMenuRow
-              lead={<UsersIcon size={16} />}
-              onClick={() => {
-                onClose();
-                invoke('auth_open_account');
-              }}
-            >
-              <span className="min-w-0 flex-1 truncate text-label">Upgrade to Teams for shared vaults</span>
-              <ChevronRightIcon size={12} className="text-ink-faint flex-shrink-0" />
-            </VaultMenuRow>
+            <div data-cv-team-vaults-plan="" className="flex min-h-7 items-center gap-1 px-3 text-meta text-ink-muted">
+              Shared team vaults are part of Team. <SeePlansLink />
+            </div>
           )}
         </>
       )}
@@ -259,11 +243,8 @@ export default function VaultSwitcherMenu({
       {isUnlocked && (
         <>
           <MenuSeparator />
-          <VaultMenuRow lead={<LockIcon size={16} />} onClick={handleLock}>
-            Lock Current Vault
-          </VaultMenuRow>
-          <VaultMenuRow lead={<ArrowsExchangeIcon size={16} />} onClick={handleLock}>
-            Switch Vault...
+          <VaultMenuRow lead={<LockIcon size={16} />} onClick={handleLock} title={`Lock ${frontName}`}>
+            <span className="min-w-0 truncate">Lock {frontName}</span>
           </VaultMenuRow>
         </>
       )}

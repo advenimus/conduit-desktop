@@ -9,11 +9,11 @@
  * to the new IPC socket but emits legacy `GetQuotaMirror`/`SetQuotaMirror`
  * requests the new IPC server doesn't recognise, spamming the dev console.
  *
- * This module rewrites such entries to the current build's MCP path on app
+ * This module rewrites such entries to the current build's agent helper on app
  * startup. Idempotent — safe to run every launch. Only touches entries that
- * are *clearly* the predecessor binary (entry name `conduit` AND args path
- * matches `/conduit/mcp/dist/index.js` or any other non-current Conduit MCP
- * dist). Leaves user-authored entries alone.
+ * are *clearly* Conduit's (entry name `conduit` AND args path matches
+ * `/conduit/mcp/dist/index.js`, or a Conduit program started as Node on its
+ * MCP script). Leaves user-authored entries alone.
  */
 
 import fs from 'node:fs';
@@ -22,7 +22,8 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { getSocketPath } from '../ipc-server/server.js';
 import { getDataDir, getEnvConfig } from './env-config.js';
-import { ENGINE_TYPES, approveAgentMcpServer, writeProjectMcpFiles } from './ai/cli-harnesses.js';
+import { ENGINE_TYPES, writeProjectMcpFiles } from './ai/cli-harnesses.js';
+import { conduitMcpLaunch } from './ai/conduit-mcp-launch.js';
 
 interface StdioMcpServer {
   type?: string;
@@ -46,21 +47,35 @@ function getClaudeConfigPath(): string {
   return path.join(os.homedir(), '.claude.json');
 }
 
-function isStaleConduitEntry(entry: StdioMcpServer | undefined, currentMcpPath: string): boolean {
-  if (!entry || entry.command !== 'node') return false;
-  const argsPath = entry.args?.[0];
-  if (!argsPath || typeof argsPath !== 'string') return false;
-  if (!CONDUIT_PATH_PATTERN.test(argsPath)) return false;
-  // Already points at the current build → leave it.
-  return path.normalize(argsPath) !== path.normalize(currentMcpPath);
+// Older checkouts start the server with `node` on a script in another folder. Builds that started it
+// with a Conduit program run as Node (ELECTRON_RUN_AS_NODE) are stale wherever their script is: the
+// Conduit program no longer runs as Node, so that entry would open the app instead.
+const SERVER_SCRIPT_PATTERN = /[/\\]mcp[/\\]dist[/\\]index\.(?:js|cjs|mjs)$/i;
+
+function startsConduitAsNode(entry: StdioMcpServer, argsPath: string): boolean {
+  return entry.env?.ELECTRON_RUN_AS_NODE !== undefined && SERVER_SCRIPT_PATTERN.test(argsPath);
 }
 
-function buildCanonicalEntry(currentMcpPath: string): StdioMcpServer {
+// An AppImage's resources are mounted at a new path on every start and gone after quit, so an entry
+// naming Conduit's helper or server script inside such a mount stops working at the next restart.
+const APPIMAGE_MOUNT_PATTERN = /[/\\]\.mount_[^/\\]+[/\\]resources[/\\](?:agent-helper[/\\]conduit-mcp|mcp[/\\]dist[/\\]index\.(?:js|cjs|mjs))$/;
+
+function isStaleConduitEntry(entry: StdioMcpServer | undefined, helperPath: string): boolean {
+  if (!entry) return false;
+  if (typeof entry.command === 'string' && entry.command !== helperPath && APPIMAGE_MOUNT_PATTERN.test(entry.command)) return true;
+  const argsPath = entry.args?.[0];
+  if (!argsPath || typeof argsPath !== 'string') return false;
+  return CONDUIT_PATH_PATTERN.test(argsPath) || startsConduitAsNode(entry, argsPath) || APPIMAGE_MOUNT_PATTERN.test(argsPath);
+}
+
+function buildCanonicalEntry(helperPath: string): StdioMcpServer {
+  const launch = conduitMcpLaunch(helperPath);
   return {
     type: 'stdio',
-    command: 'node',
-    args: [currentMcpPath],
+    command: launch.command,
+    args: launch.args,
     env: {
+      ...launch.env,
       CONDUIT_SOCKET_PATH: getSocketPath(),
       CONDUIT_ENV: getEnvConfig().environment,
     },
@@ -69,11 +84,11 @@ function buildCanonicalEntry(currentMcpPath: string): StdioMcpServer {
 
 /**
  * Migrate any stale Conduit MCP entries in `~/.claude.json` to the current
- * build's path. Returns the number of entries rewritten (0 if nothing to do
+ * build's agent helper. Returns the number of entries rewritten (0 if nothing to do
  * or the file doesn't exist). Errors are logged and swallowed — the app
  * must keep starting even if Claude Code config is unreadable.
  */
-export function migrateStaleConduitMcpEntries(currentMcpPath: string): number {
+export function migrateStaleConduitMcpEntries(helperPath: string): number {
   const configPath = getClaudeConfigPath();
   if (!fs.existsSync(configPath)) return 0;
 
@@ -94,10 +109,10 @@ export function migrateStaleConduitMcpEntries(currentMcpPath: string): number {
   }
 
   let migrated = 0;
-  const canonical = buildCanonicalEntry(currentMcpPath);
+  const canonical = buildCanonicalEntry(helperPath);
 
   // User-scope entry
-  if (config.mcpServers && isStaleConduitEntry(config.mcpServers.conduit, currentMcpPath)) {
+  if (config.mcpServers && isStaleConduitEntry(config.mcpServers.conduit, helperPath)) {
     config.mcpServers.conduit = canonical;
     migrated += 1;
   }
@@ -105,7 +120,7 @@ export function migrateStaleConduitMcpEntries(currentMcpPath: string): number {
   // Project-scope entries
   if (config.projects && typeof config.projects === 'object') {
     for (const project of Object.values(config.projects)) {
-      if (project?.mcpServers && isStaleConduitEntry(project.mcpServers.conduit, currentMcpPath)) {
+      if (project?.mcpServers && isStaleConduitEntry(project.mcpServers.conduit, helperPath)) {
         project.mcpServers.conduit = canonical;
         migrated += 1;
       }
@@ -129,7 +144,7 @@ export function migrateStaleConduitMcpEntries(currentMcpPath: string): number {
   try {
     fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2), 'utf-8');
     fs.renameSync(tmpPath, configPath);
-    console.log(`[mcp-migration] Rewrote ${migrated} stale Conduit MCP entr${migrated === 1 ? 'y' : 'ies'} → ${currentMcpPath}`);
+    console.log(`[mcp-migration] Rewrote ${migrated} stale Conduit MCP entr${migrated === 1 ? 'y' : 'ies'} → ${helperPath}`);
   } catch (err) {
     console.warn('[mcp-migration] Failed to persist migrated config:', err);
     try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch { /* ignore */ }
@@ -141,7 +156,7 @@ export function migrateStaleConduitMcpEntries(currentMcpPath: string): number {
 
 /**
  * Refresh the project-scoped `.mcp.json` in each in-app agent directory so
- * it points at the current build's MCP path, not a stale predecessor path.
+ * it points at the current build's agent helper, not a stale predecessor path.
  *
  * Why a startup refresh AND a session-creation refresh? The session-creation
  * hook in engine.ts only fires when the user explicitly creates a new
@@ -153,16 +168,15 @@ export function migrateStaleConduitMcpEntries(currentMcpPath: string): number {
  * Only ever touches `{getDataDir()}/agent/{engineType}/.mcp.json` — never
  * user-chosen working directories. We only know about engines we ship.
  */
-export function refreshAgentMcpConfigs(currentMcpPath: string): void {
+export function refreshAgentMcpConfigs(helperPath: string): void {
   const env = getEnvConfig().environment;
   const socket = getSocketPath();
   for (const engineType of ENGINE_TYPES) {
     const agentDir = path.join(getDataDir(), 'agent', engineType);
     if (!fs.existsSync(agentDir)) continue; // No session ever opened — leave alone.
     try {
-      writeProjectMcpFiles(agentDir, engineType, currentMcpPath, socket, env);
-      void approveAgentMcpServer(agentDir, engineType);
-      console.log(`[mcp-migration] Refreshed ${engineType} agent MCP config → ${currentMcpPath}`);
+      writeProjectMcpFiles(agentDir, engineType, conduitMcpLaunch(helperPath), socket, env);
+      console.log(`[mcp-migration] Refreshed ${engineType} agent MCP config → ${helperPath}`);
     } catch (err) {
       console.warn(`[mcp-migration] Could not refresh ${engineType} agent MCP config:`, err);
     }

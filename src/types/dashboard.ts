@@ -177,30 +177,18 @@ export interface ReachabilityResult {
 
 // ---------- Renderer only: Home layout and settings ----------
 
-export type HomeSectionId = 'quick' | 'recent' | 'open-now' | 'favorites' | 'attention' | 'ai-activity' | 'agent-learnings' | 'vault-status';
+export type HomeSectionId = 'recent' | 'favorites' | 'attention' | 'ai-activity' | 'agent-learnings';
 
-/** Display order, top to bottom. */
-export const HOME_SECTION_IDS: readonly HomeSectionId[] = [
-  'quick',
-  'recent',
-  'open-now',
-  'favorites',
-  'attention',
-  'ai-activity',
-  'agent-learnings',
-  'vault-status',
-];
+/** Display order, top to bottom. Ids of sections Home no longer has drop when the saved settings are read. */
+export const HOME_SECTION_IDS: readonly HomeSectionId[] = ['recent', 'favorites', 'attention', 'ai-activity', 'agent-learnings'];
 
 /** Labels in the Customize menu. */
 export const HOME_SECTION_LABELS: Readonly<Record<HomeSectionId, string>> = {
-  quick: 'Search and quick actions',
   recent: 'Recently connected',
-  'open-now': 'Open now',
   favorites: 'Favorites',
   attention: 'Needs attention',
-  'ai-activity': 'AI activity',
+  'ai-activity': 'Agent activity',
   'agent-learnings': 'Agent learnings',
-  'vault-status': 'Vault status and overview',
 };
 
 /** Persisted per device with ui_state_set under HOME_SETTINGS_KEY. */
@@ -264,4 +252,6 @@ export interface AttentionItem {
   readonly actionLabel: string | null;
   /** password-age only: the entries, oldest password first. */
   readonly entryIds?: readonly string[];
+  /** The open vault the item is about; absent for the account's items (plan, trial, device limit). */
+  readonly vault?: { readonly id: string; readonly name: string };
 }

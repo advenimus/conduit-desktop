@@ -11,7 +11,7 @@ let instance: AutoUnlockStore | null = null;
 
 export function getAutoUnlockStore(): AutoUnlockStore {
   instance ??= createAutoUnlockStore({
-    safeStorage,
+    secureStore: safeStorage,
     platform: process.platform,
     env: process.env,
     dataDir: getDataDir,

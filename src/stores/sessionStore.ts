@@ -2,9 +2,9 @@ import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { disposeCommandEntry } from "../components/sessions/CommandView";
-import { isHomeSession } from "../lib/dashboardSessions";
+import { isPinnedTab } from "../lib/dashboardSessions";
 
-export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard";
+export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard" | "chat";
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
 export interface Session {
@@ -14,7 +14,16 @@ export interface Session {
   status: ConnectionStatus;
   error?: string | null;
   entryId?: string;
+  /** The open vault the entry is in, by the main process's id. */
+  vaultId?: string | null;
   metadata?: Record<string, unknown>;
+  /** The chat whose tab holds this session as a sub-tab; absent for a session with a tab of its own. */
+  chatId?: string;
+}
+
+/** The vault a tab's entry is in; null for a tab of no entry. */
+export function vaultOfTab(id: string): string | null {
+  return useSessionStore.getState().sessions.find((s) => s.id === id)?.vaultId ?? null;
 }
 
 interface SessionState {
@@ -22,7 +31,8 @@ interface SessionState {
   activeSessionId: string | null;
 
   // Actions
-  addSession: (session: Session) => void;
+  /** A new tab becomes the open one unless `activate` is false: the tab is added behind the open one. */
+  addSession: (session: Session, options?: { activate?: boolean }) => void;
   removeSession: (id: string) => void;
   setActiveSession: (id: string | null) => void;
   updateSessionTitle: (id: string, title: string) => void;
@@ -30,6 +40,10 @@ interface SessionState {
   updateSessionMetadata: (id: string, metadata: Record<string, unknown>) => void;
   reorderSession: (fromIndex: number, toIndex: number) => void;
   replaceSessionId: (oldId: string, newId: string, updates?: Partial<Session>) => void;
+  /** Moves a chat's session out of the chat's tab into a tab of its own. */
+  popOutSession: (id: string) => void;
+  /** Puts a session back into its chat's tab, as a sub-tab. */
+  moveSessionToChat: (id: string, chatId: string) => void;
   /** Clear all sessions from the store (backend already cleaned up). */
   clearAll: () => void;
 
@@ -42,11 +56,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
 
-  addSession: (session) => {
+  addSession: (session, options) => {
+    const activate = options?.activate !== false;
     // Hide native web views immediately before state change so they don't
     // linger on top of the newly-active session during the React render cycle.
     const { activeSessionId: prevId } = get();
-    if (prevId !== session.id) {
+    if (activate && prevId !== session.id) {
       invoke("web_session_hide_all").catch(() => {});
     }
     set((state) => {
@@ -57,20 +72,20 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           sessions: state.sessions.map((s) =>
             s.id === session.id ? { ...s, ...session } : s
           ),
-          activeSessionId: session.id,
+          activeSessionId: activate ? session.id : state.activeSessionId,
         };
       }
       return {
         sessions: [...state.sessions, session],
-        activeSessionId: session.id,
+        activeSessionId: activate ? session.id : state.activeSessionId,
       };
     });
   },
 
   removeSession: (id) =>
     set((state) => {
-      // The pinned Home tab only leaves through clearAll.
-      if (isHomeSession(id)) return state;
+      // Pinned tabs only leave through clearAll.
+      if (isPinnedTab(id)) return state;
       const newSessions = state.sessions.filter((s) => s.id !== id);
       const newActiveId =
         state.activeSessionId === id
@@ -126,7 +141,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   replaceSessionId: (oldId, newId, updates) =>
     set((state) => {
-      if (isHomeSession(oldId)) return state;
+      if (isPinnedTab(oldId)) return state;
       const session = state.sessions.find((s) => s.id === oldId);
       if (!session) return state;
       return {
@@ -135,6 +150,21 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         ),
         activeSessionId: state.activeSessionId === oldId ? newId : state.activeSessionId,
       };
+    }),
+
+  popOutSession: (id) =>
+    set((state) => {
+      const session = state.sessions.find((s) => s.id === id);
+      if (!session?.chatId) return state;
+      const { chatId: _chatId, ...own } = session;
+      return { sessions: state.sessions.map((s) => (s.id === id ? own : s)) };
+    }),
+
+  moveSessionToChat: (id, chatId) =>
+    set((state) => {
+      const session = state.sessions.find((s) => s.id === id);
+      if (!session || session.chatId === chatId || isPinnedTab(id)) return state;
+      return { sessions: state.sessions.map((s) => (s.id === id ? { ...s, chatId } : s)) };
     }),
 
   clearAll: () => set({ sessions: [], activeSessionId: null }),
@@ -169,7 +199,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   closeSession: async (id) => {
-    if (isHomeSession(id)) return;
+    if (isPinnedTab(id)) return;
     const session = get().sessions.find((s) => s.id === id);
     try {
       if (session?.type === "document" || session?.type === "dashboard") {
@@ -193,3 +223,37 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     get().removeSession(id);
   },
 }));
+
+/** The main process closed a session (an agent's connection_close, a chat ending, a lock); its tab goes too. */
+export const SESSION_CLOSED_EVENT = "session:closed";
+
+/** Drops the tab of every session the main process closes, with no IPC: the session is already gone. Returns the unsubscribe function. */
+export function watchClosedSessions(): () => void {
+  return window.electron.on(SESSION_CLOSED_EVENT, (payload: unknown) => {
+    const sessionId = (payload as { sessionId?: unknown } | null)?.sessionId;
+    if (typeof sessionId !== "string") return;
+    const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
+    if (!session) return;
+    if (session.type === "local_shell" || session.type === "ssh") disposeTerminalEntry(sessionId);
+    if (session.type === "command") disposeCommandEntry(sessionId);
+    useSessionStore.getState().removeSession(sessionId);
+  });
+}
+
+/** The main process opened a session for an agent (a chat's or an outside one's). */
+export const SESSION_AGENT_OPENED_EVENT = "session:mcp-created";
+
+/**
+ * Gives each session an agent opens a place the user is never moved to: a chat's session becomes a
+ * sub-tab of that chat's tab, an outside agent's a tab behind the open one. Returns the unsubscribe function.
+ */
+export function watchAgentOpenedSessions(): () => void {
+  return window.electron.on(SESSION_AGENT_OPENED_EVENT, (payload: unknown) => {
+    const data = payload as { sessionId?: unknown; type?: unknown; title?: unknown; chatId?: unknown } | null;
+    if (typeof data?.sessionId !== "string" || typeof data.type !== "string" || typeof data.title !== "string") return;
+    const store = useSessionStore.getState();
+    if (store.sessions.some((s) => s.id === data.sessionId)) return;
+    const chatId = typeof data.chatId === "string" && data.chatId ? { chatId: data.chatId } : {};
+    store.addSession({ id: data.sessionId, type: data.type as SessionType, title: data.title, status: "connected", ...chatId }, { activate: false });
+  });
+}

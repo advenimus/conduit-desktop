@@ -7,7 +7,7 @@ import { clickScrim, closeButton, pressEscape, topPanel } from "../../common/__t
 const notes = vi.hoisted(() => ({ value: { releases: [] as ReleaseEntry[], loading: false, error: null as string | null, retry: () => {} } }));
 vi.mock("../useReleaseNotes", () => ({
   useReleaseNotes: () => notes.value,
-  getMediaUrl: (version: string) => `media/${version}.gif`,
+  getMediaUrl: (release: { version: string }, mode: string) => `media/${release.version}-${mode}.gif`,
 }));
 
 const RELEASES: ReleaseEntry[] = [
@@ -26,20 +26,31 @@ afterEach(() => {
 });
 
 describe("WhatsNewDialog", () => {
-  it("keeps the release card: navigation, title, highlights, dots and Close", () => {
+  it("keeps the release card: one pager at the top, title, highlights and Done, no dots", () => {
     render(<WhatsNewDialog onClose={() => {}} />);
     const panel = topPanel();
     expect(panel).toHaveStyle({ maxWidth: "896px" });
     expect(screen.getByTitle("Previous version")).toBeDisabled();
     expect(screen.getByTitle("Next version")).toBeEnabled();
-    expect(panel).toHaveTextContent("1 / 2");
+    expect(panel).toHaveTextContent("1 of 2");
+    expect(screen.queryByRole("button", { name: /Go to release/ })).toBeNull();
     expect(screen.getByText("A Fresh Look")).toBeInTheDocument();
     expect(panel).toHaveTextContent("v2.0.0");
     expect(screen.getByText("Refreshed tabs")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Close" }).map((b) => b.textContent)).toEqual(["", "Close"]);
+    expect(screen.getAllByRole("button", { name: "Close" }).map((b) => b.textContent)).toEqual([""]);
+    expect(screen.getByRole("button", { name: "Done" })).toHaveClass("bg-btn-primary");
+    expect(panel.querySelector(".bg-info-fill, [class*='h-[480px]']")).toBeNull();
   });
 
-  it("pages with the arrow keys and the dots", () => {
+  it("shows the release's capture in the window's mode", () => {
+    notes.value = { ...notes.value, releases: [{ ...RELEASES[0], hasMedia: true }] };
+    document.documentElement.classList.add("light");
+    render(<WhatsNewDialog onClose={() => {}} />);
+    expect(screen.getByAltText("A Fresh Look demo")).toHaveAttribute("src", "media/2.0.0-light.gif");
+    document.documentElement.classList.remove("light");
+  });
+
+  it("pages with the arrow keys", () => {
     render(<WhatsNewDialog onClose={() => {}} />);
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     act(() => {

@@ -1,9 +1,9 @@
-import type { BadgeTone } from "../../ui";
+import type { TagTone } from "../../ui";
 import { REACHABILITY_TIMEOUT_MS, type ReachabilityResult, type ReachabilityStatus } from "../../../types/dashboard";
 
 export interface ReachabilityText {
   readonly badge: string;
-  readonly tone: BadgeTone;
+  readonly tone: TagTone;
   readonly detail: string;
 }
 

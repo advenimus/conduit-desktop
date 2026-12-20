@@ -15,13 +15,13 @@ const TYPE: Readonly<Record<UpdateState["state"], ToastCardType>> = {
 };
 
 const TITLE: Readonly<Record<UpdateState["state"], string>> = {
-  downloading: "Update Available",
-  downloaded: "Update Ready",
-  error: "Update Failed",
+  downloading: "Update available",
+  downloaded: "Update ready",
+  error: "Update failed",
 };
 
 function messageFor({ state, version }: UpdateState): string {
-  if (state === "error") return "Auto-update failed. You can download the latest version from our website.";
+  if (state === "error") return "The update could not install. Download the latest version from the website.";
   if (state === "downloaded") return `Version ${version} is ready to install.`;
   return `Version ${version} is available.`;
 }
@@ -29,14 +29,14 @@ function messageFor({ state, version }: UpdateState): string {
 function actionsFor(state: UpdateState["state"], onAction: (action: UpdateAction) => void): ReadonlyArray<ToastCardAction> | undefined {
   if (state === "downloaded") {
     return [
-      { id: "install", label: "Restart Now", variant: "primary", icon: "refresh", onClick: () => onAction("install") },
+      { id: "install", label: "Restart now", variant: "primary", icon: "refresh", onClick: () => onAction("install") },
       { id: "dismiss", label: "Later", onClick: () => onAction("dismiss") },
-      { id: "website", label: "Download manually from website", icon: "externalLink", onClick: () => onAction("website") },
+      { id: "website", label: "Download from the website", icon: "externalLink", onClick: () => onAction("website") },
     ];
   }
   if (state === "error") {
     return [
-      { id: "website", label: "Download from Website", variant: "primary", icon: "externalLink", onClick: () => onAction("website") },
+      { id: "website", label: "Download from the website", variant: "primary", icon: "externalLink", onClick: () => onAction("website") },
       { id: "dismiss", label: "Later", onClick: () => onAction("dismiss") },
     ];
   }

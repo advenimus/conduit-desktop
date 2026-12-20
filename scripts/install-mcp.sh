@@ -1,75 +1,73 @@
 #!/bin/bash
 
 # Conduit MCP Server Installation Script for Claude Code
-# Usage: ./install-mcp.sh [path-to-conduit-mcp-dir]
+# Usage: ./install-mcp.sh [path-to-conduit-mcp-program]
 #
-# Detects both development and packaged app locations:
-#   Development: ./mcp/dist/index.js
-#   macOS app:   /Applications/Conduit.app/Contents/Resources/mcp/dist/index.js
-#   Windows app: %LOCALAPPDATA%/Programs/Conduit/resources/mcp/dist/index.js
-#   Linux app:   /opt/Conduit/resources/mcp/dist/index.js
+# Conduit's MCP server runs in the agent helper, a program of its own, so it needs no Node.js:
+#   macOS app:   /Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp
+#   Windows app: %LOCALAPPDATA%/Programs/Conduit/resources/agent-helper/conduit-mcp.exe
+#   Linux app:   /opt/Conduit/resources/agent-helper/conduit-mcp
+#   Development: ./mcp/helper/<platform>-<arch>/conduit-mcp (npm run build makes it)
 
 set -e
 
-CONDUIT_MCP_ENTRY=""
+CONDUIT_MCP_PROGRAM=""
 
 # Check explicit argument first
-if [ -n "$1" ]; then
-    if [ -f "$1/dist/index.js" ]; then
-        CONDUIT_MCP_ENTRY="$(cd "$1/dist" && pwd)/index.js"
-    elif [ -f "$1" ]; then
-        CONDUIT_MCP_ENTRY="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
-    fi
+if [ -n "$1" ] && [ -f "$1" ]; then
+    CONDUIT_MCP_PROGRAM="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 fi
 
-# Check development location (relative to script or cwd)
-if [ -z "$CONDUIT_MCP_ENTRY" ]; then
+# Check development location (relative to script)
+if [ -z "$CONDUIT_MCP_PROGRAM" ]; then
     SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
     PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-
-    if [ -f "$PROJECT_ROOT/mcp/dist/index.js" ]; then
-        CONDUIT_MCP_ENTRY="$PROJECT_ROOT/mcp/dist/index.js"
-    elif [ -f "./mcp/dist/index.js" ]; then
-        CONDUIT_MCP_ENTRY="$(cd ./mcp/dist && pwd)/index.js"
+    case "$(uname -s)-$(uname -m)" in
+        Darwin-arm64) TARGET="darwin-arm64" ;;
+        Darwin-x86_64) TARGET="darwin-x64" ;;
+        Linux-x86_64) TARGET="linux-x64" ;;
+        Linux-aarch64) TARGET="linux-arm64" ;;
+        *) TARGET="" ;;
+    esac
+    if [ -n "$TARGET" ] && [ -f "$PROJECT_ROOT/mcp/helper/$TARGET/conduit-mcp" ]; then
+        CONDUIT_MCP_PROGRAM="$PROJECT_ROOT/mcp/helper/$TARGET/conduit-mcp"
     fi
 fi
 
 # Check packaged app locations
-if [ -z "$CONDUIT_MCP_ENTRY" ]; then
-    # macOS
-    if [ -f "/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js" ]; then
-        CONDUIT_MCP_ENTRY="/Applications/Conduit.app/Contents/Resources/mcp/dist/index.js"
-    # Linux
-    elif [ -f "/opt/Conduit/resources/mcp/dist/index.js" ]; then
-        CONDUIT_MCP_ENTRY="/opt/Conduit/resources/mcp/dist/index.js"
+if [ -z "$CONDUIT_MCP_PROGRAM" ]; then
+    if [ -f "/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp" ]; then
+        CONDUIT_MCP_PROGRAM="/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp"
+    elif [ -f "/opt/Conduit/resources/agent-helper/conduit-mcp" ]; then
+        CONDUIT_MCP_PROGRAM="/opt/Conduit/resources/agent-helper/conduit-mcp"
     fi
 fi
 
 # Windows check (when running in Git Bash / WSL)
-if [ -z "$CONDUIT_MCP_ENTRY" ] && [ -n "$LOCALAPPDATA" ]; then
-    WIN_PATH="$LOCALAPPDATA/Programs/Conduit/resources/mcp/dist/index.js"
+if [ -z "$CONDUIT_MCP_PROGRAM" ] && [ -n "$LOCALAPPDATA" ]; then
+    WIN_PATH="$LOCALAPPDATA/Programs/Conduit/resources/agent-helper/conduit-mcp.exe"
     if [ -f "$WIN_PATH" ]; then
-        CONDUIT_MCP_ENTRY="$WIN_PATH"
+        CONDUIT_MCP_PROGRAM="$WIN_PATH"
     fi
 fi
 
-if [ -z "$CONDUIT_MCP_ENTRY" ]; then
-    echo "Error: conduit-mcp dist/index.js not found"
+if [ -z "$CONDUIT_MCP_PROGRAM" ]; then
+    echo "Error: Conduit's agent helper (conduit-mcp) was not found"
     echo ""
     echo "Searched locations:"
-    echo "  Development: ./mcp/dist/index.js"
-    echo "  macOS app:   /Applications/Conduit.app/Contents/Resources/mcp/dist/index.js"
-    echo "  Linux app:   /opt/Conduit/resources/mcp/dist/index.js"
+    echo "  macOS app:   /Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp"
+    echo "  Linux app:   /opt/Conduit/resources/agent-helper/conduit-mcp"
+    echo "  Development: ./mcp/helper/<platform>-<arch>/conduit-mcp"
     echo ""
     echo "Please either:"
-    echo "  1. Build it: cd mcp && npm install && npm run build"
+    echo "  1. Build it: npm run build"
     echo "  2. Install the Conduit app"
-    echo "  3. Specify the path: $0 /path/to/mcp"
+    echo "  3. Specify the path: $0 /path/to/conduit-mcp"
     exit 1
 fi
 
 echo "Installing Conduit MCP server to Claude Code..."
-echo "Entry: node $CONDUIT_MCP_ENTRY"
+echo "Program: $CONDUIT_MCP_PROGRAM"
 echo ""
 
 # Check if claude CLI is available
@@ -80,13 +78,13 @@ if ! command -v claude &> /dev/null; then
     echo "Add the following to your Claude Code MCP config:"
     echo ""
     echo "  Name: conduit"
-    echo "  Command: node $CONDUIT_MCP_ENTRY"
+    echo "  Command: \"$CONDUIT_MCP_PROGRAM\""
     echo ""
     exit 0
 fi
 
 # Add to Claude Code
-claude config add mcp conduit --command "node $CONDUIT_MCP_ENTRY"
+claude mcp add conduit -- "$CONDUIT_MCP_PROGRAM"
 
 echo ""
 echo "Conduit MCP server added to Claude Code!"

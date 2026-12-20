@@ -4,6 +4,7 @@ import CustomizeMenu from "../CustomizeMenu";
 import { resetHomeSettings } from "../useHomeSettings";
 import { dashboardApi } from "../../../../lib/dashboardApi";
 import { toast } from "../../../common/Toast";
+import { seedHomeStores } from "./homeTestStores";
 
 const invoke = vi.hoisted(() => {
   const fn = vi.fn(async (_channel: string, _args?: unknown): Promise<unknown> => null);
@@ -31,6 +32,7 @@ beforeEach(() => {
   invoke.mockReset();
   invoke.mockResolvedValue(null);
   clear.mockReset();
+  seedHomeStores();
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
 });
@@ -41,19 +43,16 @@ describe("CustomizeMenu", () => {
   it("lists the sections and both thresholds", async () => {
     const { panel } = openMenu();
     const p = panel();
-    expect(within(p).getByText("Customize Home")).toHaveClass("text-label", "font-semibold", "text-ink");
+    expect(within(p).getByText("Customize", { selector: "p" })).toHaveClass("text-body", "font-semibold", "text-ink");
     expect(within(p).getByText("Show on Home")).toBeInTheDocument();
     expect(within(p).getByText("Needs attention", { selector: "p" })).toBeInTheDocument();
     const boxes = within(p).getAllByRole("checkbox");
     expect(boxes.map((b) => b.closest("label")!.textContent)).toEqual([
-      "Search and quick actions",
       "Recently connected",
-      "Open now",
       "Favorites",
       "Needs attention",
-      "AI activity",
+      "Agent activity",
       "Agent learnings",
-      "Vault status and overview",
     ]);
     expect(boxes.every((b) => (b as HTMLInputElement).checked)).toBe(true);
     const passwords = within(p).getByLabelText("Warn about passwords older than") as HTMLSelectElement;
@@ -68,18 +67,18 @@ describe("CustomizeMenu", () => {
     const { panel } = openMenu();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("ui_state_get", { key: "home-dashboard" }));
     const p = panel();
-    fireEvent.click(within(p).getByLabelText("AI activity"));
+    fireEvent.click(within(p).getByLabelText("Agent activity"));
     expect(lastSaved()).toEqual({ version: 1, hidden: ["ai-activity"], passwordAgeDays: 180, backupStaleDays: 7 });
-    fireEvent.click(within(p).getByLabelText("Search and quick actions"));
-    expect(lastSaved()).toMatchObject({ hidden: ["quick", "ai-activity"] });
-    fireEvent.click(within(p).getByLabelText("AI activity"));
-    expect(lastSaved()).toMatchObject({ hidden: ["quick"] });
+    fireEvent.click(within(p).getByLabelText("Favorites"));
+    expect(lastSaved()).toMatchObject({ hidden: ["favorites", "ai-activity"] });
+    fireEvent.click(within(p).getByLabelText("Agent activity"));
+    expect(lastSaved()).toMatchObject({ hidden: ["favorites"] });
     fireEvent.change(within(p).getByLabelText("Warn about passwords older than"), { target: { value: "never" } });
     expect(lastSaved()).toMatchObject({ passwordAgeDays: null });
     fireEvent.change(within(p).getByLabelText("Warn about passwords older than"), { target: { value: "365" } });
     expect(lastSaved()).toMatchObject({ passwordAgeDays: 365 });
     fireEvent.change(within(p).getByLabelText("Warn about backups older than"), { target: { value: "30" } });
-    expect(lastSaved()).toEqual({ version: 1, hidden: ["quick"], passwordAgeDays: 365, backupStaleDays: 30 });
+    expect(lastSaved()).toEqual({ version: 1, hidden: ["favorites"], passwordAgeDays: 365, backupStaleDays: 30 });
   });
 
   it("clears connection history after the confirm", async () => {
@@ -88,13 +87,39 @@ describe("CustomizeMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear connection history..." }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Clear connection history?")).toBeInTheDocument();
-    expect(within(dialog).getByText("This removes the list of past connections for this vault on this device. Your entries do not change.")).toBeInTheDocument();
+    expect(within(dialog).getByText("This removes the list of past connections of Work on this device. Your entries do not change.")).toBeInTheDocument();
     const confirm = within(dialog).getByRole("button", { name: "Clear history" });
     expect(confirm).toHaveClass("bg-btn-danger");
     fireEvent.click(confirm);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Connection history cleared"));
     expect(clear).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledWith("L1");
     expect(onHistoryCleared).toHaveBeenCalledTimes(1);
+  });
+
+  it("names every open vault in the confirm and clears the history of each by its own id", async () => {
+    clear.mockResolvedValue({ deleted: 1 });
+    seedHomeStores({ vaults: [{ id: "L1", name: "Work" }, { id: "L2", name: "Lab" }, { id: "T1", name: "Ops", kind: "team" }] });
+    const { onHistoryCleared } = openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Clear connection history..." }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("This removes the list of past connections of Work, Lab and Ops on this device. Your entries do not change.")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear history" }));
+    await waitFor(() => expect(onHistoryCleared).toHaveBeenCalledTimes(1));
+    expect(clear.mock.calls.map(([vaultId]) => vaultId).sort()).toEqual(["L1", "L2", "T1"]);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not clear a locked vault's history", async () => {
+    clear.mockResolvedValue({ deleted: 1 });
+    seedHomeStores({ vaults: [{ id: "L1", name: "Work" }, { id: "L2", name: "Lab", unlocked: false }] });
+    openMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Clear connection history..." }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/past connections of Work on this device/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear history" }));
+    await waitFor(() => expect(clear).toHaveBeenCalledTimes(1));
+    expect(clear).toHaveBeenCalledWith("L1");
   });
 
   it("cancel keeps the history; a failure says so", async () => {

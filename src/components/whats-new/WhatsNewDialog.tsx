@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useReleaseNotes } from './useReleaseNotes';
-import { WifiOffIcon } from "../../lib/icons";
-import { Button, Dialog, IconButton, Spinner } from "../ui";
+import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
 import ReleaseCard from "./ReleaseCard";
 
 interface WhatsNewDialogProps {
@@ -62,7 +61,7 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
   const release = releases[currentStep];
 
   return (
-    <Dialog open title="What's New" onClose={onClose} closeOnScrim width={896} layout="custom">
+    <Dialog open title="What's new" onClose={onClose} closeOnScrim width={896} layout="custom">
       {/* Header: version nav arrows + close button */}
       <div className="flex items-center justify-between px-4 pt-3">
         {!loading && !error && releases.length > 1 ? (
@@ -73,8 +72,8 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
               onClick={() => canGoPrev && goTo(currentStep - 1)}
               disabled={!canGoPrev || isAnimating}
             />
-            <span className="min-w-[3.5rem] text-center text-label tabular-nums text-ink-faint">
-              {currentStep + 1} / {releases.length}
+            <span className="min-w-14 text-center text-meta tabular-nums text-ink-muted">
+              {currentStep + 1} of {releases.length}
             </span>
             <IconButton
               icon="chevronRight"
@@ -90,39 +89,27 @@ export default function WhatsNewDialog({ onClose, initialVersion }: WhatsNewDial
       </div>
 
       {loading && (
-        <div className="flex h-[480px] items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Spinner size={24} className="text-link" />
-            <span className="text-body text-ink-muted">Loading release notes...</span>
-          </div>
+        <div className="flex min-h-120 items-center justify-center">
+          <Spinner size={16} text="Loading release notes..." />
         </div>
       )}
 
       {!loading && (error || releases.length === 0) && (
-        <div className="flex h-[480px] items-center justify-center">
-          <div className="flex flex-col items-center gap-4 px-8 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-well">
-              <WifiOffIcon size={24} className="text-ink-faint" />
-            </div>
-            <div>
-              <h3 className="text-title text-ink">Release notes unavailable</h3>
-              <p className="mt-1 text-body text-ink-muted">{error || 'No release notes found.'}</p>
-            </div>
-            <Button variant="primary" icon="refresh" onClick={retry}>
-              Retry
-            </Button>
-          </div>
+        <div className="flex min-h-120 items-center justify-center px-8">
+          <EmptyState
+            icon="wifiOff"
+            title="Release notes unavailable"
+            description={error || "No release notes found"}
+            action={<Button onClick={retry}>Retry</Button>}
+          />
         </div>
       )}
 
       {!loading && !error && release && (
         <ReleaseCard
           release={release}
-          step={currentStep}
-          count={releases.length}
           direction={direction}
           isAnimating={isAnimating}
-          onGoTo={goTo}
           onClose={onClose}
         />
       )}

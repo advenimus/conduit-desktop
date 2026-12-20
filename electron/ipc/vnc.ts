@@ -1,204 +1,143 @@
 /**
  * VNC IPC handler registration.
  *
- * Post-noVNC migration: the main process manages the WS-TCP bridge
- * lifecycle and relays MCP commands to/from the renderer. All VNC
- * protocol handling, rendering, and user input happens in the renderer
- * via noVNC's RFB class.
+ * The main process logs each session in and holds its one connection. The window's tab draws the
+ * frames sent from there (vnc:frame) and sends the user's keys, pointer and clipboard back here.
+ * An entry's address and login are read from its vault here; nothing sent back to the window holds the login.
  */
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import type { DomKey } from '../services/vnc/keyboard.js';
+import { handleUserInput } from './user-input.js';
+import { openingManualSession, registerManualSession } from './manual-session.js';
+import { openingAddress, openingLogin } from '../services/session-login.js';
+import type { ConduitVault } from '../services/vault/vault.js';
+
+const VNC_DEFAULT_PORT = 5900;
+
+/** The parts of a browser KeyboardEvent the tab sends. */
+function domKey(args: Partial<DomKey>): DomKey {
+  return {
+    key: String(args.key ?? ''),
+    code: String(args.code ?? ''),
+    location: Number(args.location ?? 0),
+    metaKey: args.metaKey === true,
+  };
+}
 
 export function registerVncHandlers(): void {
-  const vncManager = AppState.getInstance().vncManager;
+  const vncManager = () => AppState.getInstance().vncManager;
 
-  // ── Bridge lifecycle ──────────────────────────────────────────────
+  // ── Session lifecycle ─────────────────────────────────────────────
 
   ipcMain.handle(
     'vnc_connect',
     async (_e, args: {
       sessionId: string;
-      host: string;
+      /** Only for a quick connect; an entry's address is read from its vault. */
+      host?: string;
       port?: number;
+      /** Only for a quick connect; an entry's login is read from its vault. */
       password?: string;
       username?: string;
+      /** A stored login the user picked, in the named vault. */
+      credentialId?: string | null;
+      /** The open vault the entry is in; absent for a quick connect. */
+      vaultId?: string | null;
+      /** The entry the user opened; absent for a quick connect. */
+      entryId?: string | null;
     }) => {
-      await vncManager.create(args.sessionId, {
-        host: args.host,
-        port: args.port ?? 5900,
-        password: args.password,
-        username: args.username,
-      });
-      const { wsUrl } = await vncManager.connect(args.sessionId);
-
-      // Register in MCP connection registry
       const state = AppState.getInstance();
-      let connName = `VNC ${args.host}`;
-      try {
-        if (state.getActiveVault().isUnlocked()) {
-          const entries = state.getActiveVault().listEntries();
-          const match = entries.find((e) => e.id === args.sessionId);
-          if (match) connName = match.name;
-        }
-      } catch { /* Use default name */ }
-      state.mcpConnections.set(args.sessionId, {
-        session_id: args.sessionId,
-        name: connName,
-        connection_type: 'vnc',
-        host: args.host,
-        port: args.port ?? 5900,
-        status: 'connected',
-        created_at: Date.now(),
+      const opening = openingManualSession<ConduitVault>(state, { vaultId: args.vaultId, entryId: args.entryId, uses: [args.credentialId] });
+      const { username, password } = openingLogin(state, opening, args.credentialId, { username: args.username, password: args.password });
+      const { host, port } = openingAddress(opening, args, VNC_DEFAULT_PORT);
+      await vncManager().create(args.sessionId, { host, port, username, password });
+      await vncManager().connect(args.sessionId);
+
+      registerManualSession(state, opening, {
+        sessionId: args.sessionId,
+        connectionType: 'vnc',
+        host,
+        port,
+        fallbackName: `VNC ${host}`,
       });
 
-      const session = vncManager.getOrThrow(args.sessionId);
-      return {
-        ...session.getInfo(),
-        wsUrl,
-        credentials: {
-          password: args.password,
-          username: args.username,
-        },
-      };
+      return vncManager().getOrThrow(args.sessionId).getInfo();
     }
   );
 
   ipcMain.handle('vnc_disconnect', async (_e, args: { sessionId: string }) => {
-    AppState.getInstance().mcpConnections.delete(args.sessionId);
-    vncManager.disconnect(args.sessionId);
+    vncManager().disconnect(args.sessionId);
   });
 
-  /**
-   * Renderer fetches WS URL + credentials for a session.
-   * Used when VncView mounts (e.g., after tab switch or MCP-created session).
-   */
-  ipcMain.handle('vnc_get_ws_info', async (_e, args: { sessionId: string }) => {
-    const session = vncManager.getOrThrow(args.sessionId);
-    return {
-      wsUrl: session.wsUrl,
-      credentials: {
-        password: session.config.password,
-        username: session.config.username,
-      },
-    };
+  /** The whole current picture, for a tab that opens or comes back into view. */
+  ipcMain.handle('vnc_request_frame', async (_e, args: { sessionId: string }) => {
+    vncManager().get(args.sessionId)?.sendFullFrame();
   });
 
-  /**
-   * Renderer reports noVNC connected.
-   */
-  ipcMain.handle('vnc_notify_connected', async (_e, args: {
-    sessionId: string;
-    width?: number;
-    height?: number;
-    serverName?: string;
-  }) => {
-    const session = vncManager.getOrThrow(args.sessionId);
-    session.notifyConnected(args.width, args.height, args.serverName);
+  // ── The window's own input, sent on the main-process connection ──
+
+  const sessionOf = (id: string) => {
+    const session = vncManager().get(id);
+    if (!session) throw new Error(`VNC session not found: ${id}`);
+    return session;
+  };
+
+  handleUserInput('vnc_key_down', async (_e, args: { sessionId: string } & Partial<DomKey>) => {
+    sessionOf(args.sessionId).keyDown(domKey(args));
   });
 
-  /**
-   * Renderer reports noVNC disconnected.
-   */
-  ipcMain.handle('vnc_notify_disconnected', async (_e, args: {
-    sessionId: string;
-    error?: string;
-  }) => {
-    const session = vncManager.get(args.sessionId);
-    if (session) {
-      session.notifyDisconnected(args.error);
-    }
+  handleUserInput('vnc_key_up', async (_e, args: { sessionId: string } & Partial<DomKey>) => {
+    sessionOf(args.sessionId).keyUp(domKey(args));
   });
 
-  /**
-   * Renderer returns MCP action result.
-   */
-  ipcMain.handle('vnc_mcp_response', async (_e, args: {
-    requestId: string;
-    result?: unknown;
-    error?: string;
-  }) => {
-    vncManager.handleMcpResponse(args.requestId, args.result, args.error);
+  // Letting held keys go is never refused: the tab loses focus as an agent takes the session over.
+  ipcMain.handle('vnc_keys_release', async (_e, args: { sessionId: string }) => {
+    vncManager().get(args.sessionId)?.releaseKeys();
   });
 
-  // ── MCP tool handlers (relay to renderer) ─────────────────────────
+  handleUserInput('vnc_pointer', async (_e, args: { sessionId: string; x: number; y: number; buttons: number }) => {
+    sessionOf(args.sessionId).pointer(args.x, args.y, args.buttons);
+  });
 
-  ipcMain.handle(
-    'vnc_screenshot',
-    async (_e, args: { sessionId: string; format?: string; quality?: number }) => {
-      const result = await vncManager.sendMcpRequest(args.sessionId, 'screenshot', {
-        format: args.format || 'png',
-        quality: args.quality ?? 85,
-      });
-      return result;
-    }
-  );
+  handleUserInput('vnc_clipboard_sync', async (_e, args: { sessionId: string }) => {
+    await sessionOf(args.sessionId).syncClipboard();
+  });
 
-  ipcMain.handle(
+  handleUserInput('vnc_clipboard_send', async (_e, args: { sessionId: string; text: string }) => {
+    await sessionOf(args.sessionId).sendClipboard(String(args.text ?? ''));
+  });
+
+  handleUserInput(
     'vnc_click',
     async (_e, args: { sessionId: string; x: number; y: number; button?: string }) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'click', {
-        x: args.x,
-        y: args.y,
-        button: args.button || 'left',
-      });
+      sessionOf(args.sessionId).click(args.x, args.y, args.button);
     }
   );
 
-  ipcMain.handle('vnc_type', async (_e, args: { sessionId: string; text: string }) => {
-    await vncManager.sendMcpRequest(args.sessionId, 'type', { text: args.text });
+  handleUserInput('vnc_type', async (_e, args: { sessionId: string; text: string }) => {
+    sessionOf(args.sessionId).type(args.text);
   });
 
-  ipcMain.handle(
+  handleUserInput(
     'vnc_send_key',
-    async (_e, args: {
-      sessionId: string;
-      key: string;
-      modifiers?: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean };
-    }) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'sendKey', {
-        key: args.key,
-        modifiers: args.modifiers || {},
-      });
+    async (_e, args: { sessionId: string; key: string; modifiers?: string[] }) => {
+      sessionOf(args.sessionId).sendKey(args.key, args.modifiers ?? []);
     }
   );
 
-  ipcMain.handle('vnc_get_dimensions', async (_e, args: { sessionId: string }) => {
-    const session = vncManager.get(args.sessionId);
-    if (!session) throw new Error(`VNC session not found: ${args.sessionId}`);
-    // Return cached dimensions if session has them, otherwise ask renderer
-    const dims = session.getDimensions();
-    if (dims.width > 0 && dims.height > 0) return dims;
-    // Fallback: ask renderer (if not yet connected, returns 0x0)
-    try {
-      return await vncManager.sendMcpRequest(args.sessionId, 'getDimensions', {});
-    } catch {
-      return dims;
-    }
-  });
-
-  ipcMain.handle(
+  handleUserInput(
     'vnc_mouse_move',
     async (_e, args: { sessionId: string; x: number; y: number }) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'mouseMove', {
-        x: args.x,
-        y: args.y,
-      });
+      sessionOf(args.sessionId).mouseMove(args.x, args.y);
     }
   );
 
-  ipcMain.handle(
+  handleUserInput(
     'vnc_mouse_scroll',
-    async (
-      _e,
-      args: { sessionId: string; x: number; y: number; deltaY: number; vertical?: boolean }
-    ) => {
-      await vncManager.sendMcpRequest(args.sessionId, 'mouseScroll', {
-        x: args.x,
-        y: args.y,
-        deltaY: args.deltaY,
-        vertical: args.vertical ?? true,
-      });
+    async (_e, args: { sessionId: string; x: number; y: number; deltaY: number; vertical?: boolean }) => {
+      sessionOf(args.sessionId).mouseScroll(args.x, args.y, args.deltaY, args.vertical ?? true);
     }
   );
 }

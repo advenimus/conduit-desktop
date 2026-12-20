@@ -1,6 +1,6 @@
 // The macOS 26+ app icon: resources/icons/icon-macos.icon (Icon Composer) is compiled by
 // scripts/build-mac-icon.sh into build/icons/Assets.car, which is committed because the release
-// runner (macos-14) has no actool that reads .icon files. The stamp file records which source the
+// runner has no actool that reads .icon files. The stamp file records which source the
 // committed Assets.car came from, so a packaged build fails instead of shipping a stale icon.
 const crypto = require('crypto');
 const fs = require('fs');

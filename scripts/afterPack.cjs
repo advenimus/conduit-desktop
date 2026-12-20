@@ -1,6 +1,6 @@
 // scripts/afterPack.cjs
 // electron-builder afterPack hook:
-//   all    — drops other platforms' prebuilt native binaries
+//   all    — drops other platforms' prebuilt native binaries; checks the agent helper is in the bundle
 //   macOS  — checks the precompiled Liquid Glass icon (light, dark, clear, tinted) is in the bundle
 //   Windows — stamps icon + version info via rcedit (signAndEditExecutable is off
 //             because winCodeSign extraction fails on self-hosted runners)
@@ -11,9 +11,11 @@ const { Arch } = require('builder-util');
 const identity = require('./mac-local-network-identity.cjs');
 const { pruneNativePrebuilds } = require('./prune-native-prebuilds.cjs');
 const macIcon = require('./mac-icon.cjs');
+const macSign = require('./mac-sign.cjs');
 
 exports.default = async function afterPack(context) {
   pruneForeignPrebuilds(context);
+  checkAgentHelper(context);
 
   if (context.electronPlatformName === 'darwin') {
     await handleMacOS(context);
@@ -22,15 +24,33 @@ exports.default = async function afterPack(context) {
   }
 };
 
+function resourcesPathOf(context) {
+  return context.electronPlatformName === 'darwin'
+    ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
+    : path.join(context.appOutDir, 'resources');
+}
+
 // ── All platforms: keep only this build's native prebuilds ────────────
 function pruneForeignPrebuilds(context) {
   const platform = context.electronPlatformName;
-  const resourcesPath = platform === 'darwin'
-    ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
-    : path.join(context.appOutDir, 'resources');
+  const resourcesPath = resourcesPathOf(context);
   const nodeModules = path.join(resourcesPath, 'app.asar.unpacked', 'node_modules');
   const removed = pruneNativePrebuilds(nodeModules, platform, Arch[context.arch]);
   console.log(`[afterPack] Removed ${removed.length} prebuilt binaries for other platforms`);
+}
+
+// ── All platforms: the agent helper runs Conduit's MCP server ─────────
+// Chats and agents start it; the Conduit program itself never runs as Node. A build without it would
+// ship with no working tools, so fail here. macOS checks its own signature (re-signed later with the
+// release identity by scripts/mac-sign.cjs, which checks it again).
+function checkAgentHelper(context) {
+  const file = context.electronPlatformName === 'win32' ? 'conduit-mcp.exe' : 'conduit-mcp';
+  const helper = path.join(resourcesPathOf(context), 'agent-helper', file);
+  if (!fs.existsSync(helper)) {
+    throw new Error(`[afterPack] The agent helper is missing at ${helper}. Run \`npm run build:agent-helper\` (part of \`npm run build\`).`);
+  }
+  if (context.electronPlatformName === 'darwin') macSign.checkHelperSignature(helper);
+  console.log('[afterPack] Agent helper is in the bundle');
 }
 
 // ── macOS: LAN identity and the Liquid Glass icon ─────────────────────

@@ -8,19 +8,20 @@ function sashOrientation(direction: LayoutBranch["direction"]): "vertical" | "ho
   return direction === "horizontal" ? "vertical" : "horizontal";
 }
 
-/** Which window edges a node touches: panes along the top carry the title bar, the top-left one the window buttons. */
+/** Which window edges a node touches: panes along the top carry the title bar, the top-left one the window buttons, the top-right one the vault toggle. */
 export interface PaneEdges {
   top: boolean;
   left: boolean;
+  right: boolean;
 }
 
-const WINDOW_EDGES: PaneEdges = { top: true, left: true };
+const WINDOW_EDGES: PaneEdges = { top: true, left: true, right: true };
 
-/** The edges each child of a split keeps: the second child of a side-by-side split leaves the left edge, of a stacked split the top. */
+/** The edges each child of a split keeps: side by side, the first leaves the right edge and the second the left; stacked, the second leaves the top. */
 export function childEdges(direction: LayoutBranch["direction"], edges: PaneEdges): [PaneEdges, PaneEdges] {
   return direction === "horizontal"
-    ? [edges, { top: edges.top, left: false }]
-    : [edges, { top: false, left: edges.left }];
+    ? [{ ...edges, right: false }, { ...edges, left: false }]
+    : [edges, { ...edges, top: false }];
 }
 
 interface LayoutRendererProps {

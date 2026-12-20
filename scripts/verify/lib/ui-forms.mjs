@@ -2,7 +2,7 @@
 // buttons inside a titled dialog, sync banners, native menu items, split open/save dialog stubs,
 // and toasts (they render in a separate overlay window; the launcher records them in main).
 
-import { clickText, mainEval, waitFor, withTimeout } from './ui.mjs';
+import { clickSelector, clickText, mainEval, waitFor, withTimeout } from './ui.mjs';
 import { evaluateIn } from './selectors.mjs';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -57,6 +57,19 @@ function selectInPage({ selector, value }) {
 /** Picks option `value` of the visible <select> matching `selector` so React sees it. */
 export async function selectOption(device, selector, value, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   await retryUntil(() => evaluateOn(device.page, device, selectInPage, { selector, value }, `select ${selector}`), 'selected', { timeoutMs, label: `${device.name}: select ${selector} = ${value}` });
+}
+
+const CHAT_MODE_BUTTON = '[data-cv-chat] button[data-cv-chat-mode-button]';
+const CHAT_MODE_MENU = 'body > div:not([aria-hidden="true"]) [data-cv-chat-mode-menu]';
+
+/** Sets the approval mode of the chat in front: opens the pill's menu, clicks the mode, and waits for the pill to show it. */
+export async function selectChatMode(device, mode, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  await clickSelector(device, CHAT_MODE_BUTTON, { timeoutMs });
+  await clickSelector(device, `${CHAT_MODE_MENU} [data-cv-chat-mode-option="${mode}"]`, { timeoutMs });
+  await waitFor(() => device.page.evaluate(({ button, menu, mode }) => {
+    const shown = document.querySelector(button)?.closest('[data-cv-chat-mode]')?.getAttribute('data-cv-chat-mode');
+    return shown === mode && document.querySelector(menu) === null;
+  }, { button: CHAT_MODE_BUTTON, menu: CHAT_MODE_MENU, mode }), { timeoutMs, label: `${device.name}: approval mode ${mode}` });
 }
 
 function checkboxInPage({ text, scope, checked }) {
@@ -126,24 +139,29 @@ export function stubDialogs(device, { open = null, save = null } = {}) {
   }, { open, save }, { label: 'stub open/save dialogs' });
 }
 
-/** Clicks the application menu item labeled `label` (for example 'Change Password...'), like a user would. */
-export async function clickMenuItem(device, label) {
-  const res = await mainEval(device, ({ Menu }, wanted) => {
-    const find = (items) => {
-      for (const item of items ?? []) {
-        if (item.label === wanted) return item;
-        const inner = find(item.submenu?.items);
-        if (inner) return inner;
-      }
-      return null;
-    };
-    const item = find(Menu.getApplicationMenu()?.items);
-    if (!item) return 'missing';
-    if (!item.enabled) return 'disabled';
-    item.click();
-    return 'clicked';
-  }, label, { label: `menu ${label}` });
-  if (res !== 'clicked') throw new Error(`${device.name}: menu item "${label}" is ${res}`);
+/**
+ * Chooses `action` ('rename', 'change-password', 'lock', 'close' ...) from the menu of a vault row in the
+ * Vaults panel, the path a right click takes: the popup is answered with the item's id, so no native window
+ * opens. Without `vaultName` the row is the open vault in front (the open one when only one is open), as the
+ * File menu items this replaces acted on. Throws when no such row shows.
+ */
+export async function vaultRowMenu(device, action, { vaultName = null, timeoutMs = 15_000 } = {}) {
+  await mainEval(device, ({ ipcMain }, answer) => {
+    ipcMain.removeHandler('show_context_menu_popup');
+    ipcMain.handle('show_context_menu_popup', async () => answer);
+  }, action, { label: 'answer the vault row menu' });
+  await waitFor(() => device.page.evaluate((name) => {
+    const sections = [...document.querySelectorAll('[data-cv-vault-section]')];
+    const open = sections.filter((s) => s.getAttribute('data-cv-vault-state') === 'open');
+    const row = name !== null
+      ? sections.find((s) => s.getAttribute('data-cv-vault-name') === name)
+      : open.find((s) => s.getAttribute('aria-current') === 'true') ?? (open.length === 1 ? open[0] : null);
+    const head = row?.querySelector('[data-cv-vault-head]');
+    if (!head) return false;
+    const r = head.getBoundingClientRect();
+    head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 8, clientY: r.y + 8 }));
+    return true;
+  }, vaultName), { timeoutMs, label: `${device.name}: vault row menu (${vaultName ?? 'the vault in front'}) > ${action}` });
 }
 
 /** The toast overlay window of `device` (created on the first toast; hidden, not closed, after). */

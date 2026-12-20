@@ -25,7 +25,7 @@ export function validateFilters(spec: TableSpec, filters: unknown): Filter[] {
   return filters.map((f) => {
     if (!f || typeof f !== 'object') throw new ApiError('PGRST100', 'bad filter');
     const { column, op, value } = f as Record<string, unknown>;
-    if (typeof column !== 'string' || !(column in spec.columns)) {
+    if (typeof column !== 'string' || !Object.hasOwn(spec.columns, column)) {
       throw new ApiError('42703', `column ${spec.name}.${String(column)} does not exist`);
     }
     if (typeof op !== 'string' || !OPS.has(op)) throw new ApiError('PGRST100', `unsupported operator ${String(op)}`);
@@ -42,7 +42,7 @@ export function validateOrder(spec: TableSpec, order: unknown): Order[] {
   if (!Array.isArray(order)) throw new ApiError('PGRST100', 'order must be an array');
   return order.map((o) => {
     const { column, ascending, nullsFirst } = (o ?? {}) as Record<string, unknown>;
-    if (typeof column !== 'string' || !(column in spec.columns)) {
+    if (typeof column !== 'string' || !Object.hasOwn(spec.columns, column)) {
       throw new ApiError('42703', `column ${spec.name}.${String(column)} does not exist`);
     }
     return { column, ascending: ascending !== false, ...(typeof nullsFirst === 'boolean' ? { nullsFirst } : {}) };

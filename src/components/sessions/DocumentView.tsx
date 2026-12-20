@@ -1,25 +1,41 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useId } from "react";
 import { useEntryStore } from "../../stores/entryStore";
+import { vaultEntriesOf } from "../../stores/vault-entries";
+import { useVaultStore } from "../../stores/vaultStore";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
+import { bringVaultToFront } from "../../lib/vaultFront";
+import { errorText } from "../../lib/errorText";
+import { toast } from "../common/Toast";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
-import { toolbarActions, type ToolbarAction } from "../markdown/markdownToolbar";
+import type { ToolbarAction } from "../markdown/markdownToolbar";
+import FormattingBar from "../markdown/FormattingBar";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons";
-import { Button, IconButton } from "../ui";
-import AddSecretPopover from "../markdown/AddSecretPopover";
+import { Button, EmptyState, IconSlot, SECTION_LABEL_CLASS } from "../ui";
 import ArticleHeader from "../knowledge/ArticleHeader";
-import { articleOf } from "../knowledge/kbUi";
+import { articleOf, KIND_META, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
-import { formatSecretRef } from "../../lib/kb";
+import { formatSecretRef, hasUnseenAgentEdit } from "../../lib/kb";
+import { dropUnsaved, holdUnsaved } from "../../stores/unsavedArticlesStore";
 
 interface DocumentViewProps {
   entryId: string;
+  /** The document's vault; the vault in front when left out. */
+  vaultId?: string | null;
   isActive: boolean;
   /** Told whenever the editor gains or loses unsaved changes (article sub-tabs ask before closing). */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export default function DocumentView({ entryId, isActive, onDirtyChange }: DocumentViewProps) {
-  const entry = useEntryStore((s) => s.entries.find((e) => e.id === entryId) ?? s.hiddenEntries.find((e) => e.id === entryId));
+export default function DocumentView({ entryId, vaultId = null, isActive, onDirtyChange }: DocumentViewProps) {
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const entry = useEntryStore((s) => {
+    const own = vaultEntriesOf(s, vaultId, frontId);
+    return own.entries.find((e) => e.id === entryId) ?? own.hiddenEntries.find((e) => e.id === entryId);
+  });
+  // The editor and the article's actions act on the vault in front, so they show only while this one is.
+  const inFront = useEntryStore((s) => vaultId === null || (frontId === vaultId && (s.shownVaultId ?? frontId) === vaultId));
+  const vaultName = useVaultStore((s) => (vaultId === null ? null : namedOpenVaults(s.openVaults).find((v) => v.id === vaultId)?.name ?? null));
   const updateEntry = useEntryStore((s) => s.updateEntry);
   const article = articleOf(entry);
 
@@ -30,8 +46,27 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const isDirty = isEditing && draftContent !== savedContent;
+  const isDirty = entry !== undefined && isEditing && draftContent !== savedContent;
+  const keepsLineBreaks = article !== null && keepsSingleLineBreaks(article.kb.kind);
+  // An article's header shows its kind's glyph, as its sub-tab does.
+  const headerIcon = article ? (KIND_META[article.kb.kind] ?? KIND_META.facts).icon : FileTextIcon;
   useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
+  // A draft lives only while its article can be read: a lock or close of its vault drops it, as a lock
+  // drops every session, and the editor that goes with it has no unsaved changes left to report.
+  useEffect(() => {
+    if (!entry) setIsEditing(false);
+  }, [entry]);
+  const reportDirty = useRef(onDirtyChange);
+  reportDirty.current = onDirtyChange;
+  useEffect(() => () => reportDirty.current?.(false), []);
+  const editor = useId();
+  const draftVault = vaultId ?? frontId;
+  const draftName = entry?.name ?? "";
+  useEffect(() => {
+    if (!isDirty) return;
+    holdUnsaved(editor, { vaultId: draftVault, name: draftName });
+    return () => dropUnsaved(editor);
+  }, [isDirty, editor, draftVault, draftName]);
 
   // Sync draft when saved content changes externally (e.g. after save)
   useEffect(() => {
@@ -48,16 +83,16 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
   const handleSave = async () => {
     if (article) {
       // Article saves go through the knowledge store so they get a revision and encrypt secrets.
-      if ((await kbCall("kb_update", { id: entryId, content: draftContent }, "Couldn't save the article")) === null) return;
+      if ((await kbCall("kb_update", { id: entryId, content: draftContent }, "Couldn't save the article", vaultId)) === null) return;
     } else {
       await updateEntry(entryId, {
         config: { ...(entry?.config ?? {}), content: draftContent },
-      });
+      }, vaultId ?? undefined);
     }
     setIsEditing(false);
   };
 
-  const insertSecretRef = useCallback(
+  const insertRefAtCursor = useCallback(
     ({ id, label }: { id: string; label: string }) => {
       const ta = textareaRef.current;
       const at = ta?.selectionStart ?? draftContent.length;
@@ -105,7 +140,7 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
   if (!entry) {
     return (
       <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-ink-faint">Document not found</p>
+        <p className="text-ink-muted">Document not found</p>
       </div>
     );
   }
@@ -114,31 +149,56 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
     return null;
   }
 
+  if (!inFront) {
+    const showVault = async () => {
+      try {
+        await bringVaultToFront(vaultId);
+      } catch (err) {
+        toast.error(`Couldn't switch to ${vaultName ?? "its vault"}`, errorText(err, "Try again."));
+      }
+    };
+    return (
+      <div className="flex flex-1 items-center justify-center bg-editor" data-cv-doc-elsewhere={vaultId ?? ""}>
+        <EmptyState
+          icon={headerIcon}
+          title={`${entry.name} is in ${vaultName ?? "another vault"}`}
+          description={isDirty ? "Your unsaved changes are kept" : `Switch to ${vaultName ?? "its vault"} to read or edit it`}
+          action={
+            <Button size="sm" onClick={() => void showVault()}>
+              Switch to {vaultName ?? "its vault"}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
   // View mode
   if (!isEditing) {
     return (
       <div className="flex-1 flex flex-col bg-editor h-full">
         {/* Header bar */}
         <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
-          <FileTextIcon size={16} className="text-entry-document" />
+          <IconSlot icon={headerIcon} className="shrink-0 text-entry-document" />
           <span className="text-body font-semibold text-ink truncate flex-1">{entry.name}</span>
-          <span className="text-meta text-ink-faint">{wordCount} words</span>
-          <Button size="sm" variant="primary" icon={PencilIcon} onClick={handleEdit}>
+          <span className="text-meta text-ink-muted">{wordCount} words</span>
+          {/* The review banner's Review is the one primary while it shows. */}
+          <Button size="sm" variant={article && hasUnseenAgentEdit(article.kb) ? "secondary" : "primary"} icon={PencilIcon} onClick={handleEdit}>
             Edit
           </Button>
         </div>
 
-        {article && <ArticleHeader entry={entry} kb={article.kb} />}
+        {article && <ArticleHeader entry={entry} kb={article.kb} vaultId={vaultId} />}
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 allow-select">
           {savedContent.trim() ? (
             <div className="max-w-3xl mx-auto">
-              <MarkdownRenderer content={savedContent} />
+              <MarkdownRenderer content={withoutRepeatedTitle(savedContent, [entry.name])} lineBreaks={keepsLineBreaks} />
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center h-full text-ink-faint">
-              <FileTextIcon size={48} stroke={1} className="mb-3 opacity-30" />
+            <div className="flex flex-col items-center justify-center h-full text-ink-muted">
+              <FileTextIcon size={20} className="mb-2" />
               <p className="text-body">This document is empty</p>
               <Button variant="link" className="mt-3" onClick={handleEdit}>
                 Start writing
@@ -156,13 +216,13 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
       <div className="flex-1 flex flex-col bg-editor h-full">
         {/* Header bar */}
         <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
-          <FileTextIcon size={16} className="text-entry-document" />
+          <IconSlot icon={headerIcon} className="shrink-0 text-entry-document" />
           <span className="text-body font-semibold text-ink truncate">{entry.name}</span>
           {isDirty && (
-            <span className="text-meta text-warning font-semibold">Unsaved changes</span>
+            <span className="text-meta text-warning">Unsaved changes</span>
           )}
           <div className="flex-1" />
-          <span className="text-meta text-ink-faint">{wordCount} words</span>
+          <span className="text-meta text-ink-muted">{wordCount} words</span>
           <Button size="sm" variant="ghost" icon={CloseIcon} onClick={handleCancel}>
             Cancel
           </Button>
@@ -171,55 +231,38 @@ export default function DocumentView({ entryId, isActive, onDirtyChange }: Docum
           </Button>
         </div>
 
-        {/* Split pane */}
-        <div className="flex-1 flex min-h-0">
-          {/* Editor pane */}
-          <div className="flex-1 flex flex-col border-r border-divider min-w-0">
-            {/* Toolbar */}
-            <div className="flex items-center gap-1 px-2 py-1 border-b border-divider bg-editor flex-wrap">
-              {toolbarActions.map((action, i) =>
-                "separator" in action ? (
-                  <div key={i} className="w-px h-4 bg-divider mx-1.5" />
-                ) : (
-                  <IconButton
-                    key={i}
-                    size="sm"
-                    icon={action.icon}
-                    label={action.title}
-                    onClick={() => handleToolbar(action)}
-                  />
-                )
-              )}
-              <AddSecretPopover ownerId={entry.id} onInsert={insertSecretRef} />
-            </div>
-
-            {/* Textarea */}
+        {/* The editor takes three fifths; both sit inside the padded body, so the focus ring stays on screen. */}
+        <div className="flex min-h-0 flex-1 gap-4 p-4">
+          <div className="flex min-w-0 flex-[3] flex-col gap-2">
+            <FormattingBar onAction={handleToolbar} ownerId={entry.id} onInsertRef={insertRefAtCursor} />
             <textarea
               ref={textareaRef}
               value={draftContent}
               onChange={(e) => setDraftContent(e.target.value)}
               placeholder="Write markdown..."
+              aria-label="Article text"
               autoFocus
-              className="flex-1 w-full px-4 py-3 bg-transparent text-body text-ink resize-none font-mono"
+              className="min-h-0 w-full flex-1 resize-none rounded-md bg-well px-3 py-2 font-mono text-body text-ink"
             />
           </div>
 
-          {/* Preview pane */}
-          <div className="flex-1 overflow-y-auto p-4 min-w-0 allow-select">
-            <div className="text-meta font-semibold text-ink-muted mb-2">Preview</div>
-            {draftContent.trim() ? (
-              <MarkdownRenderer content={draftContent} />
-            ) : (
-              <p className="text-body text-ink-faint italic">Nothing to preview</p>
-            )}
+          <div className="flex min-w-0 flex-[2] flex-col overflow-hidden rounded-md border border-divider" data-cv-doc-preview="">
+            <div className={`shrink-0 px-3 pt-2 pb-1 ${SECTION_LABEL_CLASS}`}>Preview</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 allow-select">
+              {draftContent.trim() ? (
+                <MarkdownRenderer content={draftContent} lineBreaks={keepsLineBreaks} />
+              ) : (
+                <p className="text-body text-ink-muted">Nothing to preview</p>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       {showCloseConfirm && (
         <ConfirmDialog
-          title="Unsaved Changes"
-          message="You have unsaved changes. Are you sure you want to discard them?"
+          title="Discard your changes?"
+          message="Your changes to this document are not saved."
           confirmLabel="Discard"
           variant="danger"
           onConfirm={handleConfirmDiscard}

@@ -13,7 +13,7 @@ export default function PasswordGenerateButton({
 
   return (
     <>
-      <IconButton size="sm" icon="key" label="Password Generator" onClick={() => setShowDialog(true)} />
+      <IconButton size="sm" icon="key" label="Password generator" onClick={() => setShowDialog(true)} />
       {showDialog && (
         <PasswordGeneratorDialog
           onClose={() => setShowDialog(false)}

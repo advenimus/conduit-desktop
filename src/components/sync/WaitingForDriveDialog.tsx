@@ -39,7 +39,7 @@ export function WaitActions({ waiting, duringUnlock }: WaitActionsProps) {
   const openLabel = waiting.purpose === "first-genesis" ? "Continue anyway" : "Open now";
   const openNow = async () => {
     setBusy(true);
-    await run(() => syncApi.sessionOpenNow(), "Could not continue");
+    await run(() => syncApi.sessionOpenNow(duringUnlock ? null : undefined), "Could not continue");
     setBusy(false);
   };
   const stopFor = (d: WaitingDevice) => run(() => syncApi.sessionStopWaiting(d.deviceId), "Could not stop waiting");

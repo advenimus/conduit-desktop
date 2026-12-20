@@ -30,6 +30,7 @@ import {
   InfoRegular,
   CheckmarkCircleRegular,
   DismissCircleRegular,
+  RecordStopRegular,
   ProhibitedRegular,
   SpinnerIosRegular,
   WifiOffRegular,
@@ -64,6 +65,7 @@ import {
   StarRegular,
   StarFilled,
   PinRegular,
+  ArchiveRegular,
   PinFilled,
   DatabaseRegular,
   CalendarRegular,
@@ -77,13 +79,17 @@ import {
   CloudOffRegular,
   CloudArrowDownRegular,
   CloudSyncRegular,
-  BotRegular,
-  SparkleRegular,
+  BookmarkRegular,
   WrenchRegular,
   StackRegular,
   FlashRegular,
   RocketRegular,
   PlayRegular,
+  PauseCircleRegular,
+  ArrowUndoRegular,
+  ComposeRegular,
+  ArchiveArrowBackRegular,
+  HandRightRegular,
   StopRegular,
   StopFilled,
   NextRegular,
@@ -110,6 +116,8 @@ import {
   NavigationRegular,
   SplitVerticalRegular,
   SplitHorizontalRegular,
+  PanelLeftContractRegular,
+  PanelLeftExpandRegular,
   MoreHorizontalRegular,
   RenameRegular,
 } from "@fluentui/react-icons";
@@ -150,6 +158,9 @@ export const mapping: IconMapping = {
   login: wrap(PersonArrowRightRegular),
   logout: wrap(PersonArrowLeftRegular),
   restore: wrap(HistoryRegular),
+  rewind: wrap(HistoryRegular),
+  undo: wrap(ArrowUndoRegular),
+  compose: wrap(ComposeRegular),
   settings: wrap(SettingsRegular),
   eye: wrap(EyeRegular),
   eyeOff: wrap(EyeOffRegular),
@@ -170,7 +181,9 @@ export const mapping: IconMapping = {
   infoCircle: wrap(InfoRegular),
   circleCheck: wrap(CheckmarkCircleRegular),
   circleX: wrap(DismissCircleRegular),
+  circleStop: wrap(RecordStopRegular),
   ban: wrap(ProhibitedRegular),
+  hand: wrap(HandRightRegular),
   loader: wrap(SpinnerIosRegular),
   wifiOff: wrap(WifiOffRegular),
 
@@ -218,6 +231,8 @@ export const mapping: IconMapping = {
   starFilled: wrap(StarFilled),
   pin: wrap(PinRegular),
   pinFilled: wrap(PinFilled),
+  archive: wrap(ArchiveRegular),
+  archiveRestore: wrap(ArchiveArrowBackRegular),
 
   // ── Data ──
   database: wrap(DatabaseRegular),
@@ -226,6 +241,7 @@ export const mapping: IconMapping = {
   clock: wrap(ClockRegular),
   tag: wrap(TagRegular),
   notes: wrap(NoteRegular),
+  bookmark: wrap(BookmarkRegular),
 
   // ── Communication ──
   mail: wrap(MailRegular),
@@ -239,8 +255,6 @@ export const mapping: IconMapping = {
   cloudSync: wrap(CloudSyncRegular),
 
   // ── AI / Automation ──
-  robot: wrap(BotRegular),
-  sparkles: wrap(SparkleRegular),
   tool: wrap(WrenchRegular),
   stack: wrap(StackRegular),
   bolt: wrap(FlashRegular),
@@ -248,6 +262,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(PlayRegular),
+  pauseCircle: wrap(PauseCircleRegular),
   playerStop: wrap(StopRegular),
   playerStopFilled: wrap(StopFilled),
   playerSkipForward: wrap(NextRegular),
@@ -284,6 +299,8 @@ export const mapping: IconMapping = {
   menu: wrap(NavigationRegular),
   splitHorizontal: wrap(SplitVerticalRegular),
   splitVertical: wrap(SplitHorizontalRegular),
+  sidebarShow: wrap(PanelLeftExpandRegular),
+  sidebarHide: wrap(PanelLeftContractRegular),
   ellipsis: wrap(MoreHorizontalRegular),
   circleFilled: createStateDotIcon("Fluent"),
 

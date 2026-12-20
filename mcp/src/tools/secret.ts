@@ -4,6 +4,7 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { VAULT_PARAM } from './vault-param.js';
 
 const GENERATE_SCHEMA = {
   type: 'object',
@@ -29,6 +30,7 @@ export function secretCreateDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         owner_id: { type: 'string', description: 'Entry the secret belongs to (asset, article or document id)' },
         label: { type: 'string', description: 'Short label shown on the chip, e.g. "Local admin"' },
         generate: GENERATE_SCHEMA,
@@ -41,7 +43,7 @@ export function secretCreateDefinition() {
 
 export async function secretCreate(
   client: ConduitClient,
-  args: { owner_id: string; label: string; generate?: Record<string, unknown> | boolean; value?: string },
+  args: { owner_id: string; label: string; generate?: Record<string, unknown> | boolean; value?: string; vault?: unknown },
 ): Promise<unknown> {
   return client.secretRequest('SecretCreate', args);
 }
@@ -59,6 +61,7 @@ export function secretRotateDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         secret: SECRET_PARAM,
         generate: GENERATE_SCHEMA,
         value: { type: 'string', description: 'The new value, when you already have it (avoid when possible)' },
@@ -68,7 +71,7 @@ export function secretRotateDefinition() {
   };
 }
 
-export async function secretRotate(client: ConduitClient, args: { secret: string; generate?: unknown; value?: string }): Promise<unknown> {
+export async function secretRotate(client: ConduitClient, args: { secret: string; generate?: unknown; value?: string; vault?: unknown }): Promise<unknown> {
   return client.secretRequest('SecretRotate', { ...args, generate: args.value === undefined ? (args.generate ?? true) : args.generate });
 }
 
@@ -76,11 +79,11 @@ export function secretCommitDefinition() {
   return {
     name: 'secret_commit',
     description: 'Make the staged value from secret_rotate the secret\'s current value. The old value moves to password history.',
-    inputSchema: { type: 'object' as const, properties: { secret: SECRET_PARAM }, required: ['secret'] },
+    inputSchema: { type: 'object' as const, properties: { vault: VAULT_PARAM, secret: SECRET_PARAM }, required: ['secret'] },
   };
 }
 
-export async function secretCommit(client: ConduitClient, args: { secret: string }): Promise<unknown> {
+export async function secretCommit(client: ConduitClient, args: { secret: string; vault?: unknown }): Promise<unknown> {
   return client.secretRequest('SecretCommit', args);
 }
 
@@ -88,11 +91,11 @@ export function secretDiscardDefinition() {
   return {
     name: 'secret_discard',
     description: 'Throw away the staged value from secret_rotate and keep the current one.',
-    inputSchema: { type: 'object' as const, properties: { secret: SECRET_PARAM }, required: ['secret'] },
+    inputSchema: { type: 'object' as const, properties: { vault: VAULT_PARAM, secret: SECRET_PARAM }, required: ['secret'] },
   };
 }
 
-export async function secretDiscard(client: ConduitClient, args: { secret: string }): Promise<unknown> {
+export async function secretDiscard(client: ConduitClient, args: { secret: string; vault?: unknown }): Promise<unknown> {
   return client.secretRequest('SecretDiscard', args);
 }
 
@@ -109,6 +112,7 @@ export function secretCaptureDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: { ...VAULT_PARAM, description: `The vault of the entry the new secret belongs to. ${VAULT_PARAM.description}` },
         connection_id: { type: 'string', description: 'Session to capture from (terminal or web session id)' },
         owner_id: { type: 'string', description: 'Entry the new secret belongs to' },
         label: { type: 'string', description: 'Short label shown on the chip' },
@@ -122,7 +126,7 @@ export function secretCaptureDefinition() {
 
 export async function secretCapture(
   client: ConduitClient,
-  args: { connection_id: string; owner_id: string; label: string; pattern?: string; selector?: string },
+  args: { connection_id: string; owner_id: string; label: string; pattern?: string; selector?: string; vault?: unknown },
 ): Promise<unknown> {
   return client.secretRequest('SecretCapture', args);
 }
@@ -134,11 +138,12 @@ export function secretRevealDefinition() {
     name: 'secret_reveal',
     description:
       'Ask the user to show you a secret\'s plain value. Conduit shows a dialog with your purpose; the call fails ' +
-      'with APPROVAL_DENIED if they deny or do not answer within a minute. Only use this when the value itself must ' +
+      'with APPROVAL_DENIED, and any note they wrote, if they deny; it waits until they answer. Only use this when the value itself must ' +
       'be shown to the user. To type a secret, use its ref instead.',
     inputSchema: {
       type: 'object' as const,
       properties: {
+        vault: VAULT_PARAM,
         secret: SECRET_PARAM,
         purpose: { type: 'string', description: 'Why the plain value is needed; the user reads it before deciding' },
       },
@@ -147,11 +152,17 @@ export function secretRevealDefinition() {
   };
 }
 
-export async function secretReveal(client: ConduitClient, args: { secret: string; purpose: string }): Promise<unknown> {
+export async function secretReveal(client: ConduitClient, args: { secret: string; purpose: string; vault?: unknown }): Promise<unknown> {
   if (!args.purpose?.trim()) throw new Error('purpose is required: say why the plain value is needed.');
   const id = secretId(args.secret);
-  const result = await client.credentialGet(id, { purpose: args.purpose.trim() });
-  return { id, name: result.name, value: result.password ?? null, revealed: result.revealed === true };
+  const result = await client.credentialGet(id, { purpose: args.purpose.trim() }, args.vault);
+  return {
+    id,
+    name: result.name,
+    value: result.password ?? null,
+    revealed: result.revealed === true,
+    ...(result.vault === undefined ? {} : { vault: result.vault }),
+  };
 }
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;

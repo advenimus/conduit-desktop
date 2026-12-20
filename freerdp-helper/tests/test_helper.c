@@ -2,6 +2,7 @@
 
 #include "json_out.h"
 #include "protocol.h"
+#include "security_layers.h"
 #include "cjson/cJSON.h"
 
 #include <stdio.h>
@@ -204,6 +205,79 @@ static void test_validate_gateway(void) {
     CHECK(connect_config_validate(&cfg) != NULL);
 }
 
+static void test_parse_cert_response(void) {
+    Command cmd;
+    CHECK(parse_line("{\"type\":\"cert_response\",\"id\":4,\"accept\":true}", &cmd));
+    CHECK(cmd.type == CMD_CERT_RESPONSE);
+    CHECK(cmd.data.cert_response.id == 4);
+    CHECK(cmd.data.cert_response.accept);
+    protocol_free_command(&cmd);
+
+    CHECK(parse_line("{\"type\":\"cert_response\",\"id\":5}", &cmd));
+    CHECK(cmd.type == CMD_CERT_RESPONSE);
+    CHECK(!cmd.data.cert_response.accept);
+    protocol_free_command(&cmd);
+
+    CHECK(parse_line("{\"type\":\"cert_response\",\"accept\":true}", &cmd));
+    CHECK(cmd.data.cert_response.id == -1);
+    protocol_free_command(&cmd);
+}
+
+static void test_parse_connect_config_dir(void) {
+    Command cmd;
+    CHECK(parse_line("{\"type\":\"connect\",\"config\":{\"host\":\"pc1\",\"configDir\":\"/data/freerdp\"}}", &cmd));
+    CHECK_STR(cmd.data.connect.config_dir, "/data/freerdp");
+    protocol_free_command(&cmd);
+
+    CHECK(parse_line("{\"type\":\"connect\",\"config\":{\"host\":\"pc1\"}}", &cmd));
+    CHECK(cmd.data.connect.config_dir == NULL);
+    protocol_free_command(&cmd);
+}
+
+static void test_cert_request_json(void) {
+    const CertRequest req = {
+        .id = 9,
+        .host = "gw.example",
+        .port = 443,
+        .common_name = "gw",
+        .subject = "CN=gw",
+        .issuer = "CN=\"ca\"",
+        .pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        .gateway = true,
+        .mismatch = false,
+        .changed = true,
+    };
+    char *json = json_build_cert_request(&req);
+    cJSON *root = cJSON_Parse(json);
+    CHECK(root != NULL);
+    CHECK(cJSON_GetObjectItemCaseSensitive(root, "id")->valueint == 9);
+    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "host")->valuestring, "gw.example");
+    CHECK(cJSON_GetObjectItemCaseSensitive(root, "port")->valueint == 443);
+    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "hop")->valuestring, "gateway");
+    CHECK(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "changed")));
+    CHECK(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(root, "mismatch")));
+    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "issuer")->valuestring, "CN=\"ca\"");
+    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "pem")->valuestring, req.pem);
+    cJSON_Delete(root);
+    json_out_free(json);
+
+    const CertRequest bare = { .id = 1, .port = 3389 };
+    json = json_build_cert_request(&bare);
+    root = cJSON_Parse(json);
+    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "hop")->valuestring, "target");
+    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "pem")->valuestring, "");
+    cJSON_Delete(root);
+    json_out_free(json);
+}
+
+static void test_security_layers(void) {
+    SecurityLayers nla = security_layers_for(true);
+    CHECK(nla.nla && nla.tls && !nla.rdp);
+
+    SecurityLayers no_nla = security_layers_for(false);
+    CHECK(!no_nla.nla && no_nla.tls && !no_nla.rdp);
+}
+
 int main(void) {
     test_error_json_plain();
     test_error_json_with_code();
@@ -220,6 +294,10 @@ int main(void) {
     test_parse_gateway_transport_values();
     test_parse_gateway_null_is_no_gateway();
     test_validate_gateway();
+    test_parse_cert_response();
+    test_parse_connect_config_dir();
+    test_cert_request_json();
+    test_security_layers();
 
     if (g_failures) {
         fprintf(stderr, "%d of %d checks failed\n", g_failures, g_checks);

@@ -20,8 +20,8 @@ spans several of them or the user asks for it:
 | `lifecycle` | `node scripts/verify/run.mjs lifecycle` | 3 min | Recently deleted and "Delete permanently" (4.7), rename and the other device's rebind (5.9), separate vault, damaged working copy, idle auto-lock, Settings > Sync. |
 | `copies` | `node scripts/verify/run.mjs copies` | 2 min | Cloud conflict copies, user copies, older-desktop side files, mass-change snapshot and undo, two devices on two copies (5.5, 5.8, 5.10). |
 | `backup` | `node scripts/verify/run.mjs backup` | 2 min | Local backup, rollback and restore as a new vault, cloud backup plan gate and downgrade (5.10, 8.1, 8.2). |
-| `startup` | `node scripts/verify/run.mjs startup` | 3.5 min | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2): the saved unlock across a relaunch, Lock and the screen lock keep asking, the escape hatch, Go to Vault Hub, a stale saved password, no automatic take-over, a missing file, sign-out and account switch forget it, the MCP hold, a team startup vault. Not part of `verify:data`. |
-| `resilience` | `node scripts/verify/run.mjs resilience` | 2.5 min | Offline open and reconnect, a take-over learned on reconnect, the cached Pro tier, team vaults beside personal sync, export and import (4.2, 6.5 to 6.8). |
+| `startup` | `node scripts/verify/run.mjs startup` | 3.5 min | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2): the saved unlock across a relaunch, Lock and the screen lock keep asking, the escape hatch, Skip on the opening screen, a stale saved password, no automatic take-over, a missing file, sign-out and account switch forget it, external agents right after an automatic unlock, a team startup vault. Not part of `verify:data`. |
+| `resilience` | `node scripts/verify/run.mjs resilience` | 2.5 min | Offline open and reconnect, a take-over learned on reconnect, the cached Pro tier, team vaults beside personal sync, team edits between two devices of one account arriving live and made with one device offline, export and import (4.2, 6.5 to 6.8). |
 
 ## What it proves
 
@@ -49,6 +49,8 @@ Each password scenario also checks the shared file: WAL header 2/2, the iOS 1.0.
 | `damaged-working-copy` | A's working copy is corrupted while A is closed and B adds an entry. At unlock A shows "This computer's copy is damaged"; [Rebuild from shared file] opens the vault with the shared file's data, parks the damaged copy byte for byte, and A syncs again. |
 | `idle-auto-lock` | "Lock the vault when idle" persists in Settings, settings.json and across a relaunch. With the system idle time stubbed in the main process, 299 s idle keeps the vault open, 300 s locks it at the next 30 s check and releases the lease; the OS screen lock locks at once; with the setting Off it does nothing. |
 | `settings-sync-tab` | Settings > Sync shows "one device at a time" (limit 1) for Free and "any number of devices at once" (limit -1) for Pro, and the devices list ("(this device)", "Open now"); the other device turns "Closed" after it quits. |
+| `sign-out-locks` | Signing out locks the vault: an outside agent is refused and the window shows it locked. |
+| `ended-login-locks` | A session the server ends while the app runs locks the vault, refuses an outside agent and shows the sign-in screen. |
 
 ### copies
 
@@ -69,6 +71,25 @@ Each password scenario also checks the shared file: WAL header 2/2, the iOS 1.0.
 | `restore-as-new-vault` | [Restore as a new vault...] writes a file with the backup's entries, a new lineage and a WAL header without writing the original; [Open it] opens it with the same password; the original keeps its lineage, vault id, entries and history. |
 | `cloud-backup-plan-gate` | On Free the Cloud Backup toggle is disabled with a "Pro and Team" badge, the enable and restore IPC calls are refused with the plan messages, and the `vaults` bucket stays empty. On Pro an upload lands under `<user id>/<vault id>/`, `cloud_backup_list` shows it, and a Backup Manager restore goes through the preview and brings a deleted entry back. Downgraded while open, the toggle is refused with the toast "Could not change cloud backup: Cloud backup needs the Pro or Team plan.". |
 | `downgraded-backup-stops` | A Pro edit reaches the bucket about 5 s later; after lock, downgrade to Free and unlock, an edit uploads nothing for 15 s and cloud backup shows off. |
+| `two-vaults-backups` | With two vaults open, local backup is turned on for each on its own, each backs up on its own, a backup of A restores into A with B in front, and locking A leaves B backing up. |
+
+### startup
+
+| Scenario | In plain words |
+|---|---|
+| `auto-unlock-relaunch` | On Pro, turning it on from the unlock dialog makes a relaunch open the vault with no Hub, a lease and a toast. |
+| `lock-asks-again` | After Lock or the screen lock the password is asked, even across a close and show; a close with no lock reopens by itself. |
+| `escape-hatch` | `--no-startup-vault` shows the Hub once, with a toast, and changes nothing. |
+| `go-to-hub` | A stalled automatic open: "Skip" leaves it locked with no lease. |
+| `stale-after-change-elsewhere` | A saved password changed elsewhere is forgotten at once, tried once, and saved again from the prompt. |
+| `free-open-elsewhere` | On Free with the vault open on B: the take-over dialog, no automatic take-over; Cancel goes to the Hub. |
+| `missing-file` | A missing startup vault shows the Hub with a toast; when the file comes back it opens again. |
+| `startup-without-auto` | "Open at Startup" from the Hub menu without a saved unlock: the prompt shows at start. |
+| `sign-out-forgets` | Sign Out forgets the saved unlock. |
+| `account-switch-forgets` | Another account signing in forgets the saved unlock. |
+| `mcp-after-auto-unlock` | After an automatic unlock an external agent works at once under its approval mode, and a Lock stops it. |
+| `team-startup` | A team startup vault opens at start, from an opening screen with "Skip". |
+| `several-vaults-at-start` | Two vaults with a saved unlock open by themselves at start, each once; a third set to open at start asks for its own password. |
 
 ### resilience
 
@@ -78,6 +99,9 @@ Each password scenario also checks the shared file: WAL header 2/2, the iOS 1.0.
 | `offline-takeover-reconnect` | On Free, A's link is cut after its offline edits publish; B (its own drive folder, fed A's file) takes over because the server still sees A, and has A's edits. A keeps working until its link returns; about 30 s later it shows "Opened on ..." with "Your changes from this device were saved.", soft-locks, and its file keeps every edit, including one made after the take-over. |
 | `cached-pro-offline` | Pro devices sign in once online, then relaunch with the backend cut (cached auth mode) while a signed-out device holds the owner claim. An 8-day-old cache and one dated a day ahead get the one-device take-over dialog (limit 1, source `default`); the normal cache opens with no prompt (limit -1, source `tier-cache`) and its edit reaches the online device, the only one with a server lease. |
 | `team-vault-regression` | A Team user's team vault syncs from A to B (identity key recovered with the passphrase) through `vault_entries`, with no personal-sync lineage folder, sync lineage, running personal sync or `personal_vault_sessions` row for it; after "Lock Current Vault" the personal vault's edits sync both ways. |
+| `team-same-account-live` | Team vault: edits, new rows and deletes from another device of the same account arrive live. |
+| `team-key-rotation` | An editor reopens the older team cache after the owner rotates the key. Both members receive new wraps, and an updated credential syncs back to the owner. |
+| `team-offline` | Team vault: linked credentials and folder deletes sync; edits and a delete made with the link cut reach the server after it returns, and after a quit; a delete made meanwhile on the other device arrives. |
 | `import-export` | An export of a folder and 3 entries is read by the preview (a wrong passphrase fails). Imported into a vault with an open same-field conflict on both devices, the entries arrive with new ids, the folder, the remapped credential and their secrets, sync to the other device, and the conflict stays open with both values. |
 
 ## Prerequisites (the harness checks or fixes these itself)
@@ -196,8 +220,8 @@ another run is going.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` | Docker Desktop is off | Start it, wait for `docker info`, rerun. |
-| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` | OrbStack is off | Start OrbStack, wait for `docker info`, rerun. |
+| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. Deployment and execution logs are in the console (http://localhost:8085). |
 | Port 8085 busy | Another Appwrite stack | `lsof -nP -iTCP:8085 -sTCP:LISTEN`; ask the user before stopping it. |
 | Page call timeout or a macOS keychain prompt | A code path reached the real keychain | Never answer it. Let cleanup kill the device or SIGKILL only that device's pid; fix the isolation in `scripts/verify/lib/launcher.mjs`. |

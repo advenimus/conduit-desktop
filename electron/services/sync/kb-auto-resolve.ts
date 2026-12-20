@@ -33,9 +33,10 @@ const maxStr = (values: string[]): string | undefined => values.filter(Boolean).
 
 /** The newest edit wins; review and verification keep the latest time any device recorded. */
 export function mergeKbMeta(versions: readonly Json[]): Json {
+  const editedAt = (v: Json): string => str((v.last_editor as Json | undefined)?.at);
   const ranked = [...versions].sort((a, b) => {
-    const at = str((a.last_editor as Json | undefined)?.at).localeCompare(str((b.last_editor as Json | undefined)?.at));
-    return at !== 0 ? at : JSON.stringify(a) < JSON.stringify(b) ? -1 : 1;
+    if (editedAt(a) !== editedAt(b)) return editedAt(a) < editedAt(b) ? -1 : 1;
+    return JSON.stringify(a) < JSON.stringify(b) ? -1 : 1;
   });
   const winner: Json = { ...ranked[ranked.length - 1] };
   const reviewed = maxStr(versions.map((v) => str(v.reviewed_at)));

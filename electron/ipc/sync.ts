@@ -4,7 +4,8 @@
  * UI), the password flows after a change on another device, the device-session answers, and
  * vault ownership (release, "Make my own copy"; docs/PLAN_ENFORCEMENT.md 4.5, 4.7).
  * Review channels are in sync-review.ts. Every channel takes one argument object, validated here and again in the
- * sync layer; errors reach the renderer as short text (sync-errors.ts).
+ * sync layer; errors reach the renderer as short text (sync-errors.ts). Each names the open personal vault
+ * it acts on by `lineageId`.
  */
 
 import path from 'node:path';
@@ -29,12 +30,14 @@ import {
 } from './sync-args.js';
 import { handleChannel, UserFacingError, type ChannelHandler, type IpcRegistrar } from './sync-errors.js';
 import { applyVaultPasswordChange } from './sync-password.js';
+import { endTrustBy } from './vault-trust.js';
 
 export type AppSyncFacade = Pick<
   AppSyncManager,
   | 'getState'
+  | 'ownershipOfAll'
   | 'engineVault'
-  | 'runtime'
+  | 'runtimeOf'
   | 'exportUnsynced'
   | 'setEnabled'
   | 'answerConflict'
@@ -46,13 +49,13 @@ export type AppSyncFacade = Pick<
 
 export interface SyncIpcDeps {
   appSync(): AppSyncFacade;
-  /** The vault password changed through a sync flow: backups, chat store, biometric follow. */
-  passwordChanged(password: string): Promise<void>;
+  /** The password of the vault of `lineageId` changed through a sync flow: backups, biometric follow. */
+  passwordChanged(lineageId: string, password: string): Promise<void>;
   showItemInFolder(filePath: string): void;
-  /** The open vault was released: a saved unlock and startup choice for it go (docs/AUTO_UNLOCK.md 3.7). */
-  released?(): void;
-  /** Make my own copy succeeded: the startup choice moves to the copy. */
-  ownCopyMade?(copy: Dto.ForkResultDto): void;
+  /** The vault of `lineageId` was released: a saved unlock and startup choice for it go (docs/AUTO_UNLOCK.md 3.7). */
+  released?(lineageId: string): void;
+  /** Make my own copy of the vault of `lineageId` succeeded: the startup choice moves to the copy. */
+  ownCopyMade?(lineageId: string, copy: Dto.ForkResultDto): void;
 }
 
 export const COPY_ACTIONS: readonly Dto.CopyAction[] = ['trash', 'ignore', 'review', 'merge', 'separate'];
@@ -62,11 +65,29 @@ function defaultDeps(): SyncIpcDeps {
   const state = AppState.getInstance();
   return {
     appSync: () => state.appSync,
-    passwordChanged: (password) => applyVaultPasswordChange(state, password),
+    passwordChanged: (lineageId, password) => applyVaultPasswordChange(state, lineageId, password),
     showItemInFolder: (filePath) => shell.showItemInFolder(filePath),
-    released: () => void followOwnership((l, d) => l.afterRelease(d, state.currentVaultPath)),
-    ownCopyMade: (copy) => void followOwnership((l, d) => l.afterOwnCopy(d, state.currentVaultPath, copy)),
+    released: (lineageId) => {
+      void endTrustBy(state, { vaultId: lineageId, path: null, cause: 'lost-rights' }).catch((err: unknown) => {
+        console.error('[sync] ending trust after a release failed', { name: err instanceof Error ? err.name : 'Error' });
+      });
+      const file = vaultFileOf(state, lineageId);
+      if (file !== null) void followOwnership((l, d) => l.afterRelease(d, file));
+    },
+    ownCopyMade: (lineageId, copy) => {
+      const file = vaultFileOf(state, lineageId);
+      if (file !== null) void followOwnership((l, d) => l.afterOwnCopy(d, file, copy));
+    },
   };
+}
+
+function vaultFileOf(state: AppState, lineageId: string): string | null {
+  return state.appSync.heldVaults().find((h) => h.lineageId === lineageId)?.path ?? null;
+}
+
+/** The open personal vault a sync call names. */
+function lineageOf(a: IpcArgs): string {
+  return requireString(a.lineageId, 'vault');
 }
 
 type Lifecycle = typeof import('./auto-unlock-lifecycle.js');
@@ -81,15 +102,18 @@ async function followOwnership(run: (l: Lifecycle, d: LifecycleDepsOf) => void):
   }
 }
 
-async function releaseOwnership(deps: SyncIpcDeps): Promise<Dto.ReleaseOwnershipResult> {
-  const res = await deps.appSync().releaseOwnership();
-  if (res.released) deps.released?.();
+async function releaseOwnership(deps: SyncIpcDeps, a: IpcArgs): Promise<Dto.ReleaseOwnershipResult> {
+  const lineageId = lineageOf(a);
+  const res = await deps.appSync().releaseOwnership(lineageId);
+  if (res.released) deps.released?.(lineageId);
   return res;
 }
 
+/** The ticket is of a refused vault (not open); the vault the call names is the one whose startup choice follows the copy. */
 async function makeOwnCopy(deps: SyncIpcDeps, a: IpcArgs): Promise<Dto.ForkResultDto> {
   const copy = await deps.appSync().makeOwnCopy(requireString(a.ticket, 'ticket'), requireVaultTarget(a.targetPath, 'target path'));
-  deps.ownCopyMade?.(copy);
+  const named = optionalString(a.lineageId, 'vault');
+  if (named !== null) deps.ownCopyMade?.(named, copy);
   return copy;
 }
 
@@ -113,67 +137,73 @@ async function copyAction(v: EngineVault, a: IpcArgs): Promise<Dto.CopyActionRes
 }
 
 async function exportUnsynced(deps: SyncIpcDeps, a: IpcArgs): Promise<{ path: string }> {
-  const file = await deps.appSync().exportUnsynced(optionalString(a.lineageId, 'vault') ?? undefined);
+  const file = await deps.appSync().exportUnsynced(optionalString(a.lineageId, 'vault'));
   deps.showItemInFolder(file);
   return { path: file };
 }
 
-async function followPassword(deps: SyncIpcDeps, res: Dto.PasswordFlowResult, password: string | null): Promise<Dto.PasswordFlowResult> {
-  if (res.ok && password !== null) await deps.passwordChanged(password);
+async function followPassword(deps: SyncIpcDeps, lineageId: string, res: Dto.PasswordFlowResult, password: string | null): Promise<Dto.PasswordFlowResult> {
+  if (res.ok && password !== null) await deps.passwordChanged(lineageId, password);
   return res;
 }
 
 async function enterNewPassword(deps: SyncIpcDeps, a: IpcArgs): Promise<Dto.PasswordFlowResult> {
+  const lineageId = lineageOf(a);
   const password = requirePassword(a.password, 'password');
-  return followPassword(deps, await actions.enterNewPassword(deps.appSync().engineVault(), password), password);
+  return followPassword(deps, lineageId, await actions.enterNewPassword(deps.appSync().engineVault(lineageId), password), password);
 }
 
 async function adoptLegacyPassword(deps: SyncIpcDeps, a: IpcArgs): Promise<Dto.PasswordFlowResult> {
+  const lineageId = lineageOf(a);
   const next = requirePassword(a.newPassword, 'password');
   const previous = optionalPassword(a.previousPassword, 'previous password');
-  return followPassword(deps, await actions.adoptLegacyPassword(deps.appSync().engineVault(), next, previous), next);
+  return followPassword(deps, lineageId, await actions.adoptLegacyPassword(deps.appSync().engineVault(lineageId), next, previous), next);
 }
 
 /** The app follows the other password only when its epoch won. */
 async function resolveConcurrentEpoch(deps: SyncIpcDeps, a: IpcArgs): Promise<Dto.PasswordFlowResult> {
+  const lineageId = lineageOf(a);
   const other = requirePassword(a.otherPassword, 'password');
   const winner = requireString(a.winnerEpochId, 'epoch');
-  const v = deps.appSync().engineVault();
+  const v = deps.appSync().engineVault(lineageId);
   const ownEpoch = v.replica.ring().current.epochId;
   const res = await actions.resolveConcurrentEpoch(v, other, winner);
-  return followPassword(deps, res, winner === ownEpoch ? null : other);
+  return followPassword(deps, lineageId, res, winner === ownEpoch ? null : other);
 }
 
 export function registerSyncHandlers(deps: SyncIpcDeps = defaultDeps(), ipc: IpcRegistrar = ipcMain): void {
   const on = (channel: string, fn: ChannelHandler): void => handleChannel(ipc, channel, fn);
-  const v = (): EngineVault => deps.appSync().engineVault();
+  const v = (a: IpcArgs): EngineVault => deps.appSync().engineVault(lineageOf(a));
 
-  on('sync_get_state', () => deps.appSync().getState());
-  on('sync_now', () => actions.syncNow(v()));
-  on('sync_list_devices', () => actions.listDevices(v(), deps.appSync().runtime().signals().sessions()));
-  on('sync_list_copies', (a) => actions.listCopies(v(), optionalBoolean(a.rescan, 'rescan')));
-  on('sync_copy_action', (a) => copyAction(v(), a));
+  // With no vault named (a team vault or none in front), the state of no vault.
+  on('sync_get_state', (a) => deps.appSync().getState(optionalString(a.lineageId, 'vault')));
+  on('sync_ownership_list', () => deps.appSync().ownershipOfAll());
+  on('sync_now', (a) => actions.syncNow(v(a)));
+  on('sync_list_devices', (a) => actions.listDevices(v(a), deps.appSync().runtimeOf(lineageOf(a)).signals().sessions()));
+  on('sync_list_copies', (a) => actions.listCopies(v(a), optionalBoolean(a.rescan, 'rescan')));
+  on('sync_copy_action', (a) => copyAction(v(a), a));
   on('sync_confirm_side_files', (a) =>
-    actions.confirmSideFiles(v(), requireList(a.tuples, 'side files'), optionalBoolean(a.walReviewed, 'wal reviewed')),
+    actions.confirmSideFiles(v(a), requireList(a.tuples, 'side files'), optionalBoolean(a.walReviewed, 'wal reviewed')),
   );
-  on('sync_review_side_file_wal', async () => ({ candidateId: await v().engine.reviewSideFileWal() }));
-  on('sync_locate_file', (a) => actions.locate(v(), requireFilePath(a.path, 'file')));
-  on('sync_save_new_copy', (a) => actions.saveNewCopy(v(), requireVaultTarget(a.path, 'file')));
-  on('sync_undo_rebind', () => actions.undoRebind(v()));
+  on('sync_review_side_file_wal', async (a) => ({ candidateId: await v(a).engine.reviewSideFileWal() }));
+  on('sync_locate_file', (a) => actions.locate(v(a), requireFilePath(a.path, 'file')));
+  on('sync_save_new_copy', (a) => actions.saveNewCopy(v(a), requireVaultTarget(a.path, 'file')));
+  on('sync_undo_rebind', (a) => actions.undoRebind(v(a)));
   on('sync_make_separate_vault', (a) =>
-    actions.makeSeparateVault(v(), requireVaultTarget(a.targetPath, 'target path'), optionalString(a.promptId, 'prompt')),
+    actions.makeSeparateVault(v(a), requireVaultTarget(a.targetPath, 'target path'), optionalString(a.promptId, 'prompt')),
   );
   on('sync_export_unsynced', (a) => exportUnsynced(deps, a));
-  on('sync_dismiss_prompt', (a) => actions.dismissPrompt(v(), requireString(a.promptId, 'prompt')));
-  on('sync_dismiss_notice', (a) => actions.dismissNotice(v(), requireString(a.noticeId, 'notice')));
+  on('sync_dismiss_prompt', (a) => actions.dismissPrompt(v(a), requireString(a.promptId, 'prompt')));
+  on('sync_dismiss_notice', (a) => actions.dismissNotice(v(a), requireString(a.noticeId, 'notice')));
   on('sync_set_enabled', (a) => deps.appSync().setEnabled(requireBoolean(a.enabled, 'enabled')));
   on('sync_enter_new_password', (a) => enterNewPassword(deps, a));
   on('sync_adopt_legacy_password', (a) => adoptLegacyPassword(deps, a));
   on('sync_resolve_concurrent_epoch', (a) => resolveConcurrentEpoch(deps, a));
-  on('vault_session_takeover', () => deps.appSync().answerConflict('use-here'));
-  on('vault_session_lock_here', () => deps.appSync().answerConflict('lock-here'));
-  on('vault_session_stop_waiting', (a) => deps.appSync().stopWaiting(requireString(a.deviceId, 'device')));
-  on('vault_session_open_now', () => deps.appSync().openNow());
-  on('sync_release_ownership', () => releaseOwnership(deps));
+  // Each names the vault whose conflict or wait it answers; Open now with none continues the open in progress.
+  on('vault_session_takeover', (a) => deps.appSync().answerConflict('use-here', lineageOf(a)));
+  on('vault_session_lock_here', (a) => deps.appSync().answerConflict('lock-here', lineageOf(a)));
+  on('vault_session_stop_waiting', (a) => deps.appSync().stopWaiting(requireString(a.deviceId, 'device'), lineageOf(a)));
+  on('vault_session_open_now', (a) => deps.appSync().openNow(optionalString(a.lineageId, 'vault')));
+  on('sync_release_ownership', (a) => releaseOwnership(deps, a));
   on('sync_make_own_copy', (a) => makeOwnCopy(deps, a));
 }

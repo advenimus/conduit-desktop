@@ -1,0 +1,136 @@
+{
+  "about": "Cross-language test vector for the phone pairing handshake. Keys are fixed test values, never real ones. Initiator is the phone, responder is the host.",
+  "generated_by": "node:crypto engine, checked by a CryptoKit engine and by swift-noise 0.1.1",
+  "frame_format": "type (1 byte: 1 handshake one, 2 handshake two, 3 transport) + sequence (8 bytes big-endian, 0 for handshake frames) + body. Transport body = AES-256-GCM ciphertext and tag with nonce = sequence and associated data = the 9 header bytes.",
+  "pairing_code_rule": "HMAC-SHA256(key = handshake hash, data = \"conduit-pair-code-v1\"), first 4 bytes as a big-endian unsigned integer, mod 1000000, as 6 digits.",
+  "qr": {
+    "pairing_id": "b5167af0efd614b5077d48c0e21904a6",
+    "host_link_public": "c57108c49cdff889ccf0cb1186e609b0dff30db57ef0112ce1a1016140c45b5b",
+    "pairing_secret": "6ce46017d591ff0df848be1615876e459f142293f6b95724f308e86d7030f624"
+  },
+  "sessions": [
+    {
+      "name": "pairing",
+      "protocol_name": "Noise_IKpsk1_25519_AESGCM_SHA256",
+      "init_prologue": "636f6e647569742d706169722d7631b5167af0efd614b5077d48c0e21904a6",
+      "resp_prologue": "636f6e647569742d706169722d7631b5167af0efd614b5077d48c0e21904a6",
+      "init_static": "10cb05df43caa8d8ab48e47e833e5be024193ce23f42ece5e594dfc495218bb9",
+      "init_ephemeral": "bfa96d083bf63f385081f139dce8db1fc6612f9de81c269398b1edc22bae6c90",
+      "init_remote_static": "c57108c49cdff889ccf0cb1186e609b0dff30db57ef0112ce1a1016140c45b5b",
+      "init_psks": [
+        "6ce46017d591ff0df848be1615876e459f142293f6b95724f308e86d7030f624"
+      ],
+      "resp_static": "fbf73c9bfc7c0f6ea074df58992c4ac61dee53d904be1278a607fef4bb507ff0",
+      "resp_ephemeral": "3b91f48914fd78b98610eb0c444f7979a707376ad221e26e7143c65b9b2470e8",
+      "resp_psks": [
+        "6ce46017d591ff0df848be1615876e459f142293f6b95724f308e86d7030f624"
+      ],
+      "handshake_hash": "cfe2cdd46bc1aa2b08c1c4eca802c60159006866c3617e36f24257da684549a9",
+      "pairing_code": "588946",
+      "messages": [
+        {
+          "payload": "7b22646576696365223a2254657374206950686f6e65227d",
+          "ciphertext": "ee902f027786e334e5b4035855fa123bf31ec6dfd8e166d781f2c60e96e0f6084f2d0719ec83e4b704ddba263389a5950cde9ea2b73371318043b24333dbb9c641f098354cbe031fc7ec6dad51ea428c007a6afb1b1ef759f7b6d001081256decadc909d8e2eca0242fb92ac7a2294e3c32f3461e04c2380"
+        },
+        {
+          "payload": "7b22686f7374223a2254657374204d6163227d",
+          "ciphertext": "3c322e9e94c605602da2b0d69cdf42d00008c05fe1d2c5bd2c355b87ad2a872a0db711e669c6f1a2d8ee1aeab220f6ea332609968678a5878abb52146b1cf10054b394"
+        },
+        {
+          "payload": "7b2274223a22636f6e6669726d227d",
+          "ciphertext": "047318cc98dbd8c8e6cfae673c829227594cd3309c7a966d980df52492604f"
+        },
+        {
+          "payload": "7b2274223a226c696e6b6564222c226c696e6b4964223a223832646136643737363830633537336162363161343361336435653963383863222c226c696e6b536563726574223a2239643265316464653431333664663139643562346333653761363463313165626632366436373036336536626136626565373132666538353939316466306135227d",
+          "ciphertext": "a4e0d064ea40835d5705a2c3eaab189bb8135c3702b2a84d93765fb147504607f3b9b72cdeb8ad7b9270c73521a5a7212c6815d5635f28c729ed6ec7df6ca1670406054b086407f18cea55b4f5b16d1122728878c0595b3c6536351a36a391bf7133fc8e1bac391109a492025b16b278ba2e1104e933074192198b65c153144fa11ea035e3e2389a8304ae395a59f004d5eccd411e244034a90e"
+        }
+      ],
+      "link_frames": [
+        {
+          "from": "phone",
+          "frame": "010000000000000000ee902f027786e334e5b4035855fa123bf31ec6dfd8e166d781f2c60e96e0f6084f2d0719ec83e4b704ddba263389a5950cde9ea2b73371318043b24333dbb9c641f098354cbe031fc7ec6dad51ea428c007a6afb1b1ef759f7b6d001081256decadc909d8e2eca0242fb92ac7a2294e3c32f3461e04c2380"
+        },
+        {
+          "from": "host",
+          "frame": "0200000000000000003c322e9e94c605602da2b0d69cdf42d00008c05fe1d2c5bd2c355b87ad2a872a0db711e669c6f1a2d8ee1aeab220f6ea332609968678a5878abb52146b1cf10054b394"
+        },
+        {
+          "from": "phone",
+          "payload": "7b2274223a22636f6e6669726d227d",
+          "frame": "030000000000000000047318cc98dbd8c8e6cfae673c8292e1bdbc10acdd895427bab105294163ea"
+        },
+        {
+          "from": "host",
+          "payload": "7b2274223a226c696e6b6564222c226c696e6b4964223a223832646136643737363830633537336162363161343361336435653963383863222c226c696e6b536563726574223a2239643265316464653431333664663139643562346333653761363463313165626632366436373036336536626136626565373132666538353939316466306135227d",
+          "frame": "030000000000000000a4e0d064ea40835d5705a2c3eaab189bb8135c3702b2a84d93765fb147504607f3b9b72cdeb8ad7b9270c73521a5a7212c6815d5635f28c729ed6ec7df6ca1670406054b086407f18cea55b4f5b16d1122728878c0595b3c6536351a36a391bf7133fc8e1bac391109a492025b16b278ba2e1104e933074192198b65c153144fa11ea035e3e2389a83045fcd8c2b9c5239c2d2a3cfa5ec7ea6a9"
+        }
+      ]
+    },
+    {
+      "name": "reconnect",
+      "protocol_name": "Noise_IKpsk1_25519_AESGCM_SHA256",
+      "init_prologue": "636f6e647569742d6c696e6b2d763182da6d77680c573ab61a43a3d5e9c88c",
+      "resp_prologue": "636f6e647569742d6c696e6b2d763182da6d77680c573ab61a43a3d5e9c88c",
+      "init_static": "10cb05df43caa8d8ab48e47e833e5be024193ce23f42ece5e594dfc495218bb9",
+      "init_ephemeral": "2b102996f4fa49dc5a1716c6150635c029c05670478e16b580e2ba9d0d7fce7f",
+      "init_remote_static": "c57108c49cdff889ccf0cb1186e609b0dff30db57ef0112ce1a1016140c45b5b",
+      "init_psks": [
+        "9d2e1dde4136df19d5b4c3e7a64c11ebf26d67063e6ba6bee712fe85991df0a5"
+      ],
+      "resp_static": "fbf73c9bfc7c0f6ea074df58992c4ac61dee53d904be1278a607fef4bb507ff0",
+      "resp_ephemeral": "d39da95aaad65c76cf97b8e5c1057dae70c8a60249545ebc3ee75cf6538dbd2e",
+      "resp_psks": [
+        "9d2e1dde4136df19d5b4c3e7a64c11ebf26d67063e6ba6bee712fe85991df0a5"
+      ],
+      "handshake_hash": "685d2dbaf52cf8fe8699ab0e7e7d536c0e65ee317dd017f2a14a7e4387a98f12",
+      "pairing_code": "559624",
+      "messages": [
+        {
+          "payload": "",
+          "ciphertext": "3f08462831b949a6294a6c84d7d18d759e00f7e1f8efdf9a6a36c7def8cbe473b45cb705337ba6941e5062f5bc94e167a71a708e50d2666e027afce471646d00fcb899238a3e9a16352005fabb87a62ba708cf1f75ff2548df06321fc96caf7c"
+        },
+        {
+          "payload": "",
+          "ciphertext": "51d8bd80b90f7d100fa4ee7604c916eda430ae81f729a7f7af00f8cc992b8a34ca86b2137250c551b04c92ac15959e3a"
+        },
+        {
+          "payload": "7b2274223a226c6973745f6368617473227d",
+          "ciphertext": "8d57ece219914876056747f50438f8e12a981461605b70a34b77b6cd5f3d29a272a9"
+        },
+        {
+          "payload": "7b2274223a226368617473222c226974656d73223a5b5d7d",
+          "ciphertext": "93b58db0398abf16c171efbac383d20042a0568671d076043de6140f45075c2e7acc99e3d3415c4a"
+        },
+        {
+          "payload": "7b2274223a2273656e64222c2274657874223a2268656c6c6f227d",
+          "ciphertext": "ff64cf241040f202c3cc11e870f5545b4cf6a799fa7111affe524bd18102a325158c842765d67c8201a801"
+        }
+      ],
+      "link_frames": [
+        {
+          "from": "phone",
+          "frame": "0100000000000000003f08462831b949a6294a6c84d7d18d759e00f7e1f8efdf9a6a36c7def8cbe473b45cb705337ba6941e5062f5bc94e167a71a708e50d2666e027afce471646d00fcb899238a3e9a16352005fabb87a62ba708cf1f75ff2548df06321fc96caf7c"
+        },
+        {
+          "from": "host",
+          "frame": "02000000000000000051d8bd80b90f7d100fa4ee7604c916eda430ae81f729a7f7af00f8cc992b8a34ca86b2137250c551b04c92ac15959e3a"
+        },
+        {
+          "from": "phone",
+          "payload": "7b2274223a226c6973745f6368617473227d",
+          "frame": "0300000000000000008d57ece219914876056747f50438f8e12a988f4afeb79382fd22cc72156127d9a68e"
+        },
+        {
+          "from": "host",
+          "payload": "7b2274223a226368617473222c226974656d73223a5b5d7d",
+          "frame": "03000000000000000093b58db0398abf16c171efbac383d20042a0568671d07604929467ee6a50a08030dfe028313834e8"
+        },
+        {
+          "from": "phone",
+          "payload": "7b2274223a2273656e64222c2274657874223a2268656c6c6f227d",
+          "frame": "030000000000000001ff64cf241040f202c3cc11e870f5545b4cf6a799fa7111affe524bab7f3d14168a2349db5470f795e075b6"
+        }
+      ]
+    }
+  ]
+}

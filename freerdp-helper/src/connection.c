@@ -10,11 +10,13 @@
  */
 
 #include "connection.h"
+#include "cert_prompt.h"
 #include "cliprdr.h"
 #include "disp.h"
 #include "output.h"
 #include "pointer.h"
 #include "json_out.h"
+#include "security_layers.h"
 #include <freerdp/freerdp.h>
 #include <freerdp/gdi/gdi.h>
 #include <freerdp/gdi/gfx.h>
@@ -37,14 +39,33 @@
 #include <string.h>
 #include <stdio.h>
 
-/* ── Certificate callbacks (always accept — headless, no user prompt) ── */
+/* ── Certificate callbacks ──
+ * FreeRDP asks about a certificate it could not verify itself (no trusted chain, or another name). Electron
+ * decides from the trusted servers it keeps; 2 trusts for this connection only, so FreeRDP's own store is
+ * never written, and 0 refuses. With CertificateCallbackPreferPEM the fingerprint argument is the PEM. */
+
+static DWORD ask_about_certificate(const char *host, UINT16 port, const char *common_name,
+                                   const char *subject, const char *issuer, const char *fingerprint,
+                                   DWORD flags, bool changed) {
+    const CertRequest req = {
+        .host = host,
+        .port = port,
+        .common_name = common_name,
+        .subject = subject,
+        .issuer = issuer,
+        .pem = (flags & VERIFY_CERT_FLAG_FP_IS_PEM) ? fingerprint : NULL,
+        .gateway = (flags & VERIFY_CERT_FLAG_GATEWAY) != 0,
+        .mismatch = (flags & VERIFY_CERT_FLAG_MISMATCH) != 0,
+        .changed = changed,
+    };
+    return cert_prompt_ask(&req) ? 2 : 0;
+}
 
 static DWORD cb_verify_certificate(freerdp *instance, const char *host, UINT16 port,
                                     const char *common_name, const char *subject,
                                     const char *issuer, const char *fingerprint, DWORD flags) {
-    (void)instance; (void)host; (void)port; (void)common_name;
-    (void)subject; (void)issuer; (void)fingerprint; (void)flags;
-    return 1; /* Accept temporarily (for this session) */
+    (void)instance;
+    return ask_about_certificate(host, port, common_name, subject, issuer, fingerprint, flags, false);
 }
 
 static DWORD cb_verify_changed_certificate(freerdp *instance, const char *host, UINT16 port,
@@ -52,10 +73,8 @@ static DWORD cb_verify_changed_certificate(freerdp *instance, const char *host, 
                                             const char *issuer, const char *new_fingerprint,
                                             const char *old_subject, const char *old_issuer,
                                             const char *old_fingerprint, DWORD flags) {
-    (void)instance; (void)host; (void)port; (void)common_name;
-    (void)subject; (void)issuer; (void)new_fingerprint;
-    (void)old_subject; (void)old_issuer; (void)old_fingerprint; (void)flags;
-    return 1;
+    (void)instance; (void)old_subject; (void)old_issuer; (void)old_fingerprint;
+    return ask_about_certificate(host, port, common_name, subject, issuer, new_fingerprint, flags, true);
 }
 
 /* ── Forward declarations ──────────────────────────────────────────── */
@@ -409,11 +428,16 @@ freerdp *connection_init(const ConnectConfig *config) {
     }
 
     /* ── Security ── */
-    freerdp_settings_set_bool(settings, FreeRDP_NlaSecurity, config->enable_nla);
-    freerdp_settings_set_bool(settings, FreeRDP_TlsSecurity, TRUE);
-    freerdp_settings_set_bool(settings, FreeRDP_RdpSecurity, TRUE);
+    const SecurityLayers layers = security_layers_for(config->enable_nla);
+    freerdp_settings_set_bool(settings, FreeRDP_NlaSecurity, layers.nla);
+    freerdp_settings_set_bool(settings, FreeRDP_TlsSecurity, layers.tls);
+    freerdp_settings_set_bool(settings, FreeRDP_RdpSecurity, layers.rdp);
     if (config->skip_cert_verification) {
         freerdp_settings_set_bool(settings, FreeRDP_IgnoreCertificate, TRUE);
+    }
+    freerdp_settings_set_bool(settings, FreeRDP_CertificateCallbackPreferPEM, TRUE);
+    if (config->config_dir && config->config_dir[0]) {
+        freerdp_settings_set_string(settings, FreeRDP_ConfigPath, config->config_dir);
     }
 
     /* ── RD Gateway ── */
@@ -481,7 +505,11 @@ bool connection_connect(freerdp *instance) {
         freerdp_settings_get_bool(instance->context->settings, FreeRDP_GatewayEnabled);
     if (gateway_enabled) track_target_reached(instance->context);
 
-    if (!freerdp_connect(instance)) {
+    cert_prompt_begin();
+    const BOOL connected = freerdp_connect(instance);
+    cert_prompt_end();
+
+    if (!connected) {
         UINT32 error = freerdp_get_last_error(instance->context);
         const char *error_str = error != FREERDP_ERROR_SUCCESS
             ? freerdp_get_last_error_string(error) : NULL;

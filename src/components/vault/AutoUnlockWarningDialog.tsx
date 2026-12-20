@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
-import { useTeamStore } from "../../stores/teamStore";
 import { useAuthStore } from "../../stores/authStore";
-import { useStartupVaultStore, type EnableProof, type StartupVault } from "../../stores/startupVaultStore";
+import { startupVaultsOf, useStartupVaultStore, type EnableProof, type StartupItem } from "../../stores/startupVaultStore";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
-import { AUTO_UNLOCK_WARNING, PROOF_EXPIRED_MESSAGE, isMacPlatform, toastAutoUnlockOff, toastAutoUnlockOn, vaultFileName, vaultName } from "../../lib/startup-vault-copy";
+import { AUTO_UNLOCK_WARNING, PROOF_EXPIRED_MESSAGE, isMacPlatform, toastAutoUnlockOn, vaultFileName, vaultName } from "../../lib/startup-vault-copy";
 import { Button, Callout, Dialog, FormField, PasswordInput, type DialogLayer } from "../ui";
 
 interface AutoUnlockWarningDialogProps {
@@ -16,26 +15,24 @@ interface AutoUnlockWarningDialogProps {
 }
 
 interface ReplacementInput {
-  readonly startup: StartupVault | null;
+  /** Every startup vault; null is the last team vault rule. */
+  readonly startup: readonly StartupItem[] | null;
   readonly currentPath: string;
   readonly name: string;
   readonly isTeamMember: boolean;
-  readonly teamName: (id: string) => string | null;
 }
 
-/** docs/AUTO_UNLOCK.md 2.2: what the new startup vault replaces, or null when it is this vault already. */
-export function replacementLine({ startup, currentPath, name, isTeamMember, teamName }: ReplacementInput): string | null {
-  if (startup === null) return isTeamMember ? `Conduit will open ${name} instead of your last team vault.` : `Conduit will open ${name} instead of the Vault Hub.`;
-  if (startup.kind === "hub") return `Conduit will open ${name} instead of the Vault Hub.`;
-  if (startup.kind === "team") return `Conduit will open ${name} instead of the team vault ${teamName(startup.teamVaultId) ?? ""}`.trimEnd() + ".";
-  if (startup.path === currentPath) return null;
-  return `Conduit will open ${name} instead of ${vaultFileName(startup.path)}.`;
+/** docs/AUTO_UNLOCK.md 2.2: what opening this vault at start changes, or null when it opens at start already. */
+export function replacementLine({ startup, currentPath, name, isTeamMember }: ReplacementInput): string | null {
+  if (startup === null) return isTeamMember ? `Conduit will open ${name} instead of your last team vault.` : `Conduit will open ${name} at startup.`;
+  if (startup.length === 0) return `Conduit will open ${name} at startup.`;
+  if (startup.some((v) => v.kind === "personal" && v.path === currentPath)) return null;
+  return `Conduit will also open ${name} when it starts.`;
 }
 
 export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUnlockWarningDialogProps) {
   const { currentVaultPath, biometricAvailable, biometricEnabled, enableBiometric } = useVaultStore();
   const status = useStartupVaultStore((s) => s.status);
-  const teamVaults = useTeamStore((s) => s.teamVaults);
   const isTeamMember = useAuthStore((s) => s.isTeamMember);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,21 +45,13 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
   const platform = status?.platform ?? null;
   const storeName = status?.store.storeName ?? "system keychain";
   const touchIdHere = isMacPlatform(platform) && biometricAvailable;
-  const otherSaved = status?.savedPath != null && status.savedPath !== path ? status.savedPath : null;
-  const replacement = replacementLine({
-    startup: status?.startupVault ?? null,
-    currentPath: path,
-    name,
-    isTeamMember,
-    teamName: (id) => teamVaults.find((t) => t.id === id)?.name ?? null,
-  });
+  const replacement = replacementLine({ startup: startupVaultsOf(status), currentPath: path, name, isTeamMember });
 
   const turnOn = async (proof: EnableProof) => {
     setBusy(true);
     setError(null);
     try {
       await useStartupVaultStore.getState().enable(proof);
-      if (otherSaved) toastAutoUnlockOff(vaultName(otherSaved));
       toastAutoUnlockOn(name, platform);
       onClose(true);
     } catch (err) {
@@ -78,8 +67,7 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
     setBusy(true);
     setError(null);
     try {
-      const { forgot } = await useStartupVaultStore.getState().setStartup({ kind: "personal", path });
-      if (forgot && otherSaved) toastAutoUnlockOff(vaultName(otherSaved));
+      await useStartupVaultStore.getState().addStartup({ kind: "personal", path });
       if (!biometricEnabled) await enableBiometric();
       toast.success(`${name} opens at startup`, "Touch ID unlocks it.");
       onClose(false);
@@ -100,7 +88,6 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
     <Dialog
       open
       tone="warn"
-      icon="alertTriangle"
       title={`Unlock ${name} automatically?`}
       width={420}
       layer={layer}
@@ -119,23 +106,22 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={busy || (needsPassword && password.length === 0)} loading={busy} loadingLabel="Turning on...">
-            Turn On
+            Turn on
           </Button>
         </>
       }
     >
-      <p className="text-ink-muted">
+      <p>
         Conduit will keep the master password for {vaultFileName(path)} in the {storeName} and open this vault when Conduit starts, without asking.
       </p>
       <Callout tone="warning">{AUTO_UNLOCK_WARNING}</Callout>
-      {replacement && <p className="text-ink-muted">{replacement}</p>}
-      {otherSaved && <p className="text-ink-muted">{vaultName(otherSaved)} will stop unlocking automatically.</p>}
+      {replacement && <p>{replacement}</p>}
       {needsPassword && (
         <>
-          <p className="text-ink-muted">
+          <p>
             {mode === "settings" ? "Enter your master password to turn this on." : "It's been a while since you unlocked. Enter your master password to turn this on."}
           </p>
-          <FormField label="Master Password">
+          <FormField label="Master password">
             <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter master password" autoFocus disabled={busy} />
           </FormField>
           {touchIdHere && biometricEnabled && (
@@ -149,7 +135,7 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
         <p className="text-meta text-ink-muted">
           Safer: open {name} at startup and unlock it with Touch ID.{" "}
           <Button variant="link" size="sm" onClick={() => void useTouchIdInstead()} disabled={busy}>
-            Use Touch ID Instead
+            Use Touch ID instead
           </Button>
         </p>
       )}

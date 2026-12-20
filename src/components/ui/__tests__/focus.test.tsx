@@ -24,6 +24,7 @@ afterEach(cleanup);
 interface FocusRule {
   selectors: string[];
   offset: string;
+  outline: string;
 }
 
 // The global focus rules (spec 2.7) as base.css declares them, so the test follows the stylesheet.
@@ -33,6 +34,7 @@ function focusRules(): FocusRule[] {
   return rules.map(([, list, body]) => ({
     selectors: splitTopLevel(list),
     offset: /outline-offset:\s*([^;]+);/.exec(body)?.[1].trim() ?? "",
+    outline: /outline:\s*([^;]+);/.exec(body)?.[1].trim() ?? "",
   }));
 }
 
@@ -54,15 +56,44 @@ function splitTopLevel(list: string): string[] {
   return out;
 }
 
-// Both rules have zero specificity, so the last rule that matches wins.
+function matchingRules(el: Element): FocusRule[] {
+  return focusRules().filter((rule) => rule.selectors.some((sel) => el.matches(sel)));
+}
+
+// All rules have zero specificity, so the last rule that matches wins.
 function focusOffset(el: Element): string | null {
-  const matching = focusRules().filter((rule) => rule.selectors.some((sel) => el.matches(sel)));
+  const matching = matchingRules(el).filter((rule) => rule.offset !== "");
   return matching.length > 0 ? matching[matching.length - 1].offset : null;
+}
+
+/** The outline the last matching rule sets: "none" when focus shows as a fill instead. */
+function focusOutline(el: Element): string | null {
+  const matching = matchingRules(el).filter((rule) => rule.outline !== "");
+  return matching.length > 0 ? matching[matching.length - 1].outline : null;
 }
 
 describe("focus ring offsets (spec 2.7)", () => {
   it("reads both focus rules from base.css", () => {
-    expect(focusRules().map((r) => r.offset)).toEqual(["-1px", "2px"]);
+    expect(focusRules().map((r) => r.offset)).toEqual(["-1px", "2px", ""]);
+  });
+
+  it("menu items and list options show focus as the neutral fill, never the accent ring", () => {
+    render(
+      <>
+        <div role="menu">
+          <button type="button" role="menuitem" tabIndex={-1}>Rename</button>
+          <button type="button" role="menuitemradio" aria-checked tabIndex={-1}>Ask for changes</button>
+          <button type="button" role="menuitemcheckbox" aria-checked={false} tabIndex={-1}>Pin</button>
+        </div>
+        <div role="listbox" aria-label="Vaults">
+          <ListRow role="option" onClick={() => {}}>Personal</ListRow>
+        </div>
+      </>,
+    );
+    const items = [...screen.getAllByRole("menuitem"), screen.getByRole("menuitemradio"), screen.getByRole("menuitemcheckbox"), screen.getByRole("option")];
+    for (const el of items) expect([el.textContent, focusOutline(el)]).toEqual([el.textContent, "none"]);
+    const fill = focusRules().find((r) => r.outline === "none");
+    expect(fill?.selectors).toEqual(['[role^="menuitem"]', '[role="option"]']);
   });
 
   it("text buttons get the 2px outside ring", () => {

@@ -72,6 +72,7 @@ Before opening a PR:
 - [ ] `npm run lint` has no new errors
 - [ ] Feature or fix is described in the PR body
 - [ ] Added or updated tests if the change is non-trivial
+- [ ] `npm run test:mutation` passes if you changed a security part (see `docs/MUTATION_TESTING.md`)
 - [ ] For UI changes, include a screenshot or short GIF
 
 We do not require Contributor License Agreements. By contributing, you agree

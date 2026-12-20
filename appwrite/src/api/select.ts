@@ -34,6 +34,8 @@ function splitTopLevel(s: string): string[] {
   return out.map((p) => p.trim()).filter(Boolean);
 }
 
+const embedFor = (spec: TableSpec, name: string) => (spec.embeds && Object.hasOwn(spec.embeds, name) ? spec.embeds[name] : undefined);
+
 /** Parses the PostgREST select string the apps use: "*", "a, b", "alias:table ( cols )", "table(*)". */
 export function parseSelect(spec: TableSpec, select: string | undefined | null): Projection {
   const text = (select ?? '*').replace(/\s+/g, ' ').trim() || '*';
@@ -44,7 +46,7 @@ export function parseSelect(spec: TableSpec, select: string | undefined | null):
     const m = /^(?:([a-z_][a-z0-9_]*)\s*:\s*)?([a-z_][a-z0-9_]*)\s*(?:!inner)?\s*\((.*)\)$/i.exec(item);
     if (m) {
       const [, alias, target, inner] = m;
-      const rel = spec.embeds?.[target!] ?? (alias ? spec.embeds?.[alias] : undefined);
+      const rel = embedFor(spec, target!) ?? (alias ? embedFor(spec, alias) : undefined);
       if (!rel) {
         throw new ApiError('PGRST200', `Could not find a relationship between '${spec.name}' and '${target}' in the schema cache`);
       }
@@ -56,7 +58,7 @@ export function parseSelect(spec: TableSpec, select: string | undefined | null):
       star = true;
       continue;
     }
-    if (!(item in spec.columns)) throw new ApiError('42703', `column ${spec.name}.${item} does not exist`);
+    if (!Object.hasOwn(spec.columns, item)) throw new ApiError('42703', `column ${spec.name}.${item} does not exist`);
     columns.push(item);
   }
   return { columns: star ? null : columns, embeds };

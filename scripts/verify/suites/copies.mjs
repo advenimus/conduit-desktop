@@ -56,7 +56,7 @@ async function providerConflictCopy(ctx) {
   const t0 = Date.now();
   const toast = await waitForToast(a, 'Merged changes from a copy', { after: mark, timeoutMs: NOTICE_MS });
   ctx.step(`A merged it automatically after ${((Date.now() - t0) / 1000).toFixed(1)} s: "${toast.title}" ${toast.message}`);
-  ctx.checkEqual({ title: toast.title, message: toast.message }, { title: 'Merged changes from a copy Dropbox made.', message: `'${name}'` }, 'the toast names the provider and the copy');
+  ctx.checkEqual({ title: toast.title, message: toast.message }, { title: 'Merged changes from a copy Dropbox made', message: `'${name}'` }, 'the toast names the provider and the copy');
   await waitForEntry(a, x.id, (e) => e?.port === 2201, { label: 'C\'s edit merged on A' });
   await waitShared(ctx, vault, (rows) => rowOf(rows, x.id)?.port === 2201, 'A published the merged edit');
   const state = (await ctx.ui.readSyncState(a)).status;
@@ -144,7 +144,7 @@ async function userCopyReview(ctx) {
   await ctx.shot(a, 'copy-preview');
   let mark = await toastMark(a);
   await discardCandidate(a);
-  await waitForToast(a, 'Copy set aside. Nothing was merged.', { after: mark });
+  await waitForToast(a, 'Copy set aside', { after: mark });
   await ctx.sleep(SETTLE_MS);
   await expectUnchanged(ctx, [a, b], vault, baseline, 'after [Don\'t merge]');
   ctx.checkEqual(sha256Of(second.copy), second.sha, 'the copy set aside is still in place');
@@ -155,8 +155,8 @@ async function userCopyReview(ctx) {
   await waitForEntry(a, d3.id, (e) => e?.host === '10.22.3.33', { label: 'B changed an item the copy deletes while the preview is open' });
   mark = await toastMark(a);
   await mergeCandidate(a);
-  const merged = await waitForToast(a, /^Merged\./, { after: mark });
-  ctx.checkEqual(merged.title, 'Merged. 1 change to review.', 'only the deletion of an item changed since is left to review');
+  const merged = await waitForToast(a, /^Merged$/, { after: mark });
+  ctx.checkEqual([merged.title, merged.message], ['Merged', '1 change to review.'], 'only the deletion of an item changed since is left to review');
   const kinds = (await ctx.ui.invoke(a, 'sync_list_conflicts', {})).flatMap((g) => g.items.map((i) => i.kind));
   ctx.checkEqual(kinds, ['edit-delete'], 'the review item is the deleted-and-edited one');
   const landed = (rows) => [d1, d2].every((m) => !rowOf(rows, m.id)) && rowOf(rows, d3.id)?.host === '10.22.3.33' &&
@@ -226,7 +226,7 @@ async function sideFilesPause(ctx) {
   t0 = Date.now();
   const label = await confirmSideFilesBanner(a);
   ctx.checkEqual(label, 'Conduit is closed on my other computers', 'the confirm button');
-  await waitForToast(a, 'Syncing resumed.', { after: mark });
+  await waitForToast(a, 'Syncing resumed', { after: mark });
   const resumed = await waitForStatus(a, () => true, { label: 'A status after the confirmation' });
   ctx.step(`A status right after the confirmation: ${resumed.kind}${resumed.pauseReason ? ` (${resumed.pauseReason})` : ''}`);
   ctx.checkEqual(sideFilesNextTo(vault), [], 'the side files left the cloud folder');
@@ -269,7 +269,7 @@ async function massDeleteUndo(ctx) {
   const t0 = Date.now();
   const notice = await waitForToast(b, /^A sync from another device deleted or changed/, { after: mark, timeoutMs: NOTICE_MS });
   ctx.step(`B merged it and showed "${notice.title}" after ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  ctx.checkEqual({ title: notice.title, actions: notice.actions }, { title: 'A sync from another device deleted or changed 13 items.', actions: ['Review'] }, 'the mass-change notice (12 entries and their folder)');
+  ctx.checkEqual({ title: notice.title, actions: notice.actions }, { title: 'A sync from another device deleted or changed 13 items', actions: ['Review'] }, 'the mass-change notice (12 entries and their folder)');
   const onB = await flows.listEntries(b);
   ctx.check(batch.every((e) => !rowOf(onB, e.id)) && rowOf(onB, other.id), 'B applied the delete (shared-file merges are never blocked)');
   const snaps = await listSnapshots(b);
@@ -291,7 +291,7 @@ async function massDeleteUndo(ctx) {
   const markUndo = await toastMark(b);
   await undoMassChange(b);
   const undone = await waitForToast(b, /^Undid /, { after: markUndo });
-  ctx.checkEqual(undone.title, 'Undid 13 changes.', 'the undo toast');
+  ctx.checkEqual(undone.title, 'Undid 13 changes', 'the undo toast');
 
   const expected = (rows) => batch.every((e, i) => rowOf(rows, e.id)?.host === `10.24.1.${i + 1}` && rowOf(rows, e.id)?.folder_id === folder.id) &&
     rowOf(rows, other.id)?.host === '10.24.9.9' && rowOf(rows, gone.id) === null && rows.length === 13;
@@ -327,7 +327,7 @@ async function mergeOtherCopy(ctx, device, otherFile) {
   ctx.checkEqual({ title: preview.title, sections: preview.sections }, { title: 'Merge \'Vault.conduit\'?', sections: { 'Different values': 1 } }, `${device.name}: the other copy's one change is previewed`);
   const mark = await toastMark(device);
   await mergeCandidate(device);
-  await waitForToast(device, /^Merged\./, { after: mark });
+  await waitForToast(device, /^Merged$/, { after: mark });
 }
 
 async function differentCopies(ctx) {

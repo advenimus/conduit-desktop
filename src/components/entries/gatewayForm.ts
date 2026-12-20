@@ -1,4 +1,5 @@
 import type { EntryMeta, RdpEntryConfig } from "../../types/entry";
+import { GONE_ONE, RESTORE_ONE } from "./deleteCopy";
 import {
   GATEWAY_PORT_MESSAGE,
   describeGatewayAddress,
@@ -65,7 +66,8 @@ export function gatewayLinkedCredentialId(config: unknown, legacyCredentialId: s
 interface GatewayLoginFields {
   credentialId: string | null;
   username: string;
-  password: string;
+  /** The editor's write-only password: typed, undefined to keep the saved one, or null for none. */
+  password: string | null | undefined;
   domain: string;
 }
 
@@ -75,7 +77,7 @@ export function gatewayLoginColumns(login: GatewayLoginChoice, fields: GatewayLo
     return {
       credential_id: null,
       username: fields.username.trim() || null,
-      password: fields.password || null,
+      password: fields.password,
       domain: fields.domain.trim() || null,
     };
   }
@@ -137,13 +139,11 @@ export function describeGatewayUsage(count: number): string {
   return `Used by ${count} RDP ${count === 1 ? "entry" : "entries"}.`;
 }
 
-export function gatewayDeleteMessage(name: string, usageCount: number): string {
-  if (usageCount === 0) return `Are you sure you want to delete "${name}"?`;
-  const users =
-    usageCount === 1
-      ? "1 RDP entry uses it. That entry will not connect until you pick another gateway for it."
-      : `${usageCount} RDP entries use it. They will not connect until you pick another gateway for them.`;
-  return `Delete the gateway "${name}"? ${users}`;
+export function gatewayDeleteMessage(usageCount: number, canRestore: boolean): string {
+  if (usageCount === 0) return canRestore ? RESTORE_ONE : GONE_ONE;
+  return usageCount === 1
+    ? "1 RDP entry uses it and will not connect until you pick another gateway for it."
+    : `${usageCount} RDP entries use it and will not connect until you pick another gateway for them.`;
 }
 
 /** The RDP entry config to save: gatewayId when one is picked, and none of the old per-entry gateway keys. */

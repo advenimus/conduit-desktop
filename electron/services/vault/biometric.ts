@@ -2,8 +2,9 @@
  * Biometric vault unlock service.
  *
  * Stores the master password encrypted behind a platform biometric gate:
- * - macOS: LAContext authentication (Touch ID / Apple Watch / passcode) + Keychain (`safeStorage`)
- * - Windows: Stub (Windows Hello support planned for a follow-up)
+ * - macOS: LAContext authentication (Touch ID / Apple Watch / passcode) + Keychain (the OS secure store)
+ * - Windows: Windows Hello (UserConsentVerifier, see windows-hello.ts) + DPAPI (the OS secure store)
+ * - Linux: Stub (no biometric prompt)
  *
  * NOTE: We do NOT use Electron's `systemPreferences.promptTouchID()` because it
  * uses `LAPolicyDeviceOwnerAuthenticationWithBiometrics` which only supports
@@ -22,7 +23,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { safeStorage } from 'electron';
 import { getDataDir } from '../env-config.js';
+import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
 import { biometricFilePath, moveKeyFile, removeAllKeyFiles } from './biometric-keys.js';
+import { BiometricCancelledError, type BiometricGate } from './biometric-gate.js';
+import { windowsHelloGate } from './windows-hello.js';
 
 export { vaultLineageToKey } from './biometric-keys.js';
 
@@ -45,6 +49,12 @@ export interface BiometricService {
    * Rejects if the user cancels or biometric fails.
    */
   retrievePassword(vaultKey: string, reason: string): Promise<string>;
+
+  /**
+   * One prompt, then the stored password of each vault named, by key. A vault with no entry, or
+   * one that cannot be read, is left out. Rejects if the user cancels or biometric fails.
+   */
+  retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>>;
 
   /** Touch ID (or the device passcode) confirms the person, with no stored password involved. */
   authenticate(reason: string): Promise<boolean>;
@@ -179,22 +189,42 @@ function ensureAuthHelper(): Promise<string> {
 }
 
 /**
- * Run the native auth helper with the given arguments.
+ * Run the native auth helper with the given arguments. It exits with status 1 for anything but
+ * success, so its answer ("cancelled", "error:...") is read from a failed run too.
  */
 async function runAuthHelper(...args: string[]): Promise<string> {
   const binaryPath = await ensureAuthHelper();
-  const { stdout } = await execFileAsync(binaryPath, args, { timeout: 60_000 });
-  return stdout.trim();
+  try {
+    const { stdout } = await execFileAsync(binaryPath, args, { timeout: 60_000 });
+    return stdout.trim();
+  } catch (err) {
+    const stdout = (err as { stdout?: unknown } | null)?.stdout;
+    const answer = typeof stdout === 'string' ? stdout.trim() : '';
+    if (answer === '') throw err;
+    return answer;
+  }
 }
 
-// -- macOS implementation --
+const macTouchIdGate: BiometricGate = {
+  async available() {
+    try {
+      return (await runAuthHelper('check')) === 'available';
+    } catch {
+      return false;
+    }
+  },
+  prompt: (reason) => runAuthHelper('auth', reason),
+};
 
-class MacOSBiometricService implements BiometricService {
+// -- Gated implementation: the OS prompt, then the password sealed by the OS secure store --
+
+class GatedBiometricService implements BiometricService {
+  constructor(private readonly gate: BiometricGate) {}
+
   async isAvailable(): Promise<boolean> {
     try {
-      if (!safeStorage.isEncryptionAvailable()) return false;
-      const result = await runAuthHelper('check');
-      return result === 'available';
+      if (!(await secureStoreAvailable(safeStorage))) return false;
+      return await this.gate.available();
     } catch {
       return false;
     }
@@ -209,13 +239,12 @@ class MacOSBiometricService implements BiometricService {
   }
 
   async storePassword(vaultKey: string, masterPassword: string): Promise<void> {
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!(await secureStoreAvailable(safeStorage))) {
       throw new Error('Encryption is not available on this system');
     }
 
+    const encrypted = await sealSecret(safeStorage, masterPassword);
     ensureBiometricDir();
-
-    const encrypted = safeStorage.encryptString(masterPassword);
     fs.writeFileSync(getEncFilePath(vaultKey), encrypted);
   }
 
@@ -226,29 +255,51 @@ class MacOSBiometricService implements BiometricService {
       throw new Error('No biometric credential stored for this vault');
     }
 
-    // Prompt for Touch ID / Apple Watch / device passcode
-    const result = await runAuthHelper('auth', reason);
+    await this.promptOrThrow(reason);
+    const password = await this.openStored(vaultKey);
+    if (password === null) throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
+    return password;
+  }
+
+  async retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>> {
+    const stored = vaultKeys.filter((key) => fs.existsSync(getEncFilePath(key)));
+    if (stored.length === 0) throw new Error('No biometric credential stored for these vaults');
+    await this.promptOrThrow(reason);
+    const out = new Map<string, string>();
+    for (const key of stored) {
+      const password = await this.openStored(key);
+      if (password !== null) out.set(key, password);
+    }
+    return out;
+  }
+
+  /** Touch ID, Apple Watch or the device passcode on macOS; Windows Hello on Windows. */
+  private async promptOrThrow(reason: string): Promise<void> {
+    const result = await this.gate.prompt(reason);
     if (result === 'cancelled') {
-      throw new Error('Authentication was cancelled');
+      throw new BiometricCancelledError();
     }
     if (result !== 'success') {
       throw new Error(result.startsWith('error:') ? result.slice(6) : 'Authentication failed');
     }
+  }
 
-    // Auth succeeded — decrypt the stored password
+  /** Only after a prompt succeeded. A corrupted entry is removed so the user isn't stuck; null then. */
+  private async openStored(vaultKey: string): Promise<string | null> {
+    const filePath = getEncFilePath(vaultKey);
     try {
       const encrypted = fs.readFileSync(filePath);
-      return safeStorage.decryptString(encrypted);
-    } catch {
-      // Corrupted file — clean it up so the user isn't stuck
+      return await openSecret(safeStorage, encrypted, (sealed) => fs.writeFileSync(filePath, sealed));
+    } catch (err) {
+      console.warn('[biometric] the OS secure store could not open a stored password; it is removed', { name: err instanceof Error ? err.name : 'Error' });
       this.removePassword(vaultKey);
-      throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
+      return null;
     }
   }
 
   async authenticate(reason: string): Promise<boolean> {
     try {
-      return (await runAuthHelper('auth', reason)) === 'success';
+      return (await this.gate.prompt(reason)) === 'success';
     } catch {
       return false;
     }
@@ -270,7 +321,7 @@ class MacOSBiometricService implements BiometricService {
   }
 }
 
-// -- Stub implementation (Windows / Linux — biometric not yet supported) --
+// -- Stub implementation (Linux: no biometric prompt) --
 
 class StubBiometricService implements BiometricService {
   async isAvailable(): Promise<boolean> {
@@ -286,6 +337,10 @@ class StubBiometricService implements BiometricService {
   }
 
   async retrievePassword(_vaultKey: string, _reason: string): Promise<string> {
+    throw new Error('Biometric unlock is not supported on this platform');
+  }
+
+  async retrievePasswords(_vaultKeys: readonly string[], _reason: string): Promise<Map<string, string>> {
     throw new Error('Biometric unlock is not supported on this platform');
   }
 
@@ -309,9 +364,9 @@ let instance: BiometricService | null = null;
 /** Get the platform-appropriate biometric service singleton. */
 export function getBiometricService(): BiometricService {
   if (!instance) {
-    instance = process.platform === 'darwin'
-      ? new MacOSBiometricService()
-      : new StubBiometricService();
+    if (process.platform === 'darwin') instance = new GatedBiometricService(macTouchIdGate);
+    else if (process.platform === 'win32') instance = new GatedBiometricService(windowsHelloGate);
+    else instance = new StubBiometricService();
   }
   return instance;
 }

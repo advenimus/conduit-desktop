@@ -17,6 +17,7 @@ interface DialogBaseProps extends Omit<ComponentPropsWithRef<"div">, "title" | "
   subtitle?: ReactNode;
   /** A line under the title (spec 4.8). */
   description?: ReactNode;
+  /** Replaces the tone's glyph. Only warn and danger dialogs show an icon. */
   icon?: IconSource;
   tone?: DialogTone;
   size?: DialogSize;

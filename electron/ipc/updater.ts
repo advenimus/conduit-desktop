@@ -143,7 +143,7 @@ export function registerUpdaterHandlers(): void {
   });
 
   // ── force_check_for_updates ────────────────────────────────────────
-  // Bypasses cache and hits GitHub API. Used by Help > Check for Updates.
+  // Bypasses cache and hits GitHub API. Used by Help > Check for updates.
   ipcMain.handle('force_check_for_updates', async () => {
     // Reset cache so we get fresh data
     cachedUpdateInfo = null;

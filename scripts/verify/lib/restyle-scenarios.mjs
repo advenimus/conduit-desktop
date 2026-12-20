@@ -71,24 +71,24 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await expandFolders(d);
   await selectEntry(d, ids.web);
 
-  await waitForText(d, 'Try Pro free for 30 days', { timeoutMs: 20_000 });
+  await waitForText(d, 'Pro is free for 30 days', { timeoutMs: 20_000 });
   await rs.shot(d, mode, '48-sidebar-trial-card');
   await rs.inventory(d, mode, screen('sidebar-trial-card'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'trial-card');
   await clickSelector(d, `${SIDEBAR} button[title="Dismiss"]`);
-  await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('Try Pro free for 30 days'), { timeoutMs: 10_000, label: 'trial card dismissed' });
+  await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('Pro is free for 30 days'), { timeoutMs: 10_000, label: 'trial card dismissed' });
   await rs.shot(d, mode, '44-sidebar-signed-in');
   await rs.inventory(d, mode, screen('sidebar-signed-in'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'signed-in');
-  await clickSelector(d, `${SIDEBAR} button[title="Sign Out"]`);
-  await waitForText(d, 'Confirm');
+  await clickSelector(d, '[data-cv-account-footer] button[title="Sign out"]');
+  await waitForText(d, 'Sign out of Conduit?');
   await rs.shot(d, mode, '45-sidebar-sign-out-confirm');
   await rs.inventory(d, mode, screen('sidebar-sign-out-confirm'), { vaultDirs: dirs() });
-  await clickText(d, 'Cancel', { exact: true, selector: `${SIDEBAR} button` });
+  await clickText(d, 'Stay signed in', { exact: true });
 
   await startProTrial(ctx, user);
   await refreshProfile(d);
-  await waitForText(d, 'Pro Trial', { timeoutMs: 20_000 });
+  await waitForText(d, 'Pro trial', { timeoutMs: 20_000 });
   await rs.shot(d, mode, '49-sidebar-trial-strip');
   await rs.inventory(d, mode, screen('sidebar-trial-strip'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'trial-strip');
@@ -102,7 +102,7 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await openTeamVaultInUi(d, vault);
   await setSidebar(d, 'docked');
   await clickText(d, 'Acme Team Vault', { selector: `${SIDEBAR} button` });
-  await waitForText(d, 'Create Team Vault...', { timeoutMs: 20_000 });
+  await waitForText(d, 'Create team vault...', { timeoutMs: 20_000 });
   // The team vault syncs right after it opens; the reference shows the footer's indicator after that sync.
   await waitFor(() => d.page.evaluate(() => ['[title^="Team vault synced"]', '[title="Synced"]'].every((css) => document.querySelector(`[data-sidebar-panel] ${css}`) !== null)),
     { timeoutMs: 30_000, intervalMs: 300, label: `${d.name}: team vault synced` });
@@ -125,7 +125,7 @@ async function signedInMode(ctx, mode, rs, { testSite }) {
   await setSidebar(d, 'docked');
   await expandFolders(d);
   await selectEntry(d, ids.web);
-  await waitForText(d, 'offline');
+  await waitForText(d, 'Offline');
   await rs.shot(d, mode, '46-sidebar-cached-offline');
   await rs.inventory(d, mode, screen('sidebar-cached-offline'), { vaultDirs: dirs() });
   await rs.check(d, mode, 'cached-offline');
@@ -212,8 +212,8 @@ async function packsMode(ctx, mode, rs, { testSite }) {
   const saved = packs[packs.length - 1];
   await ctx.quitDevice(d);
   const again = await launchInMode(ctx, 'rsp', mode);
-  // Any rendered screen will do: the pack applies at boot, and a local-mode relaunch can land on the
-  // hub or, through a known startup race, on sign-in. A relaunch that renders nothing throws here.
+  // Any rendered screen will do: the pack applies at boot, and a local-mode relaunch lands on the
+  // hub. A relaunch that renders nothing throws here.
   const landed = await waitFor(async () => {
     const s = await currentScreen(again);
     return s === 'loading' ? null : s;

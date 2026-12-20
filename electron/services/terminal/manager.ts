@@ -26,7 +26,10 @@ import { AnsiStripper } from './ansi.js';
 import { CommandExecution, type ExecIo, type ExecResult } from './command-execution.js';
 import { DisplayFilter } from './display-filter.js';
 import { TerminalError } from './errors.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { OutputCapture } from './output-capture.js';
+import type { ChatProvider } from '../chats/chat-events.js';
+import { agentTerminalActive, TerminalChats, type TerminalChatInfo } from './terminal-chats.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
 import {
   detectShellKind,
@@ -93,6 +96,9 @@ export interface SendKeysResult {
   screen?: string[];
 }
 
+/** Why a terminal chat asked for before the account ended does not start. */
+export const AGENT_TERMINALS_CLOSED = 'The account changed while the terminal chat was starting, so it did not start.';
+
 const MAX_BUFFER_LINES = 10_000;
 const DRAIN_AMOUNT = 1_000;
 
@@ -105,19 +111,8 @@ const DEFAULT_IDLE_MS = 400;
 const SEND_KEYS_OUTPUT_CHARS = 16_000;
 const SCREEN_TAIL_LINES = 15;
 
-/** A CLI agent terminal counts as a running AI task while it had input or output this recently. */
-export const AGENT_ACTIVE_WINDOW_MS = 2 * 60 * 1000;
 // xterm sends these when the terminal gains or loses focus (if the app asked for focus events).
 const FOCUS_REPORTS: ReadonlySet<string> = new Set(['\x1b[I', '\x1b[O']);
-
-/**
- * An agent terminal the user never typed into is only the idle CLI (its start-up banner is not
- * a task); after input, the task runs while input or output keeps coming.
- */
-export function agentTerminalActive(s: { readonly lastInputAt: number | null; readonly lastOutputAt: number }, nowMs: number): boolean {
-  if (s.lastInputAt === null) return false;
-  return nowMs - Math.max(s.lastInputAt, s.lastOutputAt) <= AGENT_ACTIVE_WINDOW_MS;
-}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -130,17 +125,43 @@ function commandPreview(command: string): string {
 
 // ── TerminalManager ──────────────────────────────────────────────────
 
-export class TerminalManager {
+export class TerminalManager implements EndsSessions {
   private sessions = new Map<string, SessionEntry>();
+  private readonly ends = new SessionEnds();
   private agentSessionIds = new Set<string>();
+  private agentEpoch = 0;
+  private readonly terminalChatList = new TerminalChats();
   private getMainWindow: () => BrowserWindow | null;
 
   /**
    * @param getMainWindow  Getter that returns the current BrowserWindow
    *                       (or null if none exists yet).
    */
-  constructor(getMainWindow: () => BrowserWindow | null) {
+  /**
+   * @param answersQueries  True while the main process, not the window, answers the program's
+   *                        questions to the terminal: while an agent drives the session, the
+   *                        window's input (its replies included) is refused.
+   */
+  constructor(
+    getMainWindow: () => BrowserWindow | null,
+    private readonly answersQueries: (sessionId: string) => boolean = () => false,
+  ) {
     this.getMainWindow = getMainWindow;
+  }
+
+  /** Hears a terminal chat start, close, or start or stop working. Returns a function that stops listening. */
+  onTerminalChatsChanged(listener: () => void): () => void {
+    return this.terminalChatList.onChange(listener);
+  }
+
+  /** The terminal chats running here, oldest first. */
+  terminalChats(): TerminalChatInfo[] {
+    return this.terminalChatList.list();
+  }
+
+  /** Hears every session that ends: its shell or command exits, its connection drops, or it is closed. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
   }
 
   // ── Local shell ──────────────────────────────────────────────────
@@ -170,11 +191,40 @@ export class TerminalManager {
    * Create a terminal running a specific command (e.g. `claude` or `codex` CLI).
    * Same lifecycle as createLocalShell but spawns a command instead of a shell.
    */
-  createAgentTerminal(opts: { command: string; args?: string[]; cwd?: string }): string {
+  createAgentTerminal(opts: {
+    command: string;
+    args?: string[];
+    cwd?: string;
+    /** The program's whole environment: an agent's is built by hand, never copied from the app's. */
+    env?: Readonly<Record<string, string>>;
+    /** Runs once, when the program exits or the terminal closes, whichever comes first. */
+    onExit?: () => void;
+    /** The provider of the terminal chat this terminal is; a paired phone lists it. */
+    chatProvider?: ChatProvider;
+    /**
+     * `agentTerminalsEpoch` read before the terminal was asked for: when agent terminals were all
+     * closed since (the account ended), nothing starts and this throws.
+     */
+    startedIn?: number;
+  }): string {
+    if (opts.startedIn !== undefined && opts.startedIn !== this.agentEpoch) throw new Error(AGENT_TERMINALS_CLOSED);
     const id = randomUUID();
-    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd });
-    this.attachLocal(id, pty, 'unknown');
+    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env, inheritEnv: false });
+    const entry = this.attachLocal(id, pty, 'unknown');
+    if (opts.onExit) {
+      const onExit = opts.onExit;
+      let ran = false;
+      // A program that ignores the hangup keeps running after close, but its token ends with the terminal.
+      const once = () => {
+        if (ran) return;
+        ran = true;
+        onExit();
+      };
+      pty.pty.onExit(once);
+      entry.closeListeners.add(once);
+    }
     this.agentSessionIds.add(id);
+    if (opts.chatProvider) this.terminalChatList.add(id, opts.chatProvider, entry);
     return id;
   }
 
@@ -185,8 +235,12 @@ export class TerminalManager {
       ...this.newState(shellKind),
       display: new DisplayFilter((text) => this.show(id, entry, text)),
     };
-    pty.pty.onData((data: string) => this.ingest(entry, data));
-    pty.pty.onExit(() => this.notifyClosed(entry));
+    pty.pty.onData((data: string) => {
+      this.ingest(entry, data);
+      this.terminalChatList.printed(id);
+    });
+    pty.pty.onExit(() => this.ended(id, entry));
+    this.answerQueries(id, entry);
     this.sessions.set(id, entry);
     return entry;
   }
@@ -216,7 +270,8 @@ export class TerminalManager {
     // Attached BEFORE connect() so MOTD/banner data is never lost. The decoder
     // keeps multi-byte characters intact across chunk boundaries.
     session.on('data', (data: Buffer) => this.ingest(entry, decoder.write(data)));
-    session.on('close', () => this.notifyClosed(entry));
+    session.on('close', () => this.ended(id, entry));
+    this.answerQueries(id, entry);
 
     try {
       await session.connect();
@@ -271,7 +326,10 @@ export class TerminalManager {
     if (data.includes(0x03)) entry.exec?.interrupt();
 
     const text = Buffer.from(data).toString('utf-8');
-    if (!FOCUS_REPORTS.has(text)) entry.lastInputAt = Date.now();
+    if (!FOCUS_REPORTS.has(text)) {
+      entry.lastInputAt = Date.now();
+      this.terminalChatList.touched(sessionId);
+    }
     if (entry.kind === 'local') {
       entry.pty.pty.write(text);
     } else {
@@ -440,6 +498,20 @@ export class TerminalManager {
     return Array.from(this.sessions.keys());
   }
 
+  /**
+   * Ends every CLI agent terminal (terminal chats among them): their programs and what they printed.
+   * One asked for before this and not yet started never starts (createAgentTerminal's `startedIn`).
+   */
+  closeAgentTerminals(): void {
+    this.agentEpoch += 1;
+    for (const id of [...this.agentSessionIds]) this.close(id);
+  }
+
+  /** Changes each time every agent terminal is closed; see createAgentTerminal's `startedIn`. */
+  get agentTerminalsEpoch(): number {
+    return this.agentEpoch;
+  }
+
   isAgentTerminal(sessionId: string): boolean {
     return this.agentSessionIds.has(sessionId);
   }
@@ -477,6 +549,14 @@ export class TerminalManager {
       exec: null,
       closed: false,
     };
+  }
+
+  private answerQueries(sessionId: string, entry: SessionEntry): void {
+    entry.mirror.onReply((reply) => {
+      if (entry.closed || !this.answersQueries(sessionId)) return;
+      if (entry.kind === 'local') entry.pty.pty.write(reply);
+      else entry.session.write(Buffer.from(reply, 'utf-8'));
+    });
   }
 
   private requireSession(sessionId: string): SessionEntry {
@@ -558,10 +638,18 @@ export class TerminalManager {
     for (const listener of [...entry.closeListeners]) listener();
   }
 
+  /** The shell or connection is gone, whether or not the window started reading it. */
+  private ended(sessionId: string, entry: SessionEntry): void {
+    this.notifyClosed(entry);
+    if (this.sessions.get(sessionId) === entry) this.ends.report(sessionId, entry);
+  }
+
   private removeSession(sessionId: string, entry: SessionEntry): void {
     if (this.sessions.get(sessionId) === entry) {
+      this.ends.report(sessionId, entry);
       this.sessions.delete(sessionId);
       this.agentSessionIds.delete(sessionId);
+      this.terminalChatList.remove(sessionId);
     }
     this.disposeState(entry);
   }

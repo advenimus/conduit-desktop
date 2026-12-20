@@ -175,7 +175,7 @@ function pushToasts(device) {
     const keep = { persistent: true };
     window.__cvToastIds = [
       toast.success('Username copied', keep),
-      toast.info('Sidebar pinned. The window is too narrow to dock it, so it will float until there is more room.', keep),
+      toast.info('Sidebar pinned', { ...keep, message: 'The window is too narrow to dock it; it floats until there is room.' }),
       toast.warning('Sync paused', { ...keep, message: 'The vault folder is not reachable. Changes are kept on this device.', actions: [{ label: 'Retry', onClick: () => {} }] }),
       toast.error('No password available', keep),
     ];

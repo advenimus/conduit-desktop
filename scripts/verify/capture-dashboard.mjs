@@ -18,7 +18,7 @@ import { screen as restyleScreen } from './lib/restyle-screens.mjs';
 import { launchInMode, regions } from './lib/restyle-flows.mjs';
 import { createVault, enterLocalMode, lockVault, openVault, refreshEntries, waitForScreen } from './lib/flows.mjs';
 import { captureWindow, cropCapture } from './lib/window-capture.mjs';
-import { bodyText, clickText, invoke, pressKey, sleep, typeInto, waitFor, waitForText, withTimeout } from './lib/ui.mjs';
+import { bodyText, clickText, invoke, mainEval, pressKey, sleep, typeInto, waitFor, waitForText, withTimeout } from './lib/ui.mjs';
 
 const OUT_DIR = path.join(VERIFY_DIR, 'dashboard', 'final');
 const MODES = Object.freeze(['dark', 'light']);
@@ -163,7 +163,7 @@ function activate(d, id) {
 /** Scrolls the visible Home page to the top, the bottom, or `selector`. */
 function scrollHome(d, where) {
   return withTimeout(d.page.evaluate((sel) => {
-    const h1 = [...document.querySelectorAll('h1')].find((h) => h.textContent.startsWith('Welcome back') && h.getClientRects().length > 0);
+    const h1 = [...document.querySelectorAll('[data-cv-home] h1')].find((h) => h.getClientRects().length > 0);
     const scroller = h1?.closest('.overflow-y-auto');
     if (!scroller) return false;
     if (sel === 'top') scroller.scrollTop = 0;
@@ -178,15 +178,22 @@ function tabState(d) {
     [...bar.querySelectorAll('[data-cv-tab]')].map((t) => ({
       id: t.dataset.cvTab,
       home: t.hasAttribute('data-cv-home-tab'),
+      chat: t.hasAttribute('data-cv-chat-tab'),
       close: t.querySelector('.cv-tab-close') !== null,
     })))), 10_000, `${d.name}: tabs`);
 }
 
+/** Keys the menu now registers (the page no longer does), pressed as the menu item they belong to. */
+const MENU_ITEMS = { 'Meta+Shift+KeyH': ['View', 'Home'], 'Meta+KeyW': ['File', 'Close tab'] };
+
 async function pressShortcut(d, key) {
+  const [menu, item] = MENU_ITEMS[key];
   await withTimeout(d.page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }), 10_000, 'blur');
-  await pressKey(d, key);
+  await mainEval(d, ({ Menu }, [menuLabel, itemLabel]) => {
+    Menu.getApplicationMenu()?.items.find((i) => i.label === menuLabel)?.submenu?.items.find((i) => i.label === itemLabel)?.click();
+  }, [menu, item], { label: `click ${menu} > ${item}` });
 }
 
 function clickIn(d, selector, label) {
@@ -231,12 +238,12 @@ async function homeScreens(d, rec, sessions) {
   await activate(d, HOME);
   await waitForText(d, 'Recently connected', { timeoutMs: 20_000 });
   await waitForText(d, 'passwords older than', { timeoutMs: 20_000 });
-  await waitForText(d, 'Recent tool calls from AI agents on this device', { timeoutMs: 40_000 }).catch(() => null);
+  await waitForText(d, 'Tool calls agents made on this device', { timeoutMs: 40_000 }).catch(() => null);
   const text = await bodyText(d);
   rec.check('Home shows the real sections', ['Recently connected', 'Open now', 'Favorites', 'Needs attention', 'Overview'].every((t) => text.includes(t)), null);
   rec.check('Needs attention counts the two backdated passwords', text.includes('2 passwords older than 180 days'), null);
   rec.check('Recently connected lists the web entry and the failed SSH entry', /Intranet Status[\s\S]*web-01|web-01[\s\S]*Intranet Status/.test(text) && text.includes('Failed'), null);
-  rec.check('AI activity reads the device audit log', text.includes('Terminal execute'), null);
+  rec.check('Agent activity reads the device audit log', text.includes('Ran a command'), null);
   await scrollHome(d, 'top');
   await rec.shot('home-top', 'Home, top: header, quick bar, Recently connected, Open now, Favorites, Needs attention');
   await scrollHome(d, 'bottom');
@@ -269,13 +276,13 @@ async function homeScreens(d, rec, sessions) {
   await pressKey(d, 'Escape');
 
   await clickText(d, 'Customize', { exact: true, selector: 'button' });
-  await waitForText(d, 'Customize Home');
+  await waitForText(d, 'Show on Home');
   await rec.shot('customize', 'Customize popover');
   await pressKey(d, 'Escape');
 
   const tabs = await tabState(d);
-  rec.check('Home is the first tab, without a close button, before the open sessions', tabs.length === 1 && tabs[0][0]?.id === HOME && !tabs[0][0].close && tabs[0].length === 4, tabs);
-  await rec.shot('tabbar-pinned-home', 'Zoom 1.5x: pinned Home tab before web-01, Terminal and Intranet Status', { crop: async () => (await regions(d)).tabbars });
+  rec.check('Home then the chat lead the tabs, without close buttons, before the open sessions', tabs.length === 1 && tabs[0][0]?.id === HOME && tabs[0][1]?.chat && !tabs[0][0].close && !tabs[0][1].close && tabs[0].length === 5, tabs);
+  await rec.shot('tabbar-pinned-home', 'Zoom 1.5x: pinned Home and chat tabs before web-01, Terminal and Intranet Status', { crop: async () => (await regions(d)).tabbars });
 
   await activate(d, sessions.terminal);
   await rec.shot('terminal-before-shortcut', 'Terminal tab active, before Cmd+Shift+H');
@@ -289,7 +296,7 @@ async function homeScreens(d, rec, sessions) {
 async function hoverRow(d, card, label) {
   const box = await withTimeout(d.page.evaluate(({ c, l }) => {
     const heading = [...document.querySelectorAll('h3')].find((h) => h.textContent === c && h.getClientRects().length > 0);
-    const row = [...(heading?.closest('.border-card-border')?.querySelectorAll('.group\\/row') ?? [])].find((r) => r.textContent?.startsWith(l));
+    const row = [...(heading?.closest('section')?.querySelectorAll('.group\\/row') ?? [])].find((r) => r.textContent?.startsWith(l));
     const rect = row?.getBoundingClientRect();
     return rect ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : null;
   }, { c: card, l: label }), 10_000, `${d.name}: find ${label} in ${card}`);
@@ -312,7 +319,7 @@ async function homeAloneScreen(d, rec, mode) {
   await clearConnectionHistory(d);
   await setSidebar(d, 'docked');
   await activate(d, HOME);
-  await waitForText(d, 'Welcome back');
+  await waitForText(d, 'Customize');
   await sleep(1_000);
   const text = await bodyText(d);
   rec.check('Home alone hides Recently connected and Open now', !text.includes('Recently connected') && !text.includes('Open now'), null);
@@ -374,7 +381,7 @@ async function splitScreen(d, rec) {
   }, null, { label: 'split an empty pane' });
   await sleep(800);
   const homeViews = await withTimeout(d.page.evaluate(() => [...document.querySelectorAll('[data-cv-session-area]')].map((a) =>
-    [...a.querySelectorAll('h1')].some((h) => h.getClientRects().length > 0 && (h.textContent ?? '').startsWith('Welcome back')))), 10_000, 'home views');
+    [...a.querySelectorAll('[data-cv-home] h1')].some((h) => h.getClientRects().length > 0))), 10_000, 'home views');
   rec.check('an empty split pane shows Home', homeViews.length === 2 && homeViews[1] === true, homeViews);
   await rec.shot('split-empty-pane-home', 'Split with an empty right pane: it shows Home');
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useSyncStore } from "../syncStore";
+import { useVaultStore } from "../vaultStore";
 import type { ConflictGroup, SyncStateResponse, SyncStatus } from "../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -26,6 +27,10 @@ beforeEach(() => {
   invoke.mockReset();
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useSyncStore.setState({ state: null, conflicts: [], conflictKeys: new Set(), view: null, deferredPrompts: new Set() });
+  useVaultStore.setState({
+    openVaults: [{ id: "L1", kind: "personal", name: null, teamId: null, path: "/V.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "L1",
+  });
 });
 
 describe("syncStore", () => {
@@ -41,7 +46,7 @@ describe("syncStore", () => {
   it("skips listing conflicts when none are reported", async () => {
     invoke.mockResolvedValue(state());
     await useSyncStore.getState().refresh();
-    expect(invoke).not.toHaveBeenCalledWith("sync_list_conflicts", undefined);
+    expect(invoke).not.toHaveBeenCalledWith("sync_list_conflicts", { lineageId: "L1" });
     expect(useSyncStore.getState().conflicts).toEqual([]);
   });
 
@@ -52,7 +57,7 @@ describe("syncStore", () => {
     expect(useSyncStore.getState().state?.status?.kind).toBe("syncing");
     expect(invoke).not.toHaveBeenCalled();
     useSyncStore.getState().applyStatus(status({ lineageId: "other" }));
-    expect(invoke).toHaveBeenCalledWith("sync_get_state", undefined);
+    expect(invoke).toHaveBeenCalledWith("sync_get_state", { lineageId: "L1" });
   });
 
   it("applyStatus refreshes when the side-files prompt appears or changes, so its file tuples are current", async () => {
@@ -61,21 +66,21 @@ describe("syncStore", () => {
     useSyncStore.setState({ state: state() });
     invoke.mockResolvedValue(state({ status: status({ prompts: [prompt(false)] }), sideFiles }));
     useSyncStore.getState().applyStatus(status({ prompts: [prompt(false)] }));
-    expect(invoke).toHaveBeenCalledWith("sync_get_state", undefined);
+    expect(invoke).toHaveBeenCalledWith("sync_get_state", { lineageId: "L1" });
     await useSyncStore.getState().refresh();
     expect(useSyncStore.getState().state?.sideFiles).toEqual(sideFiles);
     invoke.mockClear();
     useSyncStore.getState().applyStatus(status({ kind: "syncing", prompts: [prompt(false)] }));
     expect(invoke).not.toHaveBeenCalled();
     useSyncStore.getState().applyStatus(status({ prompts: [prompt(true)] }));
-    expect(invoke).toHaveBeenCalledWith("sync_get_state", undefined);
+    expect(invoke).toHaveBeenCalledWith("sync_get_state", { lineageId: "L1" });
   });
 
   it("dismissPrompt calls main and drops the prompt locally", async () => {
     useSyncStore.setState({ state: state({ status: status({ prompts: [{ kind: "epoch-legacy", id: "epoch-legacy" }] }) }) });
     invoke.mockResolvedValue(undefined);
     await useSyncStore.getState().dismissPrompt("epoch-legacy");
-    expect(invoke).toHaveBeenCalledWith("sync_dismiss_prompt", { promptId: "epoch-legacy" });
+    expect(invoke).toHaveBeenCalledWith("sync_dismiss_prompt", { promptId: "epoch-legacy", lineageId: "L1" });
     expect(useSyncStore.getState().state?.status?.prompts).toEqual([]);
   });
 

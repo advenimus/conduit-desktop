@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function fontInput(): HTMLInputElement {
-  return screen.getByLabelText("Font Family") as HTMLInputElement;
+  return screen.getByLabelText("Font family") as HTMLInputElement;
 }
 
 function preview(): HTMLElement {
@@ -48,6 +48,17 @@ describe("Settings > Sessions > Terminal font", () => {
     expect(preview().textContent).toContain("");
   });
 
+  it("leaves the icon glyphs out of the preview until a font is chosen, so the built-in fonts show no empty boxes", () => {
+    render(<Harness terminal={{ fontFamily: "" }} />);
+    expect(preview().textContent).toContain("ls -la");
+    expect(/[\ue000-\uf8ff]/.test(preview().textContent ?? "")).toBe(false);
+  });
+
+  it("shows cursor blink as a switch", () => {
+    render(<Harness terminal={{ cursorBlink: true }} />);
+    expect(screen.getByRole("switch", { name: "Cursor blink" }).getAttribute("aria-checked")).toBe("true");
+  });
+
   it("warns about a name the terminal cannot use", () => {
     render(<Harness terminal={{ fontFamily: 'Maple", Arial' }} />);
     expect(screen.getByText(/can't contain quotes/)).toBeInTheDocument();
@@ -57,7 +68,7 @@ describe("Settings > Sessions > Terminal font", () => {
   it("explains when the system cannot list fonts, and typing still works", async () => {
     delete (window as { queryLocalFonts?: unknown }).queryLocalFonts;
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Browse Installed Fonts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse installed fonts" }));
     expect(await screen.findByText(/can't list fonts here/)).toBeInTheDocument();
     fireEvent.change(fontInput(), { target: { value: "Fira Code" } });
     expect(fontInput().value).toBe("Fira Code");
@@ -66,7 +77,7 @@ describe("Settings > Sessions > Terminal font", () => {
   it("offers the installed families as suggestions and flags a font that is not installed", async () => {
     (window as { queryLocalFonts?: unknown }).queryLocalFonts = vi.fn(async () => [{ family: "Maple Mono NF" }, { family: "Menlo" }]);
     render(<Harness terminal={{ fontFamily: "Not Installed" }} />);
-    fireEvent.click(screen.getByRole("button", { name: "Browse Installed Fonts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse installed fonts" }));
     expect(await screen.findByText(/2 fonts found/)).toBeInTheDocument();
     const listId = fontInput().getAttribute("list");
     const options = [...document.querySelectorAll(`#${CSS.escape(listId!)} option`)].map((o) => (o as HTMLOptionElement).value);
@@ -82,7 +93,7 @@ describe("Settings > Sessions > Terminal font", () => {
       throw new DOMException("denied", "NotAllowedError");
     });
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Browse Installed Fonts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browse installed fonts" }));
     expect(await screen.findByText(/wasn't allowed to list your fonts/)).toBeInTheDocument();
   });
 });

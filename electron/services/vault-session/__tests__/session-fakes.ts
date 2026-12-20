@@ -71,10 +71,15 @@ export class ScriptedRpc implements RpcCaller {
 // ---------- Realtime ----------
 
 export class FakeRealtime implements RealtimeHost {
-  private readonly subs: { readonly deviceId: string; readonly handlers: RealtimeHandlers; active: boolean }[] = [];
+  private readonly subs: { readonly deviceId: string; readonly handlers: RealtimeHandlers; readonly vaultKey: string | null; active: boolean }[] = [];
 
-  subscribeOwnSessionRows(deviceId: string, handlers: RealtimeHandlers): RealtimeSubscription {
-    const sub = { deviceId, handlers, active: true };
+  /** The vault each active subscription named (null: none). */
+  vaultKeys(): (string | null)[] {
+    return this.subs.filter((s) => s.active).map((s) => s.vaultKey);
+  }
+
+  subscribeOwnSessionRows(deviceId: string, handlers: RealtimeHandlers, vaultKey?: string): RealtimeSubscription {
+    const sub = { deviceId, handlers, vaultKey: vaultKey ?? null, active: true };
     this.subs.push(sub);
     return {
       unsubscribe: () => {
@@ -144,8 +149,11 @@ export class FakeActivity implements ActivityHost {
 
 export class FakeBusy implements BusyHost {
   report: BusyReport = { sessions: 0, jobs: 0 };
+  /** The vault key of every call (null: the whole device). */
+  readonly asked: (string | null)[] = [];
 
-  busy(): BusyReport {
+  busy(vaultKey?: string): BusyReport {
+    this.asked.push(vaultKey ?? null);
     return this.report;
   }
 }

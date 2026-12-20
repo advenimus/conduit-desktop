@@ -1,7 +1,7 @@
-// The website hands its verified session over a conduit:// link; the secret is kept in safeStorage.
+// The website hands its verified session over a conduit:// link; the secret is kept in the OS secure store.
 
 import { Account, AppwriteException, Client, type Models } from 'node-appwrite';
-import { net, safeStorage } from 'electron';
+import { dialog, net, safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readSettings } from '../../ipc/settings.js';
@@ -11,7 +11,10 @@ import { directFiles, functionTransport } from '../backend/transport.js';
 import { SUPPORT_EMAIL } from '../constants.js';
 import { getDataDir, getEnvConfig, isLocalBackend } from '../env-config.js';
 import { AppState } from '../state.js';
+import { EndedLoginWatch, SESSION_ENDED_REASON } from './ended-login.js';
 import { checkCachedTier } from './tier-cache.js';
+import { readSessionFile, writeSessionFile } from './session-file.js';
+import { SignInRequests } from './sign-in-handoff.js';
 
 export interface AuthUser {
   id: string;
@@ -74,6 +77,11 @@ const JWT_REUSE_MS = 10 * 60 * 1000;
 const isMoreFactorsRequired = (e: unknown) => e instanceof AppwriteException && e.type === 'user_more_factors_required';
 const isUnauthorized = (e: unknown) => e instanceof AppwriteException && (e.code === 401 || e.code === 403) && !isMoreFactorsRequired(e);
 
+function clientFor(secret: string): Client {
+  const config = getEnvConfig();
+  return new Client().setEndpoint(config.appwriteEndpoint).setProject(config.appwriteProjectId).setSession(secret);
+}
+
 function authUserFrom(user: Models.User<Models.Preferences>): AuthUser {
   return {
     id: user.$id,
@@ -86,9 +94,12 @@ function authUserFrom(user: Models.User<Models.Preferences>): AuthUser {
 export class AuthService {
   private currentState: AuthState = { ...SIGNED_OUT };
   private readonly sessionFilePath: string;
+  /** Bumped by every save and delete of the session file; a save lands only if nothing came after it. */
+  private sessionFileTurn = 0;
   private initPromise: Promise<AuthState> | null = null;
   private hasLoggedNoSession = false;
   private stateChangeCallbacks: Array<(state: AuthState) => void> = [];
+  private planChangeCallbacks: Array<() => void> = [];
   private initialized = false;
   private initializedCallbacks: Array<(state: AuthState) => void> = [];
   private readonly isLocalBackend: boolean;
@@ -98,6 +109,12 @@ export class AuthService {
   private transport: Transport | null = null;
   private jwt: { value: string; at: number } | null = null;
   private readonly db: ConduitDb;
+  private readonly signInRequests = new SignInRequests();
+  private readonly endedLogin = new EndedLoginWatch({
+    checkAccount: () => this.account().get(),
+    currentLogin: () => this.sessionSecret,
+    endLogin: () => this.signOut(SESSION_ENDED_REASON),
+  });
 
   constructor() {
     this.isLocalBackend = isLocalBackend(getEnvConfig());
@@ -107,8 +124,11 @@ export class AuthService {
       if (!this.transport) {
         return { status: 401, body: JSON.stringify({ data: null, error: { code: '28000', message: 'not authenticated', details: null, hint: null } }) };
       }
-      return this.transport(body, signal);
+      const res = await this.transport(body, signal);
+      if (res.status === 401 || res.status === 403) void this.endedLogin.suspect();
+      return res;
     }, directFiles(() => this.client));
+    this.endedLogin.start();
   }
 
   private useSession(secret: string | null, expire: string | null = null): void {
@@ -120,8 +140,7 @@ export class AuthService {
       this.transport = null;
       return;
     }
-    const config = getEnvConfig();
-    this.client = new Client().setEndpoint(config.appwriteEndpoint).setProject(config.appwriteProjectId).setSession(secret);
+    this.client = clientFor(secret);
     this.transport = functionTransport(this.client);
   }
 
@@ -133,12 +152,15 @@ export class AuthService {
   /** Initialize auth from the persisted session. Guarded against concurrent calls. */
   async initialize(): Promise<AuthState> {
     if (this.initPromise) return this.initPromise;
+    const before = this.currentState.user?.id ?? null;
     this.initPromise = this._doInitialize();
     try {
       return await this.initPromise;
     } finally {
       this.initPromise = null;
       this.markInitialized();
+      // A session revoked or expired since the last start ends the account silently; listeners lock on it.
+      if (before !== null && this.currentState.user === null) this.notifyRenderer();
     }
   }
 
@@ -190,7 +212,7 @@ export class AuthService {
   }
 
   private async _doInitialize(): Promise<AuthState> {
-    const saved = this.loadPersistedSession();
+    const saved = await this.loadPersistedSession();
 
     if (!saved) {
       if (!this.hasLoggedNoSession) {
@@ -262,7 +284,7 @@ export class AuthService {
       return this.currentState;
     }
     const authUser = authUserFrom(user);
-    this.persistSession({ session_secret: this.sessionSecret!, expire: this.sessionExpire, user: authUser });
+    await this.persistSession({ session_secret: this.sessionSecret!, expire: this.sessionExpire, user: authUser });
     const profile = await this.fetchProfile(authUser.id);
     const confirmed = !!authUser.email_confirmed_at;
     this.currentState = {
@@ -316,6 +338,25 @@ export class AuthService {
     this.stateChangeCallbacks.push(cb);
   }
 
+  /** Told when a profile read again holds another tier than the one held before (reloadProfile, refreshSession). */
+  onPlanChanged(cb: () => void): void {
+    this.planChangeCallbacks.push(cb);
+  }
+
+  /** Holds a profile read again for the signed-in user, telling the plan listeners when its tier changed. */
+  private holdProfile(state: AuthState): void {
+    const before = this.currentState.profile?.tier_id ?? null;
+    this.currentState = state;
+    if ((state.profile?.tier_id ?? null) === before) return;
+    for (const cb of this.planChangeCallbacks) {
+      try {
+        cb();
+      } catch (err) {
+        console.error('[auth] Plan change callback error:', err);
+      }
+    }
+  }
+
   /** Data access through the api function, as the signed-in user. */
   getDb(): ConduitDb {
     return this.db;
@@ -328,10 +369,13 @@ export class AuthService {
     return { endpoint: config.appwriteEndpoint, projectId: config.appwriteProjectId, sessionSecret: this.sessionSecret };
   }
 
-  /** Short-lived JWT for calls to the website API, or null when signed out. */
-  async getAccessToken(): Promise<string | null> {
+  /**
+   * Short-lived JWT for calls to the website API and the relay, or null when signed out. `fresh`
+   * mints a new one, for when a JWT was refused or is about to expire.
+   */
+  async getAccessToken(opts: { fresh?: boolean } = {}): Promise<string | null> {
     if (!this.sessionSecret) return null;
-    if (this.jwt && Date.now() - this.jwt.at < JWT_REUSE_MS) return this.jwt.value;
+    if (!opts.fresh && this.jwt && Date.now() - this.jwt.at < JWT_REUSE_MS) return this.jwt.value;
     try {
       // The server SDK has no JWT call; this is the REST route the web SDK uses.
       const config = getEnvConfig();
@@ -385,7 +429,7 @@ export class AuthService {
   }
 
   /**
-   * Reads the profile (plan) again into the auth state, without notifying listeners. Checks that
+   * Reads the profile (plan) again into the auth state, telling only the plan listeners. Checks that
    * must see a plan change (cloud backup, spec 8.2) call this first. A failed read keeps the old profile.
    */
   async reloadProfile(): Promise<UserProfile | null> {
@@ -393,7 +437,7 @@ export class AuthService {
     if (!userId) return null;
     const profile = await this.getUserProfile();
     if (profile === null || profile.id !== userId || this.currentState.user?.id !== userId) return null;
-    this.currentState = { ...this.currentState, profile };
+    this.holdProfile({ ...this.currentState, profile });
     return profile;
   }
 
@@ -405,7 +449,7 @@ export class AuthService {
       const authUser = authUserFrom(user);
       const profile = (await this.fetchProfile(authUser.id)) ?? this.currentState.profile;
       const confirmed = !!authUser.email_confirmed_at;
-      this.currentState = { ...this.currentState, user: authUser, profile, emailConfirmed: confirmed, isAuthenticated: confirmed, authMode: confirmed ? 'authenticated' : this.currentState.authMode };
+      this.holdProfile({ ...this.currentState, user: authUser, profile, emailConfirmed: confirmed, isAuthenticated: confirmed, authMode: confirmed ? 'authenticated' : this.currentState.authMode });
     } catch (err) {
       console.warn('[auth] Failed to refresh session:', err instanceof Error ? err.message : err);
     }
@@ -422,30 +466,81 @@ export class AuthService {
     }
   }
 
-  /** Session handed over by the website (conduit://auth/callback#user_id=...&session=...). */
-  async handleDeepLinkSession(userId: string, sessionSecret: string): Promise<void> {
+  /** Notes that the app opened the website's sign-in page; returns the state to put on its address. */
+  beginSignIn(): string {
+    return this.signInRequests.begin();
+  }
+
+  /**
+   * Session handed over by the website (conduit://auth/callback#user_id=...&session=...[&state=...]).
+   * Taken without asking only when it echoes the state of a sign-in this app opened in the last 10
+   * minutes and no other account is signed in; otherwise the user is asked first. A state the app
+   * never gave out is refused.
+   */
+  async handleDeepLinkSession(userId: string, sessionSecret: string, state: string | null = null): Promise<void> {
     console.log('[auth] Session handoff received, secret length:', sessionSecret.length);
-    const previous = { secret: this.sessionSecret, expire: this.sessionExpire };
-    this.useSession(sessionSecret, null);
+    let handed: { user: Models.User<Models.Preferences>; expire: string | null };
     try {
-      const user = await this.account().get();
-      if (user.$id !== userId) throw new Error('session belongs to another user');
-      try {
-        const session = await this.account().getSession({ sessionId: 'current' });
-        this.sessionExpire = session.expire;
-      } catch {
-        // The expiry only helps offline start-up; the server stays the judge.
-      }
-      // The website handoff is what the old backend scored as a registration.
-      await this.adoptUser(user, 'registration');
+      handed = await this.readHandedOverSession(sessionSecret);
+      if (handed.user.$id !== userId) throw new Error('session belongs to another user');
     } catch (err) {
       if (isMoreFactorsRequired(err)) {
         console.warn('[auth] Handed-over session still needs its second step');
       } else {
         console.error('[auth] Failed to adopt the handed-over session:', err instanceof Error ? err.message : err);
       }
+      return;
+    }
+
+    const signedIn = this.currentState.user;
+    const verdict = this.signInRequests.judge({ state, handoffUser: handed.user.$id, signedInUser: signedIn?.id ?? null });
+    if (verdict === 'refuse') {
+      console.warn('[auth] Session handoff refused: its state does not match a sign-in this app opened');
+      return;
+    }
+    if (verdict === 'ask' && !(await this.confirmHandoff(handed.user.email, signedIn?.id !== handed.user.$id ? signedIn?.email ?? null : null))) {
+      console.log('[auth] Session handoff declined by the user');
+      return;
+    }
+
+    this.signInRequests.finish();
+    const previous = { secret: this.sessionSecret, expire: this.sessionExpire };
+    this.useSession(sessionSecret, handed.expire);
+    try {
+      // The website handoff is what the old backend scored as a registration.
+      await this.adoptUser(handed.user, 'registration');
+    } catch (err) {
+      console.error('[auth] Failed to adopt the handed-over session:', err instanceof Error ? err.message : err);
       this.useSession(previous.secret, previous.expire);
     }
+  }
+
+  /** Reads a handed-over session's account without making it the app's session. */
+  private async readHandedOverSession(secret: string): Promise<{ user: Models.User<Models.Preferences>; expire: string | null }> {
+    const account = new Account(clientFor(secret));
+    const user = await account.get();
+    let expire: string | null = null;
+    try {
+      expire = (await account.getSession({ sessionId: 'current' })).expire;
+    } catch {
+      // The expiry only helps offline start-up; the server stays the judge.
+    }
+    return { user, expire };
+  }
+
+  private async confirmHandoff(email: string, replacing: string | null): Promise<boolean> {
+    const switching = replacing ? `You are signed in as ${replacing}. This signs you out of that account.\n\n` : '';
+    const options = {
+      type: 'question' as const,
+      message: `Sign in to Conduit as ${email}?`,
+      detail: `${switching}A sign-in link opened Conduit, and Conduit cannot tell that it finishes a sign-in you started in this app. Sign in only if you just signed in on the Conduit website yourself.`,
+      buttons: ['Sign in', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    };
+    const win = AppState.getInstance().getMainWindow();
+    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    return response === 0;
   }
 
   // ── Private helpers ──────────────────────────────────────────────
@@ -488,26 +583,20 @@ export class AuthService {
     }
   }
 
-  private persistSession(saved: SavedSession): void {
+  private async persistSession(saved: SavedSession): Promise<void> {
+    const turn = ++this.sessionFileTurn;
     try {
-      const data = JSON.stringify(saved);
-      fs.mkdirSync(path.dirname(this.sessionFilePath), { recursive: true });
-      if (safeStorage.isEncryptionAvailable()) {
-        fs.writeFileSync(this.sessionFilePath, safeStorage.encryptString(data));
-      } else {
-        fs.writeFileSync(this.sessionFilePath, data, 'utf-8');
-      }
+      await writeSessionFile(safeStorage, process.platform, this.sessionFilePath, JSON.stringify(saved), () => turn === this.sessionFileTurn);
     } catch (err) {
       console.warn('[auth] Failed to persist session:', err);
     }
   }
 
   /** The saved session, or null when missing, unreadable, or written by a build from before the move to Appwrite. */
-  private loadPersistedSession(): SavedSession | null {
+  private async loadPersistedSession(): Promise<SavedSession | null> {
     try {
-      if (!fs.existsSync(this.sessionFilePath)) return null;
-      const raw = fs.readFileSync(this.sessionFilePath);
-      const json = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf-8');
+      const json = await readSessionFile(safeStorage, process.platform, this.sessionFilePath);
+      if (json === null) return null;
       const parsed = JSON.parse(json) as Partial<SavedSession>;
       if (typeof parsed.session_secret !== 'string' || !parsed.user?.id) return null;
       return { session_secret: parsed.session_secret, expire: parsed.expire ?? null, user: parsed.user };
@@ -518,6 +607,7 @@ export class AuthService {
   }
 
   private deletePersistedSession(): void {
+    this.sessionFileTurn += 1;
     try {
       if (fs.existsSync(this.sessionFilePath)) fs.unlinkSync(this.sessionFilePath);
     } catch (err) {

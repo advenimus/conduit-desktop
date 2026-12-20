@@ -1,8 +1,7 @@
-import { CheckIcon, AlertTriangleIcon } from "../../lib/icons";
-import { EmptyState } from "../ui";
 import type { RdpGlobalDefaults, WebGlobalDefaults, TerminalGlobalDefaults, SshGlobalDefaults } from "../../types/entry";
 import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS } from "../../types/entry";
-import type { EngineType } from "../../lib/ai-harnesses";
+import type { ChatDefaults } from "../../lib/chatContext";
+import { FIELD_LABEL_CLASS } from "../ui";
 
 export interface Settings {
   theme: string;
@@ -12,7 +11,6 @@ export interface Settings {
   ai_mode: "api" | "cli";
   cli_agent: "claude" | "codex";
   cli_font_size: number;
-  default_engine: EngineType;
   default_working_directory: string | null;
   ui_scale: number;
   default_web_engine: "auto" | "chromium" | "webview2";
@@ -26,7 +24,25 @@ export interface Settings {
   vault_idle_lock_minutes: number;
   /** Saved by updater_set_beta_updates, not by Save; undefined = follow the running version. */
   beta_updates?: boolean;
+  /** Lets programs outside Conduit use its tools; off by default. */
+  allow_external_agents: boolean;
+  /** How external agents' calls are approved: one mode for all of them. */
+  external_agent_mode?: ExternalAgentMode;
+  /** "Your agent needs you": a notification for a question that waits while the window is closed or behind; missing = on. */
+  desktop_notifications?: boolean;
+  /** "Your agent replied": a chat written to from this computer finished its reply while the window is not in front; missing = off. */
+  notify_agent_replied?: boolean;
+  /** "Your agent is done": a scheduled chat finished a run while the window is not in front; missing = off. */
+  notify_agent_done?: boolean;
+  /** Saved chats with no activity for this many days are deleted; 0 or missing = never. */
+  chat_auto_delete_days?: number;
+  /** A new chat is named after its first message by a small model on the user's own plan; missing = on. */
+  name_chats_automatically?: boolean;
+  /** What a new chat starts on; read and checked by the main process, which fills it for older files. */
+  chat_defaults?: ChatDefaults;
 }
+
+export type ExternalAgentMode = "ask" | "ask_for_changes" | "full_auto";
 
 export { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFAULTS, HARDCODED_SSH_DEFAULTS };
 
@@ -41,11 +57,30 @@ export type SettingsTab =
   | "sessions/web"
   | "ai"
   | "ai/agent"
+  | "ai/activity"
+  | "memory"
+  | "vaults"
   | "backup"
   | "sync"
   | "mobile"
+  | "remotes"
   | "team"
   | "account";
+
+/**
+ * Pages that were merged into another, or hidden, keep their link ids (conduit://settings/<tab>, the
+ * conduit:settings event, What's New links): each opens the page that now holds it.
+ */
+const MOVED_TABS: Partial<Record<SettingsTab, SettingsTab>> = {
+  mobile: "remotes",
+  ai: "ai/agent",
+  "ai/activity": "ai/agent",
+  "sessions/vnc": "sessions/terminal",
+};
+
+export function currentTab(tab: SettingsTab): SettingsTab {
+  return MOVED_TABS[tab] ?? tab;
+}
 
 export interface TabProps {
   settings: Settings;
@@ -83,23 +118,6 @@ export function formatFileSize(bytes: number): string {
   return `${bytes} B`;
 }
 
-export function EngineStatusRow({ label, available, description }: { label: string; available: boolean; description: string }) {
-  return (
-    <div className="flex items-center gap-3 py-1.5">
-      <div className={`size-2 shrink-0 rounded-full ${available ? "bg-success" : "bg-ink-faint"}`} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-label font-semibold text-ink">{label}</span>
-          {available
-            ? <CheckIcon size={12} className="text-success" />
-            : <AlertTriangleIcon size={12} className="text-ink-faint" />}
-        </div>
-        <p className="truncate text-meta text-ink-muted">{description}</p>
-      </div>
-    </div>
-  );
-}
-
 function usageTone(isExhausted: boolean, isWarning: boolean): { bar: string; text: string } {
   if (isExhausted) return { bar: "bg-danger", text: "text-danger" };
   if (isWarning) return { bar: "bg-warning", text: "text-warning" };
@@ -125,8 +143,8 @@ export function UsageBar({ used, limit, label, resetsAt }: {
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <span className="text-label font-semibold text-ink-secondary">{label}</span>
-        <span className="text-label text-ink-muted">
+        <span className={FIELD_LABEL_CLASS}>{label}</span>
+        <span className="text-meta text-ink-muted">
           {isUnlimited
             ? `${formatTokens(used)} used (unlimited)`
             : `${formatTokens(used)} / ${formatTokens(limit)}`}
@@ -148,15 +166,5 @@ export function UsageBar({ used, limit, label, resetsAt }: {
         )}
       </div>
     </div>
-  );
-}
-
-export function SessionEmptyState({ type }: { type: string }) {
-  return (
-    <EmptyState
-      className="py-12"
-      title={`No ${type} settings yet`}
-      description={`Session-specific settings for ${type} connections will appear here.`}
-    />
   );
 }

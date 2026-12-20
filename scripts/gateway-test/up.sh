@@ -10,8 +10,10 @@ CERT_DIR="$DIR/certs"
 CERT="$CERT_DIR/gateway.pem"
 KEY="$CERT_DIR/gateway-key.pem"
 
+# Docker runs on OrbStack, never Docker Desktop, when this machine has the orbstack context.
+if docker context ls --format '{{.Name}}' 2>/dev/null | grep -qx orbstack; then export DOCKER_CONTEXT=orbstack; fi
 command -v docker >/dev/null || { echo "Docker is not installed." >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop first." >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "Docker is not running. Start OrbStack first." >&2; exit 1; }
 
 running_here=$(docker compose ps -q rdpgw 2>/dev/null || true)
 if [ -z "$running_here" ] && lsof -nP -iTCP:"$GW_PORT" -sTCP:LISTEN >/dev/null 2>&1; then

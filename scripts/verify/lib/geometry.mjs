@@ -6,10 +6,9 @@ import { CLONE_SELECTORS } from './clone-selectors.mjs';
 import { mainEval, withTimeout } from './ui.mjs';
 import { listWindows } from './window-capture.mjs';
 
-export const RULES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8', 'G9', 'G10']);
+export const RULES = Object.freeze(['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G9', 'G10']);
 export const STRIP_HEIGHT = 33;
 export const TAB_MIN_WIDTH = 78;
-const AI_PANEL_DEFAULT = 400;
 const FREEZE_SETTLE_MS = 3_000;
 
 // ---------- in-page rules: each ships as source next to ruleHelpers, so none may use module scope ----------
@@ -36,7 +35,6 @@ export function ruleHelpers(arg) {
     docked: panel?.hasAttribute('data-docked') ?? false,
     tabbars,
     hooked: tabbars.filter((bar) => bar.querySelector('[data-cv-new-tab]')),
-    aiOpen: all('button[title="New conversation"]').length > 0 || all('[data-cv-ai-panel]').length > 0,
     mainLayout: tabbars.length > 0,
   };
   return { ...arg, visible, all, rect, near, px, result, part, combine, screen };
@@ -48,35 +46,10 @@ export function ruleG2(h) {
   return h.result('G2', clones.length === 0 ? 'pass' : 'fail', clones.length === 0 ? '' : `found ${clones.join(', ')}`);
 }
 
-/** G3: the main accent line (2px, full width, first row, --c-accent) and the floating side bar's own line. */
+/** G3: no accent line across the top of the window or the floating side bar; the tab strip's hairline is the edge. */
 export function ruleG3(h) {
-  const { panel, docked, mainLayout } = h.screen;
-  const parts = [];
-  if (mainLayout) {
-    const line = h.all('[data-cv-accent-line]').find((el) => !el.closest('[data-sidebar-panel]'));
-    if (!line) parts.push(h.part('main line', 'pending', 'no [data-cv-accent-line] outside the side bar'));
-    else {
-      const r = h.rect(line);
-      const probe = document.createElement('div');
-      probe.style.background = 'var(--c-accent)';
-      document.body.appendChild(probe);
-      const accent = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      const color = getComputedStyle(line).backgroundColor;
-      const ok = h.near(r.height, 2, 0.5) && h.near(r.width, document.documentElement.clientWidth) && h.near(r.top, 0) && color === accent;
-      parts.push(h.part('main line', ok ? 'pass' : 'fail', ok ? '' : `top ${h.px(r.top)} ${h.px(r.width)} x ${h.px(r.height)}, ${color} vs --c-accent ${accent}`));
-    }
-  }
-  if (panel && !docked) {
-    const line = h.all('[data-cv-accent-line]', panel)[0];
-    if (!line) parts.push(h.part('floating line', 'pending', 'no [data-cv-accent-line] in the floating side bar'));
-    else {
-      const r = h.rect(line);
-      const ok = h.near(r.height, 2, 0.5) && h.near(r.top, h.rect(panel).top);
-      parts.push(h.part('floating line', ok ? 'pass' : 'fail', ok ? '' : `top ${h.px(r.top)}, height ${h.px(r.height)}`));
-    }
-  }
-  return h.combine('G3', parts);
+  const lines = h.all('[data-cv-accent-line]');
+  return h.result('G3', lines.length === 0 ? 'pass' : 'fail', lines.length === 0 ? '' : `${lines.length} [data-cv-accent-line] drawn`);
 }
 
 /** G4: the docked side bar at x 0 with its stored width; the floating one fixed at 0, 0. */
@@ -117,23 +90,12 @@ export function ruleG5(h) {
     if (!last || !last.contains(bar.querySelector('[data-cv-new-tab]')) || !h.near(h.rect(last).right, r.right)) problems.push('+ is not in the last slot at the right edge');
     parts.push(h.part('tab bar', problems.length === 0 ? 'pass' : 'fail', problems.join(', ')));
   }
-  if (h.all('button[title="Toggle AI Panel"]').length > 0 || h.all('[data-cv-ai-toggle]').length > 0) {
-    const toggles = h.all('[data-cv-ai-toggle]');
-    if (toggles.length === 0) parts.push(h.part('AI toggle', 'pending', 'no [data-cv-ai-toggle]'));
-    else {
-      const misplaced = toggles.filter((t) => {
-        const slots = [...(t.closest('[data-tabbar]')?.querySelectorAll('.cv-tabstrip-slot') ?? [])];
-        return slots.length === 0 || !slots[slots.length - 1].contains(t);
-      });
-      parts.push(h.part('AI toggle', toggles.length === 1 && misplaced.length === 0 ? 'pass' : 'fail', `${toggles.length} toggle(s), ${misplaced.length} outside the last slot`));
-    }
-  }
   return h.combine('G5', parts);
 }
 
-/** G6: the side bar header, the top-row tab bars and the AI header are 33px and share one bottom edge. */
+/** G6: the side bar header and the top-row tab bars are 33px. */
 export function ruleG6(h) {
-  const { panel, docked, hooked, mainLayout, aiOpen } = h.screen;
+  const { panel, hooked, mainLayout } = h.screen;
   const parts = [];
   const height = (name, el) => parts.push(h.part(name, h.near(h.rect(el).height, h.stripHeight) ? 'pass' : 'fail', h.px(h.rect(el).height)));
   const header = h.all('[data-cv-sidebar-header]')[0];
@@ -143,13 +105,6 @@ export function ruleG6(h) {
   const rowTop = hooked.length > 0 ? Math.min(...hooked.map((b) => h.rect(b).top)) : null;
   const topBars = hooked.filter((b) => h.near(h.rect(b).top, rowTop));
   for (const bar of topBars) height('top tab bar', bar);
-  const aiHeader = h.all('[data-cv-ai-header]')[0];
-  if (aiOpen && !aiHeader) parts.push(h.part('AI header', 'pending', 'no [data-cv-ai-header]'));
-  if (aiHeader) height('AI header', aiHeader);
-  if (header && topBars.length > 0 && aiHeader && docked) {
-    const bottoms = [h.rect(header).bottom, ...topBars.map((b) => h.rect(b).bottom), h.rect(aiHeader).bottom];
-    parts.push(h.part('one bottom edge', bottoms.every((b) => h.near(b, bottoms[0])) ? 'pass' : 'fail', bottoms.map(h.px).join(', ')));
-  }
   return h.combine('G6', parts);
 }
 
@@ -164,8 +119,8 @@ export function ruleG7(h) {
   const tops = [head, search, footer].filter(Boolean).map((el) => h.rect(el).top);
   const ordered = tops.every((t, i) => i === 0 || t >= tops[i - 1]);
   const atBottom = h.near(h.rect(footer).bottom, h.rect(panel).bottom);
-  // The accent line and the resize handle run beside the rows; the floating handle starts at the panel's top.
-  const notARow = (el) => el.hasAttribute('data-cv-accent-line') || el.closest('[data-cv-sidebar-resize]') !== null;
+  // The resize handle runs beside the rows; the floating handle starts at the panel's top.
+  const notARow = (el) => el.closest('[data-cv-sidebar-resize]') !== null;
   // A tree row scrolled out of view keeps its box above the header; only the part its scrolling ancestors show counts.
   const shownTop = (el) => {
     let top = h.rect(el).top;
@@ -180,18 +135,6 @@ export function ruleG7(h) {
   const ok = ordered && atBottom && !above;
   const first = above ? ` (${above.tagName.toLowerCase()}${above.className && typeof above.className === 'string' ? `.${above.className.trim().split(/\s+/).slice(0, 3).join('.')}` : ''} at ${h.px(h.rect(above).top)})` : '';
   return h.result('G7', ok ? 'pass' : 'fail', `order ${ordered ? 'ok' : 'wrong'}, footer at the bottom ${atBottom}, header first ${!above}${first}`);
-}
-
-/** G8: while the AI panel is open, the 4px divider and the panel are the last two children of its row. */
-export function ruleG8(h) {
-  if (!h.screen.aiOpen) return h.result('G8', 'n/a', 'AI panel closed');
-  const divider = h.all('[data-cv-ai-divider]')[0];
-  const ai = h.all('[data-cv-ai-panel]')[0];
-  if (!divider || !ai) return h.result('G8', 'pending', 'needs [data-cv-ai-divider] and [data-cv-ai-panel]');
-  const lastTwo = [...ai.parentElement.children].filter(h.visible).slice(-2);
-  const ok = lastTwo[0] === divider && lastTwo[1] === ai && h.near(h.rect(divider).width, 4);
-  const width = h.rect(ai).width;
-  return h.result('G8', ok ? 'pass' : 'fail', `last two children ${ok ? 'divider and panel' : 'wrong'}, divider ${h.px(h.rect(divider).width)}, panel ${h.px(width)}${h.near(width, h.aiPanelDefault) ? ' (default)' : ''}`);
 }
 
 /** G10: every tab inside its tab bar and every tab's close button inside its tab. */
@@ -211,10 +154,10 @@ export function ruleG10(h) {
   return h.result('G10', bad.length === 0 ? 'pass' : 'fail', bad.join('; '));
 }
 
-const DOM_RULES = [ruleG2, ruleG3, ruleG4, ruleG5, ruleG6, ruleG7, ruleG8, ruleG10];
+const DOM_RULES = [ruleG2, ruleG3, ruleG4, ruleG5, ruleG6, ruleG7, ruleG10];
 
 /** Page source that runs every DOM rule and returns [{rule, status, detail}]. */
-export function domRulesSource(arg = { cloneSelectors: CLONE_SELECTORS, stripHeight: STRIP_HEIGHT, aiPanelDefault: AI_PANEL_DEFAULT }) {
+export function domRulesSource(arg = { cloneSelectors: CLONE_SELECTORS, stripHeight: STRIP_HEIGHT }) {
   return `(() => { const h = (${ruleHelpers})(${JSON.stringify(arg)}); return [${DOM_RULES.map((r) => `(${r})(h)`).join(', ')}]; })()`;
 }
 

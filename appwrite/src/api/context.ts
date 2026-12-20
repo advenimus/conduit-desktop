@@ -49,7 +49,7 @@ export class Ctx {
 
   private emailLookup: Promise<string | null> | null = null;
 
-  /** auth.email() */
+  /** auth.email(): the caller's confirmed account address, or null. */
   callerEmail(): Promise<string | null> {
     if (this.caller.email !== null || !this.caller.loadEmail) return Promise.resolve(this.caller.email);
     return (this.emailLookup ??= this.caller.loadEmail());
@@ -124,6 +124,23 @@ export class Ctx {
   async vaultHasMembers(vaultId: unknown): Promise<boolean> {
     if (typeof vaultId !== 'string') return false;
     return this.uow.exists(T.team_vault_members, [{ column: 'team_vault_id', op: 'eq', value: vaultId }]);
+  }
+
+  /** Teams the caller belongs to (only those they administer, when asked). */
+  async callerTeamIds(adminOnly = false): Promise<string[]> {
+    if (this.caller.uid === null) return [];
+    const rows = await this.uow.list(T.team_members, [
+      { column: 'user_id', op: 'eq', value: this.caller.uid },
+      ...(adminOnly ? [{ column: 'role', op: 'eq' as const, value: 'admin' }] : []),
+    ]);
+    return rows.map((r) => r.team_id as string);
+  }
+
+  /** Vaults with a team_vault_members row for the caller, still on the team or not. */
+  async callerVaultIds(): Promise<string[]> {
+    if (this.caller.uid === null) return [];
+    const rows = await this.uow.list(T.team_vault_members, [{ column: 'user_id', op: 'eq', value: this.caller.uid }]);
+    return rows.map((r) => r.team_vault_id as string);
   }
 
   async sharesTeamAsAdmin(adminId: unknown, memberId: unknown): Promise<boolean> {

@@ -8,6 +8,7 @@ import { makePmem } from '../sibling.js';
 import { StateBuilder, emptyState, getRegister, makeRegister, rowKeyStr } from '../state-view.js';
 import { TBL, type RegKey, type Sibling, type SyncState } from '../types.js';
 import { appSib, cloneState, fakeImplicit, pidOfText, pseudoSib, vh } from './merge-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const ENTRIES = 5000;
 const REGS = ['name', 'host', 'port', 'username', 'domain', 'notes', 'icon', 'color', 'entry_type', 'credential_type'];
@@ -55,7 +56,7 @@ describe('merge performance (13.3)', () => {
     merge(w, s, fakeImplicit);
     const { result, ms } = timed(() => merge(w, s, fakeImplicit));
     expect(result.report.invariantViolations).toHaveLength(0);
-    expect(ms).toBeLessThan(BUDGET_MS * SLACK);
+    expectWithinBudget(ms, BUDGET_MS * SLACK);
     const changedRow = result.state.rows.get(rowKeyStr({ tbl: TBL.entries, rowId: 'e0' }));
     expect(changedRow).not.toBe(w.rows.get(rowKeyStr({ tbl: TBL.entries, rowId: 'e0' })));
     expect(result.state.rows.get(rowKeyStr({ tbl: TBL.entries, rowId: 'e1' }))).toBe(w.rows.get(rowKeyStr({ tbl: TBL.entries, rowId: 'e1' })));
@@ -65,7 +66,7 @@ describe('merge performance (13.3)', () => {
     const s = bigState();
     const { result, ms } = timed(() => merge(emptyState('L', 'G', 0), s, fakeImplicit));
     expect(result.state.rows.size).toBe(ENTRIES);
-    expect(ms).toBeLessThan(BUDGET_MS * SLACK);
+    expectWithinBudget(ms, BUDGET_MS * SLACK);
   });
 });
 

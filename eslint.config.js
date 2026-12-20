@@ -13,7 +13,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["electron/**/*.ts"],
+    files: ["electron/**/*.ts", "relay/**/*.ts", "mcp/src/**/*.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": [
         "error",
@@ -22,12 +22,37 @@ export default tseslint.config(
     },
   },
   {
+    files: ["scripts/**/*.{ts,mjs,cjs}"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    files: ["appwrite/**/*.{ts,mjs}"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+    },
+  },
+  {
+    // Build and packaging hooks run under plain node and must stay CommonJS.
+    files: ["scripts/**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
     ignores: [
       "dist/**",
       "dist-electron/**",
       "node_modules/**",
       "release/**",
-      "mcp/**",
+      "**/dist/**",
       "freerdp-helper/**",
     ],
   },

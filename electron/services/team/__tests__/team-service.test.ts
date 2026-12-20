@@ -19,7 +19,7 @@ function fakeAuth(invitation: Invitation | null, email = 'me@example.com') {
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
     single: vi.fn(async () => (invitation === null ? { data: null, error: { message: 'none' } } : { data: invitation, error: null })),
-    insert: vi.fn(async () => {
+    insert: vi.fn(async (): Promise<{ error: { code: string; message: string } | null }> => {
       inserts.push('insert');
       return { error: null };
     }),
@@ -86,5 +86,19 @@ describe('TeamService.acceptInvitation', () => {
     const missing = fakeAuth(null);
     await expect(new TeamService(missing.auth as never, fetchImpl as never).acceptInvitation('i')).rejects.toThrow('Invitation not found');
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('TeamService.recordAuditEvent', () => {
+  it('rejects with the server code when the server refuses the row, so a caller can act on it', async () => {
+    const { auth, query } = fakeAuth(null);
+    query.insert.mockResolvedValueOnce({ error: { code: '42501', message: 'the team does not allow agent trust' } });
+    const service = new TeamService(auth as never);
+    await expect(service.recordAuditEvent({ teamId: 't1', action: 'vault_trust_granted' })).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('resolves when the row is written', async () => {
+    const { auth } = fakeAuth(null);
+    await expect(new TeamService(auth as never).recordAuditEvent({ teamId: 't1', action: 'vault_trust_removed' })).resolves.toBeUndefined();
   });
 });

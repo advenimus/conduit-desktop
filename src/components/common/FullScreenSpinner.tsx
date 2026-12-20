@@ -2,11 +2,11 @@ import { Button, Spinner } from "../ui";
 
 interface FullScreenSpinnerProps {
   text: string;
-  /** Shows "Go to Vault Hub", focused, so Enter, Space and Escape all leave (docs/AUTO_UNLOCK.md 2.3). */
-  onGoToHub?: () => void;
+  /** Shows "Skip", focused, so Enter, Space and Escape all start with no vault open (docs/AUTO_UNLOCK.md 2.3). */
+  onSkip?: () => void;
 }
 
-export default function FullScreenSpinner({ text, onGoToHub }: FullScreenSpinnerProps) {
+export default function FullScreenSpinner({ text, onSkip }: FullScreenSpinnerProps) {
   return (
     <div className="flex items-center justify-center h-screen bg-editor text-ink">
       <div className="flex flex-col items-center gap-3">
@@ -14,16 +14,16 @@ export default function FullScreenSpinner({ text, onGoToHub }: FullScreenSpinner
         <span role="status" className="text-body text-ink-muted">
           {text}
         </span>
-        {onGoToHub && (
+        {onSkip && (
           <Button
             autoFocus
             className="mt-2"
-            onClick={onGoToHub}
+            onClick={onSkip}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onGoToHub();
+              if (e.key === "Escape") onSkip();
             }}
           >
-            Go to Vault Hub
+            Skip
           </Button>
         )}
       </div>

@@ -7,6 +7,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { ConduitVault, CreateEntryInput, EntryMeta, UpdateEntryInput } from '../vault/vault.js';
 import { readEmbedded, type EmbeddedMeta } from '../knowledge/kb-model.js';
+import { readMemory } from '../memory/memory-model.js';
+import { openMemoryTexts, type MemoryCipher } from '../memory/memory-seal.js';
 import { planConversion, type PlannedSecret } from './secret-convert-plan.js';
 import { formatSecretRef, referencedSecretIds, sanitizeLabel } from './secret-refs.js';
 
@@ -83,7 +85,18 @@ export function ownedSecrets(vault: SecretVault, ownerId: string): EntryMeta[] {
   return vault.listEntries().filter((e) => e.entry_type === 'credential' && readEmbedded(e.config)?.owner_id === ownerId);
 }
 
-/** Every secret id linked from notes, document/article bodies or article history (3.3). */
+/** The opened text and history of a memory; none when the vault cannot open them (3.3 also reads memories). */
+function memoryTexts(vault: SecretVault, entry: { id: string; config: unknown }): string[] {
+  const cipher = vault as Partial<MemoryCipher>;
+  if (readMemory(entry.config) === null || typeof cipher.openText !== 'function') return [];
+  try {
+    return openMemoryTexts(cipher as MemoryCipher, entry);
+  } catch {
+    return [];
+  }
+}
+
+/** Every secret id linked from notes, document/article bodies, article history or memories (3.3). */
 function allReferencedIds(vault: SecretVault): Set<string> {
   const ids = new Set<string>();
   const add = (text: unknown) => {
@@ -95,6 +108,7 @@ function allReferencedIds(vault: SecretVault): Set<string> {
     // A revision can be restored, so a secret it links to is still in use.
     const history = e.config?.kb_history;
     if (Array.isArray(history)) for (const rev of history) add((rev as { content?: unknown })?.content);
+    for (const text of memoryTexts(vault, e)) add(text);
   }
   return ids;
 }

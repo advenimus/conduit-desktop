@@ -17,6 +17,9 @@ export const SEMANTIC_ICON_NAMES = [
   "login",
   "logout",
   "restore",
+  "rewind",
+  "undo",
+  "compose",
   "settings",
   "eye",
   "eyeOff",
@@ -37,7 +40,9 @@ export const SEMANTIC_ICON_NAMES = [
   "infoCircle",
   "circleCheck",
   "circleX",
+  "circleStop",
   "ban",
+  "hand",
   "loader",
   "wifiOff",
 
@@ -84,6 +89,8 @@ export const SEMANTIC_ICON_NAMES = [
   "starFilled",
   "pin",
   "pinFilled",
+  "archive",
+  "archiveRestore",
 
   // ── Data ──
   "database",
@@ -92,6 +99,7 @@ export const SEMANTIC_ICON_NAMES = [
   "clock",
   "tag",
   "notes",
+  "bookmark",
 
   // ── Communication ──
   "mail",
@@ -105,8 +113,6 @@ export const SEMANTIC_ICON_NAMES = [
   "cloudSync",
 
   // ── AI / Automation ──
-  "robot",
-  "sparkles",
   "tool",
   "stack",
   "bolt",
@@ -114,6 +120,7 @@ export const SEMANTIC_ICON_NAMES = [
 
   // ── Media / Controls ──
   "playerPlay",
+  "pauseCircle",
   "playerStop",
   "playerStopFilled",
   "playerSkipForward",
@@ -153,6 +160,8 @@ export const SEMANTIC_ICON_NAMES = [
   "menu",
   "splitHorizontal",
   "splitVertical",
+  "sidebarShow",
+  "sidebarHide",
   "ellipsis",
   "circleFilled",
 
@@ -203,7 +212,7 @@ export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "lucide",
     label: "Lucide",
-    description: "Clean line icons · ISC",
+    description: "Clean line icons",
     license: "ISC",
     packageName: "lucide-react",
     version: "1.48.0",
@@ -211,7 +220,7 @@ export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "phosphor",
     label: "Phosphor",
-    description: "Soft, rounded icons · MIT",
+    description: "Soft, rounded icons",
     license: "MIT",
     packageName: "@phosphor-icons/react",
     version: "2.1.10",
@@ -219,7 +228,7 @@ export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "hugeicons",
     label: "Hugeicons",
-    description: "Rounded line icons · MIT",
+    description: "Rounded line icons",
     license: "MIT",
     packageName: "@hugeicons/core-free-icons",
     version: "4.3.5",
@@ -227,7 +236,7 @@ export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "material",
     label: "Material Symbols",
-    description: "Google Material icons · Apache 2.0",
+    description: "Google Material icons",
     license: "Apache-2.0",
     packageName: "@iconify-json/material-symbols-light",
     version: "1.2.94",
@@ -235,7 +244,7 @@ export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "fluent",
     label: "Fluent",
-    description: "Windows 11 icons · MIT",
+    description: "Windows 11 icons",
     license: "MIT",
     packageName: "@fluentui/react-icons",
     version: "2.0.321",
@@ -243,7 +252,7 @@ export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "tabler",
     label: "Tabler (Classic)",
-    description: "The classic Conduit icons · MIT",
+    description: "The classic Conduit icons",
     license: "MIT",
     packageName: "@tabler/icons-react",
     version: "3.38.0",

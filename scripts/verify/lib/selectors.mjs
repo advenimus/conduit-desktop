@@ -50,8 +50,11 @@ export const SELECTORS = Object.freeze({
   // B16: the toggle that opens a closed side bar, and the proof that it is open
   sidebarOpener: hook('[data-cv-sidebar-toggle][aria-expanded="false"]'),
   sidebarOpen: hook('[data-sidebar-panel]'),
-  // B17
+  // B17: the Vaults panel header's button that opens the vault menu
   vaultSwitcher: hook('[data-cv-vault-switcher]'),
+  // One vault's section in the Vaults panel (data-cv-vault-name, data-cv-vault-state), and its Lock button
+  vaultSection: hook('[data-cv-vault-section]'),
+  vaultLock: hook('[data-cv-vault-lock]'),
   // B18, scopes: the panel, then each row
   deletedRow: hook('[data-cv-deleted-list] label'),
   deletedTitle: hook('[data-cv-row-title]'),

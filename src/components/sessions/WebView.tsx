@@ -69,12 +69,12 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
 
   useEffect(() => {
     if (!entryId) return;
-    invoke<{ enabled?: boolean } | null>("web_session_get_autofill_config", { entryId })
+    invoke<{ enabled?: boolean } | null>("web_session_get_autofill_config", { sessionId, entryId })
       .then((config) => {
         setAutofillEnabled(config?.enabled ?? false);
       })
       .catch(() => setAutofillEnabled(false));
-  }, [entryId]);
+  }, [sessionId, entryId]);
 
   // ── Autofill handler ──────────────────────────────────────────
 
@@ -206,12 +206,13 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
     setPickerSaving(true);
     try {
       await invoke("web_session_save_autofill_selectors", {
+        sessionId,
         entryId,
         selectors: pickedSelectors,
       });
       const config = await invoke<{ enabled?: boolean } | null>(
         "web_session_get_autofill_config",
-        { entryId }
+        { sessionId, entryId }
       );
       setAutofillEnabled(config?.enabled ?? true);
       setPickerActive(false);
@@ -400,12 +401,13 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   // Tab favicon changes
   useEffect(() => {
     let unlisten: (() => void) | null = null;
-    listen<{ sessionId: string; tabId: string; favicon: string | null }>(
+    listen<{ sessionId: string; tabId: string; favicon: string | null; faviconImage: string | null }>(
       "web:tab-favicon-changed",
       (event) => {
         if (event.payload.sessionId !== sessionId) return;
         useWebTabStore.getState().updateTab(sessionId, event.payload.tabId, {
           favicon: event.payload.favicon,
+          faviconImage: event.payload.faviconImage,
         });
       }
     ).then((fn) => {
@@ -554,7 +556,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             },
           },
           {
-            label: "Save As",
+            label: "Save as...",
             onClick: () => {
               invoke("web_download_respond", { downloadId, action: "save_as" }).catch((err) => {
                 toast.error("Download failed", String(err));
@@ -757,9 +759,8 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
           <img
             src={frozenScreenshot}
             alt=""
-            className="absolute inset-0 w-full h-full object-contain"
+            className="pointer-events-none absolute inset-0 h-full w-full bg-editor object-contain"
             draggable={false}
-            style={{ pointerEvents: "none", background: "#000" }}
             onLoad={onScreenshotLoaded}
             onError={onScreenshotError}
           />

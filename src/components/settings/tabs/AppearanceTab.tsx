@@ -1,22 +1,22 @@
 import { useEffect } from "react";
 import { COLOR_SCHEMES, type SchemePreview } from "../../../lib/schemes";
 import { DEFAULT_ICON_PACK, ICON_PACKS, Icon, isIconPackId, preloadAllIconPacks, type IconPackId, type SemanticIconName } from "../../../lib/icons";
-import { Badge, Button, ChoiceCard, ChoiceGroup, SegmentedControl, Slider, type SegmentOption } from "../../ui";
+import { Tag, Button, ChoiceCard, ChoiceGroup, SegmentedControl, SettingsRow, Slider, type SegmentOption } from "../../ui";
 import type { TabProps } from "../SettingsHelpers";
 import { CAPTION, SECTION_LABEL } from "../settings-styles";
 
 const PACK_PREVIEW: ReadonlyArray<SemanticIconName> = ["folder", "terminal", "desktop", "globe", "key", "search", "settings", "cloud"];
 
-type Brightness = "dark" | "light" | "system";
+type ThemeMode = "dark" | "light" | "system";
 
-const BRIGHTNESS_OPTIONS: ReadonlyArray<SegmentOption<Brightness>> = [
+const MODE_OPTIONS: ReadonlyArray<SegmentOption<ThemeMode>> = [
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
   { value: "system", label: "System" },
 ];
 
-function isBrightness(value: string): value is Brightness {
-  return BRIGHTNESS_OPTIONS.some((o) => o.value === value);
+function isThemeMode(value: string): value is ThemeMode {
+  return MODE_OPTIONS.some((o) => o.value === value);
 }
 
 function dispatchThemeChange(detail: Record<string, string>) {
@@ -60,7 +60,7 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
       />
 
       <div data-cv-appearance="scheme">
-        <label id="appearance-scheme-label" className={`${SECTION_LABEL} mb-2`}>Color Scheme</label>
+        <label id="appearance-scheme-label" className={`${SECTION_LABEL} mb-2`}>Color scheme</label>
         <ChoiceGroup
           aria-labelledby="appearance-scheme-label"
           value={settings.color_scheme}
@@ -71,33 +71,39 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
           columns={3}
         >
           {COLOR_SCHEMES.map((scheme) => (
-            <ChoiceCard key={scheme.id} value={scheme.id} label={scheme.label} className="items-center">
+            <ChoiceCard
+              key={scheme.id}
+              value={scheme.id}
+              label={scheme.label}
+            >
               <SchemePreviewStrip preview={isDark ? scheme.preview.dark : scheme.preview.light} isDark={isDark} />
             </ChoiceCard>
           ))}
         </ChoiceGroup>
       </div>
 
-      <div className="flex gap-4">
-        <div data-cv-appearance="mode" className="flex-1">
-          <label id="appearance-mode-label" className={`${SECTION_LABEL} mb-1`}>Brightness</label>
-          <SegmentedControl
-            aria-labelledby="appearance-mode-label"
-            options={BRIGHTNESS_OPTIONS}
-            value={isBrightness(settings.theme) ? settings.theme : "system"}
-            onChange={(theme) => {
-              setSettings((prev) => ({ ...prev, theme }));
-              dispatchThemeChange({ theme });
-            }}
-            className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
-          />
-        </div>
-
-        <div data-cv-appearance="scale" className="flex-1">
-          <div className="mb-1 flex items-center justify-between">
-            <label htmlFor="appearance-ui-scale" className={SECTION_LABEL}>UI Scale</label>
-            <div className="flex items-center gap-2">
-              <span className={CAPTION}>{Math.round(scale * 100)}%</span>
+      <div>
+        <SettingsRow
+          data-cv-appearance="mode"
+          title={<label id="appearance-mode-label">Mode</label>}
+          control={
+            <SegmentedControl
+              aria-labelledby="appearance-mode-label"
+              options={MODE_OPTIONS}
+              value={isThemeMode(settings.theme) ? settings.theme : "system"}
+              onChange={(theme) => {
+                setSettings((prev) => ({ ...prev, theme }));
+                dispatchThemeChange({ theme });
+              }}
+            />
+          }
+        />
+        <SettingsRow
+          data-cv-appearance="scale"
+          title="Zoom"
+          htmlFor="appearance-ui-scale"
+          control={
+            <>
               {scale !== 1 && (
                 <Button
                   variant="link"
@@ -110,14 +116,17 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
                   Reset
                 </Button>
               )}
-            </div>
-          </div>
+              <span className={CAPTION}>{Math.round(scale * 100)}%</span>
+            </>
+          }
+          wide
+        >
           <UiScaleSlider
             value={scale}
             onChange={(val) => setSettings((prev) => ({ ...prev, ui_scale: val }))}
             onCommit={(val) => window.electron?.send?.("set-zoom-factor", val)}
           />
-        </div>
+        </SettingsRow>
       </div>
     </div>
   );
@@ -141,14 +150,14 @@ function IconPackSection({ value, onChange }: { value: IconPackId; onChange: (pa
             key={pack.id}
             value={pack.id}
             label={
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-2">
                 {pack.label}
-                {pack.id === DEFAULT_ICON_PACK && <Badge tone="neutral">Default</Badge>}
+                {pack.id === DEFAULT_ICON_PACK && <Tag tone="neutral">Default</Tag>}
               </span>
             }
             description={pack.description}
           >
-            <span className="flex h-8 items-center gap-2 rounded bg-well px-2 text-ink-secondary">
+            <span className="flex h-8 items-center gap-2 rounded-md bg-well px-2 text-ink-secondary">
               {PACK_PREVIEW.map((name) => (
                 <Icon key={name} name={name} pack={pack.id} size={16} className="shrink-0" />
               ))}
@@ -165,7 +174,7 @@ const sliderToScale = (pos: number): number => (pos <= 50 ? 75 + pos / 2 : 100 +
 const snappedScale = (pos: string): number => (Math.round(sliderToScale(parseInt(pos)) / 5) * 5) / 100;
 
 /**
- * UI Scale slider with 100% centered at the midpoint: 0-50 maps to 75%-100%, 50-100 to 100%-150%.
+ * The zoom slider with 100% centered at the midpoint: 0-50 maps to 75%-100%, 50-100 to 100%-150%.
  * Output snaps to 5% increments.
  */
 function UiScaleSlider({ value, onChange, onCommit }: {
@@ -191,10 +200,10 @@ function UiScaleSlider({ value, onChange, onCommit }: {
 /** A shell strip holding an editor block with the scheme's accent bar (6.4). */
 function SchemePreviewStrip({ preview, isDark }: { preview: SchemePreview; isDark: boolean }) {
   return (
-    <span className="flex h-10 w-full items-end overflow-hidden rounded" style={{ background: preview.shell }}>
-      <span className="flex h-6 w-full items-center gap-1.5 rounded-t-sm px-2" style={{ background: preview.editor }}>
-        <span className="h-2 w-5 rounded-sm" style={{ background: preview.accent }} />
-        <span className="h-1.5 flex-1 rounded-sm opacity-30" style={{ background: isDark ? "#fff" : "#000" }} />
+    <span className="flex h-10 w-full items-end overflow-hidden rounded-md" style={{ background: preview.shell }}>
+      <span className="flex h-6 w-full items-center gap-2 rounded-t px-2" style={{ background: preview.editor }}>
+        <span className="h-2 w-5 rounded" style={{ background: preview.accent }} />
+        <span className={`h-1.5 flex-1 rounded opacity-30 ${isDark ? "bg-white" : "bg-black"}`} />
       </span>
     </span>
   );
