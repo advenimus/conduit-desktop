@@ -39,7 +39,7 @@ describe("Button", () => {
     expect(screen.getByRole("button")).toHaveTextContent("Checking...");
   });
 
-  it("draws the loader at the icon size: 16px, 12px in sm (spec 4.2)", () => {
+  it("draws the loader at the 16px icon size, in sm too", () => {
     const view = render(<Button loading>Saving</Button>);
     expect(screen.getByRole("button").querySelector("svg")).toHaveAttribute("width", "16");
     view.rerender(
@@ -47,7 +47,7 @@ describe("Button", () => {
         Saving
       </Button>,
     );
-    expect(screen.getByRole("button").querySelector("svg")).toHaveAttribute("width", "12");
+    expect(screen.getByRole("button").querySelector("svg")).toHaveAttribute("width", "16");
   });
 
   it("does not fire onClick while loading or disabled", () => {
@@ -98,6 +98,13 @@ describe("Button", () => {
     expect(ghostDanger).not.toContain("text-ink-secondary");
   });
 
+  it("neutral-strong is ink on the raised surface with a hairline, and no accent", () => {
+    render(<Button variant="neutral-strong">New chat</Button>);
+    const classes = screen.getByText("New chat").className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["bg-overlay", "border-card-border", "text-ink"]));
+    expect(classes.some((c) => /btn-primary|accent|!$/.test(c))).toBe(false);
+  });
+
   it("sizes: sm 22px with 11px text, md 26px, lg 32px, fullWidth", () => {
     render(
       <>
@@ -125,31 +132,31 @@ describe("IconButton", () => {
     expect(button).not.toHaveAttribute("data-cv-text-button");
   });
 
-  it("has a 4px radius at every size", () => {
+  it("has a 6px radius and a 16px glyph in its 24 and 28px boxes", () => {
     render(
       <>
         <IconButton icon="close" label="sm" size="sm" />
         <IconButton icon="close" label="md" />
-        <IconButton icon="close" label="lg" size="lg" />
       </>,
     );
-    for (const name of ["sm", "md", "lg"]) {
-      const cls = screen.getByRole("button", { name }).className.split(" ");
-      expect(cls).toContain("rounded");
-      expect(cls.some((c) => /^rounded-(md|lg|xl|full)$/.test(c))).toBe(false);
+    for (const name of ["sm", "md"]) {
+      const button = screen.getByRole("button", { name });
+      const cls = button.className.split(" ");
+      expect(cls).toContain("rounded-md");
+      expect(cls.some((c) => /^rounded(-(lg|full))?$/.test(c))).toBe(false);
+      expect(button.querySelector("svg")!.getAttribute("width")).toBe("16");
     }
-    expect(screen.getByRole("button", { name: "sm" }).className).toContain("size-5");
+    expect(screen.getByRole("button", { name: "sm" }).className).toContain("size-6");
     expect(screen.getByRole("button", { name: "md" }).className).toContain("size-toolbar");
-    expect(screen.getByRole("button", { name: "lg" }).className).toContain("size-7");
   });
 
   it("pressed sets aria-pressed and the pressed look", () => {
-    const view = render(<IconButton icon="robot" label="Toggle AI Panel" pressed />);
+    const view = render(<IconButton icon="tool" label="Toggle AI Panel" pressed />);
     const button = screen.getByRole("button", { name: "Toggle AI Panel" });
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button.className.split(" ")).toEqual(expect.arrayContaining(["bg-toolbar-active", "text-ink"]));
 
-    view.rerender(<IconButton icon="robot" label="Toggle AI Panel" pressed={false} />);
+    view.rerender(<IconButton icon="tool" label="Toggle AI Panel" pressed={false} />);
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(button.className).not.toMatch(/(^| )bg-toolbar-active/);
   });
@@ -164,7 +171,7 @@ describe("IconButton", () => {
     render(
       <>
         <IconButton icon="close" label="Close web-01" size="sm" tone="inherit" className="cv-tab-close" />
-        <IconButton icon="robot" label="Pressed inherit" tone="inherit" pressed />
+        <IconButton icon="tool" label="Pressed inherit" tone="inherit" pressed />
       </>,
     );
     for (const name of ["Close web-01", "Pressed inherit"]) {
@@ -172,7 +179,7 @@ describe("IconButton", () => {
       expect(classes.filter((c) => /(^|:)text-/.test(c)), name).toEqual([]);
     }
     const close = screen.getByRole("button", { name: "Close web-01" }).className.split(" ");
-    expect(close).toEqual(expect.arrayContaining(["size-5", "cv-tab-close", "enabled:hover:bg-toolbar-hover"]));
+    expect(close).toEqual(expect.arrayContaining(["size-6", "cv-tab-close", "enabled:hover:bg-toolbar-hover"]));
     expect(screen.getByRole("button", { name: "Pressed inherit" }).className).toContain("bg-toolbar-active");
   });
 
@@ -181,6 +188,15 @@ describe("IconButton", () => {
     const button = screen.getByRole("button", { name: "New entry" });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("title", "View-only access");
+  });
+
+  it('tone="primary" is the accent fill with white glyph and its own hover, not the toolbar hover', () => {
+    render(<IconButton icon="arrowUp" label="Send" tone="primary" />);
+    const classes = screen.getByRole("button", { name: "Send" }).className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["bg-btn-primary", "text-white", "enabled:hover:bg-btn-primary-hover"]));
+    expect(classes).not.toContain("enabled:hover:bg-toolbar-hover");
+    expect(classes).not.toContain("text-ink-muted");
+    expect(classes.some((c) => c.endsWith("!"))).toBe(false);
   });
 
   it("tone=danger turns the hover color to danger", () => {

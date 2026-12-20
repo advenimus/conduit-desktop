@@ -6,7 +6,7 @@ Status: final spec, 2026-09-25. It merges the synthesized design with the red-te
 
 **Backend note (October 2026).** The SQL in `supabase/migrations/` that this spec describes was ported to TypeScript in `appwrite/src/api/` (`rpc/sessions.ts`, `policies.ts`, `triggers.ts`, `storage.ts`), and the Supabase project is retired after the cutover. Read the SQL and Supabase details below as history; how the server works and deploys now is in `docs/APPWRITE.md`.
 
-**Scope.** Personal `.conduit` vaults on desktop (Electron, better-sqlite3) and iOS (GRDB). Team vaults keep their Supabase team sync and do not change. Removing the MCP quota is a separate change (section 8.3).
+**Scope.** Personal `.conduit` vaults on desktop (Electron, better-sqlite3) and iOS (GRDB). Team vaults keep their Supabase team sync and do not change. Team sync applies each live row in the order it arrives, whichever account or device wrote it, except a row equal to the local copy (a device's own write coming back) or one whose item has a local change still waiting to upload, which that upload replaces on the server. Its 5-minute full reconcile applies the same rule to every row, deletes included, and also leaves alone a row whose server `updated_at` is the one this device last held, so only server times are compared; a change that could not reach the server waits, in the team vault file across a quit (kind and id only; the content is read when it is sent), and is sent once the link returns. A folder or entry delete sends every row it removed or moved, and a linked credential must be an entry of the same team vault. Removing the MCP quota is a separate change (section 8.3).
 
 **Path roots used in citations.**
 - `DESK` = this repository (conduit-desktop)
@@ -137,7 +137,7 @@ Status: final spec, 2026-09-25. It merges the synthesized design with the red-te
 - **Displacement locks the vault but keeps open connections running.** The default said "the previous device is locked". The vault is locked; terminals, RDP, VNC, web sessions and running commands continue. New vault reads are blocked. (Owner confirmation in 15.1.)
 - **Free enforcement starts on desktop before iOS 1.1 ships.** iOS 1.0.5 can never be enforced. The wording excludes iOS until 1.1.
 - **Publishing next to an old desktop's leftover `-wal`/`-shm` needs a one-time user confirmation.** There is no automatic 24-hour resume (red team #12).
-- **Desktop 1.0 of the review panel (7.2, 7.3).** Notes and documents show every version in full (line breaks kept, scrollable) instead of a side-by-side diff. [Keep both] is offered for notes and documents only; for `private_key` and `totp_secret` the panel warns that the other versions are removed and suggests revealing and copying a key first.
+- **Desktop 1.0 of the review panel (7.2, 7.3).** Notes and documents show every version in full (line breaks kept, scrollable) instead of a side-by-side diff. [Keep both] is offered for notes and documents only; for `private_key` and `totp_secret` the panel warns that the other versions are removed and suggests copying a key first.
 - **A backup restore into a synced vault that is not open is refused (5.10).** The user opens and unlocks that vault first; the restore then runs as a preview, rollback or new vault. A whole-file replace would be merged away by the working copy at the next unlock.
 - **Cached Pro may raise the offline limit for up to 7 days.** The red team asked that cached values never raise the limit. A Pro user behind a firewall that blocks Supabase would otherwise lose multi-device use. Editing `settings.json` is a client modification, which is an accepted limit (6.13).
 
@@ -768,7 +768,8 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 - **Targeted undo (red team #5).** Notice: "MacBook deleted 42 items." [Review] [Undo]. Undo shows a preview of only the rows this merge deleted and, optionally, the fields it changed. On confirm it re-creates exactly those rows (interactive `live` plus the snapshot's values) and, for changed fields, writes the old value only where the field still holds the merged value. Nothing else changes. Rows the user has since erased with "Delete permanently" (redacted grave, 4.7) are left out of the preview and never re-created.
 - **Shared-file merges are never blocked,** because a real mass delete must propagate. Candidate merges ask first (4.9).
 - **"Recently deleted"** restores from graves (4.7).
-- **Backups** snapshot W with `VACUUM INTO` instead of reading `currentVaultPath`.
+- **Backups** snapshot W with `VACUUM INTO` instead of reading the vault file. With several vaults open, each vault's backups snapshot that vault's own W.
+- **A restore goes into the vault the backup came from** (its `vault_meta.vault_id`, or its lineage when the id is unknown), whichever vault is in front. A backup of a vault that is not open may replace only a missing file, a closed file of the same vault, or a file that does not open; it never overwrites another vault.
 - **A legacy desktop restoring over S** looks like a legacy edit. A pre-sync backup goes through G2; a backup with older sync tables is covered and undone. Documented: "Restore with Conduit 0.18 or later."
 
 ### 5.11 Turning sync off and downgrades (red team #16)
@@ -799,9 +800,21 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 
 - **Scope:** per vault (lineage) and per account. At most `vault_max_open_devices` devices may have the vault open. Free = 1, Pro = -1, Team = -1 (-1 means unlimited). Signed-out and local-mode devices count as Free.
 - **"Open":** desktop, unlocked. iOS, unlocked and in the foreground (iOS suspends background apps, so the slot is released on background and taken back on return, 6.10).
-- **What releases the slot:** locking, closing the window (it already locks, `DESK/electron/main.ts:752-770`) [V], quitting, signing out, iOS going to the background, or the lease expiring.
+- **What releases the slot:** locking, closing the window (it locks every vault that is not trusted [V]; a trusted vault stays open and keeps its slot), quitting, signing out, iOS going to the background, or the lease expiring.
 - **Which vaults:** every vault takes the server lease, including vaults inside the app's own data folder (red team #25). Owner claims, working copies and the copy scanner apply to shared vaults (3.2: decided by `realpath`, so a `default.conduit` symlinked into Dropbox counts as shared).
 - **Keys:** vault = `lineage_id`; device = `device_uuid`; running copy = `session_nonce`.
+
+### 6.1a Several vaults on one device (December 2026)
+
+The desktop can hold several personal vaults open at once, beside any number of team vaults. Opening one never closes another. Nothing changed on the server: the lease row is per account, vault and device, heartbeat and release act on one row, and the 5-device cap counts devices, not vaults.
+
+- **One lease per open vault**, keyed by lineage id. A vault is never held twice on a device: an open of a lineage already open is refused after the peek and before the acquire, because a second lease of one vault key on one device supersedes the first (`electron/services/sync/app-sync-vaults.ts`, `app-sync-slot.ts`; `OpenDeps.isOpenHere`).
+- **One lease call in flight per device.** The server serialises acquire, heartbeat, release and abandon of an account under one guard and answers clashes it cannot retry with `40001`, so every lease call of every vault goes through one queue (`electron/services/vault-session/lease-call-queue.ts`). This covers resume from sleep (every vault beats at once), several unlocks in a row and quit. Peek and owner release are not queued.
+- **One Realtime subscription per device**, filtered by `device_id`; each row is routed to the runtime of its `vault_key` (`realtime-shared.ts`).
+- **Busy per vault.** Each vault reports the sessions and jobs recorded against it (by registry id); the vault opened first also reports the rest of the device (sessions of no vault or of a team vault), so the server's sum stays the device total (`app-sync-busy.ts`). The displaced notice still shows the device total.
+- **Locks are per vault.** A lock of one vault releases only its lease; a take-over or plan-limit displacement soft-locks only that vault. A `device_cap` displacement hits every personal vault of the device; each soft-locks, and the window gets one notice (`device-cap-notice.ts`).
+- **Quit** closes every vault at once within `QUIT_FLUSH_CAP_MS` in all. Their releases queue one at a time; a vault still waiting when the budget ends keeps its lease until the server expires it (90 s), as after a crash.
+- **Every call names its vault.** There is no selected vault. Each sync channel (`sync_*`, `vault_session_*`), each backup, Touch ID, rename and password channel names the open personal vault it acts on (`lineageId` or `vaultId`, the same id); unlocks name the file they open. `sync_get_state` with none named answers for no vault; `vault_session_open_now` with none named continues the unlock in progress. The open-vault registry (`electron/services/open-vaults.ts`) still names one vault in front, but only as what the window shows: the window names that vault in its calls, and the main process never reads vault data through it. When the vault in front closes, the one in front before it comes back. The main process pushes every change of the registry to the window (`open-vaults:changed`).
 
 ### 6.2 Timings
 
@@ -810,7 +823,7 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 | Lease time limit | 90 s, server time |
 | Heartbeat | Every 30 s while unlocked (desktop) or in the foreground (iOS) |
 | `p_active` | Desktop: `powerMonitor.getSystemIdleTime() < 60` or the window was focused in the last 60 s. iOS: in the foreground. |
-| `p_busy` | Desktop: `{sessions: open terminal/RDP/VNC/web/command sessions, jobs: running MCP or agent jobs}`. iOS: `{sessions: open SSH sessions}`. |
+| `p_busy` | Desktop: `{sessions: open terminal/RDP/VNC/web/command sessions, jobs: running MCP or agent jobs}`, per vault with several open (6.1a). iOS: `{sessions: open SSH sessions}`. |
 | Displacement signal | Realtime UPDATE on the device's own row (about 1-2 s); fallback: next heartbeat (at most 30 s) or iOS returning to the foreground |
 | Early in-use check | Before the password prompt, 3 s timeout, skipped when offline |
 | Final save when displaced | At most 15 s (merge + publish), then soft lock regardless |
@@ -842,7 +855,7 @@ commitMerge(M, gen0):   // red team #8: never overwrite a local edit committed d
 
 ### 6.4 Release points
 
-- **Desktop:** `lockVaultFromMain` (`DESK/electron/ipc/vault.ts:133-140`) [V]: final sync (3 s cap), presence `session_open = 0` with a publish, `vault_session_release(lease_id, written_vv, pending)`. `before-quit` (`main.ts:1000-1034`) neither locks nor releases today [V]: add the same bounded flush and release. `powerMonitor` `suspend`: stop the heartbeat; the lease expires after 90 s.
+- **Desktop:** each lock of a personal vault (`lockPersonalVaultOf` and `lockPersonalVaults` in `electron/ipc/vault-lock-flow.ts`, reached from the Lock buttons, closing the window, the idle lock and sign-out through `electron/ipc/vault-locks.ts`): final sync (3 s cap), presence `session_open = 0` with a publish, `vault_session_release(lease_id, written_vv, pending)`, for that vault only. `before-quit` runs the same bounded flush and release for every open vault (`AppSyncManager.quit`, 6.1a). `powerMonitor` `suspend`: stop the heartbeat; the lease expires after 90 s.
 - **iOS:** `VaultManager.lock()` and `close()` (`VaultManager.swift:230-266`), `VaultTab.closeAllVaults`, `SwitchVaultModifier.performSwitch`, the Settings Lock/Close buttons, `EntryListView.closeOrLockVault`, `AuthService.signOut` (ios-app section 4a), and the scene going to the background (6.10).
 
 ### 6.5 Take-over
@@ -886,7 +899,7 @@ If the publish failed, the changes stay in this device's working copy and publis
 - **Who writes a claim:** any device whose effective limit (6.8) is 1, for a shared vault, at unlock and at take-over.
 - **Who honors claims:** any device whose effective limit is 1. The provisional owner (highest-ranked claim dot) is authoritative, with one exception: a claim is ignored when **both** this device and the claimant hold a live server lease for this vault (the claimant's `device_uuid` is active in this device's latest sessions list and this device is confirmed). Then the server is already deciding. This closes the "block the Supabase host" bypass: a device without a confirmed lease is always subject to claims, whatever its account (red team #24).
 - **Prompt at unlock:** if the provisional owner is another device whose presence shows `session_open` and activity within 15 minutes, show the take-over dialog; otherwise claim silently. The stale device is displaced on its next merge.
-- **Displacement on every merge:** a device that honors claims is displaced (6.6) when the provisional owner is another device.
+- **Displacement on every merge:** a device that honors claims is displaced (6.6) when the provisional owner is another device. A confirmed device first asks the server with one heartbeat, because its sessions list can predate a claim written right after a take-over: if the server displaced it, the notice is the server's (take-over); if the claimant now holds a live lease too, the claim is ignored; otherwise, or with no answer, the claim displaces it.
 - **Latency:** detection depends on cloud-drive delivery (seconds to minutes). Edits made in that window are merged, so nothing is lost.
 - Pro and Team devices with a known unlimited limit never write or honor claims.
 
@@ -901,7 +914,7 @@ If the publish failed, the changes stay in this device's working copy and publis
 - Cache sanity: `loadCachedTierCapabilities` (`DESK/electron/services/auth/supabase.ts:705-721`) [V] computes `Date.now() - timestamp`, so a future timestamp never expires. Reject timestamps more than 5 minutes in the future, in both the cache and `local.json`.
 - **Packaged builds ignore `CONDUIT_ENV`.** `getEnvConfig` honors it with no `isPackaged` check (`DESK/electron/services/env-config.ts:55-66`) [V], which lets a packaged app talk to a user-run local Supabase that returns `limit: -1`.
 - **Offline at unlock:** open anyway; the lease is unconfirmed, retried every 60 s; badge "Offline: device check paused". Claims apply per 6.7.
-- **Reachable again:** if another device holds a live lease: "This vault is also open on MacBook." [Use here instead] [Lock here]; with no answer after 60 s this device soft-locks (its data is already safe in W). Otherwise take the slot silently.
+- **Reachable again:** if another device holds a live lease: "This vault is also open on MacBook." [Use here instead] [Lock here]; with no answer after 60 s this device soft-locks (its data is already safe in W). An answer stops the countdown: [Use here instead] then follows the server's answer, and if the take-over is not granted the device stays unconfirmed until the next refused retry asks again. Otherwise take the slot silently.
 - **Cold start with no profile** (critic B1) [V]: enforcement never needs the profile; the server decides, and the table above covers the rest.
 - **Deviation from the red team:** a cached Pro value (at most 7 days, not future-dated) may raise the limit, so Pro users behind firewalls that block Supabase keep multi-device use for a week.
 
@@ -970,7 +983,7 @@ If the publish failed, the changes stay in this device's working copy and publis
 **iOS:**
 - A banner in `EntryListView`'s `syncWarning` slot (`IOS/ConduitiOS/Features/Vault/EntryListView.swift:65-97`) opens `ConflictReviewView`. Inline markers in `EntryDetailView`.
 
-**The Review panel** groups by item. Per field: the label; every version with device and time ("Chris's iPhone, 2 h ago"; pseudo versions show "Older Conduit app, Sep 24"; candidate versions show the candidate's label); an "in use now" marker on the provisional value; secrets masked with a reveal button (vault unlocked); a side-by-side diff for notes and documents.
+**The Review panel** groups by item. Per field: the label; every version with device and time ("Chris's iPhone, 2 h ago"; pseudo versions show "Older Conduit app, Sep 24"; candidate versions show the candidate's label); an "in use now" marker on the provisional value; secrets masked with a copy button (vault unlocked; the desktop main process copies the value and never sends it to the window); a side-by-side diff for notes and documents.
 
 ### 7.3 Actions
 

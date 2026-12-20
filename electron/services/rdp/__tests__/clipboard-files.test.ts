@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   write: vi.fn(),
   execSync: vi.fn(),
+  execFileSync: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -15,8 +16,9 @@ vi.mock('electron', () => ({
 }));
 
 vi.mock('node:child_process', () => ({
-  default: { execSync: mocks.execSync },
+  default: { execSync: mocks.execSync, execFileSync: mocks.execFileSync },
   execSync: mocks.execSync,
+  execFileSync: mocks.execFileSync,
 }));
 
 const { clipboardCall, clipboardHasFiles, readClipboardFiles, writeClipboardFiles, parseFileUriList } = await import('../clipboard-files.js');
@@ -55,6 +57,7 @@ beforeEach(() => {
   mocks.read.mockReset();
   mocks.write.mockReset();
   mocks.execSync.mockReset();
+  mocks.execFileSync.mockReset();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -238,8 +241,27 @@ describe('writeClipboardFiles', () => {
 
     await expect(writeClipboardFiles(['C:\\a.txt'])).resolves.toBe(true);
 
-    expect(mocks.execSync).toHaveBeenCalledWith(expect.stringContaining('Set-Clipboard'), expect.anything());
+    const [exe, args] = mocks.execFileSync.mock.calls[0];
+    expect(exe).toBe('powershell');
+    const script = Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le');
+    expect(script).toContain('Set-Clipboard -LiteralPath');
     expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it('Windows: file names reach PowerShell as data, never as script text', async () => {
+    setPlatform('win32');
+    const names = ['C:\\x\u2018;calc;\u2018.txt', "C:\\y';calc;'.txt", 'C:\\z$(calc).txt'];
+
+    await expect(writeClipboardFiles(names)).resolves.toBe(true);
+
+    expect(mocks.execSync).not.toHaveBeenCalled();
+    const [, args, options] = mocks.execFileSync.mock.calls[0];
+    const script = Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le');
+    for (const name of names) {
+      expect(script).not.toContain(name);
+      expect(args.join(' ')).not.toContain('calc');
+    }
+    expect(options.env.CONDUIT_CLIPBOARD_PATHS.split('\n')).toEqual(names);
   });
 
   it('Linux: detaches xclip output so its forked clipboard owner cannot block the write', async () => {

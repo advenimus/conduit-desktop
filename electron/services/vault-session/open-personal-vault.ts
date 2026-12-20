@@ -23,13 +23,13 @@ import type { SessionConfig, SessionHost } from './host.js';
 import type { OwnCopyTickets } from './own-copy-tickets.js';
 import { makeOpenContext, type OpenCollaborators, type OpenContext } from './open-deps.js';
 import { INVALID_PASSWORD_MESSAGE, PersonalVaultOpenError } from './open-errors.js';
-import { earlyInUseCheck } from './open-gate.js';
 import { resolveVaultLocation, type VaultLocation } from './open-location.js';
 import { verifySharedPassword } from './open-password.js';
 import { peekShared, type SharedPeek } from './open-peek.js';
 import { createPersonalVault, openPrivateVault } from './open-private.js';
 import { openSharedVault } from './open-shared.js';
 import { errCode, removeStagedCopy } from './open-staging.js';
+import { earlyInUseCheck, refuseOpenHere } from './open-gate.js';
 
 export {
   INVALID_PASSWORD_MESSAGE,
@@ -109,6 +109,11 @@ export interface OpenDeps {
   readonly ignoreOwnerTag?: boolean;
   /** Test seams: any subset of the collaborators; the rest are the real modules. */
   readonly collaborators?: Partial<OpenCollaborators>;
+  /**
+   * The vault with this lineage is already open on this device. Such an open is refused before
+   * its lease: a second lease of one vault key on one device supersedes the first.
+   */
+  readonly isOpenHere?: (lineageId: string) => boolean;
 }
 
 export async function openPersonalVault(input: OpenPersonalVaultInput, deps: OpenDeps): Promise<OpenedPersonalVault> {
@@ -140,6 +145,7 @@ async function pruneStaleStaging(ctx: OpenContext): Promise<void> {
 /** Steps 2-4 before anything is written or leased, then steps 5-8. */
 async function openShared(ctx: OpenContext, loc: VaultLocation): Promise<OpenedPersonalVault> {
   const peek = await peekShared(ctx, loc);
+  refuseOpenHere(ctx.deps, peek.lineageId);
   await earlyInUseCheck(ctx, loc, { lineageId: peek.lineageId, shared: true, claimState: claimStateOf(peek), local: peek.local });
   const unlock = verifySharedPassword(ctx, peek);
   return openSharedVault(ctx, loc, peek, unlock);

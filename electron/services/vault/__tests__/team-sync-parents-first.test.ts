@@ -20,6 +20,15 @@ describe('parentsFirst', () => {
     expect(order.indexOf('article')).toBeLessThan(order.indexOf('secret'));
   });
 
+  it('puts a linked credential before the entry using it', () => {
+    const order = parentsFirst([
+      { id: 'ssh', parent_entry_id: null, credential_id: 'cred' },
+      { id: 'cred', parent_entry_id: 'folder-asset', credential_id: null },
+      { id: 'folder-asset', parent_entry_id: null, credential_id: null },
+    ]).map((r) => r.id);
+    expect(order).toEqual(['folder-asset', 'cred', 'ssh']);
+  });
+
   it('survives a parent cycle', () => {
     expect(parentsFirst([{ id: 'a', parent_entry_id: 'b' }, { id: 'b', parent_entry_id: 'a' }]).map((r) => r.id).sort()).toEqual(['a', 'b']);
   });

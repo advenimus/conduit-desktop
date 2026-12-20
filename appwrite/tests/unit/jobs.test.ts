@@ -45,8 +45,22 @@ describe('user events and nightly job', () => {
     await w.live('a', 'V1', 'd1', 60);
     await w.update('personal_vault_sessions', { heartbeat_at: w.ago(31 * 86_400) }, [{ column: 'user_id', op: 'eq', value: u('a') }]);
     await w.live('a', 'V2', 'd2', 60);
-    expect(await nightly(deps(w))).toEqual({ vault_audit_log: 1, personal_vault_sessions: 1, rate_limits: 0 });
+    expect(await nightly(deps(w))).toEqual({ vault_audit_log: 1, personal_vault_sessions: 1, rate_limits: 0, pairings: 0 });
     expect(await w.rows('vault_audit_log')).toHaveLength(1);
     expect((await w.rows('personal_vault_sessions')).map((s) => s.vault_key)).toEqual([u('V2')]);
+  });
+
+  it('nightly deletes pairing codes that lapsed unconfirmed and touches no other pairing', async () => {
+    const w = await World.create();
+    await w.mkUser('a', 'pro');
+    const row = (status: string, expires: string) => ({ user_id: u('a'), host_id: u('host:h'), status, expires_at: expires });
+    await w.insert('pairings', [
+      { id: u('p:lapsed'), ...row('pending', w.ago(60)) },
+      { id: u('p:showing'), ...row('pending', new Date(w.clock + 60_000).toISOString()) },
+      { id: u('p:active'), ...row('active', w.ago(60)) },
+      { id: u('p:removed'), ...row('removed', w.ago(60)) },
+    ]);
+    expect(await nightly(deps(w))).toMatchObject({ pairings: 1 });
+    expect((await w.rows('pairings')).map((r) => r.id).sort()).toEqual([u('p:active'), u('p:removed'), u('p:showing')].sort());
   });
 });

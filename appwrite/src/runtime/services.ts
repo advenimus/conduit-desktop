@@ -110,3 +110,14 @@ export async function syncVaultTeam(client: Client, vaultId: string, userId: str
     await teams.updateMembership({ teamId: vaultId, membershipId: current[0]!.$id, roles: [role] });
   }
 }
+
+/** A deleted Realtime team has no members. Fail closed on other service errors. */
+export async function hasVaultMemberships(client: Client, vaultId: string): Promise<boolean> {
+  try {
+    const page = await new Teams(client).listMemberships({ teamId: vaultId, queries: [Query.limit(1)] });
+    return page.memberships.length > 0;
+  } catch (e) {
+    if (e instanceof AppwriteException && e.code === 404 && e.type === 'team_not_found') return false;
+    throw e;
+  }
+}

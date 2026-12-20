@@ -8,10 +8,10 @@ import type { EntryMeta, EntryType, RdpEntryConfig, WebEntryConfig, WebAutofillC
 import { DEFAULT_COMMAND_CONFIG } from "../../types/entry";
 import type { CredentialType } from "../../types/credential";
 import { RD_GATEWAY_CREDENTIAL_TYPE, type RdGatewayConfig } from "../../lib/rdpGateway";
-import { Button, Dialog, DialogFooter, DialogHeader, type DialogLayer } from "../ui";
+import { Button, Dialog, DialogFooter, DialogHeader, cx, type DialogLayer } from "../ui";
 import CredentialPicker from "../vault/CredentialPicker";
 import EntryDialogSidebar from "./EntryDialogSidebar";
-import EntryTypeStep, { type TypeOption } from "./EntryTypeStep";
+import EntryTypeStep, { entryTitleNoun, type TypeOption } from "./EntryTypeStep";
 import { VaultContextStrip, ViewOnlyNotice } from "./VaultContextStrip";
 import type { EntryTabId } from "./entryDialogTabs";
 import { getDefaultTabId } from "./entryDialogTabs";
@@ -39,6 +39,7 @@ import {
 import EntryConflictInline from "../sync/EntryConflictInline";
 import { announceResolvedBySave, conflictFieldsBeforeSave } from "../sync/editor-conflicts";
 import { changedEditorFields } from "./entry-update-diff";
+import { hasSecret, NO_SECRET, savedSecret, secretUpdate, type SecretDraft } from "../../lib/savedSecret";
 
 interface EntryDialogProps {
   onClose: () => void;
@@ -52,13 +53,21 @@ interface EntryDialogProps {
   layer?: DialogLayer;
 }
 
+/** The form sizes to its tab; this caps a long tab, which then scrolls. */
+const FORM_MAX_HEIGHT = "min(640px, 80vh)";
+
 const DEFAULT_PORTS: Record<string, number> = {
   ssh: 22,
   rdp: 3389,
   vnc: 5900,
 };
 
-export default function EntryDialog({
+/** Each entry gets an editor of its own, so nothing typed or chosen for one entry stays for another. */
+export default function EntryDialog(props: EntryDialogProps) {
+  return <EntryEditor key={props.editingEntryId ?? ""} {...props} />;
+}
+
+function EntryEditor({
   onClose,
   presetType,
   presetCredentialType,
@@ -91,9 +100,10 @@ export default function EntryDialog({
   const [port, setPort] = useState(presetType && presetType in DEFAULT_PORTS ? String(DEFAULT_PORTS[presetType]) : "");
   const [credentialId, setCredentialId] = useState<string | null>(null);
   const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  // Saved secrets are write-only: the editor knows only whether one is saved.
+  const [password, setPassword] = useState<SecretDraft>(NO_SECRET);
   const [domain, setDomain] = useState("");
-  const [privateKey, setPrivateKey] = useState("");
+  const [privateKey, setPrivateKey] = useState<SecretDraft>(NO_SECRET);
   const [tags, setTags] = useState("");
   const [notes, setNotes] = useState("");
   const [customIcon, setCustomIcon] = useState<string | null>(null);
@@ -123,7 +133,7 @@ export default function EntryDialog({
   const [sshAuthMethod, setSshAuthMethod] = useState<string | null>(null);
 
   // TOTP fields (for credential entries)
-  const [totpSecret, setTotpSecret] = useState("");
+  const [totpSecret, setTotpSecret] = useState<SecretDraft>(NO_SECRET);
   const [totpIssuer, setTotpIssuer] = useState("");
   const [totpLabel, setTotpLabel] = useState("");
   const [totpAlgorithm, setTotpAlgorithm] = useState("SHA1");
@@ -150,9 +160,9 @@ export default function EntryDialog({
       setPort(entry.port != null ? String(entry.port) : "");
       setCredentialId(entry.credential_id ?? null);
       setUsername(entry.username ?? "");
-      setPassword(entry.password ?? "");
+      setPassword(savedSecret(entry.has_password));
       setDomain(entry.domain ?? "");
-      setPrivateKey(entry.private_key ?? "");
+      setPrivateKey(savedSecret(entry.has_private_key));
       setCustomIcon(entry.icon ?? null);
       setCustomColor(entry.color ?? null);
       setTags(Array.isArray(entry.tags) ? entry.tags.join(", ") : "");
@@ -179,9 +189,7 @@ export default function EntryDialog({
         if (cfg.ssh_auth_method) setSshAuthMethod(cfg.ssh_auth_method as string);
       }
       // Load TOTP fields for any entry type
-      if (entry.totp_secret) {
-        setTotpSecret(entry.totp_secret);
-      }
+      setTotpSecret(savedSecret(entry.has_totp));
       if (entry.config) {
         const cfg = entry.config as Record<string, unknown>;
         if (cfg.totp_issuer) setTotpIssuer(cfg.totp_issuer as string);
@@ -225,12 +233,13 @@ export default function EntryDialog({
     setCredentialType(option.credentialType ?? null);
     setPort(option.type in DEFAULT_PORTS ? String(DEFAULT_PORTS[option.type]) : "");
     setActiveTab(getDefaultTabId());
+    setSubmitAttempted(false);
     setStep("form");
   };
 
   /** Build TOTP metadata fields to merge into any config */
   const buildTotpMeta = (): Record<string, unknown> => {
-    if (!totpSecret) return {};
+    if (!hasSecret(totpSecret)) return {};
     const meta: Record<string, unknown> = {};
     if (totpIssuer) meta.totp_issuer = totpIssuer;
     if (totpLabel) meta.totp_label = totpLabel;
@@ -301,19 +310,21 @@ export default function EntryDialog({
   };
 
   const [validationError, setValidationError] = useState<string | null>(null);
+  // Field errors wait for a save attempt (or for the person to leave the field) instead of greeting a new entry.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   const loginFields = () =>
     isGateway
-      ? gatewayLoginColumns(gatewayLogin, { credentialId, username, password, domain })
-      : { credential_id: credentialId, username: username.trim() || null, password: password || null, domain: domain.trim() || null };
+      ? gatewayLoginColumns(gatewayLogin, { credentialId, username, password: secretUpdate(password), domain })
+      : { credential_id: credentialId, username: username.trim() || null, password: secretUpdate(password), domain: domain.trim() || null };
 
   const editorFields = () => ({
     name: name.trim(),
     host: host.trim() || null,
     port: port ? parseInt(port, 10) : null,
     ...loginFields(),
-    private_key: privateKey || null,
-    totp_secret: totpSecret || null,
+    private_key: secretUpdate(privateKey),
+    totp_secret: secretUpdate(totpSecret),
     icon: customIcon,
     color: customColor,
     config: buildConfig(),
@@ -332,7 +343,12 @@ export default function EntryDialog({
   });
 
   const handleSubmit = async () => {
-    if (!entryType || !name.trim()) return;
+    if (!entryType) return;
+    setSubmitAttempted(true);
+    if (!name.trim()) {
+      setActiveTab("general");
+      return;
+    }
 
     // SSH entries require a username (unless a linked credential provides one)
     if (entryType === 'ssh' && !username.trim() && !credentialId) {
@@ -391,14 +407,13 @@ export default function EntryDialog({
 
   if (isLoadingEntry) {
     return (
-      <Dialog open onClose={onClose} title="Edit Entry" width={448} hideClose closeOnEscape={false} layout="custom">
+      <Dialog open onClose={onClose} title="Edit entry" width={448} hideClose closeOnEscape={false} layout="custom">
         <p className="p-8 text-center text-ink-muted">Loading entry...</p>
       </Dialog>
     );
   }
 
-  const typeLabel = credentialType === "ssh_key" ? "SSH Key" : isGateway ? "RD Gateway" : entryType === "document" ? "Document" : entryType === "command" ? "Command" : entryType?.toUpperCase();
-  const title = step === "type" ? "New Entry" : `${isEditing ? "Edit" : "New"} ${typeLabel} Entry`;
+  const title = step === "type" || !entryType ? "New entry" : `${isEditing ? "Edit" : "New"} ${entryTitleNoun(entryType, credentialType)}`;
   const showForm = step === "form" && entryType != null;
 
   const renderActiveTab = () => {
@@ -412,6 +427,7 @@ export default function EntryDialog({
             credentialType={credentialType}
             name={name}
             setName={setName}
+            showErrors={submitAttempted}
             host={host}
             setHost={setHost}
             port={port}
@@ -452,8 +468,10 @@ export default function EntryDialog({
             sshAuthMethod={sshAuthMethod}
             onSshAuthMethodChange={setSshAuthMethod}
             usernameRequired={entryType === 'ssh' && !credentialId}
+            showErrors={submitAttempted}
             totpSecret={totpSecret}
             setTotpSecret={setTotpSecret}
+            totpEntryId={editingEntryId}
             totpIssuer={totpIssuer}
             setTotpIssuer={setTotpIssuer}
             totpLabel={totpLabel}
@@ -509,7 +527,7 @@ export default function EntryDialog({
             config={gatewayConfig}
             onChange={(next) => { setGatewayConfig(next); setValidationError(null); }}
             usageCount={gatewayUsage}
-            showErrors={validationError !== null}
+            showErrors={submitAttempted}
           />
         );
       case "gateway_login":
@@ -525,7 +543,7 @@ export default function EntryDialog({
             setDomain={setDomain}
             credentialId={credentialId}
             setCredentialId={(id) => { setCredentialId(id); setValidationError(null); }}
-            showErrors={validationError !== null}
+            showErrors={submitAttempted}
           />
         );
       case "autofill":
@@ -565,12 +583,12 @@ export default function EntryDialog({
         onClose={onClose}
         title={title}
         layer={layer}
-        width={showForm ? 768 : 448}
+        width={showForm ? 768 : 560}
         closeOnEscape={false}
         layout="custom"
         onSubmit={showForm ? () => void handleSubmit() : undefined}
-        className={showForm ? "min-h-[min(600px,80vh)]" : undefined}
-        style={{ maxHeight: "80vh" }}
+        className={showForm ? "min-h-90" : undefined}
+        style={{ maxHeight: showForm ? FORM_MAX_HEIGHT : "80vh" }}
       >
         <DialogHeader />
         <VaultContextStrip />
@@ -591,27 +609,27 @@ export default function EntryDialog({
               onTabChange={setActiveTab}
               credentialType={credentialType}
             />
-            <div className="min-w-0 flex-1 overflow-y-auto px-5 py-4">{renderActiveTab()}</div>
+            <div className="min-w-0 flex-1 overflow-y-auto p-4">{renderActiveTab()}</div>
           </div>
         )}
 
+        {showForm && validationError && (
+          <p data-cv-error="" className="border-t border-divider px-4 pt-2 text-meta text-danger">
+            {validationError}
+          </p>
+        )}
         {showForm && (
-          <DialogFooter className="items-center border-t border-divider">
+          <DialogFooter className={cx("items-center", !validationError && "border-t border-divider")}>
             {!isEditing && (
-              <Button onClick={() => setStep("type")} className="mr-auto">
+              <Button variant="ghost" onClick={() => setStep("type")} className="mr-auto">
                 Back
               </Button>
-            )}
-            {validationError && (
-              <p data-cv-error="" className="mr-2 text-meta text-danger">
-                {validationError}
-              </p>
             )}
             <Button onClick={onClose}>Cancel</Button>
             <Button
               type="submit"
               variant="primary"
-              disabled={!name.trim() || isViewerInTeamVault}
+              disabled={isViewerInTeamVault}
               loading={isSubmitting}
               loadingLabel={isEditing ? "Saving..." : "Creating..."}
             >

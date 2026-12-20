@@ -10,29 +10,51 @@
 import { ipcMain } from 'electron';
 import type { RdpEngineConfig, SharedFolder } from '../services/rdp/engine.js';
 import { AppState } from '../services/state.js';
+import { handleUserInput } from './user-input.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { isFreeRdpAvailable, ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
 import { GatewayConfigError } from '../services/rdp/gateway-config.js';
 import { connectGateway, describeGateway, parseGatewayIdArg } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
+import { openingManualSession, registerManualSession, VAULT_NOT_NAMED_MESSAGE, type ManualOpening } from './manual-session.js';
+import { openingAddress, openingLogin, type SessionLogin } from '../services/session-login.js';
+import type { ConduitVault } from '../services/vault/vault.js';
+
+/** An RDP login: a stored login with no username or domain takes the entry's own. */
+function rdpLogin(opening: ManualOpening<ConduitVault>, login: SessionLogin): { username: string; password: string; domain?: string } {
+  const entryId = opening.origin.entryId;
+  const entry = opening.vault && entryId ? opening.vault.getEntryMeta(entryId) : null;
+  const domain = login.domain ?? entry?.domain ?? undefined;
+  return {
+    username: login.username ?? entry?.username ?? '',
+    password: login.password ?? '',
+    ...(domain ? { domain } : {}),
+  };
+}
+
+function gatewayErrorForUser(e: unknown): unknown {
+  rdpLog(`[RDP] Gateway setup failed: ${e instanceof Error ? e.message : String(e)}`);
+  // A plain Error so the renderer shows the message without the class-name prefix.
+  return e instanceof GatewayConfigError ? new Error(e.message) : e;
+}
 
 export function registerRdpHandlers(): void {
   const rdpManager = AppState.getInstance().rdpManager;
-  /** Helper to get the main BrowserWindow */
-  function getMainWindow() {
-    return AppState.getInstance().getMainWindow();
-  }
 
   // ── rdp_connect ──────────────────────────────────────────────────────
 
   ipcMain.handle('rdp_connect', async (_e, args: {
     sessionId: string;
-    host: string;
+    /** Only for a quick connect; an entry's address is read from its vault. */
+    host?: string;
     hostname?: string;
     port?: number;
-    username: string;
-    password: string;
+    /** Only for a quick connect; an entry's login is read from its vault. */
+    username?: string;
+    password?: string;
     domain?: string;
+    /** A stored login the user picked for the entry, in the same vault. */
+    credentialId?: string | null;
     width?: number;
     height?: number;
     enableNla?: boolean;
@@ -47,31 +69,41 @@ export function registerRdpHandlers(): void {
     deviceScaleFactor?: number;
     enableClipboard?: boolean;
     gatewayId?: string | null;
+    /** The open vault the entry and its gateway are in; absent for a quick connect. */
+    vaultId?: string | null;
+    /** The entry the user opened; absent for a quick connect. */
+    entryId?: string | null;
   }) => {
-    // Only the gateway's id crosses IPC; its address and login are read from the vault here.
+    const state = AppState.getInstance();
+    // Only the gateway's id crosses IPC; its address and login are read from the named vault here.
     let gatewayId: string | undefined;
-    let gateway: RdpEngineConfig['gateway'];
     try {
       gatewayId = parseGatewayIdArg(args.gatewayId);
-      gateway = connectGateway(
-        gatewayId,
-        { username: args.username, password: args.password, domain: args.domain },
-        AppState.getInstance().getActiveVault(),
-      );
     } catch (e) {
-      rdpLog(`[RDP] Gateway setup failed: ${e instanceof Error ? e.message : String(e)}`);
-      // A plain Error so the renderer shows the message without the class-name prefix.
-      if (e instanceof GatewayConfigError) throw new Error(e.message);
-      throw e;
+      throw gatewayErrorForUser(e);
     }
-
-    const config: RdpEngineConfig = {
-      host: args.host,
-      hostname: args.hostname,
-      port: args.port ?? 3389,
+    const opening = openingManualSession<ConduitVault>(state, { vaultId: args.vaultId, entryId: args.entryId, uses: [args.credentialId] });
+    if (gatewayId && !opening.vault) throw new Error(VAULT_NOT_NAMED_MESSAGE);
+    const login = rdpLogin(opening, openingLogin(state, opening, args.credentialId, {
       username: args.username,
       password: args.password,
       domain: args.domain,
+    }));
+    const { host, port } = openingAddress(opening, args, 3389);
+    let gateway: RdpEngineConfig['gateway'];
+    try {
+      gateway = gatewayId && opening.vault
+        ? connectGateway(gatewayId, login, opening.vault)
+        : undefined;
+    } catch (e) {
+      throw gatewayErrorForUser(e);
+    }
+
+    const config: RdpEngineConfig = {
+      host,
+      hostname: args.hostname,
+      port,
+      ...login,
       width: args.width ?? 1920,
       height: args.height ?? 1080,
       enableNla: args.enableNla ?? true,
@@ -86,6 +118,7 @@ export function registerRdpHandlers(): void {
       deviceScaleFactor: args.deviceScaleFactor,
       enableClipboard: args.enableClipboard,
       gateway,
+      checkIdentity: state.hostTrust.forUser(opening.entryName),
     };
 
     rdpLog(`[RDP] rdp_connect called. sharedFolders=${JSON.stringify(config.sharedFolders)}`);
@@ -96,33 +129,15 @@ export function registerRdpHandlers(): void {
     await ensureFreeRdpReady();
 
     const session = rdpManager.create(args.sessionId, config);
-
-    const win = getMainWindow();
-    if (win) {
-      session.setWindow(win);
-    }
-
     await session.connect();
 
-    // Register in MCP connection registry so AI/MCP tools can see UI-opened sessions
-    const state = AppState.getInstance();
-    let connName = `RDP ${args.host}`;
-    try {
-      if (state.getActiveVault().isUnlocked()) {
-        const entries = state.getActiveVault().listEntries();
-        const match = entries.find((e) => e.id === args.sessionId);
-        if (match) connName = match.name;
-      }
-    } catch { /* Use default name */ }
-    state.mcpConnections.set(args.sessionId, {
-      session_id: args.sessionId,
-      name: connName,
-      connection_type: 'rdp',
-      host: args.host,
-      port: args.port ?? 3389,
-      status: 'connected',
-      created_at: Date.now(),
-      gateway_id: gatewayId,
+    registerManualSession(state, opening, {
+      sessionId: args.sessionId,
+      connectionType: 'rdp',
+      host,
+      port,
+      fallbackName: `RDP ${host}`,
+      gatewayId,
     });
 
     // Return server-negotiated dimensions (may differ from requested)
@@ -137,7 +152,6 @@ export function registerRdpHandlers(): void {
   // ── rdp_disconnect ───────────────────────────────────────────────────
 
   ipcMain.handle('rdp_disconnect', async (_e, args: { sessionId: string }) => {
-    AppState.getInstance().mcpConnections.delete(args.sessionId);
     await rdpManager.remove(args.sessionId);
   });
 
@@ -170,7 +184,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_click ────────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_click', async (_e, args: {
+  handleUserInput('rdp_click', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -191,7 +205,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_down ───────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_down', async (_e, args: {
+  handleUserInput('rdp_mouse_down', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -204,7 +218,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_up ─────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_up', async (_e, args: {
+  handleUserInput('rdp_mouse_up', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -217,7 +231,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_move ───────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_move', async (_e, args: {
+  handleUserInput('rdp_mouse_move', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -229,7 +243,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_drag ───────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_drag', async (_e, args: {
+  handleUserInput('rdp_mouse_drag', async (_e, args: {
     sessionId: string;
     fromX: number;
     fromY: number;
@@ -246,7 +260,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_mouse_scroll ─────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_mouse_scroll', async (_e, args: {
+  handleUserInput('rdp_mouse_scroll', async (_e, args: {
     sessionId: string;
     x: number;
     y: number;
@@ -260,7 +274,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_type ─────────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_type', async (_e, args: {
+  handleUserInput('rdp_type', async (_e, args: {
     sessionId: string;
     text: string;
     delayMs?: number;
@@ -274,7 +288,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_send_key ─────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_send_key', async (_e, args: {
+  handleUserInput('rdp_send_key', async (_e, args: {
     sessionId: string;
     key: string;
     modifiers?: string[];
@@ -288,7 +302,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_key_down ─────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_key_down', async (_e, args: {
+  handleUserInput('rdp_key_down', async (_e, args: {
     sessionId: string;
     key: string;
     code: string;
@@ -301,7 +315,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_key_up ───────────────────────────────────────────────────────
 
-  ipcMain.handle('rdp_key_up', async (_e, args: {
+  handleUserInput('rdp_key_up', async (_e, args: {
     sessionId: string;
     key: string;
     code: string;
@@ -339,7 +353,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_clipboard_send ───────────────────────────────────────────
 
-  ipcMain.handle('rdp_clipboard_send', async (_e, args: {
+  handleUserInput('rdp_clipboard_send', async (_e, args: {
     sessionId: string;
     text: string;
   }) => {
@@ -350,7 +364,7 @@ export function registerRdpHandlers(): void {
 
   // ── rdp_clipboard_sync ───────────────────────────────────────────
 
-  ipcMain.handle('rdp_clipboard_sync', async (_e, args: {
+  handleUserInput('rdp_clipboard_sync', async (_e, args: {
     sessionId: string;
   }) => {
     const session = rdpManager.get(args.sessionId);

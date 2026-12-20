@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Checkbox, Spinner } from "../ui";
+import { Checkbox, SECTION_LABEL_CLASS, Spinner } from "../ui";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -81,7 +81,7 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
       const rowKeys: SyncRowKey[] = loaded.preview.rows.filter((r) => rows.has(rowKeyString(r.row))).map((r) => r.row);
       const fieldKeys: SyncRegKey[] = loaded.preview.fields.filter((f) => fields.has(regKeyString(f.key))).map((f) => f.key);
       const res = await syncApi.undoApply(loaded.snapshot.id, rowKeys, fieldKeys);
-      toast.success(`Undid ${plural(res.applied, "change")}.`);
+      toast.success(`Undid ${plural(res.applied, "change")}`);
       await keepChanges();
     } catch (err) {
       toast.error("Could not undo", errorText(err, "Try again."));
@@ -112,7 +112,7 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
       {loaded && (
         <>
           <p>Undo only changes what you select. Nothing else changes.</p>
-          {loaded.preview.rows.length > 0 && <p className="text-label font-semibold text-ink">Deleted items</p>}
+          {loaded.preview.rows.length > 0 && <p className={SECTION_LABEL_CLASS}>Deleted items</p>}
           <div className="max-h-48 overflow-y-auto">
             {loaded.preview.rows.map((r) => (
               <Checkbox
@@ -127,7 +127,7 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
               </Checkbox>
             ))}
           </div>
-          {loaded.preview.fields.length > 0 && <p className="text-label font-semibold text-ink">Changed fields (optional)</p>}
+          {loaded.preview.fields.length > 0 && <p className={SECTION_LABEL_CLASS}>Changed fields (optional)</p>}
           <div className="max-h-40 overflow-y-auto">
             {loaded.preview.fields.map((f) => (
               <Checkbox

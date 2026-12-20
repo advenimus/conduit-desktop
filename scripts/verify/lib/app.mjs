@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { REPO, dropForeignSignalHandlers } from './run-context.mjs';
 import { electronBinary, writeLauncher } from './launcher.mjs';
 import { redact } from './redact.mjs';
-import { withTimeout } from './ui.mjs';
+import { invoke, withTimeout } from './ui.mjs';
 
 export { buildForRun, startVite } from './app-build.mjs';
 export { electronBinary } from './launcher.mjs';
@@ -47,21 +47,63 @@ function existingSettings(file) {
 }
 
 /**
- * First-run dialogs off by default: onboarding, What's New, engine picker, telemetry. A relaunch of
- * the same device keeps what the app saved before (recent vaults, backup folder, idle lock).
+ * First-run dialogs off by default: onboarding, What's New, the external agents notice, engine
+ * picker, telemetry. "Allow external agents" starts on, because most suites drive the app through an
+ * MCP server the harness starts itself (an external agent); pass
+ * `settings: {allow_external_agents: undefined}` for the app's own default (off). External agents run
+ * in Full auto; pass `settings: {external_agent_mode: undefined}` for the app's own start (Ask for
+ * changes). "Name chats automatically" starts off, so a chat keeps its first message as its title and the
+ * provider stand-ins see only the chat; pass `settings: {name_chats_automatically: true}` to name chats.
+ * A relaunch of the
+ * same device keeps what the app saved before (recent vaults, backup folder, idle lock, the switch).
  */
+export function seededSettings(existing, overrides) {
+  return {
+    onboarding_completed: true,
+    last_seen_whats_new_version: APP_VERSION,
+    analytics_opt_out: true,
+    external_agents_notice_seen: true,
+    allow_external_agents: true,
+    // The harness's MCP clients are external agents; Full auto keeps suites that do not test the
+    // approval mode free of questions they do not answer. Always-ask actions still ask.
+    external_agent_mode: 'full_auto',
+    name_chats_automatically: false,
+    ...existing,
+    ...overrides,
+  };
+}
+
+/**
+ * The agent rules the app seals with a key only it holds (electron/services/agent-rules-seal.ts). A
+ * value written into the file from outside is not the app's, so it is reset at start: the harness
+ * leaves them in the file as the app last saved them and sets them through the app's own save.
+ */
+const SEALED_RULES = ['allow_external_agents', 'external_agent_mode', 'chat_approval_mode'];
+const SEALED_IN_FILE = [...SEALED_RULES, 'trusted_vaults', 'agent_rules_tag'];
+/** What a new install holds, set for a sealed rule a scenario passes as undefined (electron/ipc/settings.ts defaults). */
+const APP_START = { allow_external_agents: false, external_agent_mode: 'ask_for_changes' };
+
+/** Writes the seeded settings but the sealed rules; returns the sealed rules to set once the app runs. */
 function seedSettings(dataDir, overrides) {
   fs.mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, 'settings.json');
-  const settings = {
-    onboarding_completed: true,
-    last_seen_whats_new_version: APP_VERSION,
-    engine_picker_completed: true,
-    analytics_opt_out: true,
-    ...existingSettings(file),
-    ...overrides,
-  };
-  fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+  const existing = existingSettings(file);
+  const settings = seededSettings(existing, overrides);
+  const written = { ...settings };
+  for (const key of SEALED_IN_FILE) {
+    if (key in existing) written[key] = existing[key];
+    else delete written[key];
+  }
+  fs.writeFileSync(file, `${JSON.stringify(written, null, 2)}\n`);
+  const wanted = (key) => (settings[key] === undefined && key in overrides ? APP_START[key] : settings[key]);
+  return Object.fromEntries(SEALED_RULES.filter((key) => wanted(key) !== undefined).map((key) => [key, wanted(key)]));
+}
+
+/** Sets the sealed rules through the app's own save, as the Settings screen does, when the app holds others. */
+async function setSealedRules(device, rules) {
+  const held = await invoke(device, 'settings_get');
+  if (Object.entries(rules).every(([key, value]) => JSON.stringify(held[key]) === JSON.stringify(value))) return;
+  await invoke(device, 'settings_save', { settings: { ...held, ...rules } });
 }
 
 function deviceEnv(extra) {
@@ -119,7 +161,7 @@ export async function launchDevice(run, env, name, opts = {}) {
   const appData = path.join(root, 'appData');
   const dataDir = path.join(appData, 'conduit', 'conduit-dev');
   fs.mkdirSync(home, { recursive: true });
-  seedSettings(dataDir, opts.settings ?? {});
+  const sealedRules = seedSettings(dataDir, opts.settings ?? {});
   const launcher = writeLauncher(root, { version: APP_VERSION });
   const mainLog = run.logPath(`${name}.main.log`);
   const rendererLog = run.logPath(`${name}.renderer.log`);
@@ -149,6 +191,7 @@ export async function launchDevice(run, env, name, opts = {}) {
   device.page = await mainWindow(app, env.devServerUrl);
   attachRendererLog(device.page, rendererLog);
   await device.page.waitForLoadState('domcontentloaded', { timeout: LAUNCH_TIMEOUT_MS });
+  await setSealedRules(device, sealedRules);
   return device;
 }
 
@@ -190,7 +233,9 @@ export async function quitDevice(device, { timeoutMs = QUIT_TIMEOUT_MS } = {}) {
     return 'not running';
   }
   await withTimeout(
-    device.app.evaluate(({ app }) => {
+    device.app.evaluate(({ app, powerMonitor }) => {
+      // Not a user quit: the way the system ending the session is told, so the quit question stays out of test runs.
+      powerMonitor.emit('shutdown');
       setTimeout(() => app.quit(), 50);
     }),
     5_000,

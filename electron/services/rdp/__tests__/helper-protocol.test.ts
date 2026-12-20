@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { RdpEngineConfig } from '../engine.js';
-import { buildHelperConnectConfig, helperErrorMessage, parseHelperError, parseHelperJson } from '../engines/helper-protocol.js';
+import { buildHelperConnectConfig, helperErrorMessage, parseHelperCertRequest, parseHelperError, parseHelperJson } from '../engines/helper-protocol.js';
 
 const base: RdpEngineConfig = {
   host: '10.0.0.5',
@@ -15,13 +15,13 @@ const base: RdpEngineConfig = {
 
 describe('buildHelperConnectConfig', () => {
   it('omits gateway when there is none', () => {
-    const cfg = buildHelperConnectConfig(base);
+    const cfg = buildHelperConnectConfig(base, '/data/freerdp');
     expect('gateway' in cfg).toBe(false);
     expect(cfg).toMatchObject({ host: '10.0.0.5', port: 3389, domain: '', enableGfx: true, drives: [] });
   });
 
   it('prefers the hostname alias over the host', () => {
-    expect(buildHelperConnectConfig({ ...base, hostname: 'pc01.corp.local' }).host).toBe('pc01.corp.local');
+    expect(buildHelperConnectConfig({ ...base, hostname: 'pc01.corp.local' }, '/data/freerdp').host).toBe('pc01.corp.local');
   });
 
   it('sends the gateway with host = gateway hostname', () => {
@@ -36,7 +36,7 @@ describe('buildHelperConnectConfig', () => {
         transport: 'http',
         bypassLocal: true,
       },
-    });
+    }, '/data/freerdp');
     expect(cfg.gateway).toEqual({
       host: 'gw.corp.example',
       port: 8443,
@@ -46,6 +46,26 @@ describe('buildHelperConnectConfig', () => {
       transport: 'http',
       bypassLocal: true,
     });
+  });
+});
+
+describe('FreeRDP config folder', () => {
+  it('names the folder the helper keeps FreeRDP in', () => {
+    expect(buildHelperConnectConfig(base, '/data/freerdp').configDir).toBe('/data/freerdp');
+  });
+});
+
+describe('parseHelperCertRequest', () => {
+  it('reads the id, address, hop and certificate', () => {
+    const payload = Buffer.from(JSON.stringify({ id: 3, host: 'gw.example', port: 443, hop: 'gateway', mismatch: true, changed: true, pem: 'PEM' }));
+    expect(parseHelperCertRequest(payload)).toEqual({ id: 3, host: 'gw.example', port: 443, hop: 'gateway', changed: true, pem: 'PEM' });
+  });
+
+  it('rejects a request without an id, host or valid port', () => {
+    expect(parseHelperCertRequest(Buffer.from('{"host":"h","port":3389}'))).toBeNull();
+    expect(parseHelperCertRequest(Buffer.from('{"id":1,"host":"","port":3389}'))).toBeNull();
+    expect(parseHelperCertRequest(Buffer.from('{"id":1,"host":"h","port":70000}'))).toBeNull();
+    expect(parseHelperCertRequest(Buffer.from('not json'))).toBeNull();
   });
 });
 

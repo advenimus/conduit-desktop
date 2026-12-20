@@ -36,7 +36,7 @@ describe("GalleryApp", () => {
     window.history.replaceState(null, "", "/gallery.html?scheme=forest&mode=light");
     render(<GalleryApp />);
     await act(async () => {});
-    for (const id of ["focus", "buttons", "fields", "navigation", "overlays", "rows", "display", "icons"]) {
+    for (const id of ["focus", "buttons", "fields", "navigation", "overlays", "rows", "display", "content", "icons"]) {
       expect(document.querySelector(`[data-gallery-section="${id}"]`)).not.toBeNull();
     }
     expect(document.querySelector('[data-gallery-section="workbench"]')).toBeNull();

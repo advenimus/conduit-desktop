@@ -6,19 +6,22 @@ import PasswordGenerateButton from "../../tools/PasswordGenerateButton";
 import SshKeyGenerateButton from "../../tools/SshKeyGenerateButton";
 import { toast } from "../../common/Toast";
 import PasswordHistoryDialog from "../../vault/PasswordHistoryDialog";
-import { Card, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
+import { Hint, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
 import TotpSection, { type TotpSectionProps } from "./TotpSection";
+import SavedSecretNote from "../SavedSecretNote";
+import { useFieldError } from "../useFieldError";
+import { hasSecret, typeSecret, type SecretDraft } from "../../../lib/savedSecret";
 
 interface CredentialsTabProps extends TotpSectionProps {
   entryType: EntryType;
   username: string;
   setUsername: (v: string) => void;
-  password: string;
-  setPassword: (v: string) => void;
+  password: SecretDraft;
+  setPassword: (v: SecretDraft) => void;
   domain: string;
   setDomain: (v: string) => void;
-  privateKey: string;
-  setPrivateKey: (v: string) => void;
+  privateKey: SecretDraft;
+  setPrivateKey: (v: SecretDraft) => void;
   credentialId: string | null;
   credentialName: string | null;
   onShowCredentialPicker: () => void;
@@ -38,6 +41,8 @@ interface CredentialsTabProps extends TotpSectionProps {
   onSshAuthMethodChange?: (method: string | null) => void;
   // Validation
   usernameRequired?: boolean;
+  /** A save was tried: required fields show their errors even if never visited. */
+  showErrors?: boolean;
 }
 
 
@@ -48,7 +53,7 @@ const DEFAULT_AUTH = "default";
 
 const SSH_AUTH_OPTIONS = [
   { value: DEFAULT_AUTH, label: "Default" },
-  { value: "key", label: "SSH Key" },
+  { value: "key", label: "SSH key" },
   { value: "password", label: "Password" },
 ];
 
@@ -78,8 +83,10 @@ export default function CredentialsTab({
   sshAuthMethod,
   onSshAuthMethodChange,
   usernameRequired,
+  showErrors = false,
   ...totp
 }: CredentialsTabProps) {
+  const usernameError = useFieldError(showErrors, Boolean(usernameRequired && !username.trim()));
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordHistory, setShowPasswordHistory] = useState(false);
   const [showPrivateKey, setShowPrivateKey] = useState(false);
@@ -90,7 +97,8 @@ export default function CredentialsTab({
   const isSshKey = entryType === "credential" && credentialType === "ssh_key";
   const showTotpSection = !isSshKey && !!totp.setTotpSecret;
   const showUsername = entryType !== "vnc";
-  const showPrivateKeyField = entryType === "ssh" || entryType === "credential";
+  // A plain password has no use for a key, but one that already holds a key keeps showing it.
+  const showPrivateKeyField = entryType === "ssh" || (entryType === "credential" && (credentialType === "ssh_key" || hasSecret(privateKey)));
   const showDomain = entryType === "credential";
 
   const handleCopyPublicKey = async () => {
@@ -107,11 +115,12 @@ export default function CredentialsTab({
   return (
     <div className="space-y-4">
       {showUsername && !isSshKey && (
-        <Field label={usernameRequired ? "Username *" : "Username"}>
+        <Field label="Username" required={usernameRequired}>
           <TextInput
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            invalid={Boolean(usernameRequired && !username.trim())}
+            onBlur={usernameError.onBlur}
+            invalid={usernameError.shown}
           />
         </Field>
       )}
@@ -122,12 +131,12 @@ export default function CredentialsTab({
             <TextInput
               id={passwordId}
               type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              value={password.typed}
+              onChange={(e) => setPassword(typeSecret(password, e.target.value))}
               style={{ paddingRight: TRAILING_PADDING }}
             />
             <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
-              <PasswordGenerateButton onPasswordGenerated={setPassword} />
+              <PasswordGenerateButton onPasswordGenerated={(v) => setPassword(typeSecret(password, v))} />
               {isEditing && entryId && (
                 <IconButton size="sm" icon="history" label="Password history" onClick={() => setShowPasswordHistory(true)} />
               )}
@@ -139,6 +148,7 @@ export default function CredentialsTab({
               />
             </div>
           </div>
+          <SavedSecretNote draft={password} what="password" onChange={setPassword} />
         </Field>
       )}
 
@@ -151,21 +161,21 @@ export default function CredentialsTab({
       {showTotpSection && <TotpSection {...totp} />}
 
       {showPrivateKeyField && (
-        <Field label="Private Key" group htmlFor={privateKeyId}>
+        <Field label="Private key" group htmlFor={privateKeyId}>
           <div className="relative">
             <Textarea
               id={privateKeyId}
-              value={privateKey}
-              onChange={(e) => setPrivateKey(e.target.value)}
+              value={privateKey.typed}
+              onChange={(e) => setPrivateKey(typeSecret(privateKey, e.target.value))}
               rows={3}
-              className={`font-mono ${!showPrivateKey && privateKey ? "blur-sm select-none focus:blur-none focus:select-auto" : ""}`}
+              className={`font-mono ${!showPrivateKey && privateKey.typed ? "blur-sm select-none focus:blur-none focus:select-auto" : ""}`}
               style={{ resize: "none", paddingRight: TRAILING_PADDING }}
             />
             <div className="absolute right-1 top-1 flex items-center gap-1">
               <SshKeyGenerateButton
-                onKeyGenerated={setPrivateKey}
+                onKeyGenerated={(key) => setPrivateKey(typeSecret(privateKey, key))}
                 onFullKeyGenerated={(result) => {
-                  setPrivateKey(result.privateKey);
+                  setPrivateKey(typeSecret(privateKey, result.privateKey));
                   setPublicKey?.(result.publicKey);
                   setFingerprint?.(result.fingerprint);
                   onCredentialTypeChange?.("ssh_key");
@@ -179,29 +189,25 @@ export default function CredentialsTab({
               />
             </div>
           </div>
+          <SavedSecretNote draft={privateKey} what="private key" onChange={setPrivateKey} />
         </Field>
       )}
 
       {/* Shown for SSH entries when both a key and a password are present */}
-      {(entryType === "ssh" || entryType === "credential") && privateKey.trim() && password.trim() && onSshAuthMethodChange && (
-        <Card className="space-y-3">
-          <p className="text-meta font-semibold text-ink-muted">SSH Authentication</p>
+      {(entryType === "ssh" || entryType === "credential") && hasSecret(privateKey) && hasSecret(password) && onSshAuthMethodChange && (
+        <Field label="Sign in with" group>
           <SegmentedControl
             options={SSH_AUTH_OPTIONS}
             value={sshAuthMethod ?? DEFAULT_AUTH}
             onChange={(v) => onSshAuthMethodChange(v === DEFAULT_AUTH ? null : v)}
-            className="w-full [&>button]:flex-1 [&>button]:justify-center"
           />
-          <p className="text-meta text-ink-muted">
-            Choose which method to use when connecting. &ldquo;Default&rdquo; uses the global setting from Settings.
-          </p>
-        </Card>
+          <Hint className="mt-1">Default follows Settings.</Hint>
+        </Field>
       )}
 
       {isSshKey && setPublicKey && (
-        <Card className="space-y-3">
-          <p className="text-meta font-semibold text-ink-muted">SSH Key Metadata</p>
-          <Field label="Public Key" group htmlFor={publicKeyId}>
+        <>
+          <Field label="Public key" group htmlFor={publicKeyId}>
             <div className="relative">
               <Textarea
                 id={publicKeyId}
@@ -219,19 +225,19 @@ export default function CredentialsTab({
           <Field label="Fingerprint">
             <TextInput value={fingerprint ?? ""} readOnly className="cursor-default font-mono" />
           </Field>
-        </Card>
+        </>
       )}
 
       {isConnection && (
-        <Field label="Linked Credential" group>
+        <Field label="Linked credential" group>
           <button
             type="button"
             onClick={onShowCredentialPicker}
-            className="h-control w-full rounded border border-input-border bg-input px-1.5 text-left text-body text-(--c-input-fg) hover:border-(--c-control-border)"
+            className="h-control w-full rounded-md border border-input-border bg-input px-2 text-left text-body text-(--c-input-fg) transition-colors hover:border-(--c-control-border)"
           >
             {credentialId
               ? credentialName ?? "Unknown credential"
-              : <span className="text-(--c-input-placeholder)">None (use inline credentials)</span>}
+              : <span className="text-(--c-input-placeholder)">None, use the entry's own login</span>}
           </button>
         </Field>
       )}

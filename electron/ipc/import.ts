@@ -8,6 +8,7 @@ import { AppState } from '../services/state.js';
 import { parseRdmFile, mapToPreviewEntries } from '../services/import/rdm-parser.js';
 import { executeImport, detectDuplicates } from '../services/import/rdm-importer.js';
 import type { ImportPreviewEntry, ImportResult, DuplicateStrategy } from '../services/import/types.js';
+import { vaultFor } from './named-vault.js';
 
 export function registerImportHandlers(): void {
   const state = AppState.getInstance();
@@ -31,13 +32,13 @@ export function registerImportHandlers(): void {
     'import_parse_rdm',
     async (
       _e,
-      args: { filePath: string },
+      args: { filePath: string; vaultId?: unknown },
     ): Promise<ImportPreviewEntry[]> => {
+      const vault = vaultFor(state, args).vault;
       const rawEntries = parseRdmFile(args.filePath);
       const entries = mapToPreviewEntries(rawEntries);
 
       // Detect duplicates if vault is unlocked
-      const vault = state.getActiveVault();
       if (vault.isUnlocked()) {
         detectDuplicates(entries, vault);
       }
@@ -55,9 +56,10 @@ export function registerImportHandlers(): void {
         filePath: string;
         maxEntries?: number;
         duplicateStrategy?: DuplicateStrategy;
+        vaultId?: unknown;
       },
     ): Promise<ImportResult> => {
-      const vault = state.getActiveVault();
+      const vault = vaultFor(state, args).vault;
       if (!vault.isUnlocked()) {
         throw new Error('Vault must be unlocked to import');
       }
@@ -86,7 +88,7 @@ export function registerImportHandlers(): void {
     async (_e, args: { result: ImportResult }): Promise<boolean> => {
       const win = AppState.getInstance().getMainWindow() ?? null;
       const saveResult = await dialog.showSaveDialog(win!, {
-        title: 'Save Import Log',
+        title: 'Save import log',
         defaultPath: `conduit-import-${new Date().toISOString().slice(0, 10)}.log`,
         filters: [
           { name: 'Log Files', extensions: ['log', 'txt'] },

@@ -16,7 +16,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { safeStorage } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
+import { requireAccountId } from './account-id.js';
 import { getDataDir } from '../env-config.js';
+import { createTeamKeyStore } from './team-key-store.js';
+import { generateRecoveryCode } from './recovery-code.js';
+import { createIdentityPinStore, type IdentityPinStore } from './identity-pin-store.js';
 
 // ---------- Constants ----------
 
@@ -28,32 +32,6 @@ const TAG_LEN = 16;
 const RECOVERY_PBKDF2_ITERATIONS = 600_000;
 const RECOVERY_SALT_LEN = 32;
 const RECOVERY_KEY_LEN = 32;
-
-/** BIP39-inspired wordlist (128 words for 6-word passphrases with ~42 bits of entropy) */
-const WORD_LIST = [
-  'bridge', 'castle', 'falcon', 'garden', 'mirror', 'thunder',
-  'anchor', 'breeze', 'candle', 'dagger', 'ember', 'forest',
-  'glacier', 'harbor', 'island', 'jungle', 'knight', 'lantern',
-  'marble', 'nebula', 'oracle', 'phoenix', 'quartz', 'raven',
-  'silver', 'temple', 'umbra', 'voyage', 'willow', 'zenith',
-  'alpine', 'beacon', 'cipher', 'dragon', 'eclipse', 'flare',
-  'granite', 'horizon', 'ivory', 'jasper', 'kindle', 'lotus',
-  'mystic', 'nimbus', 'obsidian', 'prism', 'quasar', 'riddle',
-  'storm', 'thorn', 'atlas', 'blaze', 'coral', 'drift',
-  'echo', 'frost', 'grove', 'haze', 'iron', 'jade',
-  'kite', 'loom', 'mist', 'nova', 'opal', 'pulse',
-  'quest', 'reef', 'sage', 'tide', 'vale', 'wren',
-  'axis', 'bolt', 'crest', 'dawn', 'edge', 'fern',
-  'gate', 'helm', 'ink', 'jewel', 'key', 'lark',
-  'maze', 'nest', 'oath', 'peak', 'ray', 'seal',
-  'spark', 'trail', 'urn', 'vine', 'wave', 'yarn',
-  'arch', 'brim', 'cliff', 'dove', 'elm', 'forge',
-  'glow', 'husk', 'isle', 'jet', 'knot', 'leaf',
-  'moth', 'node', 'ore', 'pine', 'ring', 'shard',
-  'tower', 'tusk', 'vault', 'whirl', 'zinc', 'bloom',
-  'crown', 'dusk', 'flame', 'grip', 'hawk', 'lamp',
-  'marsh', 'north',
-];
 
 // ---------- Identity Key Pair (X25519) ----------
 
@@ -85,53 +63,32 @@ export function derivePublicKey(privateDer: Buffer): Buffer {
   return publicKeyObj.export({ type: 'spki', format: 'der' }) as Buffer;
 }
 
-/**
- * Store the private key encrypted with Electron's safeStorage (OS keychain).
- * Written to `{dataDir}/conduit-identity-key-{userId}.enc`.
- */
-export function storePrivateKey(privateDer: Buffer, userId: string): void {
-  const dataDir = getDataDir();
-  fs.mkdirSync(dataDir, { recursive: true });
+const teamKeys = createTeamKeyStore({ source: () => ({ store: safeStorage, platform: process.platform }), dataDir: getDataDir });
 
-  const filePath = path.join(dataDir, `conduit-identity-key-${userId}.enc`);
-
-  if (!safeStorage.isEncryptionAvailable()) {
-    // Fallback: store base64-encoded (less secure, but functional)
-    fs.writeFileSync(filePath, privateDer.toString('base64'), 'utf-8');
-    return;
-  }
-
-  const encrypted = safeStorage.encryptString(privateDer.toString('base64'));
-  fs.writeFileSync(filePath, encrypted);
+/** Store the private key sealed by the OS secure store, or for this run only where nothing protects it. */
+export function storePrivateKey(privateDer: Buffer, userId: string): Promise<void> {
+  return teamKeys.store(privateDer, userId);
 }
 
-/**
- * Load the private key from the user-scoped encrypted file.
- * Returns null if no key exists for this user.
- */
-export function loadPrivateKey(userId: string): Buffer | null {
-  const dataDir = getDataDir();
-  const filePath = path.join(dataDir, `conduit-identity-key-${userId}.enc`);
-
-  if (!fs.existsSync(filePath)) return null;
-
-  const raw = fs.readFileSync(filePath);
-
-  if (!safeStorage.isEncryptionAvailable()) {
-    return Buffer.from(raw.toString('utf-8'), 'base64');
-  }
-
-  const b64 = safeStorage.decryptString(raw);
-  return Buffer.from(b64, 'base64');
+/** This user's private key on this computer, or null. */
+export function loadPrivateKey(userId: string): Promise<Buffer | null> {
+  return teamKeys.load(userId);
 }
 
-/**
- * Check if a local identity private key exists for a specific user.
- */
-export function hasPrivateKey(userId: string): boolean {
-  const dataDir = getDataDir();
-  const filePath = path.join(dataDir, `conduit-identity-key-${userId}.enc`);
-  return fs.existsSync(filePath);
+/** Whether this computer has a usable private key for this user. */
+export function hasPrivateKey(userId: string): Promise<boolean> {
+  return teamKeys.has(userId);
+}
+
+/** The teammates' identity public keys this computer trusts, sealed beside the team key. */
+export const identityPins: IdentityPinStore = createIdentityPinStore({
+  source: () => ({ store: safeStorage, platform: process.platform }),
+  dir: getDataDir,
+});
+
+/** At start: no unsealed or weakly sealed team key stays on disk. */
+export function sweepTeamKeyCopies(): Promise<void> {
+  return teamKeys.sweep();
 }
 
 // ---------- VEK (Vault Encryption Key) ----------
@@ -278,19 +235,9 @@ export function unwrapVEK(
 
 // ---------- Recovery Passphrase ----------
 
-/**
- * Generate a 6-word recovery passphrase from 128 bits of entropy.
- * Each word is selected from a 128-word list (7 bits per word × 6 = 42 bits).
- * The remaining entropy comes from the random byte selection.
- */
+/** A new recovery passphrase: a 140-bit code (recovery-code.ts). */
 export function generateRecoveryPassphrase(): string {
-  const bytes = crypto.randomBytes(6);
-  const words: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const idx = bytes[i] % WORD_LIST.length;
-    words.push(WORD_LIST[idx]);
-  }
-  return words.join(' - ');
+  return generateRecoveryCode();
 }
 
 /**
@@ -367,7 +314,7 @@ export function decryptPrivateKeyFromRecovery(
  */
 export function getOrCreateDeviceId(userId: string): string {
   const dataDir = getDataDir();
-  const filePath = path.join(dataDir, `conduit-device-id-${userId}`);
+  const filePath = path.join(dataDir, `conduit-device-id-${requireAccountId(userId)}`);
 
   if (fs.existsSync(filePath)) {
     const existing = fs.readFileSync(filePath, 'utf-8').trim();

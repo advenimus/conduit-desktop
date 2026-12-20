@@ -5,7 +5,7 @@
  * Handles both WebView2 (via pipe) and Chromium (via WebContentsView) paths.
  */
 
-import type { WebView2Session } from './webview2-session.js';
+import type { WebView2Scripts, WebView2Session } from './webview2-session.js';
 import type { WebTab } from './tab.js';
 import {
   buildDiscoveryScript,
@@ -14,6 +14,10 @@ import {
   type DiscoveryResult,
   type FillResult,
 } from './autofill.js';
+import { COPY_GUARD_WORLD } from './copy-guard.js';
+import { finite } from './page-input-scripts.js';
+import { loginFillScript } from './field-fill.js';
+import { inCheckedDocument } from './page-document.js';
 import {
   buildSelectorPickerScript,
   buildCancelPickerScript,
@@ -67,7 +71,8 @@ export async function fillFields(
 ): Promise<FillResult> {
   if (wv2) {
     console.log(`[autofill] fillFields (wv2) session=${sessionId.slice(0, 8)}`);
-    const raw = await wv2.executeScript(
+    // Into the document the caller just found on the login's site, never the next one.
+    const raw = await wv2.inShownDocument().executeScript(
       buildFillScript(userSelector, pwSelector, username, password),
     );
     return safeParse<FillResult>(raw);
@@ -75,9 +80,11 @@ export async function fillFields(
 
   if (!tab?.view) throw new Error(`No webview for session ${sessionId}`);
   console.log(`[autofill] fillFields session=${sessionId.slice(0, 8)} userSelector=${userSelector ?? 'none'} pwSelector=${pwSelector ? 'set' : 'none'}`);
-  const raw = await tab.view.webContents.executeJavaScript(
-    buildFillScript(userSelector, pwSelector, username, password),
-  );
+  // Into the page the caller just found on the login's site, never the next one (page-document.ts).
+  const contents = tab.view.webContents;
+  const raw = await inCheckedDocument(contents, () => tab.page, () => contents.executeJavaScriptInIsolatedWorld(COPY_GUARD_WORLD, [
+    { code: loginFillScript(userSelector, pwSelector, username, password) },
+  ])) as string;
   const result = JSON.parse(raw) as FillResult;
   if (result.error) {
     console.error(`[autofill] fill script error: ${result.error}`);
@@ -92,7 +99,7 @@ export async function fillFields(
 // ──────────────────────────────────────────────────────────────
 
 export async function clickElement(
-  wv2: WebView2Session | undefined,
+  wv2: WebView2Scripts | undefined,
   tab: WebTab | undefined,
   sessionId: string,
   selector: string,
@@ -124,7 +131,7 @@ export function waitForPageChange(
   if (wv2) {
     console.log(`[autofill] waitForPageChange (wv2) session=${sessionId.slice(0, 8)} timeout=${timeoutMs}ms`);
     return new Promise<void>((resolve) => {
-      const mutationScript = `(function(){return new Promise(function(resolve){var observer=new MutationObserver(function(mutations){var significant=mutations.some(function(m){return m.addedNodes.length>2||m.removedNodes.length>2});if(significant){observer.disconnect();resolve(true)}});observer.observe(document.body,{childList:true,subtree:true});setTimeout(function(){observer.disconnect();resolve(false)},${timeoutMs})})})()`;
+      const mutationScript = `(function(){return new Promise(function(resolve){var observer=new MutationObserver(function(mutations){var significant=mutations.some(function(m){return m.addedNodes.length>2||m.removedNodes.length>2});if(significant){observer.disconnect();resolve(true)}});observer.observe(document.body,{childList:true,subtree:true});setTimeout(function(){observer.disconnect();resolve(false)},${JSON.stringify(finite(timeoutMs, 'timeoutMs'))})})})()`;
       const timer = setTimeout(() => resolve(), timeoutMs);
       wv2.executeScript(mutationScript)
         .then(() => { clearTimeout(timer); resolve(); })
@@ -162,7 +169,7 @@ export function waitForPageChange(
           if (significant) { observer.disconnect(); resolve(true); }
         });
         observer.observe(document.body, { childList: true, subtree: true });
-        setTimeout(function() { observer.disconnect(); resolve(false); }, ${timeoutMs});
+        setTimeout(function() { observer.disconnect(); resolve(false); }, ${JSON.stringify(finite(timeoutMs, 'timeoutMs'))});
       })
     `).then((mutated) => done(mutated ? 'mutation' : 'mutation-timeout')).catch(() => done('mutation-error'));
 
@@ -178,6 +185,8 @@ export interface AutofillResult {
   success: boolean;
   phase: string;
   fieldsFilled: string[];
+  /** The password went into a password field, and Conduit's world noted it (field-fill.ts). */
+  passwordField?: boolean;
   error?: string;
 }
 
@@ -193,7 +202,11 @@ export async function executeAutofill(
     submitSelector?: string;
     multiStepLogin?: boolean;
   },
+  /** Checked before every fill, since the page can change while a login is under way. */
+  mayFill: () => boolean | Promise<boolean>,
 ): Promise<AutofillResult> {
+  const offSite: AutofillResult = { success: false, phase: 'site', fieldsFilled: [], error: 'This page is not on the site saved in the asset' };
+  if (!(await mayFill())) return offSite;
   try {
     console.log(`[autofill] executeAutofill session=${sessionId.slice(0, 8)} config=${JSON.stringify({ usernameSelector: config.usernameSelector, passwordSelector: config.passwordSelector, submitSelector: config.submitSelector, multiStepLogin: config.multiStepLogin })}`);
 
@@ -217,6 +230,7 @@ export async function executeAutofill(
         return { success: false, phase: 'discover', fieldsFilled: [], error: 'Could not find username field' };
       }
 
+      if (!(await mayFill())) return offSite;
       const fill1 = await fillFields(wv2, tab, sessionId, username, null, userSel, null);
       if (fill1.fieldsFilled.length === 0) {
         return { success: false, phase: 'fill_username', fieldsFilled: [], error: 'Failed to fill username field' };
@@ -237,22 +251,26 @@ export async function executeAutofill(
         return { success: false, phase: 'discover_password', fieldsFilled: fill1.fieldsFilled, error: 'Could not find password field on second page' };
       }
 
+      if (!(await mayFill())) return { ...offSite, fieldsFilled: fill1.fieldsFilled };
       const fill2 = await fillFields(wv2, tab, sessionId, null, password, null, pwSel2);
       return {
         success: true,
         phase: 'complete_multistep',
         fieldsFilled: [...fill1.fieldsFilled, ...fill2.fieldsFilled],
+        passwordField: fill2.passwordField === true,
       };
     } else {
       if (!userSel && !pwSel) {
         return { success: false, phase: 'discover', fieldsFilled: [], error: 'Could not find any login fields on this page' };
       }
 
+      if (!(await mayFill())) return offSite;
       const fill = await fillFields(wv2, tab, sessionId, username, password, userSel, pwSel);
       return {
         success: fill.fieldsFilled.length > 0,
         phase: 'complete',
         fieldsFilled: fill.fieldsFilled,
+        passwordField: fill.passwordField === true,
       };
     }
   } catch (err) {

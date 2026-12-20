@@ -46,14 +46,15 @@ describe("StartupStatus", () => {
     await mount();
     emit({ phase: "binary", message: "Building FreeRDP helper", detail: "cc -o helper" });
     const el = strip()!;
-    expect(el.className).toContain("h-6");
+    expect(el.className).toContain("h-7");
     expect(el.className).toContain("border-divider");
     expect(el.className).toContain("bg-shell");
-    expect(screen.getByText("FreeRDP Helper:").className).toContain("text-ink-muted");
+    expect(screen.getByText("FreeRDP helper:").className).toContain("text-ink-muted");
     expect(screen.getByText("Building FreeRDP helper").className).toContain("text-ink-secondary");
-    expect(screen.getByText("— cc -o helper").className).toContain("text-ink-faint");
+    expect(screen.getByText(": cc -o helper").className).toContain("text-ink-muted");
     expect(el.querySelector(".animate-indeterminate")?.className).toContain("bg-(--c-progress)");
-    expect(el.querySelector("svg")?.getAttribute("class")).toContain("text-info");
+    expect(el.querySelector("svg")?.getAttribute("class")).toContain("text-ink-muted");
+    expect(el.querySelector("svg")?.getAttribute("class")).not.toContain("animate-pulse");
   });
 
   it("uses the success tone when done and hides itself after 4 seconds", async () => {

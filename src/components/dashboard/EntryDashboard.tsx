@@ -1,28 +1,27 @@
-import { useEffect, useState, useCallback } from "react";
-import { generateTotpCode, type TotpResult } from "../../lib/totp";
+import { useEffect, useState } from "react";
+import { useEntryTotp } from "../../lib/entryTotp";
 import { useEntryStore } from "../../stores/entryStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { entryInfoSessionId } from "../../lib/dashboardSessions";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { toast } from "../common/Toast";
-import { invoke } from "../../lib/electron";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import PasswordHistoryDialog from "../vault/PasswordHistoryDialog";
 import EntryConflictInline from "../sync/EntryConflictInline";
 import NotesSecurityBanners from "../secrets/NotesSecurityBanners";
 import EntrySidePanel from "../knowledge/EntrySidePanel";
 import EntryMigrationBanner from "../knowledge/EntryMigrationBanner";
-import type { EntryFull, ResolvedCredential } from "../../types/entry";
-import {
-  CalendarIcon, ClockIcon, GlobeIcon, KeyIcon, LockIcon, ServerIcon, ShieldLockIcon, TagIcon, UserIcon
-} from "../../lib/icons";
-import { Button, IconButton } from "../ui";
-import { DetailLabel, DetailRow, TotpCountdown } from "./EntryDetailParts";
+import { withoutRepeatedTitle } from "../knowledge/kbUi";
+import type { EntryDetail, ResolvedCredential } from "../../types/entry";
+import { Button, cx, IconButton, PageHeader, Tag } from "../ui";
+import { DetailRow, TotpCountdown } from "./EntryDetailParts";
 import { errorText } from "../../lib/errorText";
 import ReachabilityRow from "./entry/ReachabilityRow";
 import ConnectionHistorySection from "./entry/ConnectionHistorySection";
 import { isCheckable } from "./reachability/reachabilityTarget";
 import { typeLabel } from "./home/entryDisplay";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import { copyEntryPassword, copyEntrySecret } from "../../lib/entryLogin";
 
 const HISTORY_TYPES: ReadonlySet<string> = new Set(["ssh", "rdp", "vnc", "web", "command"]);
 
@@ -57,15 +56,29 @@ function formatRelativeDate(dateStr: string): string {
   return `${formatted} (${years}y ago)`;
 }
 
+const PREVIEW_CHARS = 500;
+
+/** The start of a document, cut at PREVIEW_CHARS and at the box height; the whole text is one click away in the header. */
+function DocumentPreview({ content: saved, name }: { content: string; name: string }) {
+  const content = withoutRepeatedTitle(saved, [name]);
+  if (!content.trim()) return <p className="mb-4 text-body text-ink-muted">Empty document</p>;
+  return (
+    <div className="mb-4">
+      <div className="max-h-40 overflow-hidden">
+        <MarkdownRenderer content={content.slice(0, PREVIEW_CHARS)} />
+      </div>
+      {content.length > PREVIEW_CHARS && <p className="mt-1 text-meta text-ink-muted">Showing the start of the document</p>}
+    </div>
+  );
+}
+
 export default function EntryDashboard({ entryId }: EntryDashboardProps) {
   const { entries, openEntry, updateEntry, getEntry, resolveCredential } = useEntryStore();
   const entry = entries.find((e) => e.id === entryId);
 
-  const [fullEntry, setFullEntry] = useState<EntryFull | null>(null);
+  const [fullEntry, setFullEntry] = useState<EntryDetail | null>(null);
   const [credential, setCredential] = useState<ResolvedCredential | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
   const [showPasswordHistory, setShowPasswordHistory] = useState(false);
-  const [totpResult, setTotpResult] = useState<TotpResult | null>(null);
 
   useEffect(() => {
     if (!entry) return;
@@ -79,44 +92,16 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
     }
   }, [entryId, entry, getEntry, resolveCredential]);
 
-  // TOTP code generation with 1s interval
-  const totpSecret = fullEntry?.totp_secret ?? null;
+  // The current code comes from the main process; the window never holds the seed.
+  const totpResult = useEntryTotp(fullEntry?.has_totp ? entryId : null);
   const totpConfig = fullEntry?.config as Record<string, unknown> | undefined;
-  const totpAlgorithm = (totpConfig?.totp_algorithm as string) ?? undefined;
-  const totpDigits = (totpConfig?.totp_digits as number) ?? undefined;
-  const totpPeriod = (totpConfig?.totp_period as number) ?? undefined;
   const totpIssuer = (totpConfig?.totp_issuer as string) ?? null;
   const totpLabel = (totpConfig?.totp_label as string) ?? null;
-
-  const updateTotp = useCallback(() => {
-    if (!totpSecret) {
-      setTotpResult(null);
-      return;
-    }
-    try {
-      const result = generateTotpCode({
-        secret: totpSecret,
-        algorithm: totpAlgorithm,
-        digits: totpDigits,
-        period: totpPeriod,
-      });
-      setTotpResult(result);
-    } catch {
-      setTotpResult(null);
-    }
-  }, [totpSecret, totpAlgorithm, totpDigits, totpPeriod]);
-
-  useEffect(() => {
-    updateTotp();
-    if (!totpSecret) return;
-    const interval = setInterval(updateTotp, 1000);
-    return () => clearInterval(interval);
-  }, [totpSecret, updateTotp]);
 
   if (!entry) {
     return (
       <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-body text-ink-faint">Entry not found</p>
+        <p className="text-body text-ink-muted">Entry not found</p>
       </div>
     );
   }
@@ -151,7 +136,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   const handleOpenExternal = async () => {
     try {
-      await invoke("entry_open_external", { id: entryId });
+      await vaultInvoke("entry_open_external", { id: entryId });
       toast.success("Opened in external app");
     } catch (err) {
       toast.error(errorText(err, "Failed to open externally"));
@@ -166,40 +151,42 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   // Determine displayed username/password
   const displayUsername = credential?.username ?? entry.username;
-  const displayPassword = fullEntry?.password ?? credential?.password ?? null;
+  // A saved password is never shown: the main process copies it.
+  const hasPassword = !!fullEntry?.has_password || !!credential?.has_password;
 
   return (
     <>
     <div className="flex-1 flex flex-col bg-editor overflow-hidden">
-      {/* Header */}
-      <div className="px-6 py-5 border-b border-divider flex-shrink-0">
-        <div className="flex items-center gap-4">
-          <div className="bg-well p-2.5 rounded-md">
-            <Icon size={24} className={colorResult.className} style={colorResult.style} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-title font-semibold text-ink truncate">{entry.name}</h2>
-            <p className="text-label text-ink-muted">{typeLabel(entry.entry_type)}</p>
-          </div>
-          <div className="flex items-center gap-0.5">
-            <IconButton
-              icon={entry.is_favorite ? "starFilled" : "star"}
-              label={entry.is_favorite ? "Remove from favorites" : "Add to favorites"}
-              onClick={handleToggleFavorite}
-              tone={entry.is_favorite ? "inherit" : "default"}
-              className={entry.is_favorite ? "text-favorite" : undefined}
-            />
-            <IconButton icon="pencil" label="Edit entry" onClick={handleEdit} />
-            {isConnectionType && (
-              <IconButton icon="externalLink" label="Open in external app" onClick={handleOpenExternal} />
-            )}
-          </div>
-          {entry.entry_type !== "credential" && (
-            <Button variant="primary" onClick={handleOpen}>
-              {entry.entry_type === "document" ? "Open Document" : "Open Session"}
-            </Button>
-          )}
-        </div>
+      <div className="shrink-0 border-b border-divider px-6 py-5">
+        <PageHeader
+          title={
+            <span className="flex min-w-0 items-center gap-2">
+              <Icon size={20} className={cx("shrink-0", colorResult.className)} style={colorResult.style} />
+              <span className="truncate">{entry.name}</span>
+            </span>
+          }
+          meta={typeLabel(entry.entry_type)}
+          actions={
+            <>
+              <div className="flex items-center gap-0.5">
+                <IconButton
+                  icon={entry.is_favorite ? "starFilled" : "star"}
+                  label={entry.is_favorite ? "Remove from favorites" : "Add to favorites"}
+                  onClick={handleToggleFavorite}
+                  tone={entry.is_favorite ? "inherit" : "default"}
+                  className={entry.is_favorite ? "text-favorite" : undefined}
+                />
+                <IconButton icon="pencil" label="Edit entry" onClick={handleEdit} />
+                {isConnectionType && <IconButton icon="externalLink" label="Open in external app" onClick={handleOpenExternal} />}
+              </div>
+              {entry.entry_type !== "credential" && (
+                <Button variant="primary" onClick={handleOpen}>
+                  {entry.entry_type === "document" ? "Open document" : "Open session"}
+                </Button>
+              )}
+            </>
+          }
+        />
       </div>
 
       <EntryConflictInline entryId={entryId} mode="detail" />
@@ -208,85 +195,45 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
       {/* Content area: details on the left, knowledge and notes on the right */}
       <div className="flex-1 min-h-0 flex">
-        {/* Left: Details */}
-        <div className="overflow-y-auto px-6 py-5 w-2/5 flex-shrink-0 border-r border-divider">
-          {/* Document preview */}
-          {entry.entry_type === "document" && (
-            <div className="mb-4">
-              {(() => {
-                const docContent = (entry.config as { content?: string })?.content ?? "";
-                if (docContent.trim()) {
-                  return (
-                    <div className="max-h-40 overflow-hidden relative">
-                      <MarkdownRenderer content={docContent.slice(0, 500)} />
-                      {docContent.length > 500 && (
-                        <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-editor to-transparent" />
-                      )}
-                    </div>
-                  );
-                }
-                return <p className="text-body text-ink-faint italic">Empty document</p>;
-              })()}
-            </div>
-          )}
+        <div className="w-2/5 shrink-0 overflow-y-auto border-r border-divider px-6 py-4">
+          {entry.entry_type === "document" && <DocumentPreview content={(entry.config as { content?: string })?.content ?? ""} name={entry.name} />}
 
-          {/* Connection details (non-document) */}
-          <div className="space-y-0">
+          <div>
             {entry.entry_type !== "document" && entry.host && (
               <DetailRow
                 label="Host"
-                icon={<ServerIcon size={16} />}
+                mono
                 value={`${entry.host}${entry.port ? `:${entry.port}` : ""}`}
-                actions={
-                  <IconButton size="sm" icon="copy" label="Copy host" onClick={() => copyToClipboard(entry.host!, "Host")} />
-                }
+                actions={<IconButton size="sm" icon="copy" label="Copy host" onClick={() => copyToClipboard(entry.host!, "Host")} />}
               />
             )}
             {isCheckable(entry) && <ReachabilityRow entry={entry} />}
             {entry.entry_type !== "document" && displayUsername && (
               <DetailRow
                 label="Username"
-                icon={<UserIcon size={16} />}
+                mono
                 value={displayUsername}
-                actions={
-                  <IconButton size="sm" icon="copy" label="Copy username" onClick={() => copyToClipboard(displayUsername, "Username")} />
-                }
+                actions={<IconButton size="sm" icon="copy" label="Copy username" onClick={() => copyToClipboard(displayUsername, "Username")} />}
               />
             )}
-            {entry.entry_type !== "document" && displayPassword && (
+            {entry.entry_type !== "document" && hasPassword && (
               <DetailRow
                 label="Password"
-                icon={<LockIcon size={16} />}
-                value={
-                  <span className="font-mono">
-                    {showPassword ? displayPassword : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
-                  </span>
-                }
+                mono
+                value={"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
                 actions={
-                  <div className="flex items-center gap-0.5">
-                    <IconButton
-                      size="sm"
-                      icon={showPassword ? "eyeOff" : "eye"}
-                      label={showPassword ? "Hide password" : "Reveal password"}
-                      onClick={() => setShowPassword(!showPassword)}
-                    />
-                    <IconButton size="sm" icon="copy" label="Copy password" onClick={() => copyToClipboard(displayPassword, "Password")} />
-                    <IconButton
-                      size="sm"
-                      icon="history"
-                      label="Password history"
-                      onClick={() => setShowPasswordHistory(true)}
-                    />
-                  </div>
+                  <>
+                    <IconButton size="sm" icon="copy" label="Copy password" onClick={() => void copyEntryPassword(entryId)} />
+                    <IconButton size="sm" icon="history" label="Password history" onClick={() => setShowPasswordHistory(true)} />
+                  </>
                 }
               />
             )}
             {totpResult && (
               <DetailRow
-                label="One-Time Password"
-                icon={<ShieldLockIcon size={16} />}
+                label="One-time password"
                 value={
-                  <div className="flex items-center gap-2">
+                  <span className="flex items-center gap-2">
                     <span className="font-mono tabular-nums">
                       {totpResult.code.slice(0, Math.ceil(totpResult.code.length / 2))}
                       {" "}
@@ -294,45 +241,36 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                     </span>
                     <TotpCountdown remaining={totpResult.remainingSeconds} period={totpResult.period} />
                     {totpIssuer && (
-                      <span className="text-label text-ink-faint">
+                      <span className="text-meta text-ink-muted">
                         {totpIssuer}{totpLabel ? ` (${totpLabel})` : ""}
                       </span>
                     )}
-                  </div>
+                  </span>
                 }
-                actions={
-                  <IconButton size="sm" icon="copy" label="Copy code" onClick={() => copyToClipboard(totpResult.code, "TOTP code")} />
-                }
+                actions={<IconButton size="sm" icon="copy" label="Copy code" onClick={() => void copyEntrySecret(entryId, "totp")} />}
               />
             )}
-            {entry.entry_type !== "document" && entry.domain && (
-              <DetailRow label="Domain" icon={<GlobeIcon size={16} />} value={entry.domain} />
-            )}
+            {entry.entry_type !== "document" && entry.domain && <DetailRow label="Domain" mono value={entry.domain} />}
             {entry.entry_type !== "document" && credential && credential.source !== "inline" && (
               <DetailRow
                 label="Credential"
-                icon={<KeyIcon size={16} />}
                 value={`${credential.source}${credential.source_entry_id ? " (entry)" : credential.source_folder_id ? " (folder)" : ""}`}
               />
             )}
             {entry.tags.length > 0 && (
-              <div className="py-3 border-b border-divider">
-                <DetailLabel>Tags</DetailLabel>
-                <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  {entry.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1 h-5 px-2 bg-well border border-card-border rounded-full text-label text-ink-secondary"
-                    >
-                      <TagIcon size={12} compact className="text-ink-faint" />
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
+              <DetailRow
+                label="Tags"
+                value={
+                  <span className="flex flex-wrap gap-1">
+                    {entry.tags.map((tag) => (
+                      <Tag key={tag}>{tag}</Tag>
+                    ))}
+                  </span>
+                }
+              />
             )}
-            <DetailRow label="Created" icon={<CalendarIcon size={16} />} value={formatRelativeDate(entry.created_at)} />
-            <DetailRow label="Modified" icon={<ClockIcon size={16} />} value={formatRelativeDate(entry.updated_at)} last />
+            <DetailRow label="Created" value={formatRelativeDate(entry.created_at)} />
+            <DetailRow label="Modified" value={formatRelativeDate(entry.updated_at)} />
           </div>
 
           {HISTORY_TYPES.has(entry.entry_type) && <ConnectionHistorySection entryId={entryId} />}

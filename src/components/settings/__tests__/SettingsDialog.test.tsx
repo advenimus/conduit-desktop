@@ -11,9 +11,11 @@ interface TabProps {
   onApplyDisplayScale?: (settings: Settings) => void;
 }
 
+vi.mock("../tabs/SyncTab", () => ({ default: () => <p>sync status</p> }));
 vi.mock("../SettingsNav", () => ({
   default: ({ onTabChange }: { onTabChange: (tab: string) => void }) => (
     <nav>
+      <button onClick={() => onTabChange("sync")}>nav sync</button>
       <button onClick={() => onTabChange("appearance")}>nav appearance</button>
       <button onClick={() => onTabChange("sessions/rdp")}>nav rdp</button>
     </nav>
@@ -24,6 +26,10 @@ vi.mock("../tabs/AppearanceTab", () => ({
     <button onClick={() => setSettings({ ...settings, icon_pack: "hugeicons", color_scheme: "ember" })}>preview hugeicons</button>
   ),
 }));
+vi.mock("../tabs/PhoneTab", () => ({ default: () => <p>phone page</p> }));
+vi.mock("../tabs/AccountTab", () => ({ default: () => <p>account body</p> }));
+vi.mock("../tabs/AiTab", () => ({ default: () => <p>chats and agents page</p> }));
+vi.mock("../tabs/SessionTerminalTab", () => ({ default: () => <p>terminal page</p> }));
 vi.mock("../tabs/SessionRdpTab", () => ({
   default: ({ settings, onApplyDisplayScale }: TabProps) => (
     <button onClick={() => onApplyDisplayScale?.({ ...settings, session_defaults_rdp: { ...settings.session_defaults_rdp, displayScale: 1.5 } })}>
@@ -76,6 +82,8 @@ describe("SettingsDialog display scale", () => {
     expect(saved.color_scheme).toBe("modern");
 
     fireEvent.click(screen.getByText("Cancel"));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(onClose).toHaveBeenCalled();
     expect(savedSettings()).toHaveLength(1);
   });
@@ -102,6 +110,58 @@ describe("SettingsDialog display scale", () => {
     expect(final.icon_pack).toBe("hugeicons");
     expect(final.color_scheme).toBe("ember");
     expect(final.session_defaults_rdp).toEqual({ displayScale: 1.5 });
+  });
+});
+
+describe("SettingsDialog footer on a page with nothing to save", () => {
+  const footerButtons = () => [...(screen.getByRole("dialog").lastElementChild as HTMLElement).querySelectorAll("button")].map((b) => b.textContent);
+
+  it("shows one Done button on a page of status and actions, which closes without saving", async () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog onClose={onClose} initialTab="sync" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    expect(footerButtons()).toEqual(["Done"]);
+    fireEvent.click(screen.getByText("Done"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(savedSettings()).toHaveLength(0);
+  });
+
+  it("opens the Phone page for the link ids of both old phone tabs, and ends it with one Done button", async () => {
+    for (const tab of ["remotes", "mobile"] as const) {
+      const { unmount } = render(<SettingsDialog onClose={vi.fn()} initialTab={tab} />);
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+      expect(screen.getByText("phone page")).toBeTruthy();
+      expect(footerButtons()).toEqual(["Done"]);
+      unmount();
+    }
+  });
+
+  it("opens the page that now holds a moved or hidden page for its old link id", async () => {
+    for (const [tab, page, title] of [
+      ["ai/activity", "chats and agents page", "Chats and agents"],
+      ["ai", "chats and agents page", "Chats and agents"],
+      ["sessions/vnc", "terminal page", "Terminal"],
+    ] as const) {
+      const { unmount } = render(<SettingsDialog onClose={vi.fn()} initialTab={tab} />);
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+      expect(screen.getByText(page)).toBeTruthy();
+      expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("keeps Cancel and Save on a page with settings", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    expect(footerButtons()).toEqual(["Cancel", "Save"]);
+  });
+
+  it("keeps Cancel and Save on a status page while a change made on another page is waiting", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.click(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByText("nav sync"));
+    expect(footerButtons()).toEqual(["Cancel", "Save"]);
   });
 });
 
@@ -145,10 +205,13 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
   });
 
-  it("Escape cancels: reverts the previewed appearance and zoom, closes and saves nothing", async () => {
+  it("Escape after edits asks first, and Discard reverts the previewed appearance and zoom, closes and saves nothing", async () => {
     const { onClose, send } = await openPreviewed();
     const events = themeEvents();
     fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Discard your changes?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     events.stop();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(events.detail).toEqual([{ theme: "dark", colorScheme: "modern", iconPack: "lucide" }]);
@@ -156,14 +219,58 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     expect(savedSettings()).toHaveLength(0);
   });
 
-  it("the close button cancels the same way", async () => {
+  it("Keep editing leaves Settings open with the edits", async () => {
+    const { onClose } = await openPreviewed();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Discard your changes?" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("Escape with no edits closes at once, with no question", async () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog onClose={onClose} />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("heading", { name: "Discard your changes?" })).toBeNull();
+  });
+
+  it("the close button asks and cancels the same way", async () => {
     const { onClose } = await openPreviewed();
     const events = themeEvents();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     events.stop();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(events.detail).toEqual([{ theme: "dark", colorScheme: "modern", iconPack: "lucide" }]);
     expect(savedSettings()).toHaveLength(0);
+  });
+
+  it("a tab with nothing to save ends with one Done button, and Save comes back once something changed", async () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog onClose={onClose} initialTab="account" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    const footer = screen.getByRole("dialog").lastElementChild as HTMLElement;
+    expect([...footer.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Done"]);
+    fireEvent.click(footer.querySelector("button")!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Cancel and Save on a no-form tab while another tab's edits are unsaved", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.click(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByText("nav appearance"));
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("sizes the body to the window between 500px and 720px", async () => {
+    render(<SettingsDialog onClose={vi.fn()} />);
+    const body = screen.getByRole("dialog").querySelector("[data-cv-settings-body]") as HTMLElement;
+    expect(body.className).toContain("h-[clamp(500px,70vh,720px)]");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
   });
 
   it("a click on the scrim does not close it", async () => {

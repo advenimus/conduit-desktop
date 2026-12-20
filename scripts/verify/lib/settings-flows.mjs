@@ -1,17 +1,17 @@
 // Settings flows: open the Settings dialog on a tab, save or cancel it, the Security tab's idle
 // lock, the Sync tab (status, Sync now, review tools, devices, notices), and the master password
-// change (Vault menu > Change Password...).
+// change (the vault row menu > Change password...).
 
 import { bodyText, clickSelector, clickText, dispatchDocumentEvent, typeInto, waitFor, withTimeout } from './ui.mjs';
-import { clickMenuItem, selectOption, setCheckbox } from './ui-forms.mjs';
+import { selectOption, setCheckbox, vaultRowMenu } from './ui-forms.mjs';
 import { SELECTORS, clickIn, evaluateIn, existsIn, textIn } from './selectors.mjs';
 
-/** Settings dialog tab ids (src/components/settings/SettingsNav.tsx). */
-export const SETTINGS_TABS = ['general', 'appearance', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'backup', 'sync', 'mobile', 'team', 'account'];
+/** Settings link ids (src/components/settings/SettingsHelpers.tsx); moved ones open the page that holds them now. */
+export const SETTINGS_TABS = ['general', 'appearance', 'vaults', 'security', 'sessions/terminal', 'sessions/ssh', 'sessions/rdp', 'sessions/vnc', 'sessions/web', 'ai/agent', 'ai/activity', 'memory', 'backup', 'sync', 'mobile', 'remotes', 'team', 'account'];
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
-const IDLE_LOCK_SELECT = 'select[aria-label="Lock the vault when idle"]';
+const IDLE_LOCK_SELECT = 'select[aria-label="Lock vaults when idle"]';
 const SYNC_TOOL_BUTTONS = ['Review changes', 'Recently deleted', 'Other copies'];
-const CHANGE_PW_TITLE = 'Change Password';
+const CHANGE_PW_TITLE = 'Change password';
 export const ERASE_DELETED_TEXT = 'Also permanently delete items in Recently deleted';
 
 /** B1: the Settings panel carries data-cv-settings. */
@@ -43,8 +43,18 @@ export function switchSettingsTab(device, label) {
   return clickIn(device, label, SELECTORS.settingsNavButton, { scope: SETTINGS_ROOT, exact: true });
 }
 
+const DISCARD_QUESTION = 'Discard your changes?';
+
+/** A page of status and actions (Backup, Sync, ...) with nothing to save ends in one Done button instead of Cancel and Save; Cancel on edited settings asks first. */
+const footerLabels = (device) => device.page.evaluate((css) => [...document.querySelectorAll(css)].map((b) => b.textContent.trim()), `${SETTINGS_ROOT} ${SELECTORS.settingsFooterButton.hook}`);
+
 async function closeSettingsWith(device, label) {
-  await clickIn(device, label, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  const labels = await footerLabels(device);
+  const button = labels.includes(label) ? label : 'Done';
+  await clickIn(device, button, SELECTORS.settingsFooterButton, { scope: SETTINGS_ROOT, exact: true });
+  if (button !== 'Save' && (await bodyText(device)).includes(DISCARD_QUESTION)) {
+    await clickText(device, 'Discard', { exact: true, selector: '[data-dialog-content] button' });
+  }
   await waitFor(async () => !(await settingsOpen(device)), { timeoutMs: 15_000, label: `${device.name}: Settings closed` });
 }
 
@@ -52,9 +62,54 @@ async function closeSettingsWith(device, label) {
 export const saveSettings = (device) => closeSettingsWith(device, 'Save');
 export const cancelSettings = (device) => closeSettingsWith(device, 'Cancel');
 
-/** Security tab: "Lock the vault when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
+const EXTERNAL_AGENTS_SWITCH = '[role="switch"][aria-label="Allow external agents"]';
+
+/** AI tab: whether the "Allow external agents" switch shows on. */
+export async function externalAgentsSwitchOn(device) {
+  const checked = await withTimeout(
+    device.page.evaluate((sel) => document.querySelector(sel)?.getAttribute('aria-checked') ?? null, `${SETTINGS_ROOT} ${EXTERNAL_AGENTS_SWITCH}`),
+    10_000,
+    `${device.name}: read the Allow external agents switch`,
+  );
+  if (checked === null) throw new Error(`${device.name}: no "Allow external agents" switch on the AI tab`);
+  return checked === 'true';
+}
+
+/** AI tab: turns "Allow external agents" on or off, then Save. Returns what the switch showed before. */
+export async function setAllowExternalAgents(device, on) {
+  await openSettings(device, 'ai/agent');
+  const before = await externalAgentsSwitchOn(device);
+  if (before !== on) await clickSelector(device, `${SETTINGS_ROOT} ${EXTERNAL_AGENTS_SWITCH}`);
+  if ((await externalAgentsSwitchOn(device)) !== on) throw new Error(`${device.name}: Allow external agents did not turn ${on ? 'on' : 'off'}`);
+  await saveSettings(device);
+  return before;
+}
+
+const EXTERNAL_AGENT_MODE_SELECT = 'select[aria-label="External agent approval mode"]';
+
+/** AI tab: the external agent approval mode the select shows ('ask', 'ask_for_changes' or 'full_auto'). */
+export async function externalAgentModeShown(device) {
+  await openSettings(device, 'ai/agent');
+  const value = await withTimeout(
+    device.page.evaluate((sel) => document.querySelector(sel)?.value ?? null, `${SETTINGS_ROOT} ${EXTERNAL_AGENT_MODE_SELECT}`),
+    10_000,
+    `${device.name}: read the external agent approval mode`,
+  );
+  if (value === null) throw new Error(`${device.name}: no external agent approval mode on the AI tab`);
+  return value;
+}
+
+/** AI tab: picks the external agent approval mode, then Save. Returns what the select showed before. */
+export async function setExternalAgentMode(device, mode) {
+  const before = await externalAgentModeShown(device);
+  await selectOption(device, `${SETTINGS_ROOT} ${EXTERNAL_AGENT_MODE_SELECT}`, mode);
+  await saveSettings(device);
+  return before;
+}
+
+/** Vaults > All vaults: "Lock vaults when idle" to `minutes` (0, 5, 15, 30 or 60), then Save. */
 export async function setIdleLockMinutes(device, minutes) {
-  await openSettings(device, 'security');
+  await openSettings(device, 'vaults');
   await selectOption(device, `${SETTINGS_ROOT} ${IDLE_LOCK_SELECT}`, minutes);
   const shown = await withTimeout(device.page.evaluate((sel) => document.querySelector(sel)?.value, `${SETTINGS_ROOT} ${IDLE_LOCK_SELECT}`), 10_000, 'read idle select');
   if (shown !== String(minutes)) throw new Error(`${device.name}: idle lock select shows ${shown} after choosing ${minutes}`);
@@ -129,13 +184,13 @@ export async function syncTabNoticeAction(device, text, label) {
 }
 
 /**
- * Vault menu > Change Password..., fills the three fields and submits. Resolves {ok: true} when the
+ * The vault row menu > Change password..., fills the three fields and submits. Resolves {ok: true} when the
  * dialog closes, {ok: false, error} when it shows an error. {eraseRecentlyDeleted: true} ticks "Also
  * permanently delete items in Recently deleted" (shown only for a synced vault) first.
  */
-export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false } = {}) {
-  await clickMenuItem(device, 'Change Password...');
-  await waitFor(async () => (await bodyText(device)).includes('Update the master password for this vault'), { timeoutMs: 15_000, label: `${device.name}: Change Password dialog` });
+export async function changeMasterPassword(device, currentPassword, newPassword, { timeoutMs = 60_000, eraseRecentlyDeleted = false, vaultName = null } = {}) {
+  await vaultRowMenu(device, 'change-password', { vaultName });
+  await waitFor(async () => (await bodyText(device)).includes('Set a new master password for this vault'), { timeoutMs: 15_000, label: `${device.name}: Change Password dialog` });
   await typeInto(device, 'input[placeholder="Enter current password"]', currentPassword);
   await typeInto(device, 'input[placeholder="Enter new password"]', newPassword);
   await typeInto(device, 'input[placeholder="Confirm new password"]', newPassword);
@@ -143,7 +198,7 @@ export async function changeMasterPassword(device, currentPassword, newPassword,
   await clickSelector(device, '[data-dialog-content] form button[type=submit]');
   return waitFor(async () => {
     const text = await bodyText(device);
-    if (!text.includes('Update the master password for this vault')) return { ok: true };
+    if (!text.includes('Set a new master password for this vault')) return { ok: true };
     const scope = { scope: '[data-dialog-content]' };
     if (await existsIn(device, SELECTORS.dialogError, scope)) {
       const error = (await textIn(device, SELECTORS.dialogError, scope)) ?? '';

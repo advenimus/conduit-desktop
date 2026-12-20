@@ -11,7 +11,7 @@ export function Textarea({ invalid = false, className, ...rest }: TextareaProps)
     <textarea
       aria-invalid={invalid || undefined}
       className={cx(
-        "block w-full min-h-[78px] resize-y px-1.5 py-1 text-body leading-[18px]",
+        "block w-full min-h-22 resize-y px-2 py-1 text-body",
         FIELD_COLORS,
         invalid ? "border-danger" : "border-input-border",
         className,

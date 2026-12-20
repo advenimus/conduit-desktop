@@ -196,8 +196,7 @@ describe('menuColors', () => {
     overlayBorder: '#202122',
     inkSecondary: '#303132',
     inkMuted: '#404142',
-    selectionBg: '#505152',
-    selectionBorder: '#606162',
+    hoverBg: '#505152',
     danger: '#707172',
     dangerHover: '#808182',
     divider: '#909192',
@@ -224,14 +223,13 @@ describe('menuColors', () => {
     expect(menuColors('x', 'sepia')).toEqual(MODERN_MENU_COLORS.dark);
   });
 
-  it("falls back to Modern's overlay colors with Conduit's sky accent (spec 7.1, D-25)", () => {
+  it("falls back to Modern's overlay colors, with the neutral hover of design system v2", () => {
     expect(MODERN_MENU_COLORS.dark).toEqual({
       overlay: '#202122',
       overlayBorder: '#2a2b2c',
-      inkSecondary: '#bfbfbf',
-      inkMuted: '#9d9d9d',
-      selectionBg: '#1d3540',
-      selectionBorder: '#0ea5e9',
+      inkSecondary: '#b4b4b4',
+      inkMuted: '#8c8c8c',
+      hoverBg: '#323334',
       danger: '#f48771',
       dangerHover: '#352b2a',
       divider: '#2a2b2c',
@@ -239,10 +237,9 @@ describe('menuColors', () => {
     expect(MODERN_MENU_COLORS.light).toEqual({
       overlay: '#fafafd',
       overlayBorder: '#e4e5e6',
-      inkSecondary: '#202020',
-      inkMuted: '#606060',
-      selectionBg: '#e2f2fb',
-      selectionBorder: '#0ea5e9',
+      inkSecondary: '#4a4a4a',
+      inkMuted: '#6b6b6b',
+      hoverBg: '#e6e6e9',
       danger: '#ad0707',
       dangerHover: '#f2e2e4',
       divider: '#f0f1f2',
@@ -263,14 +260,14 @@ describe('layoutMenu', () => {
   const H = 4 * MENU_METRICS.row + chrome;
   const grow = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x - M, y: r.y - M, width: r.width + 2 * M, height: r.height + 2 * M });
 
-  it('measures rows, separators and headers at 24, 11 and 24 plus the container chrome', () => {
+  it('measures rows, separators and headers at 28, 9 and 28 plus the container chrome', () => {
     const model = buildMenuModel([
       { id: 'h', label: 'H', type: 'header' },
       { id: 'a', label: 'A' },
       { id: 's', label: '', type: 'separator' },
       { id: 'b', label: 'B' },
     ]);
-    expect(layoutMenu(model, { x: 10, y: 10, anchorRight: false, workArea: WORK_AREA }).main.height).toBe(24 + 24 + 11 + 24 + chrome);
+    expect(layoutMenu(model, { x: 10, y: 10, anchorRight: false, workArea: WORK_AREA }).main.height).toBe(28 + 28 + 9 + 28 + chrome);
     expect(chrome).toBe(10);
   });
 
@@ -404,15 +401,16 @@ describe('buildMenuHtml', () => {
     const html = render(items(2));
     expect(html).toContain(`width:${W}px`);
     expect(html).not.toMatch(/\.m,\.sm\{[^}]*width:/);
-    expect(html).toMatch(/\.i\{[^}]*height:24px;margin:0 4px;padding:0 8px;border-radius:6px;gap:8px;font-size:13px;line-height:24px/);
-    expect(html).toMatch(/\.sep\{height:1px;margin:5px 0;background:#2a2b2c\}/i);
-    expect(html).toMatch(/\.hd\{[^}]*height:24px;[^}]*font-size:11px;font-weight:600;[^}]*color:#9d9d9d/i);
+    expect(html).toMatch(/\.i\{[^}]*height:28px;margin:0 4px;padding:0 8px;border-radius:6px;gap:8px;font-size:13px;line-height:28px/);
+    expect(html).toMatch(/\.sep\{height:1px;margin:4px 0;background:#2a2b2c\}/i);
+    expect(html).toMatch(/\.hd\{[^}]*height:28px;[^}]*font-size:12px;font-weight:600;[^}]*color:#8c8c8c/i);
     expect(html).not.toMatch(/uppercase/);
     expect(html).toContain('-apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, sans-serif');
     expect(html).toContain('box-shadow:0 0 12px rgba(0,0,0,.14)');
-    expect(html).toContain(`background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:8px`);
+    expect(html).toContain(`background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:10px`);
     expect(html).toContain(`color:${c.inkSecondary}`);
-    expect(html).toContain(`.i.a{background:${c.selectionBg};outline:1px solid ${c.selectionBorder};outline-offset:-1px}`);
+    expect(html).toContain(`.i.o,.i.a{background:${c.hoverBg}}`);
+    expect(html).not.toContain('outline');
     expect(html).toContain(`.i.d{color:${c.danger}}`);
     expect(html).toContain(`.i.d.a{background:${c.dangerHover}}`);
     expect(html).toContain(`.ic{display:flex;flex-shrink:0;width:16px;height:16px;color:${c.inkMuted}}`);

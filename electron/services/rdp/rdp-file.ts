@@ -11,10 +11,16 @@ import {
 import { findRdGatewayEntry, type GatewayVault } from './gateway-connect.js';
 
 const SOUND_MODES: Record<string, number> = { local: 0, remote: 1, none: 2 };
+const COLOR_DEPTHS = new Set([15, 16, 24, 32]);
+const DEFAULT_RDP_PORT = 3389;
 
 // .rdp files are line based, so a stray line break in a stored value would add settings.
 function oneLine(value: string): string {
   return value.replace(/[\r\n]+/g, '');
+}
+
+function portNumber(port: unknown): number {
+  return typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535 ? port : DEFAULT_RDP_PORT;
 }
 
 function gatewayLines(gateway: RdGatewayConfig | Record<string, unknown> | null | undefined): string[] {
@@ -43,11 +49,11 @@ export function buildRdpFileText(opts: {
 }): string {
   const { config } = opts;
   const lines = [
-    `full address:s:${oneLine(opts.host)}:${opts.port}`,
+    `full address:s:${oneLine(opts.host)}:${portNumber(opts.port)}`,
     'prompt for credentials:i:1',
     'screen mode id:i:1',
   ];
-  if (config.colorDepth) lines.push(`session bpp:i:${config.colorDepth}`);
+  if (typeof config.colorDepth === 'number' && COLOR_DEPTHS.has(config.colorDepth)) lines.push(`session bpp:i:${config.colorDepth}`);
   if (config.sound) lines.push(`audiomode:i:${SOUND_MODES[config.sound as string] ?? 0}`);
   if (typeof config.clipboard === 'boolean') {
     lines.push(`redirectclipboard:i:${config.clipboard ? 1 : 0}`);

@@ -17,8 +17,8 @@ import { snapshotSharedFile } from '../lib/vault-files.mjs';
 const PW1 = 'verify-password-old-1';
 const PW2 = 'verify-password-new-2';
 const INVALID = 'Invalid master password';
-const CHANGED_TOAST = 'Vault password changed successfully';
-const RESUMED_TOAST = 'Password updated. Syncing again.';
+const CHANGED_TOAST = /^Master password of .+ changed$/;
+const RESUMED_TOAST = 'Password updated';
 const SUPERSEDED_TEXT = 'That is an older password. Enter the newest one.';
 const CONVERGE_MS = 30_000;
 // A local edit publishes 2 s after the last edit (LOCAL_EDIT_IDLE_MS); 6 s covers that and one cycle.
@@ -79,7 +79,7 @@ async function aName(ctx, user, device) {
   return row.device_name;
 }
 
-/** Changes the password on `device` through Vault > Change Password... and waits for the published salt. */
+/** Changes the password on `device` through the vault row menu > Change password... and waits for the published salt. */
 async function changePassword(ctx, device, vault, opts) {
   const before = sharedKeyState(vault, scratch(ctx));
   const res = await changeMasterPassword(device, PW1, PW2, opts);

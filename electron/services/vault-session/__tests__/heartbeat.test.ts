@@ -55,6 +55,7 @@ describe('HeartbeatLoop: cadence and payload', () => {
       p_pending: false,
     });
     expect(h.acquires()).toHaveLength(0);
+    expect(new Set(h.t.busy.asked)).toEqual(new Set([VAULT]));
   });
 
   it('reports inactivity, side files and pending changes from the host and context', async () => {

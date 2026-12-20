@@ -43,10 +43,10 @@ export default function ConnectionError({ sessionId, entryId, error, sessionType
 
   return (
     <SessionStatePanel className="flex-1">
-      <PlugDisconnectedIcon size={48} stroke={1.2} className="mb-4 text-danger" />
-      <div className="mb-2 text-title font-medium text-danger">Connection Error</div>
-      <div className="mb-1 max-w-md text-center text-body text-ink-muted">{friendly}</div>
-      {showRaw && <div className="mt-1 max-w-md break-all text-center font-mono text-label text-ink-faint">{error}</div>}
+      <PlugDisconnectedIcon size={24} className="mb-3 text-danger" />
+      <div className="mb-2 text-heading font-semibold text-danger">Connection error</div>
+      <div className="mb-1 max-w-md text-center text-body text-ink-secondary">{friendly}</div>
+      {showRaw && <div className="mt-1 max-w-md break-all text-center font-mono text-meta text-ink-muted">{error}</div>}
       {mayBeBlocked && localNetworkBlocked && (
         <Callout
           tone="warning"
@@ -54,7 +54,7 @@ export default function ConnectionError({ sessionId, entryId, error, sessionType
           title="macOS is blocking local network access"
           actions={
             <Button size="sm" onClick={() => invoke("open_local_network_settings").catch(console.error)}>
-              Open Settings
+              Open settings
             </Button>
           }
         >
@@ -62,7 +62,7 @@ export default function ConnectionError({ sessionId, entryId, error, sessionType
           Open Privacy &amp; Security, choose Local Network, and turn on {settingsAppName}.
         </Callout>
       )}
-      <div className="mt-6 flex gap-3">
+      <div className="mt-4 flex gap-2">
         {entryId && (
           <Button variant="primary" onClick={() => useEntryStore.getState().reconnectSession(sessionId)}>
             Reconnect

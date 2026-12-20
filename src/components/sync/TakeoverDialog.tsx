@@ -1,8 +1,7 @@
-import { syncApi } from "../../lib/sync-api";
-import { toast } from "../common/Toast";
 import type { OpenErrorPayload, TakeoverHolder } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { Card } from "../ui";
+import SeePlansLink from "../upgrade/SeePlansLink";
 import { DEFAULT_DEVICE_CAP, deviceHolderLine, deviceNameOr, holderActivity, holderBusyText, providerName } from "./sync-copy";
 
 type OpenElsewhere = Extract<OpenErrorPayload, { code: "VAULT_OPEN_ELSEWHERE" }>;
@@ -14,19 +13,12 @@ interface TakeoverDialogProps {
   onCancel: () => void;
 }
 
-function openPricing(): void {
-  syncApi.openPricing().catch((err) => {
-    console.error("[sync] Failed to open pricing:", err);
-    toast.error("Could not open the pricing page");
-  });
-}
-
 function HolderLine({ holder }: { holder: TakeoverHolder }) {
   const busy = holderBusyText(deviceNameOr(holder.deviceName), holder.busySessions, holder.busyJobs);
   return (
     <Card className="space-y-1">
       <p className="text-ink">This vault is open on {holderActivity(holder)}.</p>
-      {busy && <p className="text-label text-ink-muted">{busy}</p>}
+      {busy && <p className="text-meta text-ink-muted">{busy}</p>}
     </Card>
   );
 }
@@ -83,7 +75,7 @@ export default function TakeoverDialog(props: TakeoverDialogProps) {
       onEscape={onCancel}
       footer={
         <>
-          {freePlan && <DialogButton onClick={openPricing}>Upgrade to Pro</DialogButton>}
+          {freePlan && <SeePlansLink />}
           <DialogButton onClick={onCancel} disabled={busy}>Cancel</DialogButton>
           <DialogButton variant="primary" onClick={onUseHere} loading={busy} loadingLabel="Opening..." autoFocus>
             Use here instead

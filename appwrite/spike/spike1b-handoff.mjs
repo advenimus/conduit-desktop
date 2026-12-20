@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Client, Users, Account } from 'node-appwrite';
 const ENDPOINT = 'http://localhost:8085/v1', PROJECT = 'conduit-dev';

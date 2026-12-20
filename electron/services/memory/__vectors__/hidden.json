@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "module": "hidden",
+  "notes": [
+    "Spec Part 3, M4.1. fn 'hidden': the hide rule of new apps (KB contract 1.3 plus the memory key).",
+    "fn 'hiddenByShippedRule': the shipped rule (kb or embedded holds an object). A memory record always carries embedded {}, so apps that predate memory hide it too.",
+    "fn 'reads': how a memory document is read: never as a knowledge article or an embedded secret.",
+    "A case marked newRuleOnly holds only under the new rule (the memory key hides); an app that still runs the shipped rule skips it and runs the rest."
+  ],
+  "cases": [
+    {
+      "name": "a memory record is hidden",
+      "fn": "hidden",
+      "input": {
+        "memory": {
+          "v": 1,
+          "about": "you",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "last_editor": {
+            "kind": "agent",
+            "name": "Claude",
+            "at": "2026-12-12T10:00:00.000Z"
+          },
+          "reviewed_at": "2026-12-12T10:00:00.000Z"
+        },
+        "memory_text": "c2VhbGVkLWE=",
+        "memory_history": [
+          {
+            "at": "2026-12-12T10:00:00.000Z",
+            "author": {
+              "kind": "agent",
+              "name": "Claude"
+            },
+            "text": "c2VhbGVkLWE="
+          }
+        ],
+        "embedded": {}
+      },
+      "expect": true
+    },
+    {
+      "name": "the memory key alone hides an entry in new apps",
+      "fn": "hidden",
+      "input": {
+        "memory": {
+          "v": 1,
+          "about": "you",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "last_editor": {
+            "kind": "agent",
+            "name": "Claude",
+            "at": "2026-12-12T10:00:00.000Z"
+          },
+          "reviewed_at": "2026-12-12T10:00:00.000Z"
+        }
+      },
+      "expect": true,
+      "newRuleOnly": true
+    },
+    {
+      "name": "a memory record as JSON text is hidden",
+      "fn": "hidden",
+      "input": "{\"memory\": {\"v\": 1, \"about\": \"you\", \"author\": {\"kind\": \"agent\", \"name\": \"Claude\"}, \"last_editor\": {\"kind\": \"agent\", \"name\": \"Claude\", \"at\": \"2026-12-12T10:00:00.000Z\"}, \"reviewed_at\": \"2026-12-12T10:00:00.000Z\"}, \"memory_text\": \"c2VhbGVkLWE=\", \"memory_history\": [{\"at\": \"2026-12-12T10:00:00.000Z\", \"author\": {\"kind\": \"agent\", \"name\": \"Claude\"}, \"text\": \"c2VhbGVkLWE=\"}], \"embedded\": {}}",
+      "expect": true
+    },
+    {
+      "name": "a memory key that is not an object does not hide",
+      "fn": "hidden",
+      "input": {
+        "memory": "x"
+      },
+      "expect": false
+    },
+    {
+      "name": "an ordinary document is not hidden",
+      "fn": "hidden",
+      "input": {
+        "content": "hello"
+      },
+      "expect": false
+    },
+    {
+      "name": "the shipped rule hides a memory record through its embedded marker",
+      "fn": "hiddenByShippedRule",
+      "input": {
+        "memory": {
+          "v": 1,
+          "about": "you",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "last_editor": {
+            "kind": "agent",
+            "name": "Claude",
+            "at": "2026-12-12T10:00:00.000Z"
+          },
+          "reviewed_at": "2026-12-12T10:00:00.000Z"
+        },
+        "memory_text": "c2VhbGVkLWE=",
+        "memory_history": [
+          {
+            "at": "2026-12-12T10:00:00.000Z",
+            "author": {
+              "kind": "agent",
+              "name": "Claude"
+            },
+            "text": "c2VhbGVkLWE="
+          }
+        ],
+        "embedded": {}
+      },
+      "expect": true
+    },
+    {
+      "name": "a memory document is not an article, an embedded secret or a credential",
+      "fn": "reads",
+      "input": {
+        "entry_type": "document",
+        "config": {
+          "memory": {
+            "v": 1,
+            "about": "you",
+            "author": {
+              "kind": "agent",
+              "name": "Claude"
+            },
+            "last_editor": {
+              "kind": "agent",
+              "name": "Claude",
+              "at": "2026-12-12T10:00:00.000Z"
+            },
+            "reviewed_at": "2026-12-12T10:00:00.000Z"
+          },
+          "memory_text": "c2VhbGVkLWE=",
+          "memory_history": [
+            {
+              "at": "2026-12-12T10:00:00.000Z",
+              "author": {
+                "kind": "agent",
+                "name": "Claude"
+              },
+              "text": "c2VhbGVkLWE="
+            }
+          ],
+          "embedded": {}
+        }
+      },
+      "expect": {
+        "memory": true,
+        "kb_article": false,
+        "embedded_secret": false
+      }
+    },
+    {
+      "name": "a credential with a memory key is not a memory",
+      "fn": "reads",
+      "input": {
+        "entry_type": "credential",
+        "config": {
+          "memory": {
+            "v": 1,
+            "about": "you",
+            "author": {
+              "kind": "agent",
+              "name": "Claude"
+            },
+            "last_editor": {
+              "kind": "agent",
+              "name": "Claude",
+              "at": "2026-12-12T10:00:00.000Z"
+            },
+            "reviewed_at": "2026-12-12T10:00:00.000Z"
+          },
+          "embedded": {
+            "owner_id": "o",
+            "label": "x"
+          }
+        }
+      },
+      "expect": {
+        "memory": false,
+        "kb_article": false,
+        "embedded_secret": true
+      }
+    }
+  ]
+}

@@ -107,11 +107,23 @@ describe("dialog and toast copy", () => {
   it("words transient notices", () => {
     const base = { id: "t", createdMs: 0 };
     expect(transientToast({ ...base, kind: "copy-merged", params: { provider: "dropbox", name: "Vault (conflicted copy).conduit" } }).title).toBe(
-      "Merged changes from a copy Dropbox made.",
+      "Merged changes from a copy Dropbox made",
     );
     expect(transientToast({ ...base, kind: "rebound", params: { from: "a", to: "b" } }).action).toBe("undo-rebind");
-    expect(transientToast({ ...base, kind: "pending-at-start", params: { count: 12 } }).title).toBe("12 changes exist only on this device.");
+    expect(transientToast({ ...base, kind: "pending-at-start", params: { count: 12 } }).title).toBe("12 changes exist only on this device");
     expect(persistedToast({ id: "n", kind: "dropped-setting", key: null, createdMs: 0, sourceSha256: null, count: 1 })).toBeNull();
+  });
+
+  it("titles a notice toast with its first sentence, no full stop, and puts the rest in the message", () => {
+    const notice = { id: "n", key: null, createdMs: 0, sourceSha256: null };
+    expect(persistedToast({ ...notice, kind: "mass-change", count: 13 })).toEqual({ type: "warning", title: "A sync from another device deleted or changed 13 items", action: "mass-change" });
+    expect(persistedToast({ ...notice, kind: "undecryptable-secrets", count: 2 })).toEqual({ type: "warning", title: "2 saved secrets used an old master password", message: "Review them to recover." });
+    expect(persistedToast({ ...notice, kind: "candidate-dropped", count: 1 })).toEqual({
+      type: "warning",
+      title: "1 copy waiting for review was removed",
+      message: "It was locked with a master password this device no longer has.",
+    });
+    expect(transientToast({ id: "t", createdMs: 0, kind: "publish-failed", params: {} })).toEqual({ type: "warning", title: "Could not save to the shared file", message: "Conduit will try again." });
   });
 
   it("words waits, copies and side files", () => {

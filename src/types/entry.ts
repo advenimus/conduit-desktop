@@ -167,11 +167,15 @@ export interface EntryMeta {
   updated_at: string;
 }
 
-export interface EntryFull extends EntryMeta {
-  password: string | null;
-  private_key: string | null;
-  totp_secret: string | null;
+/** Which secrets are saved. The window never receives a saved secret, only whether there is one. */
+export interface SecretFlags {
+  has_password: boolean;
+  has_private_key: boolean;
+  has_totp: boolean;
 }
+
+/** An entry as the editor and entry page read it: metadata and which secrets are saved. */
+export type EntryDetail = EntryMeta & SecretFlags;
 
 export interface FolderData {
   id: string;
@@ -189,16 +193,17 @@ export interface ResolvedCredential {
   source_entry_id: string | null;
   source_folder_id: string | null;
   username: string | null;
-  password: string | null;
   domain: string | null;
-  private_key: string | null;
+  has_password: boolean;
+  has_private_key: boolean;
 }
 
+/** A password history row: when and who. Copying or restoring the old password happens in the main process. */
 export interface PasswordHistoryEntry {
   id: string;
   entry_id: string;
   username: string | null;
-  password: string | null;
+  has_password: boolean;
   changed_at: string;
   changed_by: string | null;
 }

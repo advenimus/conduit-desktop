@@ -1,0 +1,25 @@
+import { shot } from '../shotlib.mjs';
+import { setCheckbox, selectChatMode } from '../../lib/ui-forms.mjs';
+import { clickSelector, typeInto, sleep, waitFor } from '../../lib/ui.mjs';
+const CHAT = '[data-cv-chat]';
+const REACH = '[data-cv-chat-reach-picker]';
+const textOf = (d, sel) => d.page.evaluate((s) => document.querySelector(s)?.innerText ?? null, sel);
+export default async (h) => {
+  const { d } = h;
+  const out = {};
+  await d.page.keyboard.press('Escape');
+  await setCheckbox(d, 'All open vaults', false, { scope: REACH });
+  await setCheckbox(d, 'Northwind Shared Operations', false, { scope: REACH });
+  await selectChatMode(d, 'ask').catch((e) => { out.modeErr = e.message.slice(0, 120); });
+  await shot(h, 'chat-reach-one-vault');
+  await typeInto(d, `${CHAT} textarea[aria-label="Message"]`, 'Call echo with survives?');
+  await clickSelector(d, `${CHAT} button[aria-label="Send"]`);
+  out.card = await waitFor(() => textOf(d, '[data-cv-chat-question]'), { timeoutMs: 40_000, label: 'question card' }).catch((e) => `none: ${e.message.slice(0, 80)}`);
+  await sleep(600);
+  await shot(h, 'chat-question');
+  await d.page.evaluate(() => { const s = document.querySelector('[data-cv-vault-section][data-cv-vault-name="Northwind Infrastructure"] [data-cv-vault-lock]'); s.click(); });
+  out.warning = await waitFor(() => textOf(d, '[data-cv-lock-warning]'), { timeoutMs: 15_000, label: 'lock warning' }).catch((e) => `none: ${e.message.slice(0, 80)}`);
+  await sleep(500);
+  await shot(h, 'lock-warning');
+  return out;
+};

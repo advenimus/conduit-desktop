@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
+import { vaultInvoke } from "../lib/vaultInvoke";
 import type { CredentialMeta, CredentialDto } from "../types/credential";
 import { useTeamStore } from "./teamStore";
 import { useEntryStore } from "./entryStore";
@@ -10,6 +11,20 @@ import { classifyUnlockError, unlockArgs, type UnlockOptions } from "./vault-unl
 import { failUnlock, showRestorePreview, unlockSucceeded } from "./vault-sync-hooks";
 import type { RestoreResult } from "../types/sync";
 import { errorText } from "../lib/errorText";
+import {
+  EMPTY_OPEN_VAULTS,
+  closeTeam,
+  followReported,
+  isOpenVaultsReport,
+  isUnreportedId,
+  openTeam,
+  updateActive,
+  type OpenVaultView,
+  type OpenVaultsReport,
+} from "./open-vault-list";
+
+export const OPEN_VAULTS_CHANGED_EVENT = "open-vaults:changed";
+import { derivingSingleVaultFields } from "./open-vaults-middleware";
 
 export type { UnlockOptions } from "./vault-unlock-errors";
 
@@ -65,7 +80,62 @@ export interface TeamSyncState {
   pendingChanges: number;
 }
 
+/** The main process's open vaults, or null when it cannot say. */
+async function readOpenVaults(): Promise<OpenVaultsReport | null> {
+  try {
+    const listed = await invoke<unknown>("open_vaults_list");
+    return isOpenVaultsReport(listed) ? listed : null;
+  } catch (err) {
+    console.error("Failed to list open vaults:", err);
+    return null;
+  }
+}
+
+/**
+ * The personal vault the window shows, by the main process's id; null while a team vault or none
+ * is in front. Backup, sync and Touch ID screens name this vault in their calls.
+ */
+export function personalInFront(state: { readonly openVaults: readonly OpenVaultView[]; readonly activeVaultId: string | null }): string | null {
+  const front = state.openVaults.find((v) => v.id === state.activeVaultId);
+  return front?.kind === "personal" && !isUnreportedId(front.id) ? front.id : null;
+}
+
+/** Tabs and layout belong to sessions of open vaults; they are cleared only once no vault is open. */
+function clearSessionsIfNothingOpen(openVaults: readonly OpenVaultView[]): void {
+  if (openVaults.length > 0) return;
+  useSessionStore.getState().clearAll();
+  useLayoutStore.getState().resetLayout();
+}
+
+/**
+ * Follows every change the main process pushes: a vault opened, closed, soft-locked or renamed,
+ * or another vault brought to front. Returns the unsubscribe function.
+ */
+export function watchOpenVaults(): () => void {
+  return window.electron.on(OPEN_VAULTS_CHANGED_EVENT, (payload: unknown) => {
+    if (isOpenVaultsReport(payload)) useVaultStore.setState(followReported(payload));
+  });
+}
+
 interface VaultState {
+  /** Every open vault, in the order opened. isUnlocked, vaultType, teamVaultId and lockedReason derive from it. */
+  openVaults: readonly OpenVaultView[];
+  /** The vault today's single-vault screens show. */
+  activeVaultId: string | null;
+  /** Re-reads the open vaults from the main process. */
+  refreshOpenVaults: () => Promise<void>;
+  /** Brings an open vault to front: no password, nothing closes. */
+  activateVault: (vaultId: string) => Promise<void>;
+  refreshPanelLists: () => Promise<void>;
+  /** Locks every open vault and stays in the app shell, where each shows as a locked row. */
+  lockAllVaults: () => Promise<void>;
+  /** Locks one open vault; the others stay open. */
+  lockOneVault: (vaultId: string) => Promise<void>;
+  /** Locks the vault and stops it opening at start; it shows as a locked row. */
+  closeOneVault: (vaultId: string) => Promise<void>;
+  /** Some vaults locked in the main process while others stayed open: only the locked ones leave. */
+  followLockedVaults: () => Promise<void>;
+
   isUnlocked: boolean;
   vaultExists: boolean;
   credentials: CredentialMeta[];
@@ -73,6 +143,8 @@ interface VaultState {
   error: string | null;
   currentVaultPath: string | null;
   recentVaults: string[];
+  /** Team vaults the user removed from the Vaults panel on this computer. */
+  hiddenTeamVaults: string[];
   cloudSyncState: CloudSyncState | null;
   cloudVaultExists: boolean | null;
   cloudBackups: CloudBackupEntry[];
@@ -96,8 +168,7 @@ interface VaultState {
   teamSyncState: TeamSyncState | null;
   syncFailures: number;
 
-  // Vault Hub
-  showVaultHub: boolean;
+  // Startup team vault connect
   autoConnectInProgress: boolean;
   autoConnectError: string | null;
 
@@ -110,7 +181,6 @@ interface VaultState {
   checkVaultStatus: () => Promise<void>;
   initializeVault: (masterPassword: string) => Promise<void>;
   unlockVault: (masterPassword: string, opts?: UnlockOptions) => Promise<void>;
-  lockVault: () => Promise<void>;
   /** Mark vault as locked locally (backend already locked). */
   setLocked: () => void;
   /** Displaced: vault locked, but sessions, tabs and layout stay. */
@@ -118,8 +188,9 @@ interface VaultState {
 
   // Vault management
   createVault: (filePath: string, masterPassword: string) => Promise<void>;
-  openVault: (filePath: string) => Promise<void>;
-  pickVaultFile: (mode: "open" | "save") => Promise<string | null>;
+  /** Selects a vault file; true when it is already open and now in front (no unlock needed). */
+  openVault: (filePath: string) => Promise<boolean>;
+  pickVaultFile: (mode: "open" | "save", defaultName?: string) => Promise<string | null>;
 
   // Credential actions (legacy compat)
   loadCredentials: () => Promise<void>;
@@ -166,19 +237,15 @@ interface VaultState {
   deleteCredential: (id: string) => Promise<void>;
   clearError: () => void;
 
-  // Manual save
-  isSaving: boolean;
-  saveVault: () => Promise<void>;
-
   // Cloud sync
   checkCloudVault: () => Promise<boolean>;
-  enableCloudSync: () => Promise<void>;
-  disableCloudSync: () => Promise<void>;
-  syncNow: () => Promise<void>;
+  enableCloudSync: (vaultId?: string | null) => Promise<void>;
+  disableCloudSync: (vaultId?: string | null) => Promise<void>;
+  syncNow: (vaultId?: string | null) => Promise<void>;
   restoreFromCloud: (masterPassword: string) => Promise<void>;
-  deleteCloudVault: () => Promise<void>;
+  deleteCloudVault: (vaultId?: string | null) => Promise<void>;
   setCloudSyncState: (state: CloudSyncState) => void;
-  fetchCloudSyncState: () => Promise<void>;
+  fetchCloudSyncState: (vaultId?: string | null) => Promise<void>;
 
   // Cloud backup history
   listCloudBackups: () => Promise<void>;
@@ -186,14 +253,14 @@ interface VaultState {
   getCloudBackupRetention: () => Promise<void>;
 
   // Local backup
-  fetchLocalBackupState: () => Promise<void>;
+  fetchLocalBackupState: (vaultId?: string | null) => Promise<void>;
   setLocalBackupState: (state: LocalBackupState) => void;
-  enableLocalBackup: (backupPath: string) => Promise<void>;
-  disableLocalBackup: () => Promise<void>;
-  localBackupNow: () => Promise<void>;
-  listLocalBackups: () => Promise<void>;
-  deleteLocalBackup: (fullPath: string) => Promise<void>;
-  updateLocalBackupSettings: (opts: { retentionDays?: number }) => Promise<void>;
+  enableLocalBackup: (backupPath: string, vaultId?: string | null) => Promise<void>;
+  disableLocalBackup: (vaultId?: string | null) => Promise<void>;
+  localBackupNow: (vaultId?: string | null) => Promise<void>;
+  listLocalBackups: (vaultId?: string | null) => Promise<void>;
+  deleteLocalBackup: (fullPath: string, vaultId?: string | null) => Promise<void>;
+  updateLocalBackupSettings: (opts: { retentionDays?: number }, vaultId?: string | null) => Promise<void>;
   selectLocalBackupFolder: () => Promise<string | null>;
 
   // Team vault
@@ -206,13 +273,10 @@ interface VaultState {
 
   // Recent vaults management
   removeRecentVault: (vaultPath: string) => Promise<void>;
-  clearRecentVaults: () => Promise<void>;
 
-  // Vault Hub
-  setShowVaultHub: (show: boolean) => void;
+  // Startup team vault connect
   setAutoConnectInProgress: (inProgress: boolean) => void;
   setAutoConnectError: (error: string | null) => void;
-  returnToHub: () => void;
 
   // Biometric unlock
   checkBiometric: () => Promise<void>;
@@ -221,7 +285,8 @@ interface VaultState {
   biometricUnlock: (opts?: UnlockOptions) => Promise<void>;
 }
 
-export const useVaultStore = create<VaultState>((set, get) => ({
+export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set, get) => ({
+  ...EMPTY_OPEN_VAULTS,
   isUnlocked: false,
   vaultExists: false,
   credentials: [],
@@ -229,6 +294,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   error: null,
   currentVaultPath: null,
   recentVaults: [],
+  hiddenTeamVaults: [],
   cloudSyncState: null,
   cloudVaultExists: null,
   cloudBackups: [],
@@ -239,31 +305,90 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   loadingLocalBackups: false,
   isNetworkVault: false,
   lockedReason: null,
-  isSaving: false,
   vaultType: "personal",
   teamVaultId: null,
   teamSyncState: null,
   syncFailures: 0,
-  showVaultHub: true,
   autoConnectInProgress: false,
   autoConnectError: null,
   biometricAvailable: false,
   biometricEnabled: false,
   biometricUnlockInProgress: false,
 
+  refreshOpenVaults: async () => {
+    const reported = await readOpenVaults();
+    if (reported !== null) set(followReported(reported));
+  },
+
+  /** Recent vaults and hidden team vaults as saved, for the panel's locked rows. */
+  refreshPanelLists: async () => {
+    try {
+      const settings = await invoke<{ recent_vaults?: string[]; hidden_team_vaults?: string[] }>("settings_get");
+      set({ recentVaults: settings.recent_vaults ?? [], hiddenTeamVaults: settings.hidden_team_vaults ?? [] });
+    } catch (err) {
+      console.warn("Could not read the vault lists:", err);
+    }
+  },
+
+  activateVault: async (vaultId: string) => {
+    const report = await invoke<unknown>("open_vaults_activate", { vaultId });
+    if (isOpenVaultsReport(report)) set(followReported(report));
+    // A selection made in the vault now in front stays; one made in another vault ends.
+    if (useEntryStore.getState().selectionVaultId !== vaultId) useEntryStore.getState().clearSelection();
+    const front = get().openVaults.find((v) => v.id === vaultId);
+    if (front?.kind === "personal" && front.path) set({ currentVaultPath: front.path });
+    if (front?.kind === "team") {
+      await useTeamStore.getState().loadMyVaultRole(vaultId);
+      await useTeamStore.getState().loadFolderPermissions(vaultId);
+    }
+    if (get().isUnlocked) {
+      await get().loadCredentials();
+      await useEntryStore.getState().loadAll();
+    }
+  },
+
+  lockOneVault: async (vaultId: string) => {
+    await invoke("vault_lock_one", { vaultId });
+    await get().followLockedVaults();
+  },
+
+  closeOneVault: async (vaultId: string) => {
+    await invoke("vault_close", { vaultId });
+    await get().followLockedVaults();
+  },
+
+  followLockedVaults: async () => {
+    await get().refreshOpenVaults();
+    await get().refreshPanelLists();
+    clearSessionsIfNothingOpen(get().openVaults);
+    if (!get().isUnlocked) {
+      useEntryStore.getState().clearSelection();
+      set({ credentials: [] });
+    }
+    // The locked vault's lists go; the vault now in front (if any) shows its own.
+    await useEntryStore.getState().loadAll();
+  },
+
   checkVaultStatus: async () => {
     try {
-      const [exists, unlocked, vaultPath, settings] = await Promise.all([
-        invoke<boolean>("vault_exists"),
-        invoke<boolean>("vault_is_unlocked"),
+      const [lastFile, settings, reported] = await Promise.all([
         invoke<string>("vault_get_path"),
-        invoke<{ recent_vaults?: string[] }>("settings_get"),
+        invoke<{ recent_vaults?: string[]; hidden_team_vaults?: string[] }>("settings_get"),
+        readOpenVaults(),
+      ]);
+      // The personal vault in front, else the vault file last opened.
+      const front = reported?.vaults.find((v) => v.id === reported.activeId && v.kind === "personal");
+      const vaultPath = front?.path ?? lastFile;
+      const [exists, unlocked] = await Promise.all([
+        invoke<boolean>("vault_exists", { filePath: vaultPath }),
+        invoke<boolean>("vault_is_unlocked", { filePath: vaultPath }),
       ]);
       set({
+        ...(reported === null ? updateActive(get(), unlocked, get().lockedReason) : followReported(reported)),
         vaultExists: exists,
-        isUnlocked: unlocked,
         currentVaultPath: vaultPath,
         recentVaults: settings.recent_vaults ?? [],
+        hiddenTeamVaults: settings.hidden_team_vaults ?? [],
       });
       if (unlocked) {
         await get().loadCredentials();
@@ -278,9 +403,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   initializeVault: async (masterPassword: string) => {
     set({ isLoading: true, error: null });
     try {
-      await invoke("vault_initialize", { masterPassword });
+      await invoke("vault_initialize", { filePath: get().currentVaultPath, masterPassword });
       unlockSucceeded(set);
       set({ isUnlocked: true, vaultExists: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Failed to initialize vault");
@@ -291,9 +417,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   unlockVault: async (masterPassword: string, opts?: UnlockOptions) => {
     set({ isLoading: true, error: null });
     try {
-      await invoke("vault_unlock", unlockArgs({ masterPassword }, opts));
+      await invoke("vault_unlock", unlockArgs({ filePath: get().currentVaultPath, masterPassword }, opts));
       unlockSucceeded(set);
       set({ isUnlocked: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Invalid master password");
@@ -301,27 +428,31 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  lockVault: async () => {
+  lockAllVaults: async () => {
     try {
       await invoke("vault_lock");
-      useSessionStore.getState().clearAll();
-      useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
-      useSyncStore.getState().resetForLock();
-      set({ isUnlocked: false, credentials: [], showVaultHub: true, lockedReason: null });
     } catch (err) {
-      console.error("Failed to lock vault:", err);
+      console.error("Failed to lock the vaults:", err);
+      return;
     }
+    useSessionStore.getState().clearAll();
+    useEntryStore.getState().clearSelection();
+    useLayoutStore.getState().resetLayout();
+    useSyncStore.getState().resetForLock();
+    set({ ...updateActive(get(), false, null), credentials: [] });
+    await get().refreshOpenVaults();
+    await get().refreshPanelLists();
+    useEntryStore.setState({ entries: [], folders: [] });
   },
 
   setLocked: () => {
     useSyncStore.getState().resetForLock();
-    set({ isUnlocked: false, credentials: [], showVaultHub: true, lockedReason: null });
+    set({ ...updateActive(get(), false, null), credentials: [] });
   },
 
   setSoftLocked: (reason: SoftLockReason = "open_elsewhere") => {
     useSyncStore.getState().resetForLock();
-    set({ isUnlocked: false, credentials: [], lockedReason: reason });
+    set({ ...updateActive(get(), false, reason), credentials: [] });
   },
 
   createVault: async (filePath: string, masterPassword: string) => {
@@ -329,9 +460,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     try {
       const resultPath = await invoke<string>("vault_create", { filePath, masterPassword });
       unlockSucceeded(set);
-      useSessionStore.getState().clearAll();
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
       const settings = await invoke<{ recent_vaults?: string[] }>("settings_get");
       set({
         isLoading: false,
@@ -341,6 +470,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         credentials: [],
         recentVaults: settings.recent_vaults ?? [],
       });
+      await get().refreshOpenVaults();
     } catch (err) {
       failUnlock(set, err, "Failed to create vault");
       throw err;
@@ -350,14 +480,20 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   openVault: async (filePath: string) => {
     set({ isLoading: true, error: null });
     try {
-      const result = await invoke<{ filePath: string; exists: boolean }>("vault_open", { filePath });
+      const result = await invoke<{ filePath: string; exists: boolean; unlocked?: boolean }>("vault_open", { filePath });
       const resultPath = result.filePath;
       const exists = result.exists;
-      // Locked in the same step as the reset, so the Home tab guard does not add Home to the old vault.
-      set({ isUnlocked: false });
-      useSessionStore.getState().clearAll();
+      // Selecting a file never closes another vault: tabs of open vaults' sessions stay.
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
+      await get().refreshOpenVaults();
+      if (result.unlocked === true) {
+        set({ isLoading: false, vaultExists: true, currentVaultPath: resultPath });
+        await get().loadCredentials();
+        await useEntryStore.getState().loadAll();
+        await get().checkBiometric();
+        return true;
+      }
+      set({ isUnlocked: false });
       const settings = await invoke<{ recent_vaults?: string[] }>("settings_get");
       // Check if this is a network vault
       let isNetwork = false;
@@ -376,6 +512,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       });
       // Check biometric availability for newly opened vault
       await get().checkBiometric();
+      return false;
     } catch (err) {
       set({
         isLoading: false,
@@ -385,9 +522,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  pickVaultFile: async (mode: "open" | "save") => {
+  pickVaultFile: async (mode: "open" | "save", defaultName?: string) => {
     try {
-      return await invoke<string | null>("vault_pick_file", { mode });
+      return await invoke<string | null>("vault_pick_file", defaultName === undefined ? { mode } : { mode, defaultName });
     } catch (err) {
       console.error("Failed to pick vault file:", err);
       return null;
@@ -396,7 +533,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   loadCredentials: async () => {
     try {
-      const credentials = await invoke<CredentialMeta[]>("credential_list");
+      const credentials = await vaultInvoke<CredentialMeta[]>("credential_list");
       set({ credentials });
     } catch (err) {
       console.error("Failed to load credentials:", err);
@@ -404,13 +541,13 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   getCredential: async (id: string) => {
-    return await invoke<CredentialDto>("credential_get", { id });
+    return await vaultInvoke<CredentialDto>("credential_get", { id });
   },
 
   createCredential: async (params) => {
     set({ error: null });
     try {
-      const credential = await invoke<CredentialMeta>("credential_create", {
+      const credential = await vaultInvoke<CredentialMeta>("credential_create", {
         name: params.name,
         username: params.username || null,
         password: params.password || null,
@@ -443,7 +580,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   updateCredential: async (id, params) => {
     set({ error: null });
     try {
-      const credential = await invoke<CredentialMeta>("credential_update", {
+      const credential = await vaultInvoke<CredentialMeta>("credential_update", {
         id,
         name: params.name,
         username: params.username !== undefined ? params.username : undefined,
@@ -483,7 +620,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   deleteCredential: async (id: string) => {
     set({ error: null });
     try {
-      await invoke("credential_delete", { id });
+      await vaultInvoke("credential_delete", { id });
       await get().loadCredentials();
     } catch (err) {
       const msg =
@@ -494,20 +631,6 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
-
-  // ── Manual save ─────────────────────────────────────────────
-
-  saveVault: async () => {
-    set({ isSaving: true });
-    try {
-      await invoke("vault_save");
-    } catch (err) {
-      console.error("Failed to save vault:", err);
-      throw err;
-    } finally {
-      set({ isSaving: false });
-    }
-  },
 
   // ── Cloud sync ──────────────────────────────────────────────
 
@@ -523,19 +646,20 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  enableCloudSync: async () => {
+  enableCloudSync: async (vaultId) => {
     try {
-      await invoke("cloud_sync_enable");
-      await get().fetchCloudSyncState();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("cloud_sync_enable", { vaultId: named });
+      await get().fetchCloudSyncState(named);
     } catch (err) {
       console.error("Failed to enable cloud sync:", err);
       throw err;
     }
   },
 
-  disableCloudSync: async () => {
+  disableCloudSync: async (vaultId) => {
     try {
-      await invoke("cloud_sync_disable");
+      await invoke("cloud_sync_disable", { vaultId: vaultId ?? personalInFront(get()) });
       set({ cloudSyncState: { status: "disabled", lastSyncedAt: null, error: null, enabled: false, notice: null } });
     } catch (err) {
       console.error("Failed to disable cloud sync:", err);
@@ -543,10 +667,11 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  syncNow: async () => {
+  syncNow: async (vaultId) => {
     try {
-      await invoke("cloud_sync_now");
-      await get().fetchCloudSyncState();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("cloud_sync_now", { vaultId: named });
+      await get().fetchCloudSyncState(named);
     } catch (err) {
       console.error("Failed to sync:", err);
       throw err;
@@ -556,15 +681,17 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   restoreFromCloud: async (masterPassword: string) => {
     set({ isLoading: true, error: null });
     try {
-      const result = await invoke<RestoreResult | null>("cloud_vault_restore", { masterPassword });
+      const vaultId = personalInFront(get());
+      const result = await invoke<RestoreResult | null>("cloud_vault_restore", { masterPassword, vaultId });
       const rerun = (mode: "rollback" | "new-vault", targetPath: string | null) =>
-        invoke<RestoreResult>("cloud_vault_restore", { masterPassword, mode, targetPath });
+        invoke<RestoreResult>("cloud_vault_restore", { masterPassword, vaultId, mode, targetPath });
       if (showRestorePreview(result, rerun)) {
         set({ isLoading: false });
         return;
       }
       unlockSucceeded(set);
       set({ isUnlocked: true, vaultExists: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Failed to restore vault from cloud");
@@ -572,9 +699,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  deleteCloudVault: async () => {
+  deleteCloudVault: async (vaultId) => {
     try {
-      await invoke("cloud_vault_delete");
+      await invoke("cloud_vault_delete", { vaultId: vaultId ?? personalInFront(get()) });
       set({ cloudVaultExists: false });
     } catch (err) {
       console.error("Failed to delete cloud vault:", err);
@@ -586,9 +713,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     set({ cloudSyncState: state });
   },
 
-  fetchCloudSyncState: async () => {
+  fetchCloudSyncState: async (vaultId) => {
     try {
-      const state = await invoke<CloudSyncState>("cloud_sync_get_state");
+      const state = await invoke<CloudSyncState>("cloud_sync_get_state", { vaultId: vaultId ?? personalInFront(get()) });
       set({ cloudSyncState: state });
     } catch (err) {
       console.error("Failed to fetch cloud sync state:", err);
@@ -611,15 +738,17 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   restoreFromBackup: async (storagePath: string, masterPassword: string, vaultName?: string) => {
     set({ isLoading: true, error: null });
     try {
-      const result = await invoke<RestoreResult | null>("cloud_backup_restore", { storagePath, masterPassword, vaultName });
+      const vaultId = personalInFront(get());
+      const result = await invoke<RestoreResult | null>("cloud_backup_restore", { storagePath, masterPassword, vaultName, vaultId });
       const rerun = (mode: "rollback" | "new-vault", targetPath: string | null) =>
-        invoke<RestoreResult>("cloud_backup_restore", { storagePath, masterPassword, vaultName, mode, targetPath });
+        invoke<RestoreResult>("cloud_backup_restore", { storagePath, masterPassword, vaultName, vaultId, mode, targetPath });
       if (showRestorePreview(result, rerun)) {
         set({ isLoading: false });
         return;
       }
       unlockSucceeded(set);
       set({ isUnlocked: true, vaultExists: true, isLoading: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       failUnlock(set, err, "Failed to restore from backup");
@@ -638,9 +767,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   // ── Local backup ──────────────────────────────────────────────
 
-  fetchLocalBackupState: async () => {
+  fetchLocalBackupState: async (vaultId) => {
     try {
-      const state = await invoke<LocalBackupState>("local_backup_get_state");
+      const state = await invoke<LocalBackupState>("local_backup_get_state", { vaultId: vaultId ?? personalInFront(get()) });
       set({ localBackupState: state });
     } catch (err) {
       console.error("Failed to fetch local backup state:", err);
@@ -651,20 +780,21 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     set({ localBackupState: state });
   },
 
-  enableLocalBackup: async (backupPath: string) => {
+  enableLocalBackup: async (backupPath: string, vaultId) => {
     try {
-      await invoke("local_backup_enable", { backupPath });
-      await get().fetchLocalBackupState();
-      await get().listLocalBackups();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_enable", { backupPath, vaultId: named });
+      await get().fetchLocalBackupState(named);
+      await get().listLocalBackups(named);
     } catch (err) {
       console.error("Failed to enable local backup:", err);
       throw err;
     }
   },
 
-  disableLocalBackup: async () => {
+  disableLocalBackup: async (vaultId) => {
     try {
-      await invoke("local_backup_disable");
+      await invoke("local_backup_disable", { vaultId: vaultId ?? personalInFront(get()) });
       set({
         localBackupState: {
           status: "disabled",
@@ -681,21 +811,22 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  localBackupNow: async () => {
+  localBackupNow: async (vaultId) => {
     try {
-      await invoke("local_backup_now");
-      await get().fetchLocalBackupState();
-      await get().listLocalBackups();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_now", { vaultId: named });
+      await get().fetchLocalBackupState(named);
+      await get().listLocalBackups(named);
     } catch (err) {
       console.error("Failed to run local backup:", err);
       throw err;
     }
   },
 
-  listLocalBackups: async () => {
+  listLocalBackups: async (vaultId) => {
     set({ loadingLocalBackups: true });
     try {
-      const backups = await invoke<LocalBackupEntry[]>("local_backup_list");
+      const backups = await invoke<LocalBackupEntry[]>("local_backup_list", { vaultId: vaultId ?? personalInFront(get()) });
       set({ localBackups: backups, loadingLocalBackups: false });
     } catch (err) {
       console.error("Failed to list local backups:", err);
@@ -703,20 +834,22 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  deleteLocalBackup: async (fullPath: string) => {
+  deleteLocalBackup: async (fullPath: string, vaultId) => {
     try {
-      await invoke("local_backup_delete", { fullPath });
-      await get().listLocalBackups();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_delete", { fullPath, vaultId: named });
+      await get().listLocalBackups(named);
     } catch (err) {
       console.error("Failed to delete local backup:", err);
       throw err;
     }
   },
 
-  updateLocalBackupSettings: async (opts) => {
+  updateLocalBackupSettings: async (opts, vaultId) => {
     try {
-      await invoke("local_backup_update_settings", opts);
-      await get().fetchLocalBackupState();
+      const named = vaultId ?? personalInFront(get());
+      await invoke("local_backup_update_settings", { ...opts, vaultId: named });
+      await get().fetchLocalBackupState(named);
     } catch (err) {
       console.error("Failed to update local backup settings:", err);
       throw err;
@@ -738,18 +871,12 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await invoke("team_vault_open", { teamVaultId });
-      useSessionStore.getState().clearAll();
+      // Opening a team vault never closes another vault: tabs of open vaults' sessions stay.
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
-      set({
-        isUnlocked: true,
-        vaultType: "team",
-        teamVaultId,
-        isLoading: false,
-        isNetworkVault: false,
-      });
+      set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
-      // Refresh team vault list (member counts may have changed via auto-enrollment)
+      // Refresh team vault list (member counts may have changed)
       await useTeamStore.getState().loadTeamVaults();
       // Load permission state for the active team vault
       await useTeamStore.getState().loadMyVaultRole(teamVaultId);
@@ -763,28 +890,27 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   closeTeamVault: async () => {
     try {
-      await invoke("team_vault_close");
-      useSessionStore.getState().clearAll();
+      await invoke("team_vault_close", { teamVaultId: get().teamVaultId });
       useEntryStore.getState().clearSelection();
-      useLayoutStore.getState().resetLayout();
       set({
-        isUnlocked: false,
-        vaultType: "personal",
-        teamVaultId: null,
+        ...closeTeam(get()),
         teamSyncState: null,
         syncFailures: 0,
         credentials: [],
-        showVaultHub: true,
       });
+      await get().refreshOpenVaults();
+      clearSessionsIfNothingOpen(get().openVaults);
+      // The personal vault still open comes to front; with nothing open the Vaults pane says so.
+      if (get().isUnlocked) {
+        await get().loadCredentials();
+        await useEntryStore.getState().loadAll();
+      }
       // Clear permission state
       useTeamStore.setState({
         myVaultRole: null,
         folderPermissions: new Map(),
         permissionsUnconfigured: true,
       });
-      // Clear AI conversation state
-      const { useAiStore } = await import("./aiStore");
-      useAiStore.getState().resetConversationState();
     } catch (err) {
       console.error("Failed to close team vault:", err);
     }
@@ -792,7 +918,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   teamSyncNow: async () => {
     try {
-      await invoke("team_vault_sync_now");
+      await invoke("team_vault_sync_now", { teamVaultId: get().teamVaultId });
       await get().fetchTeamSyncState();
     } catch (err) {
       console.error("Failed to sync team vault:", err);
@@ -802,7 +928,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   fetchTeamSyncState: async () => {
     try {
-      const state = await invoke<TeamSyncState>("team_vault_sync_state");
+      const state = await invoke<TeamSyncState>("team_vault_sync_state", { teamVaultId: get().teamVaultId });
       set({ teamSyncState: state });
     } catch (err) {
       console.error("Failed to fetch team sync state:", err);
@@ -822,11 +948,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     }
   },
 
-  // ── Vault Hub ──────────────────────────────────────────────
-
-  setShowVaultHub: (show: boolean) => {
-    set({ showVaultHub: show });
-  },
+  // ── Startup team vault connect ─────────────────────────────
 
   setAutoConnectInProgress: (inProgress: boolean) => {
     set({ autoConnectInProgress: inProgress });
@@ -841,26 +963,15 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     set({ recentVaults: updated });
   },
 
-  clearRecentVaults: async () => {
-    await invoke("settings_clear_recent_vaults");
-    set({ recentVaults: [] });
-  },
-
-  returnToHub: () => {
-    set({
-      showVaultHub: true,
-      autoConnectInProgress: false,
-      autoConnectError: null,
-    });
-  },
 
   // ── Biometric unlock ────────────────────────────────────────────
 
   checkBiometric: async () => {
     try {
       const available = await invoke<boolean>("biometric_available");
-      const enabled = available
-        ? await invoke<boolean>("biometric_enabled")
+      const vaultPath = get().currentVaultPath;
+      const enabled = available && vaultPath
+        ? await invoke<boolean>("biometric_enabled", { vaultPath })
         : false;
       set({ biometricAvailable: available, biometricEnabled: enabled });
     } catch {
@@ -869,21 +980,23 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   },
 
   enableBiometric: async () => {
-    await invoke("biometric_enable");
+    await invoke("biometric_enable", { vaultId: personalInFront(get()) });
     set({ biometricEnabled: true });
   },
 
   disableBiometric: async () => {
-    await invoke("biometric_disable");
+    await invoke("biometric_disable", { vaultPath: get().currentVaultPath });
     set({ biometricEnabled: false });
   },
 
   biometricUnlock: async (opts?: UnlockOptions) => {
     set({ biometricUnlockInProgress: true, error: null });
     try {
-      await invoke("biometric_unlock", unlockArgs({}, opts));
+      // Names the vault file this screen shows: main opens that file and no other.
+      await invoke("biometric_unlock", unlockArgs({ vaultPath: get().currentVaultPath }, opts));
       unlockSucceeded(set);
       set({ isUnlocked: true, biometricUnlockInProgress: false });
+      await get().refreshOpenVaults();
       await get().loadCredentials();
     } catch (err) {
       set({ biometricUnlockInProgress: false });
@@ -894,4 +1007,4 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       throw err;
     }
   },
-}));
+})));

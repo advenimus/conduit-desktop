@@ -2,19 +2,23 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { MCP_TOOL_COMMANDS } from "./mcpCommands";
-import { Button, Dialog, IconButton, Spinner } from "../ui";
+import type { McpServerLaunch } from "../../lib/ai-harnesses";
+import { Button, CodeBlock, Dialog, FIELD_LABEL_CLASS, IconButton, Spinner, cx } from "../ui";
+import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 interface McpSetupDialogProps {
   onClose: () => void;
 }
 
 export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
-  const [mcpPath, setMcpPath] = useState<string | null>(null);
+  const [launch, setLaunch] = useState<McpServerLaunch | null>(null);
   const [socketPath, setSocketPath] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    invoke<string>("engine_get_mcp_path").then(setMcpPath).catch(() => {});
+    invoke<McpServerLaunch | null>("engine_get_mcp_launch")
+      .then(setLaunch)
+      .catch((err) => console.warn("[mcp] could not read how the MCP server starts", err));
     invoke<string>("engine_get_socket_path").then(setSocketPath).catch(() => {});
   }, []);
 
@@ -35,45 +39,47 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
     <Dialog
       open
       onClose={onClose}
-      title="Register MCP Tools"
+      title="Register MCP tools"
       width={448}
       layer="sync"
       closeOnScrim
       footer={
         <Button variant="primary" onClick={onClose}>
-          Got it
+          Done
         </Button>
       }
     >
-      <div className="space-y-3 py-2">
-        <p className="text-label text-ink-muted">
-          In terminal mode, CLI agents need Conduit's MCP server registered manually.
-          Run the command for your agent in your project directory:
+      <div className="flex flex-col gap-3 py-2">
+        <p className="text-body text-ink-secondary">
+          A terminal agent needs Conduit's MCP server registered by hand. Run the command for your agent in your project folder.
+          It can use the tools only while Allow external agents is on in {EXTERNAL_AGENTS_PLACE}.
         </p>
 
-        {!mcpPath || !socketPath ? (
-          <Spinner size={16} text="Loading MCP path..." className="text-label text-ink-muted" />
+        {!launch || !socketPath ? (
+          <Spinner size={16} text="Loading MCP path..." className="text-meta text-ink-muted" />
         ) : (
-          <div className="space-y-2">
+          <div className="flex flex-col gap-3">
             {MCP_TOOL_COMMANDS.map((tool, idx) => {
-              const cmd = tool.command(mcpPath, socketPath);
+              const cmd = tool.command(launch, socketPath);
               const copied = copiedIdx === idx;
               return (
                 <div key={tool.label}>
-                  <div className="mb-1 text-label font-semibold text-ink-secondary">{tool.label}</div>
-                  <div className="flex items-start gap-2 rounded-md border border-card-border bg-code p-2">
-                    <code className="flex-1 select-all break-all font-mono text-label leading-relaxed text-ink">
-                      {cmd}
-                    </code>
-                    <IconButton
-                      size="sm"
-                      icon={copied ? "check" : "copy"}
-                      label="Copy command"
-                      tone={copied ? "inherit" : "default"}
-                      className={copied ? "text-success" : undefined}
-                      onClick={() => handleCopy(idx, cmd)}
-                    />
-                  </div>
+                  <p className={cx("mb-1", FIELD_LABEL_CLASS)}>{tool.label}</p>
+                  <CodeBlock
+                    wrap
+                    actions={
+                      <IconButton
+                        size="sm"
+                        icon={copied ? "check" : "copy"}
+                        label="Copy command"
+                        tone={copied ? "inherit" : "default"}
+                        className={copied ? "text-success" : undefined}
+                        onClick={() => handleCopy(idx, cmd)}
+                      />
+                    }
+                  >
+                    {cmd}
+                  </CodeBlock>
                 </div>
               );
             })}

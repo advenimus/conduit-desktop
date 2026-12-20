@@ -70,7 +70,7 @@ function usePlacedAnchor(anchorRef: RefObject<HTMLElement | null>, placement: Po
   );
 }
 
-function overlapsSessionArea(panel: HTMLElement): boolean {
+export function overlapsSessionArea(panel: HTMLElement): boolean {
   const r = panel.getBoundingClientRect();
   return Array.from(document.querySelectorAll("[data-cv-session-area]")).some((area) => {
     const c = area.getBoundingClientRect();

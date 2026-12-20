@@ -6,9 +6,10 @@ import { useAuthStore } from "../../stores/authStore";
 import { useEntryStore } from "../../stores/entryStore";
 import type { FolderData } from "../../types/entry";
 import AuditLogViewer from "./AuditLogViewer";
-import { ChevronDownIcon, ChevronRightIcon, CrownIcon, FolderIcon, UserIcon } from "../../lib/icons";
-import { Badge, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, Select, Spinner, type NavItem } from "../ui";
+import { ChevronDownIcon, ChevronRightIcon } from "../../lib/icons";
+import { Tag, Button, Callout, Dialog, DialogFooter, DialogHeader, EmptyState, IconButton, NavList, SectionHeader, Select, SettingsRow, Spinner, type NavItem } from "../ui";
 import { errorText } from "../../lib/errorText";
+import { keyBlocker, useIdentityKeys, type IdentityKeyStatus } from "./identityKeys";
 
 // ---------- Types ----------
 
@@ -36,6 +37,12 @@ const NAV_ITEMS: ReadonlyArray<NavItem & { id: VaultSettingsTab }> = [
 ];
 
 const ROLE_OPTIONS: ReadonlyArray<VaultRole> = ["admin", "editor", "viewer"];
+
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", editor: "Editor", viewer: "Viewer" };
+
+function roleLabel(role: string): string {
+  return ROLE_LABEL[role] ?? role;
+}
 
 // ---------- Helpers ----------
 
@@ -83,10 +90,27 @@ function rolesAtOrBelow(ceiling: VaultRole): VaultRole[] {
 
 // ---------- Members Tab ----------
 
+function SafetyNumberLine({ status, onTrust }: { status: IdentityKeyStatus | undefined; onTrust?: () => void }) {
+  if (!status) return null;
+  if (status.state === "none") return <p className="text-meta text-ink-muted">No team access yet</p>;
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-meta text-ink-muted">
+      <span>Safety number</span>
+      <span className="select-all font-mono text-ink-muted" data-testid="safety-number">{status.fingerprint}</span>
+      {status.state === "changed" && <Tag tone="warning">Key changed</Tag>}
+      {status.state === "changed" && onTrust && status.fingerprint && (
+        <Button size="sm" variant="link" onClick={onTrust}>
+          Trust new key
+        </Button>
+      )}
+    </p>
+  );
+}
+
 function MembersTab({
   teamVaultId,
   vaultMembers,
-  isTeamAdmin,
+  isTeamAdmin: hasAdminRole,
   loadVaultMembers,
 }: {
   teamVaultId: string;
@@ -103,30 +127,79 @@ function MembersTab({
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [showRotateConfirm, setShowRotateConfirm] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [trusting, setTrusting] = useState<{ userId: string; name: string; fingerprint: string } | null>(null);
+  const { team } = useTeamStore();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const isTeamAdmin = hasAdminRole && available === true;
+
+  useEffect(() => {
+    if (!hasAdminRole) return;
+    let current = true;
+    void invoke<boolean>("team_vault_admin_enabled").catch(() => false).then((enabled) => {
+      if (current) setAvailable(enabled === true);
+    });
+    return () => { current = false; };
+  }, [hasAdminRole, teamVaultId]);
 
   useEffect(() => {
     loadMembers();
   }, []);
 
-  const handleAddMember = async () => {
-    if (!teamVaultId || !selectedUserId) return;
-    setActionLoading("add");
+  const keyUserIds = useMemo(
+    () => [...new Set([...vaultMembers.map((m) => m.user_id), ...teamMembers.map((m) => m.user_id)])].sort(),
+    [vaultMembers, teamMembers],
+  );
+  const { statuses, waiting, reload: reloadKeys } = useIdentityKeys(keyUserIds, teamVaultId, isTeamAdmin);
+
+  const addMember = async (userId: string, role: VaultRole, loadingKey: string) => {
+    if (!teamVaultId) return false;
+    setActionLoading(loadingKey);
     setError(null);
     try {
       await invoke("team_vault_add_member", {
         teamVaultId,
-        userId: selectedUserId,
-        role: selectedRole,
+        userId,
+        role,
+        fingerprint: statuses.get(userId)?.fingerprint ?? undefined,
       });
-      setAddingMember(false);
-      setSelectedUserId("");
-      setSelectedRole("editor");
       await loadVaultMembers();
+      await reloadKeys();
+      return true;
     } catch (err) {
       setError(errorText(err, "Failed to add member"));
+      return false;
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const handleAddMember = async () => {
+    if (!selectedUserId) return;
+    if (await addMember(selectedUserId, selectedRole, "add")) {
+      setAddingMember(false);
+      setSelectedUserId("");
+      setSelectedRole("editor");
+    }
+  };
+
+  const handleTrustKey = async () => {
+    if (!trusting) return;
+    setActionLoading(`trust:${trusting.userId}`);
+    setError(null);
+    try {
+      await invoke("team_identity_trust_key", { teamId: team?.id, userId: trusting.userId, fingerprint: trusting.fingerprint });
+      setTrusting(null);
+      await reloadKeys();
+    } catch (err) {
+      setError(errorText(err, "Couldn't trust the new key"));
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const askTrust = (userId: string, name: string) => {
+    const fingerprint = statuses.get(userId)?.fingerprint;
+    if (fingerprint) setTrusting({ userId, name, fingerprint });
   };
 
   const handleRemoveMember = async (userId: string) => {
@@ -176,93 +249,58 @@ function MembersTab({
   const availableMembers = teamMembers.filter(
     (m) => !vaultMemberIds.has(m.user_id)
   );
+  const selectedMember = availableMembers.find((m) => m.user_id === selectedUserId);
+  const selectedName = selectedMember?.user_display_name ?? selectedMember?.user_email ?? "This teammate";
+  const selectedStatus = selectedUserId ? statuses.get(selectedUserId) : undefined;
+  const selectedBlocker = keyBlocker(selectedStatus, selectedName);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {hasAdminRole && available === false && (
+        <Callout tone="warning" className="mx-4 mt-3">
+          Membership changes and key rotation are temporarily unavailable while the service is being updated.
+        </Callout>
+      )}
       {error && (
         <Callout tone="danger" className="mx-4 mt-3">
           {error}
         </Callout>
       )}
 
-      <div className="flex-1 overflow-y-auto">
-        {vaultMembers.length === 0 ? (
-          <div className="py-8 text-center text-body text-ink-faint">No members in this vault</div>
-        ) : (
-          <div className="divide-y divide-divider">
-            {vaultMembers.map((member) => {
-              const isSelf = member.user_id === user?.id;
-              const isRemoving = removingId === member.user_id;
-              const isActionLoading = actionLoading === member.user_id;
-
-              return (
-                <div key={member.user_id} className="flex items-center gap-3 px-4 py-2.5">
-                  <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-selected">
-                    {member.role === "admin" ? (
-                      <CrownIcon size={16} className="text-warning" />
-                    ) : (
-                      <UserIcon size={16} className="text-ink-muted" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body text-ink">
-                      {member.user_display_name ?? member.user_email ?? "Unknown"}
-                      {isSelf && <span className="ml-1 text-label text-ink-faint">(you)</span>}
-                    </p>
-                    {member.user_email && member.user_display_name && (
-                      <p className="truncate text-badge text-ink-faint">{member.user_email}</p>
-                    )}
-                  </div>
-
-                  {isRemoving ? (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-label text-danger">Remove?</span>
-                      <Button size="sm" variant="danger" onClick={() => handleRemoveMember(member.user_id)} loading={isActionLoading}>
-                        Yes
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setRemovingId(null)}>
-                        No
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {isTeamAdmin && !isSelf ? (
-                        <div className="w-24 shrink-0">
-                          <Select
-                            value={member.role}
-                            onChange={(e) => handleUpdateRole(member.user_id, e.target.value)}
-                            disabled={isActionLoading}
-                          >
-                            {ROLE_OPTIONS.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                      ) : (
-                        <span className="text-label text-ink-muted">{member.role}</span>
-                      )}
-
-                      {isTeamAdmin && !isSelf && (
-                        <IconButton size="sm" icon="trash" tone="danger" label="Remove member" onClick={() => setRemovingId(member.user_id)} />
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+      {trusting && (
+        <Callout tone="warning" title={`Trust ${trusting.name}'s new key?`} className="mx-4 mt-3">
+          <p>
+            Ask {trusting.name} to read their safety number from Settings &gt; Team. Trust it only if it is{" "}
+            <span className="select-all font-mono">{trusting.fingerprint}</span>.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button size="sm" variant="primary" onClick={handleTrustKey} loading={actionLoading === `trust:${trusting.userId}`}>
+              It matches, trust it
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setTrusting(null)}>
+              Cancel
+            </Button>
           </div>
-        )}
-      </div>
+        </Callout>
+      )}
 
-      {isTeamAdmin && (
-        <div className="border-t border-divider px-4 py-3">
-          {addingMember ? (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex h-row-lg items-center justify-between gap-2 px-4 pt-2">
+          <span className="text-meta text-ink-muted">
+            {vaultMembers.length} {vaultMembers.length === 1 ? "member" : "members"}
+          </span>
+          {isTeamAdmin && !addingMember && (
+            <Button size="sm" variant="secondary" icon="plus" onClick={() => setAddingMember(true)}>
+              Add team member
+            </Button>
+          )}
+        </div>
+
+        {isTeamAdmin && addingMember && (
+          <div className="flex flex-col gap-2 px-4 py-2" data-testid="add-member-form">
             <div className="flex items-center gap-2">
-              <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1">
-                <option value="">Select team member...</option>
+              <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1" aria-label="Team member">
+                <option value="">Choose a team member</option>
                 {availableMembers.map((m) => (
                   <option key={m.user_id} value={m.user_id}>
                     {m.user_display_name ?? m.user_email ?? m.user_id}
@@ -270,15 +308,20 @@ function MembersTab({
                 ))}
               </Select>
               <div className="w-24 shrink-0">
-                <Select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value as VaultRole)}>
+                <Select value={selectedRole} onChange={(e) => setSelectedRole(e.target.value as VaultRole)} aria-label="Role">
                   {ROLE_OPTIONS.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {roleLabel(r)}
                     </option>
                   ))}
                 </Select>
               </div>
-              <Button variant="primary" onClick={handleAddMember} disabled={!selectedUserId} loading={actionLoading === "add"}>
+              <Button
+                variant="primary"
+                onClick={handleAddMember}
+                disabled={!selectedUserId || selectedBlocker !== null || !selectedStatus?.fingerprint}
+                loading={actionLoading === "add"}
+              >
                 Add
               </Button>
               <Button
@@ -291,33 +334,143 @@ function MembersTab({
                 Cancel
               </Button>
             </div>
-          ) : (
-            <Button variant="link" icon="plus" onClick={() => setAddingMember(true)}>
-              Add Team Member
-            </Button>
-          )}
-        </div>
-      )}
+            {selectedUserId && (
+              <div className="text-meta text-ink-muted" data-testid="add-member-key">
+                <SafetyNumberLine status={selectedStatus} onTrust={() => askTrust(selectedUserId, selectedName)} />
+                {selectedBlocker === null && selectedStatus?.fingerprint && (
+                  <p>Ask {selectedName} to read their safety number from Settings &gt; Team. Add them only if it matches.</p>
+                )}
+                {selectedStatus?.state === "changed" && <p className="text-warning">{selectedBlocker}</p>}
+              </div>
+            )}
+          </div>
+        )}
 
-      {isTeamAdmin && (
-        <div className="border-t border-divider px-4 py-3">
-          {showRotateConfirm ? (
-            <div className="flex items-center gap-2">
-              <span className="text-label text-warning">Re-encrypt vault key for all members?</span>
-              <Button size="sm" variant="primary" onClick={handleRotateKey} loading={actionLoading === "rotate"}>
-                Confirm
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowRotateConfirm(false)}>
-                Cancel
-              </Button>
+        {vaultMembers.length === 0 ? (
+          <EmptyState compact title="No members in this vault" className="px-4 py-3" />
+        ) : (
+          <div className="divide-y divide-divider">
+            {vaultMembers.map((member) => {
+              const isSelf = member.user_id === user?.id;
+              const isRemoving = removingId === member.user_id;
+              const isActionLoading = actionLoading === member.user_id;
+
+              return (
+                <div key={member.user_id} className="flex items-center gap-3 px-4 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body text-ink">
+                      {member.user_display_name ?? member.user_email ?? "Unknown"}
+                      {isSelf && <span className="ml-1 text-meta text-ink-muted">(you)</span>}
+                    </p>
+                    {member.user_email && member.user_display_name && (
+                      <p className="truncate text-meta text-ink-muted">{member.user_email}</p>
+                    )}
+                    <SafetyNumberLine
+                      status={statuses.get(member.user_id)}
+                      onTrust={isTeamAdmin && !isSelf ? () => askTrust(member.user_id, member.user_display_name ?? member.user_email ?? "This member") : undefined}
+                    />
+                  </div>
+
+                  {isRemoving ? (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-meta text-danger">Remove?</span>
+                      <Button size="sm" variant="danger" onClick={() => handleRemoveMember(member.user_id)} loading={isActionLoading}>
+                        Yes
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setRemovingId(null)}>
+                        No
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-2">
+                      {isTeamAdmin && !isSelf ? (
+                        <div className="w-24 shrink-0">
+                          <Select
+                            value={member.role}
+                            onChange={(e) => handleUpdateRole(member.user_id, e.target.value)}
+                            disabled={isActionLoading}
+                          >
+                            {ROLE_OPTIONS.map((r) => (
+                              <option key={r} value={r}>
+                                {roleLabel(r)}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      ) : (
+                        <span className="text-meta text-ink-muted">{roleLabel(member.role)}</span>
+                      )}
+
+                      {isTeamAdmin && !isSelf && (
+                        <IconButton size="sm" icon="trash" tone="danger" label="Remove member" onClick={() => setRemovingId(member.user_id)} />
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {isTeamAdmin && waiting.length > 0 && (
+          <section className="px-4 pt-4" data-testid="waiting-admins">
+            <SectionHeader
+              title="Team admins not in this vault"
+              description="Ask each one to read their safety number from Settings > Team. Add them only if it matches the number here."
+              spacing="none"
+            />
+            <div className="divide-y divide-divider">
+              {waiting.map((admin) => {
+                const status = statuses.get(admin.user_id);
+                const blocker = keyBlocker(status, admin.name);
+                return (
+                  <div key={admin.user_id} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-body text-ink">{admin.name}</p>
+                      <SafetyNumberLine status={status} onTrust={() => askTrust(admin.user_id, admin.name)} />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={blocker !== null || !status?.fingerprint}
+                      loading={actionLoading === `admin:${admin.user_id}`}
+                      onClick={() => void addMember(admin.user_id, "admin", `admin:${admin.user_id}`)}
+                    >
+                      Add as admin
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
-          ) : (
-            <Button size="sm" variant="ghost" icon="refresh" onClick={() => setShowRotateConfirm(true)}>
-              Rotate Key
-            </Button>
-          )}
-        </div>
-      )}
+          </section>
+        )}
+
+        {isTeamAdmin && (
+          <section className="px-4 pt-4">
+            <SectionHeader title="Security" spacing="none" />
+            <SettingsRow
+              title="Vault key"
+              description={showRotateConfirm ? "Replace the vault key for every member?" : "Makes a new key; removed members lose access to new changes"}
+              control={
+                showRotateConfirm ? (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => setShowRotateConfirm(false)}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" variant="primary" onClick={handleRotateKey} loading={actionLoading === "rotate"}>
+                      Rotate key
+                    </Button>
+                  </>
+                ) : (
+                  <Button size="sm" icon="refresh" onClick={() => setShowRotateConfirm(true)}>
+                    Rotate key
+                  </Button>
+                )
+              }
+            />
+          </section>
+        )}
+      </div>
     </div>
   );
 }
@@ -466,8 +619,8 @@ function FolderPermissionsTab({
     return (
       <EmptyState
         icon="folder"
-        title="No folders in this vault yet."
-        description="Create folders to configure per-folder access restrictions."
+        title="No folders yet"
+        description="Create folders to choose who can open each one."
         className="my-4 flex-1 justify-center"
       />
     );
@@ -475,7 +628,7 @@ function FolderPermissionsTab({
 
   const roleSelectOptions = allowedRoles.map((r) => (
     <option key={r} value={r}>
-      {r}
+      {roleLabel(r)}
     </option>
   ));
 
@@ -489,10 +642,7 @@ function FolderPermissionsTab({
 
       <div className="flex-1 overflow-y-auto">
         {flatNodes.length === 0 ? (
-          <div className="py-8 text-center text-body text-ink-faint">
-            No folder-level restrictions configured. All members access folders
-            based on their vault role.
-          </div>
+          <EmptyState compact title="No folders yet" className="px-4 py-3" />
         ) : (
           <div className="divide-y divide-divider">
             {flatNodes.map((node) => {
@@ -510,17 +660,16 @@ function FolderPermissionsTab({
                   <button
                     type="button"
                     onClick={() => toggleFolder(folderId)}
-                   
-                    className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-hover"
-                    style={{ paddingLeft: `${16 + node.depth * 20}px` }}
+                    aria-expanded={isExpanded}
+                    className="flex h-row-lg w-full items-center gap-2 px-4 text-left transition-colors hover:bg-hover"
+                    style={{ paddingLeft: `${16 + node.depth * 16}px` }}
                   >
-                    <Chevron size={16} className="shrink-0 text-ink-muted" />
-                    <FolderIcon size={16} className="shrink-0 text-ink-muted" />
-                    <span className="flex-1 truncate text-body text-ink">{node.folder.name}</span>
+                    <Chevron size={12} className="shrink-0 text-ink-muted" />
+                    <span className="flex-1 truncate text-ink">{node.folder.name}</span>
                     {count > 0 && (
-                      <Badge className="shrink-0">
+                      <span className="shrink-0 text-meta text-ink-muted">
                         {count} {count === 1 ? "override" : "overrides"}
-                      </Badge>
+                      </span>
                     )}
                   </button>
 
@@ -531,28 +680,19 @@ function FolderPermissionsTab({
                           <Spinner size={16} className="text-ink-muted" />
                         </div>
                       ) : perms.length === 0 && !isAddingHere ? (
-                        <div className="px-6 py-3 text-label text-ink-faint">
-                          No overrides. Members use their vault-level role for this folder.
-                        </div>
+                        <p className="px-6 py-2 text-meta text-ink-muted">Members use their vault role in this folder</p>
                       ) : (
                         <div className="divide-y divide-divider">
                           {perms.map((perm) => {
                             const isRemoveLoading = actionLoading === `remove-${folderId}-${perm.user_id}`;
                             return (
-                              <div key={perm.id} className="flex items-center gap-3 px-6 py-2">
-                                <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-selected">
-                                  <UserIcon size={12} compact className="text-ink-muted" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-label text-ink">
-                                    {perm.user_display_name ?? perm.user_email ?? "Unknown"}
-                                  </p>
-                                </div>
-                                <Badge>{perm.role}</Badge>
+                              <div key={perm.id} className="flex h-row-lg items-center gap-3 px-6">
+                                <p className="min-w-0 flex-1 truncate text-ink">{perm.user_display_name ?? perm.user_email ?? "Unknown"}</p>
+                                <span className="text-meta text-ink-muted">{roleLabel(perm.role)}</span>
                                 {myVaultRole === "admin" &&
                                   (isRemoveLoading ? (
-                                    <span className="flex size-5 items-center justify-center">
-                                      <Spinner size={12} className="text-ink-muted" />
+                                    <span className="flex size-6 items-center justify-center">
+                                      <Spinner size={16} className="text-ink-muted" />
                                     </span>
                                   ) : (
                                     <IconButton
@@ -570,11 +710,11 @@ function FolderPermissionsTab({
                       )}
 
                       {myVaultRole === "admin" && (
-                        <div className="border-t border-divider px-6 py-2.5">
+                        <div className="border-t border-divider px-6 py-2">
                           {isAddingHere ? (
                             <div className="flex items-center gap-2">
                               <Select value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} wrapperClassName="flex-1">
-                                <option value="">Select member...</option>
+                                <option value="">Choose a member</option>
                                 {availableForOverride.map((m) => (
                                   <option key={m.user_id} value={m.user_id}>
                                     {m.user_display_name ?? m.user_email ?? m.user_id}
@@ -618,7 +758,7 @@ function FolderPermissionsTab({
                               }}
                               disabled={availableForOverride.length === 0}
                             >
-                              Add Override
+                              Add override
                             </Button>
                           )}
                         </div>
@@ -633,11 +773,7 @@ function FolderPermissionsTab({
       </div>
 
       {flatNodes.length > 0 && Array.from(overrideCounts.values()).every((c) => c === 0) && (
-        <div className="border-t border-divider px-4 py-3">
-          <p className="text-center text-label text-ink-faint">
-            No folder-level restrictions configured. All members access folders based on their vault role.
-          </p>
-        </div>
+        <p className="border-t border-divider px-4 py-3 text-meta text-ink-muted">Members use their vault role in every folder</p>
       )}
     </div>
   );
@@ -685,47 +821,57 @@ export default function VaultSettingsDialog({
     loadVaultMembers();
   }, [loadVaultMembers]);
 
+  // Its pages belong to the team vault in front; with none in front (it locked or closed) there is nothing to show.
+  useEffect(() => {
+    if (!teamVaultId) onClose();
+  }, [teamVaultId, onClose]);
+
   const navItems = NAV_ITEMS.filter((item) => item.id !== "activity" || myTeamRole === "admin");
 
+  if (!teamVaultId) return null;
+
   return (
-    <Dialog open title="Vault Settings" width={900} closeOnEscape={false} onClose={onClose} layout="custom">
+    <Dialog open title="Vault settings" width={900} closeOnEscape={false} onClose={onClose} layout="custom">
       <DialogHeader subtitle={activeVault?.name} />
 
-      <div className="flex min-h-0 flex-1 border-y border-divider">
+      <div className="flex h-dialog-tabbed min-h-0 border-y border-divider">
         <NavList
           items={navItems}
           value={activeTab}
           onChange={(id) => setActiveTab(id as VaultSettingsTab)}
-          className="w-44 shrink-0 border-r border-divider p-2"
+          className="w-44 shrink-0 overflow-y-auto border-r border-divider p-2"
         />
 
-        <div className="flex min-h-[400px] min-w-0 max-h-[calc(85vh-110px)] flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {loading && activeTab !== "activity" ? (
             <div className="flex flex-1 items-center justify-center py-12">
               <Spinner size={24} className="text-ink-muted" />
             </div>
           ) : activeTab === "members" ? (
             <MembersTab
-              teamVaultId={teamVaultId!}
+              key={teamVaultId}
+              teamVaultId={teamVaultId}
               vaultMembers={vaultMembers}
               isTeamAdmin={myTeamRole === "admin"}
               loadVaultMembers={loadVaultMembers}
             />
           ) : activeTab === "permissions" ? (
             <FolderPermissionsTab
-              teamVaultId={teamVaultId!}
+              teamVaultId={teamVaultId}
               vaultMembers={vaultMembers}
               myVaultRole={myVaultRole}
               initialFolderId={initialFolderId}
             />
           ) : (
-            <AuditLogViewer embedded teamVaultId={teamVaultId!} />
+            <AuditLogViewer embedded teamVaultId={teamVaultId} />
           )}
         </div>
       </div>
 
       <DialogFooter divided>
-        <Button onClick={onClose}>Done</Button>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
       </DialogFooter>
     </Dialog>
   );

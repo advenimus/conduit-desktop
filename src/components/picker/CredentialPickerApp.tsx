@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, type CSSProperties } from "react";
-import { invoke, listen } from "../../lib/electron";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, type CSSProperties } from "react";
+import { invoke } from "../../lib/electron";
 import { KeyIcon } from "../../lib/icons";
 import type { CredentialMeta, CredentialDto } from "../../types/credential";
 import WindowToasts from "../common/WindowToasts";
@@ -7,67 +7,75 @@ import { IconButton, Spinner } from "../ui";
 import PickerUnlock from "./PickerUnlock";
 import PickerCredentialList from "./PickerCredentialList";
 import PickerCredentialDetail from "./PickerCredentialDetail";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import { useVaultStore } from "../../stores/vaultStore";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
+import type { PickerCredential } from "./pickerCredential";
 
 type View = "loading" | "unlock" | "list" | "detail";
 
 const DRAG_REGION = { WebkitAppRegion: "drag" } as CSSProperties;
 const NO_DRAG_REGION = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
+/** Every unlocked vault's logins, each tagged with its vault; null when no vault is unlocked. */
+async function loginsOfOpenVaults(): Promise<PickerCredential[] | null> {
+  await useVaultStore.getState().refreshOpenVaults();
+  const vaults = namedOpenVaults(useVaultStore.getState().openVaults).filter((v) => v.unlocked);
+  if (vaults.length === 0) return null;
+  const lists = await Promise.all(
+    vaults.map(async (v) => {
+      try {
+        const list = await vaultInvoke<CredentialMeta[]>("credential_list", {}, v.id);
+        return list.map((c): PickerCredential => ({ ...c, vaultId: v.id, vaultName: v.name }));
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return lists.flat();
+}
+
 export default function CredentialPickerApp() {
   const [view, setView] = useState<View>("loading");
-  const [credentials, setCredentials] = useState<CredentialMeta[]>([]);
+  const [credentials, setCredentials] = useState<PickerCredential[]>([]);
   const [selectedCredential, setSelectedCredential] = useState<CredentialDto | null>(null);
-  const [vaultType, setVaultType] = useState<"personal" | "team">("personal");
   const [vaultExists, setVaultExists] = useState(true);
 
+  /** The vault the shown login came from. */
+  const shownVault = useRef<string | null>(null);
+
+  // Logins of every unlocked vault; the unlock screen only when none is unlocked (the vault file last opened).
   const loadCredentials = useCallback(async () => {
     try {
-      const list = await invoke<CredentialMeta[]>("credential_list");
-      setCredentials(list);
-      setView("list");
+      const logins = await loginsOfOpenVaults();
+      if (logins !== null) {
+        setCredentials(logins);
+        setView((v) => (v === "detail" ? v : "list"));
+        return;
+      }
+      setCredentials([]);
+      setSelectedCredential(null);
+      const filePath = await invoke<string>("vault_get_path");
+      setVaultExists(await invoke<boolean>("vault_exists", { filePath }));
+      setView("unlock");
     } catch {
       setView("unlock");
     }
   }, []);
 
-  // Initial load: check vault status
   useEffect(() => {
-    (async () => {
-      try {
-        const exists = await invoke<boolean>("vault_exists");
-        if (!exists) {
-          setVaultExists(false);
-          setView("unlock");
-          return;
-        }
-        const type = await invoke<string>("vault_get_type");
-        setVaultType(type as "personal" | "team");
-        const unlocked = await invoke<boolean>("vault_is_unlocked");
-        if (unlocked) {
-          await loadCredentials();
-        } else {
-          setView("unlock");
-        }
-      } catch {
-        setView("unlock");
-      }
-    })();
+    void loadCredentials();
   }, [loadCredentials]);
 
-  // Listen for vault lock/unlock events from main app
+  // The window is shown again by the shortcut: vaults may have opened or locked since.
   useEffect(() => {
-    const unsubs: Array<() => void> = [];
-    listen("vault-unlocked", () => loadCredentials()).then((u) => unsubs.push(u));
-    listen("vault-locked", () => {
-      setCredentials([]);
-      setSelectedCredential(null);
-      setView("unlock");
-    }).then((u) => unsubs.push(u));
-    return () => unsubs.forEach((u) => u());
+    const reload = () => void loadCredentials();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
   }, [loadCredentials]);
 
-  // Escape to close
-  useEffect(() => {
+  // Escape to close. A layout effect, so a key pressed right after a view change never reaches the previous view's handler.
+  useLayoutEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (view === "detail") {
@@ -82,9 +90,10 @@ export default function CredentialPickerApp() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [view]);
 
-  const handleSelectCredential = async (id: string) => {
+  const handleSelectCredential = async (id: string, vaultId: string) => {
     try {
-      const cred = await invoke<CredentialDto>("credential_get", { id });
+      const cred = await vaultInvoke<CredentialDto>("credential_get", { id }, vaultId);
+      shownVault.current = vaultId;
       setSelectedCredential(cred);
       setView("detail");
     } catch {
@@ -115,8 +124,8 @@ export default function CredentialPickerApp() {
       {/* Draggable header */}
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-divider px-3" style={DRAG_REGION}>
         <div className="flex items-center gap-2 text-body font-semibold">
-          <KeyIcon size={16} className="text-link" />
-          Credential Picker
+          <KeyIcon size={16} className="text-ink-muted" />
+          Credential picker
         </div>
         <IconButton icon="close" label="Close" onClick={handleClose} style={NO_DRAG_REGION} />
       </div>
@@ -125,12 +134,12 @@ export default function CredentialPickerApp() {
       <div className="flex-1 overflow-hidden">
         {view === "loading" && (
           <div className="flex h-full items-center justify-center">
-            <Spinner size={24} className="text-link" />
+            <Spinner size={24} className="text-ink-muted" />
           </div>
         )}
         {view === "unlock" && (
           <PickerUnlock
-            vaultType={vaultType}
+            vaultType="personal"
             vaultExists={vaultExists}
             onUnlocked={handleUnlocked}
             onShowMain={handleShowMain}
@@ -145,6 +154,7 @@ export default function CredentialPickerApp() {
         {view === "detail" && selectedCredential && (
           <PickerCredentialDetail
             credential={selectedCredential}
+            vaultId={shownVault.current}
             onBack={handleBack}
           />
         )}

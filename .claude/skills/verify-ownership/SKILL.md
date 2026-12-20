@@ -34,7 +34,7 @@ Clocks move by backdating `personal_vault_owners`, `personal_vault_guest_grace` 
 | `offline-owner` | With the backend cut, the owner opens its vault; another account's device gets "Connect to the internet so Conduit can check who owns this vault". |
 | `device-cap` | With five other devices holding leases, unlocking shows "Too many devices" naming the least recently used one; [Use here instead] opens and displaces it with `device_cap`. |
 | `update-required` | With `min_app_version.desktop` at 99.0.0 the open vault locks ("Update Conduit to keep using this vault.") and unlocking shows "Update required" with the version. The setting is put back to `0.0.0` at the end of the scenario and at cleanup. |
-| `cloud-backup-free` | A Free account's direct upload to the `vaults` bucket is refused by the server; after a downgrade [Back Up Now] leaves "Cloud backup needs Pro or Team. Your earlier backups are still here." with [Upgrade]. |
+| `cloud-backup-free` | A Free account's direct upload to the `vaults` bucket is refused by the server; after a downgrade [Back Up Now] leaves "Cloud backup needs Pro or Team. Your earlier backups are still here." with [See plans]. |
 
 ## Run it
 

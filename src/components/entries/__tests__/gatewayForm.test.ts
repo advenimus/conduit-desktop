@@ -200,12 +200,9 @@ describe("gateway usage text", () => {
   });
 
   it("warns before deleting a gateway that is in use", () => {
-    expect(gatewayDeleteMessage("Office", 0)).toBe('Are you sure you want to delete "Office"?');
-    expect(gatewayDeleteMessage("Office", 1)).toBe(
-      'Delete the gateway "Office"? 1 RDP entry uses it. That entry will not connect until you pick another gateway for it.',
-    );
-    expect(gatewayDeleteMessage("Office", 2)).toBe(
-      'Delete the gateway "Office"? 2 RDP entries use it. They will not connect until you pick another gateway for them.',
-    );
+    expect(gatewayDeleteMessage(0, true)).toBe("You can bring it back from Recently deleted in Settings, Sync.");
+    expect(gatewayDeleteMessage(0, false)).toBe("It is removed for good.");
+    expect(gatewayDeleteMessage(1, true)).toBe("1 RDP entry uses it and will not connect until you pick another gateway for it.");
+    expect(gatewayDeleteMessage(2, false)).toBe("2 RDP entries use it and will not connect until you pick another gateway for them.");
   });
 });

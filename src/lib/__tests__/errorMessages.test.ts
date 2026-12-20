@@ -15,12 +15,31 @@ describe("friendlyConnectionError", () => {
       expect(friendly).toMatch(/NTLM/i);
     });
 
-    it("maps security negotiation failures to an NLA hint", () => {
-      const friendly = friendlyConnectionError(
-        "The security negotiation has failed.",
-        "rdp",
+    it("maps a server that requires NLA to the NLA setting", () => {
+      // Exact string FreeRDP reports for ERRCONNECT_HYBRID_REQUIRED_BY_SERVER.
+      const raw = formatRdpConnectError({
+        message: "The server requires Network Level Authentication, but it is not enabled.",
+        code: 0x0002001e,
+      });
+      expect(friendlyConnectionError(raw, "rdp")).toBe(
+        "The server requires Network Level Authentication. Turn it on under Security for this entry.",
       );
-      expect(friendly).toMatch(/NLA|Network Level Authentication/i);
+    });
+
+    it("explains a failed security negotiation as a server that allows only legacy RDP security", () => {
+      // Exact string FreeRDP reports for ERRCONNECT_SECURITY_NEGO_CONNECT_FAILED, which is what a server
+      // that refuses TLS answers. It contains "connection failed", so it must not read as an unreachable server.
+      const raw = formatRdpConnectError({
+        message: "The connection failed at negotiating security settings.",
+        code: 0x0002000c,
+        phase: "target",
+      });
+      for (const options of [undefined, { gateway: true }]) {
+        const friendly = friendlyConnectionError(raw, "rdp", options);
+        expect(friendly).toMatch(/legacy RDP security/);
+        expect(friendly).toMatch(/TLS/);
+        expect(friendly).not.toMatch(/Could not reach/);
+      }
     });
 
     it("maps TLS / certificate errors to a certificate hint", () => {

@@ -12,6 +12,7 @@ import { launchInMode } from './lib/restyle-flows.mjs';
 import { createVault, enterLocalMode, refreshEntries, waitForScreen } from './lib/flows.mjs';
 import { vaultPath } from './lib/restyle-data.mjs';
 import { invoke } from './lib/ui.mjs';
+import { storedEntry } from './lib/stored-secrets.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -121,7 +122,7 @@ const TASKS = [
         if (/\{\{secret:[0-9a-f-]{36}/.test(full.content) && /portal_app/.test(full.content)) ref = true;
       }
       const values = [];
-      for (const id of ids) values.push((await invoke(env.d, 'entry_get_full', { id })).password);
+      for (const id of ids) values.push((await storedEntry(env.d, id))?.password ?? null);
       const fresh = values.filter((v) => v && v !== ADMIN_SECRET);
       check(fresh.length > 0 && fresh.every((v) => !r.raw.includes(v)), `secret: the new value never reached the agent (${fresh.length} new secret)`);
       check(ref, 'secret: an article records the password as a secret ref next to portal_app');

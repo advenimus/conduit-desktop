@@ -40,7 +40,7 @@ describe("ConnectionError (restyle)", () => {
     const { container } = await setup();
     const root = container.firstElementChild!;
     expect(root).toHaveClass("bg-editor", "flex-1");
-    expect(screen.getByText("Connection Error")).toHaveClass("text-danger");
+    expect(screen.getByText("Connection error")).toHaveClass("text-danger");
     expect(container.querySelector(LEGACY)).toBeNull();
   });
 
@@ -60,12 +60,12 @@ describe("ConnectionError (restyle)", () => {
     expect([...container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"]);
   });
 
-  it("shows the local network block as a warning callout with Open Settings", async () => {
+  it("shows the local network block as a warning callout with Open settings", async () => {
     invoke.mockImplementation(async (cmd: string) => (cmd === "local_network_status" ? "denied" : null));
     const { container } = await setup({ error: "connect EHOSTUNREACH 192.168.1.10:22" });
     const title = screen.getByText("macOS is blocking local network access");
-    expect(title.closest(".bg-warning-bg")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+    expect(title.closest(".bg-warning-fill")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     expect(invoke).toHaveBeenCalledWith("open_local_network_settings");
     expect(container.querySelector(".bg-yellow-500\\/10, .text-yellow-300")).toBeNull();
   });
@@ -142,7 +142,7 @@ describe("RdpView states (restyle)", () => {
   it("the error state keeps its texts and Close", () => {
     const onClose = vi.fn();
     const { container } = render(<RdpView {...base} status="disconnected" connectionError="raw failure" onClose={onClose} />);
-    expect(screen.getByText("Connection Error")).toHaveClass("text-danger");
+    expect(screen.getByText("Connection error")).toHaveClass("text-danger");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
     expect(container.querySelector(LEGACY)).toBeNull();
@@ -151,7 +151,7 @@ describe("RdpView states (restyle)", () => {
   it("the external FreeRDP state keeps Disconnect", () => {
     const onClose = vi.fn();
     render(<RdpView {...base} rdpMode="xfreerdp" onClose={onClose} />);
-    expect(screen.getByText("RDP Session Active")).toBeInTheDocument();
+    expect(screen.getByText("RDP session open in its own window")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(onClose).toHaveBeenCalled();
   });
@@ -166,7 +166,7 @@ describe("RdpView states (restyle)", () => {
 });
 
 describe("WebCertWarning", () => {
-  it("keeps every text and Proceed Anyway on primitives", () => {
+  it("keeps every text and Proceed anyway on primitives", () => {
     const onProceed = vi.fn();
     const { container } = render(
       <WebCertWarning certError={{ url: "https://x", error: "ERR_CERT", issuer: "Me", subject: "x" }} onProceed={onProceed} />,
@@ -174,7 +174,7 @@ describe("WebCertWarning", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Your connection is not private");
     expect(container.textContent).toContain("Error: ERR_CERT");
     expect(container.textContent).toContain('enable "Ignore certificate errors" in the entry settings.');
-    fireEvent.click(screen.getByRole("button", { name: "Proceed Anyway" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed anyway" }));
     expect(onProceed).toHaveBeenCalled();
     expect(container.querySelector(".bg-panel, .bg-yellow-600, .text-yellow-500")).toBeNull();
   });

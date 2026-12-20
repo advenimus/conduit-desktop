@@ -1,17 +1,29 @@
-import welcomeVideo from "../../assets/onboarding/welcome.webm";
+import chatStartImage from "../../assets/onboarding/chat-start.webp";
+import chatStartLightImage from "../../assets/onboarding/chat-start-light.webp";
+import chatApprovalImage from "../../assets/onboarding/chat-approval.webp";
+import chatApprovalLightImage from "../../assets/onboarding/chat-approval-light.webp";
 import vaultVideo from "../../assets/onboarding/vault.webm";
+import trustedVaultsVideo from "../../assets/onboarding/trusted-vaults.webm";
+import trustedVaultsLightVideo from "../../assets/onboarding/trusted-vaults-light.webm";
+import externalAgentsVideo from "../../assets/onboarding/external-agents.webm";
+import externalAgentsLightVideo from "../../assets/onboarding/external-agents-light.webm";
+import yourPhoneVideo from "../../assets/onboarding/your-phone.webm";
+import yourPhoneLightVideo from "../../assets/onboarding/your-phone-light.webm";
+import vaultLightVideo from "../../assets/onboarding/vault-light.webm";
 import connectionsVideo from "../../assets/onboarding/connections.webm";
+import connectionsLightVideo from "../../assets/onboarding/connections-light.webm";
 import organizeVideo from "../../assets/onboarding/organize.webm";
-import aiAssistantVideo from "../../assets/onboarding/ai-assistant.webm";
-import mcpToolsVideo from "../../assets/onboarding/mcp-tools.webm";
+import organizeLightVideo from "../../assets/onboarding/organize-light.webm";
 import cloudSyncVideo from "../../assets/onboarding/cloud-sync.webm";
+import cloudSyncLightVideo from "../../assets/onboarding/cloud-sync-light.webm";
 import teamVaultsVideo from "../../assets/onboarding/team-vaults.webm";
+import teamVaultsLightVideo from "../../assets/onboarding/team-vaults-light.webm";
 import permissionsVideo from "../../assets/onboarding/permissions.webm";
+import permissionsLightVideo from "../../assets/onboarding/permissions-light.webm";
 import auditTrailVideo from "../../assets/onboarding/audit-trail.webm";
-import {
-  DevicesIcon, HistoryIcon, LockIcon, PlugIcon, RobotIcon, RocketIcon, ShieldLockIcon, StarFilledIcon, TerminalIcon, UsersIcon,
-} from "../../lib/icons";
-import type { IconComponent } from "../../lib/icons";
+import auditTrailLightVideo from "../../assets/onboarding/audit-trail-light.webm";
+import type { ResolvedMode } from "../../lib/appearance/useAppearance";
+import { EXTERNAL_AGENTS_PLACE, PHONE_PAGE } from "../../../electron/services/settings-pages";
 
 export type TierLevel = "free" | "pro" | "teams";
 
@@ -20,169 +32,205 @@ export interface OnboardingStep {
   title: string;
   description: string;
   details: string[];
-  icon: IconComponent;
   minTier: TierLevel;
-  video?: string;
+  /** A real capture of the app, cropped to what the step talks about (scripts/verify/capture-tour.mjs and capture-whatsnew-chat.mjs), one per mode. */
+  media: StepMedia;
+}
+
+export interface StepMedia {
+  kind: "video" | "image";
+  dark: string;
+  light: string;
+}
+
+const video = (dark: string, light: string): StepMedia => ({ kind: "video", dark, light });
+const image = (dark: string, light: string): StepMedia => ({ kind: "image", dark, light });
+
+/** The capture that matches the window's mode, so a light window never shows a dark app. */
+export function mediaFor(step: OnboardingStep, mode: ResolvedMode): { kind: StepMedia["kind"]; src: string } {
+  return { kind: step.media.kind, src: step.media[mode] };
 }
 
 const TIER_ORDER: Record<TierLevel, number> = { free: 0, pro: 1, teams: 2 };
 
+const PLAN_TAG: Readonly<Record<TierLevel, string | null>> = { free: null, pro: "Pro feature", teams: "Team feature" };
+
+/** The plan a step needs, shown as a tag after its title; steps everyone gets carry none. */
+export function planTagFor(step: OnboardingStep): string | null {
+  return PLAN_TAG[step.minTier];
+}
+
 const allSteps: OnboardingStep[] = [
-  // Free tier (5 steps)
+  // Free tier
   {
     id: "welcome",
-    title: "Welcome to Conduit",
+    title: "What Conduit does",
     description:
-      "Your all-in-one remote connection manager. Securely store credentials, connect to servers, and manage your infrastructure from a single interface.",
+      "Chat with your own Claude Code or Codex. It works with your servers while you stay in charge.",
     details: [
-      "Manage SSH, RDP, VNC, and web sessions in one place",
-      "Zero-knowledge encryption keeps your data safe",
-      "Cross-platform support for macOS and Windows",
-      "Built-in tools like password and SSH key generators",
+      "Ask in plain words, and see every action the agent takes in the chat",
+      "You decide what it may do. It asks before it changes anything you did not allow",
+      "SSH, RDP, VNC, web and terminal sessions open beside the chat",
+      "Encrypted vaults keep your passwords and keys. Works on macOS, Windows and Linux",
     ],
-    icon: RocketIcon,
-    video: welcomeVideo,
+    media: image(chatStartImage, chatStartLightImage),
+    minTier: "free",
+  },
+  {
+    id: "chats",
+    title: "Chats and approvals",
+    description:
+      "Talk to Claude Code or Codex in the Chat tab. You decide what it may do in your vaults.",
+    details: [
+      "Ask: every action asks you first",
+      "Ask for changes: looking is free, changes ask you",
+      "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
+      "Every chat is saved, encrypted, on this computer",
+    ],
+    media: image(chatApprovalImage, chatApprovalLightImage),
     minTier: "free",
   },
   {
     id: "vault",
-    title: "Your Vault",
+    title: "Your vaults",
     description:
-      "Everything is stored in an encrypted vault secured by your master password. Your credentials never leave your device unencrypted.",
+      "Your logins live in encrypted vaults that only your master password opens.",
     details: [
-      "AES-256-GCM encryption derived from your master password",
-      "Vault files are portable — move or back them up freely",
-      "Multiple vaults for separating work and personal credentials",
+      "Encrypted with a key made from your master password",
+      "Vault files are portable, so you can move or back them up freely",
+      "Open several vaults at once, for example work and personal, each with its own lock",
       "Auto-lock after inactivity to protect unattended sessions",
     ],
-    icon: ShieldLockIcon,
-    video: vaultVideo,
+    media: video(vaultVideo, vaultLightVideo),
+    minTier: "free",
+  },
+  {
+    id: "trusted-vaults",
+    title: "Trusted vaults",
+    description:
+      "Let agents keep using one vault while the window is closed or the screen is locked.",
+    details: [
+      "Trust a vault from its row in the Vaults panel",
+      "Every other vault still locks as usual",
+      "Signing out, or locking the vault yourself, ends the trust",
+      "It also ends on its own if no agent uses the vault for 30 days",
+    ],
+    media: video(trustedVaultsVideo, trustedVaultsLightVideo),
     minTier: "free",
   },
   {
     id: "connections",
-    title: "Connections & Credentials",
+    title: "Connections and credentials",
     description:
-      "Connect via SSH, RDP, VNC, or web sessions. Store passwords, SSH keys, and domain credentials that auto-fill when you connect.",
+      "Open SSH, RDP, VNC and web sessions. Saved logins fill in when you connect.",
     details: [
       "SSH terminals with full color, resize, and key forwarding",
       "RDP with clipboard sync, drive redirection, and dynamic resize",
       "VNC for screen sharing with multiple encoding support",
       "Web sessions for browser-based admin panels and dashboards",
-      "Credentials auto-fill on connect — no copy-pasting passwords",
     ],
-    icon: PlugIcon,
-    video: connectionsVideo,
+    media: video(connectionsVideo, connectionsLightVideo),
     minTier: "free",
   },
   {
     id: "organize",
-    title: "Organize Your Workspace",
+    title: "Organize your workspace",
     description:
-      "Use folders to group connections, star your favorites for quick access, and add tags to find anything instantly.",
+      "Group entries in folders, star your favorites, and find anything with search.",
     details: [
-      "Nested folders for organizing by environment, team, or project",
-      "Star frequently-used connections for one-click access",
+      "Nested folders by environment, team or project, rearranged by drag and drop",
+      "Star frequently used connections for one-click access",
       "Tags and search to filter across your entire vault",
-      "Drag and drop to rearrange your sidebar",
       "Quick Connect for one-off sessions without saving",
     ],
-    icon: StarFilledIcon,
-    video: organizeVideo,
+    media: video(organizeVideo, organizeLightVideo),
     minTier: "free",
   },
   {
     id: "mcp-tools",
-    title: "MCP Tools & CLI Agents",
+    title: "External agents",
     description:
-      "AI agents like Claude Code can interact with your connections in real-time through MCP tools.",
+      "Agents you run in your own terminal can use Conduit's tools, once you allow it.",
     details: [
-      "External AI agents execute commands on your connections",
+      `Off until you turn on Allow external agents in ${EXTERNAL_AGENTS_PLACE}`,
+      "Every request is approved and logged, the same as a chat's",
       "Read screens, navigate RDP sessions, and transfer files",
-      "Approval flow for sensitive actions, so you stay in control",
-      "Unix socket protocol for secure local communication",
+      "Tools, Agent activity lists everything an agent asked for",
     ],
-    icon: TerminalIcon,
-    video: mcpToolsVideo,
+    media: video(externalAgentsVideo, externalAgentsLightVideo),
     minTier: "free",
   },
 
-  // Pro tier (2 additional)
+  // Pro tier
   {
-    id: "ai-assistant",
-    title: "AI Assistant",
+    id: "your-phone",
+    title: "Your phone",
     description:
-      "Chat with an AI that understands your connections. Ask questions, run commands, and get context-aware help.",
+      "Pair your iPhone or iPad with a code, then read your chats and answer your agent from anywhere.",
     details: [
-      "Context-aware — the AI sees your active session and connection details",
-      "Ask questions like \"what services are running on this server?\"",
-      "Get command suggestions and troubleshooting help in real-time",
-      "Multiple AI engine support with configurable providers",
+      `Pair in Settings, ${PHONE_PAGE}, and scan the code in Conduit on your phone`,
+      "Answer an agent's question from the phone, with Face ID for actions that always ask",
+      "The phone never sees your passwords and cannot take over a session",
     ],
-    icon: RobotIcon,
-    video: aiAssistantVideo,
+    media: video(yourPhoneVideo, yourPhoneLightVideo),
     minTier: "pro",
   },
   {
     id: "multi-device-sync",
-    title: "Multi-Device Sync",
+    title: "Multi-device sync",
     description:
-      "Keep one vault in iCloud Drive, OneDrive, Dropbox or a network share and use it on all your devices at once.",
+      "Keep a vault in iCloud Drive, OneDrive, Dropbox or a network share and use it on every device.",
     details: [
       "Edits from each device merge field by field, even when made offline",
       "If two devices change the same field, you pick the version to keep",
       "Deleted items can be restored from Recently deleted",
       "Your vault stays in your own folder. Conduit's servers never see what is in it",
     ],
-    icon: DevicesIcon,
-    video: cloudSyncVideo,
+    media: video(cloudSyncVideo, cloudSyncLightVideo),
     minTier: "pro",
   },
 
   // Teams tier (3 additional)
   {
     id: "team-vaults",
-    title: "Team Vaults",
+    title: "Team vaults",
     description:
-      "Share encrypted vaults with your team. Each member gets their own encryption key — no shared passwords needed.",
+      "Share encrypted vaults with your team. Each member opens them with their own key.",
     details: [
-      "Invite team members by email — they join with their own device key",
-      "Zero-knowledge key exchange — credentials are never exposed in transit",
+      "Invite team members by email. They join with their own device key",
+      "Zero-knowledge key exchange: credentials are never exposed in transit",
       "Per-member encryption means revoking access is instant and complete",
-      "Team and personal vaults coexist — switch between them freely",
+      "Team and personal vaults can be open together, each with its own section in the Vaults panel",
     ],
-    icon: UsersIcon,
-    video: teamVaultsVideo,
+    media: video(teamVaultsVideo, teamVaultsLightVideo),
     minTier: "teams",
   },
   {
     id: "permissions",
-    title: "Permissions & Roles",
+    title: "Permissions and roles",
     description:
       "Control access at the folder level with admin, editor, and viewer roles.",
     details: [
       "Three roles: Admin (full control), Editor (modify), Viewer (read-only)",
       "Folder-level permissions for granular access control",
-      "Permissions can only restrict — never escalate beyond a member's vault role",
+      "Permissions can only restrict. They never go beyond a member's vault role",
       "Admins manage membership, roles, and vault-wide settings",
     ],
-    icon: LockIcon,
-    video: permissionsVideo,
+    media: video(permissionsVideo, permissionsLightVideo),
     minTier: "teams",
   },
   {
     id: "audit-trail",
-    title: "Audit Trail",
+    title: "Audit trail",
     description:
-      "Every action in your team vault is logged. Track who accessed what, when, and maintain compliance.",
+      "Every action in a team vault is logged: who opened what, and when.",
     details: [
       "Full activity log: credential access, edits, member changes, and more",
       "Filter by action type, member, or date range",
       "2-year retention policy for compliance and security reviews",
       "Exportable logs for external audit tooling",
     ],
-    icon: HistoryIcon,
-    video: auditTrailVideo,
+    media: video(auditTrailVideo, auditTrailLightVideo),
     minTier: "teams",
   },
 ];

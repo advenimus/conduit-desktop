@@ -2,9 +2,11 @@
 
 Status: built on `advenimus/auto-unlock`, 2026-09-29 (spec revised the same day after a code review, section 11). Owner decisions 10.6 to 10.9 follow the recommendations: the password is sealed, MCP waits for a person, a toast follows each automatic open, and the other fuses ship while `RunAsNode` stays on. Section 12 lists where the build differs from this spec.
 
+**Since 2026-12-11 (the vault scope build) there is no Vault Hub.** With no vault open the window keeps its normal layout and the Vaults pane shows New Vault, Open Vault File and the known vaults as locked rows. Read every "Vault Hub" or "Hub" below as that no-vault window; the Hub's recent-vault menu is now each row's menu in the Vaults pane ("Open at startup", "Stop opening at startup"); "Go to Vault Hub" on the opening screen is "Skip"; the Settings option "Vault Hub" is "No vault"; the toasts say "Conduit started with no vault open." The startup rules themselves did not change.
+
 **Owner request.** "A way to store auth for vaults in system so that you can set a default vault and just open the app without the need for auth or unlock. A warning should be shown obviously. Think about good UI UX in doing this."
 
-**Scope.** Desktop only (macOS, Windows, Linux), personal and team vaults, every plan. iOS is out of scope: it already re-opens the vault with Face ID (`IOS/ConduitApp.swift:24-39`, cited in `docs/MULTI_DEVICE_SYNC.md` 6.3).
+**Scope.** Desktop only (macOS, Windows, Linux), personal and team vaults, every plan. iOS is out of scope: it already re-opens the vault with Face ID or Touch ID (`IOS/ConduitApp.swift:24-39`, cited in `docs/MULTI_DEVICE_SYNC.md` 6.3).
 
 **Path roots.** Paths are relative to this repository. `IOS` is the conduit-iOS-private repository.
 
@@ -24,12 +26,12 @@ Both are per computer. Neither syncs, and neither is stored in the vault file.
 
 | Choice | Where | What it does |
 |---|---|---|
-| **Open at startup** | Settings > General (new "Startup" section); Vault Hub and vault menu right-click | Picks what Conduit shows when it starts: the Vault Hub, one personal vault, or one team vault. A personal vault goes straight to its unlock prompt (Touch ID starts by itself when Quick Unlock is on). |
+| **Open at startup** | Settings > General (new "Startup" section); Vault Hub and vault menu right-click | Picks what Conduit shows when it starts: the Vault Hub, one personal vault, one team vault, or several vaults (section 13). A personal vault goes straight to its unlock prompt (Touch ID starts by itself when Quick Unlock is on). |
 | **Unlock automatically at startup** | Checkbox in the unlock dialog; Settings > Security (new "Automatic Unlock" section) | The startup vault opens with no password. Conduit keeps the master password sealed by the operating system's secret store. Turning it on needs the master password or Touch ID at that moment, and a warning must be accepted first. |
 
 ### 1.2 Decisions in brief
 
-1. **Automatic unlock is tied to the startup vault.** At most one vault per computer has a saved unlock: the one that opens at startup. Choosing another startup vault forgets the old saved unlock. Reason: a saved unlock is never used anywhere else (rule 3), so a second one would only add exposure. This refines the "per personal vault" direction.
+1. **Automatic unlock is tied to the startup vaults.** Only a vault that opens at startup has a saved unlock, one per vault (section 13). A vault that stops opening at startup loses its saved unlock. Reason: a saved unlock is never used anywhere else (rule 3), so one for any other vault would only add exposure.
 2. **What is sealed is the master password**, with Electron `safeStorage`, exactly like Quick Unlock does today (section 3.1). Sealing only the vault key would need a key-based open path, backups and chat store. The password reaches further than the key (backups, other devices), so this is an owner decision (section 10, item 6).
 3. **Automatic unlock runs only when Conduit starts**, or when its window opens again after a close that locked a vault which had opened automatically and was not locked since. After a lock (the Lock command, the idle lock, the screen lock), the vault asks for the password or Touch ID until Conduit starts again, even if the window is then closed and reopened. Section 4.6 justifies this.
 4. **It never takes over and never skips a gate.** Every check in the open path still runs and shows its normal dialog: open on another device, device cap, not the owner, sign-in required, update required, damaged working copy, password changed elsewhere.
@@ -39,7 +41,7 @@ Both are per computer. Neither syncs, and neither is stored in the vault file.
 8. **Runs only after sign-in settles, and only for the account that turned it on.** Main checks the signed-in user id against the one sealed with the password. Any change of account forgets the saved unlock.
 9. **All plans.** It is a local convenience and costs the server nothing.
 10. **macOS needs fuse hardening first** (section 6.0). Today any program running as the user can start Conduit's own binary with a debugger flag and read the secret store with no prompt. Until the fuses ship, the warning and threat table treat macOS like the other systems.
-11. **MCP waits for a person (recommended, owner decision 10.7).** After an automatic unlock, MCP calls get the locked error until the first real key press or click in the Conduit window. Without this, any program on the computer can launch Conduit and read every password over the MCP socket.
+11. **No MCP hold after an automatic unlock (4.8).** Other programs reach the vault only with "Allow external agents" on (off by default), and then under the external agent approval mode. Revealing a password always asks.
 
 ---
 
@@ -397,7 +399,7 @@ interface AutoUnlockEnvelope {
 - Quick Unlock looks up the lineage key first, then a legacy path key (`electron/ipc/biometric-lineage.ts:24-43`) [V]. Automatic unlock is new, so it uses **only** the lineage key. No path key, no migration.
 - Lineage of a path: `appSync.lineageForPath` (`electron/services/sync/app-sync-manager.ts:425-427`) [V]. For a shared vault it is the lineage bound to that real path; otherwise it is read from the file (`electron/services/sync/app-sync-lineage.ts:43-50`) [V].
 - If the lookup fails or returns `null`, there is no automatic unlock: the normal prompt shows.
-- **Invariant: at most one `.auto.enc` file exists**, and it belongs to `settings.startup_vault` when that is a personal vault. Sealing a new entry removes every other one. At each start, main deletes any entry whose key is not the startup vault's lineage key.
+- **Invariant: an `.auto.enc` file exists only for a personal startup vault**, one per vault (section 13). Sealing a new entry keeps the other startup vaults' entries and removes every other one. At each start, main deletes any entry whose key is not a startup vault's lineage key.
 
 ### 3.5 Non-secret settings
 
@@ -409,7 +411,7 @@ type StartupVault =
   | { readonly kind: 'personal'; readonly path: string; readonly lineageId: string | null }
   | { readonly kind: 'team'; readonly teamVaultId: string };
 
-startup_vault: StartupVault | null; // null = "Last team vault used": today's rule (last team vault, else Hub)
+startup_vault: StartupVault | readonly StartupVault[] | null; // null = "Last team vault used": today's rule (last team vault, else Hub); a list of two or more vaults, section 13
 ```
 
 - Stored by path **and** lineage. The path is what opens; the lineage checks it is still the same vault and finds the sealed entry.
@@ -453,7 +455,7 @@ All re-seals go through `sealPassword`, so they check the store (3.2). All are b
 | Turn off (any place) | Forgotten | Kept | new `auto_unlock_disable` |
 | Sign out (user clicks Sign Out) | All forgotten; toast | Kept (it only prompts now) | `auth_sign_out`, `electron/ipc/auth.ts:102-108` [V] |
 | Forced sign-out (MFA required, suspension) | All forgotten | Kept | user id change, below |
-| Any change of signed-in user id (A to null, A to B, null to A), including a `conduit://auth/callback` link | All forgotten; toast | Kept | `processDeepLink` sets a session with no confirm (`electron/main.ts:106-127`) [V]; `watchSignOut` sees only A to null today (`state.ts:263-272`) [V]; a new watcher in `auto-unlock-lifecycle.ts` covers every change |
+| Any change of signed-in user id (A to null, A to B, null to A), including a `conduit://auth/callback` link | All forgotten; toast | Kept | `processDeepLink` takes the session silently only when the link echoes the state of a sign-in the app opened in the last 10 minutes, else it asks first (`docs/APPWRITE.md`, Sign-in and sign-up); `watchSignOut` sees only A to null today (`state.ts:263-272`) [V]; a new watcher in `auto-unlock-lifecycle.ts` covers every change |
 | Release ownership | Forgotten for that vault; toast | Reset to Vault Hub when it is that vault | `sync_release_ownership`, `electron/ipc/sync.ts:147` [V] |
 | Make my own copy | Forgotten for the original; toast | Moves to the copy's path and new lineage | `sync_make_own_copy`, `sync.ts:148-150` [V] |
 | Make a separate vault | Unchanged (the original keeps its lineage) | Unchanged | `sync_make_separate_vault`, `sync.ts:133-135` [V] |
@@ -478,7 +480,7 @@ All re-seals go through `sealPassword`, so they check the store (3.2). All are b
   - auth has finished initializing (a new `hasInitialized()` on `AuthService`; `initialize()` clears its promise when done, `electron/services/auth/supabase.ts:149-156` [V], so it cannot be awaited later);
   - the current user id (`authService.getAuthState().user?.id ?? null`; cached mode keeps the user, `supabase.ts:195-205` [V]) equals `envelope.userId`.
   Otherwise it deletes the entry, returns `{ ok: false, fallback: 'account' }`, and the renderer shows the normal prompt with the account-change toast.
-- **MCP.** `McpGatekeeper.computeAccess` allows MCP when there is no profile (`electron/services/mcp-gatekeeper.ts:53-62`) [V], and tools work as soon as the vault is unlocked. Running after the auth gate means a vault is never opened behind the sign-in screen. Section 4.8 adds the input hold.
+- **MCP.** `McpGatekeeper.computeAccess` allows MCP when there is no profile (`electron/services/mcp-gatekeeper.ts:53-62`) [V], and tools work as soon as the vault is unlocked. Running after the auth gate means a vault is never opened behind the sign-in screen. Section 4.8 covers what other programs can do after an automatic unlock.
 
 ### 4.2 Sequence at launch
 
@@ -519,7 +521,7 @@ renderer acts on the plan
 ```
 
 - The plan for a team or automatic start keeps today's team rules. Only the vault id comes from the setting.
-- `vault_auto_unlock` does everything in main: the account check (4.1), `lockPersonalVault`, `switchVault(startupPath)`, `updateRecentVaults`, read the entry, then `openPersonalAndFinish` with `source: 'auto_unlock'` and `takeover: false` (`electron/ipc/vault-unlock.ts:87-107, 136-142`) [V]. The renderer never names the path, so it cannot aim the saved password at another file.
+- `vault_auto_unlock` does everything in main: the account check (4.1), shows the startup vault's file in the window (`selectVaultFile`; every other open vault stays open), `updateRecentVaults`, read the entry, then `openPersonalAndFinish` with `source: 'auto_unlock'` and `takeover: false` (`electron/ipc/vault-unlock.ts:87-107, 136-142`) [V]. The renderer never names the path, so it cannot aim the saved password at another file.
 - `'auto_unlock'` is added to `UnlockSource` (`electron/services/vault-session/open-personal-vault.ts:46-55`) [V]. In `verifySharedPassword`, `deleteBiometric` stays tied to `'biometric_unlock'` (`open-password.ts:65`) [V]; automatic unlock handles its own stale entry (4.4).
 
 ### 4.3 The startup attempt and its retries
@@ -591,7 +593,7 @@ The skip is shown with the toast "Startup vault skipped". The setting does not c
   - Main keeps `autoOpenedAndNotLocked`: set by a successful `vault_auto_unlock`; cleared by any lock that is not the close handler's (Lock command, idle lock, screen lock, backup restore), by opening another vault, and by a user unlock of any kind.
   - The close handler re-arms the attempt only when its lock closed a vault **and** that flag was set. It then remembers `rearmOnShow`.
   - The idle and screen locks send `vault-locked-by-system` with `{ reason: 'idle' }` / `{ reason: 'screen-lock' }` (`electron/ipc/vault-idle.ts:23-27` sends no payload today [V]); the close handler sends `{ reason: 'window-closed' }` and only when something was open.
-- **Re-show.** When the window shows again and `rearmOnShow` is set, main sets the attempt to `armed`, clears `rearmOnShow` and sends `vault-startup-again`. The renderer runs the same routine from step 6 of 4.2. The escape hatch collector runs again for 1.5 s.
+- **Re-show.** When the app shows the window again (the tray, the Dock, a link or a second launch, all through `showMainWindow`) and `rearmOnShow` is set, main sets the attempt to `armed`, clears `rearmOnShow` and sends `vault-startup-again`. The renderer runs the same routine from step 6 of 4.2. The escape hatch collector runs again for 1.5 s. The app counts its own show calls (`noteMainWindowShown`): the first is the launch show from `ready-to-show`. The window's `show` event does not count, because on macOS it follows the window becoming visible on screen, so a launch show not seen at once would make the next show count as the first.
 - A `second-instance` launch (`main.ts:160-178`) [V] calls `win.show()` for any second launch. It re-arms only through the same `rearmOnShow` flag, and **never** when its command line carries a `conduit://` URL or a `.conduit` file argument. A local program that launches Conduit a second time gains nothing it could not get by quitting and relaunching it (5.2).
 - Reopening does nothing when a vault (personal or team) is already open.
 
@@ -602,16 +604,15 @@ The skip is shown with the toast "Startup vault skipped". The setting does not c
 - Offline (`cached`), not a member any more, or the vault is gone: Hub with the existing `autoConnectError` banner and Retry (`VaultHub.tsx:95-118, 146-154`) [V]. `handleRetryAutoConnect` reads the startup choice first, then falls back to `last_team_vault_id`.
 - Choosing "Last team vault used" keeps today's behavior exactly.
 
-### 4.8 MCP after an automatic unlock (recommended; owner decision 10.7)
+### 4.8 MCP after an automatic unlock
 
-- The MCP socket checks only the file mode (`chmod 0600`, `electron/ipc-server/server.ts:2050-2056`) [V]; there is no client token. `CredentialGet` returns the plain password to any client while the vault is unlocked (`server.ts:285-310`) [V]; the approval step for `credential_read` lives only in the MCP process (`mcp/src/index.ts:223-224`, `mcp/src/tools/credential.ts:156-166`) [V], which any other program can skip by talking to the socket directly. The gatekeeper allows MCP on every plan (`mcp-gatekeeper.ts:53-62`) [V].
-- So with automatic unlock, any program running as the user can launch Conduit (`open -a Conduit`, or a second launch) and read every password, with no person present. This is pre-existing for a vault the user unlocked by hand; automatic unlock removes the need for the person.
-- **Hold:** `vault_auto_unlock` sets `mcpHeldUntilInput` just before it starts the open, not after it: the working copy is readable while the first sync cycle and the presence writes still run. A failed open leaves it set; a lock or a person's input clears it. While set, `handleRequest` answers every vault-touching request with the existing locked response (`lockedResponse`, `server.ts:263, 288, ...`) [V] and message "Waiting for you to use Conduit". It clears on:
-  - the first `before-input-event` of type `keyDown` in the main window after the escape-hatch window closes (4.5), or
-  - the first trusted `pointerdown` in the renderer (`event.isTrusted`), reported over IPC.
-  A typed-password or Touch ID unlock never sets it.
-- The warning's second sentence then reads: "AI agents and other programs on this computer can use it once you click or type in Conduit." (Replaces "as soon as Conduit starts" in 2.2 and 5.1 if the owner picks the hold.)
-- The live test `mcp-after-auto-unlock` (8.2) covers both: held before input, allowed after.
+- There is no hold after an automatic unlock: once the vault is open, MCP calls are answered as after a typed unlock, with nobody at the computer. An earlier build held every call until the first key press or click in Conduit; that hold is removed.
+- Two checks in the main process take its place, both in `handleRequest` (`electron/ipc-server/server.ts`):
+  - **"Allow external agents"** (Settings > Chats and agents, off by default, `electron/ipc-server/external-agents.ts`). While it is off, a call that carries no session token of an agent Conduit started itself is refused before any tool runs. So with the switch off, no other program can use the vault after an automatic unlock.
+  - **The external agent approval mode** (`electron/ipc-server/external-agent-gate.ts`). With the switch on, every call from outside Conduit goes through it: Ask asks for every call, Ask for changes (the start) asks for every call that changes something, Full auto asks for none. A question waits until a person answers it; nothing is approved by time passing.
+- Revealing a password is asked every time, in every mode. The question is raised in the main process (`electron/ipc-server/credential-reveal.ts`), not in the MCP process, so a program talking to the socket directly cannot skip it.
+- Agents Conduit starts itself carry a session token and skip the switch and the mode. They act only on what a person types in Conduit.
+- The live test `mcp-after-auto-unlock` (8.2) checks it: after an automatic relaunch, with the switch on and the mode at Ask for changes, a Look call runs at once, an Act call asks, and a Lock stops calls again.
 
 ---
 
@@ -620,8 +621,6 @@ The skip is shown with the toast "Startup vault skipped". The setting does not c
 ### 5.1 Warning text (final)
 
 > Anyone who can use this computer while you are logged in to it can open this vault and see its passwords. AI agents and other programs on this computer can use it as soon as Conduit starts. Only turn this on for a computer that only you use and that locks with a password.
-
-With the MCP hold (4.8), the second sentence becomes: "AI agents and other programs on this computer can use it once you click or type in Conduit."
 
 Short form, used in Settings > Security:
 
@@ -634,10 +633,10 @@ Short form, used in Settings > Security:
 | Someone at your unlocked, logged-in computer | Needs the master password (or your finger for Touch ID) once Conduit is locked or closed | Can open the vault by quitting and reopening Conduit, or by closing and reopening its window when it had opened automatically | Accepted. This is the feature. The warning says it in plain words. |
 | Thief with the computer turned off or logged out | Needs the master password | Needs your OS login first. The sealed entry is bound to your OS account: Keychain on macOS, DPAPI on Windows, the keyring on Linux, each unlocked by your login password [A] | Same protection as your OS login. FileVault or BitLocker add more. |
 | Copy of the Conduit data folder on another computer (backup, sync tool, theft of files) | Useless without the password | The entry sits outside the roaming folder on Windows and is excluded from Time Machine on macOS (3.3). A copy of the file alone does not decrypt without this OS account's store [A]. Not covered: a full disk image or a manual copy of both the keychain and the folder, and Windows domain admins, who can decrypt DPAPI through the domain backup key [A] | Mostly safe. The limits are stated here and in FEATURES. |
-| Any program running as you | Can wait for you to type the password, or read memory while the vault is open. Can read every password over the MCP socket while you have the vault open (4.8) | **Can start Conduit and read every password over the MCP socket, no prompt, no person present (4.8).** Can also decrypt the sealed entry with no prompt on every OS: DPAPI and the keyring let any process of the user decrypt [A]; on macOS the Keychain trusts Conduit's code signature, and today's build lets any program run that signed binary with `--inspect` or `NODE_OPTIONS` (fuses verified below) | Not protected until 6.0 (fuses, macOS) and 4.8 (MCP hold) ship, and only partly after. Stated in the warning ("other programs on this computer"). |
-| AI agents over MCP | Can use the vault only while you have it unlocked | Can use it from startup, without you at the screen, unless the MCP hold (4.8) is on | Accepted and stated in the warning. Automatic unlock runs only after sign-in settles (4.1), MCP calls stay audited, and a lock still stops them until the next start (4.6). |
+| Any program running as you | Can wait for you to type the password, or read memory while the vault is open. Can use the vault over the MCP socket while you have it open, if "Allow external agents" is on (4.8) | **With "Allow external agents" on, can start Conduit and use the vault over the MCP socket with no person present, under the external agent approval mode; revealing a password still asks (4.8).** Can also decrypt the sealed entry with no prompt on every OS: DPAPI and the keyring let any process of the user decrypt [A]; on macOS the Keychain trusts Conduit's code signature, and today's build lets any program run that signed binary with `--inspect` or `NODE_OPTIONS` (fuses verified below) | Partly protected by 6.0 (fuses, macOS) and the switch and approval mode (4.8). Stated in the warning ("other programs on this computer"). |
+| AI agents over MCP | Can use the vault only while you have it unlocked | With "Allow external agents" on, can use it from startup without you at the screen, under the external agent approval mode (4.8) | Accepted and stated in the warning. Automatic unlock runs only after sign-in settles (4.1), MCP calls stay audited, and a lock still stops them until the next start (4.6). |
 | Another person using the same OS account | Needs the password | Can open the vault | Accepted; the warning says "a computer that only you use". Sign-out and any account change forget the saved unlock (3.7). |
-| Someone who gets Conduit signed in to another account (for example a `conduit://auth/callback` link from a web page, which sets a session with no confirm, `main.ts:106-127` [V]) | Vault stays locked | Stays locked: the account check (4.1) fails, the entry is deleted, and a launch carrying a `conduit://` URL never auto-unlocks (4.2) | Safe after the checks. |
+| Someone who gets Conduit signed in to another account (for example a `conduit://auth/callback` link from a web page that the user agrees to at the sign-in question) | Vault stays locked | Stays locked: the account check (4.1) fails, the entry is deleted, and a launch carrying a `conduit://` URL never auto-unlocks (4.2) | Safe after the checks. |
 | A compromised renderer (for example injected script) | Cannot open a locked vault, but can read any password typed into it | Can turn automatic unlock on within 120 s of any normal unlock without the warning (5.4), and can send a take-over retry while an attempt is `open`; main cannot tell that from a click. No IPC returns the saved password | **Not protected**, as today: a compromised renderer already reads typed passwords, and Quick Unlock can be turned on with no proof at all (`electron/ipc/biometric.ts:66-72`) [V]. |
 | Other devices of the same account | Their own password prompts | Unchanged: nothing is synced | Safe. |
 
@@ -647,7 +646,7 @@ Short form, used in Settings > Security:
 
 1. **The OS secret store is the only place that can open at startup without a person and still be tied to the OS login.** Any key Conduit kept itself would sit next to the sealed file and protect nothing.
 2. **Password versus key.** The password reaches further than the key: all local and cloud backups, the vault on other devices, and any reused site (3.1). Sealing the password matches Quick Unlock today; moving both to a key is owner decision 10.6.
-3. **At most one sealed entry** (3.4), and it is removed whenever it stops being needed (3.7), including as soon as it proves stale (4.4). Quick Unlock entries are separate and unchanged.
+3. **A sealed entry only for a startup vault** (3.4, section 13), and it is removed whenever it stops being needed (3.7), including as soon as it proves stale (4.4). Quick Unlock entries are separate and unchanged.
 4. **Weak stores are refused at every seal**, not silently accepted (3.2). Other `safeStorage` users fall back to plain text today (`electron/services/auth/supabase.ts:750-773`) [V]; this feature does not.
 5. **No gate is skipped** (4.4). Take-over always needs a click. The owner tag, device cap and plan checks run as for a typed password.
 6. **No loops.** One automatic attempt per start; retries are user clicks; a stale saved password is deleted, never retried (4.3, 4.4).
@@ -680,7 +679,7 @@ New files stay small (the repo's 200-400 line habit). `src/stores/vaultStore.ts`
 | Item | Change | Why |
 |---|---|---|
 | Fuse hardening | In `scripts/afterPack.cjs`, use `@electron/fuses` to set `EnableNodeCliInspectArguments=false`, `EnableNodeOptionsEnvironmentVariable=false`, `OnlyLoadAppFromAsar=true`, `EnableEmbeddedAsarIntegrityValidation=true` (with electron-builder's asar integrity), on every platform. Drop `disable-library-validation` from `build/entitlements.mac.plist` if nothing needs it (check the FreeRDP helper and native modules). | 5.2: today any program running as the user can run Conduit's signed binary with a debugger and read the Keychain with no prompt. Also closes the same hole for Quick Unlock. |
-| `RunAsNode` | Stays on for now: the Claude Code engine needs it (`claude-code-engine.ts:541-552`) [V]. Turning it off needs another way to run the SDK's `cli.js` (for example a bundled Node, or `utilityProcess` if the SDK spawn hook accepts it [A]). Owner decision 10.9. While it is on, the macOS row in 5.2 stays "not protected". | Run as Node plus `disable-library-validation` still lets a program load its own native code under Conduit's signature [A]. |
+| `RunAsNode` | Off (owner decision 10.9, decided 2026-12-03). Chats, terminal agents and the MCP setup commands start Conduit's MCP server with the agent helper, a Node single executable of its own on a pinned Node, signed on macOS with its own identifier and entitlements (`scripts/agent-helper/`, `scripts/mac-sign.cjs`, `electron/services/ai/conduit-mcp-launch.ts`). `utilityProcess` does not fit for the server, since Claude Code and Codex start it themselves. node-pty's Windows console list helper runs as a `utilityProcess` instead of `child_process.fork` (`patches/node-pty+1.1.0.patch`). | Nothing runs inside Conduit's signature but Conduit itself. |
 | Token logging | `electron/main.ts:94` logs the whole deep-link URL, and `electron/services/auth/supabase.ts:507` logs the refresh token [V]. The logger writes console output to rotating files (`electron/services/logger.ts:118-128`; `main.ts:792`) [V]. Log only presence and length. Add a unit test that the deep-link path logs no token material. | A refresh token in a log file restores the session, which undercuts the account binding (4.1). The live suite reads main logs. |
 
 ### 6.1 Main process
@@ -704,8 +703,7 @@ New files stay small (the repo's 200-400 line habit). `src/stores/vaultStore.ts`
 | `electron/ipc/auth.ts` | `auth_sign_out` (`:102-108`): `forgetAll` after sign-out (the account watcher would also catch it; this keeps the order explicit). |
 | `electron/ipc/vault.ts` | `lockVaultFromMain()` returns `Promise<boolean>`: whether it closed an open personal vault. |
 | `electron/ipc/vault-idle.ts`, `electron/main.ts` close handler | `vault-locked-by-system` carries `{ reason }`; the close handler sends it only when the lock closed something (4.6). Every non-close lock ends the attempt and clears `autoOpenedAndNotLocked`. |
-| `electron/main.ts` | Run the modifier probe at `whenReady`; note a `conduit://` launch; attach the input collector to the main window; the close handler sets `rearmOnShow` per 4.6; re-arm on `show`; `second-instance` never re-arms with a URL or file argument. |
-| `electron/ipc-server/server.ts` | `handleRequest` (`:142`) returns the locked response while `mcpHeldUntilInput` is set (4.8). |
+| `electron/main.ts` | Run the modifier probe at `whenReady`; note a `conduit://` launch; attach the input collector to the main window; the close handler sets `rearmOnShow` per 4.6; re-arm when the app shows the window again; `second-instance` never re-arms with a URL or file argument. |
 | `electron/ipc/index.ts` | Register the two new handler files next to `registerBiometricHandlers()` (`:123`) [V]. |
 | `electron/preload.cts` | No change: it passes any channel (`preload.cts:6-7`) [V per fact sheet]. `vault-startup-again` and `auto-unlock-forgotten` go through the existing `on` helper. |
 
@@ -714,7 +712,7 @@ New files stay small (the repo's 200-400 line habit). `src/stores/vaultStore.ts`
 | File | Change |
 |---|---|
 | `src/stores/startupVaultStore.ts` (new) | `status` (store usable, reason, store name), `startupVault`, `autoUnlockOn` for the current vault, `openingName`, `fallback` (`stale` / `unreadable` / null), `fromAutomaticAttempt`, and actions `refresh`, `setStartup`, `enable`, `disable`, `autoUnlock`, `cancelOpening`. |
-| `src/lib/startup-vault.ts` (new) | `runStartupVault()`: the renderer part of 4.2, used by the App init effect and by `vault-startup-again`. A module-level "running" flag stops double calls inside one mount (StrictMode); main's one-shot is the real guard. Reports trusted `pointerdown` for the MCP hold (4.8). |
+| `src/lib/startup-vault.ts` (new) | `runStartupVault()`: the renderer part of 4.2, used by the App init effect and by `vault-startup-again`. A module-level "running" flag stops double calls inside one mount (StrictMode); main's one-shot is the real guard. |
 | `src/App.tsx` | The vault init effect (`:438-510`) calls `runStartupVault()` once auth settles (4.1). The team auto-connect block moves into `runStartupVault` unchanged, with the vault id from the plan. `FullScreenSpinner` (`:114-123`) gets `role="status"` on the text and an optional autofocused action for "Go to Vault Hub". `AuthScreen` and onboarding report focus to main (4.5). The `vault-locked-by-system` listener (`:856-863`) is unchanged; new `vault-startup-again` and `auto-unlock-forgotten` listeners. |
 | `src/components/vault/UnlockDialog.tsx` | The checkbox (hidden while Touch ID runs), the status line after a lock, the stale and unreadable callouts, the `"saved"` attempt kind, "Try Again", no Touch ID auto-start in a fallback, Cancel on a gate dialog closes the whole dialog for kind `"saved"`, and the swap to `AutoUnlockWarningDialog` after success. The file is 322 lines [V]; the new state moves into a hook `useAutoUnlockChoice.ts` to keep it under 400. |
 | `src/components/sync/PasswordChangedElsewhereDialog.tsx` | A `fromSavedUnlock` prop: hides the previous-password field, adds the line and the keep checkbox (3.6). |
@@ -761,13 +759,11 @@ New section after "Quick Unlock (Biometric)" (`docs/FEATURES.md:196-213`) [V]:
   - A saved password that no longer works (changed on another device) is deleted at once; the normal prompt shows with a note and a checkbox to save the new one
   - Re-saved after a password change on this device or learned through sync; follows renames and moves
   - Turned off by Remove from Recents, Clear All, Sign Out, any change of signed-in account, releasing the vault and Make my own copy (the copy becomes the startup vault)
-  - After an automatic unlock, MCP calls get the locked error until you click or type in Conduit
+  - After an automatic unlock, external agents can use the vault at once if "Allow external agents" is on, under the external agent approval mode; with it off they stay refused
   - A small open-lock icon beside the vault name while it is on, a short toast after each automatic open, and a "Startup" badge with the same icon in the Vault Hub
   - Hold Shift (or Option on a Mac) as Conduit starts, click "Go to Vault Hub" on the opening screen, or start with `--no-startup-vault` to skip it once
   - All plans; desktop only. Uninstalling Conduit leaves the data folder, and the sealed entry, in place
 ```
-
-(The MCP line depends on owner decision 10.7.)
 
 Settings list (`docs/FEATURES.md:644-646`) [V]:
 
@@ -784,7 +780,7 @@ Settings list (`docs/FEATURES.md:644-646`) [V]:
 System Tray line (`docs/FEATURES.md:840`) [V], replace "Reopening from the dock, tray, or a second-instance launch requires vault re-unlock." with:
 
 ```markdown
-Reopening from the dock, tray, or a second-instance launch requires vault re-unlock, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed.
+Reopening from the dock, tray, or a second-instance launch requires vault re-unlock, except that a vault set to unlock automatically opens again by itself when it had opened automatically and was not locked before the window closed. A trusted vault never locked: closing the window, the screen lock and the idle lock leave it open (`docs/FEATURES.md`, Trusted Vaults).
 ```
 
 ### 7.2 What's New
@@ -811,7 +807,6 @@ One highlight in the next version's entry of `release-notes/manifest.json` (form
 | `electron/ipc/__tests__/startup-vault.test.ts` (new) | Every plan branch of 4.2 (a to f), including a `conduit://` launch giving `auto: false`; the one-shot (second call `none`); **re-arm only when the close lock closed an automatically opened vault with no lock since; Lock then close then show does not re-arm; a second instance with a URL or file never re-arms**; attempt lifetime (success, cancel, lock, other vault, 10 min) and the saved password dropped at `done`; file association wins; lineage mismatch gives `auto: false`; settings validation; `withStartupPathMoved` and `withStartupCleared` are pure. |
 | `electron/ipc/__tests__/auto-unlock.test.ts` (new) | Mocks as in `biometric-unlock.test.ts:9-45` [V per fact sheet]. First try forces `takeover: false` even if asked; a retry may take over only in state `open`; **INVALID and `CHANGED_ELSEWHERE` delete the file and return the stale fallback**; a `"saved"` retry fills `previousPassword` from the attempt; **account check: auth not initialized, or user id different, deletes the entry and returns `account`**; each structured gate error reaches the renderer unchanged; the source is `auto_unlock`; no handler result contains the password; the three proofs (recent unlock within 120 s, never after `auto_unlock`; password compare; Touch ID); enable sets the startup vault, seals the user id and removes other entries. |
 | `electron/ipc/__tests__/auto-unlock-lifecycle.test.ts` (new) | Any user id change (A to null, A to B, null to A) forgets all entries and sends the event once. |
-| `electron/ipc-server/__tests__/mcp-hold.test.ts` (new) | While held, vault requests get the locked response; a key press or trusted pointer report clears it; a typed unlock never sets it. |
 | `electron/__tests__/deep-link-logging.test.ts` (new) | The deep-link path and `handleDeepLinkTokens` log no token values or URL fragment. |
 | `electron/ipc/__tests__/recent-vaults.test.ts` | Remove and Clear also forget and clear the startup vault, and report what they changed. |
 | `electron/ipc/__tests__/sign-out-flow.test.ts` | Sign-out forgets every entry; a failure is logged and never blocks sign-out. |
@@ -841,7 +836,7 @@ Run only this suite: `node scripts/verify/run.mjs startup` (or `--only <id>` for
 | `startup-without-auto` | Startup vault set from the Hub menu, no automatic unlock. Relaunch: the unlock dialog shows at once. |
 | `sign-out-forgets` | Sign out: `auto-unlock/` empty. Sign in, relaunch: the unlock dialog, not automatic. |
 | `account-switch-forgets` | With a saved unlock for user A, sign in as user B through the harness (same path as a deep link): `auto-unlock/` empty; relaunch: the unlock dialog, not automatic. |
-| `mcp-after-auto-unlock` | After an automatic relaunch, an MCP `entry_list` call through `lib/mcp.mjs` returns the locked error; after one synthetic key press in the window it succeeds; after Lock it returns the locked error again. (Only when owner decision 10.7 keeps the hold; otherwise it succeeds at once.) |
+| `mcp-after-auto-unlock` | After an automatic relaunch with "Allow external agents" on and the mode at Ask for changes, and no input in the window: an MCP `entry_list` call through `lib/mcp.mjs` succeeds at once, `local_shell_create` asks and Deny refuses it; after Lock, calls get the locked error. |
 | `team-startup` | Team user sets a team vault as startup; relaunch: the team vault opens; the opening screen had the "Go to Vault Hub" button. |
 
 Not covered live: holding Shift or Option (quiet devices never take keyboard focus), real Keychain, DPAPI and keyring prompts, Linux backends, Windows roaming, Time Machine, fuses. These are manual checks (section 9).
@@ -874,7 +869,7 @@ Not covered live: holding Shift or Option (quiet devices never take keyboard foc
 4. **"Last team vault used"** keeps today's team behavior as the default for team members.
 5. **The unlock dialog checkbox** is the main way in, plus Settings. The Hub menu can only turn it off.
 6. **Seal the password, not a key.** Recommended for now: same as Quick Unlock, and a key-only open is a large change. The cost: a leaked entry also opens every local and cloud backup, the vault on other devices, and any reused site (3.1). Moving both features to a key is the follow-up.
-7. **MCP waits for a person after an automatic unlock** (4.8). Recommended: on. Without it, any program on the computer can launch Conduit and read every password. The cost: an agent that runs with nobody at the computer cannot use the vault until someone clicks or types in Conduit.
+7. **MCP after an automatic unlock** (4.8). Decided: no hold. The "Allow external agents" switch (off by default) and the external agent approval mode decide what other programs can do; revealing a password always asks.
 8. **A toast after each automatic open** (2.7). Recommended: on, because the sidebar icon is often hidden. Drop it if it feels noisy.
 9. **Ship on macOS before `RunAsNode` is off?** The other fuses (6.0) are a prerequisite either way. With `RunAsNode` on, the macOS store stays open to other programs, the same as Windows and Linux. Recommended: ship with the other fuses and state it, then move the Claude Code spawn off `RunAsNode`.
 
@@ -887,7 +882,7 @@ A code review raised 23 findings on the first draft. Each was checked against th
 | Finding | Verdict | What changed or why not |
 |---|---|---|
 | Fuses: any program can run the signed binary with `--inspect` / `NODE_OPTIONS` and read the Keychain | Confirmed (fuse read on `/Applications/Conduit.app`, entitlements, `claude-code-engine.ts:541-552`) | 5.2 rewritten; 6.0 prerequisite; assumption 9.5 replaced. **Not taken:** "move the SDK spawn to `utilityProcess.fork`" as a fixed plan. The SDK spawn hook expects a `ChildProcess` and that is unverified, so it is assumption 9.11 and owner decision 10.9. |
-| Any program can launch Conduit and read passwords over MCP | Confirmed (`server.ts:2050-2056`, `:285-310`; approval only in the MCP process) | 4.8 hold, new 5.2 row, warning widened, decision 10.7. |
+| Any program can launch Conduit and read passwords over MCP | Confirmed (`server.ts:2050-2056`, `:285-310`; approval only in the MCP process) | 4.8 hold (since removed; the switch and approval mode replaced it), new 5.2 row, warning widened, decision 10.7. |
 | Lock, close, reopen re-arms | Confirmed (`main.ts:758-778`, `vault.ts:22-24`) | 4.6 flag rule; `lockVaultFromMain` returns a boolean; second instance with URL or file never re-arms. |
 | Saved unlock not tied to the account | Confirmed (`main.ts:106-127`, `state.ts:263-272`) | `userId` in the envelope; main-side account check; forget on any user id change; no auto-unlock on a `conduit://` launch. |
 | Re-seal skips the weak-backend check | Confirmed as a spec gap (`biometric.ts:208-210` checks only availability) | 3.2: status read fresh; every seal checks; backend in the envelope; test. |
@@ -917,6 +912,7 @@ A code review raised 23 findings on the first draft. Each was checked against th
 Where the implementation differs from the text above, and why:
 
 - **Fuses** are set with electron-builder's own `electronFuses` in `electron-builder.yml` instead of `scripts/afterPack.cjs`: electron-builder flips them right before signing, which is the order the fuses need. `disable-library-validation` stays in the entitlements until a signed build shows nothing (FreeRDP helper dylibs, native modules) needs it.
+- **`RunAsNode` is off** since the agent helper took over starting the MCP server (6.0). A guard test (`scripts/__tests__/no-run-as-node.test.ts`) fails if the fuse is turned back on, if any code or setup command sets `ELECTRON_RUN_AS_NODE`, or if the main process uses `child_process.fork`.
 - **Stale saved password on a synced vault.** When this device still has its working copy, the old password opens that copy and sync pauses with "Syncing paused"; entering the new password there re-seals the saved unlock (3.6). The stale prompt of 2.1 shows when the old password opens nothing (for example without a working copy). The live scenario `stale-after-change-elsewhere` removes the working copy to reach it; the password-changed dialog in its saved form is covered by unit tests.
 - **A saved unlock counts only while its vault is at the path.** The Hub, Settings and the unlock dialog treat the startup vault as having a saved unlock only when the file at the path still has the saved lineage (3.7 "Another vault now at the startup path"), so they never claim automatic unlock for another file.
 - **The Startup badge** is a plain badge inside the row: the row is already a button, so a button inside it would nest. The row's context menu opens from the keyboard with Shift+F10 or the context menu key.
@@ -926,3 +922,28 @@ Where the implementation differs from the text above, and why:
 - **One toast controller.** App renders one `NotificationStack` for every screen, so a toast raised on the opening screen or the Hub survives the switch to the main window.
 - **Live coverage.** `lock-asks-again` uses the screen lock (the idle lock's code path) instead of waiting for the idle timer. Shift and Option at launch, Windows, Linux backends and the fuses remain manual checks (section 9).
 
+---
+
+## 13. Several startup vaults
+
+Several vaults can be open together, so several can open at startup, each with its own saved unlock and its own Touch ID.
+
+**Setting.** `settings.startup_vault` keeps the single forms of 3.5 for none or one vault (`{ kind: 'hub' }`, one personal or team vault), so a setting from before reads and opens exactly as it did. Two or more vaults are stored as a list of personal and team vaults, in order, once each. Parsing and writing live in `electron/ipc/startup-plan.ts`.
+
+**Choosing.** "Open at Startup" in a vault's menu (Vault Hub, vault menu) adds that vault (`startup_vault_add`); "Stop Opening at Startup" removes only that vault and forgets only its saved unlock (`startup_vault_remove`). Turning automatic unlock on adds the vault and keeps the other vaults' saved unlocks. Settings > General shows "{n} vaults" and their names when there are several; choosing one option there replaces the list, after the confirm of 2.4 when it would forget saved unlocks. "Turn Off" (Settings > Security, the menu, the toast) forgets one vault's saved unlock.
+
+**The plan** (`planStartupVaults`, pure and mutation-tested). For one vault it is the plan of 4.2. For two or more it is `{ kind: 'several', steps, missing }`:
+
+1. The escape hatch skips every vault (`{ kind: 'hub', skipped }`).
+2. A vault already open is left out. A missing file is listed in `missing` and the other vaults still open.
+3. A personal vault opens by itself when it has a lineage, the file still has that lineage, its entry exists, the secret store is usable and the launch carries no `conduit://` link. Otherwise it asks for its own password.
+4. Order: every automatic unlock first, then team vaults, then every vault that asks; the user's order within each. The silent opens run one at a time (main refuses a second open while one runs); then each vault that needs the user gets its own unlock prompt, one at a time, including a vault whose automatic open fell back (stale, unreadable, a gate dialog).
+5. After a close (4.6), only the vaults that opened by themselves and were not locked since are planned again; no prompts and no team vaults.
+
+**Automatic tries per vault** (`StartupAttempts` in `electron/ipc/startup-attempts.ts`). The plan still runs once per start. Each vault the plan opens with its saved unlock gets its own `StartupAttempt` of 4.3: one first try, retries only while its try is open, its held password, its own re-arm. `vault_auto_unlock` names the vault by its lineage id (`vaultId`), and a call that names none is refused; the plan of a single personal vault carries its `vaultId` too. Main still picks the file from the setting. A person unlocking, or a lock of, one vault ends only that vault's try; `vault_startup_done` with a `vaultId` ends one, without it every one; "Go to Vault Hub" ends every try and the start opens nothing more.
+
+**Saved unlocks per vault.** A stale saved password, release, Make my own copy, Remove from Recents and "Stop Opening at Startup" forget only that vault's entry. Sign-out, any change of account, Clear All and a seal refused by a weak store still forget every entry.
+
+**Touch ID per vault.** `biometric_unlock` needs the `vaultPath` the unlock screen shows and opens that file with that vault's own entry only; with none named it refuses before any prompt. Turning Touch ID (`biometric_enable`) or automatic unlock (`auto_unlock_enable`) on names the open vault (`vaultId`) and seals that vault's own master password: each open vault holds its own (`electron/services/vault/vault-backup-set.ts`), so it is never the password of the vault unlocked last. The status (`auto_unlock_status`) lists the open vaults with automatic unlock on (`onVaultIds`); each screen reads its own vault's. The single form of the status (`startupVault`, `savedPath`, `currentOn`) is gone; the setting on disk keeps its single form for one vault, so an older app still reads it.
+
+**Live.** `startup` scenario `several-vaults-at-start`: two vaults with a saved unlock open by themselves at start, each once, with a lease each; a third set to open at start asks for its own password.

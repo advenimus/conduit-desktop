@@ -10,11 +10,12 @@
  *   2. Helper binary (cmake + ninja) — fast, ~5 seconds when deps exist
  */
 
-import { spawn } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, watch, type WriteStream } from 'node:fs';
-import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, watch, type WriteStream } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { getFreeRdpBinaryPath } from './factory.js';
+import { DEPS_STAMP_FILE, isHelperCurrent } from './helper-stamp.js';
 
 export interface BuildProgress {
   phase: 'checking' | 'deps' | 'binary' | 'done' | 'error';
@@ -34,6 +35,42 @@ function depsExist(): boolean {
   const lib = join(getHelperDir(), 'deps', 'install', 'lib');
   const ext = process.platform === 'linux' ? 'so' : 'dylib';
   return existsSync(join(lib, `libfreerdp3.${ext}`)) || existsSync(join(lib, `libfreerdp0.${ext}`));
+}
+
+function readStamp(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+const PRINT_STAMP_TIMEOUT_MS = 10_000;
+
+/** The stamp the build scripts would produce, or null if they cannot say. */
+function getExpectedStamp(helperDir: string): string | null {
+  const windowsScript = join(helperDir, 'scripts', 'build-windows.ps1');
+  const result =
+    process.platform === 'win32'
+      ? spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', windowsScript, '-PrintStamp'], {
+          cwd: helperDir,
+          encoding: 'utf8',
+          timeout: PRINT_STAMP_TIMEOUT_MS,
+        })
+      : spawnSync('bash', [join(helperDir, 'build-freerdp.sh'), '--print-stamp'], {
+          cwd: helperDir,
+          encoding: 'utf8',
+          timeout: PRINT_STAMP_TIMEOUT_MS,
+        });
+  const stamp = result.stdout?.trim();
+  if (result.status !== 0 || !stamp) {
+    console.warn(
+      '[FreeRDP Build] Could not read the expected dependency version; skipping the staleness check:',
+      result.error?.message ?? (result.stderr?.trim() || `exit ${result.status}`),
+    );
+    return null;
+  }
+  return stamp;
 }
 
 function emitProgress(progress: BuildProgress, opts: { silent?: boolean } = {}): void {
@@ -121,17 +158,28 @@ function runBuildScript(
  * Safe to call multiple times — concurrent calls share the same build promise.
  */
 export async function ensureFreeRdpBinary(): Promise<{ available: boolean; message: string }> {
-  // Already available — fast path
-  if (existsSync(getFreeRdpBinaryPath())) {
-    return { available: true, message: 'FreeRDP helper binary found' };
-  }
+  const binaryPath = getFreeRdpBinaryPath();
 
   // Production builds must have the binary bundled — can't build at runtime
   if (app.isPackaged) {
-    return {
-      available: false,
-      message: 'FreeRDP helper binary not found in application bundle. Please reinstall the app.',
-    };
+    return existsSync(binaryPath)
+      ? { available: true, message: 'FreeRDP helper binary found' }
+      : {
+          available: false,
+          message: 'FreeRDP helper binary not found in application bundle. Please reinstall the app.',
+        };
+  }
+
+  // Already available and built from the pinned versions — fast path
+  if (existsSync(binaryPath)) {
+    const expected = getExpectedStamp(getHelperDir());
+    const bundleStamp = readStamp(join(dirname(binaryPath), DEPS_STAMP_FILE));
+    if (isHelperCurrent(bundleStamp, expected)) {
+      return { available: true, message: 'FreeRDP helper binary found' };
+    }
+    console.log(
+      `[FreeRDP Build] Helper was built for ${bundleStamp ?? 'an unknown version'} but the scripts expect ${expected}; rebuilding`,
+    );
   }
 
   // Coalesce concurrent build requests
@@ -275,7 +323,8 @@ async function doBuildWindows(helperDir: string): Promise<boolean> {
 }
 
 async function doBuildUnix(helperDir: string, platform: 'macos' | 'linux'): Promise<boolean> {
-  const needsDeps = !depsExist();
+  const depsStamp = readStamp(join(helperDir, 'deps', 'install', DEPS_STAMP_FILE));
+  const needsDeps = !depsExist() || !isHelperCurrent(depsStamp, getExpectedStamp(helperDir));
 
   if (needsDeps) {
     emitProgress({

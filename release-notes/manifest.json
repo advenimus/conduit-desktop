@@ -4,7 +4,7 @@
     {
       "version": "0.18.3",
       "date": "2026-10-16",
-      "title": "Try New Features Early",
+      "title": "Try new features early",
       "summary": "Turn on beta updates to try new features before they reach everyone, using your normal account and data.",
       "highlights": [
         {
@@ -29,7 +29,7 @@
     {
       "version": "0.18.1",
       "date": "2026-10-07",
-      "title": "A Knowledge Base for Every Asset",
+      "title": "A knowledge base for every asset",
       "summary": "Keep what you know about each server next to it, let your AI agents learn and write it down as they work, and keep passwords in your notes encrypted.",
       "highlights": [
         {
@@ -70,7 +70,7 @@
     {
       "version": "0.18.0",
       "date": "2026-10-01",
-      "title": "Sync Across Devices and a Fresh Look",
+      "title": "Sync across devices and a fresh look",
       "summary": "Keep one vault up to date on all your computers, start from a new Home dashboard, and enjoy a cleaner, more compact look with a choice of icon packs. Everything is still where you left it.",
       "highlights": [
         {
@@ -147,7 +147,7 @@
     {
       "version": "0.17.0",
       "date": "2026-09-02",
-      "title": "More Agents",
+      "title": "More agents",
       "summary": "Launch Grok, Cursor, Gemini, Copilot, OpenCode, and OpenClaw from Conduit, and give packaged and dev builds their own macOS Local Network identity.",
       "highlights": [
         {
@@ -176,7 +176,7 @@
     {
       "version": "0.16.2",
       "date": "2026-08-07",
-      "title": "macOS Network Fix & Agent Instruction Scoping",
+      "title": "macOS network fix and agent instruction scoping",
       "summary": "Fixes macOS silently blocking Conduit's network access after an update, stops the auto-generated agent instructions from leaking into unrelated projects, and adds a clear button to sidebar search.",
       "highlights": [
         {
@@ -201,7 +201,7 @@
     {
       "version": "0.16.1",
       "date": "2026-06-12",
-      "title": "Linux Startup Fix & Connection Reliability",
+      "title": "Linux startup fix and connection reliability",
       "summary": "Fixes a crash that stopped Conduit from launching on Linux, adds SSH support for ESXi-style keyboard-interactive logins, and makes RDP connection errors clearer.",
       "highlights": [
         {
@@ -226,7 +226,7 @@
     {
       "version": "0.16.0",
       "date": "2026-06-04",
-      "title": "Native Agent Terminals",
+      "title": "Native agent terminals",
       "summary": "CLI agents now always run as native terminals with a one-click MCP setup helper, plus a new MCP tool to open saved connections by ID and fixes for RDP scaling and login-shell detection.",
       "highlights": [
         {
@@ -255,7 +255,7 @@
     {
       "version": "0.15.1",
       "date": "2026-05-04",
-      "title": "macOS Dock + Menu Bar Fix",
+      "title": "macOS Dock and menu bar fix",
       "summary": "Patch release that fixes a macOS Sequoia bug where Conduit could lose its dock icon and menu-bar ownership, leaving the window visible but the app stuck in background-app mode.",
       "highlights": [
         {
@@ -268,7 +268,7 @@
     {
       "version": "0.15.0",
       "date": "2026-05-03",
-      "title": "Nest entries + faster MCP",
+      "title": "Nest entries and faster MCP",
       "summary": "Nested entries, three new MCP tools, sharper coordinate accuracy on screenshot tools, and a tighter open-core posture — the in-app AI chat history layer is gone, and your CLI agent owns the conversation now.",
       "highlights": [
         {
@@ -375,7 +375,7 @@
     {
       "version": "0.13.3",
       "date": "2026-04-01",
-      "title": "MCP Entry Notes Fix",
+      "title": "MCP entry notes fix",
       "summary": "Fixes MCP entry notes always returning null and improves vault stability.",
       "highlights": [
         {
@@ -392,7 +392,7 @@
     {
       "version": "0.13.2",
       "date": "2026-04-01",
-      "title": "Updater Restart Fix",
+      "title": "Updater restart fix",
       "summary": "Fixes the Restart Now button so updates actually install and relaunch.",
       "highlights": [
         {
@@ -405,7 +405,7 @@
     {
       "version": "0.13.1",
       "date": "2026-04-01",
-      "title": "Local Network Fix",
+      "title": "Local network fix",
       "summary": "Fixes SSH and VNC connections to devices on your local network.",
       "highlights": [
         {

@@ -41,6 +41,15 @@ describe("NavList", () => {
     expect(screen.getByText("General").tagName).not.toBe("BUTTON");
   });
 
+  it("keeps every row and label at full height in a short nav, which scrolls instead", () => {
+    render(<Controlled />);
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    const nav = screen.getByRole("navigation", { name: "Settings" });
+    const rows = [...nav.querySelectorAll("button"), screen.getByText("General")];
+    expect(rows).toHaveLength(7);
+    for (const row of rows) expect(row.className.split(" ")).toEqual(expect.arrayContaining(["h-row", "shrink-0"]));
+  });
+
   it("clicking an item selects it", () => {
     render(<Controlled />);
     fireEvent.click(screen.getByRole("button", { name: "Backup" }));

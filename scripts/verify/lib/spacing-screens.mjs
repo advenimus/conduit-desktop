@@ -1,5 +1,5 @@
 // The screens capture-spacing.mjs walks through on one device: sign-in, the Vault Hub with four recent
-// vaults, unlock with automatic unlock, the side bar, panes and tab bars, the AI panel, popup menus,
+// vaults, unlock with automatic unlock, the side bar, panes and tab bars, popup menus,
 // entry dialogs, every Settings tab, the sync panels, toasts, then the hub again with the Startup
 // badge and the automatic unlock fallbacks. Each section is captured on its own, so a section that
 // fails is reported and the rest still run.
@@ -127,7 +127,7 @@ async function hubAndUnlock(ctx, d, rec, env) {
   await sleep(1_200);
   await rec.shot('vault-hub-recent-vaults', 'Vault Hub with four recent vaults, CloudWise with the fingerprint (no Startup badge yet)');
   await clickSelector(d, `button[title="${env.paths[STARTUP_VAULT]}"]`);
-  await waitForText(d, 'Unlock Vault');
+  await waitForText(d, 'Unlock vault');
   await rec.shot('unlock-dialog', 'Unlock Vault dialog');
   await typeInto(d, PASSWORD_INPUT, VAULT_PASSWORD);
   await setCheckbox(d, CHECKBOX_TEXT, true, { scope: `${DIALOG} form` });
@@ -135,7 +135,7 @@ async function hubAndUnlock(ctx, d, rec, env) {
   await clickSelector(d, `${DIALOG} form button[type=submit]`);
   await waitForText(d, `Unlock ${STARTUP_VAULT} automatically?`, { timeoutMs: 60_000 });
   await rec.shot('auto-unlock-warning', 'Automatic unlock warning after the unlock');
-  await clickText(d, 'Turn On', { exact: true, selector: `${DIALOG} button` });
+  await clickText(d, 'Turn on', { exact: true, selector: `${DIALOG} button` });
   await ctx.flows.waitForUnlockOutcome(d);
   await ctx.flows.waitForScreen(d, 'main');
 }
@@ -154,11 +154,11 @@ async function sidebar(ctx, d, rec, env) {
   await rec.shot('zoom-sidebar-header-docked', 'Zoom 2x: docked side bar header with the open-lock indicator', { crop: header });
   await rec.shot('zoom-sidebar-footer', 'Zoom 2x: side bar footer, signed in', { crop: footer });
   await clickSelector(d, '[data-cv-vault-switcher]');
-  await waitForText(d, 'Lock Current Vault');
+  await waitForText(d, 'Open vault file');
   await rec.shot('vault-switcher-menu', 'Vault switcher menu open (recent vaults, automatic unlock indicator)');
   await pressKey(d, 'Escape');
-  if ((await ctx.ui.bodyText(d)).includes('Lock Current Vault')) await clickSelector(d, '[data-cv-vault-switcher]');
-  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search entries..."]', 'web');
+  if ((await ctx.ui.bodyText(d)).includes('Open vault file')) await clickSelector(d, '[data-cv-vault-switcher]');
+  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'web');
   await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('db-01'), { timeoutMs: 10_000, label: 'search filters the tree' });
   await rec.shot('sidebar-search', 'Side bar search "web" active');
   await clickSelector(d, '[data-sidebar-panel] button[title="Clear search"]');
@@ -179,15 +179,6 @@ async function panes(ctx, d, rec, env) {
   await rec.shot('split-panes-sidebar-hidden', 'Two panes, side bar hidden');
   await rec.shot('zoom-tabbars-sidebar-hidden', 'Zoom 1.5x: both tab bars, side bar hidden', { crop: tabbars });
   await setSidebar(d, 'docked');
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
-  await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
-  await sleep(1_500);
-  await rec.shot('ai-panel', 'AI panel open beside the panes');
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await waitForText(d, 'GitHub Copilot');
-  await rec.shot('ai-engine-menu', 'AI panel engine menu open');
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
 }
 
 async function documentTab(ctx, d, rec, env) {
@@ -198,9 +189,9 @@ async function documentTab(ctx, d, rec, env) {
   await rec.shot('document-runbook', 'Document tab (Runbook), no other session open');
 }
 
-async function menus(ctx, d, rec, env) {
+async function menus(ctx, d, rec) {
   const popup = () => childWindowRegion(d, 'menu');
-  await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New Local Shell"]', { index: 1 }));
+  await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New local shell"]', { index: 1 }));
   await rec.shot('menu-plus-popup', 'Tab bar + popup menu');
   await rec.shot('zoom-menu-plus-popup', 'Zoom: + popup menu', { crop: popup });
   await closeMenus(d);
@@ -210,7 +201,7 @@ async function menus(ctx, d, rec, env) {
   await openMenu(d, () => rightClick(d, '[data-sidebar-panel]', 'web-01', { x: TREE_MENU_X }));
   await rec.shot('menu-tree-entry', 'Right-click menu on a tree entry (web-01)');
   await rec.shot('zoom-menu-tree-entry', 'Zoom: tree entry menu', { crop: popup });
-  await hoverMenuItem(d, 'Open With');
+  await hoverMenuItem(d, 'Open with');
   await rec.shot('menu-open-with-submenu', 'Tree entry menu, Open With submenu');
   await hoverMenuItem(d, 'Auto-type');
   await rec.shot('menu-autotype-submenu', 'Tree entry menu, Auto-type submenu');
@@ -222,8 +213,8 @@ async function menus(ctx, d, rec, env) {
 
 async function dialogs(ctx, d, rec, env) {
   await dispatchDocumentEvent(d, 'conduit:new-entry');
-  await waitForText(d, 'New Entry');
-  await rec.shot('dialog-new-entry', 'New Entry dialog (type picker)');
+  await waitForText(d, 'New entry');
+  await rec.shot('dialog-new-entry', 'New entry dialog (type picker)');
   await clickInTopDialog(d, 'SSH');
   await waitForText(d, 'New SSH Entry');
   await rec.shot('dialog-new-ssh-entry', 'New SSH Entry form');
@@ -238,18 +229,18 @@ async function dialogs(ctx, d, rec, env) {
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:new-folder');
-  await waitForText(d, 'Folder Name');
-  await rec.shot('dialog-new-folder', 'New Folder dialog');
+  await waitForText(d, 'Folder name');
+  await rec.shot('dialog-new-folder', 'New folder dialog');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:quick-connect');
-  await waitForText(d, 'Stored Credential');
+  await waitForText(d, 'Saved login');
   await rec.shot('dialog-quick-connect', 'Quick Connect dialog');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
   await selectEntry(d, env.ids.db);
   await dispatchDocumentEvent(d, 'conduit:delete-selected');
-  await waitForText(d, 'Are you sure you want to delete');
+  await waitForText(d, 'Delete db-01?');
   await rec.shot('dialog-confirm-delete', 'Delete confirm dialog (db-01)');
   await cancelTopDialog(d);
   await waitForDialogs(d, 0);
@@ -295,16 +286,16 @@ async function autoUnlockSettings(ctx, d, rec) {
   await rec.shot('confirm-change-startup', '"Turn off automatic unlock?" confirm over Settings > General');
   await cancelTopDialog(d);
   await switchSettingsTab(d, 'Security');
-  await waitForText(d, 'Automatic Unlock');
+  await waitForText(d, 'Unlock automatically at startup');
   const toggle = 'button[role=switch][aria-label="Unlock automatically at startup"]';
   await clickSelector(d, toggle);
   await waitForText(d, `Open ${STARTUP_VAULT} without the master password`);
-  await rec.shot('settings-security-auto-unlock-off', 'Settings > Security, Automatic Unlock switched off');
+  await rec.shot('settings-security-auto-unlock-off', 'Settings > Security, automatic unlock switched off');
   await clickSelector(d, toggle);
   await waitForText(d, 'Enter your master password to turn this on.');
   await rec.shot('settings-security-auto-unlock-warning', 'Settings > Security, automatic unlock warning with password field');
   await typeInto(d, `[data-cv-auto-unlock-warning] ${PASSWORD_INPUT}`, VAULT_PASSWORD);
-  await clickText(d, 'Turn On', { exact: true, selector: '[data-cv-auto-unlock-warning] button' });
+  await clickText(d, 'Turn on', { exact: true, selector: '[data-cv-auto-unlock-warning] button' });
   await waitFor(async () => !(await exists(d, '[data-cv-auto-unlock-warning]')), { timeoutMs: 15_000, label: 'warning closed' });
   await cancelSettings(d);
 }

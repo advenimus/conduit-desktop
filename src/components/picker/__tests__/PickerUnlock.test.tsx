@@ -35,13 +35,15 @@ describe("PickerUnlock", () => {
   it("unlocks with the typed password and shows Unlocking... while busy", async () => {
     let finish: () => void = () => undefined;
     const { invoke, onUnlocked } = mount({}, (channel) =>
-      channel === "vault_unlock" ? new Promise<null>((resolve) => { finish = () => resolve(null); }) : Promise.resolve(null),
+      channel === "vault_unlock"
+        ? new Promise<null>((resolve) => { finish = () => resolve(null); })
+        : Promise.resolve(channel === "vault_get_path" ? "/v/a.conduit" : null),
     );
     fireEvent.change(screen.getByPlaceholderText("Enter master password..."), { target: { value: "secret" } });
     fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
     const busy = await screen.findByRole("button", { name: /Unlocking\.\.\./ });
     expect(busy).toBeDisabled();
-    expect(invoke).toHaveBeenCalledWith("vault_unlock", { masterPassword: "secret" });
+    expect(invoke).toHaveBeenCalledWith("vault_unlock", { filePath: "/v/a.conduit", masterPassword: "secret" });
     await act(async () => finish());
     expect(onUnlocked).toHaveBeenCalledTimes(1);
   });

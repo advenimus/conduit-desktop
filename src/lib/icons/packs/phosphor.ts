@@ -30,6 +30,7 @@ import {
   Info,
   CheckCircle,
   XCircle,
+  StopCircle,
   Prohibit,
   SpinnerGap,
   WifiSlash,
@@ -65,6 +66,7 @@ import {
   PlugsConnected,
   Star,
   PushPin,
+  Archive,
   Database,
   ClockClockwise,
   Calendar,
@@ -77,13 +79,17 @@ import {
   Cloud,
   CloudSlash,
   CloudArrowDown,
-  Robot,
-  Sparkle,
+  BookmarkSimple,
   Wrench,
   Stack,
   Lightning,
   Rocket,
   Play,
+  PauseCircle,
+  ArrowUUpLeft,
+  NotePencil,
+  BoxArrowUp,
+  HandPalm,
   Stop,
   SkipForward,
   Keyboard,
@@ -110,6 +116,7 @@ import {
   List,
   SquareSplitHorizontal,
   SquareSplitVertical,
+  SidebarSimple,
   CursorText,
 } from "@phosphor-icons/react";
 
@@ -152,6 +159,9 @@ export const mapping: IconMapping = {
   login: wrap(SignIn),
   logout: wrap(SignOut),
   restore: wrap(ClockCounterClockwise),
+  rewind: wrap(ClockCounterClockwise),
+  undo: wrap(ArrowUUpLeft),
+  compose: wrap(NotePencil),
   settings: wrap(Gear),
   eye: wrap(Eye),
   eyeOff: wrap(EyeSlash),
@@ -172,7 +182,9 @@ export const mapping: IconMapping = {
   infoCircle: wrap(Info),
   circleCheck: wrap(CheckCircle),
   circleX: wrap(XCircle),
+  circleStop: wrap(StopCircle),
   ban: wrap(Prohibit),
+  hand: wrap(HandPalm),
   loader: wrap(SpinnerGap),
   wifiOff: wrap(WifiSlash),
 
@@ -220,6 +232,8 @@ export const mapping: IconMapping = {
   starFilled: wrap(Star, "fill"),
   pin: wrap(PushPin),
   pinFilled: wrap(PushPin, "fill"),
+  archive: wrap(Archive),
+  archiveRestore: wrap(BoxArrowUp),
 
   // ── Data ──
   database: wrap(Database),
@@ -228,6 +242,7 @@ export const mapping: IconMapping = {
   clock: wrap(Clock),
   tag: wrap(Tag),
   notes: wrap(Notepad),
+  bookmark: wrap(BookmarkSimple),
 
   // ── Communication ──
   mail: wrap(Envelope),
@@ -241,8 +256,6 @@ export const mapping: IconMapping = {
   cloudSync: wrap(ArrowsClockwise),
 
   // ── AI / Automation ──
-  robot: wrap(Robot),
-  sparkles: wrap(Sparkle),
   tool: wrap(Wrench),
   stack: wrap(Stack),
   bolt: wrap(Lightning),
@@ -250,6 +263,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(Play),
+  pauseCircle: wrap(PauseCircle),
   playerStop: wrap(Stop),
   playerStopFilled: wrap(Stop, "fill"),
   playerSkipForward: wrap(SkipForward),
@@ -286,6 +300,8 @@ export const mapping: IconMapping = {
   menu: wrap(List),
   splitHorizontal: wrap(SquareSplitHorizontal),
   splitVertical: wrap(SquareSplitVertical),
+  sidebarShow: wrap(SidebarSimple),
+  sidebarHide: wrap(SidebarSimple, "fill"),
   ellipsis: wrap(DotsThree),
   circleFilled: createStateDotIcon("Phosphor"),
 

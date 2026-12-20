@@ -6,10 +6,11 @@
 
 import * as nodePty from 'node-pty';
 import os from 'node:os';
+import { ptyEnv, type PtyEnvOptions } from './pty-env.js';
 
 export type ShellType = 'default' | 'bash' | 'zsh' | 'powershell' | 'cmd';
 
-export interface PtyOptions {
+export interface PtyOptions extends PtyEnvOptions {
   shellType?: ShellType;   // used when command is NOT provided
   command?: string;        // if set, spawn this instead of a shell
   args?: string[];
@@ -103,7 +104,7 @@ export function createLocalPty(
     cols,
     rows,
     cwd,
-    env: process.env as Record<string, string>,
+    env: ptyEnv(opts),
   });
 
   return {

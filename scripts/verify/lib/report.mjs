@@ -17,10 +17,11 @@ function secs(ms) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function createReporter(run) {
+/** With `strict`, a pending scenario fails the run. */
+export function createReporter(run, { strict = false } = {}) {
   const started = Date.now();
   const runLog = run.logPath('run.log');
-  const results = { runId: run.runId, runDir: run.runDir, startedAt: new Date(started).toISOString(), phases: [], scenarios: [], cleanup: null };
+  const results = { runId: run.runId, runDir: run.runDir, startedAt: new Date(started).toISOString(), phases: [], scenarios: [], runErrors: [], cleanup: null };
 
   function write(line) {
     const stamped = `[+${secs(Date.now() - started).padStart(7)}] ${redact(line)}`;
@@ -91,6 +92,22 @@ export function createReporter(run) {
     return record.status === 'pass';
   }
 
+  /** Records a scenario that is not built yet; it never runs and never counts as a pass. */
+  function pending(suite, sc) {
+    const key = `${suite.id}/${sc.id}`;
+    results.scenarios.push({ suite: suite.id, scenario: sc.id, title: sc.title, status: 'pending', pending: sc.pending, durationMs: 0, steps: [], error: null, failure: null });
+    write(`-- ${key}: PENDING (${sc.pending})`);
+    save();
+  }
+
+  /** A failure outside any phase or scenario (an unhandled rejection, a throw in the runner); it fails the run. */
+  function runError(err) {
+    const text = redact(err?.stack ?? err?.message ?? String(err));
+    results.runErrors.push({ at: new Date().toISOString(), error: text });
+    write(`   RUN ERROR: ${text.split('\n')[0]}`);
+    save();
+  }
+
   function setCleanup(info) {
     results.cleanup = info;
     save();
@@ -100,20 +117,24 @@ export function createReporter(run) {
   function summary() {
     results.finishedAt = new Date().toISOString();
     results.durationMs = Date.now() - started;
-    const failed = results.scenarios.filter((s) => s.status !== 'pass').length + results.phases.filter((p) => p.status === 'fail').length;
+    const ok = (s) => s.status === 'pass' || (s.status === 'pending' && !strict);
+    const failed = results.scenarios.filter((s) => !ok(s)).length + results.phases.filter((p) => p.status === 'fail').length + results.runErrors.length;
+    const pendingCount = results.scenarios.filter((s) => s.status === 'pending').length;
     const cleanupProblems = (results.cleanup?.failures?.length ?? 0) + (results.cleanup?.leftoverProcesses?.length ?? 0);
     results.status = failed === 0 && cleanupProblems === 0 ? 'pass' : 'fail';
     save();
     const lines = ['', `${pad('SCENARIO', 44)} ${pad('STATUS', 7)} TIME`];
     for (const p of results.phases) lines.push(`${pad(`[phase] ${p.name}`, 44)} ${pad(p.status.toUpperCase(), 7)} ${secs(p.durationMs)}`);
     for (const s of results.scenarios) lines.push(`${pad(`${s.suite}/${s.scenario}`, 44)} ${pad(s.status.toUpperCase(), 7)} ${secs(s.durationMs)}`);
+    for (const e of results.runErrors) lines.push(`${pad('[run error]', 44)} ${pad('FAIL', 7)} ${e.error.split('\n')[0].slice(0, 120)}`);
     if (results.cleanup) {
       lines.push(`${pad('[cleanup]', 44)} ${pad(cleanupProblems === 0 ? 'PASS' : 'FAIL', 7)} ${secs(results.cleanup.durationMs ?? 0)}`);
     }
-    lines.push('', `RESULT: ${results.status.toUpperCase()} in ${secs(results.durationMs)}  (${path.relative(process.cwd(), run.resultsPath)})`);
+    const pendingNote = pendingCount > 0 ? `, ${pendingCount} pending${strict ? ' (--strict)' : ''}` : '';
+    lines.push('', `RESULT: ${results.status.toUpperCase()} in ${secs(results.durationMs)}${pendingNote}  (${path.relative(process.cwd(), run.resultsPath)})`);
     for (const line of lines) write(line);
     return results.status === 'pass' ? 0 : 1;
   }
 
-  return { log: write, phase, scenario, setCleanup, summary, results };
+  return { log: write, phase, scenario, pending, runError, setCleanup, summary, results };
 }

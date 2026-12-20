@@ -12,6 +12,7 @@
 
 #include "disp.h"
 #include <freerdp/channels/disp.h>
+#include <freerdp/settings.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include <string.h>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import ConflictFieldRow from "../ConflictFieldRow";
 import type { ConflictVersion, FieldConflict } from "../../../types/sync";
 
@@ -39,7 +39,17 @@ describe("ConflictFieldRow (spec 7.2, 7.3)", () => {
   it("never points at a Keep both button that a private key does not have", () => {
     render(<ConflictFieldRow field={field("private_key", "Private key", true, false, [version("a", null, { masked: true }), version("b", null, { masked: true })])} itemTitle="Prod" />);
     expect(screen.queryByText(/Keep both/)).toBeNull();
-    expect(screen.getByText(/Reveal and copy any key you still need/)).toBeInTheDocument();
+    expect(screen.getByText(/Copy any key you still need/)).toBeInTheDocument();
+  });
+
+  it("copies a secret version in the main process and never shows it", async () => {
+    vi.mocked(window.electron.invoke).mockResolvedValue({ copied: true });
+    render(<ConflictFieldRow field={field("password", "Password", true, false, [version("a", null, { masked: true }), version("b", null, { masked: true })])} itemTitle="Prod" />);
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[1]);
+    await waitFor(() =>
+      expect(window.electron.invoke).toHaveBeenCalledWith("sync_copy_secret", expect.objectContaining({ key: { tbl: 1, rowId: "e1", reg: "password" }, versionId: "b" })),
+    );
   });
 
   it("labels a document by its text, not its JSON", () => {

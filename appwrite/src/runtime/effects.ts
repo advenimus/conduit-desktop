@@ -6,7 +6,7 @@ import type { Store } from '../api/store.ts';
 import type { Effects } from '../api/triggers.ts';
 import { rowIdFor } from '../api/codec.ts';
 import { tableSpec } from '../schema/tables.ts';
-import { syncVaultTeam } from './services.ts';
+import { hasVaultMemberships, syncVaultTeam } from './services.ts';
 
 export interface EffectsEnv {
   RESEND_API_KEY?: string;
@@ -118,6 +118,7 @@ export async function syncResendContact(env: EffectsEnv, client: Client, userId:
 
 export function appwriteEffects(env: EffectsEnv, client: Client, store: Store, files: FileStore): Effects {
   return {
+    hasVaultMemberships: (vaultId) => hasVaultMemberships(client, vaultId),
     syncVaultMembership: (vaultId, userId, role) => syncVaultTeam(client, vaultId, userId, role),
     newUserProfile: async (userId) => {
       try {

@@ -54,13 +54,14 @@ function layoutState(d) {
       [...bar.querySelectorAll('[data-cv-tab]')].map((t) => ({
         id: t.dataset.cvTab,
         home: t.hasAttribute('data-cv-home-tab'),
+        chat: t.hasAttribute('data-cv-chat-tab'),
         close: t.querySelector('.cv-tab-close') !== null,
         draggable: t.getAttribute('draggable'),
         title: t.getAttribute('title'),
         active: t.hasAttribute('data-active'),
       })));
     const homeViews = [...document.querySelectorAll('[data-cv-session-area]')].map((a) =>
-      [...a.querySelectorAll('h1')].some((h) => h.getClientRects().length > 0 && (h.textContent ?? '').startsWith('Welcome back')));
+      [...a.querySelectorAll('[data-cv-home] h1')].some((h) => h.getClientRects().length > 0));
     return { panes, homeViews };
   }), 10_000, `${d.name}: read tabs`);
 }
@@ -81,11 +82,17 @@ function activate(d, id) {
   }, id, { label: `activate ${id}` });
 }
 
+/** Keys the menu now registers (the page no longer does), pressed as the menu item they belong to. */
+const MENU_ITEMS = { 'Meta+Shift+KeyH': ['View', 'Home'] };
+
 async function pressShortcut(d, key) {
+  const [menu, item] = MENU_ITEMS[key];
   await withTimeout(d.page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }), 10_000, 'blur');
-  await withTimeout(d.page.keyboard.press(key), 10_000, `${d.name}: press ${key}`);
+  await mainEval(d, ({ Menu }, [menuLabel, itemLabel]) => {
+    Menu.getApplicationMenu()?.items.find((i) => i.label === menuLabel)?.submenu?.items.find((i) => i.label === itemLabel)?.click();
+  }, [menu, item], { label: `click ${menu} > ${item}` });
 }
 
 async function unlockAfterLock(ctx, d) {
@@ -105,16 +112,17 @@ async function run(ctx, siteUrl, rec) {
     await setSidebar(d, 'docked');
 
     let s = await layoutState(d);
-    rec.check('after unlock Home is the only tab, first, without a close button, not draggable', s.panes.length === 1 && s.panes[0].length === 1 && s.panes[0][0].home && !s.panes[0][0].close && s.panes[0][0].draggable === 'false', s.panes);
+    const pinnedOnly = (pane) => pane.length === 2 && pane[0].home && pane[1].chat && pane.every((t) => !t.close && t.draggable === 'false');
+    rec.check('after unlock Home and the chat are the only tabs, in that order, without close buttons, not draggable', s.panes.length === 1 && pinnedOnly(s.panes[0]), s.panes);
     rec.check('Home tab tooltip names the shortcut', s.panes[0][0]?.title === 'Home (Cmd+Shift+H)', s.panes[0][0]?.title);
-    await rec.shot('home-after-unlock', 'After creating and unlocking a vault: Home is the first and only tab, no close button');
-    await rec.shot('zoom-tabbar-home-only', 'Zoom 1.5x: tab bar with the Home tab alone', { crop: tabbars });
+    await rec.shot('home-after-unlock', 'After creating and unlocking a vault: Home and the chat are the only tabs, no close buttons');
+    await rec.shot('zoom-tabbar-home-only', 'Zoom 1.5x: tab bar with only the Home and chat tabs', { crop: tabbars });
 
     const terminal = await openTerminal(d);
     const site = await openEntry(d, ids.site);
     await sleep(1_500);
     s = await layoutState(d);
-    rec.check('two sessions open after Home, Home stays first', s.panes[0].map((t) => t.id)[0] === HOME && s.panes[0].length === 3, s.panes);
+    rec.check('two sessions open after Home and the chat, which stay first', s.panes[0].map((t) => t.id)[0] === HOME && s.panes[0][1].chat && s.panes[0].length === 4, s.panes);
     await rec.shot('two-sessions-open', 'Terminal and Intranet Status open; the web tab is active');
     await rec.shot('zoom-tabbar-with-sessions', 'Zoom 1.5x: Home tab (house, no dot, no close) beside session tabs', { crop: tabbars });
 
@@ -124,12 +132,11 @@ async function run(ctx, siteUrl, rec) {
     await rec.shot('home-after-shortcut', 'After Cmd+Shift+H from the web session: Home is active');
 
     const before = await sessionIds(d);
-    await pressShortcut(d, 'Meta+KeyW');
     await dispatchDocumentEvent(d, 'conduit:close-tab');
     await sleep(500);
     const after = await sessionIds(d);
-    rec.check('Cmd+W (and conduit:close-tab) on Home closes nothing', JSON.stringify(before) === JSON.stringify(after) && (await activeSession(d)) === HOME, { before, after });
-    await rec.shot('home-after-close-tab', 'After Cmd+W and conduit:close-tab with Home active: every tab is still there');
+    rec.check('conduit:close-tab on Home closes nothing', JSON.stringify(before) === JSON.stringify(after) && (await activeSession(d)) === HOME, { before, after });
+    await rec.shot('home-after-close-tab', 'After conduit:close-tab with Home active: every tab is still there');
 
     await withStores(d, (_, st) => {
       st.session.getState().closeSession('__home__');
@@ -181,7 +188,7 @@ async function run(ctx, siteUrl, rec) {
     await unlockAfterLock(ctx, d);
     await sleep(800);
     s = await layoutState(d);
-    rec.check('after lock and unlock Home is back as the only tab in one pane', s.panes.length === 1 && s.panes[0].length === 1 && s.panes[0][0].id === HOME, s.panes);
+    rec.check('after lock and unlock Home and the chat are back as the only tabs in one pane', s.panes.length === 1 && s.panes[0].length === 2 && s.panes[0][0].id === HOME && s.panes[0][1].chat, s.panes);
     await rec.shot('home-after-lock-unlock', 'After lock and unlock: Home is back as the only tab');
   } finally {
     await ctx.quitDevice(d);

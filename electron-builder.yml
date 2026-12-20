@@ -24,11 +24,17 @@ files:
   - "!**/node_modules/better-sqlite3/{deps,src}/**"
   - "!**/node_modules/koffi/{src,vendor,doc}/**"
   - "!**/node_modules/@img/sharp-wasm32/**"
+  # Chats run the user's own Claude Code and Codex. The Agent SDK's optional platform packages each
+  # hold a whole Claude Code program, which the app must never ship or fall back to.
+  - "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+  - "!**/node_modules/@openai/codex*/**"
 extraResources:
   - from: resources/icons/
     to: icons/
     filter:
       - "**/*"
+  # The server script stays for setups that start it with the user's own Node.js; Conduit itself
+  # starts it with the agent helper (each platform's extraResources below).
   - from: mcp/dist/
     to: mcp/dist/
     filter:
@@ -40,17 +46,21 @@ extraResources:
   - from: mcp/package.json
     to: mcp/package.json
 afterPack: scripts/afterPack.cjs
-# Other programs must not run Conduit's signed binary with a debugger, a preload or a loose app
-# folder: that would read the secret store (saved unlocks, Quick Unlock) with no prompt
-# (docs/AUTO_UNLOCK.md 6.0). runAsNode stays on because the packaged Claude Code engine spawns
-# process.execPath with ELECTRON_RUN_AS_NODE.
+# Other programs must not run Conduit's signed binary as Node, with a debugger, a preload or a loose
+# app folder: Conduit's secret store (saved unlocks, Quick Unlock) trusts this program
+# (docs/AUTO_UNLOCK.md 6.0). Chats and agents start Conduit's MCP server with the agent helper, a
+# program of its own (scripts/agent-helper/, electron/services/ai/conduit-mcp-launch.ts).
 electronFuses:
-  runAsNode: true
+  runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
+# Keep installer names aligned with scripts/release/policy.cjs and the update feeds.
+dmg:
+  artifactName: "${productName}-${version}-${arch}.${ext}"
 mac:
+  artifactName: "${productName}-${version}-${arch}-mac.${ext}"
   category: public.app-category.developer-tools
   # icon.icns is the flat icon for macOS 15 and older. macOS 26+ uses the Liquid Glass icon in
   # Assets.car (CFBundleIconName below), which has the light, dark, clear and tinted looks. Both come
@@ -58,6 +68,9 @@ mac:
   # committed so the macos-14 release runner does not.
   icon: build/icons/icon.icns
   darkModeSupport: true
+  # The agent helper is built on a Node release that needs macOS 13.5; below it chats and agents get no tools.
+  # Update scripts/release/prepare.cjs and verify-mac.sh together with this value.
+  minimumSystemVersion: "13.5"
   # All modern Macs are Apple Silicon — build arm64 only. CI also passes
   # --mac --arm64; pinning here keeps local `npm run build:mac` arm64 even on a
   # Rosetta-capable host.
@@ -73,6 +86,8 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   notarize: true
+  # Signs the agent helper with its own identifier and entitlements (scripts/mac-sign.cjs).
+  sign: scripts/mac-sign.cjs
   extendInfo:
     NSLocalNetworkUsageDescription: "Conduit needs access to your local network to connect to devices via SSH, RDP, VNC, and web sessions."
     CFBundleIconName: Icon
@@ -83,6 +98,10 @@ mac:
       to: freerdp/
       filter:
         - "**/*"
+    - from: mcp/helper/darwin-arm64/
+      to: agent-helper/
+      filter:
+        - conduit-mcp
 win:
   icon: build/icons/icon.ico
   artifactName: "${productName}-Setup-${version}.${ext}"
@@ -102,6 +121,10 @@ win:
       to: webview2/
       filter:
         - "**/*"
+    - from: mcp/helper/win32-x64/
+      to: agent-helper/
+      filter:
+        - conduit-mcp.exe
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -110,6 +133,10 @@ nsis:
   installerSidebar: build/installerSidebar.bmp
   uninstallerSidebar: build/installerSidebar.bmp
   include: build/installer.nsh
+appImage:
+  artifactName: "${productName}-${version}.${ext}"
+deb:
+  artifactName: "${name}_${version}_${arch}.${ext}"
 linux:
   icon: build/icons/icon.png
   target:
@@ -120,6 +147,10 @@ linux:
       to: freerdp/
       filter:
         - "**/*"
+    - from: mcp/helper/linux-x64/
+      to: agent-helper/
+      filter:
+        - conduit-mcp
 fileAssociations:
   - ext: conduit
     name: Conduit Vault

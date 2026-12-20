@@ -1,7 +1,7 @@
 import { cx } from "../ui";
 
 /** Page content width for full-pane views. The header's divider still spans the pane. */
-export const CONTENT_WIDTH = "mx-auto w-full max-w-[96rem]";
+export const CONTENT_WIDTH = "mx-auto w-full max-w-384";
 
 // Whole class names, so Tailwind's scanner sees them.
 const WIDE_COLUMNS = {

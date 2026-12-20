@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useEntryStore } from "../../stores/entryStore";
 import { useTierStore } from "../../stores/tierStore";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
-import { Button, IconButton, SearchInput, Select } from "../ui";
+import { Button, cx, EmptyState, IconButton, PageHeader, SearchInput, Select } from "../ui";
 import TypeTiles, { countByType } from "./TypeTiles";
 import FolderKnowledgeSection from "../knowledge/FolderKnowledgeSection";
 import CheckAllButton from "./folder/CheckAllButton";
@@ -57,7 +57,7 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
   if (!folder) {
     return (
       <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-body text-ink-faint">Folder not found</p>
+        <p className="text-body text-ink-muted">Folder not found</p>
       </div>
     );
   }
@@ -67,42 +67,57 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
   const folderColor = getEntryColor("folder", folder.color);
 
   return (
-    <div className="@container flex-1 flex flex-col bg-editor overflow-y-auto h-full" data-cv-folder-view={folderId}>
-      {/* Header */}
-      <div className="py-6 border-b border-divider">
-        <div className={`${CONTENT_WIDTH} flex items-center gap-3 px-6`}>
-          <FolderIcon size={28} stroke={1.5} className={folderColor.className} style={folderColor.style} />
-          <div className="flex-1 min-w-0">
-            <h2 className="text-title font-semibold text-ink truncate">{folder.name}</h2>
-            <p className="text-body text-ink-muted">
-              {total} {total === 1 ? "entry" : "entries"}
-              {subFolderCount > 0 && ` · ${subFolderCount} sub-folder${subFolderCount === 1 ? "" : "s"}`}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <CheckAllButton items={listed} checkMany={reachability.checkMany} />
-            <OpenAllButton entryIds={openAllIds(listed, (id) => lockedEntryIds.has(id))} />
-            <IconButton icon="plus" label="New Entry" onClick={() => newEntryIn(folderId)} />
-          </div>
-        </div>
+    <div className="@container flex-1 flex flex-col bg-editor overflow-y-auto h-full [--row-surface:var(--c-editor)]" data-cv-folder-view={folderId}>
+      <div className="border-b border-divider py-5" data-cv-folder-header="">
+        <PageHeader
+          className={`${CONTENT_WIDTH} px-6`}
+          title={
+            <span className="flex min-w-0 items-center gap-2">
+              <FolderIcon size={20} className={cx("shrink-0", folderColor.className)} style={folderColor.style} />
+              <span className="truncate">{folder.name}</span>
+            </span>
+          }
+          meta={`${total} ${total === 1 ? "entry" : "entries"}${subFolderCount > 0 ? ` · ${subFolderCount} sub-folder${subFolderCount === 1 ? "" : "s"}` : ""}`}
+          actions={
+            <>
+              <CheckAllButton items={listed} checkMany={reachability.checkMany} />
+              <OpenAllButton entryIds={openAllIds(listed, (id) => lockedEntryIds.has(id))} />
+              <IconButton icon="plus" label="New entry" onClick={() => newEntryIn(folderId)} />
+            </>
+          }
+        />
       </div>
 
-      <div className={CONTENT_WIDTH}>
-        {/* Summary cards */}
-        <TypeTiles counts={typeCounts} className="grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] px-6 pt-6 pb-2" />
-        <div className={`${splitGrid(total > 0 ? "balanced" : null)} px-6 pb-6`}>
-          {total > 0 && (
-            <section className="min-w-0 pt-4">
+      {total === 0 ? (
+        <div className="flex flex-1 flex-col">
+          <EmptyState
+            className="flex-1 justify-center"
+            title="This folder is empty"
+            action={
+              <Button variant="primary" onClick={() => newEntryIn(folderId)}>
+                New entry
+              </Button>
+            }
+          />
+          <div className={cx(CONTENT_WIDTH, splitGrid(null), "px-6 pb-6")}>
+            <FolderKnowledgeSection folderId={folderId} assetCount={total} />
+          </div>
+        </div>
+      ) : (
+        <div className={`${CONTENT_WIDTH} px-6 py-6`}>
+          <TypeTiles counts={typeCounts} className="mb-4" />
+          <div className={splitGrid("balanced")}>
+            <section className="min-w-0">
               <div className="mb-3 flex items-center gap-3">
                 <SearchInput
                   value={query}
                   onChange={setQuery}
-                  placeholder="Search this folder..."
+                  placeholder="Search this folder"
                   aria-label="Search this folder"
                   wrapperClassName="max-w-sm"
                 />
                 <div className="ml-auto flex shrink-0 items-center gap-2">
-                  <label htmlFor={SORT_SELECT_ID} className="whitespace-nowrap text-label text-ink-muted">
+                  <label htmlFor={SORT_SELECT_ID} className="whitespace-nowrap text-body text-ink-muted">
                     Sort by
                   </label>
                   <Select
@@ -121,19 +136,7 @@ export default function FolderDashboard({ folderId }: FolderDashboardProps) {
               </div>
               <FolderEntryList items={listed} lastConnected={lastConnected} reachability={reachability} />
             </section>
-          )}
-          <FolderKnowledgeSection folderId={folderId} assetCount={total} className="mt-4 self-start" />
-        </div>
-      </div>
-
-      {/* Empty state */}
-      {total === 0 && (
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <p className="text-body text-ink-faint mb-2">This folder is empty</p>
-            <Button variant="primary" onClick={() => newEntryIn(folderId)}>
-              New Entry
-            </Button>
+            <FolderKnowledgeSection folderId={folderId} assetCount={total} className="mt-8 self-start @5xl:mt-0" />
           </div>
         </div>
       )}

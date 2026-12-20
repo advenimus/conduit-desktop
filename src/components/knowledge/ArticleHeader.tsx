@@ -4,8 +4,8 @@ import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
-import { formatRelativeTime } from "../dashboard/relativeTime";
-import { Banner, Button, IconButton, Menu, MenuItem, Popover, Select } from "../ui";
+import { formatRelativeTime, formatRelativeTimeInSentence } from "../dashboard/relativeTime";
+import { Banner, Button, IconButton, Menu, MenuHeader, MenuItem, MenuSeparator, Popover } from "../ui";
 import ArticleHistoryDialog from "./ArticleHistoryDialog";
 import ReviewChangesDialog from "./ReviewChangesDialog";
 import { editorLabel, KIND_META } from "./kbUi";
@@ -14,7 +14,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useArticleTabsStore } from "../../stores/articleTabsStore";
 
 /** The strip above a knowledge article: where it belongs, its kind, verification, history and review. */
-export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbMeta }) {
+export default function ArticleHeader({ entry, kb, vaultId }: { entry: EntryMeta; kb: KbMeta; vaultId: string | null }) {
   const owner = useEntryStore((s) => (entry.parent_entry_id ? s.entries.find((e) => e.id === entry.parent_entry_id) : undefined));
   const folder = useEntryStore((s) => (entry.folder_id ? s.folders.find((f) => f.id === entry.folder_id) : undefined));
   const [dialog, setDialog] = useState<"history" | "review" | "delete" | null>(null);
@@ -30,32 +30,20 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
     setDialog(null);
     if ((await kbCall("kb_delete", { id: entry.id }, "Couldn't delete the article")) !== null) {
       useSessionStore.getState().removeSession(entry.id);
-      useArticleTabsStore.getState().closeEverywhere(entry.id);
+      useArticleTabsStore.getState().closeEverywhere({ vaultId, articleId: entry.id });
       toast.success("Article deleted");
     }
   };
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-divider px-4 py-1.5 text-label" data-cv-kb-header={entry.id}>
-        <span className="text-ink-faint">
-          {where} › Knowledge ·
-        </span>
-        <span className="w-40 shrink-0">
-          <Select value={kb.kind} onChange={(e) => void update({ kind: e.target.value as KbKind }, "Couldn't change the kind")} aria-label="Kind">
-            {(Object.keys(KIND_META) as KbKind[]).map((k) => (
-              <option key={k} value={k}>
-                {KIND_META[k].label}
-              </option>
-            ))}
-          </Select>
-        </span>
-        <span className="text-ink-faint">
-          {editorLabel(kb)} · {formatRelativeTime(entry.updated_at)}
+      <div className="flex min-h-tabstrip flex-wrap items-center gap-2 border-b border-divider px-4 py-1 text-meta" data-cv-kb-header={entry.id}>
+        <span className="text-ink-muted" data-cv-kb-meta="">
+          {where} › Knowledge · {(KIND_META[kb.kind] ?? KIND_META.facts).label} · {editorLabel(kb)} · {formatRelativeTime(entry.updated_at)}
         </span>
         <div className="flex-1" />
         {kb.verified_at && !stale ? (
-          <span className="text-success" title={kb.verify_note ?? undefined}>Verified {formatRelativeTime(kb.verified_at)}</span>
+          <span className="text-success" title={kb.verify_note ?? undefined}>Verified {formatRelativeTimeInSentence(kb.verified_at)}</span>
         ) : (
           <Button size="sm" icon="circleCheck" onClick={() => void kbCall("kb_verify", { id: entry.id, still_true: true }, "Couldn't mark it verified")}>
             Mark verified
@@ -73,6 +61,21 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
         </span>
         <Popover anchorRef={menuRef} open={menuOpen} onClose={() => setMenuOpen(false)} placement="bottom-end" padding={false}>
           <Menu onClose={() => setMenuOpen(false)}>
+            <MenuHeader>Kind</MenuHeader>
+            {(Object.keys(KIND_META) as KbKind[]).map((k) => (
+              <MenuItem
+                key={k}
+                role="menuitemradio"
+                checked={kb.kind === k}
+                icon={KIND_META[k].icon}
+                onSelect={() => {
+                  if (k !== kb.kind) void update({ kind: k }, "Couldn't change the kind");
+                }}
+              >
+                {KIND_META[k].label}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
             {kb.status === "archived" ? (
               <MenuItem icon="restore" onSelect={() => void update({ status: "active" }, "Couldn't restore the article")}>Unarchive</MenuItem>
             ) : (
@@ -87,8 +90,8 @@ export default function ArticleHeader({ entry, kb }: { entry: EntryMeta; kb: KbM
       </div>
 
       {unseen && (
-        <Banner tone="info" icon="robot" actions={[{ label: "Review", onClick: () => setDialog("review"), primary: true }]}>
-          {editorLabel(kb)} edited this {formatRelativeTime(kb.last_editor!.at)}. Review what changed?
+        <Banner tone="info" actions={[{ label: "Review", onClick: () => setDialog("review"), primary: true }]}>
+          {editorLabel(kb)} edited this {formatRelativeTimeInSentence(kb.last_editor!.at)}. Review what changed?
         </Banner>
       )}
       {kb.status === "needs_review" && !unseen && (

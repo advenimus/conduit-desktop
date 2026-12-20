@@ -4,6 +4,7 @@ import { Client as WebClient, Query, Realtime } from 'appwrite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { ConduitDb } from '../../src/client/index.ts';
 import { functionTransport } from '../../src/client/appwrite-transport.ts';
+import { memberArgs } from '../team-member.ts';
 import { adminClient, cleanupUsers, ENV, makeUser, service } from './env.ts';
 
 afterAll(cleanupUsers);
@@ -130,8 +131,8 @@ describe('live api', () => {
       expect((await svc.from('team_members').insert({ team_id: teamId, user_id: u.id, role })).error).toBeNull();
     }
     expect((await admin.db.from('team_vaults').insert({ id: vaultId, team_id: teamId, name: 'Live', created_by: admin.id })).error).toBeNull();
-    expect((await admin.db.from('team_vault_members').insert({ team_vault_id: vaultId, user_id: admin.id, role: 'admin' })).error).toBeNull();
-    expect((await admin.db.from('team_vault_members').insert({ team_vault_id: vaultId, user_id: member.id, role: 'editor' })).error).toBeNull();
+    expect((await admin.db.rpc('add_team_vault_member', memberArgs(vaultId, admin.id, 'admin'))).error).toBeNull();
+    expect((await admin.db.rpc('add_team_vault_member', memberArgs(vaultId, member.id, 'editor'))).error).toBeNull();
 
     const listen = (u: typeof admin) => {
       (globalThis as unknown as { window?: unknown }).window ??= globalThis;
@@ -146,7 +147,7 @@ describe('live api', () => {
     await new Promise((r) => setTimeout(r, 1500));
 
     const entryId = randomUUID();
-    const up = await member.db.rpc('upsert_vault_entry_versioned', { p_id: entryId, p_vault_id: vaultId, p_name: 'db', p_entry_type: 'ssh', p_host: '10.0.0.1' });
+    const up = await member.db.rpc('upsert_vault_entry_versioned', { p_key_version: 1, p_id: entryId, p_vault_id: vaultId, p_name: 'db', p_entry_type: 'ssh', p_host: '10.0.0.1' });
     expect(up.data).toEqual([{ success: true, current_version: 1 }]);
     for (let i = 0; i < 40 && m.events.length === 0; i++) await new Promise((r) => setTimeout(r, 100));
     await new Promise((r) => setTimeout(r, 1000));

@@ -1,19 +1,26 @@
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { AppwriteException, Client, Compression, Functions, Runtime, Storage, TablesDB } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import { handle } from '../src/api/handler.ts';
 import { AppwriteStore } from '../src/api/store.ts';
-import { SEED_CONFIG, SEED_TIERS } from '../src/schema/seed.ts';
+import { SEED_CONFIG, SEED_TIERS, withSeedFeatures } from '../src/schema/seed.ts';
 import { BUCKETS, DATABASE_ID, GUARDS_TABLE, TABLES } from '../src/schema/tables.ts';
 import type { ColumnSpec, TableSpec } from '../src/schema/types.ts';
+import { checkPush, checkTarget, prepareRelease } from './lib/release.ts';
 import { buildFunctionTarball } from './lib/build.ts';
 
-// Applies the schema, buckets and the api function to an Appwrite project. Safe to run again: it
-// only creates what is missing. Env: APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY.
-// Function variables come from CONDUIT_SERVICE_SECRET, CONDUIT_API_ENDPOINT and RESEND_* when set.
+// On loopback, applies the schema, buckets and active API. Hosted preparation is a separate path that
+// leaves the previous deployment active. Env: APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY.
+// Function variables come from CONDUIT_SERVICE_SECRET, CONDUIT_API_ENDPOINT, RESEND_*, CONDUIT_LOOKUP_SIGNING_KEY, CONDUIT_RELAY_SIGNING_KEY and CONDUIT_APNS_* when set.
 
 const { values: flags } = parseArgs({
   options: {
+    'check-push': { type: 'string' },
+    'prepare-release': { type: 'string' },
+    'expected-project': { type: 'string' },
+    'expected-active': { type: 'string' },
+    sha256: { type: 'string' },
     seed: { type: 'boolean', default: false },
     'skip-function': { type: 'boolean', default: false },
     'function-only': { type: 'boolean', default: false },
@@ -21,6 +28,22 @@ const { values: flags } = parseArgs({
 });
 
 const env = process.env;
+if (flags['check-push'] !== undefined) {
+  if (Object.entries(flags).some(([key, value]) => key !== 'check-push' && value !== false && value !== undefined)) {
+    throw new Error('Use --check-push alone. It never deploys.');
+  }
+  checkPush(env, flags['check-push']);
+  console.log('Offline APNs validation passed. Verify delivery on a physical device before release.');
+  process.exit(0);
+}
+const preparing = flags['prepare-release'] !== undefined;
+if (preparing && (flags.seed || flags['function-only'] || flags['skip-function'])) {
+  throw new Error('Release preparation cannot be combined with local deployment options.');
+}
+if (!preparing && [flags.sha256, flags['expected-project'], flags['expected-active']].some(v => v !== undefined)) {
+  throw new Error('Deployment pins require --prepare-release.');
+}
+checkTarget(env.APPWRITE_ENDPOINT ?? '', env.APPWRITE_PROJECT_ID ?? '', preparing);
 for (const k of ['APPWRITE_ENDPOINT', 'APPWRITE_PROJECT_ID', 'APPWRITE_API_KEY']) {
   if (!env[k]) throw new Error(`${k} is required`);
 }
@@ -141,6 +164,14 @@ async function ensureBuckets(): Promise<void> {
   }
 }
 
+/** Function variables stored as secrets, set from the shell environment when present. */
+const FUNCTION_VARIABLES = [
+  'CONDUIT_SERVICE_SECRET', 'RESEND_API_KEY', 'RESEND_CONTACTS_API_KEY', 'RESEND_SEGMENT_ID', 'FEEDBACK_FROM', 'FEEDBACK_TO',
+  'CONDUIT_LOOKUP_SIGNING_KEY', 'CONDUIT_RELAY_SIGNING_KEY', 'CONDUIT_APNS_KEY',
+];
+/** Function variables that hold nothing secret. */
+const PLAIN_VARIABLES = ['CONDUIT_API_ENDPOINT', 'CONDUIT_ABUSE_CHECKS', 'CONDUIT_APNS_KEY_ID', 'CONDUIT_APNS_TEAM_ID', 'CONDUIT_APNS_TOPIC', 'CONDUIT_APNS_ENVIRONMENT'];
+
 async function ensureFunction(): Promise<void> {
   const fns = new Functions(client);
   const settings = {
@@ -169,11 +200,11 @@ async function ensureFunction(): Promise<void> {
     log(`created function ${FUNCTION_ID}`);
   }
   const vars = await fns.listVariables({ functionId: FUNCTION_ID });
-  for (const key of ['CONDUIT_SERVICE_SECRET', 'CONDUIT_API_ENDPOINT', 'CONDUIT_ABUSE_CHECKS', 'RESEND_API_KEY', 'RESEND_CONTACTS_API_KEY', 'RESEND_SEGMENT_ID', 'FEEDBACK_FROM', 'FEEDBACK_TO']) {
+  for (const key of [...FUNCTION_VARIABLES, ...PLAIN_VARIABLES]) {
     const value = env[key];
     if (!value) continue;
     const found = vars.variables.find((v) => v.key === key);
-    const secret = key !== 'CONDUIT_API_ENDPOINT' && key !== 'CONDUIT_ABUSE_CHECKS';
+    const secret = !PLAIN_VARIABLES.includes(key);
     if (found) await fns.updateVariable({ functionId: FUNCTION_ID, variableId: found.$id, key, value, secret });
     else await fns.createVariable({ functionId: FUNCTION_ID, variableId: key.toLowerCase().replace(/_/g, '-'), key, value, secret });
   }
@@ -205,7 +236,45 @@ async function seed(): Promise<void> {
       if (r.body.error) throw new Error(`seed ${table}: ${r.body.error.message}`);
     }
   }
+  for (const tier of SEED_TIERS) {
+    const byId = [{ column: 'id', op: 'eq' as const, value: tier.id }];
+    const found = await handle({ kind: 'query', op: 'select', table: 'tiers', filters: byId }, service, deps);
+    if (found.body.error) throw new Error(`seed tiers: ${found.body.error.message}`);
+    const [row] = (found.body.data ?? []) as Record<string, unknown>[];
+    const features = row ? withSeedFeatures(row.features, tier.features) : null;
+    if (features === null) continue;
+    const r = await handle({ kind: 'query', op: 'update', table: 'tiers', values: { features }, filters: byId }, service, deps);
+    if (r.body.error) throw new Error(`seed tiers: ${r.body.error.message}`);
+    log(`tier ${tier.name}: added the feature keys it lacked`);
+  }
   log('seeded tiers and app_config');
+}
+
+if (preparing) {
+  const fns = new Functions(client);
+  const table = TABLES.find(spec => spec.name === 'account_deletion_requests')!;
+  const id = await prepareRelease({
+    project: flags['expected-project'] ?? '',
+    deployment: flags['expected-active'] ?? '',
+    sha256: flags.sha256 ?? '',
+  }, env.APPWRITE_PROJECT_ID!, readFileSync(flags['prepare-release']!), {
+    current: async () => (await fns.get({ functionId: FUNCTION_ID })).deploymentId,
+    ensureQueue: async () => {
+      const read = () => db.getTable({ databaseId: DATABASE_ID, tableId: table.name });
+      try {
+        return await read();
+      } catch (err) {
+        if (!missing(err)) throw err;
+      }
+      await ensureTable(table);
+      return read();
+    },
+    upload: async (bytes, activate) => (await fns.createDeployment({
+      functionId: FUNCTION_ID, code: InputFile.fromBuffer(bytes, 'api.tar.gz'), activate,
+    })).$id,
+  });
+  log(`Inactive candidate ${id}. Check build status, variables and recovery plan before separate activation.`);
+  process.exit(0);
 }
 
 if (!flags['function-only']) {

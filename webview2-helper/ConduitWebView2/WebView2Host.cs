@@ -124,6 +124,19 @@ public sealed class WebView2Host : IDisposable
     private IntPtr _childHwnd;
     private CoreWebView2Controller? _controller;
     private CoreWebView2? _webView;
+
+    // ExecuteScriptAsync sent after NavigationStarting runs in the next document, around
+    // ContentLoading. So a script bound to a document runs only while no main-frame navigation is
+    // between its start and its new document (or its end without one), and only if no event that
+    // can show another document came since: the number moves on ContentLoading, on SourceChanged
+    // for a new document and on every NavigationCompleted, so a page restored from the
+    // back-forward cache, which loads no content, still moves it. A same-document navigation moves
+    // nothing. All of this runs on the UI thread, in the turn that calls ExecuteScriptAsync.
+    private long _document;
+    private readonly HashSet<ulong> _uncommitted = new();
+    // The navigation each app navigate request started, so its end answers that request.
+    private string? _navigateRequest;
+    private readonly Dictionary<ulong, string> _requestOfNavigation = new();
     private WndProcDelegate? _wndProc; // prevent GC of delegate
     private bool _disposed;
 
@@ -225,6 +238,9 @@ public sealed class WebView2Host : IDisposable
             _controller.Bounds = new System.Drawing.Rectangle(0, 0, 1, 1);
 
             // Wire up events
+            _webView.NavigationStarting += OnNavigationStarting;
+            _webView.ContentLoading += OnContentLoading;
+            _webView.SourceChanged += OnSourceChanged;
             _webView.NavigationCompleted += OnNavigationCompleted;
             _webView.DocumentTitleChanged += OnDocumentTitleChanged;
             _webView.NewWindowRequested += OnNewWindowRequested;
@@ -360,7 +376,17 @@ public sealed class WebView2Host : IDisposable
             return;
         }
 
-        _webView.Navigate(message.Url);
+        _navigateRequest = message.Id;
+        try
+        {
+            _webView.Navigate(message.Url);
+        }
+        catch
+        {
+            // No navigation started, so none may answer this request later.
+            _navigateRequest = null;
+            throw;
+        }
     }
 
     private void HandleBounds(PipeMessage message)
@@ -413,6 +439,17 @@ public sealed class WebView2Host : IDisposable
             return;
         }
 
+        if (message.Document is long expected && (expected != _document || _uncommitted.Count > 0))
+        {
+            await _pipe.WriteMessageAsync(new PipeMessage
+            {
+                Type = "script_result",
+                Id = message.Id,
+                Error = "page_changed",
+            }, _cts.Token);
+            return;
+        }
+
         var result = await _webView.ExecuteScriptAsync(script);
 
         await _pipe.WriteMessageAsync(new PipeMessage
@@ -449,15 +486,60 @@ public sealed class WebView2Host : IDisposable
 
     #region WebView2 Events
 
+    private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        // A redirect raises NavigationStarting again with the same id; only the first start counts.
+        if (_uncommitted.Add(e.NavigationId) && _navigateRequest is string request)
+        {
+            _requestOfNavigation[e.NavigationId] = request;
+            _navigateRequest = null;
+        }
+    }
+
+    private void OnContentLoading(object? sender, CoreWebView2ContentLoadingEventArgs e)
+    {
+        _document++;
+        _uncommitted.Remove(e.NavigationId);
+    }
+
+    // A same-document navigation (a fragment) raises no NavigationStarting or NavigationCompleted,
+    // only SourceChanged; it answers the navigate request that asked for it.
+    private void OnSourceChanged(object? sender, CoreWebView2SourceChangedEventArgs e)
+    {
+        if (e.IsNewDocument)
+        {
+            _document++;
+            // A new document with no navigation under way raised no NavigationStarting, and may
+            // raise no NavigationCompleted either; the app learns its address and number now.
+            if (_uncommitted.Count == 0) SendNavigationEnd(null, true);
+            return;
+        }
+        if (_navigateRequest is not string request) return;
+        _navigateRequest = null;
+        SendNavigationEnd(request, true);
+    }
+
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        // Every end moves the number, with or without a new document, and the app learns it here.
+        _document++;
+        _uncommitted.Remove(e.NavigationId);
+        _requestOfNavigation.Remove(e.NavigationId, out var request);
+        SendNavigationEnd(request, e.IsSuccess);
+    }
+
+    private void SendNavigationEnd(string? request, bool success)
     {
         _ = _pipe.WriteMessageAsync(new PipeMessage
         {
             Type = "navigation_completed",
+            Id = request,
             Url = _webView?.Source,
-            Success = e.IsSuccess,
+            Success = success,
             CanGoBack = _webView?.CanGoBack,
             CanGoForward = _webView?.CanGoForward,
+            // While another navigation is still between its start and its document, none is named.
+            Document = _uncommitted.Count == 0 ? _document : null,
         }, _cts.Token);
     }
 
@@ -615,6 +697,9 @@ public sealed class WebView2Host : IDisposable
 
         if (_webView is not null)
         {
+            _webView.NavigationStarting -= OnNavigationStarting;
+            _webView.ContentLoading -= OnContentLoading;
+            _webView.SourceChanged -= OnSourceChanged;
             _webView.NavigationCompleted -= OnNavigationCompleted;
             _webView.DocumentTitleChanged -= OnDocumentTitleChanged;
             _webView.NewWindowRequested -= OnNewWindowRequested;

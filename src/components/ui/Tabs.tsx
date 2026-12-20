@@ -35,7 +35,7 @@ function tabClasses(variant: TabsVariant, selected: boolean): string {
     );
   }
   return cx(
-    "flex h-6 items-center gap-1.5 rounded px-2.5 text-body disabled:opacity-40",
+    "flex h-control-sm items-center gap-2 rounded-md px-2.5 text-body disabled:opacity-40",
     selected ? "bg-selected-inactive text-(--c-tab-fg-active)" : "text-(--c-tab-fg) hover:bg-hover hover:text-(--c-tab-fg-hover)",
   );
 }

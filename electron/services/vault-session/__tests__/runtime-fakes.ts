@@ -74,6 +74,8 @@ export class RuntimeReplica {
   readonly deviceUuid = OWN;
   readonly writes: (readonly LocalWrite[])[] = [];
   closed = 0;
+  /** Like ReplicaCore: local() throws once the replica is closed. */
+  throwsWhenClosed = false;
   current: SyncState = BASE_STATE;
   localJson: LocalJson;
 
@@ -86,6 +88,7 @@ export class RuntimeReplica {
   }
 
   local(): LocalJson {
+    if (this.throwsWhenClosed && this.closed > 0) throw new Error('replica closed');
     return this.localJson;
   }
 

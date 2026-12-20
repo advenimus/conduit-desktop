@@ -8,6 +8,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/macos-min-version.sh"
 BUILD_DIR="$PROJECT_DIR/build"
 DEPS_PREFIX="$PROJECT_DIR/deps/install"
 
@@ -25,11 +26,9 @@ if ! command -v ninja &>/dev/null; then
     exit 1
 fi
 
-# Build all deps from source if not already built
-if [ ! -d "$DEPS_PREFIX/lib" ]; then
-    echo "Dependencies not found at $DEPS_PREFIX, building from source..."
-    bash "$PROJECT_DIR/build-freerdp.sh"
-fi
+# A no-op when the deps match the pinned versions. Otherwise it rebuilds them
+# and re-points deps/ at the right cache folder.
+bash "$PROJECT_DIR/build-freerdp.sh"
 
 # Detect architecture (handle Rosetta — use native arch on Apple Silicon)
 ARCH=$(uname -m)
@@ -50,6 +49,7 @@ export PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 cmake -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
     "$PROJECT_DIR"
 
 ninja

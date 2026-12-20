@@ -91,7 +91,7 @@ async function screensBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '41-vault-hub-recent-vaults');
   await inv(rs, d, mode, 'vault-hub-with-recent', dirs);
   await clickText(d, ACME, { selector: 'button' });
-  await waitForText(d, 'Unlock Vault');
+  await waitForText(d, 'Unlock vault');
   await rs.shot(d, mode, '42-unlock-vault-dialog');
   await inv(rs, d, mode, 'unlock-dialog', dirs);
   await clickInTopDialog(d, 'Cancel');
@@ -126,13 +126,13 @@ async function sidebarBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '09-zoom-sidebar-footer', { crop: async () => ({ ...(await regions(d)).footer, zoom: 2 }) });
   await inv(rs, d, mode, 'main-sidebar-local-mode', dirs);
   await rs.check(d, mode, 'sidebar-docked', { webSession: true });
-  await clickSelector(d, `[data-sidebar-panel] button[title="${vaultPath(d, ACME)}"]`);
-  await waitForText(d, 'Lock Current Vault');
+  await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
+  await waitForText(d, 'Open vault file');
   await rs.shot(d, mode, '21-vault-switcher-menu');
   await inv(rs, d, mode, 'vault-switcher-menu-open', dirs);
   await rs.check(d, mode, 'vault-switcher-menu', { webSession: true });
   await closeVaultMenu(ctx, d);
-  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search entries..."]', 'web');
+  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'web');
   await waitFor(async () => !(await ctx.ui.bodyText(d)).includes('db-01'), { timeoutMs: 10_000, label: 'search filters the tree' });
   await rs.shot(d, mode, '38-sidebar-search-active');
   await inv(rs, d, mode, 'sidebar-search-active', dirs);
@@ -146,9 +146,9 @@ async function sidebarBody(ctx, d, mode, rs) {
 }
 
 async function closeVaultMenu(ctx, d) {
-  const open = async () => (await ctx.ui.bodyText(d)).includes('Lock Current Vault');
+  const open = async () => (await ctx.ui.bodyText(d)).includes('Open vault file');
   await ctx.ui.pressKey(d, 'Escape');
-  if (await open()) await clickSelector(d, `[data-sidebar-panel] button[title="${vaultPath(d, ACME)}"]`);
+  if (await open()) await clickSelector(d, '[data-sidebar-panel] [data-cv-vault-switcher]');
   await waitFor(async () => !(await open()), { timeoutMs: 10_000, label: `${d.name}: vault menu closed` });
 }
 
@@ -168,21 +168,16 @@ async function tabsBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '10-zoom-tabbars-split', { crop: tabbarCrop(d) });
   await inv(rs, d, mode, 'web-session-toolbar', dirs);
   await rs.check(d, mode, 'split-sidebar-docked', { webSession: true });
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
-  await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
-  await inv(rs, d, mode, 'main-tabbars-split-ai-open', dirs);
-  await rs.check(d, mode, 'split-ai-open', { webSession: true });
   await twelveTabs(ctx, d, mode, rs);
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
   await selectEntry(d, ids.db);
   await focusPane(d, 'left');
   await openHome(d);
-  await waitForText(d, 'Welcome back');
+  await waitForText(d, 'Customize');
   await rs.check(d, mode, 'home-dashboard-tab', { webSession: true });
   await closeAllSessions(d);
   await clearConnectionHistory(d);
   await selectEntry(d, null);
-  await waitForText(d, 'Welcome back');
+  await waitForText(d, 'Customize');
   // Shot 40 shows Home alone in the window: only the pinned Home tab, and no connection history, so
   // the cards do not depend on the sessions the earlier steps opened.
   await rs.shot(d, mode, '40-home-dashboard-pinned');
@@ -218,27 +213,11 @@ async function twelveTabs(ctx, d, mode, rs) {
   }, null, { label: 'close the extra shells', timeoutMs: 60_000 });
 }
 
-async function aiBody(ctx, d, mode, rs) {
-  await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
-  await clickSelector(d, 'button[title="Toggle AI Panel"]');
-  await waitFor(() => exists(d, 'button[title="New conversation"]'), { timeoutMs: 20_000, label: 'AI panel open' });
-  await sleep(2_500);
-  await rs.shot(d, mode, '18-ai-panel-open');
-  await inv(rs, d, mode, 'ai-panel');
-  await rs.check(d, mode, 'ai-panel', { webSession: true });
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-  await waitForText(d, 'GitHub Copilot');
-  await rs.shot(d, mode, '19-ai-panel-engine-menu');
-  await inv(rs, d, mode, 'ai-panel-engine-menu-open');
-  await rs.check(d, mode, 'ai-engine-menu', { webSession: true });
-  await clickSelector(d, 'button[title="Switch engine for this session"]');
-}
-
 async function menusBody(ctx, d, mode, rs) {
   await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
   await sleep(1_000);
   const popupCrop = () => childWindowRegion(d, 'menu');
-  let items = await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New Local Shell"]', { index: 1 }));
+  let items = await openMenu(d, () => clickSelector(d, '[data-tabbar] button[title="New local shell"]', { index: 1 }));
   await rs.shot(d, mode, '11-plus-newtab-popup');
   await rs.shot(d, mode, '12-zoom-plus-popup', { crop: popupCrop });
   rs.menu(mode, 'plus-popup', items);
@@ -254,7 +233,7 @@ async function menusBody(ctx, d, mode, rs) {
   await rs.shot(d, mode, '14-context-menu-tree-entry');
   rs.menu(mode, 'ctx-tree-entry-ssh', items);
   rs.menu(mode, 'ctx-submenus', items.filter((i) => i.kind === 'submenu'));
-  await hoverMenuItem(d, 'Open With');
+  await hoverMenuItem(d, 'Open with');
   await rs.shot(d, mode, '16-context-menu-open-with-submenu');
   await hoverMenuItem(d, 'Auto-type');
   await rs.shot(d, mode, '17-context-menu-autotype-submenu');
@@ -299,7 +278,7 @@ async function settingsBody(ctx, d, mode, rs) {
 async function dialogsBody(ctx, d, mode, rs) {
   const { ids } = await referenceMain(d, { siteUrl: (await testSite(ctx)).url });
   await dispatchDocumentEvent(d, 'conduit:new-entry');
-  await waitForText(d, 'New Entry');
+  await waitForText(d, 'New entry');
   await rs.shot(d, mode, '22-new-entry-dialog');
   await inv(rs, d, mode, 'new-entry-dialog');
   await rs.check(d, mode, 'new-entry-dialog', { webSession: true });
@@ -321,13 +300,13 @@ async function dialogsBody(ctx, d, mode, rs) {
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:new-folder');
-  await waitForText(d, 'Folder Name');
+  await waitForText(d, 'Folder name');
   await rs.shot(d, mode, '30-new-folder-dialog');
   await inv(rs, d, mode, 'new-folder-dialog');
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);
   await dispatchDocumentEvent(d, 'conduit:quick-connect');
-  await waitForText(d, 'Stored Credential');
+  await waitForText(d, 'Saved login');
   await rs.shot(d, mode, '31-quick-connect-dialog');
   await inv(rs, d, mode, 'quick-connect-dialog');
   await clickInTopDialog(d, 'Cancel');
@@ -348,7 +327,7 @@ async function dialogsBody(ctx, d, mode, rs) {
 async function deleteConfirm(d, entryId, whileOpen) {
   await selectEntry(d, entryId);
   await dispatchDocumentEvent(d, 'conduit:delete-selected');
-  await waitForText(d, 'Are you sure you want to delete');
+  await waitForText(d, 'Delete db-01?');
   await whileOpen();
   await clickInTopDialog(d, 'Cancel');
   await waitForDialogs(d, 0);
@@ -410,7 +389,6 @@ export default {
     scenario('sidebar', 'Side bar floating and docked, header and footer, vault menu, search, favorites', perMode('sidebar', 'rsb', sidebarBody)),
     scenario('sidebar-signed-in', 'Signed-in side bar: account row, sign-out confirm, cached mode, team vault, trial card and strip', signedInScenario({ testSite }), true),
     scenario('tabs', 'Pane tab bars in every side bar mode, the web toolbar, Home dashboard, document tab', perMode('tabs', 'rst', tabsBody)),
-    scenario('ai', 'AI panel and its engine menu', perMode('ai', 'rsa', aiBody)),
     scenario('menus', 'Popup menus, submenus and the application menu', perMode('menus', 'rsm', menusBody)),
     scenario('settings', 'Settings, every tab', perMode('settings', 'rse', settingsBody)),
     scenario('dialogs', 'Entry, folder, Quick Connect and delete dialogs, sync panels', perMode('dialogs', 'rsd', dialogsBody)),

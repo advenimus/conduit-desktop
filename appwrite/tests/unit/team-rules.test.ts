@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiRequest } from '../../src/api/handler.ts';
+import { memberArgs } from '../team-member.ts';
 import { u, World } from './harness.ts';
 
 // Port of supabase/tests/plan_enforcement_team.sql (T1-T17) plus the T4 seat race.
 
 const ins = (table: string, rows: Record<string, unknown>): ApiRequest => ({ kind: 'query', op: 'insert', table, rows });
 const upd = (table: string, values: Record<string, unknown>, filters: [string, unknown][]): ApiRequest => ({
-  kind: 'query', op: 'update', table, values, filters: filters.map(([column, value]) => ({ column, op: 'eq', value })), returning: true,
+  kind: 'query', op: 'update', table, values, ...(table === 'vault_entries' ? { key_version: 1 } : {}), filters: filters.map(([column, value]) => ({ column, op: 'eq', value })), returning: true,
 });
 const del = (table: string, filters: [string, unknown][]): ApiRequest => ({
   kind: 'query', op: 'delete', table, filters: filters.map(([column, value]) => ({ column, op: 'eq', value })), returning: true,
@@ -14,11 +15,14 @@ const del = (table: string, filters: [string, unknown][]): ApiRequest => ({
 const sel = (table: string, filters: [string, unknown][] = []): ApiRequest => ({
   kind: 'query', op: 'select', table, filters: filters.map(([column, value]) => ({ column, op: 'eq', value })),
 });
+const addVaultMember = (vault: string, name: string, role: 'admin' | 'viewer'): ApiRequest => ({
+  kind: 'rpc', fn: 'add_team_vault_member', args: memberArgs(u(`tv:${vault}`), u(name), role),
+});
 const upsertEntry = (entry: string, vault: string, folder: string | null = null, updatedBy: string | null = null): ApiRequest => ({
   kind: 'rpc',
   fn: 'upsert_vault_entry_versioned',
   args: {
-    p_id: u(`entry:${entry}`), p_vault_id: u(`tv:${vault}`), p_name: entry, p_entry_type: 'ssh',
+    p_key_version: 1, p_id: u(`entry:${entry}`), p_vault_id: u(`tv:${vault}`), p_name: entry, p_entry_type: 'ssh',
     p_folder_id: folder ? u(`folder:${folder}`) : null, p_updated_by: updatedBy ? u(updatedBy) : null,
   },
 });
@@ -93,7 +97,7 @@ describe('team hardening', () => {
     await w.mkTeam('t7', 't7_a');
     await w.addMember('t7', 't7_a', 'admin');
     await w.mkVault('t7', 't7v', 't7_a');
-    expect(await w.err('t7_n', ins('team_vault_members', { team_vault_id: u('tv:t7v'), user_id: u('t7_n'), role: 'admin' }))).toMatch(/^42501/);
+    expect(await w.err('t7_n', addVaultMember('t7v', 't7_n', 'admin'))).toMatch(/^42501/);
   });
 
   it('T8: creating vaults and the bootstrap admin row', async () => {
@@ -104,10 +108,10 @@ describe('team hardening', () => {
     await w.addMember('t8', 't8_a', 'admin');
     await w.addMember('t8', 't8_b', 'admin');
     await w.ok('t8_a', ins('team_vaults', { id: u('tv:t8v'), team_id: u('team:t8'), name: 'V', created_by: u('t8_a') }));
-    await w.ok('t8_a', ins('team_vault_members', { team_vault_id: u('tv:t8v'), user_id: u('t8_a'), role: 'admin' }));
+    await w.ok('t8_a', addVaultMember('t8v', 't8_a', 'admin'));
     expect(await w.err('t8_a', ins('team_vaults', { id: u('tv:t8w'), team_id: u('team:t8'), name: 'W', created_by: u('t8_b') }))).toMatch(/^42501/);
     await w.mkVault('t8', 't8x', 't8_a');
-    expect(await w.err('t8_b', ins('team_vault_members', { team_vault_id: u('tv:t8x'), user_id: u('t8_b'), role: 'admin' }))).toMatch(/^42501/);
+    expect(await w.err('t8_b', addVaultMember('t8x', 't8_b', 'admin'))).toMatch(/^42501/);
   });
 
   it('T9: vault admins add team members only; rows cannot move', async () => {
@@ -120,8 +124,8 @@ describe('team hardening', () => {
     await w.addMember('t9', 't9_m');
     await w.mkVault('t9', 't9v', 't9_a');
     await w.addVaultMember('t9v', 't9_a', 'admin');
-    expect(await w.err('t9_a', ins('team_vault_members', { team_vault_id: u('tv:t9v'), user_id: u('t9_out'), role: 'viewer' }))).toMatch(/^42501/);
-    await w.ok('t9_a', ins('team_vault_members', { team_vault_id: u('tv:t9v'), user_id: u('t9_m'), role: 'viewer' }));
+    expect(await w.err('t9_a', addVaultMember('t9v', 't9_out', 'viewer'))).toMatch(/^42501/);
+    await w.ok('t9_a', addVaultMember('t9v', 't9_m', 'viewer'));
     const where: [string, unknown][] = [['team_vault_id', u('tv:t9v')], ['user_id', u('t9_m')]];
     expect(await w.err('t9_a', upd('team_vault_members', { user_id: u('t9_out') }, where))).toMatch(/^42501/);
     expect(await w.err('t9_a', upd('team_vault_members', { team_vault_id: crypto.randomUUID() }, where))).toMatch(/^42501/);
@@ -158,6 +162,61 @@ describe('team hardening', () => {
     expect(await w.ok('t11_e', upsertEntry('e1', 't11v', null, 't11_a'))).toEqual([{ success: true, current_version: 2 }]);
     const e = (await w.rows('vault_entries'))[0]!;
     expect(e).toMatchObject({ updated_by: u('t11_e'), version: 2 });
+  });
+
+  it('T11b: the RPC keeps an entry\'s linked credential, and an upsert without one leaves it as it was', async () => {
+    const w = await World.create();
+    await w.mkUser('t11b_a', 'team');
+    await w.mkTeam('t11b', 't11b_a');
+    await w.addMember('t11b', 't11b_a', 'admin');
+    await w.mkVault('t11b', 't11bv', 't11b_a');
+    await w.addVaultMember('t11bv', 't11b_a', 'admin');
+    const linked = (credential: string | null | undefined): ApiRequest => {
+      const req = upsertEntry('e1', 't11bv');
+      const args = (req.kind === 'rpc' ? req.args : undefined) ?? {};
+      if (credential !== undefined) args.p_credential_id = credential === null ? null : u(`entry:${credential}`);
+      return req;
+    };
+    const credentialOf = async () => (await w.rows('vault_entries', [{ column: 'id', op: 'eq', value: u('entry:e1') }]))[0]!.credential_id;
+
+    await w.ok('t11b_a', upsertEntry('cred', 't11bv'));
+    await w.ok('t11b_a', linked('cred'));
+    expect(await credentialOf()).toBe(u('entry:cred'));
+    await w.ok('t11b_a', linked(undefined));
+    expect(await credentialOf()).toBe(u('entry:cred'));
+    await w.ok('t11b_a', linked(null));
+    expect(await credentialOf()).toBeNull();
+  });
+
+  it('T11c: an entry links only to a credential of its own team vault', async () => {
+    const w = await World.create();
+    await w.mkUser('t11c_a', 'team');
+    await w.mkTeam('t11c', 't11c_a');
+    await w.addMember('t11c', 't11c_a', 'admin');
+    for (const v of ['t11cv', 't11cw']) {
+      await w.mkVault('t11c', v, 't11c_a');
+      await w.addVaultMember(v, 't11c_a', 'admin');
+    }
+    await w.ok('t11c_a', upsertEntry('mine', 't11cv'));
+    await w.ok('t11c_a', upsertEntry('theirs', 't11cw'));
+    const rpc = (entry: string, credential: string): ApiRequest => {
+      const req = upsertEntry(entry, 't11cv');
+      if (req.kind === 'rpc' && req.args) req.args.p_credential_id = u(`entry:${credential}`);
+      return req;
+    };
+    const direct = (entry: string, credential: string) => ins('vault_entries', {
+      id: u(`entry:${entry}`), vault_id: u('tv:t11cv'), name: entry, entry_type: 'ssh', credential_id: u(`entry:${credential}`),
+    });
+
+    expect(await w.err('t11c_a', rpc('e1', 'theirs'))).toMatch(/^23503/);
+    expect(await w.err('t11c_a', rpc('e1', 'nowhere'))).toMatch(/^23503/);
+    expect(await w.err('t11c_a', direct('e2', 'theirs'))).toMatch(/^23503/);
+    await w.ok('t11c_a', rpc('e1', 'mine'));
+    expect(await w.err('t11c_a', upd('vault_entries', { credential_id: u('entry:theirs') }, [['id', u('entry:e1')]]))).toMatch(/^23503/);
+
+    await w.ok('t11c_a', upd('vault_entries', { deleted_at: '2030-01-01T00:00:00.000Z' }, [['id', u('entry:mine')]]));
+    await w.ok('t11c_a', upd('vault_entries', { name: 'renamed' }, [['id', u('entry:e1')]]));
+    await w.ok('t11c_a', rpc('e3', 'mine'));
   });
 
   it('T12: folder grants restrict the RPC', async () => {
@@ -260,8 +319,8 @@ describe('team hardening', () => {
     await w.store.commit([{ kind: 'delete', spec: (await import('../../src/schema/tables.ts')).tableSpec('team_members'), rowId: tm.id as string, row: null }], new Map());
     expect(await w.rows('team_vault_members', [{ column: 'user_id', op: 'eq', value: u('fa') }])).toHaveLength(1);
 
-    expect(await affected(w, 'fa', del('team_vault_members', [['team_vault_id', u('tv:v')], ['user_id', u('x')]]))).toBe(0);
-    expect(await affected(w, 'fa', del('vault_key_wraps', [['team_vault_id', u('tv:v')], ['user_id', u('x')]]))).toBe(0);
+    expect(await w.err('fa', del('team_vault_members', [['team_vault_id', u('tv:v')], ['user_id', u('x')]]))).toMatch(/^42501/);
+    expect(await w.err('fa', del('vault_key_wraps', [['team_vault_id', u('tv:v')], ['user_id', u('x')]]))).toMatch(/^42501/);
     expect(await w.ok('fa', sel('vault_password_history', [['vault_id', u('tv:v')]]))).toHaveLength(0);
     expect(await w.ok('fa', sel('vault_folder_permissions', [['vault_id', u('tv:v')]]))).toHaveLength(0);
     expect(await w.err('fa', ins('vault_password_history', { vault_id: u('tv:v'), entry_id: crypto.randomUUID(), username: 'u', changed_by: u('fa') }))).toMatch(/^42501/);
@@ -277,8 +336,8 @@ describe('team hardening', () => {
     await w.addMember('t', 'm');
     await w.mkVault('t', 'v', 'a');
     await w.addVaultMember('v', 'a', 'admin');
-    expect(await w.err('a', ins('vault_key_wraps', { team_vault_id: u('tv:v'), user_id: u('out'), ephemeral_public_key_b64: 'pk', encrypted_vek_b64: 'vek' }))).toMatch(/^42501/);
-    await w.ok('a', ins('vault_key_wraps', { team_vault_id: u('tv:v'), user_id: u('m'), ephemeral_public_key_b64: 'pk', encrypted_vek_b64: 'vek' }));
+    expect(await w.err('a', addVaultMember('v', 'out', 'viewer'))).toMatch(/^42501/);
+    await w.ok('a', addVaultMember('v', 'm', 'viewer'));
   });
 
   it('T16: admins cannot insert invitations directly', async () => {

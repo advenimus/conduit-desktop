@@ -100,6 +100,21 @@ describe('createFrameParser', () => {
   });
 });
 
+describe('certificate questions', () => {
+  it('sends certificate checks on with a config folder when asked', () => {
+    const cmd = JSON.parse(buildConnectCommand({ host: 'desktop', port: 3389, username: 'u', password: 'p', skipCertVerification: false, configDir: '/tmp/x' }));
+    expect(cmd.config).toMatchObject({ skipCertVerification: false, configDir: '/tmp/x' });
+  });
+
+  it('decodes a CERT_VERIFY frame', () => {
+    const pem = '-----BEGIN CERTIFICATE-----\nAA\n-----END CERTIFICATE-----\n';
+    expect(decodeMessage(MSG.CERT_VERIFY, json({ id: 2, host: '127.0.0.1', port: 18443, hop: 'gateway', pem }))).toEqual({
+      kind: 'cert', id: 2, host: '127.0.0.1', port: 18443, hop: 'gateway', hasPem: true,
+    });
+    expect(decodeMessage(MSG.CERT_VERIFY, Buffer.from('nope'))).toEqual({ kind: 'cert', id: null });
+  });
+});
+
 describe('decodeMessage', () => {
   it('decodes connected and bitmap frames', () => {
     expect(decodeMessage(MSG.CONNECTED, json({ width: 800, height: 600 }))).toEqual({

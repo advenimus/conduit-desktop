@@ -11,11 +11,17 @@ export interface KbRevision {
   content: string;
 }
 
+/** What the revision rules read; memories keep sealed text where articles keep content. */
+export interface RevisionLike {
+  at: string;
+  author: { kind: string };
+}
+
 export const KB_HISTORY_CAP = 20;
 export const UNDO_REASON = 'Undo agent edits';
 
 /** reviewed_at set: newest revision at or before it. Otherwise the newest user revision. */
-export function baselineRevision(history: readonly KbRevision[], reviewedAt: string | undefined): KbRevision | null {
+export function baselineRevision<R extends RevisionLike = KbRevision>(history: readonly R[], reviewedAt: string | undefined): R | null {
   for (let i = history.length - 1; i >= 0; i--) {
     const rev = history[i];
     if (reviewedAt !== undefined ? rev.at <= reviewedAt : rev.author.kind === 'user') return rev;
@@ -24,7 +30,7 @@ export function baselineRevision(history: readonly KbRevision[], reviewedAt: str
 }
 
 /** Appends a revision, keeping the newest KB_HISTORY_CAP plus the baseline if it would drop off. */
-export function appendRevision(history: readonly KbRevision[], rev: KbRevision, reviewedAt: string | undefined): KbRevision[] {
+export function appendRevision<R extends RevisionLike = KbRevision>(history: readonly R[], rev: R, reviewedAt: string | undefined): R[] {
   const next = [...history, rev];
   if (next.length <= KB_HISTORY_CAP) return next;
   const kept = next.slice(next.length - KB_HISTORY_CAP);
@@ -36,6 +42,11 @@ export function hasUnseenAgentEdit(kb: { last_editor?: { kind: string; at: strin
   const editor = kb.last_editor;
   if (!editor || editor.kind !== 'agent') return false;
   return kb.reviewed_at === undefined || kb.reviewed_at < editor.at;
+}
+
+/** What the Knowledge view's "Needs review" queue and Home's "Needs review" list hold: an unseen agent edit, or an article marked for review. */
+export function needsReview(kb: { kind: string; status: string; last_editor?: { kind: string; at: string }; reviewed_at?: string }): boolean {
+  return kb.status !== 'archived' && kb.kind !== 'changelog' && (hasUnseenAgentEdit(kb) || kb.status === 'needs_review');
 }
 
 export function readHistory(config: Record<string, unknown>): KbRevision[] {

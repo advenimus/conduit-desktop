@@ -1,12 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import SyncBanners from "../SyncBanners";
 import { heldChangesText } from "../PromptBanner";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import type { OpenVaultView } from "../../../stores/open-vault-list";
 import type { SyncPrompt, SyncStateResponse } from "../../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
+
+function lockedVault(id: string, displayName: string): OpenVaultView {
+  return { id, kind: "personal", name: null, teamId: null, path: `/cloud/${displayName}.conduit`, displayName, unlocked: false, lockedReason: "open_elsewhere" };
+}
 
 function stateWith(prompts: readonly SyncPrompt[]): SyncStateResponse {
   return {
@@ -42,8 +47,8 @@ function stateWith(prompts: readonly SyncPrompt[]): SyncStateResponse {
 beforeEach(() => {
   invoke.mockResolvedValue(null);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
-  useVaultStore.setState({ lockedReason: null });
-  useSyncStore.setState({ deferredPrompts: new Set(), reviewBannerClosedFor: null, openWaiting: null });
+  useVaultStore.setState({ openVaults: [], activeVaultId: null });
+  useSyncStore.setState({ deferredPrompts: new Set(), reviewBannerClosedFor: null, openWaiting: null, takeoverMode: false });
 });
 
 afterEach(() => {
@@ -97,16 +102,61 @@ describe("SyncBanner markup (spec 3.8)", () => {
     expect(review.className).toContain("bg-btn-primary");
     expect(later.className).not.toContain("bg-btn-primary");
     expect(later.className).toContain("--c-btn-secondary-bg");
-    expect(bannerOf(/2 changes from your other devices need review/).className).toContain("bg-warning-bg");
+    expect(bannerOf(/2 changes from your other devices need review/).className).toContain("bg-warning-fill");
   });
 
   it("keeps Use here instead as the primary action of the soft lock banner", () => {
-    useVaultStore.setState({ lockedReason: "open_elsewhere" });
+    useVaultStore.setState({ openVaults: [lockedVault("L", "Lab")], activeVaultId: "L" });
     render(<SyncBanners />);
-    const banner = bannerOf("This vault is open on another device. Your open connections keep running.");
+    const banner = bannerOf("Lab is open on another device. Your open connections keep running.");
     expect([...banner.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Use here instead", "Close vault"]);
     expect(screen.getByRole("button", { name: "Use here instead" }).className).toContain("bg-btn-primary");
     expect(banner.className).toContain("bg-selected");
+  });
+
+  it("Close vault on the soft lock banner closes only the vault the banner is about", async () => {
+    invoke.mockResolvedValue({ chats: [] });
+    useVaultStore.setState({
+      openVaults: [
+        lockedVault("L", "Lab"),
+        { id: "L2", kind: "personal", name: null, teamId: null, path: "/cloud/Other.conduit", unlocked: true, lockedReason: null },
+      ],
+      activeVaultId: "L",
+    });
+    render(<SyncBanners />);
+    fireEvent.click(screen.getByRole("button", { name: "Close vault" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("vault_close", { vaultId: "L" }));
+    expect(invoke).not.toHaveBeenCalledWith("vault_lock", expect.anything());
+  });
+
+  it("two soft-locked vaults get two banners, each naming its vault; Close vault on the second closes only it", async () => {
+    invoke.mockResolvedValue({ chats: [] });
+    useVaultStore.setState({ openVaults: [lockedVault("L", "Lab"), lockedVault("L2", "Home")], activeVaultId: "L" });
+    render(<SyncBanners />);
+    expect(screen.getByText("Lab is open on another device. Your open connections keep running.")).toBeInTheDocument();
+    const home = bannerOf("Home is open on another device. Your open connections keep running.");
+    fireEvent.click(within(home).getByRole("button", { name: "Close vault" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("vault_close", { vaultId: "L2" }));
+    expect(invoke).not.toHaveBeenCalledWith("vault_close", { vaultId: "L" });
+  });
+
+  it("Use here instead brings that vault to front before it asks to unlock", async () => {
+    const original = useVaultStore.getState().activateVault;
+    const activateVault = vi.fn(async (id: string) => useVaultStore.setState({ activeVaultId: id }));
+    useVaultStore.setState({ openVaults: [lockedVault("L", "Lab"), lockedVault("L2", "Home")], activeVaultId: "L", activateVault });
+    const unlockRequests = vi.fn();
+    document.addEventListener("conduit:unlock-vault", unlockRequests);
+    try {
+      render(<SyncBanners />);
+      const home = bannerOf("Home is open on another device. Your open connections keep running.");
+      fireEvent.click(within(home).getByRole("button", { name: "Use here instead" }));
+      await waitFor(() => expect(unlockRequests).toHaveBeenCalledTimes(1));
+      expect(activateVault).toHaveBeenCalledWith("L2");
+      expect(useSyncStore.getState().takeoverMode).toBe(true);
+    } finally {
+      document.removeEventListener("conduit:unlock-vault", unlockRequests);
+      useVaultStore.setState({ activateVault: original });
+    }
   });
 });
 

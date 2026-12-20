@@ -59,7 +59,7 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
     <div
       ref={ref}
       data-popover
-      className={cx(PICKER_PANEL, "flex w-[300px] flex-col")}
+      className={cx(PICKER_PANEL, "flex w-75 flex-col")}
       style={{ top: pos.top, left: pos.left, maxHeight: "360px" }}
     >
       <div className="flex items-center justify-between px-3 pb-1 pt-3">
@@ -68,7 +68,7 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
       </div>
 
       <div className="px-3 pb-2">
-        <SearchInput ref={searchRef} value={search} onChange={setSearch} placeholder="Search icons..." />
+        <SearchInput ref={searchRef} value={search} onChange={setSearch} placeholder="Search icons" />
       </div>
 
       <div className="px-3 pb-2">
@@ -78,14 +78,14 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
           {...(value === null ? { "data-selected": "" } : {})}
           className={defaultRowClass(value === null)}
         >
-          Use Default
+          Use default
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 pb-3">
         {filteredCategories.map((cat) => (
           <div key={cat.label} className="mb-3">
-            <p className="mb-1.5 text-meta font-semibold text-ink-muted">{cat.label}</p>
+            <p className={cx("mb-1", PICKER_TITLE)}>{cat.label}</p>
             <div className="grid grid-cols-6 gap-1">
               {cat.icons.map(({ name }) => {
                 const IconComp = resolveIcon(name);
@@ -97,8 +97,8 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
                     onClick={() => pick(name)}
                     {...(selected ? { "data-selected": "" } : {})}
                     className={cx(
-                      "flex size-9 items-center justify-center rounded",
-                      selected ? "bg-selected outline outline-1 -outline-offset-1 outline-(--c-accent)" : "hover:bg-hover",
+                      "flex size-9 items-center justify-center rounded-md transition-colors",
+                      selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover",
                     )}
                     title={name.replace(/^Icon/, "")}
                   >

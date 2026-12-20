@@ -24,7 +24,7 @@ beforeEach(async () => {
   vault = new ConduitVault(path.join(root, 'Shared.conduit'));
   refreshes = 0;
   const workingCopy = createVaultWorkingCopyHost({
-    vault: () => vault,
+    openingVault: () => vault,
     refreshRenderer: () => {
       refreshes++;
     },

@@ -249,3 +249,11 @@ void output_send_error_phase(const char *message, uint32_t code, const char *pha
     send_json(MSG_TYPE_ERROR, json_build_error_phase(message, code, phase),
               "{\"message\":\"Unknown error\"}");
 }
+
+bool output_send_cert_request(const CertRequest *req) {
+    char *json = json_build_cert_request(req);
+    if (!json) return false;
+    output_send(MSG_TYPE_CERT_VERIFY, json, (uint32_t)strlen(json));
+    json_out_free(json);
+    return true;
+}

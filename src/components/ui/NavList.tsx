@@ -4,6 +4,7 @@ import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 import { useMergedRef } from "./refs";
 import { enabledItems, rovingIndex } from "./roving";
+import { SECTION_LABEL_CLASS } from "./Text";
 
 export interface NavItem {
   kind?: "item";
@@ -35,7 +36,8 @@ export interface NavListProps extends Omit<ComponentPropsWithRef<"nav">, "onChan
   onChange: (id: string) => void;
 }
 
-const ROW = "flex h-7 w-full items-center gap-2 rounded text-left text-body";
+// Rows keep their height in a short nav; the nav scrolls instead.
+const ROW = "flex h-row w-full shrink-0 items-center gap-2 rounded-md text-left text-body";
 
 function rowState(selected: boolean): string {
   return selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover";
@@ -125,7 +127,7 @@ export function NavList({ items, value, onChange, className, ref, ...rest }: Nav
         >
           {group.icon && <IconSlot icon={group.icon} className="shrink-0" />}
           <span className="min-w-0 flex-1 truncate">{group.label}</span>
-          <Chevron size={16} className="shrink-0 text-ink-muted" />
+          <Chevron size={12} className="shrink-0 text-ink-muted" />
         </button>
         {open && group.children.map((child) => renderItem(child, group.id))}
       </div>
@@ -137,7 +139,7 @@ export function NavList({ items, value, onChange, className, ref, ...rest }: Nav
       {items.map((entry) => {
         if (entry.kind === "label") {
           return (
-            <div key={entry.id} className="flex h-7 items-center px-2 text-meta font-semibold text-ink-muted">
+            <div key={entry.id} className={cx("flex h-row shrink-0 items-end px-2 pb-1", SECTION_LABEL_CLASS)}>
               {entry.label}
             </div>
           );

@@ -16,12 +16,12 @@ export default function EntrySidePanel({ entry }: { entry: EntryMeta }) {
   const [tab, setTab] = useState<SideTab>(own > 0 || !hasNotes ? "knowledge" : "notes");
 
   const items: ReadonlyArray<TabItem<SideTab>> = [
-    { value: "knowledge", label: knowledge.length ? `Knowledge (${knowledge.length})` : "Knowledge", icon: "notes" },
+    { value: "knowledge", label: "Knowledge", icon: "notes" },
     { value: "notes", label: "Notes", icon: "fileText" },
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Tabs idBase={idBase} items={items} value={tab} onChange={setTab} variant="underline" className="px-6" />
       <TabPanel idBase={idBase} value={tab} className="min-h-0 flex-1 overflow-y-auto px-6 py-4 allow-select">
         {tab === "knowledge" ? (
@@ -29,7 +29,7 @@ export default function EntrySidePanel({ entry }: { entry: EntryMeta }) {
         ) : hasNotes ? (
           <MarkdownRenderer content={entry.notes!} />
         ) : (
-          <p className="text-body text-ink-muted">No notes. Edit the entry to add some, or keep what you know as knowledge articles.</p>
+          <p className="text-body text-ink-muted">No notes yet</p>
         )}
       </TabPanel>
     </div>

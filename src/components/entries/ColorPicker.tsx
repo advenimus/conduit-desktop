@@ -4,12 +4,10 @@ import { usePopoverPosition } from "../../hooks/usePopoverPosition";
 import { IconButton, cx, useLayer } from "../ui";
 import { PICKER_PANEL, PICKER_TITLE, defaultRowClass } from "./pickerChrome";
 
-const PRESET_COLORS = [
-  "#ef4444", "#f97316", "#f59e0b", "#eab308",
-  "#84cc16", "#22c55e", "#10b981", "#14b8a6",
-  "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1",
-  "#8b5cf6", "#a855f7", "#d946ef", "#ec4899",
-];
+/** Stored as the hex value. A colour saved from an older, longer list still shows, as an extra swatch. */
+const PRESET_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899"];
+
+const SWATCH = "size-6 rounded-full ring-offset-2 ring-offset-(--c-overlay) transition-shadow duration-100";
 
 interface ColorPickerProps {
   value: string | null;
@@ -18,7 +16,7 @@ interface ColorPickerProps {
   anchorRef: RefObject<HTMLElement | null>;
 }
 
-const PICKER_SIZE = { width: 220, height: 160 };
+const PICKER_SIZE = { width: 280, height: 144 };
 
 export default function ColorPicker({ value, onSelect, onClose, anchorRef }: ColorPickerProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -43,8 +41,10 @@ export default function ColorPicker({ value, onSelect, onClose, anchorRef }: Col
     onClose();
   };
 
+  const swatches = value && !PRESET_COLORS.includes(value) ? [...PRESET_COLORS, value] : PRESET_COLORS;
+
   return createPortal(
-    <div ref={ref} data-popover className={cx(PICKER_PANEL, "w-[220px] p-3")} style={{ top: pos.top, left: pos.left }}>
+    <div ref={ref} data-popover className={cx(PICKER_PANEL, "w-70 p-3")} style={{ top: pos.top, left: pos.left }}>
       <div className="mb-2 flex items-center justify-between">
         <span className={PICKER_TITLE}>Color</span>
         <IconButton size="sm" icon="close" label="Close" onClick={onClose} />
@@ -56,20 +56,18 @@ export default function ColorPicker({ value, onSelect, onClose, anchorRef }: Col
         {...(value === null ? { "data-selected": "" } : {})}
         className={cx(defaultRowClass(value === null), "mb-2")}
       >
-        Use Default
+        Use default
       </button>
 
-      <div className="grid grid-cols-8 gap-1.5">
-        {PRESET_COLORS.map((color) => (
+      <div className="flex flex-wrap gap-2">
+        {swatches.map((color) => (
           <button
             key={color}
             type="button"
             onClick={() => pick(color)}
+            aria-label={color}
             {...(value === color ? { "data-selected": "" } : {})}
-            className={cx(
-              "size-6 rounded-full transition-transform duration-100",
-              value === color ? "ring-2 ring-(--c-accent) ring-offset-1 ring-offset-(--c-overlay)" : "hover:scale-110",
-            )}
+            className={cx(SWATCH, value === color ? "ring-2 ring-(--c-accent)" : "hover:ring-2 hover:ring-(--c-control-border)")}
             style={{ backgroundColor: color }}
             title={color}
           />

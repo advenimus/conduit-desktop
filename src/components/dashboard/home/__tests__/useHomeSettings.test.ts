@@ -12,9 +12,9 @@ describe("parseHomeSettings", () => {
   });
 
   it("keeps valid fields and replaces bad ones field by field", () => {
-    expect(parseHomeSettings({ hidden: ["favorites", "bogus", "quick", "favorites"], passwordAgeDays: 42, backupStaleDays: 14 })).toEqual({
+    expect(parseHomeSettings({ hidden: ["favorites", "bogus", "quick", "open-now", "favorites"], passwordAgeDays: 42, backupStaleDays: 14 })).toEqual({
       version: 1,
-      hidden: ["quick", "favorites"],
+      hidden: ["favorites"],
       passwordAgeDays: 180,
       backupStaleDays: 14,
     });

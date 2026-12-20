@@ -1,7 +1,7 @@
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
 import ConfirmDialog from "../common/ConfirmDialog";
 
-/** Shows the confirm the Hub and vault menus ask for (recentVaultMenu.ts). */
+/** Shows the confirm the vault menus ask for (recentVaultMenu.ts). */
 export default function StartupConfirmHost() {
   const confirm = useStartupVaultStore((s) => s.confirm);
   if (confirm === null) return null;

@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef } from "react";
 import { cx } from "./cx";
 
-/** Inner container: 6px radius, card border, well background (spec 4.13). */
+/** A raised container: one surface step above the page, a hairline border, 10px radius, 16px padding. */
 export function Card({ className, ...rest }: ComponentPropsWithRef<"div">) {
-  return <div className={cx("rounded-md border border-card-border bg-well p-3", className)} {...rest} />;
+  return <div className={cx("rounded-lg border border-card-border bg-overlay p-4", className)} {...rest} />;
 }

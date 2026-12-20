@@ -1,0 +1,9 @@
+{
+  "claude": {
+    "claudeCodeVersion": "2.1.335",
+    "agentSdkVersion": "0.3.335"
+  },
+  "codex": {
+    "codexVersion": "codex-cli 0.173.0"
+  }
+}

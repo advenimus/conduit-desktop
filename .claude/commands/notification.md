@@ -5,6 +5,7 @@ Use the unified toast notification system for all user-facing notifications in C
 - **NEVER** create inline notification UI, custom alert components, or `window.alert()` calls
 - **ALWAYS** call the `toast` API from `src/components/common/Toast.tsx`
 - Never render a toast card yourself: toasts draw in the overlay window, not in the main window's DOM
+- The title is one sentence with no closing period (`"Password updated"`); a second sentence goes in the message (`toast.success("Password updated", "Syncing again.")`). `src/lib/__tests__/toastTitles.test.ts` checks every call
 
 ## How it works
 

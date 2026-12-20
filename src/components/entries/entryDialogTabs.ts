@@ -1,7 +1,7 @@
 import type { EntryType } from "../../types/entry";
 import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import {
-  DesktopIcon, DevicesIcon, InfoCircleIcon, KeyIcon, NetworkIcon, PlayerPlayIcon, RobotIcon, SettingsIcon, ShieldLockIcon, UserIcon
+  DesktopIcon, DevicesIcon, InfoCircleIcon, KeyboardIcon, KeyIcon, NetworkIcon, PlayerPlayIcon, SettingsIcon, ShieldLockIcon, UserIcon
 } from "../../lib/icons";
 import type { IconComponent } from "../../lib/icons";
 
@@ -78,7 +78,7 @@ export function getTabCategories(entryType: EntryType, credentialType?: string |
     categories.push({
       label: "Connection",
       tabs: [
-        { id: "autofill", label: "Autofill", icon: RobotIcon },
+        { id: "autofill", label: "Autofill", icon: KeyboardIcon },
         { id: "security", label: "Security", icon: ShieldLockIcon },
       ],
     });

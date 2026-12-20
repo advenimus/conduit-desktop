@@ -92,6 +92,7 @@ export async function openMockSsh(run, device, { ids, key }) {
   const [, name, , , host] = entry;
   const user = entry[5].username;
   const server = await startMockSsh(run, { host: name.split(' ')[0], ...SSH_HISTORY[key] });
+  server.trustOn(device);
   await invoke(device, 'entry_update', { id: ids[key], host: '127.0.0.1', port: server.port });
   await refreshEntries(device);
   await sleep(400);
@@ -192,7 +193,7 @@ export function focusSessionTab(device, id) {
 /** Scrolls the visible Home page to its top. */
 export function scrollHomeTop(device) {
   return withTimeout(device.page.evaluate(() => {
-    const h1 = [...document.querySelectorAll('h1')].find((h) => h.textContent.startsWith('Welcome back') && h.getClientRects().length > 0);
+    const h1 = [...document.querySelectorAll('[data-cv-home] h1')].find((h) => h.getClientRects().length > 0);
     const scroller = h1?.closest('.overflow-y-auto');
     if (scroller) scroller.scrollTop = 0;
     return Boolean(scroller);

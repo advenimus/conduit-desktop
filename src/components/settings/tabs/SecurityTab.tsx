@@ -1,41 +1,54 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "../../../lib/electron";
 import { useVaultStore } from "../../../stores/vaultStore";
-import { FingerprintIcon } from "../../../lib/icons";
-import { Callout, Card, IconSlot, SectionHeader, Switch, type IconSource } from "../../ui";
+import { trustRecordOf, useTrustStore } from "../../../stores/trustStore";
+import { Button, Callout, SettingsRow, Switch } from "../../ui";
 import AutoUnlockSetting from "./AutoUnlockSetting";
-import { HINT } from "../settings-styles";
-import IdleLockSetting from "../../sync/IdleLockSetting";
 import EncryptNotesSetting from "./EncryptNotesSetting";
-import type { TabProps } from "../SettingsHelpers";
 import { errorText } from "../../../lib/errorText";
+import { quickUnlockCopy } from "../../../lib/biometric-copy";
+import { toast } from "../../common/Toast";
+import { SettingsSection } from "../SettingsSection";
+import type { SettingsVault } from "../vaults/settingsVault";
+/** Quick Unlock of one personal vault: read and changed by its file and id, never by the vault in front. */
+function useVaultBiometric(vault: SettingsVault) {
+  const [available, setAvailable] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const read = useCallback(async () => {
+    try {
+      const can = await invoke<boolean>("biometric_available");
+      setAvailable(can);
+      setEnabled(can && vault.path !== null ? await invoke<boolean>("biometric_enabled", { vaultPath: vault.path }) : false);
+    } catch {
+      setAvailable(false);
+      setEnabled(false);
+    }
+  }, [vault.path]);
+  useEffect(() => {
+    void read();
+  }, [read]);
+  const set = async (on: boolean) => {
+    if (on) await invoke("biometric_enable", { vaultId: vault.id });
+    else await invoke("biometric_disable", { vaultPath: vault.path });
+    await read();
+    // The unlock screens read the front vault's switch from the store.
+    void useVaultStore.getState().checkBiometric();
+  };
+  return { available, enabled, set };
+}
 
-export default function SecurityTab({ settings, setSettings }: TabProps) {
-  const {
-    biometricAvailable,
-    biometricEnabled,
-    enableBiometric,
-    disableBiometric,
-    checkBiometric,
-    isUnlocked,
-    vaultType,
-  } = useVaultStore();
-
+function QuickUnlock({ vault }: { vault: SettingsVault }) {
+  const copy = quickUnlockCopy();
+  const { available, enabled, set } = useVaultBiometric(vault);
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  if (!copy) return null;
 
-  useEffect(() => {
-    checkBiometric();
-  }, [checkBiometric]);
-
-  const handleToggle = async () => {
+  const toggle = async () => {
     setToggling(true);
     setError(null);
     try {
-      if (biometricEnabled) {
-        await disableBiometric();
-      } else {
-        await enableBiometric();
-      }
+      await set(!enabled);
     } catch (err) {
       setError(errorText(err, "Failed to update biometric setting"));
     } finally {
@@ -43,88 +56,85 @@ export default function SecurityTab({ settings, setSettings }: TabProps) {
     }
   };
 
-  const isMac = navigator.userAgent.includes("Mac");
-  const isTeamVault = vaultType === "team";
+  const reason = (() => {
+    if (vault.kind === "team") return "Quick Unlock is for personal vaults; team vaults open without a master password on this computer.";
+    if (!available) {
+      return (
+        <>
+          <span>{copy.unavailable}</span> <span>{copy.unavailableHint}</span>
+        </>
+      );
+    }
+    if (!vault.unlocked) return `Unlock ${vault.name} to change Quick Unlock.`;
+    return null;
+  })();
 
+  if (reason !== null) return <SettingsRow title="Quick Unlock" description={reason} />;
   return (
-    <div className="space-y-6">
-      {/* Quick Unlock: macOS only */}
-      {isMac && (
-        <div>
-          <SectionHeader title="Quick Unlock" />
-          {isTeamVault ? (
-            <NoticeCard>
-              <p className="text-body text-ink-muted">
-                Quick Unlock is only available for personal vaults. Team vaults
-                use key-based encryption and don't require a master password.
-              </p>
-            </NoticeCard>
-          ) : !biometricAvailable ? (
-            <NoticeCard>
-              <div>
-                <p className="text-body text-ink-muted">
-                  Touch ID is not available on this Mac.
-                </p>
-                <p className={`mt-1 ${HINT}`}>
-                  Requires a Mac with Touch ID or an Apple Watch paired for unlock.
-                </p>
-              </div>
-            </NoticeCard>
-          ) : !isUnlocked ? (
-            <NoticeCard>
-              <p className="text-body text-ink-muted">
-                Unlock a personal vault first to manage Quick Unlock settings.
-              </p>
-            </NoticeCard>
-          ) : (
-            <div className="space-y-3">
-              <Card className="flex items-center justify-between gap-4">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <FingerprintIcon size={20} className={`shrink-0 ${biometricEnabled ? "text-(--c-accent)" : "text-ink-faint"}`} />
-                  <div className="min-w-0">
-                    <p className="text-body font-semibold text-ink">Quick Unlock</p>
-                    <p className={`mt-0.5 ${HINT}`}>
-                      {biometricEnabled
-                        ? "Unlock this vault with Touch ID or Apple Watch"
-                        : "Use Touch ID or Apple Watch to unlock this vault"}
-                    </p>
-                  </div>
-                </div>
-                <Switch checked={biometricEnabled} onChange={() => void handleToggle()} disabled={toggling} label="Quick Unlock" />
-              </Card>
-
-              {error && <Callout tone="danger">{error}</Callout>}
-
-              <p className={HINT}>
-                Your master password is stored encrypted in the system keychain.
-                Touch ID or Apple Watch authentication is required to access it.
-                You can always use your master password as a fallback.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      <AutoUnlockSetting notice={(children) => <NoticeCard icon="lockOpen">{children}</NoticeCard>} />
-
-      <div>
-        <SectionHeader title="Auto-lock" />
-        <IdleLockSetting
-          minutes={settings.vault_idle_lock_minutes}
-          onChange={(minutes) => setSettings((prev) => ({ ...prev, vault_idle_lock_minutes: minutes }))}
-        />
-      </div>
-
-      <EncryptNotesSetting />
-    </div>
+    <SettingsRow
+      title="Quick Unlock"
+      description={enabled ? copy.enabledHint : copy.disabledHint}
+      toggle={<Switch checked={enabled} onChange={() => void toggle()} disabled={toggling} label="Quick Unlock" />}
+    >
+      {error && <Callout tone="danger">{error}</Callout>}
+    </SettingsRow>
   );
 }
 
-function NoticeCard({ children, icon = FingerprintIcon }: { children: ReactNode; icon?: IconSource }) {
+/** Whether agents may use this vault without asking the user to unlock it. */
+function AgentTrust({ vault }: { vault: SettingsVault }) {
+  const trusted = useTrustStore((s) => s.trusted);
+  const teamAllowed = useTrustStore((s) => s.teamAllowed.includes(vault.id));
+  const record = trustRecordOf(trusted, { vaultId: vault.id, path: vault.path, teamVaultId: vault.kind === "team" ? vault.id : null });
+  const canTrust = vault.unlocked && (vault.kind === "personal" || teamAllowed);
+
+  const stop = async () => {
+    try {
+      await useTrustStore.getState().remove(vault.id);
+      toast.success(`${vault.name} is no longer trusted`, "Agents must ask you to unlock it again.");
+    } catch (err) {
+      toast.error(`Could not stop trusting ${vault.name}`, errorText(err, "Try again."));
+    }
+  };
+
   return (
-    <Card className="flex items-start gap-3">
-      <IconSlot icon={icon} size={20} className="mt-0.5 shrink-0 text-ink-faint" />
-      {children}
-    </Card>
+    <SettingsRow
+      title={record ? "Trusted" : "Agents ask first"}
+      description={
+        record
+          ? `Agents can use ${vault.name} while it is open without asking, until 30 days pass with no agent use.`
+          : vault.kind === "team" && !teamAllowed
+            ? "A team admin has not allowed agents to be trusted with this vault."
+            : `Agents ask you to unlock ${vault.name} before they use it.`
+      }
+      control={
+        record ? (
+          <Button size="sm" onClick={() => void stop()}>
+            Stop trusting
+          </Button>
+        ) : (
+          <Button size="sm" disabled={!canTrust} onClick={() => useTrustStore.getState().ask({ vaultId: vault.id, name: vault.name, kind: vault.kind })}>
+            Trust...
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+/** Settings > Vaults > Security: what protects the vault picked at the top. */
+export default function SecurityTab({ vault }: { vault: SettingsVault | null }) {
+  if (vault === null) return null;
+  return (
+    <div className="space-y-6">
+      <SettingsSection title="Unlocking">
+        <QuickUnlock vault={vault} />
+        <AutoUnlockSetting vault={vault} />
+      </SettingsSection>
+      <SettingsSection title="Agents">
+        <AgentTrust vault={vault} />
+      </SettingsSection>
+      {vault.unlocked && <EncryptNotesSetting vault={vault} />}
+    </div>
   );
 }

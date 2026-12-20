@@ -1,6 +1,6 @@
 ---
 name: verify-sync
-description: Run only the live sync and device-limit suite (Free take-over and take-back, Pro merge and conflict review, plan changes, sign-out lease release, signed-out owner claims, legacy writer, file safety) against the real Conduit app and a local Appwrite. Use after changing electron/services/sync/, electron/services/vault-session/, src/components/sync/, the vault unlock or lock flow, or the vault_session_* RPCs in appwrite/src/api/rpc/sessions.ts, or when asked to verify sync or device limits live. Fully isolated; takes about 75 seconds.
+description: Run only the live sync and device-limit suite (Free take-over and take-back, Pro merge and conflict review, plan changes, sign-out lease release, signed-out owner claims, legacy writer, file safety) against the real Conduit app and a local Appwrite. Use after changing electron/services/sync/, electron/services/vault-session/, src/components/sync/, the vault unlock or lock flow, or the vault_session_* RPCs in appwrite/src/api/rpc/sessions.ts, or when asked to verify sync or device limits live. Fully isolated; takes about 2 minutes.
 ---
 
 # /verify-sync: sync and device-limit suite
@@ -24,6 +24,7 @@ Each scenario uses its own devices (`s1a`, `s1b`, ...) and its own `Vault.condui
 | `signout-releases-lease` | Signing out frees the device's server lease within seconds. |
 | `signed-out-claims` | With nobody signed in (counts as Free), the owner claim inside the vault file still drives the take-over dialog and locks A out; B keeps the vault. |
 | `legacy-writer` | An in-place edit by an old desktop build (0.17) is absorbed with no conflict and leaves no side files. |
+| `two-vaults-one-device` | One device holds two personal vaults: a lease each, releasing one keeps the other, a Free take-over of one leaves the other open. |
 | `file-safety` | Across the whole suite no `-wal`, `-shm` or `-journal` file appears in the cloud folder; every vault file has SQLite header bytes 18/19 = 2/2 (WAL) and opens the way iOS 1.0.5 opens it. Run alone it only covers its own vault, so judge it from a full suite run. |
 
 ## Prerequisites (the harness checks or fixes these itself)
@@ -54,7 +55,7 @@ appear on screen: leave them alone.
 
 ## How long
 
-About 75 seconds (setup about 8 s, scenarios about 65 s). Use a 10 minute timeout. A cold Appwrite
+About 2 minutes (setup about 8 s). Use a 10 minute timeout. A cold Appwrite
 start, or a redeploy after `appwrite/` changed, can add a few minutes.
 
 ## Read the results
@@ -108,8 +109,8 @@ another run is going.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` | Docker Desktop is off | Start it, wait for `docker info`, rerun. |
-| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` | OrbStack is off | Start OrbStack, wait for `docker info`, rerun. |
+| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. Deployment and execution logs are in the console (http://localhost:8085). |
 | Port 8085 busy | Another Appwrite stack | `lsof -nP -iTCP:8085 -sTCP:LISTEN`; ask the user before stopping it. |
 | Page call timeout or a macOS keychain prompt | A code path reached the real keychain | Never answer it. Let cleanup kill the device or SIGKILL only that device's pid; fix the isolation in `scripts/verify/lib/launcher.mjs`. |

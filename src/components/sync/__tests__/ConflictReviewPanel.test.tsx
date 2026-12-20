@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within, act } from "@testing-library/react";
 import ConflictReviewPanel from "../ConflictReviewPanel";
 import ConflictFieldRow from "../ConflictFieldRow";
 import { useSyncStore } from "../../../stores/syncStore";
+import { useVaultStore } from "../../../stores/vaultStore";
 import type { ConflictGroup, FieldConflict, SyncStateResponse } from "../../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -55,6 +56,10 @@ beforeEach(() => {
   invoke.mockImplementation(handler);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useSyncStore.setState({ state: syncState, conflicts: groups, view: { kind: "review", row: null } });
+  useVaultStore.setState({
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/v", unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
 });
 
 afterEach(() => {
@@ -75,7 +80,7 @@ describe("ConflictReviewPanel", () => {
     render(<ConflictReviewPanel initialRow={null} />);
     fireEvent.click(screen.getByText("Keep newest for all"));
     await waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("sync_resolve_group", { request: { kind: "bulk", choice: "keep-newest-all" } }),
+      expect(invoke).toHaveBeenCalledWith("sync_resolve_group", { request: { kind: "bulk", choice: "keep-newest-all" }, lineageId: "L" }),
     );
   });
 
@@ -92,6 +97,7 @@ describe("ConflictFieldRow", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("sync_resolve", {
         request: { kind: "field", key: hostField.key, choice: { kind: "version", versionId: "v2" } },
+        lineageId: "L",
       }),
     );
   });
@@ -99,7 +105,7 @@ describe("ConflictFieldRow", () => {
   it("[Decide later] snoozes with the field's key", async () => {
     render(<ConflictFieldRow field={hostField} itemTitle="Prod server" />);
     fireEvent.click(screen.getByText("Decide later"));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_snooze", { snoozeKey: "snooze-host" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("sync_snooze", { snoozeKey: "snooze-host", lineageId: "L" }));
   });
 
   it("[Enter a different value...] sends the typed value", async () => {
@@ -111,7 +117,57 @@ describe("ConflictFieldRow", () => {
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("sync_resolve", {
         request: { kind: "field", key: hostField.key, choice: { kind: "value", value: "10.0.0.7" } },
+        lineageId: "L",
       }),
     );
+  });
+});
+
+describe("ConflictReviewPanel item identity", () => {
+  const field = (reg: string, label: string, secret: boolean): FieldConflict => ({
+    ...hostField,
+    key: { tbl: 1, rowId: "e1", reg },
+    label,
+    secret,
+    snoozeKey: `snooze-${reg}`,
+    versions: hostField.versions.map((v) => ({ ...v, value: secret ? null : v.value, masked: secret })),
+  });
+  const host = field("host", "Host", false);
+  const password = field("password", "Password", true);
+  const username = field("username", "Username", false);
+  const group = (fields: FieldConflict[]): ConflictGroup[] => [
+    { row: { tbl: 1, rowId: "e1" }, title: "Prod server", items: fields.map((f) => ({ kind: "field" as const, field: f })), snoozed: false },
+  ];
+  const fieldBox = (label: string) => screen.getByText(label, { selector: "[data-cv-review-field-label]" }).closest("[data-cv-review-field]") as HTMLElement;
+  const TYPED = "fake-typed-value-1";
+
+  it("a field row given another field does not keep what was typed for the first", () => {
+    const { rerender } = render(<ConflictFieldRow field={password} itemTitle="Prod server" />);
+    fireEvent.click(screen.getByText("Enter a different value..."));
+    fireEvent.change(fieldBox("Password").querySelector("input") as HTMLInputElement, { target: { value: TYPED } });
+
+    rerender(<ConflictFieldRow field={username} itemTitle="Prod server" />);
+
+    expect(Array.from(document.querySelectorAll("input, textarea")).map((i) => (i as HTMLInputElement).value)).not.toContain(TYPED);
+    expect(screen.getByText("Enter a different value...")).toBeInTheDocument();
+  });
+
+  it("keeps a typed value with its own field when an earlier item in the group goes away", async () => {
+    useSyncStore.setState({ conflicts: group([host, password, username]) });
+    invoke.mockImplementation((channel) => (channel === "sync_list_conflicts" ? Promise.resolve(useSyncStore.getState().conflicts) : handler(channel)));
+    render(<ConflictReviewPanel initialRow={null} />);
+
+    fireEvent.click(within(fieldBox("Password")).getByText("Enter a different value..."));
+    const typedInput = fieldBox("Password").querySelector("input") as HTMLInputElement;
+    fireEvent.change(typedInput, { target: { value: TYPED } });
+
+    act(() => useSyncStore.setState({ conflicts: group([password, username]) }));
+
+    const usernameInputs = Array.from(fieldBox("Username").querySelectorAll("input, textarea")) as HTMLInputElement[];
+    expect(usernameInputs.map((i) => i.value)).not.toContain(TYPED);
+    expect(within(fieldBox("Username")).getByText("Enter a different value...")).toBeInTheDocument();
+    const passwordInput = fieldBox("Password").querySelector("input") as HTMLInputElement | null;
+    expect(passwordInput?.value).toBe(TYPED);
+    expect(passwordInput?.type).toBe("password");
   });
 });

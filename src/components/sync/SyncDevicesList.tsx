@@ -40,9 +40,9 @@ export default function SyncDevicesList() {
             <div className="min-w-0">
               <p data-cv-device-name="" className="truncate text-body text-ink">
                 {d.name}
-                {d.thisDevice && <span className="text-label text-ink-muted"> (this device)</span>}
+                {d.thisDevice && <span className="text-meta text-ink-muted"> (this device)</span>}
               </p>
-              <p data-cv-device-line="" className="truncate text-label text-ink-muted">{deviceLine(d)}</p>
+              <p data-cv-device-line="" className="truncate text-meta text-ink-muted">{deviceLine(d)}</p>
             </div>
           </div>
         );

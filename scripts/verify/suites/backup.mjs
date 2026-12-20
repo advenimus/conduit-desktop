@@ -3,21 +3,24 @@
 // deleted entry and an older password back (the newer one goes to password history) and syncs to a
 // second device; [Restore as a new vault...] forks a new lineage; cloud backup is Pro and Team only,
 // uploads under <user id>/<vault id>/, restores through the preview, and stops after a downgrade.
+// With two vaults open, each backs up on its own and a restore goes into the vault the backup came from.
 // Each scenario uses its own folder <cloud>/<scenario>/ and devices named after it.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   closeBackupManager, cloudBackupSection, cloudBackupState, disableCloudBackup, enableCloudBackup, enableLocalBackup, listCloudBackups,
-  listLocalBackups, localBackupNow, openBackupManager, openLocalRestorePreview, pressCloudBackupToggle, restoreFromBackupManager,
+  listLocalBackups, localBackupNow, localBackupState, openBackupManager, openLocalRestorePreview, pressCloudBackupToggle, restoreFromBackupManager,
 } from '../lib/backup-flows.mjs';
-import { cloudObjects, inspectVaultFile, sha256File, strayFilesIn, waitForLocalBackup, waitNewCloudBackup } from '../lib/backup-files.mjs';
+import { cloudObjects, inspectVaultFile, localBackupContent, sha256File, strayFilesIn, waitForLocalBackup, waitNewCloudBackup } from '../lib/backup-files.mjs';
+import { setSidebar } from '../lib/restyle-data.mjs';
 import { cancelSettings } from '../lib/settings-flows.mjs';
 import { sharedEntries } from '../lib/sync-files.mjs';
 import { waitForEntry } from '../lib/sync-flows.mjs';
 import { restoreAsNewVaultFromPreview, restorePreviewDetails, rollBackFromPreview } from '../lib/sync-panels.mjs';
 import { clickToastAction, toastMark, waitForToast } from '../lib/ui-forms.mjs';
 import { lineageIdOf } from '../lib/vault-files.mjs';
+import { storedEntry, storedHistory } from '../lib/stored-secrets.mjs';
 
 const PW = 'verify-backup-password-1';
 const ORIGINAL_SECRET = 'backup-secret-original';
@@ -29,7 +32,7 @@ const UPLOAD_WAIT_MS = 45_000;
 const QUIET_MS = 15_000;
 const PLAN_MESSAGE = 'Cloud backup needs the Pro or Team plan.';
 const RESTORE_PLAN_MESSAGE = 'Cloud backup restore needs the Pro or Team plan.';
-const FREE_UPSELL = 'Upgrade to Pro or Team to back up your vault to the cloud.';
+const FREE_UPSELL = 'Cloud backup is part of Pro and Team.';
 const NEW_VAULT_TOAST = 'Backup restored as a new vault.';
 const ROLLED_BACK_TOAST = /^Rolled back \d+ changes?\.$/;
 
@@ -124,14 +127,14 @@ async function previewAndRollBack(ctx, d, { file, keep, gone }) {
 }
 
 async function passwordOf(ctx, d, id) {
-  return (await ctx.ui.invoke(d, 'entry_get_full', { id })).password ?? null;
+  return (await storedEntry(d, id))?.password ?? null;
 }
 
 async function checkRolledBack(ctx, d, { keep, gone, info }, { changedBy }) {
   const back = await waitForEntry(d, gone.id, (e) => e !== null, { timeoutMs: CONVERGE_MS, label: `"${gone.name}" back` });
   ctx.checkEqual(row(back), row(gone), `${d.name}: "${gone.name}" is back as it was`);
   await ctx.waitFor(async () => (await passwordOf(ctx, d, keep.id)) === ORIGINAL_SECRET, { timeoutMs: CONVERGE_MS, label: `${d.name}: the backup password of "${keep.name}"` });
-  const history = await ctx.ui.invoke(d, 'password_history_list', { entry_id: keep.id });
+  const history = await storedHistory(d, keep.id);
   const byRollback = history.filter((h) => h.changed_by === 'rollback').map((h) => h.password);
   ctx.checkEqual(byRollback, [NEWER_SECRET], `${d.name}: the replaced password is in password history with changed_by "rollback"`);
   if (changedBy) ctx.check(history.some((h) => h.changed_by === changedBy && h.password === ORIGINAL_SECRET), `${d.name}: the earlier change stays in history: ${JSON.stringify(history.map((h) => h.changed_by))}`);
@@ -198,7 +201,8 @@ async function rollbackSyncs(ctx) {
   await checkRolledBack(ctx, a, base, { changedBy: user.email });
   await checkRolledBack(ctx, b, base, { changedBy: user.email });
   ctx.step(`b2b has the rolled-back vault and the "rollback" history row ${((Date.now() - t0) / 1000).toFixed(1)} s after the rollback`);
-  await ctx.flows.refreshEntries(b);
+  // Home lists no entries by name and test windows start with the side bar hidden: the entry tree shows them.
+  await setSidebar(b, 'docked');
   await ctx.ui.waitForText(b, base.gone.name, { timeoutMs: 15_000 });
   await ctx.shot(b, 'rollback-synced');
 }
@@ -206,7 +210,7 @@ async function rollbackSyncs(ctx) {
 // ---------- B2: restore as a new vault ----------
 
 async function unlockFromDialog(ctx, d) {
-  await ctx.ui.waitForText(d, 'Unlock Vault');
+  await ctx.ui.waitForText(d, 'Unlock vault');
   await ctx.ui.typeInto(d, 'input[placeholder="Enter master password"]', PW);
   await ctx.ui.clickSelector(d, '[data-dialog-content] form button[type=submit]');
   const res = await ctx.flows.waitForUnlockOutcome(d);
@@ -377,6 +381,100 @@ async function downgradedStops(ctx) {
   await ctx.shot(d, 'downgraded');
 }
 
+// ---------- B5: two vaults open on one device, each with its own backups ----------
+
+const backupFilesIn = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder).filter((n) => n.endsWith('.enc')).map((n) => path.join(folder, n)) : []);
+
+/** A backup file in `folder` (any vault's) whose content satisfies `pred(info)`. */
+function waitForFolderBackup(ctx, folder, pred, label) {
+  return ctx.waitFor(async () => {
+    for (const file of backupFilesIn(folder)) {
+      const info = localBackupContent(file, PW, scratch(ctx));
+      if (pred(info)) return { file, info };
+    }
+    return null;
+  }, { timeoutMs: BACKUP_WAIT_MS, intervalMs: 1_000, label: `a local backup ${label}` });
+}
+
+async function personalVaultIds(ctx, d) {
+  const report = await ctx.ui.invoke(d, 'open_vaults_list');
+  return new Map(report.vaults.filter((v) => v.kind === 'personal').map((v) => [v.path, v.id]));
+}
+
+async function inVault(ctx, d, id, run) {
+  await ctx.ui.invoke(d, 'open_vaults_activate', { vaultId: id });
+  return run();
+}
+
+const entryIds = (info) => info.entries.map((e) => e.id);
+
+async function twoVaultsBackups(ctx) {
+  const { user, devices: [d] } = await signedIn(ctx, 'pro', ['b6']);
+  const [fileA, fileB] = [vaultFor(ctx, 'b6', 'A.conduit'), vaultFor(ctx, 'b6', 'B.conduit')];
+  await ctx.flows.createVault(d, fileA, PW);
+  const folder = path.join(ctx.run.runDir, 'local-backups', 'b6');
+  await enableLocalBackup(d, folder);
+  await cancelSettings(d);
+  const a1 = await ctx.flows.addEntry(d, { name: 'b6 A web', host: '10.66.0.1' });
+  const a2 = await ctx.flows.addEntry(d, { name: 'b6 A db', host: '10.66.0.2' });
+  const vaultIdA = inspectVaultFile(fileA, scratch(ctx)).vaultId;
+  const firstA = await waitForFolderBackup(ctx, folder, (i) => i.vaultId === vaultIdA && hasEntries([a1.id, a2.id])(i), 'of vault A with both entries');
+  await waitNewBackupObject(ctx, user.id, `${user.id}/${vaultIdA}`, [], 'a cloud backup of vault A');
+  ctx.step(`vault A backed up locally (${path.basename(firstA.file)}) and to the cloud under its own vault id`);
+
+  await ctx.ui.invoke(d, 'vault_create', { filePath: fileB, masterPassword: PW });
+  const ids = await personalVaultIds(ctx, d);
+  ctx.checkEqual([...ids.keys()].sort(), [fileA, fileB].sort(), 'both vaults are open: creating vault B locked nothing');
+  const [idA, idB] = [ids.get(fileA), ids.get(fileB)];
+  // Local backup is set per vault: turning it on for A left B off, until B is turned on itself.
+  ctx.checkEqual((await localBackupState(d))?.enabled, false, 'vault B (in front) starts with local backup off');
+  ctx.checkEqual((await ctx.ui.invoke(d, 'local_backup_get_state', { vaultId: idA }))?.enabled, true, 'vault A keeps its local backup on');
+  await enableLocalBackup(d, folder);
+  await cancelSettings(d);
+  const b1 = await ctx.flows.addEntry(d, { name: 'b6 B web', host: '10.67.0.1' });
+  const vaultIdB = inspectVaultFile(fileB, scratch(ctx)).vaultId;
+  const firstB = await waitForFolderBackup(ctx, folder, (i) => i.vaultId === vaultIdB && hasEntries([b1.id])(i), 'of vault B with its entry');
+  ctx.checkEqual(entryIds(firstB.info), [b1.id], 'vault B\'s backup holds only vault B\'s entry');
+  ctx.check(fs.existsSync(firstA.file), 'vault B\'s backups did not replace or prune vault A\'s');
+  const listedForB = (await listLocalBackups(d)).map((b) => b.fullPath);
+  ctx.check(listedForB.includes(firstB.file) && !listedForB.includes(firstA.file), `the backup list of vault B (in front) shows its own files only: ${listedForB.map((f) => path.basename(f)).join(', ')}`);
+
+  // An edit in A, then B back in front before A's backup runs: A's backup is still of A.
+  const a3 = await inVault(ctx, d, idA, () => ctx.flows.addEntry(d, { name: 'b6 A later', host: '10.66.0.3' }));
+  await ctx.flows.deleteEntry(d, a2.id);
+  await ctx.ui.invoke(d, 'open_vaults_activate', { vaultId: idB });
+  const laterA = await waitForFolderBackup(ctx, folder, (i) => i.vaultId === vaultIdA && entryIds(i).includes(a3.id), 'of vault A made while vault B is in front');
+  ctx.checkEqual(rows(laterA.info.entries), rows([a1, a3]), 'vault A\'s backup, made with vault B in front, holds vault A\'s entries and none of vault B\'s');
+  ctx.checkEqual(laterA.info.lineageId, lineageIdOf(fileA, scratch(ctx)), 'it is a snapshot of vault A\'s working copy');
+  ctx.step(`${path.basename(laterA.file)}: vault A kept backing up behind vault B`);
+
+  // Restore vault A's first backup while vault B is in front: it goes into vault A.
+  const bShared = sharedEntries(fileB, scratch(ctx));
+  const preview = await openLocalRestorePreview(d, firstA.file, PW);
+  ctx.checkEqual({ back: preview.restorations.map((r) => r.title), gone: preview.deletions.map((r) => r.title) }, { back: [a2.name], gone: [a3.name] }, 'the preview is against vault A, not vault B in front');
+  const mark = await toastMark(d);
+  await rollBackFromPreview(d);
+  await waitForToast(d, ROLLED_BACK_TOAST, { after: mark });
+  ctx.checkEqual(rows(await ctx.flows.listEntries(d)), rows([b1]), 'vault B in front is untouched');
+  await waitShared(ctx, fileA, (list) => JSON.stringify(rows(list)) === JSON.stringify(rows(firstA.info.entries)), 'vault A rolled back to its backup');
+  ctx.checkEqual(rows(sharedEntries(fileB, scratch(ctx))), rows(bShared), 'vault B\'s shared file has the same entries as before');
+  ctx.step('a backup of vault A restored with vault B in front rolled back vault A only');
+  await ctx.shot(d, 'two-vaults-restore');
+
+  // Lock vault A: vault B keeps backing up, locally and to the cloud.
+  await enableCloudBackup(d);
+  await cancelSettings(d);
+  await ctx.ui.invoke(d, 'vault_lock_one', { vaultId: idA });
+  ctx.checkEqual([...(await personalVaultIds(ctx, d)).keys()], [fileB], 'locking vault A left vault B open');
+  const objects = await cloudObjects(user.id);
+  const b2 = await ctx.flows.addEntry(d, { name: 'b6 B later', host: '10.67.0.2' });
+  await waitForFolderBackup(ctx, folder, (i) => i.vaultId === vaultIdB && entryIds(i).includes(b2.id), 'of vault B after vault A locked');
+  await waitNewBackupObject(ctx, user.id, `${user.id}/${vaultIdB}`, objects, 'a cloud backup of vault B after vault A locked');
+  const newA = (await cloudObjects(user.id)).filter((o) => o.name.startsWith(`${user.id}/${vaultIdA}/`) && !objects.some((k) => k.name === o.name));
+  ctx.checkEqual(newA, [], 'nothing new under vault A\'s cloud folder');
+  ctx.step('vault A locked; vault B backed up its next edit locally and to the cloud');
+}
+
 export default {
   id: 'backup',
   title: 'Local and cloud backups of synced vaults',
@@ -386,5 +484,6 @@ export default {
     { id: 'restore-as-new-vault', title: 'A backup restored as a new vault gets a new lineage and opens; the original is untouched', run: restoreAsNewVault },
     { id: 'cloud-backup-plan-gate', title: 'Free cannot turn cloud backup on; Pro uploads under <user>/<vault>/ and restores through the preview; a downgrade while open is refused with a toast', run: async (ctx) => { await freeRefused(ctx); await proBackupAndRestore(ctx); } },
     { id: 'downgraded-backup-stops', title: 'Pro to Free: the next unlock does not resume cloud uploads', run: downgradedStops },
+    { id: 'two-vaults-backups', title: 'Two vaults open: local backup is turned on for each vault on its own, each backs up on its own, a backup of A restores into A with B in front, and locking A leaves B backing up', run: twoVaultsBackups },
   ],
 };

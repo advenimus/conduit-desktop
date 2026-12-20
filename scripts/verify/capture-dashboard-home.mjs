@@ -121,7 +121,7 @@ function focusHome(d) {
 /** Scrolls the visible Home page so `selector` (or the bottom) is in view. */
 function scrollHome(d, selector) {
   return withTimeout(d.page.evaluate((sel) => {
-    const h1 = [...document.querySelectorAll('h1')].find((h) => h.textContent.startsWith('Welcome back') && h.getClientRects().length > 0);
+    const h1 = [...document.querySelectorAll('[data-cv-home] h1')].find((h) => h.getClientRects().length > 0);
     const scroller = h1?.closest('.overflow-y-auto');
     if (!scroller) return false;
     if (sel === 'top') scroller.scrollTop = 0;
@@ -167,7 +167,7 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
     await waitForScreen(d, 'main');
     await setSidebar(d, 'hidden');
     await focusHome(d);
-    await waitForText(d, 'Welcome to Conduit');
+    await waitForText(d, 'No entries yet');
     await rec.shot('empty-vault-welcome', 'Home in an empty vault: the welcome block');
 
     const ids = await fillAcme(d, { siteUrl });
@@ -184,7 +184,7 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
     await sleep(200);
     await focusHome(d);
     await waitForText(d, 'Recently connected', { timeoutMs: 15_000 });
-    await waitForText(d, 'Recent tool calls from AI agents on this device', { timeoutMs: 15_000 });
+    await waitForText(d, 'Tool calls agents made on this device', { timeoutMs: 15_000 });
     await waitForText(d, 'passwords older than', { timeoutMs: 15_000 });
   } catch (err) {
     failures.push(`${mode} setup: ${err.message.split('\n')[0]}`);
@@ -225,16 +225,16 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
   await step('customize', async () => {
     await scrollHome(d, 'top');
     await clickText(d, 'Customize', { exact: true, selector: 'button' });
-    await waitForText(d, 'Customize Home');
+    await waitForText(d, 'Show on Home');
     await rec.shot('customize-popover', 'Customize popover');
     await clickText(d, 'Favorites', { exact: true, selector: '[aria-label="Customize Home"] label' });
-    await clickText(d, 'AI activity', { exact: true, selector: '[aria-label="Customize Home"] label' });
+    await clickText(d, 'Agent activity', { exact: true, selector: '[aria-label="Customize Home"] label' });
     await pressKey(d, 'Escape');
     await sleep(300);
     await clickSelector(d, 'h1');
-    await rec.shot('home-two-hidden', 'Home with Favorites and AI activity hidden');
+    await rec.shot('home-two-hidden', 'Home with Favorites and Agent activity hidden');
     await scrollHome(d, 'bottom');
-    await rec.shot('home-two-hidden-bottom', 'Home with Favorites and AI activity hidden, scrolled to the bottom');
+    await rec.shot('home-two-hidden-bottom', 'Home with Favorites and Agent activity hidden, scrolled to the bottom');
   });
 
   await ctx.quitDevice(d);

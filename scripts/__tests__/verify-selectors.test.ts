@@ -150,7 +150,7 @@ const SETTINGS: Screen = {
 
 const BACKUP: Screen = {
   old: `<div data-dialog-content data-root><h2>Settings</h2><div class="w-52"><button>Backup</button></div><div class="space-y-4"><div class="space-y-3">
-    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow" class="text-sm font-medium">Local Backup</label></div>
+    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow" class="text-sm font-medium">Local backup</label></div>
       <button data-expect="toggle" data-click="local-toggle" class="relative w-10 h-5 rounded-full"><span class="absolute"></span></button></div>
     <div class="flex items-center gap-2"><button class="px-3 py-1.5 text-xs">Backup Now</button></div>
     <div><label class="block text-xs font-medium mb-1">Backup Files (2)</label><div class="max-h-32 overflow-y-auto border rounded">
@@ -158,12 +158,12 @@ const BACKUP: Screen = {
       <div data-expect="backupRow" class="flex items-center justify-between px-2 py-1.5 text-xs border-b last:border-b-0"><div class="flex-1 min-w-0"><span data-expect="backupName" class="text-ink-secondary truncate block">b.bak</span><span data-expect="backupMeta" class="text-[10px] text-ink-muted">9/27/2026 - 11 KB</span></div><button class="p-1"><svg></svg></button></div>
     </div></div><p class="text-xs">Backups are encrypted.</p></div>
   <div data-expect="cloudBackupSection" class="pt-4 border-t space-y-3">
-    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow cloudBackupSection" class="text-sm font-medium">Cloud Backup</label>
+    <div data-expect="toggleRow" class="flex items-center justify-between"><div class="flex items-center gap-2"><svg></svg><label data-from="toggleRow cloudBackupSection" class="text-sm font-medium">Cloud backup</label>
       <span data-expect="cloudBackupBadge" class="px-1.5 py-0.5 text-[10px] rounded">Pro and Team</span></div>
       <button data-expect="toggle" disabled class="relative w-10 h-5 rounded-full"><span class="absolute"></span></button></div>
     <p class="text-xs">Cloud backup is available on Pro and Team plans.</p></div></div></div>`,
   next: `<div data-dialog-content data-cv-settings data-root role="dialog" aria-labelledby="st"><h2 id="st">Settings</h2><div class="w-52" data-cv-settings-nav><button>Backup</button></div><div>
-    <div data-cv-toggle-row data-expect="toggleRow" class="grid justify-between"><div class="flex justify-between" data-decoy-class="justify-between"><label data-from="toggleRow">Local Backup</label></div>
+    <div data-cv-toggle-row data-expect="toggleRow" class="grid justify-between"><div class="flex justify-between" data-decoy-class="justify-between"><label data-from="toggleRow">Local backup</label></div>
       <button data-decoy data-click="decoy" aria-label="About local backup">?</button>
       <button data-cv-toggle="local" data-expect="toggle" data-click="local-toggle" role="switch"><span></span></button></div>
     <div><button>Backup Now</button></div>
@@ -175,7 +175,7 @@ const BACKUP: Screen = {
     </div></div>
     <div data-cv-cloud-backup-section data-expect="cloudBackupSection" class="border-t">
       <div data-cv-toggle-row data-expect="toggleRow" class="grid"><div class="flex space-y-3 justify-between" data-decoy-class="space-y-3 justify-between"><span data-decoy class="icon">c</span>
-        <label data-from="toggleRow cloudBackupSection">Cloud Backup</label><span data-cv-cloud-backup-badge data-expect="cloudBackupBadge" class="badge">Pro and Team</span></div>
+        <label data-from="toggleRow cloudBackupSection">Cloud backup</label><span data-cv-cloud-backup-badge data-expect="cloudBackupBadge" class="badge">Pro and Team</span></div>
         <button data-cv-toggle="cloud" data-expect="toggle" role="switch" disabled><span></span></button></div>
       <p>Cloud backup is available on Pro and Team plans.</p></div></div></div>`,
 };
@@ -223,11 +223,11 @@ const hamburger = (click: string, hooked: boolean) => hooked
   : `<button data-expect="sidebarOpener" data-click="${click}" class="flex items-center justify-center w-11 h-full flex-shrink-0 border-r" title="Open sidebar (Ctrl+B)"><div><span></span><span></span><span></span></div></button>`;
 
 const SHELL_CLOSED: Screen = {
-  old: `<div class="flex"><div data-tabbar class="flex items-center h-9">${hamburger('opener', false)}<div class="flex items-center flex-1"><div>Terminal</div></div><button title="New Local Shell"><svg></svg></button></div>
-    <div data-tabbar class="flex items-center h-9">${hamburger('opener-2', false)}<div class="flex items-center flex-1"><div>Intranet Status</div></div><button title="New Local Shell"><svg></svg></button></div></div>`,
+  old: `<div class="flex"><div data-tabbar class="flex items-center h-9">${hamburger('opener', false)}<div class="flex items-center flex-1"><div>Terminal</div></div><button title="New local shell"><svg></svg></button></div>
+    <div data-tabbar class="flex items-center h-9">${hamburger('opener-2', false)}<div class="flex items-center flex-1"><div>Intranet Status</div></div><button title="New local shell"><svg></svg></button></div></div>`,
   next: `<div data-decoy class="welcome"><button data-click="decoy" title="Open sidebar (Ctrl+B)">Open sidebar</button></div>
-    <div class="flex"><div data-tabbar class="cv-tabstrip"><div class="cv-tabstrip-slot">${hamburger('opener', true)}</div><div class="flex-1"><div data-cv-tab>Terminal</div></div><div class="cv-tabstrip-slot"><button data-cv-new-tab title="New Local Shell"><svg></svg></button></div></div>
-    <div data-tabbar class="cv-tabstrip"><div class="cv-tabstrip-slot">${hamburger('opener-2', true)}</div><div class="flex-1"><div data-cv-tab>Intranet Status</div></div><div class="cv-tabstrip-slot"><button data-cv-new-tab title="New Local Shell"><svg></svg></button></div></div></div>`,
+    <div class="flex"><div data-tabbar class="cv-tabstrip"><div class="cv-tabstrip-slot">${hamburger('opener', true)}</div><div class="flex-1"><div data-cv-tab>Terminal</div></div><div class="cv-tabstrip-slot"><button data-cv-new-tab title="New local shell"><svg></svg></button></div></div>
+    <div data-tabbar class="cv-tabstrip"><div class="cv-tabstrip-slot">${hamburger('opener-2', true)}</div><div class="flex-1"><div data-cv-tab>Intranet Status</div></div><div class="cv-tabstrip-slot"><button data-cv-new-tab title="New local shell"><svg></svg></button></div></div></div>`,
 };
 
 const SHELL_OPEN: Screen = {
@@ -235,7 +235,7 @@ const SHELL_OPEN: Screen = {
     <div class="flex items-center justify-between p-3"><div class="flex items-center gap-1">
       <button data-expect="vaultSwitcher" title="Close sidebar (Ctrl+B)" aria-label="Close sidebar"><svg></svg></button><button data-expect="vaultSwitcher" aria-pressed="false" title="Pin sidebar open (Ctrl+Shift+B)" aria-label="Pin sidebar open"><svg></svg></button>
       <div class="relative"><button data-expect="vaultSwitcher" data-click="switcher" class="flex" title="/Users/me/Work.conduit">Work Vault<svg></svg></button></div></div>
-      <div class="flex items-center gap-1"><button data-expect="vaultSwitcher" title="Show favorites only"><svg></svg></button><button data-expect="vaultSwitcher" title="New Entry (Ctrl+E)"><svg></svg></button><button data-expect="vaultSwitcher" title="New Folder (Ctrl+Shift+N)"><svg></svg></button></div></div>
+      <div class="flex items-center gap-1"><button data-expect="vaultSwitcher" title="Show favorites only"><svg></svg></button><button data-expect="vaultSwitcher" title="New entry (Ctrl+E)"><svg></svg></button><button data-expect="vaultSwitcher" title="New folder (Ctrl+Shift+N)"><svg></svg></button></div></div>
     <div class="px-3"><input placeholder="Search entries..."></div><div class="flex-1">tree</div>
     <div class="border-t"><div class="flex items-center justify-between"><span>9 items</span>
       <button data-expect="vaultSwitcher reviewButton" data-click="review" title="Review changes from your other devices">2 to review</button>
@@ -246,7 +246,7 @@ const SHELL_OPEN: Screen = {
     <div data-cv-sidebar-header><button aria-label="Close sidebar" title="Close sidebar (Ctrl+B)"><svg></svg></button><button aria-pressed="false" aria-label="Pin sidebar open" title="Pin sidebar open (Ctrl+Shift+B)"><svg></svg></button>
       <button data-decoy data-click="decoy" title="Work Vault settings">Work Vault</button>
       <button data-cv-vault-switcher data-expect="vaultSwitcher" data-click="switcher" title="/Users/me/Work.conduit">Work Vault<svg></svg></button>
-      <button title="Show favorites only"><svg></svg></button><button title="New Entry (Ctrl+E)"><svg></svg></button><button title="New Folder (Ctrl+Shift+N)"><svg></svg></button></div>
+      <button title="Show favorites only"><svg></svg></button><button title="New entry (Ctrl+E)"><svg></svg></button><button title="New folder (Ctrl+Shift+N)"><svg></svg></button></div>
     <div data-cv-sidebar-search><input placeholder="Search entries..."></div><div>tree</div>
     <div data-cv-sidebar-footer><span>9 items</span><button data-cv-review-button data-expect="reviewButton" data-click="review" title="Review changes from your other devices">2 to review</button>
       <button title="Home"><svg></svg></button><button title="Settings (Ctrl+,)"><svg></svg></button></div></div>
@@ -324,6 +324,13 @@ const TREE: Screen = {
     <button data-cv-tree-twistie data-expect="treeTwistie" data-click="twistie" aria-label="Expand" title="Expand"><svg></svg></button><span>Production</span><span>3</span></div></div>`,
 };
 
+const VAULT_SECTIONS: Screen = {
+  old: `<div data-sidebar-panel><div data-cv-vault-row><button>Work</button></div><div><span>web-01</span></div></div>`,
+  next: `<div data-sidebar-panel><button data-decoy title="Lock Current Vault">Lock</button>
+    <section data-cv-vault-section data-cv-vault-name="Work" data-expect="vaultSection"><div><button>Work</button><button data-cv-vault-lock data-expect="vaultLock" aria-label="Lock Work"><svg></svg></button></div><span>web-01</span></section>
+    <section data-cv-vault-section data-cv-vault-name="Old" data-cv-vault-state="locked" data-expect="vaultSection"><div><button>Old</button><button>Unlock</button></div></section></div>`,
+};
+
 interface HookCase {
   screen: Screen;
   mode: 'all' | 'first' | 'closest';
@@ -384,6 +391,8 @@ const CASES: Record<string, HookCase[]> = {
   cloudBackupBadge: [{ screen: BACKUP, mode: 'first', scopes: expected('cloudBackupSection') }],
   backupManager: [{ screen: BACKUP_MANAGER, mode: 'all', scopes: doc }],
   treeTwistie: [{ screen: TREE, mode: 'all', scopes: doc }],
+  vaultSection: [{ screen: VAULT_SECTIONS, mode: 'all', scopes: doc }],
+  vaultLock: [{ screen: VAULT_SECTIONS, mode: 'all', scopes: doc }],
 };
 
 function resolveCase(key: string, c: HookCase): (Element | null)[] {
@@ -507,7 +516,7 @@ describe('harness readers on restyled markup, with and without decoys', () => {
         const cloud = await backup.cloudBackupSection(device);
         expect([cloud.badge, cloud.toggleDisabled, cloud.text.includes('available on Pro and Team')]).toEqual(['Pro and Team', true, true]);
         expect(await backup.pressCloudBackupToggle(device)).toBe('disabled');
-        expect((0, eval)(sel.inPage(backup.clickToggleInPage, { root: '[data-cv-settings]', label: 'Local Backup' }))).toBe('clicked');
+        expect((0, eval)(sel.inPage(backup.clickToggleInPage, { root: '[data-cv-settings]', label: 'Local backup' }))).toBe('clicked');
         expect(clicks).toEqual(['local-toggle']);
       });
 

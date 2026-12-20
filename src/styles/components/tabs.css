@@ -1,4 +1,4 @@
-/* Pane tab bars (spec 3.4): rounded pill tabs, the same look as the iPad app's tab strip */
+/* Pane tab bars (spec 3.4): rounded tabs; the active one is a neutral raised surface with a hairline, like selection everywhere */
 @layer components {
   .cv-tabstrip { position: relative; display: flex; align-items: stretch; height: var(--c-tabstrip-h);
                  min-width: 0; overflow: hidden; background: var(--c-tabstrip);
@@ -10,6 +10,8 @@
   .cv-tab { position: relative; flex: 0 1 auto; min-width: var(--c-tab-min-w); display: flex; align-items: center;
             gap: 6px; box-sizing: border-box; height: var(--c-tab-h); padding: 0 4px 0 10px;
             font: 400 13px/18px var(--c-font-ui); color: var(--c-tab-fg); cursor: pointer; user-select: none; }
+  /* A tab keeps room for about six letters beside its icon, dot and close; a longer row scrolls. Home and the chat never shrink. */
+  .cv-tab[data-cv-home-tab], .cv-tab[data-cv-chat-tab] { flex: none; min-width: 0; }
   .cv-tab > * { flex: none; }
   .cv-tab > .cv-tab-label, .cv-tab > .cv-tab-rename { flex: 0 1 auto; min-width: 0; max-width: 140px; }
   .cv-tab > :not(.cv-tab-fill) { position: relative; z-index: 1; }
@@ -17,10 +19,8 @@
                  pointer-events: none; }
   .cv-tab:not([data-active]):hover { color: var(--c-tab-fg-hover); }
   .cv-tab:not([data-active]):hover > .cv-tab-fill { background: var(--c-tab-hover-bg); }
-  .cv-tab[data-active] { color: var(--c-accent-text); }
-  .cv-tab[data-active] > .cv-tab-fill {
-    background: color-mix(in srgb, var(--c-accent) 16%, transparent);
-    border-color: color-mix(in srgb, var(--c-accent) 35%, transparent); }
+  .cv-tab[data-active] { color: var(--c-tab-fg-active); }
+  .cv-tab[data-active] > .cv-tab-fill { background: var(--c-overlay); border-color: var(--c-card-border); }
   .cv-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Close buttons stay visible on every tab (D-3); IconButton tone="inherit" leaves the color to these rules. */
   .cv-tab .cv-tab-close { color: var(--c-tab-fg); }
@@ -28,4 +28,11 @@
   .cv-tab[data-drop-target]::before { content: ""; position: absolute; left: -3px; top: 4px; bottom: 4px; width: 2px;
     border-radius: 1px; background: var(--c-accent); z-index: 2; }
   .cv-tab[data-dragging] { opacity: .5; }
+  /* A tab mostly hidden past the row's start is a cue, not a target: its tail would be a lone close for a tab
+     whose name is out of sight, so the close goes and its surface shows faintly under the start fade (D-3 note). */
+  .cv-tab[data-cv-tab-peek] { pointer-events: none; }
+  .cv-tab[data-cv-tab-peek] .cv-tab-close { visibility: hidden; }
+  .cv-tab[data-cv-tab-peek] > .cv-tab-fill { background: var(--c-tab-hover-bg); }
+  /* Empty room after the last tab, sized by the row so it can rest with no tab cut at its start; cancels the row gap at width 0. */
+  .cv-tabs-end { flex: none; align-self: stretch; margin-left: -4px; }
 }

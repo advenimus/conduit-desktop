@@ -3,8 +3,10 @@ import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
+import type { ReactNode } from "react";
 import { IconButton } from "../../ui";
-import { copyPassword } from "./copyPassword";
+import { copyEntryPassword } from "../../../lib/entryLogin";
+import { bringVaultToFront } from "../../../lib/vaultFront";
 
 export const TYPE_LABELS: Readonly<Record<EntryType | "folder", string>> = {
   ssh: "SSH",
@@ -33,27 +35,43 @@ export function FolderIcon({ folder }: { folder: Pick<FolderData, "icon" | "colo
   return <Icon size={16} className={color.className} style={color.style} />;
 }
 
+/**
+ * A Home row's label: an optional state mark before the name, and the vault after it when several are open.
+ * The right column of a Home row is kept for time.
+ */
+export function HomeRowLabel({ state, children, after, vaultName }: { state?: ReactNode; children: ReactNode; after?: ReactNode; vaultName?: string | null }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {state}
+      <span data-home-name="" className="truncate">{children}</span>
+      {after}
+      {vaultName && <span data-home-vault="" className="shrink-0 text-meta text-ink-muted">{vaultName}</span>}
+    </span>
+  );
+}
+
 /** Entries that count toward the plan's connection limit (everything but credentials and documents). */
 export function countConnections(entries: readonly EntryMeta[]): number {
   return entries.filter((e) => e.entry_type !== "credential" && e.entry_type !== "document").length;
 }
 
 /** The Home open rule: a credential shows its info tab, anything else opens (locked entries toast in openEntry). */
-export function openHomeEntry(entry: Pick<EntryMeta, "id" | "entry_type">): void {
+export async function openHomeEntry(entry: Pick<EntryMeta, "id" | "entry_type">, vaultId?: string): Promise<void> {
+  await bringVaultToFront(vaultId);
   if (entry.entry_type === "credential") {
     openDashboardForEntry(entry.id);
     return;
   }
-  void useEntryStore.getState().openEntry(entry.id);
+  await useEntryStore.getState().openEntry(entry.id, vaultId);
 }
 
 /** Copy password (not for entries the plan locks) and View info, the trailing actions of Home entry rows. */
-export function EntryRowActions({ entryId }: { entryId: string }) {
+export function EntryRowActions({ entryId, vaultId }: { entryId: string; vaultId?: string }) {
   const locked = useTierStore((s) => s.lockedEntryIds.has(entryId));
   return (
     <>
-      {!locked && <IconButton size="sm" icon="key" label="Copy password" onClick={() => void copyPassword(entryId)} />}
-      <IconButton size="sm" icon="infoCircle" label="View info" onClick={() => openDashboardForEntry(entryId)} />
+      {!locked && <IconButton size="sm" icon="key" label="Copy password" onClick={() => void copyEntryPassword(entryId, vaultId)} />}
+      <IconButton size="sm" icon="infoCircle" label="View info" onClick={() => void bringVaultToFront(vaultId).then(() => openDashboardForEntry(entryId))} />
     </>
   );
 }

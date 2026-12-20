@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
+import { savedPathsOf, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useSyncStore } from "../../stores/syncStore";
 import { errorText } from "../../lib/errorText";
@@ -36,9 +36,9 @@ async function reseal(): Promise<void> {
   }
 }
 
-async function keepOff(name: string, unreadable: boolean): Promise<void> {
+async function keepOff(name: string, vaultPath: string, unreadable: boolean): Promise<void> {
   try {
-    if (unreadable) await useStartupVaultStore.getState().disable();
+    if (unreadable) await useStartupVaultStore.getState().disable(vaultPath);
     toastAutoUnlockOff(name);
   } catch (err) {
     toast.error("Couldn't turn off automatic unlock", errorText(err, "Try again in Settings > Security."));
@@ -64,7 +64,7 @@ export function useAutoUnlockChoice({ isInitializing, touchIdPending }: ChoiceIn
     setChecked(keepMode);
   }, [keepMode]);
 
-  const savedHere = status?.savedPath != null && status.savedPath === currentVaultPath;
+  const savedHere = currentVaultPath !== null && savedPathsOf(status).includes(currentVaultPath);
   const offerable = !isInitializing && vaultType === "personal" && Boolean(status?.store.usable) && !takeoverMode;
   const showCheckbox = offerable && (keepMode || (!savedHere && !touchIdPending && fallback === null));
   const afterLockLine =
@@ -75,7 +75,7 @@ export function useAutoUnlockChoice({ isInitializing, touchIdPending }: ChoiceIn
   const afterUnlock = async (): Promise<"warning" | "done"> => {
     if (keepMode && fallback) {
       if (checked) await reseal();
-      else await keepOff(fallback.name, fallback.kind === "unreadable");
+      else await keepOff(fallback.name, currentVaultPath ?? "", fallback.kind === "unreadable");
       return "done";
     }
     return showCheckbox && checked ? "warning" : "done";

@@ -11,10 +11,19 @@
 
 import { BrowserWindow } from 'electron';
 import type { ConduitDb } from '../backend/conduit-db.js';
-import { asPostgresPayload, type Subscription, watchRows } from '../backend/realtime.js';
+import { asPostgresPayload, type RowChange, type Subscription, watchRows } from '../backend/realtime.js';
+import { checkedBatches, KEY_CHANGED, staleKey } from './team-key-check.js';
 import { encrypt, decrypt } from './crypto.js';
-import { OfflineQueue } from './offline-queue.js';
-import type { ConduitVault, VaultMutation } from './vault.js';
+import { OfflineQueue, type QueuedMutation } from './offline-queue.js';
+import type { ConduitVault, EntryType, VaultMutation } from './vault.js';
+import { isLinkFailure } from './team-upload-failure.js';
+import { changedRows, type LocalRefs, uploadOrder } from './team-upload-order.js';
+import {
+  marksSeen, markerOf, remoteRowAction, sameEntryContent, sameFolderContent,
+  type RemoteRowAction, type RemoteRowFacts, type TeamEntryContent, type TeamFolderContent,
+} from './team-remote-row.js';
+import { SeenMarkers } from './team-seen-markers.js';
+import { PendingChanges, type PendingKind } from './team-pending-store.js';
 import type { AuthService } from '../auth/auth-service.js';
 
 /** Debounce delay after last mutation before uploading (ms). */
@@ -43,7 +52,10 @@ export interface TeamSyncState {
  */
 const decryptFailedEntries = new Set<string>();
 
-/** Entries ordered so every parent_entry_id that is in the list comes before the entry using it. */
+/**
+ * Entries ordered so every parent_entry_id and credential_id that is in the list comes before the
+ * entry using it (both are local foreign keys).
+ */
 export function parentsFirst<T extends Record<string, unknown>>(entries: readonly T[]): T[] {
   const byId = new Map(entries.map((e) => [e.id as string, e]));
   const out: T[] = [];
@@ -52,8 +64,10 @@ export function parentsFirst<T extends Record<string, unknown>>(entries: readonl
     const id = e.id as string;
     if (placed.has(id) || seen.has(id)) return;
     seen.add(id);
-    const parent = typeof e.parent_entry_id === 'string' ? byId.get(e.parent_entry_id) : undefined;
-    if (parent) visit(parent, seen);
+    for (const ref of [e.parent_entry_id, e.credential_id]) {
+      const dep = typeof ref === 'string' ? byId.get(ref) : undefined;
+      if (dep) visit(dep, seen);
+    }
     placed.add(id);
     out.push(e);
   };
@@ -66,6 +80,9 @@ export class TeamSyncService {
   private vault: ConduitVault | null = null;
   private vek: Buffer | null = null;
   private teamVaultId: string | null = null;
+  private keyVersion = 1;
+  private stale = false;
+  private onKeyChanged?: () => void;
   private userId: string | null = null;
 
   private db: ConduitDb | null = null;
@@ -73,6 +90,8 @@ export class TeamSyncService {
   private subscribeAttempt = 0;
   private offlineQueue = new OfflineQueue();
   private dirtySet = new Set<string>();
+  /** Keys of the upload batch now running, until each one's upload settles. */
+  private inFlight = new Set<string>();
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private reconcileTimer: ReturnType<typeof setInterval> | null = null;
   private backoffMs = 1000;
@@ -80,6 +99,8 @@ export class TeamSyncService {
   private uploading = false;
   private reconciling = false;
   private applyingRemoteChange = false;
+  private seen: SeenMarkers | null = null;
+  private pending: PendingChanges | null = null;
   private destroyed = false;
   private lastSubscribeLogAt = 0;
   /** Tracks per-item upload backoff state. */
@@ -99,25 +120,36 @@ export class TeamSyncService {
     this.authService = authService;
   }
 
+  get needsReopen(): boolean {
+    return this.stale;
+  }
+
   /**
    * Start syncing for a team vault.
    *
-   * @param skipInitialReconcile — If true, skip the initial reconcile. Used after VEK
-   *   rotation where forceUploadAll() must run first to avoid downloading stale-VEK data.
+   * @param skipInitialReconcile — If true, the caller drives the first reconciliation.
    */
-  start(vault: ConduitVault, vek: Buffer, teamVaultId: string, skipInitialReconcile = false): void {
+  start(vault: ConduitVault, vek: Buffer, teamVaultId: string, skipInitialReconcile = false, keyVersion = 1, onKeyChanged?: () => void): void {
     this.vault = vault;
+    this.seen = null;
     this.vek = Buffer.from(vek);
     this.teamVaultId = teamVaultId;
+    this.keyVersion = keyVersion;
+    this.stale = false;
+    this.onKeyChanged = onKeyChanged;
     this.destroyed = false;
 
     const authState = this.authService.getAuthState();
     this.userId = authState.user?.id ?? null;
     this.db = this.authService.getDb();
 
+    this.pending = new PendingChanges(vault.getDatabase().raw());
+    for (const { type, id } of this.pending.list()) this.dirtySet.add(`${type}:${id}`);
+
     this.subscribe();
     this.startReconcileTimer();
-    this.setState({ status: 'syncing' });
+    this.setState({ status: 'syncing', error: null, pendingChanges: this.dirtySet.size });
+    if (skipInitialReconcile && this.dirtySet.size > 0) this.scheduleDebouncedUpload();
 
     if (!skipInitialReconcile) {
       // Initial full download
@@ -129,7 +161,16 @@ export class TeamSyncService {
 
   /** Stop syncing and clean up. */
   stop(): void {
+    this.pending = null;
+    if (this.destroyed) return;
+    this.disconnect();
+    this.setState({ status: 'disconnected', pendingChanges: 0 });
+  }
+
+  /** A confirmed rotation stops the network immediately, even if the file is still open. */
+  private disconnect(): void {
     this.destroyed = true;
+    this.onKeyChanged = undefined;
 
     this.closeChannel();
     this.lastSubscribeLogAt = 0;
@@ -155,33 +196,75 @@ export class TeamSyncService {
     }
 
     this.vault = null;
+    this.seen = null;
     this.offlineQueue.clear();
     this.dirtySet.clear();
     this.uploadBackoff.clear();
     this.notifyRenderer('vault:sync-failures', { count: 0 });
-    this.setState({ status: 'disconnected', pendingChanges: 0 });
+  }
+
+  /** Leave the pending change records in SQLite for the next open. Never retry with this key. */
+  private keyChanged(reason = KEY_CHANGED): void {
+    if (this.destroyed) return;
+    const close = this.onKeyChanged;
+    const pendingChanges = this.pending?.list().length ?? 0;
+    this.stale = true;
+    this.disconnect();
+    this.setState({ status: 'error', error: reason, pendingChanges });
+    close?.();
+  }
+
+  private async currentKey(): Promise<boolean> {
+    const db = this.db;
+    if (!db || !this.teamVaultId || this.destroyed) return false;
+    const userId = this.userId;
+    const vaultId = this.teamVaultId;
+    // A team member may still see the vault row after losing access to its contents.
+    const { data, error } = await db.from('team_vault_members')
+      .select('user_id, team_vault_id, team_vaults(id, key_version)')
+      .eq('team_vault_id', vaultId).eq('user_id', userId).maybeSingle();
+    if (this.destroyed || db !== this.db || this.teamVaultId !== vaultId || this.userId !== userId) return false;
+    if (error) throw error;
+    if (!data || data.team_vaults === null || this.authService.getAuthState().user?.id !== userId) {
+      this.keyChanged('Your access to this team vault changed. Reopen the vault to check membership.');
+      return false;
+    }
+    const vault = data.team_vaults;
+    if (!userId || data.user_id !== userId || data.team_vault_id !== vaultId || vault?.id !== vaultId || !Number.isSafeInteger(vault.key_version)) {
+      throw new Error('Cannot verify team vault membership and key version.');
+    }
+    if (vault.key_version === this.keyVersion) return true;
+    this.keyChanged();
+    return false;
   }
 
   /** Handle a local vault mutation (called from the vault mutation callback). */
   onMutation(mutation: VaultMutation): void {
-    if (this.destroyed || !this.teamVaultId) return;
-    if (this.applyingRemoteChange) return; // Skip mutations triggered by remote sync
-
-    const key = `${mutation.type}:${mutation.id}`;
-
-    if (this.offlineQueue.isOffline) {
-      this.offlineQueue.enqueue({
-        entityType: mutation.type,
-        action: mutation.action,
-        entityId: mutation.id,
-        timestamp: Date.now(),
-      });
-      this.setState({ pendingChanges: this.offlineQueue.size });
+    if (!this.pending || this.applyingRemoteChange) return;
+    const changed = changedRows(mutation);
+    for (const { type, id } of changed) this.pending.add(type, id);
+    // The user can still edit while a local rotation waits for the server's answer.
+    // Keep those changes durable until the manager closes this instance or rekeys the file.
+    if (this.stale) {
+      this.setState({ pendingChanges: this.pending.list().length });
       return;
     }
 
-    this.dirtySet.add(key);
-    this.scheduleDebouncedUpload();
+    for (const { type, id } of changed) {
+      const key = `${type}:${id}`;
+      // A new change gets its own first attempt, whatever the server said to the last one.
+      this.uploadBackoff.delete(key);
+      if (this.offlineQueue.isOffline) {
+        this.offlineQueue.enqueue({ entityType: type, action: mutation.action, entityId: id, timestamp: Date.now() });
+      } else {
+        this.dirtySet.add(key);
+      }
+    }
+    if (this.offlineQueue.isOffline) {
+      this.setState({ pendingChanges: this.offlineQueue.size });
+    } else {
+      this.scheduleDebouncedUpload();
+    }
   }
 
   /** Get current sync state. */
@@ -197,7 +280,7 @@ export class TeamSyncService {
   /**
    * Force-upload ALL local entries and folders to the cloud.
    *
-   * Used after VEK rotation to re-encrypt cloud data with the new VEK.
+   * Key rotation uses a separate guarded transaction and must never call this path.
    * Unlike reconcile() (download path), this reads all local data and
    * upserts it to the cloud encrypted with the current VEK.
    */
@@ -215,23 +298,23 @@ export class TeamSyncService {
       // Upload all folders
       const folders = this.vault.listFolders();
       for (const folder of folders) {
-        if (this.destroyed) break;
         await this.uploadFolder(folder.id);
+        if (this.destroyed) throw new Error('Team sync stopped during upload.');
       }
 
       // Upload all entries
       const entries = this.vault.listEntries();
       for (const entry of entries) {
-        if (this.destroyed) break;
         await this.uploadEntry(entry.id);
+        if (this.destroyed) throw new Error('Team sync stopped during upload.');
       }
 
       // Upload all password history
       const db = this.vault.getDatabase();
       const historyRows = db.listAllPasswordHistory();
       for (const row of historyRows) {
-        if (this.destroyed) break;
         await this.uploadPasswordHistory(row.id);
+        if (this.destroyed) throw new Error('Team sync stopped during upload.');
       }
 
       this.setState({
@@ -243,6 +326,8 @@ export class TeamSyncService {
 
       console.log(`[team-sync] Force-uploaded ${entries.length} entries, ${folders.length} folders`);
     } catch (err) {
+      if (staleKey(err)) this.keyChanged();
+      if (this.destroyed) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       console.error('[team-sync] Force upload error:', msg);
       this.setState({ status: 'error', error: msg });
@@ -271,16 +356,18 @@ export class TeamSyncService {
     this.setState({ status: 'syncing' });
 
     try {
-      const items = Array.from(this.dirtySet);
+      const items = uploadOrder(Array.from(this.dirtySet), this.localRefs());
       this.dirtySet.clear();
+      for (const key of items) this.inFlight.add(key);
 
       let hadError = false;
-      for (const key of items) {
+      for (const [index, key] of items.entries()) {
         // Skip items that are in backoff
         const backoff = this.uploadBackoff.get(key);
         if (backoff && Date.now() < backoff.retryAfter) {
           // Re-add to dirty set so it gets picked up on next flush
           this.dirtySet.add(key);
+          this.inFlight.delete(key);
           hadError = true;
           continue;
         }
@@ -294,9 +381,19 @@ export class TeamSyncService {
           } else if (type === 'password_history') {
             await this.uploadPasswordHistory(id);
           }
+          if (this.destroyed) return;
           // Clear backoff on success
           this.uploadBackoff.delete(key);
+          if (!this.dirtySet.has(key) && !this.offlineQueue.has(type as PendingKind, id)) this.pending?.remove(type as PendingKind, id);
         } catch (err) {
+          if (staleKey(err)) this.keyChanged();
+          if (this.destroyed) return;
+          if (isLinkFailure(err)) {
+            // Not this item's fault: it and every item after it wait for the link.
+            for (const unsent of items.slice(index)) this.queueWhileOffline(unsent);
+            this.goOffline();
+            break;
+          }
           hadError = true;
           const prev = this.uploadBackoff.get(key);
           const failures = (prev?.failures ?? 0) + 1;
@@ -304,7 +401,7 @@ export class TeamSyncService {
           const delay = TeamSyncService.BACKOFF_SCHEDULE[scheduleIdx];
           this.uploadBackoff.set(key, { failures, retryAfter: Date.now() + delay });
 
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = errorText(err);
           const delayLabel = delay < 60_000 ? `${delay / 1000}s`
             : delay < 3_600_000 ? `${delay / 60_000}m`
             : `${delay / 3_600_000}h`;
@@ -317,12 +414,8 @@ export class TeamSyncService {
 
           // Re-add to dirty set so reconcile/flush can retry later
           this.dirtySet.add(key);
-
-          // If network error, go offline immediately
-          if (this.isNetworkError(err)) {
-            this.goOffline();
-            break;
-          }
+        } finally {
+          this.inFlight.delete(key);
         }
       }
 
@@ -330,18 +423,23 @@ export class TeamSyncService {
       const backedOffCount = Array.from(this.uploadBackoff.values()).filter(b => b.retryAfter > Date.now()).length;
       this.notifyRenderer('vault:sync-failures', { count: backedOffCount });
 
-      this.setState({
-        status: hadError ? 'error' : 'synced',
-        lastSyncedAt: new Date().toISOString(),
-        error: hadError ? 'Some items failed to upload' : null,
-      });
+      if (!this.offlineQueue.isOffline) {
+        this.setState({
+          status: hadError ? 'error' : 'synced',
+          lastSyncedAt: new Date().toISOString(),
+          error: hadError ? 'Some items failed to upload' : null,
+        });
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorText(err);
       console.error('[team-sync] Upload error:', msg);
       this.setState({ status: 'error', error: msg });
     } finally {
+      this.inFlight.clear();
       this.uploading = false;
     }
+    // Changes made while this batch was going up.
+    if (!this.destroyed) this.uploadWaiting();
   }
 
   private async uploadEntry(entryId: string): Promise<void> {
@@ -350,13 +448,10 @@ export class TeamSyncService {
     let entry;
     try {
       entry = this.vault.getEntry(entryId);
-    } catch {
-      // Entry was deleted — mark as soft-deleted in cloud
-      await this.db
-        .from('vault_entries')
-        .update({ deleted_at: new Date().toISOString(), updated_by: this.userId })
-        .eq('id', entryId)
-        .eq('vault_id', this.teamVaultId);
+    } catch (err) {
+      // Only a row that is gone is a delete; a locked vault is not.
+      if (!isNotFound(err)) throw err;
+      await this.softDelete('vault_entries', entryId);
       return;
     }
 
@@ -381,6 +476,7 @@ export class TeamSyncService {
     const { data, error } = await this.db.rpc('upsert_vault_entry_versioned', {
       p_id: entry.id,
       p_vault_id: this.teamVaultId,
+      p_key_version: this.keyVersion,
       p_name: entry.name,
       p_entry_type: entry.entry_type,
       p_folder_id: entry.folder_id,
@@ -402,6 +498,7 @@ export class TeamSyncService {
       p_expected_version: 0, // For new entries, any version works; for existing, we accept last-write-wins
       p_updated_by: this.userId,
       p_credential_type: entry.credential_type ?? null,
+      p_credential_id: entry.credential_id ?? null,
     });
 
     if (error) {
@@ -427,15 +524,11 @@ export class TeamSyncService {
 
     if (!folder) {
       // Folder was deleted — soft-delete in cloud
-      await this.db
-        .from('vault_folders')
-        .update({ deleted_at: new Date().toISOString(), updated_by: this.userId })
-        .eq('id', folderId)
-        .eq('vault_id', this.teamVaultId);
+      await this.softDelete('vault_folders', folderId);
       return;
     }
 
-    await this.db
+    const { error } = await this.db
       .from('vault_folders')
       .upsert({
         id: folder.id,
@@ -448,31 +541,16 @@ export class TeamSyncService {
         updated_by: this.userId,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'id' });
+    if (error) throw error;
   }
 
   private async uploadPasswordHistory(historyId: string): Promise<void> {
     if (!this.vault || !this.vek || !this.db || !this.teamVaultId) return;
 
-    let historyEntry;
-    try {
-      historyEntry = this.vault.getPasswordHistoryEntry(historyId);
-    } catch {
-      // Entry was deleted — soft-delete in cloud
-      await this.db
-        .from('vault_password_history')
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', historyId)
-        .eq('vault_id', this.teamVaultId);
-      return;
-    }
-
+    // Undefined for a missing row; it throws only when it cannot read (a locked vault).
+    const historyEntry = this.vault.getPasswordHistoryEntry(historyId);
     if (!historyEntry) {
-      // Deleted locally — soft-delete in cloud
-      await this.db
-        .from('vault_password_history')
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', historyId)
-        .eq('vault_id', this.teamVaultId);
+      await this.softDelete('vault_password_history', historyId);
       return;
     }
 
@@ -482,6 +560,7 @@ export class TeamSyncService {
 
     const { error } = await this.db
       .from('vault_password_history')
+      .keyVersion(this.keyVersion)
       .upsert({
         id: historyEntry.id,
         vault_id: this.teamVaultId,
@@ -498,7 +577,53 @@ export class TeamSyncService {
     }
   }
 
+  private async softDelete(table: 'vault_entries' | 'vault_folders' | 'vault_password_history', id: string): Promise<void> {
+    const db = this.db!;
+    const vaultId = this.teamVaultId!;
+    const actor = table === 'vault_password_history' ? {} : { updated_by: this.userId };
+    const query = db.from<Array<{ id: string }>>(table);
+    if (table !== 'vault_folders') query.keyVersion(this.keyVersion);
+    const { data, error } = await query
+      .update({ deleted_at: new Date().toISOString(), ...actor })
+      .eq('id', id).eq('vault_id', vaultId).select('id');
+    if (error) throw error;
+    if (data?.some((row) => row.id === id)) return;
+
+    // The server filters out read-only rows. Zero matches is also normal if the row
+    // was created and deleted offline, so check for a surviving row before reporting failure.
+    const live = await db.from<Array<{ id: string }>>(table).select('id').eq('id', id).eq('vault_id', vaultId).is('deleted_at', null);
+    if (live.error) throw live.error;
+    if (live.data?.length) throw new Error('The team vault did not allow this delete.');
+  }
+
   // ---------- Download path (Realtime) ----------
+
+  /** A change the server refused does not hold back the server's copy. */
+  private hasPendingLocalChange(type: QueuedMutation['entityType'], id: string): boolean {
+    const key = `${type}:${id}`;
+    if (this.uploadBackoff.has(key)) return false;
+    return this.dirtySet.has(key) || this.inFlight.has(key) || this.offlineQueue.has(type, id);
+  }
+
+  /** The server's copy replaced a local change it had refused: stop retrying that change. */
+  private dropRefused(key: string): void {
+    if (!this.uploadBackoff.delete(key)) return;
+    this.dirtySet.delete(key);
+    const sep = key.indexOf(':');
+    this.pending?.remove(key.slice(0, sep) as PendingKind, key.slice(sep + 1));
+  }
+
+  /** Schedules an upload when a change is waiting that is not backing off. */
+  private uploadWaiting(): void {
+    const now = Date.now();
+    const ready = [...this.dirtySet].some((key) => (this.uploadBackoff.get(key)?.retryAfter ?? 0) <= now);
+    if (ready && !this.offlineQueue.isOffline) this.scheduleDebouncedUpload();
+  }
+
+  private seenMarkers(): SeenMarkers {
+    if (!this.seen) this.seen = new SeenMarkers(this.vault!.getDatabase().raw());
+    return this.seen;
+  }
 
   private closeChannel(): void {
     this.subscribeAttempt++;
@@ -519,11 +644,11 @@ export class TeamSyncService {
       vault_password_history: (p) => this.handlePasswordHistoryChange(p),
     };
 
-    watchRows(
-      realtime,
-      Object.keys(handlers),
-      { column: 'vault_id', value: vaultId },
+    const active = () => !this.destroyed && this.subscribeAttempt === attempt;
+    const receive = checkedBatches<RowChange>(
+      async () => active() && await this.currentKey(),
       (change) => {
+        if (!active()) return;
         const payload = asPostgresPayload(change);
         handlers[change.table]!(payload).catch((err) => {
           if (change.table === 'vault_entries') {
@@ -535,6 +660,26 @@ export class TeamSyncService {
             console.warn(`[team-sync] Failed to handle ${change.table} change:`, err);
           }
         });
+      },
+      (err) => {
+        if (!active()) return;
+        if (isLinkFailure(err)) this.goOffline();
+        else this.setState({ status: 'error', error: errorText(err) });
+      },
+    );
+
+    watchRows(
+      realtime,
+      Object.keys(handlers),
+      { column: 'vault_id', value: vaultId },
+      (change) => {
+        // Rows of another team vault open beside this one never reach this vault's file.
+        const payload = asPostgresPayload(change);
+        if (change.row.vault_id !== vaultId || (change.kind !== 'DELETE' && payload.new.vault_id !== vaultId)) {
+          console.warn('[team-sync] Dropped a Realtime row that is not of this vault', { table: change.table, id: change.row.id });
+          return;
+        }
+        receive(change);
       },
       (status) => {
         if (status === 'open') {
@@ -563,218 +708,152 @@ export class TeamSyncService {
 
   private async handleEntryChange(payload: Record<string, unknown>): Promise<void> {
     if (!this.vault || !this.vek) return;
-
     const record = (payload as { new?: Record<string, unknown> }).new;
     if (!record) return;
-
-    // Skip own changes
-    if (record.updated_by === this.userId) return;
-
-    // Handle soft-delete
-    if (record.deleted_at) {
-      try {
-        this.vault.deleteEntry(record.id as string);
-      } catch {
-        // Already deleted locally
-      }
-      this.notifyRenderer('vault:entry-changed', { id: record.id, action: 'delete' });
-      return;
-    }
-
-    // Decrypt sensitive fields
-    const password = record.password_encrypted
-      ? decrypt(Buffer.from(record.password_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const privateKey = record.private_key_encrypted
-      ? decrypt(Buffer.from(record.private_key_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const totpSecret = record.totp_secret_encrypted
-      ? decrypt(Buffer.from(record.totp_secret_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const config = record.config_encrypted
-      ? JSON.parse(decrypt(Buffer.from(record.config_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : {};
-    const tags = record.tags_encrypted
-      ? JSON.parse(decrypt(Buffer.from(record.tags_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : [];
-
-    // Upsert into local vault (without triggering another sync via mutation callback)
-    this.applyingRemoteChange = true;
-    try {
-      try {
-        this.vault.getEntryMeta(record.id as string);
-        // Exists — update
-        this.vault.updateEntry(record.id as string, {
-          name: record.name as string,
-          entry_type: record.entry_type as 'ssh' | 'rdp' | 'vnc' | 'web' | 'credential',
-          folder_id: (record.folder_id as string) ?? null,
-          parent_entry_id: (record.parent_entry_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          host: (record.host as string) ?? null,
-          port: (record.port as number) ?? null,
-          username: (record.username as string) ?? null,
-          domain: (record.domain as string) ?? null,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-          notes: (record.notes as string) ?? null,
-          password,
-          private_key: privateKey,
-          totp_secret: totpSecret,
-          config,
-          tags,
-          is_favorite: record.is_favorite as boolean,
-        });
-      } catch {
-        // Doesn't exist — create
-        // Note: createEntry generates a new ID, but we need the cloud ID.
-        // We need to use the database directly for this.
-        const db = this.vault.getDatabase();
-        const key = this.vault.getEncryptionKey();
-
-        const passwordEnc = password ? encrypt(Buffer.from(password, 'utf-8'), key) : null;
-        const privateKeyEnc = privateKey ? encrypt(Buffer.from(privateKey, 'utf-8'), key) : null;
-        const totpSecretEnc = totpSecret ? encrypt(Buffer.from(totpSecret, 'utf-8'), key) : null;
-
-        db.insertEntry({
-          id: record.id as string,
-          name: record.name as string,
-          entry_type: record.entry_type as string,
-          folder_id: (record.folder_id as string) ?? null,
-          parent_entry_id: (record.parent_entry_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          host: (record.host as string) ?? null,
-          port: (record.port as number) ?? null,
-          credential_id: (record.credential_id as string) ?? null,
-          username: (record.username as string) ?? null,
-          password_encrypted: passwordEnc,
-          domain: (record.domain as string) ?? null,
-          private_key_encrypted: privateKeyEnc,
-          totp_secret_encrypted: totpSecretEnc,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-          config: JSON.stringify(config),
-          tags: JSON.stringify(tags),
-          is_favorite: record.is_favorite ? 1 : 0,
-          notes: (record.notes as string) ?? null,
-          credential_type: (record.credential_type as string) ?? null,
-          created_at: (record.created_at as string) ?? new Date().toISOString(),
-          updated_at: (record.updated_at as string) ?? new Date().toISOString(),
-        });
-      }
-    } finally {
-      this.applyingRemoteChange = false;
-    }
-
+    // Realtime rows arrive in the server's order: no marker check.
+    const action = this.applyEntryRow(record, null);
+    if (action === 'skip') return;
+    const eventType = (payload as { eventType?: string }).eventType;
     this.notifyRenderer('vault:entry-changed', {
       id: record.id,
-      action: (payload as { eventType?: string }).eventType === 'INSERT' ? 'create' : 'update',
+      action: action === 'delete' ? 'delete' : eventType === 'INSERT' ? 'create' : 'update',
     });
   }
 
   private async handleFolderChange(payload: Record<string, unknown>): Promise<void> {
     if (!this.vault) return;
-
     const record = (payload as { new?: Record<string, unknown> }).new;
     if (!record) return;
-
-    // Skip own changes
-    if (record.updated_by === this.userId) return;
-
-    // Handle soft-delete
-    if (record.deleted_at) {
-      try {
-        this.vault.deleteFolder(record.id as string);
-      } catch {
-        // Already deleted locally
-      }
-      this.notifyRenderer('vault:folder-changed', { id: record.id, action: 'delete' });
+    let action: RemoteRowAction;
+    try {
+      action = this.applyFolderRow(record, null);
+    } catch (err) {
+      console.error('[team-sync] Failed to apply folder change locally:', err);
       return;
     }
-
-    // Upsert into local vault
-    this.applyingRemoteChange = true;
-    try {
-      const folders = this.vault.listFolders();
-      const existing = folders.find(f => f.id === record.id);
-      if (existing) {
-        this.vault.updateFolder(record.id as string, {
-          name: record.name as string,
-          parent_id: (record.parent_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-        });
-      } else {
-        // Create with specific ID via database
-        const db = this.vault.getDatabase();
-        db.insertFolder({
-          id: record.id as string,
-          name: record.name as string,
-          parent_id: (record.parent_id as string) ?? null,
-          sort_order: (record.sort_order as number) ?? 0,
-          icon: (record.icon as string) ?? null,
-          color: (record.color as string) ?? null,
-          created_at: (record.created_at as string) ?? new Date().toISOString(),
-          updated_at: (record.updated_at as string) ?? new Date().toISOString(),
-        });
-      }
-    } catch (err) {
-      console.error('[team-sync] Failed to upsert folder locally:', err);
-    } finally {
-      this.applyingRemoteChange = false;
-    }
-
+    if (action === 'skip') return;
+    const eventType = (payload as { eventType?: string }).eventType;
     this.notifyRenderer('vault:folder-changed', {
       id: record.id,
-      action: (payload as { eventType?: string }).eventType === 'INSERT' ? 'create' : 'update',
+      action: action === 'delete' ? 'delete' : eventType === 'INSERT' ? 'create' : 'update',
     });
   }
 
   private async handlePasswordHistoryChange(payload: Record<string, unknown>): Promise<void> {
     if (!this.vault || !this.vek) return;
-
     const record = (payload as { new?: Record<string, unknown> }).new;
     if (!record) return;
-
-    // Skip own changes
-    if (record.changed_by === this.userId) return;
-
-    // Handle soft-delete
-    if (record.deleted_at) {
-      try {
-        this.vault.deletePasswordHistory(record.id as string);
-      } catch {
-        // Already deleted locally
-      }
-      return;
+    try {
+      this.applyHistoryRow(record);
+    } catch (err) {
+      console.error('[team-sync] Failed to apply password history locally:', err);
     }
+  }
 
-    // Decrypt password
-    const password = record.password_encrypted
-      ? decrypt(Buffer.from(record.password_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
+  /** Applies one server entry row by the shared rule; `seenMarker` null means arrival order. */
+  private applyEntryRow(record: Record<string, unknown>, seenMarker: string | null): RemoteRowAction {
+    const id = record.id as string;
+    const cloud = record.deleted_at ? null : this.decodeCloudEntry(record);
+    const local = this.localEntryContent(id);
+    const facts: RemoteRowFacts = {
+      pendingLocalChange: this.hasPendingLocalChange('entry', id),
+      existsLocally: local !== null,
+      cloudDeleted: cloud === null,
+      sameAsLocal: local !== null && cloud !== null && sameEntryContent(local, cloud),
+      cloudMarker: markerOf(record),
+      seenMarker,
+    };
+    const action = remoteRowAction(facts);
+    let heldWhole = true;
+    if (action === 'delete') {
+      this.asRemote(() => this.vault!.deleteEntry(id));
+      this.seenMarkers().drop('entry', id);
+    } else if (action !== 'skip') {
+      heldWhole = this.writeCloudEntry(record, cloud!, action);
+    }
+    if (heldWhole && marksSeen(facts, action)) this.seenMarkers().set('entry', id, record.updated_at);
+    if (action !== 'skip') this.dropRefused(`entry:${id}`);
+    return action;
+  }
 
-    // Upsert into local vault
+  private applyFolderRow(record: Record<string, unknown>, seenMarker: string | null): RemoteRowAction {
+    const vault = this.vault!;
+    const id = record.id as string;
+    const cloud: TeamFolderContent | null = record.deleted_at ? null : {
+      name: record.name as string,
+      parent_id: (record.parent_id as string) ?? null,
+      sort_order: (record.sort_order as number) ?? 0,
+      icon: (record.icon as string) ?? null,
+      color: (record.color as string) ?? null,
+    };
+    const local = vault.listFolders().find((f) => f.id === id);
+    const facts: RemoteRowFacts = {
+      pendingLocalChange: this.hasPendingLocalChange('folder', id),
+      existsLocally: local !== undefined,
+      cloudDeleted: cloud === null,
+      sameAsLocal: local !== undefined && cloud !== null && sameFolderContent(local, cloud),
+      cloudMarker: markerOf(record),
+      seenMarker,
+    };
+    const action = remoteRowAction(facts);
+    if (action === 'delete') {
+      // Each removed row has its own tombstone. Delete only this folder, letting SQLite
+      // move live children to the root, including credentials still waiting to upload.
+      this.asRemote(() => vault.getDatabase().deleteFolder(id));
+      this.seenMarkers().drop('folder', id);
+    } else if (action === 'update') {
+      this.asRemote(() => vault.updateFolder(id, cloud!));
+    } else if (action === 'insert') {
+      this.asRemote(() => vault.getDatabase().insertFolder({
+        id,
+        ...cloud!,
+        created_at: (record.created_at as string) ?? new Date().toISOString(),
+        updated_at: (record.updated_at as string) ?? new Date().toISOString(),
+      }));
+    }
+    if (marksSeen(facts, action)) this.seenMarkers().set('folder', id, record.updated_at);
+    if (action !== 'skip') this.dropRefused(`folder:${id}`);
+    return action;
+  }
+
+  /** History rows never change once written: present locally means the same. */
+  private applyHistoryRow(record: Record<string, unknown>): RemoteRowAction {
+    const vault = this.vault!;
+    const id = record.id as string;
+    const exists = vault.getPasswordHistoryEntry(id) !== undefined;
+    const action = remoteRowAction({
+      pendingLocalChange: this.hasPendingLocalChange('password_history', id),
+      existsLocally: exists,
+      cloudDeleted: Boolean(record.deleted_at),
+      sameAsLocal: exists,
+      cloudMarker: null,
+      seenMarker: null,
+    });
+    if (action === 'delete') {
+      this.asRemote(() => vault.deletePasswordHistory(id));
+    } else if (action === 'insert') {
+      const password = record.password_encrypted
+        ? decrypt(Buffer.from(record.password_encrypted as string, 'base64'), this.vek!).toString('utf-8')
+        : null;
+      const key = vault.getEncryptionKey();
+      this.asRemote(() => vault.getDatabase().insertPasswordHistory({
+        id,
+        entry_id: record.entry_id as string,
+        username: (record.username as string) ?? null,
+        password_encrypted: password ? encrypt(Buffer.from(password, 'utf-8'), key) : null,
+        changed_at: (record.changed_at as string) ?? new Date().toISOString(),
+        changed_by: (record.changed_by as string) ?? null,
+      }));
+    }
+    if (action !== 'skip') this.dropRefused(`password_history:${id}`);
+    return action;
+  }
+
+  /** Runs a local write made for a server row, so it does not count as a local change to upload. */
+  private asRemote<T>(write: () => T): T {
     this.applyingRemoteChange = true;
     try {
-      const existing = this.vault.getPasswordHistoryEntry(record.id as string);
-      if (!existing) {
-        // Insert via database directly to preserve cloud ID
-        const db = this.vault.getDatabase();
-        const key = this.vault.getEncryptionKey();
-        const passwordEnc = password ? encrypt(Buffer.from(password, 'utf-8'), key) : null;
-
-        db.insertPasswordHistory({
-          id: record.id as string,
-          entry_id: record.entry_id as string,
-          username: (record.username as string) ?? null,
-          password_encrypted: passwordEnc,
-          changed_at: (record.changed_at as string) ?? new Date().toISOString(),
-          changed_by: (record.changed_by as string) ?? null,
-        });
-      }
-    } catch (err) {
-      console.error('[team-sync] Failed to upsert password history locally:', err);
+      return write();
     } finally {
       this.applyingRemoteChange = false;
     }
@@ -821,52 +900,9 @@ export class TeamSyncService {
 
       if (foldersError) throw foldersError;
 
-      // Bail out if stopped while awaiting queries
-      if (this.destroyed || !this.vault) return;
+      const deleted = await this.fetchDeletedIds();
 
-      // Merge folders first (entries may reference them)
-      if (cloudFolders) {
-        this.applyingRemoteChange = true;
-        try {
-          for (const cf of cloudFolders) {
-            if (this.destroyed || !this.vault) break;
-            try {
-              const folders = this.vault.listFolders();
-              const existing = folders.find(f => f.id === cf.id);
-              if (existing) {
-                // Update if cloud is newer
-                if (new Date(cf.updated_at) > new Date(existing.updated_at)) {
-                  this.vault.updateFolder(cf.id, {
-                    name: cf.name,
-                    parent_id: cf.parent_id,
-                    sort_order: cf.sort_order,
-                    icon: cf.icon,
-                    color: cf.color,
-                  });
-                }
-              } else {
-                const db = this.vault.getDatabase();
-                db.insertFolder({
-                  id: cf.id,
-                  name: cf.name,
-                  parent_id: cf.parent_id,
-                  sort_order: cf.sort_order ?? 0,
-                  icon: cf.icon,
-                  color: cf.color,
-                  created_at: cf.created_at,
-                  updated_at: cf.updated_at,
-                });
-              }
-            } catch (err) {
-              console.error('[team-sync] Reconcile folder error:', cf.id, err);
-            }
-          }
-        } finally {
-          this.applyingRemoteChange = false;
-        }
-      }
-
-      // Download and merge password history
+      // Fetch the complete snapshot before checking the active key.
       const { data: cloudHistory, error: historyError } = await this.db
         .from('vault_password_history')
         .select('*')
@@ -877,123 +913,94 @@ export class TeamSyncService {
         console.warn('[team-sync] Failed to download password history:', historyError.message);
       }
 
-      if (cloudHistory && this.vault && !this.destroyed) {
-        this.applyingRemoteChange = true;
-        try {
-          for (const ch of cloudHistory) {
-            if (this.destroyed || !this.vault) break;
-            try {
-              const existing = this.vault.getPasswordHistoryEntry(ch.id);
-              if (!existing) {
-                const password = ch.password_encrypted
-                  ? decrypt(Buffer.from(ch.password_encrypted as string, 'base64'), this.vek!).toString('utf-8')
-                  : null;
-                const db = this.vault.getDatabase();
-                const key = this.vault.getEncryptionKey();
-                const passwordEnc = password ? encrypt(Buffer.from(password, 'utf-8'), key) : null;
+      // Check after all reads. A rotation during any of them invalidates the entire snapshot.
+      if (this.destroyed || !this.vault || !(await this.currentKey())) return;
+      const seen = this.seenMarkers();
 
-                db.insertPasswordHistory({
-                  id: ch.id,
-                  entry_id: ch.entry_id,
-                  username: ch.username ?? null,
-                  password_encrypted: passwordEnc,
-                  changed_at: ch.changed_at ?? new Date().toISOString(),
-                  changed_by: ch.changed_by ?? null,
-                });
-              }
-            } catch (err) {
-              console.warn('[team-sync] Reconcile password history error:', ch.id, err);
-            }
-          }
-        } finally {
-          this.applyingRemoteChange = false;
+      // A child may still be live after a partial delete (for example, a read-only
+      // subfolder). A fresh cache has no local parent for SQLite to detach it from.
+      const atRootIfRemoved = (row: Record<string, unknown>, key: 'parent_id' | 'folder_id') => {
+        const parent = row[key];
+        return typeof parent === 'string' && deleted?.folders.has(parent) ? { ...row, [key]: null } : row;
+      };
+
+      // Folders first (entries may reference them)
+      for (const cf of (cloudFolders ?? []) as Record<string, unknown>[]) {
+        if (this.destroyed || !this.vault) break;
+        try {
+          this.applyFolderRow(atRootIfRemoved(cf, 'parent_id'), seen.get('folder', cf.id as string));
+        } catch (err) {
+          console.error('[team-sync] Reconcile folder error:', cf.id, err);
         }
       }
 
       // Merge entries, parents before the entries that point at them (the local parent_entry_id is a foreign key).
-      if (cloudEntries) {
-        for (const ce of parentsFirst<Record<string, any>>(cloudEntries)) {
-          if (this.destroyed || !this.vault) break;
-          try {
-            await this.mergeCloudEntry(ce);
-          } catch (err) {
-            // Log each failing entry only once per app session
-            if (!decryptFailedEntries.has(ce.id)) {
-              decryptFailedEntries.add(ce.id);
-              const isSqlite = err instanceof Error && err.message.includes('SQLITE');
-              const label = isSqlite ? 'schema error' : 'decrypt failure (stale VEK?)';
-              console.warn(`[team-sync] Skipping entry ${ce.id} — ${label}:`, err);
-            }
+      for (const ce of parentsFirst<Record<string, unknown>>(cloudEntries ?? [])) {
+        if (this.destroyed || !this.vault) break;
+        const id = ce.id as string;
+        try {
+          this.applyEntryRow(atRootIfRemoved(ce, 'folder_id'), seen.get('entry', id));
+        } catch (err) {
+          // Log each failing entry only once per app session
+          if (!decryptFailedEntries.has(id)) {
+            decryptFailedEntries.add(id);
+            const isSqlite = err instanceof Error && err.message.includes('SQLITE');
+            const label = isSqlite ? 'schema error' : 'decrypt failure (stale VEK?)';
+            console.warn(`[team-sync] Skipping entry ${id} — ${label}:`, err);
           }
         }
+      }
+
+      // A fresh cache needs the parent entries before their password history.
+      for (const ch of (cloudHistory ?? []) as Record<string, unknown>[]) {
+        if (this.destroyed || !this.vault) break;
+        try {
+          this.applyHistoryRow(ch);
+        } catch (err) {
+          console.warn('[team-sync] Reconcile password history error:', ch.id, err);
+        }
+      }
+
+      // Rows deleted on the server go here too (Realtime may have missed them).
+      if (deleted && this.vault && !this.destroyed) {
+        this.applyDeletes(deleted);
       }
 
       // Upload local-only entries/folders that are missing from cloud.
       // This handles entries created locally while offline or cleaned up from cloud.
-      // Exclude entries that were soft-deleted in cloud by other members (to avoid
-      // resurrecting intentionally deleted data).
-      if (this.vault && !this.destroyed) {
+      // Without the list of rows deleted in cloud this is skipped, so nothing deleted comes back.
+      if (deleted && this.vault && !this.destroyed) {
         const cloudEntryIds = new Set((cloudEntries ?? []).map((ce: Record<string, unknown>) => ce.id as string));
         const cloudFolderIds = new Set((cloudFolders ?? []).map((cf: Record<string, unknown>) => cf.id as string));
-
-        // Fetch IDs of soft-deleted entries/folders so we don't re-upload them
-        const deletedEntryIds = new Set<string>();
-        const deletedFolderIds = new Set<string>();
-        try {
-          const { data: deletedEntries } = await this.db
-            .from('vault_entries')
-            .select('id')
-            .eq('vault_id', this.teamVaultId)
-            .not('deleted_at', 'is', null);
-          if (deletedEntries) {
-            for (const de of deletedEntries) deletedEntryIds.add(de.id as string);
+        const localFolders = this.vault.listFolders();
+        for (const lf of localFolders) {
+          const key = `folder:${lf.id}`;
+          const backoff = this.uploadBackoff.get(key);
+          const inBackoff = backoff != null && Date.now() < backoff.retryAfter;
+          if (!cloudFolderIds.has(lf.id) && !deleted.folders.has(lf.id) && !inBackoff) {
+            this.dirtySet.add(key);
           }
-
-          const { data: deletedFolders } = await this.db
-            .from('vault_folders')
-            .select('id')
-            .eq('vault_id', this.teamVaultId)
-            .not('deleted_at', 'is', null);
-          if (deletedFolders) {
-            for (const df of deletedFolders) deletedFolderIds.add(df.id as string);
-          }
-        } catch {
-          // If we can't fetch deleted IDs, skip the local-only upload to be safe
         }
 
-        if (this.vault && !this.destroyed) {
-          const localFolders = this.vault.listFolders();
-          for (const lf of localFolders) {
-            if (this.destroyed) break;
-            const key = `folder:${lf.id}`;
-            const backoff = this.uploadBackoff.get(key);
-            const inBackoff = backoff != null && Date.now() < backoff.retryAfter;
-            if (!cloudFolderIds.has(lf.id) && !deletedFolderIds.has(lf.id) && !inBackoff) {
-              this.dirtySet.add(key);
-            }
+        const localEntries = this.vault.listEntries();
+        for (const le of localEntries) {
+          const key = `entry:${le.id}`;
+          const backoff = this.uploadBackoff.get(key);
+          const inBackoff = backoff != null && Date.now() < backoff.retryAfter;
+          if (!cloudEntryIds.has(le.id) && !deleted.entries.has(le.id) && !inBackoff) {
+            this.dirtySet.add(key);
           }
+        }
 
-          const localEntries = this.vault.listEntries();
-          for (const le of localEntries) {
-            if (this.destroyed) break;
-            const key = `entry:${le.id}`;
-            const backoff = this.uploadBackoff.get(key);
-            const inBackoff = backoff != null && Date.now() < backoff.retryAfter;
-            if (!cloudEntryIds.has(le.id) && !deletedEntryIds.has(le.id) && !inBackoff) {
-              this.dirtySet.add(key);
-            }
-          }
-
-          if (this.dirtySet.size > 0) {
-            console.log(`[team-sync] Uploading ${this.dirtySet.size} local-only items to cloud:`, Array.from(this.dirtySet));
-            this.scheduleDebouncedUpload();
-          }
+        if (this.dirtySet.size > 0) {
+          console.log(`[team-sync] Uploading ${this.dirtySet.size} local-only items to cloud:`, Array.from(this.dirtySet));
+          this.scheduleDebouncedUpload();
         }
       }
 
-      // Flush offline queue if we had pending changes
+      // The server answered: changes made meanwhile go up now.
+      this.offlineQueue.setOffline(false);
       if (this.offlineQueue.size > 0) {
-        this.offlineQueue.setOffline(false);
         const pending = this.offlineQueue.drain();
         for (const m of pending) {
           const key = `${m.entityType}:${m.entityId}`;
@@ -1017,106 +1024,188 @@ export class TeamSyncService {
 
       this.notifyRenderer('vault:entries-refreshed', {});
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      if (this.destroyed) return;
+      const msg = errorText(err);
       console.error('[team-sync] Reconcile error:', msg);
       this.setState({ status: 'error', error: msg });
 
-      if (this.isNetworkError(err)) {
+      if (isLinkFailure(err)) {
         this.goOffline();
       }
     } finally {
       this.reconciling = false;
     }
+    // A flush skipped while the reconcile ran, or changes it found to send.
+    if (!this.destroyed && this.vault) this.uploadWaiting();
   }
 
-  private async mergeCloudEntry(cloudEntry: Record<string, unknown>): Promise<void> {
-    if (!this.vault || !this.vek) return;
+  /** Ids of rows soft-deleted on the server, or null when any list could not be read. */
+  private async fetchDeletedIds(): Promise<{ entries: Set<string>; folders: Set<string>; history: Set<string> } | null> {
+    const ids = async (table: string): Promise<Set<string> | null> => {
+      const { data, error } = await this.db!
+        .from(table)
+        .select('id')
+        .eq('vault_id', this.teamVaultId!)
+        .not('deleted_at', 'is', null);
+      if (error || !data) return null;
+      return new Set((data as Record<string, unknown>[]).map((r) => r.id as string));
+    };
+    const [entries, folders, history] = [await ids('vault_entries'), await ids('vault_folders'), await ids('vault_password_history')];
+    return entries && folders && history ? { entries, folders, history } : null;
+  }
 
-    // Decrypt sensitive fields
-    const password = cloudEntry.password_encrypted
-      ? decrypt(Buffer.from(cloudEntry.password_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const privateKey = cloudEntry.private_key_encrypted
-      ? decrypt(Buffer.from(cloudEntry.private_key_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const totpSecret = cloudEntry.totp_secret_encrypted
-      ? decrypt(Buffer.from(cloudEntry.totp_secret_encrypted as string, 'base64'), this.vek).toString('utf-8')
-      : null;
-    const config = cloudEntry.config_encrypted
-      ? JSON.parse(decrypt(Buffer.from(cloudEntry.config_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : {};
-    const tags = cloudEntry.tags_encrypted
-      ? JSON.parse(decrypt(Buffer.from(cloudEntry.tags_encrypted as string, 'base64'), this.vek).toString('utf-8'))
-      : [];
-
-    this.applyingRemoteChange = true;
-    try {
+  private applyDeletes(deleted: { entries: Set<string>; folders: Set<string>; history: Set<string> }): void {
+    const vault = this.vault!;
+    const gone = { deleted_at: 'deleted' };
+    for (const e of vault.listEntries()) {
+      if (!deleted.entries.has(e.id)) continue;
       try {
-        const existing = this.vault.getEntryMeta(cloudEntry.id as string);
-        // Update if cloud is newer (last-write-wins)
-        if (new Date(cloudEntry.updated_at as string) > new Date(existing.updated_at)) {
-          this.vault.updateEntry(cloudEntry.id as string, {
-            name: cloudEntry.name as string,
-            entry_type: cloudEntry.entry_type as 'ssh' | 'rdp' | 'vnc' | 'web' | 'credential',
-            folder_id: (cloudEntry.folder_id as string) ?? null,
-            parent_entry_id: (cloudEntry.parent_entry_id as string) ?? null,
-            sort_order: (cloudEntry.sort_order as number) ?? 0,
-            host: (cloudEntry.host as string) ?? null,
-            port: (cloudEntry.port as number) ?? null,
-            username: (cloudEntry.username as string) ?? null,
-            domain: (cloudEntry.domain as string) ?? null,
-            icon: (cloudEntry.icon as string) ?? null,
-            color: (cloudEntry.color as string) ?? null,
-            notes: (cloudEntry.notes as string) ?? null,
-            password,
-            private_key: privateKey,
-            totp_secret: totpSecret,
-            config,
-            tags,
-            is_favorite: cloudEntry.is_favorite as boolean,
-          });
-        }
-      } catch {
-        // Entry doesn't exist locally — create via database for preserving cloud ID
-        const db = this.vault.getDatabase();
-        const key = this.vault.getEncryptionKey();
-
-        const passwordEnc = password ? encrypt(Buffer.from(password, 'utf-8'), key) : null;
-        const privateKeyEnc = privateKey ? encrypt(Buffer.from(privateKey, 'utf-8'), key) : null;
-        const totpSecretEnc = totpSecret ? encrypt(Buffer.from(totpSecret, 'utf-8'), key) : null;
-
-        db.insertEntry({
-          id: cloudEntry.id as string,
-          name: cloudEntry.name as string,
-          entry_type: cloudEntry.entry_type as string,
-          folder_id: (cloudEntry.folder_id as string) ?? null,
-          parent_entry_id: (cloudEntry.parent_entry_id as string) ?? null,
-          sort_order: (cloudEntry.sort_order as number) ?? 0,
-          host: (cloudEntry.host as string) ?? null,
-          port: (cloudEntry.port as number) ?? null,
-          credential_id: (cloudEntry.credential_id as string) ?? null,
-          username: (cloudEntry.username as string) ?? null,
-          password_encrypted: passwordEnc,
-          domain: (cloudEntry.domain as string) ?? null,
-          private_key_encrypted: privateKeyEnc,
-          totp_secret_encrypted: totpSecretEnc,
-          icon: (cloudEntry.icon as string) ?? null,
-          color: (cloudEntry.color as string) ?? null,
-          config: JSON.stringify(config),
-          tags: JSON.stringify(tags),
-          is_favorite: cloudEntry.is_favorite ? 1 : 0,
-          notes: (cloudEntry.notes as string) ?? null,
-          credential_type: (cloudEntry.credential_type as string) ?? null,
-          created_at: (cloudEntry.created_at as string) ?? new Date().toISOString(),
-          updated_at: (cloudEntry.updated_at as string) ?? new Date().toISOString(),
-        });
+        this.applyEntryRow({ id: e.id, ...gone }, null);
+      } catch (err) {
+        console.warn('[team-sync] Reconcile entry delete error:', e.id, err);
       }
-    } finally {
-      this.applyingRemoteChange = false;
+    }
+    for (const h of vault.getDatabase().listAllPasswordHistory()) {
+      if (!deleted.history.has(h.id)) continue;
+      try {
+        this.applyHistoryRow({ id: h.id, ...gone });
+      } catch (err) {
+        console.warn('[team-sync] Reconcile password history delete error:', h.id, err);
+      }
+    }
+    for (const f of vault.listFolders()) {
+      if (!deleted.folders.has(f.id)) continue;
+      try {
+        this.applyFolderRow({ id: f.id, ...gone }, null);
+      } catch (err) {
+        console.warn('[team-sync] Reconcile folder delete error:', f.id, err);
+      }
+    }
+  }
+
+  private decodeCloudEntry(row: Record<string, unknown>): TeamEntryContent {
+    const vek = this.vek!;
+    const open = (field: unknown): string | null =>
+      field ? decrypt(Buffer.from(field as string, 'base64'), vek).toString('utf-8') : null;
+    const config = open(row.config_encrypted);
+    const tags = open(row.tags_encrypted);
+    return {
+      name: row.name as string,
+      entry_type: row.entry_type as string,
+      folder_id: (row.folder_id as string) ?? null,
+      parent_entry_id: (row.parent_entry_id as string) ?? null,
+      sort_order: (row.sort_order as number) ?? 0,
+      host: (row.host as string) ?? null,
+      port: (row.port as number) ?? null,
+      username: (row.username as string) ?? null,
+      domain: (row.domain as string) ?? null,
+      icon: (row.icon as string) ?? null,
+      color: (row.color as string) ?? null,
+      notes: (row.notes as string) ?? null,
+      password: open(row.password_encrypted),
+      private_key: open(row.private_key_encrypted),
+      totp_secret: open(row.totp_secret_encrypted),
+      config: config === null ? {} : JSON.parse(config),
+      tags: tags === null ? [] : JSON.parse(tags),
+      is_favorite: Boolean(row.is_favorite),
+      credential_id: (row.credential_id as string) ?? null,
+      credential_type: (row.credential_type as string) ?? null,
+    };
+  }
+
+  private localEntryContent(id: string): TeamEntryContent | null {
+    let e;
+    try {
+      e = this.vault!.getEntry(id);
+    } catch {
+      return null;
+    }
+    return {
+      name: e.name, entry_type: e.entry_type, folder_id: e.folder_id, parent_entry_id: e.parent_entry_id,
+      sort_order: e.sort_order, host: e.host, port: e.port, username: e.username, domain: e.domain,
+      icon: e.icon, color: e.color, notes: e.notes, password: e.password, private_key: e.private_key,
+      totp_secret: e.totp_secret, config: e.config, tags: e.tags, is_favorite: e.is_favorite,
+      credential_id: e.credential_id, credential_type: e.credential_type,
+    };
+  }
+
+  /**
+   * Writes a cloud row into the local vault without it counting as a local change to upload.
+   * Returns false when the local copy could not hold all of it: a linked credential that is not
+   * here yet is left out (the local link is a foreign key) and taken at a later pass.
+   */
+  private writeCloudEntry(row: Record<string, unknown>, cloud: TeamEntryContent, action: 'insert' | 'update'): boolean {
+    const vault = this.vault!;
+    const linkHere = cloud.credential_id !== null && this.localEntryExists(cloud.credential_id);
+    const c = { ...cloud, credential_id: linkHere ? cloud.credential_id : null };
+    this.asRemote(() => {
+      if (action === 'update') {
+        vault.updateEntry(row.id as string, { ...c, entry_type: c.entry_type as EntryType });
+        return;
+      }
+      // createEntry would pick a new id; the cloud id must be kept.
+      const key = vault.getEncryptionKey();
+      const seal = (text: string | null) => (text ? encrypt(Buffer.from(text, 'utf-8'), key) : null);
+      vault.getDatabase().insertEntry({
+        id: row.id as string,
+        name: c.name,
+        entry_type: c.entry_type,
+        folder_id: c.folder_id,
+        parent_entry_id: c.parent_entry_id,
+        sort_order: c.sort_order,
+        host: c.host,
+        port: c.port,
+        credential_id: c.credential_id,
+        username: c.username,
+        password_encrypted: seal(c.password),
+        domain: c.domain,
+        private_key_encrypted: seal(c.private_key),
+        totp_secret_encrypted: seal(c.totp_secret),
+        icon: c.icon,
+        color: c.color,
+        config: JSON.stringify(c.config),
+        tags: JSON.stringify(c.tags),
+        is_favorite: c.is_favorite ? 1 : 0,
+        notes: c.notes,
+        credential_type: c.credential_type,
+        created_at: (row.created_at as string) ?? new Date().toISOString(),
+        updated_at: (row.updated_at as string) ?? new Date().toISOString(),
+      });
+    });
+    return c.credential_id === cloud.credential_id;
+  }
+
+  private localRefs(): LocalRefs {
+    const vault = this.vault!;
+    const folders = new Map(vault.listFolders().map((f) => [f.id, f.parent_id]));
+    const entries = new Map(vault.listEntries().map((e) => [e.id, [e.parent_entry_id, e.credential_id] as const]));
+    return {
+      folderParent: (id) => folders.get(id) ?? null,
+      entryRefs: (id) => entries.get(id) ?? [],
+    };
+  }
+
+  private localEntryExists(id: string): boolean {
+    try {
+      this.vault!.getEntryMeta(id);
+      return true;
+    } catch {
+      return false;
     }
   }
 
   // ---------- Offline / Reconnect ----------
+
+  private queueWhileOffline(key: string): void {
+    const sep = key.indexOf(':');
+    this.offlineQueue.enqueue({
+      entityType: key.slice(0, sep) as QueuedMutation['entityType'],
+      action: 'update',
+      entityId: key.slice(sep + 1),
+      timestamp: Date.now(),
+    });
+    this.setState({ pendingChanges: this.offlineQueue.size });
+  }
 
   private goOffline(): void {
     this.offlineQueue.setOffline(true);
@@ -1151,15 +1240,6 @@ export class TeamSyncService {
 
   // ---------- Helpers ----------
 
-  private isNetworkError(err: unknown): boolean {
-    if (err instanceof Error) {
-      const msg = err.message.toLowerCase();
-      return msg.includes('network') || msg.includes('fetch') || msg.includes('timeout')
-        || msg.includes('econnrefused') || msg.includes('enotfound');
-    }
-    return false;
-  }
-
   private setState(partial: Partial<TeamSyncState>): void {
     this.state = { ...this.state, ...partial };
     this.notifyRenderer('vault:sync-state-changed', this.state);
@@ -1175,4 +1255,16 @@ export class TeamSyncService {
       }
     }
   }
+}
+
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object' && err !== null && typeof (err as { message?: unknown }).message === 'string') {
+    return (err as { message: string }).message;
+  }
+  return String(err);
+}
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('Entry not found');
 }

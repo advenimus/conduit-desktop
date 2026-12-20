@@ -2,164 +2,64 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version tag (e.g. v0.1.0)'
+      release_id:
+        description: 'Draft ID from the tagged build. Dispatch on that same tag.'
+        type: string
         required: true
-
-# Cancel in-progress runs for the same ref
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+      reviewed_sha:
+        description: 'Full reviewed commit SHA'
+        type: string
+        required: true
+      reviewed_digest:
+        description: 'Exact draft digest from the successful build summary'
+        type: string
+        required: true
+      accept_unsigned_windows:
+        description: 'I explicitly approve distribution of an unsigned Windows installer for this version'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+
+# A release in progress must finish before another version can become latest.
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
 
 jobs:
-  # ── Create draft release so build jobs can upload directly ─────────
-  create-release:
+  validate:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    name: Create draft release
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      release_id: ${{ steps.create.outputs.release_id }}
-      upload_url: ${{ steps.create.outputs.upload_url }}
-
     steps:
-      - name: Determine version tag
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Check out release notes
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: docs/releases
-          sparse-checkout-cone-mode: true
-
-      # Cone mode always checks out root files, so package.json is here.
-      - name: Check the tag matches package.json
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          if [ "$TAG" != "v$VERSION" ]; then
-            echo "::error::Tag $TAG does not match package.json version $VERSION. Tag v$VERSION, or bump package.json first."
-            exit 1
-          fi
-          echo "Tag $TAG matches package.json version $VERSION"
-
-      - name: Delete old artifacts
-        uses: actions/github-script@v7
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/releases
+            scripts/release
+      - name: Verify tag, lockfile, release notes and main ancestry
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const artifacts = await github.paginate(
-              github.rest.actions.listArtifactsForRepo,
-              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
-            );
-            for (const artifact of artifacts) {
-              await github.rest.actions.deleteArtifact({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                artifact_id: artifact.id,
-              });
-            }
-            console.log(`Deleted ${artifacts.length} old artifacts`);
+            const gate = require('./scripts/release/github.cjs');
+            const spec = gate.readVersion();
+            gate.notes(spec, context.sha, 'Valid');
+            await gate.checkSource(github, context, spec);
+            await gate.checkReleases(github, context.repo, spec);
 
-      - name: Create draft release
-        id: create
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const tag = '${{ steps.version.outputs.tag }}';
-            const { owner, repo } = context.repo;
-            const isPrerelease = /beta|alpha|rc/.test(tag);
-
-            // Delete existing release if re-running
-            try {
-              const { data: existing } = await github.rest.repos.getReleaseByTag({ owner, repo, tag });
-              await github.rest.repos.deleteRelease({ owner, repo, release_id: existing.id });
-              console.log(`Deleted existing release for ${tag}`);
-            } catch (e) {
-              if (e.status !== 404) throw e;
-            }
-
-            // For workflow_dispatch, create the tag ourselves. For tag push,
-            // the tag already exists at the triggering ref.
-            if (context.eventName === 'workflow_dispatch') {
-              try {
-                await github.rest.git.deleteRef({ owner, repo, ref: `tags/${tag}` });
-                console.log(`Deleted existing tag ${tag}`);
-              } catch (e) {
-                if (e.status !== 422 && e.status !== 404) throw e;
-              }
-              const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
-              await github.rest.git.createRef({
-                owner, repo,
-                ref: `refs/tags/${tag}`,
-                sha: mainRef.object.sha,
-              });
-              console.log(`Created tag ${tag} at ${mainRef.object.sha.substring(0, 7)}`);
-            }
-
-            const downloads = [
-              '### Downloads',
-              '',
-              '| Platform | File |',
-              '|----------|------|',
-              '| macOS (Apple Silicon) | `.dmg` installer |',
-              '| Windows (x64) | `.exe` installer |',
-              '| Linux (x64) | `.AppImage` or `.deb` |',
-              '',
-              '---',
-              '*Auto-update is built in — existing installations will update automatically.*',
-            ].join('\n');
-
-            // Hand-written notes live in docs/releases/<tag>.md. Without one,
-            // fall back to GitHub's generated list of merged PRs.
-            const notesPath = `docs/releases/${tag}.md`;
-            let notes;
-            if (fs.existsSync(notesPath)) {
-              notes = fs.readFileSync(notesPath, 'utf8').trim();
-              console.log(`Using ${notesPath}`);
-            } else {
-              core.warning(`No ${notesPath}; falling back to generated notes`);
-              const { data: generated } = await github.rest.repos.generateReleaseNotes({
-                owner, repo, tag_name: tag,
-              });
-              notes = `## Conduit ${tag}\n\n${generated.body}`;
-            }
-
-            const { data: release } = await github.rest.repos.createRelease({
-              owner, repo,
-              tag_name: tag,
-              target_commitish: 'main',
-              name: `Conduit ${tag}`,
-              draft: true,
-              prerelease: isPrerelease,
-              body: `${notes}\n\n${downloads}`,
-            });
-            console.log(`Created draft release: ${release.html_url}`);
-            core.setOutput('release_id', release.id.toString());
-            core.setOutput('upload_url', release.upload_url);
-
-  # ── Build FreeRDP + App + upload to release (single job per platform) ──
   build:
-    needs: [create-release]
+    if: github.event_name == 'push'
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             platform: darwin
             arch: arm64
             eb_flags: --mac --arm64
@@ -181,7 +81,10 @@ jobs:
     name: Build (${{ matrix.platform }}-${{ matrix.arch }})
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       # ── FreeRDP bundle cache (keyed by source hash) ──────────────────
       # GitHub Actions cache for the built FreeRDP bundle dir. Auto-saves
@@ -191,18 +94,18 @@ jobs:
       - name: Restore FreeRDP bundle (Unix)
         if: matrix.platform != 'win32'
         id: freerdp-bundle-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/bundle/${{ matrix.platform }}
-          key: freerdp-bundle-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/src/**', 'freerdp-helper/CMakeLists.txt', 'freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/**') }}
+          key: freerdp-bundle-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.os }}-${{ hashFiles('freerdp-helper/src/**', 'freerdp-helper/CMakeLists.txt', 'freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/**') }}
 
       - name: Restore FreeRDP bundle (Windows)
         if: matrix.platform == 'win32'
         id: freerdp-bundle-cache-win
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/bundle/${{ matrix.platform }}
-          key: freerdp-bundle-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/src/**', 'freerdp-helper/CMakeLists.txt', 'freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/**') }}
+          key: freerdp-bundle-${{ matrix.platform }}-${{ matrix.arch }}-${{ matrix.os }}-${{ hashFiles('freerdp-helper/src/**', 'freerdp-helper/CMakeLists.txt', 'freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/**') }}
 
       # ── Platform setup (only when FreeRDP needs building) ────────────
       - name: Install build tools (macOS)
@@ -211,7 +114,7 @@ jobs:
 
       - name: Set up MSVC (Windows)
         if: matrix.platform == 'win32'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       - name: Install build tools (Linux)
         if: matrix.platform == 'linux' && steps.freerdp-bundle-cache.outputs.cache-hit != 'true'
@@ -224,21 +127,21 @@ jobs:
       # ── Cache FreeRDP compiled deps (OpenSSL, FFmpeg, etc.) ──────────
       - name: Cache FreeRDP deps (Unix)
         if: matrix.platform != 'win32' && steps.freerdp-bundle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/deps/install
-          key: freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/build-freerdp.sh') }}
+          key: freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/macos-min-version.sh') }}
           restore-keys: |
             freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-
 
       - name: Cache FreeRDP deps (Windows)
         if: matrix.platform == 'win32' && steps.freerdp-bundle-cache-win.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/deps/install
-          key: freerdp-deps-win32-x64-${{ hashFiles('freerdp-helper/scripts/build-windows.ps1') }}
+          key: freerdp-deps-win32-x64-vs2022-${{ hashFiles('freerdp-helper/scripts/build-windows.ps1') }}
           restore-keys: |
-            freerdp-deps-win32-x64-
+            freerdp-deps-win32-x64-vs2022-
 
       # ── Build FreeRDP (skipped when bundle is cached) ────────────────
       - name: Build FreeRDP (macOS)
@@ -264,12 +167,14 @@ jobs:
 
       - name: Verify FreeRDP bundle (Unix)
         if: matrix.platform != 'win32'
+        env:
+          CACHE_HIT: ${{ steps.freerdp-bundle-cache.outputs.cache-hit }}
         run: |
           BUNDLE_DIR="freerdp-helper/bundle/${{ matrix.platform }}"
           echo "=== FreeRDP bundle (${{ matrix.platform }}) ==="
           ls -lh "$BUNDLE_DIR/"
           file "$BUNDLE_DIR/conduit-freerdp"
-          if [ "${{ steps.freerdp-bundle-cache.outputs.cache-hit }}" = "true" ]; then
+          if [ "$CACHE_HIT" = "true" ]; then
             echo "(restored from cache)"
           else
             echo "(freshly built)"
@@ -317,6 +222,8 @@ jobs:
       - name: Verify FreeRDP bundle (Windows)
         if: matrix.platform == 'win32'
         shell: powershell
+        env:
+          CACHE_HIT: ${{ steps.freerdp-bundle-cache-win.outputs.cache-hit }}
         run: |
           $bundleDir = "freerdp-helper\bundle\win32"
           Write-Host "=== FreeRDP bundle (win32) ==="
@@ -337,7 +244,7 @@ jobs:
             Write-Host "ERROR: Bundle dir not found at $bundleDir"
             exit 1
           }
-          if ("${{ steps.freerdp-bundle-cache-win.outputs.cache-hit }}" -eq "true") {
+          if ($env:CACHE_HIT -eq "true") {
             Write-Host "(restored from cache)"
           } else {
             Write-Host "(freshly built)"
@@ -345,14 +252,14 @@ jobs:
 
       # ── Build Electron app ──────────────────────────────────────────
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
 
       # ── Cache Electron binary download ──────────────────────────────
       - name: Cache Electron binary
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/electron
@@ -364,7 +271,7 @@ jobs:
 
       # Python is needed for node-gyp (builds native modules like node-pty).
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
 
@@ -373,9 +280,9 @@ jobs:
       # supports Build Tools discovery, and tell npm to use it.
       - name: Configure node-gyp for VS Build Tools (Windows)
         if: matrix.platform == 'win32'
-        shell: powershell
+        shell: pwsh
         run: |
-          npm install -g node-gyp@latest
+          npm install -g node-gyp@12.4.0
           $globalNodeGyp = Join-Path (npm root -g) "node-gyp\bin\node-gyp.js"
           Write-Host "Global node-gyp: $(node $globalNodeGyp --version) at $globalNodeGyp"
           echo "npm_config_node_gyp=$globalNodeGyp" >> $env:GITHUB_ENV
@@ -384,18 +291,46 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check library patches are applied
+        run: npx vitest run electron/__tests__/dependency-patches.test.ts
+
       - name: Build MCP server
         working-directory: mcp
         run: |
           npm ci
           npm run build
 
+      # MCP tests, the relay and the server function have their own tsconfig (tests included), outside the app's tsc.
+      - name: Type-check MCP server with its tests
+        if: matrix.platform == 'linux'
+        working-directory: mcp
+        run: npm run typecheck
+
+      - name: Type-check relay
+        if: matrix.platform == 'linux'
+        working-directory: relay
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Type-check server function
+        if: matrix.platform == 'linux'
+        working-directory: appwrite
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Exercise release and update policies
+        if: matrix.platform == 'linux'
+        run: |
+          npx vitest run scripts/__tests__/release-policy.test.mjs electron/services/__tests__/update-channel.test.ts electron/ipc/__tests__/updater-beta-off.test.ts
+
       - name: Build app
         run: npm run build
 
       - name: Install .NET SDK (Windows)
         if: matrix.platform == 'win32'
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '8.0.x'
 
@@ -411,94 +346,91 @@ jobs:
             Write-Host ("  {0} - {1:N1} KB" -f $_.Name, ($_.Length / 1KB))
           }
 
-      - name: Package with electron-builder
-        run: npx electron-builder ${{ matrix.eb_flags }} --publish never
+      - name: Package, sign and notarize on macOS
+        if: matrix.platform == 'darwin'
+        run: npx electron-builder ${{ matrix.eb_flags }} --publish never -c.forceCodeSigning=true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # macOS code signing (ignored on other platforms)
-          CSC_LINK: ${{ matrix.platform == 'darwin' && secrets.CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.CSC_KEY_PASSWORD || '' }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.platform == 'darwin' && 'true' || 'false' }}
-          # macOS notarization (ignored on other platforms)
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      # ── Upload directly to release (no artifacts needed) ──────────────
-      - name: Upload installers to release
-        uses: actions/github-script@v7
+      - name: Verify both delivered Mac apps
+        if: matrix.platform == 'darwin'
+        run: bash scripts/release/verify-mac.sh
+
+      - name: Package Windows or Linux
+        if: matrix.platform != 'darwin'
+        run: npx electron-builder ${{ matrix.eb_flags }} --publish never
+
+      - name: Record Authenticode result
+        if: matrix.platform == 'win32'
+        shell: pwsh
+        run: |
+          $file = "release/Conduit-Setup-$($env:GITHUB_REF_NAME.Substring(1)).exe"
+          $signature = Get-AuthenticodeSignature -LiteralPath $file
+          if ($signature.Status -notin @('Valid', 'NotSigned')) { throw "Invalid Windows signature: $($signature.Status)" }
+          "WINDOWS_SIGNATURE=$($signature.Status)" >> $env:GITHUB_ENV
+
+      - name: Verify Linux package architecture
+        if: matrix.platform == 'linux'
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          test "$(dpkg-deb -f "release/conduit_${version}_amd64.deb" Architecture)" = amd64
+          file "release/Conduit-$version.AppImage" | grep -q 'ELF 64-bit.*x86-64'
+
+      - name: Validate files, installer checksums and updater metadata
+        run: node scripts/release/prepare.cjs
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          script: |
-            const fs = require('fs');
-            const path = require('path');
-            const { owner, repo } = context.repo;
-            const releaseId = parseInt('${{ needs.create-release.outputs.release_id }}', 10);
-            const platform = '${{ matrix.platform }}';
+          name: desktop-${{ matrix.platform }}
+          path: verified/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
 
-            // Get current assets on the release (for clobber on rerun)
-            const { data: release } = await github.rest.repos.getRelease({ owner, repo, release_id: releaseId });
-
-            // Define which files to upload per platform
-            const patterns = {
-              darwin: ['*.dmg', '*.dmg.blockmap', '*-mac.zip', '*-mac.zip.blockmap', 'latest-mac.yml'],
-              win32: ['*Setup*.exe', '*Setup*.exe.blockmap', 'latest.yml'],
-              linux: ['*.AppImage', '*.deb', 'latest-linux.yml'],
-            };
-
-            const releaseDir = 'release';
-            const files = fs.readdirSync(releaseDir);
-            const toUpload = [];
-
-            for (const pattern of patterns[platform] || []) {
-              const regex = new RegExp('^' + pattern.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
-              for (const file of files) {
-                if (regex.test(file) && !toUpload.includes(file)) {
-                  toUpload.push(file);
-                }
-              }
-            }
-
-            console.log(`Uploading ${toUpload.length} files for ${platform}:`, toUpload);
-
-            for (const file of toUpload) {
-              const filePath = path.join(releaseDir, file);
-              const stat = fs.statSync(filePath);
-              const data = fs.readFileSync(filePath);
-
-              // Delete existing asset with same name (for reruns)
-              const existing = release.assets.find(a => a.name === file);
-              if (existing) {
-                await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: existing.id });
-                console.log(`  Replaced: ${file}`);
-              }
-
-              await github.rest.repos.uploadReleaseAsset({
-                owner, repo,
-                release_id: releaseId,
-                name: file,
-                data,
-                headers: { 'content-type': 'application/octet-stream', 'content-length': stat.size },
-              });
-              console.log(`  Uploaded: ${file} (${(stat.size / 1024 / 1024).toFixed(1)} MB)`);
-            }
-
-  # ── Publish (undraft) the release ──────────────────────────────────
-  publish-release:
-    needs: [create-release, build]
+  draft:
+    if: github.event_name == 'push'
+    needs: [validate, build]
     runs-on: ubuntu-latest
-    name: Publish Release
-
+    permissions:
+      contents: write
     steps:
-      - name: Publish release
-        uses: actions/github-script@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/releases
+            scripts/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: desktop-*
+          path: release-input
+      - name: Upload and verify draft release
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const releaseId = parseInt('${{ needs.create-release.outputs.release_id }}', 10);
-            const { owner, repo } = context.repo;
-            const { data: release } = await github.rest.repos.getRelease({ owner, repo, release_id: releaseId });
-            // A beta must never become the "latest" release that stable users update from.
-            await github.rest.repos.updateRelease({
-              owner, repo, release_id: releaseId, draft: false,
-              make_latest: release.prerelease ? 'false' : 'true',
-            });
-            console.log(`Release published (prerelease: ${release.prerelease})`);
+            await require('./scripts/release/github.cjs').draft(github, context, core);
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'
+    environment: desktop-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/releases
+            scripts/release
+      - name: Recheck the approved commit, draft and uploaded bytes before publishing
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            await require('./scripts/release/github.cjs').publish(github, context);

@@ -1,20 +1,16 @@
 import type { AiActivityItem, AiActivityOutcome } from "../../../types/dashboard";
-import type { BadgeTone } from "../../ui";
+import type { StatusTone } from "../../ui";
 
-/** "terminal_execute" becomes "Terminal execute"; "kb_write" becomes "Knowledge write". */
-export function toolLabel(tool: string): string {
-  const words = tool.replace(/^kb_/, "knowledge_").replace(/_/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
+export { actionLabel } from "../../agent-activity/activityLabels";
 
-export const OUTCOME_BADGES: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: BadgeTone }>> = {
+export const OUTCOME_LABELS: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: StatusTone }>> = {
   error: { text: "Failed", tone: "danger" },
   rate_limited: { text: "Rate limited", tone: "warning" },
   access_denied: { text: "Denied", tone: "danger" },
 };
 
-export function outcomeBadge(outcome: AiActivityOutcome): { text: string; tone: BadgeTone } | null {
-  return outcome === "success" ? null : OUTCOME_BADGES[outcome];
+export function outcomeLabel(outcome: AiActivityOutcome): { text: string; tone: StatusTone } | null {
+  return outcome === "success" ? null : OUTCOME_LABELS[outcome];
 }
 
 /** The entry name for entryId, else the session title for sessionId, else null. */

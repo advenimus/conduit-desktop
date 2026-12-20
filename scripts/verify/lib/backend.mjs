@@ -103,6 +103,31 @@ export async function passwordSession(user) {
   return { userId: session.userId, sessionSecret: session.secret };
 }
 
+/**
+ * A relay token for `linkId` minted with the session `sessionSecret`, as the apps mint one
+ * (`relay_token`). Throws, with the server's error code as `code`, when it gives none.
+ */
+export async function relayTokenForSession(sessionSecret, linkId) {
+  const env = stackEnv();
+  const client = new Client().setEndpoint(env.APPWRITE_ENDPOINT).setProject(env.APPWRITE_PROJECT_ID).setSession(sessionSecret);
+  const { data, error } = await new ConduitDb(functionTransport(client), directFiles(client)).rpc('relay_token', { p_id: linkId });
+  if (error || typeof data?.token !== 'string') {
+    throw Object.assign(new Error(`the server gave no relay token (${error?.code ?? 'no token'})`), { code: error?.code ?? null });
+  }
+  return data.token;
+}
+
+/** A relay token for `linkId` of `user`, minted with a fresh password session. */
+export async function relayToken(user, linkId) {
+  const { sessionSecret } = await passwordSession(user);
+  return relayTokenForSession(sessionSecret, linkId);
+}
+
+/** Ends every session of a user on the server, as "sign out everywhere" or an admin would. */
+export async function endSessions(userId) {
+  await new Users(adminClient()).deleteSessions({ userId });
+}
+
 /** The api function as `user` (row rules on), for checks of what the server refuses. */
 export async function userDb(user) {
   const { sessionSecret } = await passwordSession(user);
@@ -134,17 +159,26 @@ async function deleteUser(id) {
   await new Users(adminClient()).delete({ userId: id });
 }
 
+/**
+ * Users deleted at once. A full run makes about 150 users and each delete takes some 300 ms, so one
+ * at a time outlasts the cleanup step's limit (run-context.mjs).
+ */
+const DELETE_AT_ONCE = 8;
+
 /** Deletes every user this process created and their cloud backups. Lease rows go with them. */
 export async function deleteTestUsers() {
   const failures = [];
-  while (created.length > 0) {
-    const { id, email } = created.pop();
-    try {
-      await deleteUser(id);
-    } catch (err) {
-      failures.push(`${email}: ${err.message}`);
+  const worker = async () => {
+    while (created.length > 0) {
+      const { id, email } = created.pop();
+      try {
+        await deleteUser(id);
+      } catch (err) {
+        failures.push(`${email}: ${err.message}`);
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: DELETE_AT_ONCE }, worker));
   if (failures.length > 0) throw new Error(`Could not delete test users:\n  ${failures.join('\n  ')}`);
 }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import SyncBanners from "../SyncBanners";
 import { useSyncStore } from "../../../stores/syncStore";
@@ -23,6 +23,7 @@ function stateWith(ownerCheckSkipped: boolean | undefined): SyncStateResponse {
 }
 
 beforeEach(() => {
+  window.electron = { platform: "darwin", invoke: vi.fn().mockResolvedValue([]), send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useVaultStore.setState({ lockedReason: null, isUnlocked: true, vaultType: "personal" });
   useSyncStore.setState({ openWaiting: null, deferredPrompts: new Set(), reviewBannerClosedFor: null });
 });

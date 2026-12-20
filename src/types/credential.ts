@@ -4,7 +4,7 @@ export type CredentialType = 'generic' | 'ssh_key' | 'rd_gateway';
 
 export const CREDENTIAL_TYPES: Record<CredentialType, { label: string; description: string }> = {
   generic: { label: 'Generic', description: 'Username, password, domain, private key' },
-  ssh_key: { label: 'SSH Key', description: 'SSH key pair with public key and fingerprint' },
+  ssh_key: { label: 'SSH key', description: 'SSH key pair with public key and fingerprint' },
   rd_gateway: { label: 'RD Gateway', description: 'Remote Desktop Gateway that RDP entries connect through' },
 };
 
@@ -34,14 +34,15 @@ export interface CredentialMeta {
   created_at: string;
 }
 
+/** A stored login as the window reads it: which secrets are saved, never their values. */
 export interface CredentialDto {
   id: string;
   name: string;
   username: string | null;
-  password: string | null;
   domain: string | null;
-  private_key: string | null;
-  totp_secret: string | null;
+  has_password: boolean;
+  has_private_key: boolean;
+  has_totp: boolean;
   tags: string[];
   credential_type: string | null;
   public_key: string | null;

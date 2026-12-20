@@ -46,7 +46,8 @@ const fakes = await vi.hoisted(async () => {
     }
   }
 
-  const state = { nextFile: '/bin/zsh', lastPty: null as FakePty | null };
+  /** `ignoresHangup`: the next program keeps running when its terminal is killed. */
+  const state = { nextFile: '/bin/zsh', lastPty: null as FakePty | null, lastOpts: null as unknown, ignoresHangup: false };
   return { FakePty, FakeSshSession, state };
 });
 
@@ -55,13 +56,17 @@ vi.mock('../pty.js', () => ({
   parseShellType: (s?: string | null) => s ?? 'default',
   createLocalPty: (opts: { command?: string }) => {
     const pty = new fakes.FakePty();
+    fakes.state.lastOpts = opts;
     fakes.state.lastPty = pty;
-    return { pty, file: opts.command ?? fakes.state.nextFile, kill: () => pty.exit(0) };
+    const runsOn = fakes.state.ignoresHangup;
+    fakes.state.ignoresHangup = false;
+    return { pty, file: opts.command ?? fakes.state.nextFile, kill: () => (runsOn ? undefined : pty.exit(0)) };
   },
 }));
 vi.mock('../../ssh/client.js', () => ({ SshSession: fakes.FakeSshSession }));
 
-const { AGENT_ACTIVE_WINDOW_MS, TerminalManager } = await import('../manager.js');
+const { TerminalManager, AGENT_TERMINALS_CLOSED } = await import('../manager.js');
+const { AGENT_ACTIVE_WINDOW_MS } = await import('../terminal-chats.js');
 type Manager = InstanceType<typeof TerminalManager>;
 type FakePtyT = InstanceType<typeof fakes.FakePty>;
 
@@ -261,6 +266,94 @@ describe('TerminalManager agent operations', () => {
   });
 });
 
+describe('TerminalManager session ends', () => {
+  let manager: Manager;
+  let ended: string[];
+
+  beforeEach(() => {
+    manager = new TerminalManager(() => null);
+    ended = [];
+    manager.onSessionEnded((id) => ended.push(id));
+  });
+
+  afterEach(() => manager.dispose());
+
+  it('reports a local shell that exits on its own, once, whether or not the window started reading it', () => {
+    const started = manager.createLocalShell(null, null);
+    const startedPty = fakes.state.lastPty!;
+    manager.startReading(started);
+    const unstarted = manager.createLocalShell(null, null);
+    const unstartedPty = fakes.state.lastPty!;
+
+    startedPty.exit(0);
+    unstartedPty.exit(1);
+    startedPty.exit(0);
+
+    expect(ended).toEqual([started, unstarted]);
+  });
+
+  it('ends every agent terminal on request, and leaves shells and connections open', () => {
+    const shell = manager.createLocalShell(null, null);
+    const agent = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
+    manager.closeAgentTerminals();
+    expect(ended).toEqual([agent]);
+    expect(manager.listSessions()).toEqual([shell]);
+    expect(manager.isAgentTerminal(agent)).toBe(false);
+    expect(manager.terminalChats()).toEqual([]);
+  });
+
+  it('starts no agent terminal asked for before every agent terminal was closed (the account ended while it was starting)', () => {
+    const startedIn = manager.agentTerminalsEpoch;
+    manager.closeAgentTerminals();
+    const released: string[] = [];
+    expect(() => manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude', startedIn, onExit: () => released.push('token') })).toThrow(AGENT_TERMINALS_CLOSED);
+    expect(manager.listSessions()).toEqual([]);
+    expect(manager.terminalChats()).toEqual([]);
+    const later = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude', startedIn: manager.agentTerminalsEpoch });
+    expect(manager.isAgentTerminal(later)).toBe(true);
+  });
+
+  it("ends an agent terminal's token when the terminal closes, even while its program runs on, and only once", () => {
+    const released: string[] = [];
+    fakes.state.ignoresHangup = true;
+    const agent = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude', onExit: () => released.push('token') });
+    const program = fakes.state.lastPty!;
+    manager.closeAgentTerminals();
+    expect(released).toEqual(['token']);
+    program.exit(0);
+    expect(released).toEqual(['token']);
+    expect(manager.isAgentTerminal(agent)).toBe(false);
+  });
+
+  it('reports an SSH session whose connection drops', async () => {
+    const id = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+    manager.startReading(id);
+
+    fakes.FakeSshSession.last!.emit('close');
+
+    expect(ended).toEqual([id]);
+  });
+
+  it('reports a session closed by its user or an agent', async () => {
+    const shell = manager.createLocalShell(null, null);
+    const ssh = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+
+    manager.close(shell);
+    manager.close(ssh);
+
+    expect(ended).toEqual([shell, ssh]);
+  });
+
+  it('reports nothing for an SSH session that never connected', async () => {
+    const failing = vi.spyOn(fakes.FakeSshSession.prototype, 'connect').mockRejectedValueOnce(new Error('refused'));
+    await expect(manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } })).rejects.toThrow('refused');
+    fakes.FakeSshSession.last!.emit('close');
+    failing.mockRestore();
+
+    expect(ended).toEqual([]);
+  });
+});
+
 describe('TerminalManager session counts', () => {
   const typed = (manager: Manager, id: string, text: string) => manager.write(id, new TextEncoder().encode(text));
 
@@ -274,6 +367,80 @@ describe('TerminalManager session counts', () => {
 
       manager.close(agent);
       expect(manager.countSessions()).toEqual({ connections: 1, agents: 0 });
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it('lists the terminal chats running here with their provider, tells when one starts or closes, and leaves out other agent terminals', () => {
+    const manager = new TerminalManager(() => null);
+    try {
+      let changes = 0;
+      const stop = manager.onTerminalChatsChanged(() => changes++);
+      manager.createAgentTerminal({ command: 'claude' });
+      const chat = manager.createAgentTerminal({ command: 'codex', chatProvider: 'codex' });
+      expect(manager.terminalChats().map((c) => [c.id, c.provider, c.active])).toEqual([[chat, 'codex', false]]);
+      typed(manager, chat, 'fix the tests\r');
+      expect(manager.terminalChats()[0].active).toBe(true);
+      expect(changes).toBe(2);
+      manager.close(chat);
+      expect([manager.terminalChats(), changes]).toEqual([[], 3]);
+      stop();
+      manager.close(manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' }));
+      expect(changes).toBe(3);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it('tells when a terminal chat starts or stops working, and when it prints right now, so a list it keeps never shows ended work', () => {
+    vi.useFakeTimers();
+    const manager = new TerminalManager(() => null);
+    try {
+      vi.setSystemTime(1_000_000);
+      const chat = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
+      const pty = fakes.state.lastPty!;
+      const seen: string[] = [];
+      manager.onTerminalChatsChanged(() => {
+        const c = manager.terminalChats()[0];
+        seen.push(c ? `${c.active ? 'working' : 'idle'}${c.live ? ', printing' : ''}` : 'gone');
+      });
+      pty.emit('Welcome to Claude Code\r\n> ');
+      typed(manager, chat, '\x1b[I');
+      expect(seen).toEqual([]);
+      typed(manager, chat, 'fix the tests\r');
+      expect(seen).toEqual(['working']);
+      vi.advanceTimersByTime(90_000);
+      pty.emit('still working...\r\n');
+      expect(seen).toEqual(['working', 'working, printing']);
+      vi.advanceTimersByTime(AGENT_ACTIVE_WINDOW_MS);
+      expect(seen).toEqual(['working', 'working, printing', 'working']);
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toEqual(['working', 'working, printing', 'working', 'idle']);
+      pty.emit('a background task finished\r\n');
+      expect(seen.slice(4)).toEqual(['working', 'working, printing']);
+      manager.close(chat);
+      vi.advanceTimersByTime(AGENT_ACTIVE_WINDOW_MS * 2);
+      expect(seen.slice(6)).toEqual(['gone']);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      manager.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts an agent terminal with exactly the environment it is given and reports when it ends, whether it exits or is closed', () => {
+    const manager = new TerminalManager(() => null);
+    try {
+      const ended: string[] = [];
+      manager.createAgentTerminal({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' }, onExit: () => ended.push('first') });
+      expect(fakes.state.lastOpts).toMatchObject({ command: 'claude', env: { CONDUIT_AGENT_TOKEN: 't1' }, inheritEnv: false });
+      fakes.state.lastPty!.exit(0);
+      expect(ended).toEqual(['first']);
+
+      const second = manager.createAgentTerminal({ command: 'codex', onExit: () => ended.push('second') });
+      manager.close(second);
+      expect(ended).toEqual(['first', 'second']);
     } finally {
       manager.dispose();
     }
@@ -313,5 +480,30 @@ describe('TerminalManager session counts', () => {
       manager.dispose();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('TerminalManager answers the terminal\'s questions while an agent drives', () => {
+  const win = { isDestroyed: () => false, webContents: { send: () => undefined } };
+
+  async function askCursorPosition(agentDrives: boolean): Promise<string[]> {
+    const manager = new TerminalManager(() => win as never, () => agentDrives);
+    try {
+      manager.createLocalShell(null, null);
+      const pty = fakes.state.lastPty!;
+      pty.emit('$ \x1b[6n');
+      await sleep(100);
+      return pty.written;
+    } finally {
+      manager.dispose();
+    }
+  }
+
+  it('replies from its own copy of the screen while an agent drives, since the window\'s replies are refused', async () => {
+    expect(await askCursorPosition(true)).toEqual(['\x1b[1;3R']);
+  });
+
+  it('leaves the replies to the window while the user drives', async () => {
+    expect(await askCursorPosition(false)).toEqual([]);
   });
 });

@@ -1,11 +1,11 @@
-import { useRef } from "react";
+import { useRef, type ReactElement } from "react";
 import type { TabProps } from "../SettingsHelpers";
 import type { Settings } from "../SettingsHelpers";
 import type { RdpGlobalDefaults, RdpGlobalResolution } from "../../../types/entry";
 import { GLOBAL_RESOLUTION_OPTIONS, COLOR_DEPTH_OPTIONS, QUALITY_OPTIONS, SOUND_OPTIONS } from "../../../lib/sessionOptions";
 import { HARDCODED_RDP_DEFAULTS } from "../../../types/entry";
-import { Checkbox, FormField, Select, Slider } from "../../ui";
-import { CAPTION, HINT, SECTION_LABEL } from "../settings-styles";
+import { Select, SettingsRow, Slider, Switch } from "../../ui";
+import { CAPTION, HINT } from "../settings-styles";
 
 interface SessionRdpTabProps extends TabProps {
   onApplyDisplayScale?: (updatedSettings: Settings) => void;
@@ -57,25 +57,29 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
     scaleBeforeDrag.current = currentScale;
   };
 
-  return (
-    <div className="space-y-4">
-      <p className={HINT}>
-        Default settings for all RDP connections. Individual entries can override these.
-      </p>
+  const selectRow = (title: string, id: string, control: ReactElement) => <SettingsRow title={title} htmlFor={id} control={control} />;
 
-      <FormField label="Resolution">
-        <Select value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
+  return (
+    <div>
+      <p className={`mb-1 ${HINT}`}>Defaults for RDP connections, which an entry can override.</p>
+
+      {selectRow(
+        "Resolution",
+        "rdp-resolution",
+        <Select id="rdp-resolution" width="md" value={defaults.resolution} onChange={(e) => update({ resolution: e.target.value as RdpGlobalResolution })}>
           {GLOBAL_RESOLUTION_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <label htmlFor="rdp-display-scale" className={SECTION_LABEL}>Display Scale</label>
-          <span className={CAPTION}>{scalePercent}%</span>
-        </div>
+      <SettingsRow
+        title="Display scale"
+        description="Higher makes things look larger; open sessions reconnect when it changes."
+        htmlFor="rdp-display-scale"
+        control={<span className={CAPTION}>{scalePercent}%</span>}
+        wide
+      >
         <Slider
           id="rdp-display-scale"
           min={0}
@@ -85,48 +89,53 @@ export default function SessionRdpTab({ settings, setSettings, onApplyDisplaySca
           onChange={handleScaleChange}
           onPointerDown={() => { scaleBeforeDrag.current = defaults.displayScale ?? 1.0; }}
           onPointerUp={handleScaleCommit}
-          marks={["50% (smaller)", "100%", "200% (larger)"]}
+          marks={["50%", "100%", "200%"]}
         />
-        <p className={`mt-2 ${HINT}`}>
-          Adjusts the effective resolution. Higher values make objects appear larger. Active sessions will reconnect on change.
-        </p>
-      </div>
+      </SettingsRow>
 
-      <FormField label="Color Depth">
-        <Select value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
+      {selectRow(
+        "Color depth",
+        "rdp-color-depth",
+        <Select id="rdp-color-depth" width="md" value={defaults.colorDepth} onChange={(e) => update({ colorDepth: parseInt(e.target.value) as 32 | 24 | 16 | 15 })}>
           {COLOR_DEPTH_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <FormField label="Quality">
-        <Select value={defaults.quality} onChange={(e) => update({ quality: e.target.value as "best" | "good" | "low" })}>
+      {selectRow(
+        "Quality",
+        "rdp-quality",
+        <Select id="rdp-quality" width="md" value={defaults.quality} onChange={(e) => update({ quality: e.target.value as "best" | "good" | "low" })}>
           {QUALITY_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <FormField label="Sound">
-        <Select value={defaults.sound} onChange={(e) => update({ sound: e.target.value as "local" | "remote" | "none" })}>
+      {selectRow(
+        "Sound",
+        "rdp-sound",
+        <Select id="rdp-sound" width="md" value={defaults.sound} onChange={(e) => update({ sound: e.target.value as "local" | "remote" | "none" })}>
           {SOUND_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
-        </Select>
-      </FormField>
+        </Select>,
+      )}
 
-      <div className="flex flex-col gap-3">
-        <Checkbox checked={defaults.enableHighDpi} onChange={(enableHighDpi) => update({ enableHighDpi })}>
-          High DPI (Retina)
-        </Checkbox>
-        <Checkbox checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })}>
-          Clipboard Sharing
-        </Checkbox>
-        <Checkbox checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })}>
-          NLA (Network Level Auth)
-        </Checkbox>
-      </div>
+      <SettingsRow
+        title="High DPI (Retina)"
+        toggle={<Switch checked={defaults.enableHighDpi} onChange={(enableHighDpi) => update({ enableHighDpi })} />}
+      />
+      <SettingsRow
+        title="Clipboard sharing"
+        toggle={<Switch checked={defaults.clipboard} onChange={(clipboard) => update({ clipboard })} />}
+      />
+      <SettingsRow
+        title="Network Level Authentication"
+        description="Signs you in before the desktop opens"
+        toggle={<Switch checked={defaults.enableNla} onChange={(enableNla) => update({ enableNla })} />}
+      />
     </div>
   );
 }

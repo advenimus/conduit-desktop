@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, cleanup } from "@testing-library/react";
 import SyncLayer from "../SyncLayer";
 import TakeoverDialog from "../TakeoverDialog";
 import { useSyncStore } from "../../../stores/syncStore";
@@ -43,7 +43,7 @@ describe("SyncLayer", () => {
     expect(screen.getByText("Waiting for the synced vault from MacBook...")).toBeInTheDocument();
     expect(screen.queryByText(/Stop waiting/)).toBeNull();
     fireEvent.click(screen.getByText("Continue anyway"));
-    expect(invoke).toHaveBeenCalledWith("vault_session_open_now", undefined);
+    expect(invoke).toHaveBeenCalledWith("vault_session_open_now", { lineageId: null });
   });
 });
 
@@ -80,10 +80,10 @@ describe("SyncLayer stacking (spec 6.8, 7.2)", () => {
     useSyncStore.setState({ view: { kind: "recently-deleted" } });
     render(<SyncLayer />);
     expect(await screen.findByText("Could not load the deleted items.")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing was deleted recently.")).toBeNull();
+    expect(screen.queryByText("Nothing was deleted recently")).toBeNull();
     invoke.mockImplementation((c: string) => Promise.resolve(c === "sync_recently_deleted" ? [] : null));
     fireEvent.click(screen.getByText("Try again"));
-    expect(await screen.findByText("Nothing was deleted recently.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing was deleted recently")).toBeInTheDocument();
   });
 
   it("Escape closes the top sync panel and never reaches the dialog underneath", () => {
@@ -118,20 +118,45 @@ describe("TakeoverDialog", () => {
     alsoLockDeviceName: null,
   };
 
-  it("words the holder, the busy sessions and the Free rule, with Upgrade", () => {
+  it("words the holder, the busy sessions and the Free rule, with See plans", () => {
     const onUseHere = vi.fn();
     render(<TakeoverDialog payload={payload} busy={false} onUseHere={onUseHere} onCancel={vi.fn()} />);
     expect(screen.getByText("This vault is open on Chris's MacBook.")).toBeInTheDocument();
     expect(screen.getByText(/has 3 open connections and an AI task running/)).toBeInTheDocument();
     expect(screen.getByText(/iCloud Drive/)).toBeInTheDocument();
-    expect(screen.getByText("Upgrade to Pro")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See plans" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Use here instead"));
     expect(onUseHere).toHaveBeenCalled();
   });
 
-  it("hides the Free wording and Upgrade on unlimited plans", () => {
+  it("hides the Free wording and See plans on unlimited plans", () => {
     render(<TakeoverDialog payload={{ ...payload, limit: 3 }} busy={false} onUseHere={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.queryByText("Upgrade to Pro")).toBeNull();
+    expect(screen.queryByRole("button", { name: "See plans" })).toBeNull();
     expect(screen.queryByText(/On the Free plan/)).toBeNull();
+  });
+});
+
+describe("SyncLayer password prompts", () => {
+  const status = (promptId: string, lineageId: string) => ({
+    lineageId, fileName: "v", kind: "paused", pauseReason: null, waiting: null, pendingPublish: false,
+    unsyncedOps: 0, conflictCount: 0, lastSyncedMs: null, backoffUntilMs: null, sessionBadge: null,
+    networkRoot: false, otherCopies: [],
+    prompts: [{ kind: "epoch-newer", id: promptId, changedByDeviceName: "MacBook", changedMs: 0 }],
+  });
+  const state = (promptId: string, lineageId: string) => ({
+    enabled: true, killSwitch: false, vault: { lineageId, path: "/v", fileName: "v", shared: true, engine: true },
+    status: status(promptId, lineageId), deviceLimit: null, sideFiles: [], notices: [], pendingVaults: [], softLocked: false, ownership: null, deviceCap: null,
+  });
+
+  it("does not carry a typed master password to another vault's prompt", () => {
+    useSyncStore.setState({ state: state("epoch-a", "LA") as never, deferredPrompts: new Set() });
+    render(<SyncLayer />);
+    const field = () => screen.getByLabelText("New master password") as HTMLInputElement;
+    fireEvent.change(field(), { target: { value: "fake-typed-master" } });
+
+    act(() => useSyncStore.setState({ state: state("epoch-b", "LB") as never }));
+
+    expect(field().value).toBe("");
+    expect(screen.queryByDisplayValue("fake-typed-master")).toBeNull();
   });
 });

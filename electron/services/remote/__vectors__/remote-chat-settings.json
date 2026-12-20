@@ -1,0 +1,922 @@
+{
+  "about": "Shared with the phone: what host.info newChat and chat.settings carry for given inputs (docs/REMOTE_LINK.md, Model, effort, mode and reach).",
+  "newChat": [
+    {
+      "defaults": {},
+      "newChat": {
+        "provider": null,
+        "models": {
+          "claude": {
+            "label": "Claude",
+            "model": null,
+            "effort": null,
+            "defaultEffort": null,
+            "rows": [
+              {
+                "value": null,
+                "label": "Default",
+                "description": "Claude Code picks for your plan",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "opus",
+                "label": "Opus",
+                "description": "Most capable, for complex work",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "sonnet",
+                "label": "Sonnet",
+                "description": "Fast and capable, for everyday work",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "haiku",
+                "label": "Haiku",
+                "description": "Fastest, for quick answers",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              }
+            ],
+            "effortOptions": [
+              {
+                "value": null,
+                "label": "Default",
+                "tag": "Recommended"
+              },
+              {
+                "value": "low",
+                "label": "Low"
+              },
+              {
+                "value": "medium",
+                "label": "Medium"
+              },
+              {
+                "value": "high",
+                "label": "High"
+              },
+              {
+                "value": "xhigh",
+                "label": "Extra high"
+              },
+              {
+                "value": "max",
+                "label": "Max",
+                "tag": "Uses limits fastest"
+              }
+            ]
+          },
+          "codex": {
+            "label": "Codex",
+            "model": null,
+            "effort": null,
+            "defaultEffort": "medium",
+            "rows": [
+              {
+                "value": null,
+                "label": "Default",
+                "description": "Codex picks",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "gpt-6-luna",
+                "label": "gpt-6-luna",
+                "description": null,
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "description": null,
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              }
+            ],
+            "effortOptions": [
+              {
+                "value": "low",
+                "label": "Low"
+              },
+              {
+                "value": "medium",
+                "label": "Medium",
+                "tag": "Recommended"
+              },
+              {
+                "value": "high",
+                "label": "High"
+              },
+              {
+                "value": "xhigh",
+                "label": "Extra high"
+              },
+              {
+                "value": "max",
+                "label": "Max",
+                "tag": "Uses limits fastest"
+              }
+            ]
+          }
+        },
+        "effortHint": "Higher effort means more thorough answers, but takes longer and uses your limits faster.",
+        "noEffort": "This model has no effort setting."
+      }
+    },
+    {
+      "defaults": {
+        "provider": "codex",
+        "models": {
+          "claude": "opus",
+          "codex": "gpt-6.1-sol"
+        },
+        "efforts": {
+          "claude": {
+            "opus": "high",
+            "default": "max"
+          },
+          "codex": {
+            "gpt-6.1-sol": "low"
+          }
+        }
+      },
+      "newChat": {
+        "provider": "codex",
+        "models": {
+          "claude": {
+            "label": "Claude",
+            "model": "opus",
+            "effort": "high",
+            "defaultEffort": null,
+            "rows": [
+              {
+                "value": null,
+                "label": "Default",
+                "description": "Claude Code picks for your plan",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": "max"
+              },
+              {
+                "value": "opus",
+                "label": "Opus",
+                "description": "Most capable, for complex work",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": "high"
+              },
+              {
+                "value": "sonnet",
+                "label": "Sonnet",
+                "description": "Fast and capable, for everyday work",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "haiku",
+                "label": "Haiku",
+                "description": "Fastest, for quick answers",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              }
+            ],
+            "effortOptions": [
+              {
+                "value": null,
+                "label": "Default",
+                "tag": "Recommended"
+              },
+              {
+                "value": "low",
+                "label": "Low"
+              },
+              {
+                "value": "medium",
+                "label": "Medium"
+              },
+              {
+                "value": "high",
+                "label": "High"
+              },
+              {
+                "value": "xhigh",
+                "label": "Extra high"
+              },
+              {
+                "value": "max",
+                "label": "Max",
+                "tag": "Uses limits fastest"
+              }
+            ]
+          },
+          "codex": {
+            "label": "Codex",
+            "model": "gpt-6.1-sol",
+            "effort": "low",
+            "defaultEffort": "medium",
+            "rows": [
+              {
+                "value": null,
+                "label": "Default",
+                "description": "Codex picks",
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "gpt-6-luna",
+                "label": "gpt-6-luna",
+                "description": null,
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": null
+              },
+              {
+                "value": "gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "description": null,
+                "efforts": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "effort": "low"
+              }
+            ],
+            "effortOptions": [
+              {
+                "value": "low",
+                "label": "Low"
+              },
+              {
+                "value": "medium",
+                "label": "Medium",
+                "tag": "Recommended"
+              },
+              {
+                "value": "high",
+                "label": "High"
+              },
+              {
+                "value": "xhigh",
+                "label": "Extra high"
+              },
+              {
+                "value": "max",
+                "label": "Max",
+                "tag": "Uses limits fastest"
+              }
+            ]
+          }
+        },
+        "effortHint": "Higher effort means more thorough answers, but takes longer and uses your limits faster.",
+        "noEffort": "This model has no effort setting."
+      }
+    }
+  ],
+  "chatSettings": [
+    {
+      "name": "a Claude chat running here, on its own list",
+      "provider": "claude",
+      "live": true,
+      "busy": false,
+      "events": [
+        {
+          "type": "approval_mode",
+          "mode": "full_auto"
+        },
+        {
+          "type": "vault_reach",
+          "reach": {
+            "kind": "chosen",
+            "vaults": [
+              {
+                "id": "lin-work",
+                "name": "Work"
+              },
+              {
+                "id": "old-vault",
+                "name": "Old"
+              }
+            ]
+          }
+        },
+        {
+          "type": "sign_in",
+          "label": "Claude Max"
+        },
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "model",
+          "current": "sonnet",
+          "choices": [
+            {
+              "value": "default",
+              "label": "Default (recommended)",
+              "description": "Opus for your plan",
+              "efforts": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "value": "sonnet",
+              "label": "Sonnet",
+              "description": "Fast and capable",
+              "efforts": [
+                "low",
+                "medium",
+                "high",
+                "max"
+              ]
+            },
+            {
+              "value": "haiku",
+              "label": "Haiku",
+              "description": "Fastest",
+              "efforts": []
+            },
+            {
+              "value": "claude-opus-4-6",
+              "label": "Opus 4.6",
+              "description": "Earlier Opus",
+              "efforts": [
+                "low",
+                "medium",
+                "high",
+                "max"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "effort",
+          "current": "high"
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        },
+        {
+          "id": "tv-clinic",
+          "name": "Clinic"
+        }
+      ],
+      "settings": {
+        "chatId": "chat-1",
+        "provider": "claude",
+        "ended": false,
+        "busy": false,
+        "button": {
+          "provider": "Claude",
+          "model": "Sonnet",
+          "effort": "High"
+        },
+        "groups": [
+          {
+            "provider": "claude",
+            "label": "Claude",
+            "rows": [
+              {
+                "value": "default",
+                "label": "Default (recommended)",
+                "description": "Opus for your plan",
+                "disabled": false,
+                "more": false,
+                "checked": false
+              },
+              {
+                "value": "sonnet",
+                "label": "Sonnet",
+                "description": "Fast and capable",
+                "disabled": false,
+                "more": false,
+                "checked": true
+              },
+              {
+                "value": "haiku",
+                "label": "Haiku",
+                "description": "Fastest",
+                "disabled": false,
+                "more": false,
+                "checked": false
+              },
+              {
+                "value": "claude-opus-4-6",
+                "label": "Opus 4.6",
+                "description": "Earlier Opus",
+                "disabled": false,
+                "more": true,
+                "checked": false
+              }
+            ],
+            "note": null,
+            "signIn": "Claude Max"
+          }
+        ],
+        "effort": {
+          "value": "high",
+          "disabled": false,
+          "options": [
+            {
+              "value": null,
+              "label": "Default",
+              "tag": "Recommended"
+            },
+            {
+              "value": "low",
+              "label": "Low"
+            },
+            {
+              "value": "medium",
+              "label": "Medium"
+            },
+            {
+              "value": "high",
+              "label": "High"
+            },
+            {
+              "value": "max",
+              "label": "Max",
+              "tag": "Uses limits fastest"
+            }
+          ]
+        },
+        "effortHint": "Higher effort means more thorough answers, but takes longer and uses your limits faster.",
+        "noEffort": "This model has no effort setting.",
+        "approvalMode": "full_auto",
+        "reach": {
+          "kind": "chosen",
+          "rows": [
+            {
+              "id": "lin-work",
+              "name": "Work",
+              "open": true,
+              "checked": true
+            },
+            {
+              "id": "tv-clinic",
+              "name": "Clinic",
+              "open": true,
+              "checked": false
+            },
+            {
+              "id": "old-vault",
+              "name": "Old",
+              "open": false,
+              "checked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Claude chat before Claude Code listed its models",
+      "provider": "claude",
+      "live": true,
+      "busy": true,
+      "events": [
+        {
+          "type": "approval_mode",
+          "mode": "ask_for_changes"
+        },
+        {
+          "type": "user_message",
+          "text": "hi"
+        }
+      ],
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        },
+        {
+          "id": "tv-clinic",
+          "name": "Clinic"
+        }
+      ],
+      "settings": {
+        "chatId": "chat-1",
+        "provider": "claude",
+        "ended": false,
+        "busy": true,
+        "button": {
+          "provider": "Claude",
+          "model": "Default",
+          "effort": null
+        },
+        "groups": [
+          {
+            "provider": "claude",
+            "label": "Claude",
+            "rows": [
+              {
+                "value": null,
+                "label": "Default",
+                "description": null,
+                "disabled": false,
+                "more": false,
+                "checked": true
+              }
+            ],
+            "note": "The model can change once Claude Code has started, after your first message.",
+            "signIn": null
+          }
+        ],
+        "effort": {
+          "value": null,
+          "disabled": false,
+          "options": [
+            {
+              "value": null,
+              "label": "Default",
+              "tag": "Recommended"
+            },
+            {
+              "value": "low",
+              "label": "Low"
+            },
+            {
+              "value": "medium",
+              "label": "Medium"
+            },
+            {
+              "value": "high",
+              "label": "High"
+            },
+            {
+              "value": "xhigh",
+              "label": "Extra high"
+            },
+            {
+              "value": "max",
+              "label": "Max",
+              "tag": "Uses limits fastest"
+            }
+          ]
+        },
+        "effortHint": "Higher effort means more thorough answers, but takes longer and uses your limits faster.",
+        "noEffort": "This model has no effort setting.",
+        "approvalMode": "ask_for_changes",
+        "reach": {
+          "kind": "all",
+          "rows": [
+            {
+              "id": "lin-work",
+              "name": "Work",
+              "open": true,
+              "checked": true
+            },
+            {
+              "id": "tv-clinic",
+              "name": "Clinic",
+              "open": true,
+              "checked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Codex chat running here, offering the tested catalog",
+      "provider": "codex",
+      "live": true,
+      "busy": false,
+      "events": [
+        {
+          "type": "approval_mode",
+          "mode": "ask"
+        },
+        {
+          "type": "user_message",
+          "text": "Restart nginx"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": "gpt-6-luna"
+        },
+        {
+          "type": "effort",
+          "current": "xhigh"
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        },
+        {
+          "id": "tv-clinic",
+          "name": "Clinic"
+        }
+      ],
+      "settings": {
+        "chatId": "chat-1",
+        "provider": "codex",
+        "ended": false,
+        "busy": false,
+        "button": {
+          "provider": "Codex",
+          "model": "gpt-6-luna",
+          "effort": "Extra high"
+        },
+        "groups": [
+          {
+            "provider": "codex",
+            "label": "Codex",
+            "rows": [
+              {
+                "value": "gpt-6-luna",
+                "label": "gpt-6-luna",
+                "description": null,
+                "disabled": false,
+                "more": false,
+                "checked": true
+              },
+              {
+                "value": "gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "description": null,
+                "disabled": false,
+                "more": false,
+                "checked": false
+              }
+            ],
+            "note": null,
+            "signIn": null
+          }
+        ],
+        "effort": {
+          "value": "xhigh",
+          "disabled": false,
+          "options": [
+            {
+              "value": "low",
+              "label": "Low"
+            },
+            {
+              "value": "medium",
+              "label": "Medium",
+              "tag": "Recommended"
+            },
+            {
+              "value": "high",
+              "label": "High"
+            },
+            {
+              "value": "xhigh",
+              "label": "Extra high"
+            },
+            {
+              "value": "max",
+              "label": "Max",
+              "tag": "Uses limits fastest"
+            }
+          ]
+        },
+        "effortHint": "Higher effort means more thorough answers, but takes longer and uses your limits faster.",
+        "noEffort": "This model has no effort setting.",
+        "approvalMode": "ask",
+        "reach": {
+          "kind": "all",
+          "rows": [
+            {
+              "id": "lin-work",
+              "name": "Work",
+              "open": true,
+              "checked": true
+            },
+            {
+              "id": "tv-clinic",
+              "name": "Clinic",
+              "open": true,
+              "checked": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a Codex chat saved and not open changes nothing",
+      "provider": "codex",
+      "live": false,
+      "busy": false,
+      "events": [
+        {
+          "type": "approval_mode",
+          "mode": "ask"
+        },
+        {
+          "type": "user_message",
+          "text": "Restart nginx"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": "gpt-6-luna"
+        },
+        {
+          "type": "effort",
+          "current": "xhigh"
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        },
+        {
+          "id": "tv-clinic",
+          "name": "Clinic"
+        }
+      ],
+      "settings": {
+        "chatId": "chat-1",
+        "provider": "codex",
+        "ended": true,
+        "busy": false,
+        "button": {
+          "provider": "Codex",
+          "model": "gpt-6-luna",
+          "effort": "Extra high"
+        },
+        "groups": [
+          {
+            "provider": "codex",
+            "label": "Codex",
+            "rows": [
+              {
+                "value": "gpt-6-luna",
+                "label": "gpt-6-luna",
+                "description": null,
+                "disabled": true,
+                "more": false,
+                "checked": true
+              },
+              {
+                "value": "gpt-6.1-sol",
+                "label": "gpt-6.1-sol",
+                "description": null,
+                "disabled": true,
+                "more": false,
+                "checked": false
+              }
+            ],
+            "note": "This chat no longer runs here, so its model and effort stay as they were.",
+            "signIn": null
+          }
+        ],
+        "effort": {
+          "value": "xhigh",
+          "disabled": true,
+          "options": [
+            {
+              "value": "low",
+              "label": "Low"
+            },
+            {
+              "value": "medium",
+              "label": "Medium",
+              "tag": "Recommended"
+            },
+            {
+              "value": "high",
+              "label": "High"
+            },
+            {
+              "value": "xhigh",
+              "label": "Extra high"
+            },
+            {
+              "value": "max",
+              "label": "Max",
+              "tag": "Uses limits fastest"
+            }
+          ]
+        },
+        "effortHint": "Higher effort means more thorough answers, but takes longer and uses your limits faster.",
+        "noEffort": "This model has no effort setting.",
+        "approvalMode": "ask",
+        "reach": {
+          "kind": "all",
+          "rows": [
+            {
+              "id": "lin-work",
+              "name": "Work",
+              "open": true,
+              "checked": true
+            },
+            {
+              "id": "tv-clinic",
+              "name": "Clinic",
+              "open": true,
+              "checked": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

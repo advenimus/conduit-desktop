@@ -36,6 +36,7 @@ import {
   seqRandom,
   withRegister,
 } from './key-epoch-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const rand = seqRandom();
 const E0 = epochKeysFor('pw0', 'salt0');
@@ -311,10 +312,10 @@ describe('reencryptState performance (13.3)', () => {
     const s = b.build();
     let t = performance.now();
     expect(reencryptState(s, ringOf(E1), E1).state).toBe(s);
-    expect(performance.now() - t).toBeLessThan(BUDGET_MS);
+    expectWithinBudget(performance.now() - t, BUDGET_MS);
     t = performance.now();
     const moved = reencryptState(s, ringOf(E1), E2, { randomBytes: rand });
-    expect(performance.now() - t).toBeLessThan(BUDGET_MS);
+    expectWithinBudget(performance.now() - t, BUDGET_MS);
     expect(moved.undecryptable).toBe(0);
   });
 });

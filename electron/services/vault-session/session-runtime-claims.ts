@@ -4,8 +4,11 @@
  * every merge the claims check is scheduled on a zero timer and then queued in the engine's
  * lane (never inside the engine's call, coalesced), and it displaces this device when another
  * device holds the provisional claim of W as it is at check time; a take-over writes this
- * device's claim when claims apply. The watch is armed only when the runtime starts: the unlock
- * cycle's merge comes before this device wrote its own claim (6.7 "claim silently").
+ * device's claim when claims apply. A confirmed device asks the server (one heartbeat) before it
+ * honors another device's claim: its sessions list predates a claim written right after a take-over
+ * at the server, and the heartbeat's answer then displaces it with the server's reason. The watch
+ * is armed only when the runtime starts: the unlock cycle's merge comes before this device wrote
+ * its own claim (6.7 "claim silently").
  * Part of session-runtime.ts.
  */
 
@@ -35,11 +38,14 @@ export interface ClaimsWatchDeps {
   readonly current: () => SyncState | null;
   /** Queues the check behind the work already in the engine's lane (the open's claim write). */
   readonly inLane: (fn: () => void) => Promise<void>;
+  /** One heartbeat now; settles once its answer is applied (a displacement it reports has started). */
+  readonly askServer: () => Promise<unknown>;
 }
 
 export class ClaimsWatch {
   private timer: TimerHandle | null = null;
   private armed = false;
+  private askingServer = false;
 
   constructor(private readonly deps: ClaimsWatchDeps) {}
 
@@ -54,7 +60,7 @@ export class ClaimsWatch {
     const { host } = this.deps;
     this.timer = host.timers.setTimeout(() => {
       this.timer = null;
-      this.deps.inLane(() => guarded(host.logger, 'claims check', () => this.check())).catch((err: unknown) => {
+      this.deps.inLane(() => guarded(host.logger, 'claims check', () => this.check(false))).catch((err: unknown) => {
         host.logger.debug(`${P} claims check not run`, errorMeta(err));
       });
     }, 0);
@@ -65,24 +71,49 @@ export class ClaimsWatch {
     this.timer = null;
   }
 
-  private check(): void {
-    if (this.deps.inactive()) return;
+  private check(serverAsked: boolean): void {
+    if (this.deps.inactive() || this.askingServer) return;
     const state = this.deps.current();
     if (state === null) return;
     const { lease, host } = this.deps;
     const nowMs = host.clock.now();
+    const leaseConfirmed = lease.isConfirmed(nowMs);
     const verdict = evaluateClaims({
       state,
       ownDeviceUuid: this.deps.ownDeviceUuid,
       effectiveLimit: this.deps.effectiveLimit(),
       shared: this.deps.shared,
-      leaseConfirmed: lease.isConfirmed(nowMs),
+      leaseConfirmed,
       sessions: lease.sessions(),
       nowMs,
     });
     if (!shouldDisplace(verdict) || verdict.kind !== 'other') return;
+    if (leaseConfirmed && !serverAsked) {
+      this.askServerFirst();
+      return;
+    }
     host.logger.info(`${P} another device holds the owner claim; displacing`);
     this.deps.displace(verdict.presence?.name ?? null);
+  }
+
+  /** The check runs again in the lane once the heartbeat's answer is applied, whatever it was. */
+  private askServerFirst(): void {
+    const { host } = this.deps;
+    this.askingServer = true;
+    host.logger.info(`${P} another device holds the owner claim; asking the server first`);
+    const recheck = (): Promise<void> => {
+      this.askingServer = false;
+      return this.deps.inLane(() => guarded(host.logger, 'claims check', () => this.check(true)));
+    };
+    this.deps
+      .askServer()
+      .then(recheck, (err: unknown) => {
+        host.logger.warn(`${P} server check before the owner claim failed`, errorMeta(err));
+        return recheck();
+      })
+      .catch((err: unknown) => {
+        host.logger.debug(`${P} claims check not run`, errorMeta(err));
+      });
   }
 }
 

@@ -9,7 +9,7 @@ const { invoke, toastError } = vi.hoisted(() => ({
 vi.mock("../electron", () => ({ invoke }));
 vi.mock("../../components/common/Toast", () => ({ toast: { error: toastError } }));
 
-import { createPathLinkProvider, findPathLinks, openTerminalLink } from "../terminalLinks";
+import { createPathLinkProvider, findPathLinks, linkText, openTerminalLink } from "../terminalLinks";
 
 describe("findPathLinks", () => {
   const texts = (line: string) => findPathLinks(line).map((m) => m.text);
@@ -67,6 +67,12 @@ describe("openTerminalLink", () => {
     await openTerminalLink("https://example.com");
     expect(invoke).toHaveBeenCalledWith("open_target", { target: "https://example.com" });
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("passes a hyperlink's visible text so main can ask before a mismatch", async () => {
+    invoke.mockResolvedValue(undefined);
+    await openTerminalLink("file:///tmp/x.terminal", "docs.example.com");
+    expect(invoke).toHaveBeenCalledWith("open_target", { target: "file:///tmp/x.terminal", label: "docs.example.com" });
   });
 
   it("shows an error toast when opening fails", async () => {
@@ -134,5 +140,27 @@ describe("createPathLinkProvider", () => {
   it("returns nothing when the line has no paths", () => {
     const term = fakeTerminal([{ text: "nothing here" }], 20);
     expect(provide(term, 1).links).toBeUndefined();
+  });
+});
+
+describe("linkText", () => {
+  const rows = ["prompt> see docs.example.com now", "and more"];
+  const term = {
+    buffer: {
+      active: {
+        getLine: (index: number) =>
+          rows[index] === undefined
+            ? undefined
+            : { translateToString: (_trim?: boolean, start = 0, end?: number) => rows[index].slice(start, end) },
+      },
+    },
+  };
+
+  it("reads the cells a link covers", () => {
+    expect(linkText(term as never, { start: { x: 13, y: 1 }, end: { x: 28, y: 1 } })).toBe("docs.example.com");
+  });
+
+  it("joins a link that wraps onto the next row", () => {
+    expect(linkText(term as never, { start: { x: 30, y: 1 }, end: { x: 3, y: 2 } })).toBe("nowand");
   });
 });

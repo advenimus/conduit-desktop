@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyUpdateChannel, getEffectiveBetaUpdates, isPrereleaseVersion } from '../update-channel.js';
+import { applyUpdateChannel, compareVersions, getEffectiveBetaUpdates, isPrereleaseVersion, releasesUpTo } from '../update-channel.js';
 
 describe('isPrereleaseVersion', () => {
   it.each([
@@ -56,5 +56,46 @@ describe('applyUpdateChannel', () => {
     };
     applyUpdateChannel(updater, true);
     expect('channel' in updater).toBe(false);
+  });
+});
+
+describe('compareVersions', () => {
+  it.each([
+    ['0.18.3', '0.19.0', -1],
+    ['0.19.0', '0.18.3', 1],
+    ['0.19.0', '0.19.0', 0],
+    ['v0.19.0', '0.19.0', 0],
+    ['0.19.0-beta.1', '0.19.0', -1],
+    ['0.19.0', '0.19.0-beta.1', 1],
+    ['0.19.0-beta.1', '0.19.0-beta.2', -1],
+    ['0.19.0-beta.2', '0.19.0-beta.10', -1],
+    ['0.19.0-alpha', '0.19.0-beta', -1],
+    ['0.19.0-beta', '0.19.0-beta.1', -1],
+    ['0.19.0-1', '0.19.0-beta', -1],
+    ['0.19.0+build.7', '0.19.0', 0],
+    ['0.10.0', '0.9.9', 1],
+  ])('%s vs %s -> %s', (a, b, expected) => {
+    expect(compareVersions(a, b)).toBe(expected);
+  });
+
+  it('is null for anything that is not a version', () => {
+    expect(compareVersions('beta', '0.19.0')).toBeNull();
+    expect(compareVersions('0.19.0', '')).toBeNull();
+  });
+});
+
+describe('releasesUpTo', () => {
+  const releases = [{ version: '0.19.0' }, { version: '0.19.0-beta.1' }, { version: '0.18.4-beta.2' }, { version: '0.18.3' }, { version: 'junk' }];
+
+  it('keeps a stable build to its own release and older', () => {
+    expect(releasesUpTo('0.18.3', releases).map((r) => r.version)).toEqual(['0.18.3']);
+  });
+
+  it('shows a beta its own entry and older, never the release it leads to', () => {
+    expect(releasesUpTo('0.19.0-beta.1', releases).map((r) => r.version)).toEqual(['0.19.0-beta.1', '0.18.4-beta.2', '0.18.3']);
+  });
+
+  it('shows the release itself everything up to it', () => {
+    expect(releasesUpTo('0.19.0', releases).map((r) => r.version)).toEqual(['0.19.0', '0.19.0-beta.1', '0.18.4-beta.2', '0.18.3']);
   });
 });

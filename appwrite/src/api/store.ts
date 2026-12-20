@@ -30,7 +30,7 @@ export interface Store {
 }
 
 const PAGE = 500;
-const MAX_TX_OPS = 100;
+export const MAX_TX_OPS = 100;
 
 function toQueries(spec: TableSpec, filters: readonly Filter[]): string[] {
   const key = singleKey(spec);
@@ -164,7 +164,8 @@ export class MemoryStore implements Store {
   }
 
   async list(spec: TableSpec, filters: readonly Filter[], opts: ListOptions = {}): Promise<Row[]> {
-    const rows = [...this.table(spec.name).values()].filter((r) => matches(spec, r, filters)).map((r) => structuredClone(r));
+    const found = [...this.table(spec.name).values()].filter((r) => matches(spec, r, filters));
+    const rows = found.map((r) => structuredClone(r));
     const sorted = sortRows(spec, rows, opts.order ?? []);
     return opts.limit === undefined ? sorted : sorted.slice(0, opts.limit);
   }

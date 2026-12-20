@@ -1,0 +1,439 @@
+{
+  "format": 1,
+  "module": "revisions",
+  "notes": [
+    "KB contract section 5 on config.memory_history: revisions hold sealed text, compared without opening.",
+    "Same steps as the KB revisions vectors: save appends, keep sets reviewed_at to the newest revision, undo restores the baseline as a user revision."
+  ],
+  "cases": [
+    {
+      "name": "an agent save is unseen until kept",
+      "input": [
+        {
+          "op": "save",
+          "at": "2026-12-12T10:00:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "s1"
+        },
+        {
+          "op": "keep"
+        }
+      ],
+      "expect": [
+        {
+          "count": 1,
+          "latest_text": "s1",
+          "unseen": true,
+          "baseline_text": null
+        },
+        {
+          "count": 1,
+          "latest_text": "s1",
+          "unseen": false,
+          "baseline_text": "s1"
+        }
+      ]
+    },
+    {
+      "name": "undo brings back the baseline sealed value as is",
+      "input": [
+        {
+          "op": "save",
+          "at": "2026-12-12T10:00:00.000Z",
+          "author": {
+            "kind": "user",
+            "device": "desktop"
+          },
+          "text": "s1"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:01:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "s2"
+        },
+        {
+          "op": "undo",
+          "at": "2026-12-12T10:02:00.000Z"
+        }
+      ],
+      "expect": [
+        {
+          "count": 1,
+          "latest_text": "s1",
+          "unseen": false,
+          "baseline_text": "s1"
+        },
+        {
+          "count": 2,
+          "latest_text": "s2",
+          "unseen": true,
+          "baseline_text": "s1"
+        },
+        {
+          "count": 3,
+          "latest_text": "s1",
+          "unseen": false,
+          "baseline_text": "s1"
+        }
+      ]
+    },
+    {
+      "name": "an agent-only memory has no baseline to undo to",
+      "input": [
+        {
+          "op": "save",
+          "at": "2026-12-12T10:00:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "s1"
+        },
+        {
+          "op": "undo",
+          "at": "2026-12-12T10:01:00.000Z"
+        }
+      ],
+      "expect": [
+        {
+          "count": 1,
+          "latest_text": "s1",
+          "unseen": true,
+          "baseline_text": null
+        },
+        {
+          "error": "no_baseline"
+        }
+      ]
+    },
+    {
+      "name": "the history keeps 20 revisions plus the baseline",
+      "input": [
+        {
+          "op": "save",
+          "at": "2026-12-12T09:00:00.000Z",
+          "author": {
+            "kind": "user",
+            "device": "desktop"
+          },
+          "text": "base"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:00:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a0"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:01:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a1"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:02:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a2"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:03:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a3"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:04:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a4"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:05:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a5"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:06:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a6"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:07:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a7"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:08:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a8"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:09:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a9"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:10:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a10"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:11:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a11"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:12:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a12"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:13:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a13"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:14:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a14"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:15:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a15"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:16:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a16"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:17:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a17"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:18:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a18"
+        },
+        {
+          "op": "save",
+          "at": "2026-12-12T10:19:00.000Z",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          },
+          "text": "a19"
+        }
+      ],
+      "expect": [
+        {
+          "count": 1,
+          "latest_text": "base",
+          "unseen": false,
+          "baseline_text": "base"
+        },
+        {
+          "count": 2,
+          "latest_text": "a0",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 3,
+          "latest_text": "a1",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 4,
+          "latest_text": "a2",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 5,
+          "latest_text": "a3",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 6,
+          "latest_text": "a4",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 7,
+          "latest_text": "a5",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 8,
+          "latest_text": "a6",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 9,
+          "latest_text": "a7",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 10,
+          "latest_text": "a8",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 11,
+          "latest_text": "a9",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 12,
+          "latest_text": "a10",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 13,
+          "latest_text": "a11",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 14,
+          "latest_text": "a12",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 15,
+          "latest_text": "a13",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 16,
+          "latest_text": "a14",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 17,
+          "latest_text": "a15",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 18,
+          "latest_text": "a16",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 19,
+          "latest_text": "a17",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 20,
+          "latest_text": "a18",
+          "unseen": true,
+          "baseline_text": "base"
+        },
+        {
+          "count": 21,
+          "latest_text": "a19",
+          "unseen": true,
+          "baseline_text": "base"
+        }
+      ]
+    }
+  ]
+}

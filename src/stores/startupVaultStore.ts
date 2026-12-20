@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import { useSyncStore } from "./syncStore";
-import { useVaultStore } from "./vaultStore";
+import { personalInFront, useVaultStore } from "./vaultStore";
 import { classifyUnlockError, type UnlockOptions } from "./vault-unlock-errors";
 import { unlockSucceeded } from "./vault-sync-hooks";
 
@@ -11,14 +11,35 @@ export type StartupVault =
   | { readonly kind: "personal"; readonly path: string; readonly lineageId: string | null }
   | { readonly kind: "team"; readonly teamVaultId: string };
 
+export type StartupItem = Exclude<StartupVault, { readonly kind: "hub" }>;
+
 export interface StartupStatus {
   readonly platform: string;
   readonly store: { readonly usable: boolean; readonly reason: "ok" | "unavailable" | "weak" | string; readonly storeName: string };
-  readonly startupVault: StartupVault | null;
-  /** The vault with a saved unlock (always the startup vault), else null. */
-  readonly savedPath: string | null;
-  /** The open personal vault is the one with the saved unlock. */
-  readonly currentOn: boolean;
+  /** Every vault set to open at start, in order; null keeps the last team vault rule, [] opens none. */
+  readonly startupVaults: readonly StartupItem[] | null;
+  /** The files of the startup vaults with a saved unlock. */
+  readonly savedPaths: readonly string[];
+  /** The open personal vaults (by lineage id) that are unlocked and have a saved unlock. */
+  readonly onVaultIds: readonly string[];
+}
+
+/** Every startup vault. */
+export function startupVaultsOf(status: StartupStatus | null): readonly StartupItem[] | null {
+  return status === null ? null : status.startupVaults;
+}
+
+export function savedPathsOf(status: StartupStatus | null): readonly string[] {
+  return status === null ? [] : status.savedPaths;
+}
+
+/** Automatic unlock is on for this open personal vault (its lineage id). */
+export function autoUnlockOnFor(status: StartupStatus | null, vaultId: string | null): boolean {
+  return status !== null && vaultId !== null && status.onVaultIds.includes(vaultId);
+}
+
+export function opensAtStartup(status: StartupStatus | null, vault: { readonly path: string } | { readonly teamVaultId: string }): boolean {
+  return (startupVaultsOf(status) ?? []).some((v) => ("path" in vault ? v.kind === "personal" && v.path === vault.path : v.kind === "team" && v.teamVaultId === vault.teamVaultId));
 }
 
 export type StartupChoice =
@@ -26,6 +47,8 @@ export type StartupChoice =
   | { readonly kind: "hub" }
   | { readonly kind: "personal"; readonly path: string }
   | { readonly kind: "team"; readonly teamVaultId: string };
+
+export type StartupVaultChoice = Extract<StartupChoice, { readonly kind: "personal" | "team" }>;
 
 export type EnableProof = { readonly kind: "recent-unlock" } | { readonly kind: "password"; readonly password: string } | { readonly kind: "biometric" };
 
@@ -35,6 +58,8 @@ export type AutoUnlockFallback = "stale" | "unreadable" | "account" | "not-allow
 export interface StartupFallback {
   readonly kind: "stale" | "unreadable" | "saved";
   readonly name: string;
+  /** The vault's id when several vaults opened at start; main needs it to find that vault's try. */
+  readonly vaultId?: string;
 }
 
 export interface StartupOpening {
@@ -44,7 +69,7 @@ export interface StartupOpening {
 
 export type AutoUnlockOutcome = { readonly ok: true } | { readonly ok: false; readonly fallback: AutoUnlockFallback };
 
-/** A confirm the Hub or vault menu asks for before a change that forgets a saved unlock (spec 2.4, 2.6). */
+/** A confirm a vault menu asks for before a change that forgets a saved unlock (spec 2.4, 2.6). */
 export interface StartupConfirm {
   readonly title: string;
   readonly message: string;
@@ -70,8 +95,13 @@ interface StartupVaultState {
   setFallback: (fallback: StartupFallback | null) => void;
   refresh: () => Promise<StartupStatus | null>;
   setStartup: (choice: StartupChoice) => Promise<{ status: StartupStatus; forgot: boolean }>;
+  /** This vault opens at start too. */
+  addStartup: (choice: StartupVaultChoice) => Promise<StartupStatus>;
+  /** This vault stops opening at start; `forgot` when its saved unlock went with it. */
+  removeStartup: (choice: StartupVaultChoice) => Promise<{ status: StartupStatus; forgot: boolean }>;
   enable: (proof: EnableProof) => Promise<StartupStatus>;
-  disable: () => Promise<StartupStatus>;
+  /** Turns automatic unlock off for the vault at `vaultPath`; the others keep theirs. */
+  disable: (vaultPath: string) => Promise<StartupStatus>;
   /** vault_auto_unlock from a fallback dialog; errors land where biometricUnlock puts them. */
   autoUnlock: (req?: AutoUnlockRequest) => Promise<AutoUnlockOutcome>;
 }
@@ -82,8 +112,9 @@ function isStatus(v: unknown): v is StartupStatus {
   return typeof store === "object" && store !== null && typeof (store as { usable?: unknown }).usable === "boolean";
 }
 
-function autoUnlockArgs(req: AutoUnlockRequest | undefined): Record<string, unknown> {
+function autoUnlockArgs(req: AutoUnlockRequest | undefined, vaultId: string | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  if (vaultId) out.vaultId = vaultId;
   if (req?.password) out.password = req.password;
   if (req?.previousPassword) out.previousPassword = req.previousPassword;
   if (req?.takeover) out.takeover = true;
@@ -121,14 +152,26 @@ export const useStartupVaultStore = create<StartupVaultState>((set, get) => ({
     return res;
   },
 
+  addStartup: async (choice) => {
+    const status = await invoke<StartupStatus>("startup_vault_add", { ...choice });
+    set({ status });
+    return status;
+  },
+
+  removeStartup: async (choice) => {
+    const res = await invoke<{ status: StartupStatus; forgot: boolean }>("startup_vault_remove", { ...choice });
+    set({ status: res.status });
+    return res;
+  },
+
   enable: async (proof) => {
-    const status = await invoke<StartupStatus>("auto_unlock_enable", { proof });
+    const status = await invoke<StartupStatus>("auto_unlock_enable", { vaultId: personalInFront(useVaultStore.getState()), proof });
     set({ status, fallback: null });
     return status;
   },
 
-  disable: async () => {
-    const status = await invoke<StartupStatus>("auto_unlock_disable");
+  disable: async (vaultPath) => {
+    const status = await invoke<StartupStatus>("auto_unlock_disable", { vaultPath });
     set({ status });
     return status;
   },
@@ -137,10 +180,11 @@ export const useStartupVaultStore = create<StartupVaultState>((set, get) => ({
     const vault = useVaultStore.getState();
     useVaultStore.setState({ isLoading: true, error: null });
     try {
-      const res = await invoke<AutoUnlockOutcome>("vault_auto_unlock", autoUnlockArgs(req));
+      const res = await invoke<AutoUnlockOutcome>("vault_auto_unlock", autoUnlockArgs(req, get().fallback?.vaultId));
       if (res.ok) {
         unlockSucceeded((partial) => useVaultStore.setState(partial));
         useVaultStore.setState({ isUnlocked: true, isLoading: false });
+        await vault.refreshOpenVaults();
         await vault.loadCredentials();
         void get().refresh();
       } else {

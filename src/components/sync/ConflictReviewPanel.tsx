@@ -4,8 +4,9 @@ import { useSyncStore } from "../../stores/syncStore";
 import { orderGroups, rowKeyString } from "../../stores/sync-reducers";
 import { toast } from "../common/Toast";
 import type { ConflictGroup, SyncRowKey } from "../../types/sync";
-import { Button, Dialog, DialogHeader, IconSlot, ListRow, cx } from "../ui";
+import { Button, Dialog, DialogHeader, EmptyState, IconSlot, ListRow, cx } from "../ui";
 import ConflictItemView from "./ConflictItemView";
+import { conflictItemKey } from "./conflict-logic";
 import SyncNoticeList from "./SyncNoticeList";
 import { plural } from "./sync-copy";
 
@@ -34,8 +35,8 @@ function GroupList({ groups, selected, onSelect }: { groups: readonly ConflictGr
             key={key}
             selected={selected === key}
             onClick={() => onSelect(key)}
-            leading={<span className={cx("size-1.5 rounded-full", g.snoozed ? "bg-ink-faint" : "bg-warning")} />}
-            meta={g.snoozed ? <IconSlot icon="clock" size={12} compact /> : g.items.length}
+            leading={<span className={cx("size-2 rounded-full", g.snoozed ? "bg-ink-muted" : "bg-warning")} />}
+            meta={g.snoozed ? <IconSlot icon="clock" /> : g.items.length}
           >
             {g.title}
           </ListRow>
@@ -50,10 +51,10 @@ function GroupDetail({ group }: { group: ConflictGroup }) {
     <div className="space-y-3">
       <div>
         <h3 className="text-body font-semibold text-ink">{group.title}</h3>
-        {group.snoozed && <p className="mt-0.5 text-label text-ink-muted">Snoozed on this device. The newest version is in use.</p>}
+        {group.snoozed && <p className="mt-0.5 text-meta text-ink-muted">Snoozed on this device. The newest version is in use.</p>}
       </div>
-      {group.items.map((item, i) => (
-        <ConflictItemView key={`${rowKeyString(group.row)}-${i}`} item={item} title={group.title} />
+      {group.items.map((item) => (
+        <ConflictItemView key={conflictItemKey(item)} item={item} title={group.title} />
       ))}
     </div>
   );
@@ -92,16 +93,13 @@ export default function ConflictReviewPanel({ initialRow }: { initialRow: SyncRo
       onClose={close}
     >
       <DialogHeader className="[&>h2]:flex-none">
-        <span className="flex-1 text-label text-ink-muted">{plural(groups.length, "item")}</span>
+        <span className="flex-1 text-meta text-ink-muted">{plural(groups.length, "item")}</span>
         <Button size="sm" disabled={groups.length === 0} onClick={() => void bulkResolve("keep-newest-all")}>Keep newest for all</Button>
         <Button size="sm" disabled={groups.length === 0} onClick={() => void bulkResolve("keep-newest-older-apps")}>Keep newest for older-app changes</Button>
       </DialogHeader>
       <div className="px-4"><SyncNoticeList /></div>
       {groups.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-ink-muted">
-          <IconSlot icon="circleCheck" size={32} className="text-success" />
-          <p className="text-body">Nothing to review. Every device agrees.</p>
-        </div>
+        <EmptyState icon="circleCheck" title="Nothing to review" description="Every device agrees" className="flex-1 justify-center" />
       ) : (
         <div className="mt-3 flex min-h-0 flex-1 border-t border-stroke">
           <GroupList groups={groups} selected={selected} onSelect={setSelected} />

@@ -28,6 +28,7 @@ describe("OverlayToast", () => {
     expect(card.className).toContain("bg-overlay");
     expect(card.className).toContain("border-overlay-border");
     expect(card.className).toContain("shadow-overlay");
+    expect(card.className).toContain("ring-black/10");
     expect(card.className).not.toMatch(/border-l-/);
     const icon = card.querySelector("svg") as SVGElement;
     expect(icon.getAttribute("class")).toContain(color);
@@ -85,7 +86,7 @@ describe("OverlayToast", () => {
       progress: { percent: 42, leftLabel: "File 1/3", rightLabel: "2.4 MB / 12.5 MB", speed: "5.2 MB/s" },
     });
     expect(screen.getByText("File 1/3")).toBeInTheDocument();
-    expect(screen.getByText("2.4 MB / 12.5 MB — 5.2 MB/s")).toBeInTheDocument();
+    expect(screen.getByText("2.4 MB / 12.5 MB, 5.2 MB/s")).toBeInTheDocument();
     const fill = card.querySelector("[style]") as HTMLElement;
     expect(fill.style.width).toBe("42%");
     expect(fill.className).toContain("bg-(--c-progress)");
@@ -99,6 +100,6 @@ describe("OverlayToast", () => {
 
   it("shows the speed on the right when only a left label is set", () => {
     mount({ id: "t1", type: "info", title: "Working", progress: { percent: 10, leftLabel: "Downloading", speed: "1 MB/s" } });
-    expect(screen.getByText("— 1 MB/s")).toBeInTheDocument();
+    expect(screen.getByText("1 MB/s")).toBeInTheDocument();
   });
 });

@@ -1,7 +1,8 @@
 import type { TableSpec } from '../schema/types.ts';
 import { hashId, rowIdFor } from './codec.ts';
 import { type Filter, type Row, matches, sortRows } from './filters.ts';
-import type { ListOptions, Store, Write } from './store.ts';
+import { MAX_TX_OPS, type ListOptions, type Store, type Write } from './store.ts';
+import { ApiError } from './errors.ts';
 
 type Pending = { kind: 'create' | 'update' | 'delete'; spec: TableSpec; row: Row | null; permissions?: string[]; base?: Row };
 
@@ -17,7 +18,8 @@ export class UnitOfWork {
   private readonly pending = new Map<string, Map<string, Pending>>();
   private readonly order: { table: string; rowId: string }[] = [];
   private readonly guards = new Map<string, number>();
-  private readonly after: (() => Promise<void>)[] = [];
+  private singleTransaction = false;
+  private readonly after: { run: () => Promise<void>; failure?: ApiError }[] = [];
   // Committed reads, per table. Row rules ask the same membership questions for every row of a result.
   private readonly reads = new Map<string, Map<string, Promise<Row[] | Row | null>>>();
 
@@ -55,8 +57,13 @@ export class UnitOfWork {
     return this.cached(spec.name, `l:${JSON.stringify(filters)}`, () => this.store.list(spec, filters));
   }
 
-  afterCommit(fn: () => Promise<void>): void {
-    this.after.push(fn);
+  afterCommit(run: () => Promise<void>, failure?: ApiError): void {
+    this.after.push({ run, failure });
+  }
+
+  /** Refuse a unit that would span multiple Appwrite transactions, before sending any writes. */
+  requireSingleTransaction(): void {
+    this.singleTransaction = true;
   }
 
   private table(name: string): Map<string, Pending> {
@@ -134,13 +141,21 @@ export class UnitOfWork {
       }
       writes.push({ kind: p.kind, spec: p.spec, rowId, row: p.row, ...(p.permissions ? { permissions: p.permissions } : {}), ...(columns ? { columns } : {}) });
     }
+    if (this.singleTransaction && writes.length + this.guards.size > MAX_TX_OPS) {
+      throw new ApiError('54000', `This change exceeds the limit of ${MAX_TX_OPS} operations in one transaction.`, 413);
+    }
     if (writes.length > 0 || this.guards.size > 0) await this.store.commit(writes, this.guards);
-    for (const fn of this.after) {
+    // Attempt every notification. A required notification may fail after commit,
+    // so report that separately and never replay the database writes.
+    let failure: ApiError | undefined;
+    for (const action of this.after) {
       try {
-        await fn();
+        await action.run();
       } catch (e) {
-        console.error('[api] after-commit step failed:', e instanceof Error ? e.message : e);
+        failure ??= action.failure;
+        console.error('[api] after-commit step failed:', action.failure?.hint ?? (e instanceof Error ? e.message : e));
       }
     }
+    if (failure) throw failure;
   }
 }

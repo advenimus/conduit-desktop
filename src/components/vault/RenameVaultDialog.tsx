@@ -2,26 +2,21 @@ import { useState } from "react";
 import { invoke } from "../../lib/electron";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
+import type { PanelVault } from "../vault-panel/panel-vaults";
 import { toast } from "../common/Toast";
 import { Button, Callout, Dialog, FormField, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
 
 interface RenameVaultDialogProps {
+  /** The vault to rename: the one the menu was opened on, not the vault in front. */
+  vault: Pick<PanelVault, "kind" | "vaultId" | "teamVaultId" | "name" | "front">;
   onClose: () => void;
 }
 
-export default function RenameVaultDialog({ onClose }: RenameVaultDialogProps) {
-  const { currentVaultPath, vaultType, teamVaultId } = useVaultStore();
-  const { teamVaults } = useTeamStore();
-
-  const isTeamVault = vaultType === "team";
-
-  const currentName = isTeamVault
-    ? teamVaults.find((v) => v.id === teamVaultId)?.name ?? ""
-    : currentVaultPath
-        ?.split(/[/\\]/)
-        .pop()
-        ?.replace(/\.conduit$/i, "") ?? "";
+export default function RenameVaultDialog({ vault, onClose }: RenameVaultDialogProps) {
+  const isTeamVault = vault.kind === "team";
+  const teamVaultId = vault.teamVaultId;
+  const currentName = vault.name;
 
   const [newName, setNewName] = useState(currentName);
   const [loading, setLoading] = useState(false);
@@ -43,17 +38,20 @@ export default function RenameVaultDialog({ onClose }: RenameVaultDialogProps) {
           newName: newName.trim(),
         });
         await useTeamStore.getState().loadTeamVaults();
+        await useVaultStore.getState().refreshOpenVaults();
       } else {
         const newPath = await invoke<string>("vault_rename", {
+          vaultId: vault.vaultId,
           newName: newName.trim(),
         });
         const settings = await invoke<{ recent_vaults?: string[] }>(
           "settings_get",
         );
         useVaultStore.setState({
-          currentVaultPath: newPath,
+          ...(vault.front ? { currentVaultPath: newPath } : {}),
           recentVaults: settings.recent_vaults ?? [],
         });
+        await useVaultStore.getState().refreshOpenVaults();
       }
 
       toast.success(`Vault renamed to "${newName.trim()}"`);
@@ -67,9 +65,7 @@ export default function RenameVaultDialog({ onClose }: RenameVaultDialogProps) {
   return (
     <Dialog
       open
-      title="Rename Vault"
-      description="Change the display name of this vault"
-      icon="pencil"
+      title="Rename vault"
       width={400}
       hideClose
       closeOnEscape={false}
@@ -85,8 +81,8 @@ export default function RenameVaultDialog({ onClose }: RenameVaultDialogProps) {
       }
     >
       <FormField
-        label="Vault Name"
-        description={isTeamVault ? undefined : <>File will be renamed to &ldquo;{newName.trim() || "..."}.conduit&rdquo;</>}
+        label="Vault name"
+        description={isTeamVault ? undefined : <>The file becomes <span className="font-mono">{newName.trim() || "..."}.conduit</span></>}
       >
         <TextInput
           value={newName}

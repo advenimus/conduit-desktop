@@ -81,7 +81,6 @@ export default function TeamVaultUnlock({
         lockedByEmail={lockInfo.lockedByEmail}
         lockedAt={lockInfo.lockedAt}
         onRetry={handleRetry}
-        onUpgrade={() => window.electron.invoke("auth_open_account")}
         onCancel={onCancel}
       />
     );
@@ -92,7 +91,7 @@ export default function TeamVaultUnlock({
       <>
         <Button onClick={onCancel}>Cancel</Button>
         <Button variant="primary" onClick={handleRetry}>
-          Try Again
+          Try again
         </Button>
       </>
     ) : status === "connecting" ? (
@@ -100,16 +99,11 @@ export default function TeamVaultUnlock({
     ) : undefined;
 
   return (
-    <Dialog open title="Team Vault" icon="lock" width={400} hideClose closeOnEscape={false} onClose={onCancel} footer={footer}>
-      <p className="-mt-2 pl-9 text-body text-ink-secondary">{vaultName}</p>
-
+    <Dialog open title="Open team vault" description={vaultName} width={400} hideClose closeOnEscape={false} onClose={onCancel} footer={footer}>
       {status === "connecting" && (
         <div className="flex flex-col items-center gap-3 py-6">
           <Spinner size={24} className="text-ink-muted" />
-          <div className="text-center">
-            <p className="text-body text-ink">Connecting to team vault...</p>
-            <p className="mt-1 text-label text-ink-muted">Decrypting vault key with your identity</p>
-          </div>
+          <p className="text-ink">Connecting to team vault...</p>
         </div>
       )}
 

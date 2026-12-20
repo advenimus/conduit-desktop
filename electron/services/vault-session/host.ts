@@ -60,8 +60,11 @@ export interface RealtimeSubscription {
 }
 
 export interface RealtimeHost {
-  /** UPDATE on personal_vault_sessions with filter device_id=eq.<deviceId>; reconnect is the adapter's job. */
-  subscribeOwnSessionRows(deviceId: string, handlers: RealtimeHandlers): RealtimeSubscription;
+  /**
+   * UPDATE on personal_vault_sessions with filter device_id=eq.<deviceId>; reconnect is the
+   * adapter's job. With `vaultKey`, only that vault's rows reach `handlers` (realtime-shared.ts).
+   */
+  subscribeOwnSessionRows(deviceId: string, handlers: RealtimeHandlers, vaultKey?: string): RealtimeSubscription;
 }
 
 // ---------- Power, activity, busy (6.2) ----------
@@ -89,7 +92,8 @@ export interface BusyReport {
 }
 
 export interface BusyHost {
-  busy(): BusyReport;
+  /** With `vaultKey`, that vault's share (the server adds up a device's vaults); without, the whole device. */
+  busy(vaultKey?: string): BusyReport;
 }
 
 // ---------- Tier cache (6.8) ----------

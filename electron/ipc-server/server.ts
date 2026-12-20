@@ -8,24 +8,27 @@
  */
 
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { linkFilePath, listenAddress, windowsLocalAppData } from '../services/agent-link/link-file.js';
+import { newLinkKey } from '../services/agent-link/link-proof.js';
+import { removeAgentLink, writeAgentLink } from '../services/agent-link/write-link.js';
+import { linkGate } from './link-gate.js';
 import { AppState } from '../services/state.js';
+import { agentOpener, commandSessionRecord, openedByAgent, webSessionRecord, type SessionOrigin } from '../services/session-record.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import { resolveSshAuth, resolveSshAuthSystem } from '../services/ssh/resolve-auth.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
-import { GatewayConfigError, gatewayIdOf } from '../services/rdp/gateway-config.js';
-import { describeGateway } from '../services/rdp/gateway-connect.js';
-import { rdpLog } from '../services/rdp/rdp-log.js';
-import { gatewayInfo } from './gateway-info.js';
 import type { ImageFormat } from '../services/rdp/framebuffer.js';
 import { getSocketPath, isNamedPipe } from '../services/env-config.js';
+import { listenAccess } from './listen-access.js';
 import {
   openSshSession,
   openRdpSession,
   openVncSession,
-  buildRdpEngineConfigFromEntry,
+  notifyRendererTabClosed,
 } from './open-session.js';
 import { TerminalError } from '../services/terminal/errors.js';
 import {
@@ -33,31 +36,51 @@ import {
   parseReadScreenRequest,
   parseSendKeysRequest,
 } from './terminal-requests.js';
-import { hasConflict, lockedResponse, vaultFailure } from './vault-guard.js';
-import { isMcpHeld, mcpHeldResponse } from './mcp-hold.js';
+import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
+import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
+import { handlerAsksItself, requestClass } from './request-classes.js';
+import { describeRequest, requestTargetId } from './request-detail.js';
+import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
+import { toolCallPasses } from '../services/chats/tool-call-passes.js';
+import { chatApprovals } from '../services/chats/chat-approvals.js';
+import { requestAsset } from './request-asset.js';
+import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
+import { agentSessionTokens } from '../services/agent-session-tokens.js';
+import { currentChat, runAsCaller } from '../services/request-caller.js';
+import { readSettings } from '../ipc/settings.js';
 import { parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
-import { guardSecrets } from './secret-guard.js';
-import { defaultPort, notifyRendererEntryChanged, resolveEntryId } from './entry-helpers.js';
+import { lineMax, TOO_LARGE } from './line-limits.js';
+import { LineReader } from '../services/agent-link/line-reader.js';
+import { webUrlRefusal } from './web-urls.js';
+import { guardSecrets, NOT_PASSWORD_FIELD, PASSWORD_FIELD_ONLY } from './secret-guard.js';
+import { checkRequest } from './request-shapes.js';
+import { logRequest } from './action-logging.js';
+import { actionLoggingFor } from './action-logging-state.js';
+import { noteAgentUse } from '../ipc/vault-trust.js';
+import { guardInlineSecrets } from './inline-secret-guard.js';
+import { listConnections } from './connection-list.js';
+import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import { handleSecretRequest, SECRET_REQUEST_TYPES } from './handlers/secrets.js';
 import { handleKnowledgeRequest, KNOWLEDGE_REQUEST_TYPES } from './handlers/knowledge.js';
-import { knowledgeBlock } from '../services/knowledge/kb-query.js';
-import { updateArticle, type KbVault } from '../services/knowledge/kb-store.js';
-import { isHiddenEntry, isKbArticle } from '../services/knowledge/kb-model.js';
+import { handleMemoryRequest, memoryCallerRefusal, MEMORY_REQUEST_TYPES } from './handlers/memory.js';
+import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
+import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
+import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
+import { handleVncRequest, VNC_REQUEST_TYPES } from './handlers/vnc.js';
+import { handleScheduledRequest, previewScheduledRequest, scheduledDeps, scheduleInQuestion, SCHEDULED_REQUEST_TYPES, withSchedule } from './handlers/scheduled.js';
+import { openEntrySession } from './handlers/open-entry.js';
+import { agentIdentityCheck, type TrustAsker } from './server-trust-question.js';
+import { namesVault } from './session-vault.js';
+import { chooseVaultInReach } from './chat-vault-reach.js';
+import { chatReaches } from '../services/chats/chat-reach.js';
+import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
-import { credentialGetResponse } from './credential-reveal.js';
-import { createWithSecrets, updateWithSecrets } from '../services/secrets/embedded-secrets.js';
-import type { AgentIdentity, SessionOwner } from './session-claims.js';
-import {
-  openSessionsForEntry,
-  ownerOf,
-  pruneClosedSessions,
-  runWithAgentClaims,
-  sessionClaims,
-  sessionInUseResponse,
-} from './agent-sessions.js';
-
-// ---------- IPC Protocol Types ----------
+import type { ConduitVault } from '../services/vault/vault.js';
+import { entryNameIn, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
+import type { AgentIdentity } from './session-claims.js';
+import { runWithAgentClaims } from './agent-sessions.js';
+import { anotherChatRefusal } from './chat-sessions.js';
 
 function terminalErrorResponse(e: unknown): IpcResponse {
   if (e instanceof TerminalError) return errorResponse(e.code, e.message);
@@ -67,25 +90,96 @@ function terminalErrorResponse(e: unknown): IpcResponse {
 // Re-export getSocketPath for consumers that imported from this module
 export { getSocketPath };
 
-// ---------- Helpers ----------
-
-interface ListedConnection {
-  id: string;
-  entry_id: string | null;
-  name: string;
-  connection_type: string;
-  host: string | null;
-  port: number | null;
-  status: string;
-  owner?: SessionOwner;
-}
-
 // ---------- Request handler ----------
 
+const externalAgents: ExternalAgentsDeps = {
+  allowExternalAgents: () => readSettings().allow_external_agents,
+  tokens: agentSessionTokens,
+};
+
+const NO_VAULT_FOR_EXTERNAL_AGENTS =
+  'No vault is open in Conduit. External agents can use Conduit\'s tools only while a vault is open; ask the user to open one.';
+
+/** A local shell or a page an agent opens is of no vault: no vault's lock closes it while another vault stays open. */
+function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
+  return { vault: null, entryId: null, openedBy: agentOpener(agent) };
+}
+
+function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
+  return openedByAgent(state.mcpConnections.get(sessionId)?.origin.openedBy, agent);
+}
+
+type Reached = RequestVault<ConduitVault>;
+
+const NO_VAULT_FOR_CHATS = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
+
+function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ChatGateDeps {
+  const external = externalAgentGateDeps(state, agent, reached);
+  return {
+    passes: toolCallPasses,
+    classOf: external.classOf,
+    questionVault: () => reached.question(),
+    target: (request) => requestTargetId(request.type, request.payload ?? {}),
+    asset: (request) => requestAsset(request.type, request.payload ?? {}, state.mcpConnections),
+    rules: chatApprovals,
+    describe: external.describe,
+    asksItself: handlerAsksItself,
+    lockedResponse: () => reached.locked(NO_VAULT_FOR_CHATS),
+    queue: state.approvalQueue,
+  };
+}
+
+function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ExternalAgentGateDeps {
+  return {
+    mode: () => savedExternalAgentMode(readSettings().external_agent_mode),
+    openVault: () => reached.question(),
+    lockedResponse: () => reached.locked(NO_VAULT_FOR_EXTERNAL_AGENTS),
+    classOf: (request) => requestClass(request, { isOwnSession: (id) => sessionOpenedBy(state, id, agent) }),
+    describe: (request, toolClass) => withSchedule(
+      describeRequest(request, toolClass, {
+        sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
+        entryName: (id) => entryNameIn(reached, id),
+      }),
+      scheduleInQuestion(request, scheduledDeps(state, chatReaches.of(currentChat()?.id))),
+    ),
+    asksItself: handlerAsksItself,
+    queue: state.approvalQueue,
+  };
+}
+
 export async function handleRequest(
-  request: { type: string; payload?: Record<string, unknown>; agent?: unknown },
+  request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
+  /** Fires when the caller's connection closes. */
+  signal?: AbortSignal,
+  /** Tells the caller its call waits for the user's answer. */
+  waiting?: () => void,
 ): Promise<IpcResponse> {
+  // Before anything reads the request: only fields its shape names, each checked (request-shapes.ts).
+  const checked = checkRequest(request);
+  if ('refused' in checked) {
+    // A program the switch keeps out hears only that, whatever it sent.
+    const refused = externalAgentsRefusal(callerOf(request, externalAgents), externalAgents) ?? checked.refused;
+    return logRequest({ type: String(request.type), payload: {}, agent: request.agent, token: request.token }, actionLoggingFor(state, externalAgents, null), async () => refused);
+  }
+  const valid = checked.ok;
+  // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
+  const resolution = chooseVaultInReach<ConduitVault>(valid, state, chatReaches.of(toolCallPasses.chatOf(valid.token)?.id));
+  const reached = resolution.kind === 'reached' ? resolution.vault : null;
+  return logRequest(valid, actionLoggingFor(state, externalAgents, reached), () => answerRequest(valid, state, resolution, signal, waiting));
+}
+
+async function answerRequest(
+  request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
+  state: AppState,
+  resolution: VaultResolution<ConduitVault>,
+  signal?: AbortSignal,
+  waiting?: () => void,
+): Promise<IpcResponse> {
+  const caller = callerOf(request, externalAgents);
+  const refusal = externalAgentsRefusal(caller, externalAgents);
+  if (refusal) return refusal;
+
   const authState = state.authService?.getAuthState();
 
   // GetTierInfo is unauthenticated so the MCP server can always label its
@@ -100,8 +194,6 @@ export async function handleRequest(
     });
   }
 
-  if (isMcpHeld()) return mcpHeldResponse();
-
   // Defense-in-depth: block MCP tool calls for tiers without mcp_enabled.
   // Free/Pro/Team all have mcp_enabled=true; local-mode users have no profile
   // so we allow them through here.
@@ -109,9 +201,36 @@ export async function handleRequest(
     return errorResponse('TIER_RESTRICTED', 'MCP access is not available on your plan');
   }
 
+  if (resolution.kind === 'refused') return resolution.response;
+  const reached = resolution.vault;
+  const mismatch = pairingRefusal(request, state, reached);
+  if (mismatch) return mismatch;
+  // A scheduled chat call that could not run is refused before anyone is asked about it.
+  const preview = previewScheduledRequest(request, scheduledDeps(state, chatReaches.of(toolCallPasses.chatOf(request.token)?.id)));
+  if ('refused' in preview) return preview.refused;
+  const memoryRefusal = memoryCallerRefusal(request.type, caller, toolCallPasses.chatOf(request.token), (chatId) => state.chatHost.isMemoryOff(chatId));
+  if (memoryRefusal) return memoryRefusal;
+
   const agent = parseAgentIdentity(request.agent);
-  return runWithAgentClaims(request, state, agent, () =>
-    guardSecrets(request, state, (guarded) => dispatchRequest(guarded, state, agent)),
+  const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
+  const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => {
+    // A chat that acts in a vault uses it: a lock of that vault warns about the chat and pauses it.
+    chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
+    // An agent acting in a trusted vault keeps its trust from ending for lack of use.
+    noteAgentUse(reached.reached().map((v) => v.label.id));
+    return dispatchRequest(r, state, agent, reached, gate);
+  };
+  // A chat that ended is told so by the chat gate rather than that the session is another chat's.
+  const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
+  if (notOwner) return notOwner;
+  return runAsCaller(caller, () =>
+    runWithAgentClaims(request, state, agent, () =>
+      gateChatCall(request, gate, chatGateDeps(state, agent, reached), () =>
+        gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached), () =>
+          guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal, waiting }, reached),
+        ),
+      ),
+    ),
   );
 }
 
@@ -119,9 +238,21 @@ async function dispatchRequest(
   request: { type: string; payload?: Record<string, unknown> },
   state: AppState,
   agent: AgentIdentity | null,
+  reached: Reached,
+  asker: TrustAsker,
 ): Promise<IpcResponse> {
-  if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent);
-  if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent);
+  if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
+  if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
+  if (DOCUMENT_REQUEST_TYPES.has(request.type)) return handleDocumentRequest(request, state, agent, reached);
+  if (CREDENTIAL_REQUEST_TYPES.has(request.type)) return handleCredentialRequest(request, state, agent, reached, asker.connection?.stopped);
+  if (KNOWLEDGE_REQUEST_TYPES.has(request.type)) return handleKnowledgeRequest(request, state, agent, reached);
+  if (MEMORY_REQUEST_TYPES.has(request.type)) {
+    const chat = currentChat();
+    if (chat === null) return memoryCallerRefusal(request.type, 'outside', null)!;
+    return handleMemoryRequest(request, state, chat, chatReaches.of(chat.id));
+  }
+  if (VNC_REQUEST_TYPES.has(request.type)) return handleVncRequest(request, state);
+  if (SCHEDULED_REQUEST_TYPES.has(request.type)) return handleScheduledRequest(request, scheduledDeps(state, chatReaches.of(currentChat()?.id)));
   try {
     switch (request.type) {
       // ---- Terminal operations ----
@@ -188,7 +319,8 @@ async function dispatchRequest(
           state.terminalManager.startReading(sessionId);
 
           // Register in MCP connection registry
-          state.mcpConnections.set(sessionId, {
+          const origin = vaultlessOrigin(agent);
+          state.mcpConnections.register({
             session_id: sessionId,
             name: `Local Shell`,
             connection_type: 'local_shell',
@@ -196,16 +328,13 @@ async function dispatchRequest(
             port: null,
             status: 'connected',
             created_at: Date.now(),
+            origin,
           });
 
-          // Notify renderer to create a tab for this MCP-created session
+          // Notify renderer to create a tab for this MCP-created session; a chat's goes in that chat's tab
           const mainWindow = AppState.getInstance().getMainWindow();
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('session:mcp-created', {
-              sessionId,
-              type: 'local_shell',
-              title: 'Terminal',
-            });
+            mainWindow.webContents.send(AGENT_TAB_EVENT, agentTabEvent({ sessionId, type: 'local_shell', title: 'Terminal' }, origin));
           }
 
           return successResponse({ session_id: sessionId });
@@ -214,206 +343,11 @@ async function dispatchRequest(
         }
       }
 
-      // ---- Credential operations ----
-
-      case 'CredentialList': {
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        try {
-          const credentials = state.getActiveVault().listCredentials();
-          const list = credentials.map((c) => ({
-            id: c.id,
-            name: c.name,
-            username: c.username,
-            has_password: true,
-            has_private_key: false,
-            domain: c.domain,
-            tags: c.tags,
-            credential_type: c.credential_type ?? null,
-            created_at: c.created_at,
-            updated_at: c.created_at,
-          }));
-          return successResponse(list);
-        } catch (e) {
-          return vaultFailure('VAULT_ERROR', e);
-        }
-      }
-
-      case 'CredentialGet': {
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        return credentialGetResponse(request.payload ?? {}, state, agent);
-      }
-
-      case 'CredentialCreate': {
-        const { name, username, password, domain, private_key, totp_secret, tags, credential_type, public_key, fingerprint, totp_issuer, totp_label, totp_algorithm, totp_digits, totp_period, ssh_auth_method } = request.payload as {
-          name: string;
-          username: string | null;
-          password: string | null;
-          domain: string | null;
-          private_key: string | null;
-          totp_secret?: string | null;
-          tags: string[];
-          credential_type?: string | null;
-          public_key?: string | null;
-          fingerprint?: string | null;
-          totp_issuer?: string | null;
-          totp_label?: string | null;
-          totp_algorithm?: string | null;
-          totp_digits?: number | null;
-          totp_period?: number | null;
-          ssh_auth_method?: string | null;
-        };
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        try {
-          const config: Record<string, unknown> = {};
-          if (public_key) config.public_key = public_key;
-          if (fingerprint) config.fingerprint = fingerprint;
-          if (totp_issuer) config.totp_issuer = totp_issuer;
-          if (totp_label) config.totp_label = totp_label;
-          if (totp_algorithm) config.totp_algorithm = totp_algorithm;
-          if (totp_digits) config.totp_digits = totp_digits;
-          if (totp_period) config.totp_period = totp_period;
-          if (ssh_auth_method) config.ssh_auth_method = ssh_auth_method;
-
-          const vault = state.getActiveVault();
-          const cred = vault.runNonInteractive(() => vault.createCredential({
-            name,
-            username,
-            password,
-            domain,
-            private_key,
-            totp_secret,
-            tags,
-            credential_type: credential_type ?? null,
-            config: Object.keys(config).length > 0 ? config : undefined,
-          }));
-          return successResponse({
-            id: cred.id,
-            name: cred.name,
-            credential_type: cred.credential_type ?? null,
-            created_at: cred.created_at,
-          });
-        } catch (e) {
-          return vaultFailure('VAULT_ERROR', e);
-        }
-      }
-
-      case 'CredentialDelete': {
-        const { id } = request.payload as { id: string };
-        if (!state.getActiveVault().isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-        try {
-          const vault = state.getActiveVault();
-          vault.runNonInteractive(() => vault.deleteCredential(id));
-          return successResponse({ success: true });
-        } catch (e) {
-          return vaultFailure('VAULT_ERROR', e);
-        }
-      }
-
       // ---- Connection operations ----
 
       case 'ConnectionList': {
         try {
-          pruneClosedSessions(state);
-          // Pre-fetch vault entries once for entry_id lookup
-          const vaultEntries = state.getActiveVault().isUnlocked() ? state.getActiveVault().listEntries() : [];
-
-          // Return active MCP connections (real sessions, not vault entries)
-          const connections = Array.from(state.mcpConnections.values())
-            .filter((c) => {
-              // Verify the session still exists (type-aware check)
-              if (c.connection_type === 'rdp') {
-                const rdpSession = state.rdpManager.get(c.session_id);
-                if (!rdpSession || !rdpSession.isConnected()) {
-                  state.mcpConnections.delete(c.session_id);
-                  return false;
-                }
-              } else if (c.connection_type === 'vnc') {
-                const vncSession = state.vncManager.get(c.session_id);
-                if (!vncSession || !vncSession.isConnected) {
-                  state.mcpConnections.delete(c.session_id);
-                  return false;
-                }
-              } else {
-                if (!state.terminalManager.isConnected(c.session_id)) {
-                  state.mcpConnections.delete(c.session_id);
-                  return false;
-                }
-              }
-              return true;
-            })
-            .map((c): ListedConnection => {
-              // Resolve vault entry ID so agents can use it with entry tools
-              const matchingEntry = vaultEntries.find((e) => e.id === c.session_id && e.entry_type === c.connection_type) ?? vaultEntries.find(
-                (e) => e.host === c.host &&
-                  defaultPort(e.port, e.entry_type) === defaultPort(c.port, c.connection_type) &&
-                  e.entry_type === c.connection_type &&
-                  (e.entry_type !== 'rdp' || gatewayIdOf(e.config) === c.gateway_id),
-              );
-              return {
-                id: c.session_id,
-                entry_id: matchingEntry?.id ?? null,
-                name: c.name,
-                connection_type: c.connection_type,
-                host: c.host,
-                port: c.port,
-                status: c.status,
-                owner: ownerOf(state, c.session_id, agent),
-              };
-            });
-
-          // Include active web sessions from WebSessionManager
-          const webSessions = state.webManager.listSessions();
-          for (const ws of webSessions) {
-            if (ws.state === 'connected') {
-              // Use the entry_id tracked at session creation, not URL matching
-              const wsEntry = ws.entryId
-                ? vaultEntries.find((e) => e.id === ws.entryId)
-                : null;
-              connections.push({
-                id: ws.id,
-                entry_id: wsEntry?.id ?? null,
-                name: ws.title || ws.url,
-                connection_type: 'web',
-                host: (() => { try { return new URL(ws.url).hostname; } catch { return ws.url; } })(),
-                port: (() => { try { const u = new URL(ws.url); return u.port ? parseInt(u.port, 10) : (u.protocol === 'https:' ? 443 : 80); } catch { return null; } })(),
-                status: 'connected',
-                owner: ownerOf(state, ws.id, agent),
-              });
-            }
-          }
-
-          // Also include vault entries as saved (not active) connections
-          for (const e of vaultEntries) {
-            if (e.entry_type === 'credential' || isHiddenEntry(e)) continue;
-            // Skip if already tracked as an active connection (normalize default ports)
-            const entryPort = defaultPort(e.port, e.entry_type);
-            const alreadyActive = connections.some(
-              (c) => c.host === e.host &&
-                defaultPort(c.port, c.connection_type) === entryPort &&
-                c.connection_type === e.entry_type,
-            );
-            if (!alreadyActive) {
-              connections.push({
-                id: e.id,
-                entry_id: e.id,
-                name: e.name,
-                connection_type: e.entry_type,
-                host: e.host ?? null,
-                port: e.port ?? null,
-                status: 'disconnected',
-              });
-            }
-          }
-
-          return successResponse(connections);
+          return successResponse(listConnections(state, agent, reached, namesVault(request.payload?.vault)));
         } catch (e) {
           return errorResponse('CONNECTION_ERROR', String(e));
         }
@@ -437,10 +371,9 @@ async function dispatchRequest(
 
             if (credential_id) {
               // Resolve credential from vault
-              if (!state.getActiveVault().isUnlocked()) {
-                return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-              }
-              const cred = state.getActiveVault().getCredential(credential_id);
+              const credVault = reached.unlocked();
+              if (!credVault) return reached.locked('Vault is locked. Unlock it in the Conduit app first.');
+              const cred = credVault.getCredential(credential_id);
               if (!cred) {
                 return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${credential_id}`);
               }
@@ -455,11 +388,14 @@ async function dispatchRequest(
               auth = resolveSshAuthSystem();
             }
 
+            const name = `SSH ${host}`;
             const result = await openSshSession(state, {
               host,
               port: port ?? 22,
               auth,
-              name: `SSH ${host}`,
+              name,
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
+              checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open', target: name }),
             });
             return successResponse(result);
           } catch (e) {
@@ -474,10 +410,9 @@ async function dispatchRequest(
             let rdpDomain: string | undefined;
 
             if (credential_id) {
-              if (!state.getActiveVault().isUnlocked()) {
-                return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-              }
-              const cred = state.getActiveVault().getCredential(credential_id);
+              const credVault = reached.unlocked();
+              if (!credVault) return reached.locked('Vault is locked. Unlock it in the Conduit app first.');
+              const cred = credVault.getCredential(credential_id);
               if (!cred) {
                 return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${credential_id}`);
               }
@@ -498,10 +433,16 @@ async function dispatchRequest(
               width: 1920,
               height: 1080,
               enableNla: true,
-              skipCertVerification: true,
+              skipCertVerification: false,
             };
 
-            const result = await openRdpSession(state, { config, name: `RDP ${host}` });
+            const name = `RDP ${host}`;
+            const result = await openRdpSession(state, {
+              config,
+              name,
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
+              checkIdentity: agentIdentityCheck(state, reached, asker, { tool: 'connection_open', target: name }),
+            });
             return successResponse(result);
           } catch (e) {
             return errorResponse('RDP_ERROR', String(e));
@@ -514,10 +455,9 @@ async function dispatchRequest(
             let vncUsername: string | undefined;
 
             if (credential_id) {
-              if (!state.getActiveVault().isUnlocked()) {
-                return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-              }
-              const cred = state.getActiveVault().getCredential(credential_id);
+              const credVault = reached.unlocked();
+              if (!credVault) return reached.locked('Vault is locked. Unlock it in the Conduit app first.');
+              const cred = credVault.getCredential(credential_id);
               if (!cred) {
                 return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${credential_id}`);
               }
@@ -537,6 +477,7 @@ async function dispatchRequest(
               password: vncPassword,
               username: vncUsername,
               name: `VNC ${host}`,
+              origin: { vault: reached.ref(), entryId: null, openedBy: agentOpener(agent) },
             });
             return successResponse(result);
           } catch (e) {
@@ -550,175 +491,13 @@ async function dispatchRequest(
         );
       }
 
-      case 'ConnectionOpenEntry': {
-        const { entry_id, ssh_auth_method } = request.payload as {
-          entry_id: string;
-          ssh_auth_method?: string | null;
-        };
-
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked. Unlock it in the Conduit app first.');
-        }
-
-        // Look up the saved entry. getEntry throws when the id is unknown.
-        let entry;
-        try {
-          entry = vault.getEntry(entry_id);
-        } catch {
-          return errorResponse('NOT_FOUND', `Entry not found: ${entry_id}`);
-        }
-
-        if (entry.entry_type !== 'ssh' && entry.entry_type !== 'rdp' && entry.entry_type !== 'vnc') {
-          return errorResponse(
-            'INVALID_TYPE',
-            `Entry "${entry.name}" is a ${entry.entry_type} entry. connection_open_entry only opens ssh, rdp, or vnc connections.`,
-          );
-        }
-
-        if (!entry.host) {
-          return errorResponse('INVALID_ENTRY', `Entry "${entry.name}" has no host configured.`);
-        }
-
-        const host = entry.host;
-        const entryConfig = entry.config ?? {};
-
-        // A second RDP or VNC login to the same machine shares or takes over the screen, so an agent
-        // gets the entry's open session when it is free (or its own) instead of a new one.
-        if (agent && (entry.entry_type === 'rdp' || entry.entry_type === 'vnc')) {
-          const existing = openSessionsForEntry(state, entry);
-          const claims = sessionClaims(state);
-          const holder = existing.map((id) => claims.holder(id)).find((h) => h && h.id !== agent.id);
-          if (holder) return sessionInUseResponse(holder, entry.entry_type);
-          const reuse = existing[0];
-          if (reuse) {
-            const dims = entry.entry_type === 'rdp'
-              ? state.rdpManager.get(reuse)?.getDimensions()
-              : state.vncManager.get(reuse)?.getDimensions();
-            const registered = state.mcpConnections.get(reuse);
-            return successResponse({
-              session_id: reuse,
-              connection_type: entry.entry_type,
-              host: registered?.host ?? host,
-              port: registered?.port ?? entry.port ?? (entry.entry_type === 'rdp' ? 3389 : 5900),
-              status: 'connected',
-              ...(dims ? { width: dims.width, height: dims.height } : {}),
-              entry_id,
-              name: entry.name,
-              reused: true,
-            });
-          }
-        }
-        // Per-entry auth-method override: explicit MCP arg wins, then the SSH
-        // entry's stored config, then the credential's own preference (applied
-        // inside resolveSshAuth).
-        const overrideAuthMethod =
-          ssh_auth_method ?? (entryConfig.ssh_auth_method as string | undefined) ?? null;
-
-        if (entry.entry_type === 'ssh') {
-          try {
-            let auth: SshAuth;
-            if (entry.credential_id) {
-              // Explicit credential reference — use the full credential so its
-              // ssh_auth_method preference is honored. getCredential throws if
-              // the referenced credential no longer exists.
-              let cred: ReturnType<typeof vault.getCredential>;
-              try {
-                cred = vault.getCredential(entry.credential_id);
-              } catch {
-                return errorResponse('CREDENTIAL_NOT_FOUND', `Credential not found: ${entry.credential_id}`);
-              }
-              auth = resolveSshAuth(cred, overrideAuthMethod);
-            } else {
-              // Inline credentials on the entry, or inherited from a parent
-              // entry / folder.
-              const resolved = vault.resolveCredential(entry_id);
-              if (resolved && (resolved.username || resolved.password || resolved.private_key)) {
-                auth = resolveSshAuth(
-                  {
-                    username: resolved.username,
-                    password: resolved.password,
-                    private_key: resolved.private_key,
-                  },
-                  overrideAuthMethod,
-                );
-              } else {
-                auth = resolveSshAuthSystem();
-              }
-            }
-
-            const result = await openSshSession(state, {
-              host,
-              port: entry.port ?? 22,
-              auth,
-              name: entry.name,
-            });
-            return successResponse({ ...result, entry_id, name: entry.name });
-          } catch (e) {
-            return errorResponse('SSH_ERROR', String(e));
-          }
-        }
-
-        if (entry.entry_type === 'rdp') {
-          try {
-            // Mirror the renderer's open-from-entry semantics (entryStore.ts):
-            // use ?? so an explicitly-empty stored value is preserved rather
-            // than skipped, and fall back through credential → entry → default.
-            const resolved = vault.resolveCredential(entry_id);
-            const rdpUsername = resolved?.username ?? entry.username ?? '';
-            const rdpPassword = resolved?.password ?? '';
-            const rdpDomain = resolved?.domain ?? entry.domain ?? undefined;
-
-            const config = buildRdpEngineConfigFromEntry({
-              host,
-              port: entry.port ?? 3389,
-              username: rdpUsername,
-              password: rdpPassword,
-              domain: rdpDomain,
-              entryConfig,
-              gatewayVault: vault,
-            });
-            rdpLog(`[RDP] connection_open_entry ${config.gateway ? describeGateway(config.gateway) : 'gateway=none'}`);
-
-            const result = await openRdpSession(state, { config, name: entry.name, gatewayId: gatewayIdOf(entryConfig) });
-            return successResponse({ ...result, entry_id, name: entry.name });
-          } catch (e) {
-            if (e instanceof GatewayConfigError) {
-              rdpLog(`[RDP] Gateway setup failed: ${e.message}`);
-              return errorResponse('RDP_ERROR', e.message);
-            }
-            return errorResponse('RDP_ERROR', String(e));
-          }
-        }
-
-        // vnc
-        try {
-          const resolved = vault.resolveCredential(entry_id);
-          const result = await openVncSession(state, {
-            host,
-            port: entry.port ?? 5900,
-            password: resolved?.password ?? undefined,
-            username: resolved?.username ?? undefined,
-            name: entry.name,
-          });
-          return successResponse({ ...result, entry_id, name: entry.name });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
+      case 'ConnectionOpenEntry':
+        return openEntrySession(request.payload ?? {}, state, agent, reached, asker);
 
       case 'ConnectionClose': {
         const { id } = request.payload as { id: string };
         try {
-          const conn = state.mcpConnections.get(id);
-          if (conn && conn.connection_type === 'rdp') {
-            await state.rdpManager.remove(id);
-          } else if (conn && conn.connection_type === 'vnc') {
-            state.vncManager.disconnect(id);
-          } else {
-            state.terminalManager.close(id);
-          }
-          state.mcpConnections.delete(id);
+          await state.closeSessions([id]);
           return successResponse({ success: true });
         } catch (e) {
           return errorResponse('CLOSE_ERROR', String(e));
@@ -728,11 +507,15 @@ async function dispatchRequest(
       // ---- Web operations ----
 
       case 'WebSessionCreate': {
-        const { url, user_agent, engine } = request.payload as { url: string; user_agent: string | null; engine?: string };
+        const { url, user_agent } = request.payload as { url: string; user_agent: string | null };
+        const refusedUrl = webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
-          const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, engine as 'auto' | 'chromium' | 'webview2' | undefined);
-          // Create webview with default bounds — the renderer will reposition
-          await state.webManager.createWebview(sessionId, 250, 40, 800, 600);
+          // No tab shows it, so it opens in the hidden session host at a default size. The WebView2
+          // helper draws inside the main window, so a page opened with no window always uses Chromium.
+          const sessionId = state.webManager.createSession(url, user_agent ?? undefined, undefined, undefined, 'chromium');
+          state.mcpConnections.register(webSessionRecord(sessionId, url, vaultlessOrigin(agent)));
+          await state.webManager.createWebview(sessionId, 0, 0, 800, 600, { shown: false });
           return successResponse({ session_id: sessionId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
@@ -743,6 +526,7 @@ async function dispatchRequest(
         const { session_id } = request.payload as { session_id: string };
         try {
           state.webManager.closeSession(session_id);
+          notifyRendererTabClosed(session_id);
           return successResponse({ success: true });
         } catch (e) {
           return errorResponse('NOT_FOUND', String(e));
@@ -755,6 +539,8 @@ async function dispatchRequest(
           url: string;
           wait_until?: 'load' | 'domcontentloaded' | 'networkidle';
         };
+        const refusedUrl = webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
           await state.webManager.navigate(session_id, url, wait_until ?? 'load');
           return successResponse({ success: true });
@@ -924,7 +710,8 @@ async function dispatchRequest(
           session_id: string; selector: string; value: string;
         };
         try {
-          const filled = await state.webManager.fillInput(session_id, selector, value);
+          const filled = await state.webManager.fillInput(session_id, selector, value, request.payload?.[PASSWORD_FIELD_ONLY] === true);
+          if (filled === 'not_password') return errorResponse(NOT_PASSWORD_FIELD, 'The field is not a password field. Nothing was typed.');
           return successResponse({ success: true, filled });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
@@ -953,8 +740,10 @@ async function dispatchRequest(
 
       case 'WebSessionCreateTab': {
         const { session_id, url } = request.payload as { session_id: string; url?: string };
+        const refusedUrl = url === undefined || url === null || url === '' ? null : webUrlRefusal(url);
+        if (refusedUrl) return refusedUrl;
         try {
-          const tabId = state.webManager.createTab(session_id, url);
+          const tabId = state.webManager.createTab(session_id, url || undefined);
           return successResponse({ tab_id: tabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
@@ -1014,8 +803,9 @@ async function dispatchRequest(
       case 'WebSessionGetTabs': {
         const { session_id } = request.payload as { session_id: string };
         try {
-          const result = state.webManager.getTabList(session_id);
-          return successResponse(result);
+          const { tabs, activeTabId } = state.webManager.getTabList(session_id);
+          // The icon image is for the app's tab bar; agents get its address.
+          return successResponse({ tabs: tabs.map(({ faviconImage: _image, ...tab }) => tab), active_tab_id: activeTabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
         }
@@ -1227,204 +1017,12 @@ async function dispatchRequest(
         }
       }
 
-      // ---- VNC operations (relay to renderer via MCP request/response) ----
-
-      case 'VncScreenshot': {
-        const { connection_id, format, quality } = request.payload as {
-          connection_id: string;
-          format: string;
-          quality: number;
-          max_width: number | null;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          // Capture native dimensions atomically with the frame so callers don't
-          // need a separate VncGetDimensions round-trip.
-          const nativeDims = session.getDimensions();
-          const image = await state.vncManager.sendMcpRequest(connection_id, 'screenshot', {
-            format: format || 'png',
-            quality: quality ?? 85,
-          });
-          return successResponse({
-            image,
-            native_width: nativeDims.width,
-            native_height: nativeDims.height,
-          });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncClick': {
-        const { connection_id, x, y, button, double_click } = request.payload as {
-          connection_id: string;
-          x: number;
-          y: number;
-          button: string;
-          double_click: boolean;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'click', {
-            x, y, button: button || 'left',
-          });
-          if (double_click) {
-            await state.vncManager.sendMcpRequest(connection_id, 'click', {
-              x, y, button: button || 'left',
-            });
-          }
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncType': {
-        const { connection_id, text } = request.payload as {
-          connection_id: string;
-          text: string;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'type', { text });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncSendKey': {
-        const { connection_id, key, modifiers, action } = request.payload as {
-          connection_id: string;
-          key: string;
-          modifiers: string[];
-          action: string;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          const modObj: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {};
-          for (const m of (modifiers || [])) {
-            const ml = m.toLowerCase();
-            if (ml === 'ctrl' || ml === 'control') modObj.ctrl = true;
-            else if (ml === 'alt') modObj.alt = true;
-            else if (ml === 'shift') modObj.shift = true;
-            else if (ml === 'meta' || ml === 'win' || ml === 'super') modObj.meta = true;
-          }
-
-          await state.vncManager.sendMcpRequest(connection_id, 'sendKey', {
-            key,
-            modifiers: modObj,
-            action: action || 'press',
-          });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncMouseMove': {
-        const { connection_id, x, y } = request.payload as {
-          connection_id: string;
-          x: number;
-          y: number;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'mouseMove', { x, y });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncGetDimensions': {
-        const { connection_id } = request.payload as { connection_id: string };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-
-          // Try cached dimensions first, then relay to renderer
-          const dims = session.getDimensions();
-          if (dims.width > 0 && dims.height > 0) {
-            return successResponse({ width: dims.width, height: dims.height });
-          }
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          const result = await state.vncManager.sendMcpRequest(connection_id, 'getDimensions', {}) as { width: number; height: number };
-          return successResponse({ width: result.width, height: result.height });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncMouseScroll': {
-        const { connection_id, x, y, delta, vertical } = request.payload as {
-          connection_id: string;
-          x: number;
-          y: number;
-          delta: number;
-          vertical: boolean;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'mouseScroll', {
-            x, y, deltaY: delta, vertical: vertical ?? true,
-          });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
-      case 'VncMouseDrag': {
-        const { connection_id, from_x, from_y, to_x, to_y, button } = request.payload as {
-          connection_id: string;
-          from_x: number;
-          from_y: number;
-          to_x: number;
-          to_y: number;
-          button: string;
-        };
-        try {
-          const session = state.vncManager.get(connection_id);
-          if (!session) return errorResponse('NOT_FOUND', `VNC session not found: ${connection_id}`);
-          if (!session.isConnected) return errorResponse('NOT_CONNECTED', 'VNC session not connected');
-
-          await state.vncManager.sendMcpRequest(connection_id, 'mouseDrag', {
-            from_x, from_y, to_x, to_y, button: button || 'left',
-          });
-          return successResponse({ success: true });
-        } catch (e) {
-          return errorResponse('VNC_ERROR', String(e));
-        }
-      }
-
       // ---- Command operations ----
 
       case 'CommandExecute': {
         const { entry_id, timeout_ms } = request.payload as { entry_id: string; timeout_ms: number };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
+        const vault = reached.unlocked();
+        if (!vault) return reached.locked('Vault is locked');
 
         try {
           const entry = vault.getEntry(entry_id);
@@ -1464,382 +1062,55 @@ async function dispatchRequest(
           }
 
           const sessionId = `mcp-cmd-${randomUUID()}`;
-          const session = state.commandExecutor.execute(sessionId, config, credential);
+          state.mcpConnections.register(commandSessionRecord(sessionId, entry.name, { vault: reached.ref(), entryId: entry_id, openedBy: agentOpener(agent) }));
+          try {
+            const session = state.commandExecutor.execute(sessionId, config, credential);
 
-          // Wait for completion with timeout
-          const result = await new Promise<{ output: string; exit_code: number | null; timed_out: boolean }>((resolve, reject) => {
-            const timer = setTimeout(() => {
-              session.cancel();
-              resolve({
-                output: session.getOutput(),
-                exit_code: null,
-                timed_out: true,
-              });
-            }, timeout_ms || 300000);
+            // Wait for completion with timeout
+            const result = await new Promise<{ output: string; exit_code: number | null; timed_out: boolean }>((resolve, reject) => {
+              const timer = setTimeout(() => {
+                session.cancel();
+                resolve({
+                  output: session.getOutput(),
+                  exit_code: null,
+                  timed_out: true,
+                });
+              }, timeout_ms || 300000);
 
-            session.on('exit', (code: number) => {
-              clearTimeout(timer);
-              resolve({
-                output: session.getOutput(),
-                exit_code: code,
-                timed_out: session.status === 'timeout',
+              session.on('exit', (code: number) => {
+                clearTimeout(timer);
+                resolve({
+                  output: session.getOutput(),
+                  exit_code: code,
+                  timed_out: session.status === 'timeout',
+                });
               });
+
+              session.on('error', (err: string) => {
+                clearTimeout(timer);
+                reject(new Error(err));
+              });
+
+              // If already exited (e.g., GUI app), resolve immediately
+              if (!session.isRunning) {
+                clearTimeout(timer);
+                resolve({
+                  output: session.getOutput(),
+                  exit_code: session.exitCode,
+                  timed_out: false,
+                });
+              }
             });
 
-            session.on('error', (err: string) => {
-              clearTimeout(timer);
-              reject(new Error(err));
-            });
+            // Cleanup
+            state.commandExecutor.close(sessionId);
 
-            // If already exited (e.g., GUI app), resolve immediately
-            if (!session.isRunning) {
-              clearTimeout(timer);
-              resolve({
-                output: session.getOutput(),
-                exit_code: session.exitCode,
-                timed_out: false,
-              });
-            }
-          });
-
-          // Cleanup
-          state.commandExecutor.close(sessionId);
-
-          return successResponse(result);
+            return successResponse(result);
+          } finally {
+            state.mcpConnections.delete(sessionId);
+          }
         } catch (e) {
           return errorResponse('COMMAND_ERROR', String(e));
-        }
-      }
-
-      // ---- Entry operations ----
-
-      case 'EntryGetInfo': {
-        const { id, include_notes } = request.payload as { id: string; include_notes?: boolean };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const entry = vault.getEntryMeta(resolvedId);
-          const result: Record<string, unknown> = {
-            id: entry.id,
-            name: entry.name,
-            entry_type: entry.entry_type,
-            host: entry.host ?? null,
-            port: entry.port ?? null,
-            tags: entry.tags ?? [],
-            folder_id: entry.folder_id ?? null,
-            is_favorite: entry.is_favorite ?? false,
-            credential_id: entry.credential_id ?? null,
-            username: entry.username ?? null,
-            domain: entry.domain ?? null,
-            created_at: entry.created_at,
-            updated_at: entry.updated_at,
-            has_conflict: hasConflict(state, entry.id),
-            ...gatewayInfo(vault, entry),
-          };
-          // Notes go out raw: the MCP server swaps !!secret!! values for tokens before an
-          // agent sees them, and needs the real values to put tokens back on write.
-          if (include_notes) {
-            result.notes = entry.notes ?? '';
-          }
-          if (!isHiddenEntry(entry)) result.knowledge = knowledgeBlock(vault as unknown as KbVault, entry);
-          return successResponse(result);
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntryGetDocument': {
-        const { id } = request.payload as { id: string };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const entry = vault.getEntryMeta(resolvedId);
-          if (entry.entry_type !== 'document') {
-            return errorResponse('INVALID_TYPE', 'Entry is not a document type');
-          }
-
-          const config = (entry.config ?? {}) as { content?: string };
-          return successResponse({
-            id: entry.id,
-            name: entry.name,
-            content: config.content ?? null,
-            tags: entry.tags ?? [],
-            created_at: entry.created_at,
-            updated_at: entry.updated_at,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntryUpdateNotes': {
-        const { id, notes } = request.payload as { id: string; notes: string };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const { entry: updated, converted } = vault.runNonInteractive(() => updateWithSecrets(vault, resolvedId, { notes }));
-          notifyRendererEntryChanged();
-          return successResponse({
-            id: updated.id,
-            name: updated.name,
-            updated_at: updated.updated_at,
-            secrets_encrypted: converted,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'DocumentCreate': {
-        const { name, content, folder_id, tags } = request.payload as {
-          name: string;
-          content: string;
-          folder_id: string | null;
-          tags: string[];
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const { entry, converted } = vault.runNonInteractive(() => createWithSecrets(vault, {
-            name,
-            entry_type: 'document',
-            folder_id: folder_id ?? undefined,
-            config: { content },
-            tags,
-          }));
-          notifyRendererEntryChanged();
-          return successResponse({
-            id: entry.id,
-            name: entry.name,
-            created_at: entry.created_at,
-            secrets_encrypted: converted,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'DocumentUpdate': {
-        const { id, content, name: newName } = request.payload as {
-          id: string;
-          content: string;
-          name: string | null;
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const resolvedId = resolveEntryId(id, state);
-          const existing = vault.getEntryMeta(resolvedId);
-          if (existing.entry_type !== 'document') {
-            return errorResponse('INVALID_TYPE', 'Entry is not a document type');
-          }
-          if (isKbArticle(existing)) {
-            // Articles keep a revision for every agent edit so the user can review and undo it.
-            const editor = { kind: 'agent' as const, name: agentDisplayName(agent) };
-            const article = vault.runNonInteractive(() => updateArticle(vault as unknown as KbVault, resolvedId, {
-              content,
-              ...(newName ? { title: newName } : {}),
-              reason: 'Edited with document_update',
-            }, editor));
-            notifyRendererEntryChanged();
-            return successResponse({ id: article.id, name: article.name, updated_at: article.updated_at });
-          }
-
-          const existingConfig = (existing.config ?? {}) as Record<string, unknown>;
-          const updatedConfig = { ...existingConfig, content };
-          const updateInput: Record<string, unknown> = { config: updatedConfig };
-          if (newName) {
-            updateInput.name = newName;
-          }
-
-          const { entry: updated, converted } = vault.runNonInteractive(() => updateWithSecrets(vault, resolvedId, updateInput));
-          notifyRendererEntryChanged();
-          return successResponse({
-            id: updated.id,
-            name: updated.name,
-            updated_at: updated.updated_at,
-            secrets_encrypted: converted,
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntryList': {
-        const { entry_type, folder_id, tags, limit } = request.payload as {
-          entry_type: string | null;
-          folder_id: string | null;
-          tags: string[] | null;
-          limit: number | null;
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          // Knowledge articles and embedded secrets have their own tools.
-          let entries = vault.listEntries().filter((e) => !isHiddenEntry(e));
-          if (entry_type) {
-            entries = entries.filter((e) => e.entry_type === entry_type);
-          }
-          if (folder_id !== null && folder_id !== undefined) {
-            entries = entries.filter((e) => (e.folder_id ?? null) === folder_id);
-          }
-          if (tags && tags.length > 0) {
-            entries = entries.filter((e) => {
-              const entryTags = e.tags ?? [];
-              return tags.every((t) => entryTags.includes(t));
-            });
-          }
-          if (limit && limit > 0) {
-            entries = entries.slice(0, limit);
-          }
-
-          return successResponse({
-            entries: entries.map((e) => ({
-              id: e.id,
-              name: e.name,
-              entry_type: e.entry_type,
-              host: e.host ?? null,
-              port: e.port ?? null,
-              folder_id: e.folder_id ?? null,
-              tags: e.tags ?? [],
-              is_favorite: e.is_favorite ?? false,
-              created_at: e.created_at,
-              updated_at: e.updated_at,
-            })),
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'EntrySearch': {
-        const { query, entry_type, limit } = request.payload as {
-          query: string;
-          entry_type: string | null;
-          limit: number | null;
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const needle = (query ?? '').toLowerCase().trim();
-          if (!needle) {
-            return successResponse({ entries: [] });
-          }
-
-          // Knowledge articles and embedded secrets have their own tools.
-          let entries = vault.listEntries().filter((e) => !isHiddenEntry(e));
-          if (entry_type) {
-            entries = entries.filter((e) => e.entry_type === entry_type);
-          }
-
-          const matches = entries.filter((e) => {
-            const name = (e.name ?? '').toLowerCase();
-            const host = (e.host ?? '').toLowerCase();
-            return name.includes(needle) || host.includes(needle);
-          });
-
-          const capped = limit && limit > 0 ? matches.slice(0, limit) : matches.slice(0, 50);
-
-          return successResponse({
-            entries: capped.map((e) => ({
-              id: e.id,
-              name: e.name,
-              entry_type: e.entry_type,
-              host: e.host ?? null,
-              port: e.port ?? null,
-              folder_id: e.folder_id ?? null,
-              tags: e.tags ?? [],
-            })),
-          });
-        } catch (e) {
-          return vaultFailure('ENTRY_ERROR', e);
-        }
-      }
-
-      case 'SshKeyGenerate': {
-        const { name, type, bits, curve, comment, tags } = request.payload as {
-          name: string;
-          type: 'ed25519' | 'rsa' | 'ecdsa';
-          bits: number | null;
-          curve: string | null;
-          comment: string | null;
-          tags: string[];
-        };
-        const vault = state.getActiveVault();
-        if (!vault.isUnlocked()) {
-          return lockedResponse(state, 'Vault is locked');
-        }
-
-        try {
-          const ssh2 = await import('ssh2');
-          const opts: Record<string, unknown> = {};
-          if (comment) opts.comment = comment;
-          if (type === 'rsa') {
-            opts.bits = bits === 2048 ? 2048 : 4096;
-          } else if (type === 'ecdsa') {
-            const c = curve ?? 'P-256';
-            opts.bits = c === 'P-521' ? 521 : c === 'P-384' ? 384 : 256;
-          }
-          const keyPair = ssh2.utils.generateKeyPairSync(type, opts);
-
-          // Compute SHA-256 fingerprint
-          const parts = keyPair.public.trim().split(/\s+/);
-          let fingerprint = '';
-          if (parts.length >= 2) {
-            const keyData = Buffer.from(parts[1], 'base64');
-            const hash = (await import('node:crypto')).createHash('sha256').update(keyData).digest('base64');
-            fingerprint = `SHA256:${hash.replace(/=+$/, '')}`;
-          }
-
-          // Store as a credential. private_key is passed at top level so the
-          // vault encrypts it at rest; public_key + fingerprint go in config (clear).
-          const credential = vault.runNonInteractive(() => vault.createEntry({
-            name,
-            entry_type: 'credential',
-            credential_type: 'ssh_key',
-            private_key: keyPair.private,
-            config: {
-              public_key: keyPair.public,
-              fingerprint,
-            },
-            tags: tags ?? [],
-          }));
-          notifyRendererEntryChanged();
-
-          return successResponse({
-            credential_id: credential.id,
-            name: credential.name,
-            type,
-            fingerprint,
-            public_key: keyPair.public,
-            // Private key intentionally omitted — fetch via credential_read with approval.
-          });
-        } catch (e) {
-          return errorResponse('SSH_KEYGEN_ERROR', String(e));
         }
       }
 
@@ -1900,51 +1171,43 @@ function keyNameToDomCode(key: string): string {
 
 // ---------- Client handler ----------
 
-function handleClient(socket: net.Socket, state: AppState): void {
-  let data = '';
+/** Sent before the response when a call waits for the user; MCP builds that know it stop timing the call. */
+export const WAITING_LINE = `${JSON.stringify({ type: 'Waiting' })}\n`;
+
+function handleClient(socket: net.Socket, state: AppState, linkKey: string): void {
+  const reader = new LineReader();
+  let handled = false;
+  const step = linkGate(linkKey);
+  const closed = new AbortController();
+  socket.on('close', () => closed.abort());
   // Decode as a stream so multi-byte characters split across chunks stay intact.
   socket.setEncoding('utf8');
 
+  let lines = 0;
+  const refuseTooLarge = () => {
+    handled = true;
+    socket.end(JSON.stringify(TOO_LARGE) + '\n');
+  };
+
   socket.on('data', (chunk) => {
-    data += chunk.toString();
-    const newlineIdx = data.indexOf('\n');
-    if (newlineIdx === -1) return;
-
-    const line = data.slice(0, newlineIdx);
-    data = data.slice(newlineIdx + 1);
-
-    let request: { type: string; payload?: Record<string, unknown> };
-    try {
-      request = JSON.parse(line);
-    } catch (e) {
-      const response = errorResponse('PARSE_ERROR', String(e));
-      socket.write(JSON.stringify(response) + '\n');
-      socket.end();
+    if (handled) return;
+    for (const line of reader.push(chunk.toString())) {
+      if (line.length > lineMax(lines)) return refuseTooLarge();
+      lines += 1;
+      const next = step(line);
+      if (next.kind === 'answer') {
+        socket.write(next.line);
+        continue;
+      }
+      handled = true;
+      if (next.kind === 'refuse') {
+        socket.end(JSON.stringify(next.response) + '\n');
+        return;
+      }
+      runRequest(socket, state, next.request as { type: string; payload?: Record<string, unknown> }, closed.signal);
       return;
     }
-
-    const start = Date.now();
-    console.log(`[ipc-server] Request: ${request.type}`);
-
-    handleRequest(request, state)
-      .then((response) => {
-        const durationMs = Date.now() - start;
-        if (response.type === 'Error') {
-          const err = response.payload as { code: string; message: string };
-          console.error(`[ipc-server] ${request.type} ERROR (${durationMs}ms): [${err.code}] ${err.message}`);
-        } else {
-          console.log(`[ipc-server] ${request.type} OK (${durationMs}ms)`);
-        }
-        socket.write(JSON.stringify(response) + '\n');
-        socket.end();
-      })
-      .catch((e) => {
-        const durationMs = Date.now() - start;
-        console.error(`[ipc-server] ${request.type} UNHANDLED ERROR (${durationMs}ms):`, e);
-        const response = errorResponse('HANDLER_ERROR', String(e));
-        socket.write(JSON.stringify(response) + '\n');
-        socket.end();
-      });
+    if (reader.pendingLength > lineMax(lines)) refuseTooLarge();
   });
 
   socket.on('error', (err) => {
@@ -1952,21 +1215,63 @@ function handleClient(socket: net.Socket, state: AppState): void {
   });
 }
 
+function runRequest(socket: net.Socket, state: AppState, request: { type: string; payload?: Record<string, unknown> }, closed: AbortSignal): void {
+  const start = Date.now();
+  console.log(`[ipc-server] Request: ${request.type}`);
+
+  const waiting = () => {
+    if (!socket.destroyed) socket.write(WAITING_LINE);
+  };
+
+  handleRequest(request, state, closed, waiting)
+    .then((response) => {
+      const durationMs = Date.now() - start;
+      if (response.type === 'Error') {
+        const err = response.payload as { code: string; message: string };
+        console.error(`[ipc-server] ${request.type} ERROR (${durationMs}ms): [${err.code}] ${err.message}`);
+      } else {
+        console.log(`[ipc-server] ${request.type} OK (${durationMs}ms)`);
+      }
+      socket.write(JSON.stringify(response) + '\n');
+      socket.end();
+    })
+    .catch((e) => {
+      const durationMs = Date.now() - start;
+      console.error(`[ipc-server] ${request.type} UNHANDLED ERROR (${durationMs}ms):`, e);
+      const response = errorResponse('HANDLER_ERROR', String(e));
+      socket.write(JSON.stringify(response) + '\n');
+      socket.end();
+    });
+}
+
 // ---------- Start server ----------
 
-let serverInstance: net.Server | null = null;
+let serverInstance: { server: net.Server; linkFile: string; key: string } | null = null;
+
+/** Makes the socket owner-only and writes the link the helper checks; a failure stops the server. */
+function announce(listenAt: string, linkFile: string, key: string): void {
+  const access = listenAccess(listenAt);
+  if (access.ownerOnlyMode !== null) {
+    try {
+      fs.chmodSync(listenAt, access.ownerOnlyMode);
+    } catch (e) {
+      throw new Error(`Could not make the agent socket private to this user: ${(e as Error).message}`);
+    }
+  }
+  writeAgentLink(linkFile, { address: listenAt, key });
+}
 
 export async function startIpcServer(): Promise<void> {
-  const socketPath = getSocketPath();
-  const isPipe = isNamedPipe(socketPath);
+  const address = getSocketPath();
+  const key = newLinkKey();
+  // On Windows a new pipe name each start, so no other account can hold the name before the app does.
+  const listenAt = listenAddress(address, randomBytes(16).toString('hex'));
+  const linkFile = linkFilePath(address, windowsLocalAppData(process.env, os.homedir()));
 
-  if (!isPipe) {
-    // Unix sockets: ensure parent directory exists and clean up stale socket
-    const socketDir = path.dirname(socketPath);
-    fs.mkdirSync(socketDir, { recursive: true });
-
-    if (fs.existsSync(socketPath)) {
-      fs.unlinkSync(socketPath);
+  if (!isNamedPipe(listenAt)) {
+    fs.mkdirSync(path.dirname(listenAt), { recursive: true, mode: 0o700 });
+    if (fs.existsSync(listenAt)) {
+      fs.unlinkSync(listenAt);
     }
   }
 
@@ -1974,7 +1279,7 @@ export async function startIpcServer(): Promise<void> {
 
   return new Promise<void>((resolve, reject) => {
     const server = net.createServer((socket) => {
-      handleClient(socket, state);
+      handleClient(socket, state, key);
     });
 
     server.on('error', (err) => {
@@ -1982,25 +1287,29 @@ export async function startIpcServer(): Promise<void> {
       reject(err);
     });
 
-    server.listen(socketPath, () => {
-      if (!isPipe) {
-        // Set permissions to owner-only (0o600) — only applies to Unix sockets
-        try {
-          fs.chmodSync(socketPath, 0o600);
-        } catch {
-          // Ignore on platforms that don't support chmod
-        }
+    server.listen(listenAccess(listenAt).options, () => {
+      try {
+        announce(listenAt, linkFile, key);
+      } catch (e) {
+        server.close();
+        reject(e);
+        return;
       }
-      console.log(`[ipc-server] Listening on ${socketPath}`);
-      serverInstance = server;
+      console.log(`[ipc-server] Listening on ${listenAt}`);
+      serverInstance = { server, linkFile, key };
       resolve();
     });
   });
 }
 
 export function stopIpcServer(): void {
-  if (serverInstance) {
-    serverInstance.close();
-    serverInstance = null;
+  if (!serverInstance) return;
+  const { server, linkFile, key } = serverInstance;
+  serverInstance = null;
+  server.close();
+  try {
+    removeAgentLink(linkFile, key);
+  } catch (e) {
+    console.warn(`[ipc-server] Could not remove the agent link: ${(e as Error).message}`);
   }
 }

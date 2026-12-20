@@ -7,6 +7,7 @@
  */
 
 import { knowledgeAutoResolutions } from './kb-auto-resolve.js';
+import { memoryAutoResolutions } from './memory-auto-resolve.js';
 import path from 'node:path';
 import { listConflicts } from './conflicts.js';
 import { digestState } from './digest.js';
@@ -83,8 +84,8 @@ function bookkeeping(env: CycleEnv, snap: SharedSnapshot, committed: CommitOutco
   recordHeld(env, snap, capture);
   if (capture.notices.length > 0) notices.addFromCapture(capture.notices);
   for (const key of violations) notices.add({ kind: 'invariant-repair', key, sourceSha256: snap.sha256, count: 1 });
-  // Knowledge-article bookkeeping conflicts are settled here; the next cycle publishes the writes.
-  const autoWrites = knowledgeAutoResolutions(committed.state, replica.context());
+  // Knowledge-article bookkeeping and memory conflicts are settled here; the next cycle publishes the writes.
+  const autoWrites = [...knowledgeAutoResolutions(committed.state, replica.context()), ...memoryAutoResolutions(committed.state, replica.context())];
   if (autoWrites.length > 0) replica.applyWrites(autoWrites, { interactive: true });
   status.setConflicts(countConflicts(replica, replica.state()));
   session.afterMerge(replica.state());

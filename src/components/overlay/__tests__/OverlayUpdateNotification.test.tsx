@@ -25,7 +25,7 @@ describe("OverlayUpdateNotification", () => {
 
   it("while downloading shows the info tone, the version, the progress and no action buttons", () => {
     const { card, buttons } = mount({ state: "downloading", version: "2.4.0", progress: 37 });
-    expect(screen.getByText("Update Available").className).toContain("font-semibold");
+    expect(screen.getByText("Update available").className).toContain("font-semibold");
     expect(screen.getByText("Version 2.4.0 is available.")).toBeInTheDocument();
     expect(screen.getByText("37% downloaded")).toBeInTheDocument();
     expect((card.querySelector("[style]") as HTMLElement).style.width).toBe("37%");
@@ -39,32 +39,32 @@ describe("OverlayUpdateNotification", () => {
     expect((card.querySelector("[style]") as HTMLElement).style.width).toBe("0%");
   });
 
-  it("when downloaded offers Restart Now, Later and the manual download, in today's order", () => {
+  it("when downloaded offers Restart now, Later and the manual download, in today's order", () => {
     const { card, onAction, buttons } = mount({ state: "downloaded", version: "2.4.0", progress: 100 });
-    expect(screen.getByText("Update Ready")).toBeInTheDocument();
+    expect(screen.getByText("Update ready")).toBeInTheDocument();
     expect(screen.getByText("Version 2.4.0 is ready to install.")).toBeInTheDocument();
     expect(card.querySelector("svg")?.getAttribute("class")).toContain("text-success");
     expect(card.querySelector("[style]")).toBeNull();
-    expect(buttons()).toEqual(["Restart Now", "Later", "Download manually from website", ""]);
-    expect(screen.getByRole("button", { name: "Restart Now" }).className).toContain("bg-btn-primary");
+    expect(buttons()).toEqual(["Restart now", "Later", "Download from the website", ""]);
+    expect(screen.getByRole("button", { name: "Restart now" }).className).toContain("bg-btn-primary");
     expect(screen.getByRole("button", { name: "Later" }).className).toContain("--c-btn-secondary-bg");
-    const icons = ["Restart Now", "Later", "Download manually from website"].map((name) => screen.getByRole("button", { name }).querySelector("svg") !== null);
+    const icons = ["Restart now", "Later", "Download from the website"].map((name) => screen.getByRole("button", { name }).querySelector("svg") !== null);
     expect(icons).toEqual([true, false, true]);
-    fireEvent.click(screen.getByRole("button", { name: "Restart Now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restart now" }));
     fireEvent.click(screen.getByRole("button", { name: "Later" }));
-    fireEvent.click(screen.getByRole("button", { name: "Download manually from website" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download from the website" }));
     expect(onAction.mock.calls).toEqual([["install"], ["dismiss"], ["website"]]);
   });
 
-  it("on error offers Download from Website and Later", () => {
+  it("on error offers Download from the website and Later", () => {
     const { card, onAction, buttons } = mount({ state: "error", version: "2.4.0" });
-    expect(screen.getByText("Update Failed")).toBeInTheDocument();
-    expect(screen.getByText("Auto-update failed. You can download the latest version from our website.")).toBeInTheDocument();
+    expect(screen.getByText("Update failed")).toBeInTheDocument();
+    expect(screen.getByText("The update could not install. Download the latest version from the website.")).toBeInTheDocument();
     expect(card.querySelector("svg")?.getAttribute("class")).toContain("text-danger");
-    expect(buttons()).toEqual(["Download from Website", "Later", ""]);
-    expect(screen.getByRole("button", { name: "Download from Website" }).className).toContain("bg-btn-primary");
-    expect(screen.getByRole("button", { name: "Download from Website" }).querySelector("svg")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Download from Website" }));
+    expect(buttons()).toEqual(["Download from the website", "Later", ""]);
+    expect(screen.getByRole("button", { name: "Download from the website" }).className).toContain("bg-btn-primary");
+    expect(screen.getByRole("button", { name: "Download from the website" }).querySelector("svg")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Download from the website" }));
     fireEvent.click(screen.getByRole("button", { name: "Later" }));
     expect(onAction.mock.calls).toEqual([["website"], ["dismiss"]]);
   });

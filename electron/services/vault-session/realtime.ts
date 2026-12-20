@@ -93,7 +93,7 @@ export class SessionRealtime {
       this.sub = this.deps.realtime.subscribeOwnSessionRows(this.deps.deviceId, {
         onUpdate: (row) => this.onUpdate(row),
         onStatus: (status) => this.onStatus(status),
-      });
+      }, this.deps.vaultKey);
     } catch (err) {
       this.sub = null;
       this.deps.host.logger.error(`${P} realtime subscribe failed; the heartbeat remains the displacement signal`, {

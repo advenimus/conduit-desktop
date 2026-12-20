@@ -9,12 +9,14 @@ import { OFFLINE_BADGE, OFFLINE_TEXT, deliverFile, leaseRowsOf, ownerClaimOf, se
 import { readDeviceSettings, waitForSetting, writeDeviceSettings } from '../lib/settings-file.mjs';
 import { clickInDialog } from '../lib/ui-forms.mjs';
 import { deviceUuid, withPrivateCopy } from '../lib/sync-files.mjs';
-import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedShown, listConflicts, unlockOutcome, useHereFromTakeover, waitForDisplaced, waitForEntry, waitForEntryInUi } from '../lib/sync-flows.mjs';
-import { activeVaultType, lineageDirs, lockFromVaultMenu, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
-import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
+import { TAKEOVER_TITLE, WAITING_TITLE, conflictCount, dialogDetails, displacedShown, entryById, listConflicts, unlockOutcome, useHereFromTakeover, waitForDisplaced, waitForEntry, waitForEntryInUi } from '../lib/sync-flows.mjs';
+import { activeVaultType, lineageDirs, lockFromVaultPanel, openTeamVaultInUi, recoverIdentityKey, serverTeamEntries, teamVaultFile } from '../lib/team-flows.mjs';
+import { addVaultMember, createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
 import { exportVault, importExport, previewExport } from '../lib/vault-transfer.mjs';
-import { createFolder } from '../lib/copy-flows.mjs';
+import { createFolder, deleteFolder } from '../lib/copy-flows.mjs';
 import { scratchDir, vaultAt, waitShared } from '../lib/scenario-helpers.mjs';
+import { storedEntry } from '../lib/stored-secrets.mjs';
+import { db, stackEnv } from '../lib/backend.mjs';
 
 const PW = 'verify-resilience-password-1';
 const EXPORT_PASS = 'verify-export-passphrase-1';
@@ -299,7 +301,7 @@ async function teamVaultRegression(ctx) {
   }
   ctx.checkEqual(await keysOf(), [lineage], 'no personal_vault_sessions row for the team vault');
 
-  await Promise.all([lockFromVaultMenu(a, tv.name), lockFromVaultMenu(b, tv.name)]);
+  await Promise.all([lockFromVaultPanel(a, tv.name), lockFromVaultPanel(b, tv.name)]);
   await flows.openVault(a, personal, PW, { expect: 'unlocked' });
   await flows.openVault(b, personal, PW, { expect: 'unlocked' });
   ctx.checkEqual([await activeVaultType(a), await activeVaultType(b)], ['personal', 'personal'], 'both devices are back on the personal vault');
@@ -311,6 +313,178 @@ async function teamVaultRegression(ctx) {
   ctx.check(!names.includes(t1.name) && !names.includes(t2.name), 'no team entry leaked into the personal vault');
   ctx.checkEqual(await keysOf(), [lineage], 'lease rows are still only for the personal vault');
   ctx.step('personal sync works both ways after using the team vault');
+}
+
+// ---------- R6: team vault edits between two devices of one account ----------
+
+// Team sync's full reconcile runs every 5 minutes; edits here must arrive by Realtime, far sooner.
+const TEAM_LIVE_MS = 30_000;
+
+async function teamVaultSameAccountLive(ctx) {
+  const { flows, ui } = ctx;
+  const user = await ctx.createUser('team');
+  const team = await ctx.createTeam(user);
+  const [a, b] = await Promise.all([ctx.launchDevice('r6a'), ctx.launchDevice('r6b')]);
+  await Promise.all([flows.signIn(a, user), flows.signIn(b, user)]);
+
+  const key = await ensureIdentityKey(a);
+  const tv = await createTeamVault(a, team, `R6 team ${ctx.run.shortId}`);
+  await openTeamVaultInUi(a, tv);
+  const e1 = await flows.addEntry(a, { name: 'r6 shared', host: '10.26.0.1', port: 22 });
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).some((r) => r.id === e1.id), { timeoutMs: CONVERGE_MS, intervalMs: 1_000, label: 'r6 shared in vault_entries' });
+  await recoverIdentityKey(b, key.recoveryPassphrase);
+  await openTeamVaultInUi(b, tv);
+  await waitForEntry(b, e1.id, (e) => e?.host === '10.26.0.1', { timeoutMs: CONVERGE_MS, label: 'r6 shared on opening the team vault' });
+  ctx.step(`team vault ${tv.id.slice(0, 8)} open on r6a and r6b, one account`);
+
+  let t0 = Date.now();
+  await flows.updateEntry(a, e1.id, { host: '10.26.0.2' });
+  const edited = await entryById(a, e1.id);
+  await waitForEntry(b, e1.id, (e) => e?.host === '10.26.0.2', { timeoutMs: TEAM_LIVE_MS, label: 'r6a\'s edit, live' });
+  ctx.step(`r6a's edit reached r6b in ${secondsSince(t0)} s`);
+
+  t0 = Date.now();
+  const e2 = await flows.addEntry(b, { name: 'r6 from b', host: '10.26.1.1', port: 22 });
+  const folder = await createFolder(b, 'R6 folder');
+  await waitForEntry(a, e2.id, (e) => e?.host === '10.26.1.1', { timeoutMs: TEAM_LIVE_MS, label: 'r6b\'s new entry, live' });
+  await ctx.waitFor(async () => (await ui.invoke(a, 'folder_list')).some((f) => f.id === folder.id), { timeoutMs: TEAM_LIVE_MS, intervalMs: 500, label: 'r6a: r6b\'s folder, live' });
+  ctx.step(`r6b's new entry and folder reached r6a in ${secondsSince(t0)} s`);
+
+  const afterEcho = await entryById(a, e1.id);
+  ctx.checkEqual([afterEcho.host, afterEcho.updated_at], [edited.host, edited.updated_at], 'r6a: its own edit came back from the server without changing the entry');
+
+  t0 = Date.now();
+  await flows.deleteEntry(b, e2.id);
+  await waitForEntry(a, e2.id, (e) => e === null, { timeoutMs: TEAM_LIVE_MS, label: 'r6b\'s delete, live' });
+  ctx.step(`r6b's delete reached r6a in ${secondsSince(t0)} s`);
+  await waitForEntryInUi(a, e1.name);
+  await ctx.shot(a, 'team-vault-live-same-account');
+}
+
+// A second member leaves a cache on disk while the admin rotates the team key.
+async function teamKeyRotation(ctx) {
+  const { flows, ui } = ctx;
+  const owner = await ctx.createUser('team');
+  const editor = await ctx.createUser('team');
+  const team = await ctx.createTeam(owner, { members: [{ user: editor, role: 'member' }] });
+  const [a, b] = await Promise.all([ctx.launchDevice('rotate-a'), ctx.launchDevice('rotate-b')]);
+  await Promise.all([flows.signIn(a, owner), flows.signIn(b, editor)]);
+  await ensureIdentityKey(b);
+  const tv = await createTeamVault(a, team, `Rotation ${ctx.run.shortId}`);
+  await addVaultMember(a, tv.id, editor.id, 'editor');
+  await Promise.all([openTeamVaultInUi(a, tv), openTeamVaultInUi(b, tv)]);
+  const input = { entry_type: 'credential', name: 'Shared test login', password: 'example-before-rotation' };
+  const entry = await flows.addEntry(b, input);
+  const checkValue = (device, value) => ctx.waitFor(async () => (await storedEntry(device, entry.id))?.password === value, {
+    timeoutMs: TEAM_LIVE_MS, intervalMs: 500, label: `${device.name} reads the expected team credential`,
+  });
+  await checkValue(a, input.password);
+  await lockFromVaultPanel(b, tv.name);
+  // Rotation defaults off. Only open the gate for the local test, preserving its previous state.
+  const key = 'team_vault_rotation';
+  if (stackEnv().APPWRITE_PROJECT_ID !== 'conduit-dev') throw new Error('Rotation rehearsal requires the local conduit-dev stack');
+  const [prior] = await ctx.rows('app_config', { key });
+  const restore = ctx.run.onCleanup('restore local rotation setting', async () => {
+    const result = prior
+      ? await db().from('app_config').upsert(prior, { onConflict: 'key' })
+      : await db().from('app_config').delete().eq('key', key);
+    if (result.error) throw new Error('Could not restore the local rotation setting');
+  });
+  try {
+    const { error } = await db().from('app_config').upsert({ key, value: true }, { onConflict: 'key' });
+    if (error) throw new Error('Could not enable rotation locally: ' + error.message);
+    await ui.invoke(a, 'team_vault_rotate_key', { teamVaultId: tv.id }, { timeoutMs: CONVERGE_MS });
+  } finally {
+    await restore();
+  }
+  const [active] = await ctx.rows('team_vaults', { id: tv.id });
+  ctx.checkEqual(active.key_version, 2, 'the new version is active');
+  const wraps = await ctx.rows('vault_key_wraps', { team_vault_id: tv.id, key_version: 2 });
+  ctx.checkEqual(wraps.map((r) => r.user_id).sort(), [owner.id, editor.id].sort(), 'both members have the new key');
+  await openTeamVaultInUi(b, tv);
+  await checkValue(b, input.password);
+  await flows.updateEntry(b, entry.id, { password: 'example-after-rotation' });
+  await checkValue(a, 'example-after-rotation');
+  ctx.step('the editor reopened its previous cache and sent a new credential value to the owner');
+}
+
+// ---------- R7: team vault with one device offline ----------
+
+// After the link returns, team sync retries with backoff up to 30 s, then a reconcile sends what waited.
+const TEAM_RECONNECT_MS = 60_000;
+
+async function teamVaultOffline(ctx) {
+  const { flows, ui } = ctx;
+  const user = await ctx.createUser('team');
+  const team = await ctx.createTeam(user);
+  const proxy = await ctx.backendProxy();
+  const [a, b] = await Promise.all([ctx.launchDevice('r7a', { env: proxy.env }), ctx.launchDevice('r7b')]);
+  await Promise.all([flows.signIn(a, user), flows.signIn(b, user)]);
+
+  const key = await ensureIdentityKey(a);
+  const tv = await createTeamVault(a, team, `R7 team ${ctx.run.shortId}`);
+  await openTeamVaultInUi(a, tv);
+  const made = [];
+  for (const n of [1, 2, 3, 4]) made.push(await flows.addEntry(a, { name: `r7 entry ${n}`, host: `10.27.0.${n}`, port: 22 }));
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).length === 4, { timeoutMs: CONVERGE_MS, intervalMs: 1_000, label: 'the four team entries in vault_entries' });
+  await recoverIdentityKey(b, key.recoveryPassphrase);
+  await openTeamVaultInUi(b, tv);
+  for (const e of made) await waitForEntry(b, e.id, (x) => x !== null, { timeoutMs: CONVERGE_MS, label: `${e.name} on r7b` });
+
+  const cred = await flows.addEntry(b, { name: 'r7 admin login', entry_type: 'credential', host: null, port: null, username: 'admin', password: 'r7-cred-secret' });
+  const linked = await flows.addEntry(b, { name: 'r7 linked', host: '10.27.1.1', port: 22, credential_id: cred.id });
+  await waitForEntry(a, linked.id, (x) => x?.credential_id === cred.id, { timeoutMs: TEAM_LIVE_MS, label: 'r7b\'s entry with its linked credential' });
+  ctx.step('r7b\'s entry arrived on r7a with its linked credential');
+
+  const folder = await createFolder(a, 'R7 folder');
+  const inFolder = await flows.addEntry(a, { name: 'r7 in folder', host: '10.27.2.1', port: 22, folder_id: folder.id });
+  await waitForEntry(b, inFolder.id, (x) => x !== null, { timeoutMs: TEAM_LIVE_MS, label: 'the entry in r7a\'s folder' });
+  await deleteFolder(a, folder.id);
+  await waitForEntry(b, inFolder.id, (x) => x === null, { timeoutMs: TEAM_LIVE_MS, label: 'the entry of r7a\'s deleted folder gone' });
+  ctx.check(!(await serverTeamEntries(tv.id)).some((r) => r.id === inFolder.id), 'the deleted folder\'s entry is deleted on the server too');
+  ctx.step('r7a deleted a folder: its entry is gone on the server and on r7b');
+
+  proxy.cut();
+  const [one, two, three, four] = made;
+  await flows.updateEntry(a, one.id, { host: '10.27.0.11' });
+  await flows.updateEntry(a, two.id, { host: '10.27.0.12' });
+  await flows.deleteEntry(a, three.id);
+  await flows.deleteEntry(b, four.id);
+  await ctx.waitFor(async () => (await ui.invoke(a, 'team_vault_sync_state', { teamVaultId: tv.id }))?.status === 'offline', { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a: team sync shows offline' });
+  await waitForEntry(b, four.id, (x) => x === null, { label: 'r7b\'s own delete' });
+  const server = await serverTeamEntries(tv.id);
+  ctx.check(server.find((r) => r.id === one.id)?.host === '10.27.0.1' && server.some((r) => r.id === three.id), 'r7a\'s edits and delete did not reach the server while its link was cut');
+  ctx.check(proxy.stats().refused > 0, `r7a tried to reach Appwrite while cut (${JSON.stringify(proxy.stats())})`);
+  ctx.step('r7a edited two entries and deleted one with its link cut; r7b deleted another meanwhile');
+
+  proxy.restore();
+  const t0 = Date.now();
+  await ctx.waitFor(async () => {
+    const rows = await serverTeamEntries(tv.id);
+    const host = (id) => rows.find((r) => r.id === id)?.host;
+    return host(one.id) === '10.27.0.11' && host(two.id) === '10.27.0.12' && !rows.some((r) => r.id === three.id);
+  }, { timeoutMs: TEAM_RECONNECT_MS, intervalMs: 1_000, label: 'r7a\'s offline edits and delete on the server' });
+  ctx.step(`r7a's offline edits and delete reached the server ${secondsSince(t0)} s after the link returned`);
+  await waitForEntry(a, four.id, (x) => x === null, { timeoutMs: TEAM_RECONNECT_MS, label: 'r7b\'s delete, made while r7a was offline' });
+  ctx.step(`r7b's delete reached r7a ${secondsSince(t0)} s after the link returned`);
+  await waitForEntry(b, one.id, (x) => x?.host === '10.27.0.11', { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s offline edit on r7b' });
+  await waitForEntry(b, three.id, (x) => x === null, { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s offline delete on r7b' });
+  ctx.checkEqual((await entryById(a, linked.id))?.credential_id, cred.id, 'r7a: the entry still names its linked credential');
+
+  proxy.cut();
+  await flows.updateEntry(a, two.id, { host: '10.27.0.22' });
+  await ctx.waitFor(async () => (await ui.invoke(a, 'team_vault_sync_state', { teamVaultId: tv.id }))?.status === 'offline', { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a: team sync offline again' });
+  ctx.checkEqual(await ctx.quitDevice(a), 'quit', 'r7a quit normally with an edit not yet on the server');
+  proxy.restore();
+  const a2 = await ctx.launchDevice('r7a', { env: proxy.env });
+  await ctx.waitFor(async () => (await ui.invoke(a2, 'auth_get_state'))?.isAuthenticated === true, { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'r7a signed in after the relaunch' });
+  await openTeamVaultInUi(a2, tv);
+  await ctx.waitFor(async () => (await serverTeamEntries(tv.id)).find((r) => r.id === two.id)?.host === '10.27.0.22', { timeoutMs: TEAM_RECONNECT_MS, intervalMs: 1_000, label: 'r7a\'s edit from before the quit on the server' });
+  await waitForEntry(b, two.id, (x) => x?.host === '10.27.0.22', { timeoutMs: TEAM_LIVE_MS, label: 'r7a\'s edit from before the quit on r7b' });
+  ctx.checkEqual((await entryById(a2, two.id))?.host, '10.27.0.22', 'r7a kept its edit through the quit');
+  ctx.step('an edit made offline just before a quit reached the server after the relaunch');
+  await waitForEntryInUi(a2, one.name);
+  await ctx.shot(a2, 'team-vault-after-offline');
 }
 
 // ---------- R5: export and import ----------
@@ -354,9 +528,9 @@ async function exportAndImport(ctx) {
   const importedFolder = (await ui.invoke(a, 'folder_list')).find((f) => f.name === 'R5 Servers');
   ctx.check(importedFolder && byName(ssh.name).folder_id === importedFolder.id && byName(web.name).folder_id === importedFolder.id, 'imported entries sit in the imported folder');
   ctx.checkEqual(byName(ssh.name).credential_id, byName(cred.name).id, 'the credential reference points at the imported credential');
-  const full = await ui.invoke(a, 'entry_get_full', { id: byName(web.name).id });
+  const full = await storedEntry(a, byName(web.name).id);
   ctx.checkEqual([full.username, full.password], ['ops', 'r5-web-secret'], 'secrets survive export and import');
-  await waitForEntryInUi(a, web.name);
+  await waitForEntryInUi(a, web.name, { folder: importedFolder.name });
 
   await Promise.all([cred, ssh, web].map((e) => ctx.waitFor(async () => (await flows.listEntries(b)).some((x) => x.name === e.name), { timeoutMs: CONVERGE_MS, intervalMs: 500, label: `r5b: imported "${e.name}"` })));
   ctx.step('the imported entries synced to r5b');
@@ -375,6 +549,9 @@ export default {
     { id: 'offline-takeover-reconnect', title: 'Free: B takes over while A is offline; A learns it on reconnect, locks, and loses nothing', run: offlineTakeoverReconnect },
     { id: 'cached-pro-offline', title: 'Pro offline: the cached tier keeps multi-device use; an 8-day-old or future-dated cache falls back to limit 1', run: cachedProOffline },
     { id: 'team-vault-regression', title: 'Team vault syncs between two devices with no personal-sync state; personal sync still works', run: teamVaultRegression },
+    { id: 'team-same-account-live', title: 'Team vault: edits, new rows and deletes from another device of the same account arrive live', run: teamVaultSameAccountLive },
+    { id: 'team-key-rotation', title: 'An editor reopens an older team cache and syncs after the owner rotates the key', run: teamKeyRotation },
+    { id: 'team-offline', title: 'Team vault: linked credentials and folder deletes sync; edits and a delete made with the link cut reach the server after it returns, and after a quit; a delete made meanwhile on the other device arrives', run: teamVaultOffline },
     { id: 'import-export', title: 'Export, then import into another vault: entries arrive on both devices; an open conflict stays open', run: exportAndImport },
   ],
 };

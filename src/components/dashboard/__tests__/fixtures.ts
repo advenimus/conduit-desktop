@@ -33,9 +33,10 @@ export function folder(overrides: Partial<FolderData> & Pick<FolderData, "id" | 
   return { parent_id: null, sort_order: 0, icon: null, color: null, created_at: minutesAgo(60), updated_at: minutesAgo(60), ...overrides };
 }
 
-/** The label and meta of a ListRow button, read from its markup. */
-export function rowParts(row: HTMLElement): { label: string; meta: string | null } {
-  const label = row.querySelector(".truncate")?.textContent ?? "";
-  const meta = row.querySelector(".text-meta.text-ink-faint")?.textContent ?? null;
-  return { label, meta };
+/** A row's label, its right-hand meta, and (Home rows over several vaults) the vault named after the label. */
+export function rowParts(row: HTMLElement): { label: string; meta: string | null; vault?: string } {
+  const label = (row.querySelector("[data-home-name]") ?? row.querySelector(".truncate"))?.textContent ?? "";
+  const meta = row.querySelector(".flex.text-meta.text-ink-muted")?.textContent ?? null;
+  const vault = row.querySelector("[data-home-vault]")?.textContent;
+  return vault === undefined ? { label, meta } : { label, meta, vault };
 }

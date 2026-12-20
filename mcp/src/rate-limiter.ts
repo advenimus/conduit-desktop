@@ -94,6 +94,7 @@ export function defaultRateLimits(): Map<string, ToolRateLimit> {
   limits.set('kb_search', { requestsPerMinute: 60, burst: 10 });
   limits.set('kb_read', { requestsPerMinute: 120, burst: 20 });
   limits.set('kb_write', { requestsPerMinute: 30, burst: 5 });
+  limits.set('memory_save', { requestsPerMinute: 30, burst: 5 });
   limits.set('kb_log', { requestsPerMinute: 30, burst: 5 });
   limits.set('kb_verify', { requestsPerMinute: 30, burst: 5 });
   limits.set('kb_archive', { requestsPerMinute: 30, burst: 5 });
@@ -117,6 +118,12 @@ export function defaultRateLimits(): Map<string, ToolRateLimit> {
   limits.set('entry_search', { requestsPerMinute: 60, burst: 10 });
   limits.set('ssh_key_generate', { requestsPerMinute: 6, burst: 2 });
   limits.set('command_execute', { requestsPerMinute: 30, burst: 5 });
+
+  // Scheduled chats: every change asks the user first
+  limits.set('scheduled_chat_list', { requestsPerMinute: 60, burst: 10 });
+  limits.set('scheduled_chat_create', { requestsPerMinute: 30, burst: 5 });
+  limits.set('scheduled_chat_update', { requestsPerMinute: 30, burst: 5 });
+  limits.set('scheduled_chat_delete', { requestsPerMinute: 30, burst: 5 });
 
   return limits;
 }

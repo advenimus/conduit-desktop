@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as crypto from './crypto.js';
 import { ConduitDatabase, type EntryRow, type FolderRow } from './database.js';
 import { isHiddenConfig } from '../knowledge/kb-model.js';
+import { cipherOfKey, resealedIfOpens } from '../memory/memory-seal.js';
 import type { VaultSyncHooks, WorkingCopyOpenInput } from '../sync/host.js';
 import type { RowKey } from '../sync/types.js';
 import type { LockedReason } from '../vault-session/host.js';
@@ -28,6 +29,11 @@ import {
 } from './vault-sync-bridge.js';
 
 export { VaultLockedError } from './vault-sync-bridge.js';
+
+/** The entry getters' error for an id the vault does not hold, apart from a failed read. */
+export function isEntryNotFound(err: unknown): boolean {
+  return err instanceof Error && err.message.startsWith('Entry not found');
+}
 
 export const SYNC_MANAGED_PASSWORD_MESSAGE = 'Use the sync manager to change this vault password';
 
@@ -154,6 +160,8 @@ export interface VaultMutation {
   action: 'create' | 'update' | 'delete';
   id: string;
   name?: string;
+  /** Every row the write changed or removed, the named one included (a folder delete removes its contents). */
+  rows?: readonly RowKey[];
 }
 
 export type MutationCallback = (mutation: VaultMutation) => void;
@@ -163,6 +171,7 @@ export class ConduitVault {
   private filePath: string;
   /** The working copy W while the sync engine manages this vault, else null (opened in place). */
   private workingPath: string | null = null;
+  private keyRing: (() => readonly Buffer[]) | null = null;
 
   private encryptionKey: Buffer | null = null;
   private db: ConduitDatabase | null = null;
@@ -190,8 +199,13 @@ export class ConduitVault {
   /** One mutator: writes plus sync capture in one transaction, then the mutation callback. */
   private mutate<T>(mutation: VaultMutation, write: () => MutationOutcome<T>): T {
     const { db } = this.requireUnlocked();
-    const value = this.sync.run((fn) => db.runInTransaction(fn), write);
-    this.notifyMutation(mutation);
+    let rows: readonly RowKey[] = [];
+    const value = this.sync.run((fn) => db.runInTransaction(fn), () => {
+      const out = write();
+      rows = out.rows;
+      return out;
+    });
+    this.notifyMutation({ ...mutation, rows });
     return value;
   }
 
@@ -342,6 +356,7 @@ export class ConduitVault {
   lock(): void {
     this.sync.reset();
     this.workingPath = null;
+    this.keyRing = null;
     if (this.encryptionKey) {
       this.encryptionKey.fill(0);
       this.encryptionKey = null;
@@ -1309,6 +1324,10 @@ export class ConduitVault {
           changed = true;
         }
 
+        const memory = { id: entry.id, config: JSON.parse(entry.config) as Record<string, unknown> };
+        const resealed = resealedIfOpens(memory, cipherOfKey(oldKey), cipherOfKey(newKey));
+        if (resealed !== null) changed = true;
+
         // updated_at is kept: re-encryption is not an edit (other devices must not see one).
         if (changed) {
           db.updateEntry({
@@ -1316,6 +1335,7 @@ export class ConduitVault {
             password_encrypted: newPasswordEnc,
             private_key_encrypted: newPrivateKeyEnc,
             totp_secret_encrypted: newTotpSecretEnc,
+            ...(resealed !== null ? { config: JSON.stringify(resealed) } : {}),
           });
         }
       }
@@ -1457,6 +1477,25 @@ export class ConduitVault {
   getDatabase(): ConduitDatabase {
     const { db } = this.requireUnlocked();
     return db;
+  }
+
+  /** Seals the text of the memory `entryId` with this vault's memory text key. */
+  sealText(text: string, entryId: string): string {
+    return cipherOfKey(this.requireUnlocked().key).sealText(text, entryId);
+  }
+
+  /**
+   * The vault's older epoch keys, from the sync engine's key ring: memory text sealed before a
+   * password change still opens. Read on each open, never stored here; null removes it.
+   */
+  setKeyRing(ring: (() => readonly Buffer[]) | null): void {
+    this.keyRing = ring;
+  }
+
+  /** Opens text sealed by sealText for the memory `entryId`; throws when no key of the vault's ring opens it. */
+  openText(sealed: string, entryId: string): string {
+    const ring = this.keyRing;
+    return cipherOfKey(this.requireUnlocked().key, ring ?? undefined).openText(sealed, entryId);
   }
 
   /**

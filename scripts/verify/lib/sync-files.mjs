@@ -113,9 +113,28 @@ export function deviceUuid(device) {
   return ids[0];
 }
 
-function listSideFiles(root) {
-  if (!fs.existsSync(root)) return [];
-  return fs.readdirSync(root, { recursive: true }).filter((rel) => SIDE_FILE.test(String(rel))).map(String);
+/**
+ * Side files under `root`, as paths relative to it. A folder that vanishes while the walk runs (a vault
+ * being renamed or removed) is skipped; any other read error stops the watch loudly, never silently.
+ */
+export function listSideFiles(root) {
+  const found = [];
+  const walk = (dir, rel) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      if (err.code === 'ENOENT') return;
+      throw err;
+    }
+    for (const entry of entries) {
+      const at = rel === '' ? entry.name : path.join(rel, entry.name);
+      if (SIDE_FILE.test(at)) found.push(at);
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), at);
+    }
+  };
+  walk(root, '');
+  return found;
 }
 
 /**
@@ -131,12 +150,7 @@ export function createSideFileWatch(root, { intervalMs = 200 } = {}) {
 
   const poll = () => {
     polls += 1;
-    let files;
-    try {
-      files = listSideFiles(root);
-    } catch {
-      return;
-    }
+    const files = listSideFiles(root);
     for (const rel of files) {
       const key = `${expectDepth > 0 ? 'x' : 'v'}:${rel}`;
       if (seen.has(key)) continue;

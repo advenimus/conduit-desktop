@@ -1,0 +1,370 @@
+{
+  "format": 1,
+  "module": "load",
+  "notes": [
+    "Spec M4.3 and the memory contract section 6. Memories are ranked, then added in that order while their texts total at most `cap` characters (default 4000, counted in Unicode code points, not UTF-16 units); the rest are left out and counted.",
+    "A memory's text is `text`, repeated `repeat` times when `repeat` is given. `uses` maps a memory id to { count, at }; a memory with no entry has no uses. Uses are kept per computer, so a phone has none and ranks by newest change.",
+    "fn 'load': { loaded: ids in order, leftOut } for ranked memories cut at the cap. The cut stops at the first memory that does not fit; a later, shorter one is not added.",
+    "fn 'stale': 180 days or more since the later of the last change and the last use. `now` is given."
+  ],
+  "cases": [
+    {
+      "name": "the most used comes first, then the newest change",
+      "fn": "load",
+      "input": {
+        "memories": [
+          {
+            "id": "a",
+            "at": "2026-12-01T10:00:00.000Z",
+            "text": "a"
+          },
+          {
+            "id": "b",
+            "at": "2026-12-05T10:00:00.000Z",
+            "text": "a"
+          },
+          {
+            "id": "c",
+            "at": "2026-12-03T10:00:00.000Z",
+            "text": "a"
+          },
+          {
+            "id": "d",
+            "at": "2026-12-02T10:00:00.000Z",
+            "text": "a"
+          }
+        ],
+        "uses": {
+          "d": {
+            "count": 3,
+            "at": "2026-12-06T10:00:00.000Z"
+          },
+          "c": {
+            "count": 1,
+            "at": "2026-12-06T10:00:00.000Z"
+          }
+        }
+      },
+      "expect": {
+        "loaded": [
+          "d",
+          "c",
+          "b",
+          "a"
+        ],
+        "leftOut": 0
+      }
+    },
+    {
+      "name": "equal uses and equal change times keep the order of the ids",
+      "fn": "load",
+      "input": {
+        "memories": [
+          {
+            "id": "b",
+            "at": "2026-12-04T10:00:00.000Z",
+            "text": "a"
+          },
+          {
+            "id": "c",
+            "at": "2026-12-04T10:00:00.000Z",
+            "text": "a"
+          },
+          {
+            "id": "a",
+            "at": "2026-12-04T10:00:00.000Z",
+            "text": "a"
+          }
+        ],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [
+          "a",
+          "b",
+          "c"
+        ],
+        "leftOut": 0
+      }
+    },
+    {
+      "name": "a memory that fills the cap exactly is loaded",
+      "fn": "load",
+      "input": {
+        "cap": 10,
+        "memories": [
+          {
+            "id": "a",
+            "at": "2026-12-03T10:00:00.000Z",
+            "text": "x",
+            "repeat": 4
+          },
+          {
+            "id": "b",
+            "at": "2026-12-02T10:00:00.000Z",
+            "text": "x",
+            "repeat": 6
+          },
+          {
+            "id": "c",
+            "at": "2026-12-01T10:00:00.000Z",
+            "text": "x",
+            "repeat": 1
+          }
+        ],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [
+          "a",
+          "b"
+        ],
+        "leftOut": 1
+      }
+    },
+    {
+      "name": "the cut stops at the first memory that does not fit",
+      "fn": "load",
+      "input": {
+        "cap": 10,
+        "memories": [
+          {
+            "id": "a",
+            "at": "2026-12-03T10:00:00.000Z",
+            "text": "x",
+            "repeat": 6
+          },
+          {
+            "id": "b",
+            "at": "2026-12-02T10:00:00.000Z",
+            "text": "x",
+            "repeat": 6
+          },
+          {
+            "id": "c",
+            "at": "2026-12-01T10:00:00.000Z",
+            "text": "x",
+            "repeat": 2
+          }
+        ],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [
+          "a"
+        ],
+        "leftOut": 2
+      }
+    },
+    {
+      "name": "the cap counts code points, so an emoji is one",
+      "fn": "load",
+      "input": {
+        "cap": 4,
+        "memories": [
+          {
+            "id": "a",
+            "at": "2026-12-02T10:00:00.000Z",
+            "text": "😀",
+            "repeat": 4
+          },
+          {
+            "id": "b",
+            "at": "2026-12-01T10:00:00.000Z",
+            "text": "x",
+            "repeat": 1
+          }
+        ],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [
+          "a"
+        ],
+        "leftOut": 1
+      }
+    },
+    {
+      "name": "the default cap is 4000: thirteen memories of 300 load and the fourteenth does not",
+      "fn": "load",
+      "input": {
+        "memories": [
+          {
+            "id": "m00",
+            "at": "2026-12-14T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m01",
+            "at": "2026-12-13T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m02",
+            "at": "2026-12-12T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m03",
+            "at": "2026-12-11T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m04",
+            "at": "2026-12-10T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m05",
+            "at": "2026-12-09T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m06",
+            "at": "2026-12-08T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m07",
+            "at": "2026-12-07T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m08",
+            "at": "2026-12-06T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m09",
+            "at": "2026-12-05T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m10",
+            "at": "2026-12-04T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m11",
+            "at": "2026-12-03T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m12",
+            "at": "2026-12-02T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          },
+          {
+            "id": "m13",
+            "at": "2026-12-01T10:00:00.000Z",
+            "text": "y",
+            "repeat": 300
+          }
+        ],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [
+          "m00",
+          "m01",
+          "m02",
+          "m03",
+          "m04",
+          "m05",
+          "m06",
+          "m07",
+          "m08",
+          "m09",
+          "m10",
+          "m11",
+          "m12"
+        ],
+        "leftOut": 1
+      }
+    },
+    {
+      "name": "a memory over the whole cap is left out and nothing loads after it",
+      "fn": "load",
+      "input": {
+        "cap": 5,
+        "memories": [
+          {
+            "id": "a",
+            "at": "2026-12-03T10:00:00.000Z",
+            "text": "x",
+            "repeat": 9
+          },
+          {
+            "id": "b",
+            "at": "2026-12-02T10:00:00.000Z",
+            "text": "x",
+            "repeat": 1
+          }
+        ],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [],
+        "leftOut": 2
+      }
+    },
+    {
+      "name": "no memories load nothing",
+      "fn": "load",
+      "input": {
+        "memories": [],
+        "uses": {}
+      },
+      "expect": {
+        "loaded": [],
+        "leftOut": 0
+      }
+    },
+    {
+      "name": "a memory is stale after 180 days with no change and no use",
+      "fn": "stale",
+      "input": {
+        "changed_at": "2026-06-15T10:00:00.000Z",
+        "use": null,
+        "now": "2026-12-12T10:00:00.000Z"
+      },
+      "expect": true
+    },
+    {
+      "name": "a memory 179 days old is not stale",
+      "fn": "stale",
+      "input": {
+        "changed_at": "2026-06-16T10:00:00.000Z",
+        "use": null,
+        "now": "2026-12-12T10:00:00.000Z"
+      },
+      "expect": false
+    },
+    {
+      "name": "a recent use keeps an old memory from being stale",
+      "fn": "stale",
+      "input": {
+        "changed_at": "2026-01-01T10:00:00.000Z",
+        "use": {
+          "count": 2,
+          "at": "2026-12-01T10:00:00.000Z"
+        },
+        "now": "2026-12-12T10:00:00.000Z"
+      },
+      "expect": false
+    }
+  ]
+}

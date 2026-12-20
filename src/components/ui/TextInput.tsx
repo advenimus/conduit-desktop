@@ -10,7 +10,7 @@ export interface TextInputProps extends ComponentPropsWithRef<"input"> {
 }
 
 export const FIELD_COLORS =
-  "rounded border bg-input text-(--c-input-fg) placeholder:text-(--c-input-placeholder) disabled:opacity-40";
+  "rounded-md border bg-input text-(--c-input-fg) placeholder:text-(--c-input-placeholder) disabled:opacity-40";
 
 export function TextInput({ invalid = false, leading, trailing, className, type = "text", ...rest }: TextInputProps) {
   const input = (
@@ -18,7 +18,7 @@ export function TextInput({ invalid = false, leading, trailing, className, type 
       type={type}
       aria-invalid={invalid || undefined}
       className={cx(
-        "h-control w-full text-body leading-4",
+        "h-control w-full text-body",
         FIELD_COLORS,
         invalid ? "border-danger" : "border-input-border",
         leading ? "pl-8" : "pl-2",

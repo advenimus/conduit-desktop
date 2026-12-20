@@ -28,7 +28,7 @@ export function handleAutoUnlockEvent(payload: unknown): void {
   void useStartupVaultStore.getState().refresh();
 }
 
-/** Main reports currentOn only while the vault is unlocked, so every unlock and lock re-reads it (spec 2.7). */
+/** Main lists a vault in onVaultIds only while it is unlocked, so every unlock and lock re-reads the status (spec 2.7). */
 export function watchVaultForStartupStatus(): () => void {
   return useVaultStore.subscribe((s, prev) => {
     if (s.isUnlocked !== prev.isUnlocked || s.currentVaultPath !== prev.currentVaultPath || s.vaultType !== prev.vaultType) {

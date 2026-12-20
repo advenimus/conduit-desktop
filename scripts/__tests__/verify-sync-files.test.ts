@@ -15,6 +15,7 @@ interface SideFileWatch {
 // The harness is plain .mjs without type declarations.
 const files = (await import('../verify/lib/sync-files.mjs' as string)) as {
   createSideFileWatch(root: string, opts?: { intervalMs?: number }): SideFileWatch;
+  listSideFiles(root: string): string[];
   sqliteHeader(file: string): { magicOk: boolean; writeVersion: number; readVersion: number };
   openLikeIos105(file: string, scratch: string): { journalMode: string; quickCheck: string; schemaVersion: string | null };
   legacyEditInPlace(file: string, id: string, patch: Record<string, unknown>): string[];
@@ -103,6 +104,25 @@ describe('verify sync-files', () => {
       ]);
     } finally {
       watch.stop();
+    }
+  });
+  it('lists side files in nested folders and a missing root as none', () => {
+    fs.mkdirSync(path.join(cloud, 's1', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(cloud, 's1', 'Vault.conduit-wal'), '');
+    fs.writeFileSync(path.join(cloud, 's1', 'deep', 'Other.conduit-journal'), '');
+    fs.writeFileSync(path.join(cloud, 's1', 'Vault.conduit'), '');
+    expect(files.listSideFiles(cloud).sort()).toEqual([path.join('s1', 'Vault.conduit-wal'), path.join('s1', 'deep', 'Other.conduit-journal')]);
+    expect(files.listSideFiles(path.join(cloud, 'nowhere'))).toEqual([]);
+  });
+
+  it('fails on a folder it cannot read instead of skipping it', () => {
+    const locked = path.join(cloud, 'locked');
+    fs.mkdirSync(locked, { recursive: true });
+    fs.chmodSync(locked, 0o000);
+    try {
+      expect(() => files.listSideFiles(cloud)).toThrow(/EACCES/);
+    } finally {
+      fs.chmodSync(locked, 0o755);
     }
   });
 });

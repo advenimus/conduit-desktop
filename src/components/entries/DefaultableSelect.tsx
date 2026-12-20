@@ -3,7 +3,7 @@
  * When "Default" is selected, the value is set to undefined (inherit from global defaults).
  */
 import type { ChangeEvent } from "react";
-import { Select } from "../ui";
+import { Select, type SelectProps } from "../ui";
 
 interface DefaultableSelectProps<T extends string | number> {
   value: T | undefined;
@@ -11,6 +11,8 @@ interface DefaultableSelectProps<T extends string | number> {
   options: { value: T; label: string }[];
   onChange: (value: T | undefined) => void;
   className?: string;
+  id?: string;
+  width?: SelectProps["width"];
   "aria-label"?: string;
 }
 
@@ -22,6 +24,8 @@ export default function DefaultableSelect<T extends string | number>({
   options,
   onChange,
   className,
+  id,
+  width,
   "aria-label": ariaLabel,
 }: DefaultableSelectProps<T>) {
   const selectValue = value === undefined ? SENTINEL : String(value);
@@ -36,7 +40,7 @@ export default function DefaultableSelect<T extends string | number>({
   };
 
   return (
-    <Select value={selectValue} onChange={handleChange} className={className} aria-label={ariaLabel}>
+    <Select id={id} width={width} value={selectValue} onChange={handleChange} className={className} aria-label={ariaLabel}>
       <option value={SENTINEL}>Default ({defaultLabel})</option>
       {options.map((opt) => (
         <option key={String(opt.value)} value={String(opt.value)}>

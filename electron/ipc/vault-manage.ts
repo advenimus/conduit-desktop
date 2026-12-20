@@ -1,32 +1,30 @@
 /**
- * vault_rename and vault_change_password.
+ * vault_rename and vault_change_password, of the open personal vault each names (vaultId).
  * A vault the sync engine manages renames only its shared file and changes its password in
  * one working-copy transaction with a new key epoch (spec 4.8); a vault opened in place keeps
  * today's lock, rename and re-unlock, and today's in-place password change.
  */
 
+import { resealMemoriesAround } from '../services/memory/memory-key-change.js';
 import { ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppState } from '../services/state.js';
 import { readSettings, writeSettings } from './settings.js';
 import { resolveBiometricKeys, restoreBiometricAfterPasswordChange } from './biometric-lineage.js';
-import { teardownBackupServices } from './vault-lock-flow.js';
 import { wireBackupServices } from './vault-wiring.js';
-import { openPersonalAndFinish, requireMasterPassword } from './vault-unlock.js';
-import { withStartupPathMoved } from './startup-vault-core.js';
-import { resealAfterPasswordChange, savedUnlockForCurrent } from './auto-unlock-lifecycle.js';
+import { openPersonalAndFinish, requireMasterPassword, requireNewMasterPassword } from './vault-unlock.js';
+import { withVaultFileMoved } from './vault-file-moved.js';
+import { endTrustBy } from './vault-trust.js';
+import { resealAfterPasswordChange, savedUnlockAt } from './auto-unlock-lifecycle.js';
 import { lifecycleDeps } from './startup-vault.js';
+import { NOT_PERSONAL_MESSAGE, unlockedPersonalTarget, type PersonalTarget } from './personal-target.js';
 
 const VAULT_EXTENSION = '.conduit';
 const SIDE_FILE_SUFFIXES = ['-wal', '-shm'] as const;
 
 function record(args: unknown): Readonly<Record<string, unknown>> {
   return typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
-}
-
-function errName(err: unknown): string {
-  return err instanceof Error ? err.name : 'Error';
 }
 
 /** Strip the .conduit suffix and path separators, and trim. */
@@ -37,62 +35,58 @@ export function sanitizeVaultName(newName: unknown): string {
   return sanitized;
 }
 
-function requirePersonalUnlocked(state: AppState, what: 'rename' | 'change password'): void {
-  if (!state.vault.isUnlocked()) throw new Error(`Vault must be unlocked to ${what}`);
-  if (state.teamVaultManager.getActiveVault()) {
+function requirePersonalUnlocked(state: AppState, args: unknown, what: 'rename' | 'change password'): PersonalTarget {
+  try {
+    return unlockedPersonalTarget(state, args, what);
+  } catch (err) {
+    if (!(err instanceof Error) || err.message !== NOT_PERSONAL_MESSAGE) throw err;
     throw new Error(what === 'rename' ? 'Cannot rename a team vault from here' : 'Cannot change password on a team vault');
   }
 }
 
 function recordRenameInSettings(oldPath: string, newPath: string): void {
-  const settings = readSettings();
-  writeSettings(withStartupPathMoved({
-    ...settings,
-    last_vault_path: newPath,
-    recent_vaults: settings.recent_vaults.map((p) => (p === oldPath ? newPath : p)),
-  }, oldPath, newPath));
+  writeSettings({ ...withVaultFileMoved(readSettings(), oldPath, newPath), last_vault_path: newPath });
 }
 
-async function renameShared(state: AppState, oldPath: string, fileName: string, masterPassword: string): Promise<string> {
-  const newPath = await state.appSync.renameShared(fileName);
-  state.vault.rebindSharedPath(newPath);
-  state.currentVaultPath = newPath;
-  recordRenameInSettings(oldPath, newPath);
-  wireBackupServices(state, masterPassword);
+async function renameShared(state: AppState, target: PersonalTarget, fileName: string, masterPassword: string): Promise<string> {
+  const newPath = await state.appSync.renameShared(target.lineageId, fileName);
+  target.vault.rebindSharedPath(newPath);
+  recordRenameInSettings(target.path, newPath);
+  wireBackupServices(state, { ...target, path: newPath }, masterPassword);
   console.info('[vault] renamed the shared vault file');
   return newPath;
 }
 
-async function renameInPlace(state: AppState, oldPath: string, newPath: string, masterPassword: string): Promise<string> {
-  teardownBackupServices(state);
-  await state.appSync.lock();
-  state.vault.lock();
+/** The vault closes (its sessions keep running), its files move, and it opens again from the new file. */
+async function renameInPlace(state: AppState, target: PersonalTarget, newPath: string, masterPassword: string): Promise<string> {
+  const oldPath = target.path;
+  stopBackups(state, target);
+  await state.appSync.lockVault(target.lineageId);
   fs.renameSync(oldPath, newPath);
   for (const suffix of SIDE_FILE_SUFFIXES) {
     const old = oldPath + suffix;
     if (fs.existsSync(old)) fs.renameSync(old, newPath + suffix);
   }
-  state.switchVault(newPath);
   recordRenameInSettings(oldPath, newPath);
   await openPersonalAndFinish(state, { path: newPath, password: masterPassword, source: 'vault_rename' });
   return newPath;
 }
 
 async function renameVault(state: AppState, args: unknown): Promise<string> {
-  requirePersonalUnlocked(state, 'rename');
+  const target = requirePersonalUnlocked(state, args, 'rename');
   // Read before any teardown clears it.
-  const masterPassword = state.currentMasterPassword;
+  const masterPassword = state.backupSlotOf(target.vault).currentMasterPassword;
   if (!masterPassword) throw new Error('Master password not available');
   const sanitized = sanitizeVaultName(record(args).newName);
-  const oldPath = state.currentVaultPath;
+  const oldPath = target.path;
   const newPath = path.join(path.dirname(oldPath), `${sanitized}${VAULT_EXTENSION}`);
   if (newPath === oldPath) return oldPath;
   if (fs.existsSync(newPath)) {
     throw new Error(`A vault named "${sanitized}${VAULT_EXTENSION}" already exists in this directory`);
   }
-  return state.appSync.isEngineManaged()
-    ? renameShared(state, oldPath, `${sanitized}${VAULT_EXTENSION}`, masterPassword)
-    : renameInPlace(state, oldPath, newPath, masterPassword);
+  return state.appSync.isEngineManaged(target.lineageId)
+    ? renameShared(state, target, `${sanitized}${VAULT_EXTENSION}`, masterPassword)
+    : renameInPlace(state, target, newPath, masterPassword);
 }
 
 interface ChangePasswordArgs {
@@ -104,58 +98,48 @@ interface ChangePasswordArgs {
 function parseChangePassword(args: unknown): ChangePasswordArgs {
   return {
     currentPassword: requireMasterPassword(args, 'currentPassword'),
-    newPassword: requireMasterPassword(args, 'newPassword'),
+    newPassword: requireNewMasterPassword(args, 'newPassword'),
     eraseRecentlyDeleted: record(args).eraseRecentlyDeleted === true,
   };
 }
 
-function revertChatStore(state: AppState, a: ChangePasswordArgs): void {
-  try {
-    state.chatStore.changePassword(a.newPassword, a.currentPassword);
-  } catch (err) {
-    console.warn('[vault] chat store kept the new password after a failed vault password change', { name: errName(err) });
-  }
-}
-
-async function changeVaultPassword(state: AppState, a: ChangePasswordArgs, engine: boolean): Promise<void> {
+async function changeVaultPassword(state: AppState, target: PersonalTarget, a: ChangePasswordArgs, engine: boolean): Promise<void> {
   if (engine) {
-    await state.appSync.changePassword(a.currentPassword, a.newPassword, a.eraseRecentlyDeleted);
+    // The engine re-encrypts secrets, not config: memory text is sealed again around the change.
+    await resealMemoriesAround(target.vault, () => state.appSync.changePassword(target.lineageId, a.currentPassword, a.newPassword, a.eraseRecentlyDeleted));
     return;
   }
-  state.vault.changePassword(a.currentPassword, a.newPassword);
+  target.vault.changePassword(a.currentPassword, a.newPassword);
   // Salt and key_source are written outside the rekey transaction; flush them into the file.
-  state.vault.save();
+  target.vault.save();
+}
+
+/** Stops the vault's backups before re-encryption; its master password goes with them. */
+function stopBackups(state: AppState, target: PersonalTarget): void {
+  target.vault.setOnMutation(null);
+  state.stopBackupsOf(target.vault);
 }
 
 async function changePassword(state: AppState, args: unknown): Promise<void> {
-  requirePersonalUnlocked(state, 'change password');
+  const target = requirePersonalUnlocked(state, args, 'change password');
   const a = parseChangePassword(args);
-  const engine = state.appSync.isEngineManaged();
-  const previousPassword = state.currentMasterPassword;
-  const biometricBefore = await resolveBiometricKeys(state, state.currentVaultPath);
+  const engine = state.appSync.isEngineManaged(target.lineageId);
+  const previousPassword = state.backupSlotOf(target.vault).currentMasterPassword;
+  const biometricBefore = await resolveBiometricKeys(state, target.path);
   const autoUnlock = lifecycleDeps(state);
-  const autoUnlockBefore = savedUnlockForCurrent(autoUnlock);
+  const autoUnlockBefore = savedUnlockAt(autoUnlock, target.path);
 
-  // Stop in-flight backups before re-encryption.
-  teardownBackupServices(state);
-  // Re-key chat store BEFORE vault: if this fails, nothing has changed yet.
-  const chatRekeyed = state.chatStore.exists() && state.chatStore.isUnlocked();
+  stopBackups(state, target);
   try {
-    if (chatRekeyed) state.chatStore.changePassword(a.currentPassword, a.newPassword);
+    await changeVaultPassword(state, target, a, engine);
   } catch (err) {
-    if (previousPassword) wireBackupServices(state, previousPassword);
+    if (previousPassword) wireBackupServices(state, target, previousPassword);
     throw err;
   }
-  try {
-    await changeVaultPassword(state, a, engine);
-  } catch (err) {
-    if (chatRekeyed) revertChatStore(state, a);
-    if (previousPassword) wireBackupServices(state, previousPassword);
-    throw err;
-  }
-  wireBackupServices(state, a.newPassword);
-  await restoreBiometricAfterPasswordChange(state, biometricBefore, a.newPassword);
-  await resealAfterPasswordChange(autoUnlock, autoUnlockBefore, a.newPassword);
+  await endTrustBy(state, { vaultId: target.lineageId, path: null, cause: 'password-change' });
+  wireBackupServices(state, target, a.newPassword);
+  await restoreBiometricAfterPasswordChange(state, target, biometricBefore, a.newPassword);
+  await resealAfterPasswordChange(autoUnlock, target, autoUnlockBefore, a.newPassword);
   console.info('[vault] vault password changed', { engine });
 }
 

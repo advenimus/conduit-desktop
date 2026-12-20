@@ -54,9 +54,13 @@ async function send<T>(transport: Transport, payload: unknown, signal?: AbortSig
   }
 }
 
+// Rows are untyped unless the caller names a type, as in supabase-js, so existing call sites read them unchanged.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type UntypedRow = any;
+
 type Op = 'select' | 'insert' | 'upsert' | 'update' | 'delete';
 
-export class QueryBuilder<T = any> implements PromiseLike<DbResult<T>> {
+export class QueryBuilder<T = UntypedRow> implements PromiseLike<DbResult<T>> {
   private readonly transport: Transport;
   private readonly table: string;
   private op: Op = 'select';
@@ -72,6 +76,7 @@ export class QueryBuilder<T = any> implements PromiseLike<DbResult<T>> {
   private values: unknown;
   private onConflict: string | undefined;
   private ignoreDuplicates = false;
+  private vaultKeyVersion: number | undefined;
   private returning = false;
   private signal: AbortSignal | undefined;
 
@@ -114,6 +119,12 @@ export class QueryBuilder<T = any> implements PromiseLike<DbResult<T>> {
 
   delete(): this {
     this.op = 'delete';
+    return this;
+  }
+
+  /** Require a team vault write to use this version of its encryption key. */
+  keyVersion(version: number): this {
+    this.vaultKeyVersion = version;
     return this;
   }
 
@@ -167,11 +178,11 @@ export class QueryBuilder<T = any> implements PromiseLike<DbResult<T>> {
     this.limitN = to - from + 1;
     return this;
   }
-  single(): QueryBuilder<any> {
+  single(): QueryBuilder<UntypedRow> {
     this.singleMode = 'one';
     return this;
   }
-  maybeSingle(): QueryBuilder<any> {
+  maybeSingle(): QueryBuilder<UntypedRow> {
     this.singleMode = 'maybe';
     return this;
   }
@@ -197,6 +208,7 @@ export class QueryBuilder<T = any> implements PromiseLike<DbResult<T>> {
       values: this.values,
       onConflict: this.onConflict,
       ignoreDuplicates: this.ignoreDuplicates,
+      key_version: this.vaultKeyVersion,
       returning: this.returning,
     };
   }
@@ -209,7 +221,7 @@ export class QueryBuilder<T = any> implements PromiseLike<DbResult<T>> {
   }
 }
 
-export class RpcCall<T = any> implements PromiseLike<DbResult<T>> {
+export class RpcCall<T = UntypedRow> implements PromiseLike<DbResult<T>> {
   private readonly transport: Transport;
   private readonly fn: string;
   private readonly args: Record<string, unknown>;
@@ -246,7 +258,7 @@ export interface FileObject {
   created_at: string;
   updated_at: string;
   last_accessed_at: string;
-  metadata: Record<string, any>;
+  metadata: Record<string, UntypedRow>;
 }
 
 /** Same discriminated shape as supabase-js: data is set exactly when error is null. */
@@ -339,11 +351,11 @@ export class ConduitDb {
     this.storage = { from: (bucket: string) => new BucketApi(transport, bucket, files) };
   }
 
-  from<T = any>(table: string): QueryBuilder<T> {
+  from<T = UntypedRow>(table: string): QueryBuilder<T> {
     return new QueryBuilder<T>(this.transport, table);
   }
 
-  rpc<T = any>(fn: string, args: Record<string, unknown> = {}): RpcCall<T> {
+  rpc<T = UntypedRow>(fn: string, args: Record<string, unknown> = {}): RpcCall<T> {
     return new RpcCall<T>(this.transport, fn, args);
   }
 }

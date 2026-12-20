@@ -25,6 +25,65 @@ Paths written `<scratchpad>` mean `/private/tmp/claude-501/-Volumes-SSD-Storage-
 
 ---
 
+## System v2 (2026-12-14)
+
+These values supersede every conflicting number in the sections below. They live in `src/styles/tokens.css`, `src/styles/schemes.css` and the `@theme` block of `src/index.css`; `src/styles/__tests__/tokenContract.ts` pins them and the contrast gates in `tokens-cascade.test.ts` check every scheme in both modes. Tailwind's own text, radius and shadow scales are cleared (`--text-*`, `--radius-*`, `--shadow-*: initial`), so only these names compile, and `scripts/redesign/legacy-classes.mjs` reports the removed ones.
+
+Rule of thumb for every screen: quiet chrome, one accent, no box unless it holds something you act on, no icon unless it tells things apart, no sentence unless it changes what the person does.
+
+**Type** (system font, weights 400 and 600 only; nothing under 12px):
+
+| Role | Size / line | Weight | Tailwind | Use |
+|---|---|---|---|---|
+| display | 28 / 36 | 600 | `text-display` | Sign-in and first run only |
+| title | 20 / 28 | 600 | `text-title` | Page titles (`PageHeader`) |
+| heading | 15 / 20 | 600 | `text-heading` | Dialog titles, section and card titles, the chat title |
+| body | 13 / 20 | 400 | `text-body` | Everything read as text; control labels |
+| meta | 12 / 16 | 400 | `text-meta` | Secondary lines, timestamps, counts, small buttons, tags, section labels (600) |
+
+600 is for headings and at most one key label per row.
+
+**Text roles**, three per scheme and mode: `ink` (primary), `ink-secondary` (body-secondary, control labels at rest), `ink-muted` (meta, icons, placeholders). Modern dark `#EDEDED` / `#B4B4B4` / `#8C8C8C`, Modern light `#1F1F1F` / `#4A4A4A` / `#6B6B6B`. Muted passes 4.5:1 on the page, the side pane, raised surfaces and wells in every scheme. Inactive pane tabs use `ink-secondary` in light mode, where the strip is a step darker than the page.
+
+**Spacing**: the 4px grid (4, 8, 12, 16, 20, 24, 32, 40, 48); 2px steps only inside a control. No arbitrary `[Npx]` margins or paddings in app code.
+
+**Density**:
+
+| Token | Value | Tailwind | Use |
+|---|---|---|---|
+| `--c-row-h` | 28px | `h-row` | Side pane rows (chat list, vault tree, nav lists, session lists), menu items |
+| `--c-row-h-lg` | 32px | `h-row-lg` | One-line rows in content lists (`ListRow size="lg"`) |
+| `--c-row-h-2line` | 44px | `h-row-2line` | Rows with a second line |
+| `--c-control-h-sm` / `--c-control-h` / `--c-control-h-lg` | 24 / 28 / 32px | `h-control-sm`, `h-control`, `h-control-lg` | Buttons, inputs, selects; small buttons use 12px text |
+| `--c-toolbar-btn` | 28px | `size-toolbar` | `IconButton` md (sm is 24); both draw a 16px glyph |
+| `--c-tabstrip-h` | 38px | `h-tabstrip` | Pane tab bars, pane headers, the chat header row |
+| `--c-tab-h` | 28px | (tabs.css) | A pane tab |
+| `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close. Past it the row scrolls and rests with no tab cut at its start (`layout/tabReveal.ts`) |
+| `--c-banner-h` | 28px | `min-h-(--c-banner-h)` | Banners |
+| `--c-content-w` | 720px | `max-w-content` | The chat transcript and composer column; Home and text pages run 720 to 960 |
+| `--c-dialog-tabbed-h` | min(560px, 70vh) | `h-dialog-tabbed` | The body of a dialog with a side nav (Vault settings, Audit log): every page keeps one height |
+
+Icons are 16px in chrome and rows, 12px only inside tags and for chevrons, 20px for empty states. Dialog headers have 16px padding and a 15/20 title.
+
+**Radius**, three steps, one name each: `rounded` 4px (tags, keycaps, checkboxes, tree rows), `rounded-md` 6px (buttons, inputs, list rows, menu items, tab fills), `rounded-lg` 10px (cards, callouts, the composer, menus, popovers, dialogs, toasts). `rounded-full` only for dots, switches, avatars and the count badge.
+
+**Surfaces**: page `editor`, pane `sidebar`, raised `overlay`, recessed `well` (code and input wells only). A `Card` is raised: `bg-overlay`, a hairline border (`--c-card-border`, ink at 10%), radius 10, padding 16. Dark themes get depth from surface steps and hairlines; shadows (`shadow-overlay`, `shadow-modal`) are only for floating layers: menus, popovers, dialogs, toasts.
+
+**Colour**: the accent marks the primary action, the focus ring, links, the composer focus edge and a selected toggle, nothing else. Hover and selection are neutral everywhere, DOM menus and popup menus included (`--c-menu-hover-bg`, no outline). Status colours carry meaning only. Entry-type hues live in the tree and the tab glyph only. Text fields and selects draw their edge in `--c-input-border` (the checkbox border, at least 3:1 on every surface). A notice (`Callout`, a warning `Banner`, the sync and invitation strips) keeps its tone in the 16px icon only: it sits on `--c-<tone>-fill` (the tone at 6% over `overlay`) with the neutral hairline (`--c-<tone>-border` is `--c-card-border`). The 10% `--c-<tone>-bg` tint is for small marks that carry tone text: `Tag`, the Beta pill, diff lines. The approval card's `--c-warning-border-strong` edge is the one coloured border.
+
+**Motion**: one easing (`--c-ease-out`), 100ms for feedback (`--c-motion-fast`, Tailwind's default transition), 150 to 250ms for enter and exit (`--c-motion-close`, `--c-motion-open`; toasts use them too). Name the properties; no `transition-all`. Nothing loops unless it is live right now: a connecting dot, a running command, a reply being written.
+
+**First-run tour and its replay**: one `max-w-content` column of fixed height. The clip fills the column's width at 2:1 (`rounded-lg`, hairline border) and shows a real capture cropped to what the step talks about at 1:1 or 1.5:1, never the whole window shrunk, never a drawn pointer. Then the `text-display` title with a `Tag` only on steps that need a plan ("Pro feature", "Team feature"), one `text-body` line, and top-aligned bullets (four at most). The pager (count, Skip, Back, Next) is pinned at the column's bottom, so nothing moves between steps.
+
+**Primitives** (`src/components/ui`):
+
+- Changed: `Button` (24/28/32, 6px radius, sm text 12px, 16px icons at every size), `IconButton` (sm 24, md 28), `Card` (raised), `DialogHeader` (no tile; a 16px inline icon only for `warn` and `danger`), `Tag` (was `Badge`: 20px, 4px radius, 12px regular, tones neutral, info, success, warning, danger, subtle fill, no border), `CountBadge` (16px minimum, 12px), `EmptyState` (`compact`: one muted line and an optional action; default: 20px icon, title, one line; titles have no period), `Callout` (`icon={null}` hides the icon; for things that need action, not tips), `Menu` and the popup menu (28px rows, 10px panel, 6px items, neutral hover), `ListRow`, `TreeRow`, `NavList` (28px, 8px gap), `SectionHeader` (the one section label: 12/16, 600, muted, sentence case, never uppercase).
+- Added: `InlineNote` (one quiet line in a flow, no box), `Disclosure` (a one-line row that opens into a well), `FieldLabel` and `Hint` (plus `FIELD_LABEL_CLASS`, `HINT_CLASS`, `SECTION_LABEL_CLASS` for labels that keep their own element), `InlineCode` and `CodeBlock`, `SubTabList` and `SubTab` (the closable sub-tab strip of chat sessions and article tabs), `PageHeader`, `StatusDot` (the 8px connection dot) and `StatusText` (a dot or a 16px icon, then one word: the one way to show a state in a row).
+
+**Removed names**: `text-label` and `text-badge` (use `text-meta`), `text-xs`, `text-sm`, `text-lg`, `ink-faint` (use `ink-muted`), `rounded-xs`, `rounded-sm`, `rounded-xl`, `rounded-control`, `rounded-container`, `rounded-overlay`, `shadow-sm`, `shadow-md`, `shadow-lg`, `shadow-xl` (use `shadow-overlay` or `shadow-modal`), `--c-dropdown-*` (selects use the input tokens), `--c-menu-selection-bg` and `--c-menu-selection-border` (use `--c-menu-hover-bg`), `--c-icon*`, `--c-list-inset`, `--c-section-h`, `Badge` (use `Tag`).
+
+---
+
 ## 0. Summary
 
 - **Restyle, not redesign.** Today's layout stays exactly: the native OS title bar, the side bar with every control (vault switcher, favorites, new entry, new folder, search, tree, onboarding and trial cards, footer with item count, sync indicators, Home, Settings and account), the PR #12 pin and auto-hide behavior, one tab bar per pane with its hamburger, `+` popup and AI toggle, splits and drag and drop, the right-docked AI panel, the banners, the StartupStatus strip, every dialog and screen. Section 3 fixes that layout as hard rules and gives the new styling of each existing component. Behavior stays too: tabs shrink to fit as today and keep their close buttons, every dialog closes exactly as it does today (3.12.1), banner actions stay buttons.
@@ -61,11 +120,11 @@ Paths written `<scratchpad>` mean `/private/tmp/claude-501/-Volumes-SSD-Storage-
 | ID | Decision | Why |
 |---|---|---|
 | D-1 | **Structure is frozen.** No component moves, no control is added, removed, hidden or reordered, and no existing title, `aria-label`, placeholder or visible text changes (icon-only buttons that have no name gain one, D-20; labels drawn in CSS `uppercase` show their own capitalization, 8.4). The one added control is the Icon pack picker that OD-4 asks for (5.8). Styling happens in place: class changes, primitives swapped in where the element already is, and the CSS files of section 2. | OD-2, OD-3. The layout inventory check (8.6) fails on any structural change. |
-| D-2 | **Connected tabs inside today's bar.** Each pane keeps its tab bar. Tabs take a "connected" look: the active tab is filled with the session surface color and joins the session below with rounded top corners and curved shoulders; inactive tabs sit on the strip color and show a rounded hover fill. The bar is 33px. Tabs keep today's sizing: they shrink to fit the pane, the label truncating first, down to a 78px floor (icon, dot and close stay whole); only when every tab is at the floor does the strip scroll. [ADAPT] The active fill starts 4px below the strip top instead of at it, because Conduit's strip sits directly under the accent line and the banners, not inside a bordered card. | VS Code 1.139's default tab style is `connected` [V `workbench.experimental.modernUIEditorTabStyle` default]; its tabs keep their width and scroll, which would push tabs out of view in a split with the AI panel open [BEFORE 18], so Conduit keeps its own shrink-to-fit. One style, no pill option. |
-| D-3 | **Tab close buttons stay visible on every tab**, as today: drawn in `--c-tab-fg` at rest and `--c-tab-fg-active` on the active or hovered tab, with the toolbar hover fill under the pointer. Tab widths never change on hover. | OD-2 forbids hidden controls; today every tab shows its × [BEFORE 10, 10b]. VS Code's hover-only close was put to the owner at gate 1 (8.5), who kept the close button visible on every tab. |
+| D-2 | **Connected tabs inside today's bar.** Each pane keeps its tab bar. Tabs take a "connected" look: the active tab is filled with the session surface color and joins the session below with rounded top corners and curved shoulders; inactive tabs sit on the strip color and show a rounded hover fill. The bar is 33px. Tabs keep today's sizing: they shrink to fit the pane, the label truncating first, down to a 78px floor (icon, dot and close stay whole); only when every tab is at the floor does the strip scroll. [ADAPT] The active fill starts 4px below the strip top instead of at it, because Conduit's strip sits directly under the window's top edge and the banners, not inside a bordered card. | VS Code 1.139's default tab style is `connected` [V `workbench.experimental.modernUIEditorTabStyle` default]; its tabs keep their width and scroll, which would push tabs out of view in a split with the AI panel open [BEFORE 18], so Conduit keeps its own shrink-to-fit. One style, no pill option. |
+| D-3 | **Tab close buttons stay visible on every tab**, as today: drawn in `--c-tab-fg` at rest and `--c-tab-fg-active` on the active or hovered tab, with the toolbar hover fill under the pointer. Tab widths never change on hover. One exception: a tab scrolled mostly out of sight past the row's start (`data-cv-tab-peek`, `layout/tabReveal.ts`) is a cue under the start fade, not a target, and shows no close, which would be a lone × for a tab whose name is out of sight. | OD-2 forbids hidden controls; today every tab shows its × [BEFORE 10, 10b]. VS Code's hover-only close was put to the owner at gate 1 (8.5), who kept the close button visible on every tab. |
 | D-4 | **The tab status dot stays for every state** (connected, connecting, disconnected) in today's position after the title, with today's tooltip. It is drawn as the shared 8px state dot (5.4) in the state token colors. [ADAPT] VS Code has no connection state; its dirty dot swaps with the close button, which would hide the state of the active tab. | OD-2 keeps features: the green connected dot is information today [BEFORE 10]. |
 | D-5 | **The three top rows line up.** The side bar header, every pane tab bar and the AI panel header are 33px tall, so their bottom edges form one line. | Today they are 52, 36 and about 50px, and they do not line up [BEFORE 07, 18]. |
-| D-6 | **Neutral selection.** Selected tree rows, the active tab and menu highlights use neutral grays; the accent marks primary buttons, focus rings, links, badges, progress, the 2px top accent line and connection state only. | VS Code 2026 "Focus" principle [V theme values]. Today the tree selection is an accent pill and the active tab an accent tint. |
+| D-6 | **Neutral selection.** Selected tree rows, the active tab and menu highlights use neutral grays; the accent marks primary buttons, focus rings, links, badges, progress and connection state only. | VS Code 2026 "Focus" principle [V theme values]. Today the tree selection is an accent pill and the active tab an accent tint. |
 | D-7 | **One density.** `ui_density`, `data-density`, the Compact variant, `density.css` and every density token are removed; the few metrics the restyle needs (tab strip 33, tab 24, list inset 4) become plain tokens. | Density only existed to remove the clone's card gaps (OD-5). |
 | D-8 | **No window chrome work.** The native frame stays on every OS. `title_bar_style`, the `--c-zoom` counter-zoom variable and every title bar, caption and overlay plan are dropped. The only main-process changes are the popup menu window (7.1) and the window background color (7.2). | OD-2. None of the clone's main-process code landed on this branch [V: `electron/ipc/window-chrome.ts`, `electron/services/window-chrome/` and `src/lib/window-chrome.ts` do not exist]. |
 | D-9 | **Lucide is the default pack and ships in the entry chunk**; the other five packs are lazy chunks. | The default must draw on the first frame with no load. A research bundle of 108 Lucide glyphs measured 38 KB raw and 11 KB gzip [V `<scratchpad>/iconlab/bundle.json`]; the Codicons module it replaces in the entry chunk is 75 KB of source (`src/lib/icons/generated/codicons.ts`). |
@@ -75,7 +134,7 @@ Paths written `<scratchpad>` mean `/private/tmp/claude-501/-Volumes-SSD-Storage-
 | D-13 | **Popup context menus stay in the HTML child window** (`electron/ipc/menu.ts`), restyled and hardened by the W2-MENUS salvage (7.1): 24px rows, 8px-radius panel, icons from the active pack, escaped labels, index-based selection, an SVG allowlist. | The child window floats above native web views without freezing them. The owner asked for new icon packs in menus too. |
 | D-14 | **The migration stays version 2.** Version 2 never shipped [V: neither `main` nor PR #13's branch `advenimus/unlimited-mcp-free` contains `electron/services/appearance-migration.ts`]. A stored `codicons` fails validation and becomes `lucide`; the retired keys `platform_theme`, `ui_density` and `title_bar_style` are deleted on every read (6.3). | No second migration is needed for development profiles. |
 | D-15 | **Toast window geometry is unchanged**: 400 × 500 DIP, 16px from the content corner, `p-4 gap-2` inside (`overlay-manager.ts:33-35`, `OverlayApp.tsx:79`). Only the toast cards restyle. [ADAPT] VS Code toasts are up to 450px wide and sit 8px from the edge. | OD-2: where toasts appear is layout [BEFORE 36]. |
-| D-16 | **The 2px accent line under the title bar stays**, and so does its twin at the top of the floating side bar, colored `--c-accent`. | Today's layout reference keeps it (INVENTORY section 1) [BEFORE 07]. |
+| D-16 | **No accent line under the title bar.** The main layout and the floating side bar start with their first row; the tab strip's hairline is the window's top edge. No element carries `data-cv-accent-line`. | System v2 keeps one accent for actions and focus; a full-width accent rule is decoration. |
 | D-17 | **Favorite stars get their own token**, `--c-favorite` (yellow, 2.2.4). | Today they use `text-yellow-400`; the legacy report would otherwise turn them into warning amber. |
 | D-18 | **Dialogs keep today's width.** The `Dialog` primitive gains a `width` prop (4.8) so every dialog keeps its current maximum width while taking the primitive's radius, surface, padding, typography and footer. | Width is part of the layout reference; the look does not need other widths. |
 | D-19 | **Surfaces directly under a tab strip use `--c-editor`**: terminals, RDP and VNC views, the web session toolbar, sub-tab and autofill bars, document and command headers, dashboards, empty panes. | The connected active tab is filled with `--c-editor`; the surface below must be the same color for the tab to join it. |
@@ -212,7 +271,7 @@ Tailwind exposes these as `conduit-*`. 300 = link hover text, 400 = link and act
 | 200 | `#BAE6FD` | `#BAE6FD` | |
 | 300 | `#7DD3FC` | `#075985` | light: the text-safe 800, as Ocean light |
 | 400 | `#38BDF8` | `#0369A1` | light: the text-safe 700, as Ocean light |
-| 500 | `#0EA5E9` | `#0EA5E9` | the accent line, rings in dark mode, accent fills |
+| 500 | `#0EA5E9` | `#0EA5E9` | rings in dark mode, accent fills |
 | 600 | `#0284C7` | `#0284C7` | |
 | 700 | `#0369A1` | `#0369A1` | primary buttons, badges; the light focus ring |
 | 800 | `#075985` | `#075985` | primary button hover |
@@ -248,7 +307,7 @@ Contrast on Modern's grays [V computed with an sRGB script during the restyle re
 | `--c-tab-underline` | `var(--c-accent)` | `var(--c-ink)` | `#0EA5E9` | `#000000` | `panelTitle.activeBorder`; only `Tabs variant="underline"` |
 | `--c-input-bg` | `var(--c-well)` | `var(--c-editor)` | `#191A1B` | `#FFFFFF` | `input.background` |
 | `--c-input-fg` | `var(--c-ink)` | same | `#BFBFBF` | `#202020` | `input.foreground` |
-| `--c-input-border` | `var(--c-control-border)` | same | `#333536` | `#D8D8D866` | `input.border` |
+| `--c-input-border` | `var(--c-checkbox-border)` | same | `#707070` | `#868686` | `input.border` role; [ADAPT] the checkbox border, so a field's edge is at least 3:1 on every surface (2.10) |
 | `--c-input-placeholder` | `var(--c-ink-faint)` | same | `#8C8C8C` | `#6B6B6B` | [ADAPT] VS Code's placeholder colors fail AA |
 | `--c-dropdown-bg` | `var(--c-input-bg)` | same | `#191A1B` | `#FFFFFF` | `dropdown.background` |
 | `--c-dropdown-border` | `var(--c-control-border)` | same | `#333536` | `#D8D8D8` | `dropdown.border` |
@@ -264,12 +323,10 @@ Contrast on Modern's grays [V computed with an sRGB script during the restyle re
 | `--c-btn-secondary-border` | `var(--c-control-border)` | same | `#333536` | `#EAEAEA` | `button.secondaryBorder` |
 | `--c-btn-danger-bg` | `#C72E0F` | same | `#C72E0F` | `#C72E0F` | [ADAPT] `statusBarItem.errorBackground` (light), used in both modes |
 | `--c-btn-danger-hover` | `#B42A1A` | same | `#B42A1A` | `#B42A1A` | [ADAPT] darker step |
-| `--c-accent` | `var(--c-accent-500)` | same | `#0EA5E9` | `#0EA5E9` | the top accent line, accent fills (D-25) |
+| `--c-accent` | `var(--c-accent-500)` | same | `#0EA5E9` | `#0EA5E9` | accent fills (D-25) |
 | `--c-accent-text` | `var(--c-accent-400)` | same | `#38BDF8` | `#0369A1` | `textLink.foreground` role |
 | `--c-accent-text-hover` | `var(--c-accent-300)` | same | `#7DD3FC` | `#075985` | `textLink.activeForeground` role |
 | `--c-focus` | `var(--c-accent-500)` | `var(--c-accent-600)` | `#0EA5E9` | `#0369A1` | `focusBorder` role ([ADAPT] opaque; Modern light and five schemes override it, 2.3) |
-| `--c-badge-bg` | `var(--c-btn-primary-bg)` | same | `#0369A1` | `#0369A1` | `badge.background` role |
-| `--c-badge-fg` | `#FFFFFF` | same | `#FFFFFF` | `#FFFFFF` | `badge.foreground` |
 | `--c-menu-selection-bg` | `color-mix(in srgb, var(--c-accent) 15%, transparent)` | `… 10%` | `#0EA5E926` | `#0EA5E91A` | `menu.selectionBackground` role |
 | `--c-menu-selection-border` | `var(--c-accent)` | same | `#0EA5E9` | `#0EA5E9` | `menu.selectionBorder` role |
 | `--c-menu-danger-hover-bg` | `color-mix(in srgb, var(--c-danger) 10%, transparent)` | same | same formula | same formula | none in VS Code; the active danger item in popup and DOM menus |
@@ -291,10 +348,11 @@ Status colors do not change per scheme. They pass 4.5:1 on shell, editor and ove
 |---|---|---|---|
 | `--c-danger` | `#F48771` | `#AD0707` | `errorForeground` |
 | `--c-warning` | `#E5BA7D` | `#895503` | dark `list.warningForeground`; light `problemsWarningIcon.foreground` |
-| `--c-success` | `#73C991` | `#4B6A0A` | dark `gitDecoration.addedResourceForeground`; light [ADAPT] darker than `#587C0C` so tone text passes on its tint |
+| `--c-success` | `#73C991` | `#157A3A` | dark `gitDecoration.addedResourceForeground`; light a true green (hue 100 to 170, gated) dark enough that tone text passes on its tint |
 | `--c-info` | Modern `#38BDF8`; base `var(--c-accent-text)` | Modern `#0369A1`; base `var(--c-accent-text)` | `notificationsInfoIcon.foreground` role |
-| `--c-danger-bg` / `-border` | Modern `#3A1D1D` / `#BE1100`; base `color-mix(in srgb, var(--c-danger) 10%, var(--c-overlay))` / `color-mix(in srgb, var(--c-danger) 45%, transparent)` | Modern `#FDEDED` / `#AD0707`; base same formulas | `inputValidation.error*` |
-| `--c-warning-bg` / `-border` | Modern `#352A05` / `#B89500`; base formulas | Modern `#FDF6E3` / `#B69500` | `inputValidation.warning*` |
+| `--c-danger-bg` / `-border` | Modern bg `#3A1D1D`; base `color-mix(in srgb, var(--c-danger) 10%, var(--c-overlay))`; border `color-mix(in srgb, var(--c-danger) 20%, transparent)` in every scheme | Modern bg `#FDEDED`; same formulas | `inputValidation.error*` |
+| `--c-warning-bg` / `-border` | Modern bg `#352A05`; base formulas, border at 20% in every scheme | Modern bg `#FDF6E3`; same formulas | `inputValidation.warning*` |
+| `--c-warning-border-strong` | `color-mix(in srgb, var(--c-warning) 45%, transparent)` | same | the approval card's edge, the one strong tone border |
 | `--c-info-bg` / `-border` | base formulas in every scheme, Modern included (D-25) | base formulas | `inputValidation.info*` role |
 | `--c-success-bg` / `-border` | base formulas | base formulas | none |
 | `--c-state-connected` | `var(--c-success)` | same | tab dots, sync OK |
@@ -425,14 +483,11 @@ Font stacks (VS Code 1.139 `.monaco-workbench` stacks [V], set on `<html data-os
 
 | Token | Value | Tailwind | Use |
 |---|---|---|---|
-| `--c-tabstrip-h` | 33px | `h-tabstrip` | Pane tab bars; also the side bar header and the AI header (D-5) |
-| `--c-tab-h` | 24px | (tabs.css) | Painted tab body |
-| `--c-tab-gutter-top` | 4px | (tabs.css) | Strip space above a tab |
-| `--c-tab-min-w` | 78px | (tabs.css) | A tab's floor while tabs shrink to fit: padding 8 + 4, icon 16, dot 12, close 20, three 6px gaps, the label at 0 (D-2) |
-| `--c-list-inset` | 4px | (`px-1`) | Row inset in the tree and lists |
-| `--c-banner-h` | 26px | `min-h-banner` | Banners (3.8) |
+| `--c-tabstrip-h` | 38px | `h-tabstrip` | Pane tab bars; also the side pane headers and the chat header (D-5) |
+| `--c-tab-h` | 28px | (tabs.css) | A tab, centred in the strip |
+| `--c-tab-min-w` | 128px | (tabs.css) | A tab's floor while tabs shrink to fit: about six letters beside its icon, dot and close (D-2) |
+| `--c-banner-h` | 28px | `min-h-(--c-banner-h)` | Banners (3.8) |
 | `--c-part-title-h` | 32px | `h-part-title` | `Tabs` strips (Markdown editor) |
-| `--c-section-h` | 28px | `h-section` | The team context bar |
 
 There is no TypeScript mirror of the layout tokens any more: `src/styles/metrics.ts` only fed the clone's chrome math.
 
@@ -538,7 +593,7 @@ The tokens test enforces these for all 7 schemes × 2 modes, with exact `color-m
 2. Tab text on its own surface ≥ 4.5:1: `tab-fg` on `tabstrip`; `tab-fg-active` on `tab-active-bg`; `tab-fg-hover` on `tab-hover-bg`.
 3. Tone text on its own tint ≥ 4.5:1: `danger` on `danger-bg`, `warning` on `warning-bg`, `success` on `success-bg`; `info` on `info-bg` ≥ 3:1.
 4. Text in selected rows ≥ 4.5:1: `ink` and `ink-secondary` on `selected` over `sidebar`, and on `selected-inactive` over `overlay` and `sidebar`. Text on inner surfaces: `ink-muted` and `ink-faint` ≥ 4.5:1 on `well` over `shell`, `editor`, `overlay` and `sidebar`; `ink-secondary` ≥ 4.5:1 and `ink-muted` icons ≥ 3:1 on `menu-selection-bg` over `overlay`; `danger` ≥ 4.5:1 on `menu-danger-hover-bg` over `overlay`.
-5. White on `btn-primary-bg`, `btn-primary-hover`, `badge-bg`, `btn-danger-bg`, `btn-danger-hover` ≥ 4.5:1.
+5. White on `btn-primary-bg`, `btn-primary-hover`, `btn-danger-bg`, `btn-danger-hover` ≥ 4.5:1.
 6. Non-text ≥ 3:1: `focus` (also on `selected` and `selected-inactive` over `overlay` and `sidebar`, and on `selected` over `well`); `checkbox-border` on `shell`, `editor`, `overlay` and `checkbox-bg`; `state-*` and `entry-*` on the surfaces they sit on; **`favorite` on `sidebar` and on `selected` over `sidebar`** (new); `info` on `info-bg`.
 7. `ink-disabled` is exempt and never used for enabled text.
 
@@ -620,8 +675,8 @@ These hold after every package. The restyle suite checks the ones marked (checke
 | # | Invariant | Source today |
 |---|---|---|
 | L-1 | The native OS frame and title bar; window minimum 1024 × 700. Content bounds are smaller than window bounds (checked). | `electron/main.ts:703-722` [BEFORE 07] |
-| L-2 | The main layout starts with a 2px accent line, full width, under the title bar; the floating side bar has its own at its top. The hub and sign-in screens have none. | `App.tsx:1061`, `SidebarPanel.tsx:50` [BEFORE 07, 41] |
-| L-3 | Under the accent line, full width: the offline banner (cached auth), then `SyncBanners`. The hub has its own offline banner at the top. | `App.tsx:1062-1075`, `990-1002` |
+| L-2 | The main layout starts with its first row under the title bar, with no accent line; the floating side bar starts with its header (D-16). | `App.tsx:1061`, `SidebarPanel.tsx:50` [BEFORE 07, 41] |
+| L-3 | At the top of the main layout, full width: the offline banner (cached auth), then `SyncBanners`. The hub has its own offline banner at the top. | `App.tsx:1062-1075`, `990-1002` |
 | L-4 | The main row, left to right: the docked side bar (when docked), the pane area (`SplitContainer`), a 4px AI divider and the AI panel (when open), which pushes the panes left. | `App.tsx:1076-1117` (checked) |
 | L-5 | Side bar modes: hidden, floating (fixed overlay from the window top with a dimmed backdrop and frozen web views), docked (pinned and room to spare, pushes the panes). Width default 250, min 200, max 500; resize handle on the right edge. | `sidebarStore.ts:5-8`, `SidebarPanel.tsx` [BEFORE 04, 06, 07] (checked) |
 | L-6 | Side bar, top to bottom: header row, team context bar, admin onboarding card, invitation banner, search, tree, trial promotion card, trial status strip, footer row 1, footer row 2. | `Sidebar.tsx:303-590` (checked) |
@@ -643,11 +698,11 @@ These hold after every package. The restyle suite checks the ones marked (checke
 | L-22 | Banner actions are buttons with today's labels; the primary one stays filled. The offline banners keep their centered text and `Reconnect` button. | `SyncBanner.tsx:33-44`, `App.tsx:1062-1074` (D-27) |
 | L-23 | Always-visible information stays always visible: hub row badges, dashboard timestamps and type labels, tab close buttons and status dots. Only what is hover-only today (the hub row chevron) appears on hover. | `VaultHub.tsx:363-373`, `DashboardOverview.tsx:283-291` |
 
-### 3.3 Window frame and accent line
+### 3.3 Window frame
 
 - `BrowserWindow` options are unchanged except `backgroundColor` (7.2).
 - The app roots (`App.tsx` main, hub, loading and auto-connect screens) use `bg-editor text-ink` instead of `bg-canvas` (same color in Modern dark).
-- The accent line becomes `<div data-cv-accent-line className="h-[2px] shrink-0 bg-accent" />` in `App.tsx` (R2-SHELL) and in the floating side bar (`SidebarPanel.tsx:50`, R2-SIDEBAR). Modern: `#0EA5E9` in both modes (D-25).
+- No accent line: neither `App.tsx` nor the floating side bar draws one (D-16).
 
 ### 3.4 Pane tab bars
 
@@ -757,9 +812,9 @@ Geometry check: the strip is 4 + 24 + 5 = 33px; the active fill covers y = 4 to 
 
 ### 3.6 Side bar
 
-**Panel** (`SidebarPanel.tsx`): `bg-sidebar border-r border-divider` in both modes (today `bg-canvas border-stroke`). Floating: `shadow-overlay` as a class (today an inline `boxShadow`), backdrop `bg-(--c-scrim-sidebar)` fading to transparent while closing (today `bg-black/20` to `bg-black/0`), `sidebar-in` / `sidebar-out` animations unchanged. Position, z-index, width, the element order and `data-sidebar-panel` / `data-docked` unchanged. The floating panel's own 2px accent line (`SidebarPanel.tsx:50`) takes `data-cv-accent-line` (3.3).
+**Panel** (`SidebarPanel.tsx`): `bg-sidebar border-r border-divider` in both modes (today `bg-canvas border-stroke`). Floating: `shadow-overlay` as a class (today an inline `boxShadow`), backdrop `bg-(--c-scrim-sidebar)` fading to transparent while closing (today `bg-black/20` to `bg-black/0`), `sidebar-in` / `sidebar-out` animations unchanged. Position, z-index, width, the element order and `data-sidebar-panel` / `data-docked` unchanged.
 
-**Resize handle**: hit areas unchanged (8px wide at `right: 0` docked, 12px at `right: -6px` floating, both over the panel's full height). The visible line becomes 4px of `--c-accent` at the side bar's edge (today 3px at 50% or 70% accent), shown after 300ms of hover (today 600ms) and at once while resizing, fading over 100ms. The hit area carries the hook `data-cv-sidebar-resize`, which G7 skips: the floating handle starts at the panel's top, beside the accent line and above the header.
+**Resize handle**: hit areas unchanged (8px wide at `right: 0` docked, 12px at `right: -6px` floating, both over the panel's full height). The visible line becomes 4px of `--c-accent` at the side bar's edge (today 3px at 50% or 70% accent), shown after 300ms of hover (today 600ms) and at once while resizing, fading over 100ms. The hit area carries the hook `data-cv-sidebar-resize`, which G7 skips: the floating handle starts at the panel's top, above the header.
 
 **Header row** (`Sidebar.tsx:303-358`) [BEFORE 08], hook `data-cv-sidebar-header`:
 
@@ -1255,12 +1310,14 @@ Settings > Appearance, first section (in the slot of the retired Platform Theme 
 
 | Pack | Description |
 |---|---|
-| Lucide | `Clean line icons · ISC` |
-| Phosphor | `Soft, rounded icons · MIT` |
-| Hugeicons | `Rounded line icons · MIT` |
-| Material Symbols | `Google Material icons · Apache 2.0` |
-| Fluent | `Windows 11 icons · MIT` |
-| Tabler (Classic) | `The classic Conduit icons · MIT` |
+| Lucide | `Clean line icons` |
+| Phosphor | `Soft, rounded icons` |
+| Hugeicons | `Rounded line icons` |
+| Material Symbols | `Google Material icons` |
+| Fluent | `Windows 11 icons` |
+| Tabler (Classic) | `The classic Conduit icons` |
+
+The licences are not shown on the cards; they ship in `licenses/third-party-icons.txt`.
 
 - The tab calls `preloadAllIconPacks()` on mount, so the previews render from their own packs (an `<Icon pack>` falls back to the active pack until its pack loads).
 - A click selects the card, sets `icon_pack` in the dialog state and dispatches `conduit:theme-change` with `{iconPack}`, which previews the pack live in every window. Save persists it; Cancel reverts it (`SettingsDialog`'s snapshot already includes `iconPack` [V `SettingsDialog.tsx:40`]).
@@ -1552,11 +1609,11 @@ A failure found by an integrator goes back to the file's owner in that wave, or 
 |---|---|---|---|
 | G1 | Content bounds are smaller than window bounds (native frame, L-1) | none | today |
 | G2 | None of the clone selectors of L-20 exists; the list lives only in `scripts/verify/lib/clone-selectors.mjs` | none | today |
-| G3 | The `[data-cv-accent-line]` outside `[data-sidebar-panel]` is 2px tall, full width, the first row of the main layout, colored `--c-accent`; inside a floating `[data-sidebar-panel]`, its own line is 2px tall at the panel's top | `data-cv-accent-line` (each part on its own) | R2-SHELL (`App.tsx`), R2-SIDEBAR (floating panel) |
+| G3 | No `[data-cv-accent-line]` is drawn anywhere (D-16) | none | today |
 | G4 | The docked side bar starts at x = 0 with its stored width (250 by default); the floating one is fixed at x = 0 from y = 0 | `data-sidebar-panel`, `data-docked` | today |
 | G5 | Every `[data-tabbar]` that contains `[data-cv-new-tab]` is 33px tall at the top of its pane; `[data-cv-sidebar-toggle]`, when present, sits in its first `.cv-tabstrip-slot` at its left edge; `[data-cv-new-tab]` and, in the focused pane only, `[data-cv-ai-toggle]` sit in its last `.cv-tabstrip-slot` at its right edge | `data-cv-new-tab`; `data-cv-ai-toggle` for the toggle part | R2-TABS; R2-SHELL |
 | G6 | (a) Each of `[data-cv-sidebar-header]`, the top-row tab bars (G5's tab bars whose top is the main row's top) and `[data-cv-ai-header]` that exists is 33px tall. (b) Once all three exist, with the side bar docked, they share one bottom edge (D-5) | the three hooks, each for its own part of (a); all three for (b) | R2-SIDEBAR, R2-TABS, R2-AI |
-| G7 | The side bar's children appear in the order of L-6, with `[data-cv-sidebar-footer]` at its bottom; the accent line and the resize handle (`[data-cv-sidebar-resize]` and what it holds) are not rows | `data-cv-sidebar-header`, `data-cv-sidebar-footer` | R2-SIDEBAR |
+| G7 | The side bar's children appear in the order of L-6, with `[data-cv-sidebar-footer]` at its bottom; the resize handle (`[data-cv-sidebar-resize]` and what it holds) is not a row | `data-cv-sidebar-header`, `data-cv-sidebar-footer` | R2-SIDEBAR |
 | G8 | While the AI panel is open, `[data-cv-ai-divider]` (4px) and `[data-cv-ai-panel]` (400px by default) are the last two element children of the row that holds the pane area (L-4) | both hooks | R2-SHELL |
 | G9 | While any dialog is open over a web session, `window.__conduitFreeze()` lists a holder and the web view is hidden (the 32b bug stays fixed) | `window.__conduitFreeze` | wave 1 |
 | G10 | On every screen with tabs, each `[data-cv-tab]` lies inside its `[data-tabbar]` and each tab's `.cv-tab-close` lies inside its tab (shot 18 is the narrow case: three tabs in a pane of about 312px). In the `tabs` scenario, twelve tabs opened in the left pane of shot 18's layout are each at least 78px wide, the row scrolls, and the tab activated last lies inside the strip | `data-cv-tab` | R2-TABS |
@@ -2855,7 +2912,7 @@ Today's mappings from `packs/phosphor.ts`, `packs/fluent.ts` and `packs/tabler.t
 | B25 | Backup Manager | `[data-dialog-content]` with `h2` `Backup Manager` | `BackupManagerDialog` | `data-cv-backup-manager` (R3-VAULT) | the mark function returns early when the hook exists | hook |
 | B26 | Recent vaults | `button[title$=".conduit"]`, `button[title="{path}"]` | `VaultHub` rows | `title` = path kept (R3-VAULT) | unchanged | unchanged |
 | B27 | Screen detection | body text `Loading...`, hub text, auth text | `App.tsx`, `VaultHub`, `AuthScreen` | texts kept (R2-SHELL, R3-VAULT, R3-AUTH-ONBOARDING) | unchanged | unchanged |
-| B28 | Idle lock | `select[aria-label="Lock the vault when idle"]` | `IdleLockSetting.tsx` | `Select` keeps the `aria-label` (R3-SYNC) | unchanged | unchanged |
+| B28 | Idle lock | `select[aria-label="Lock the vault when idle"]` | `settings/tabs/VaultsTab.tsx` | `Select` keeps the `aria-label` (R3-SYNC) | unchanged | unchanged |
 | B29 | Labeled fields, checkboxes | `label` + first `span` + inner control; `label` + checkbox | fields and checkbox rows | `FormField` and `Checkbox` structure (primitives) | unchanged | unchanged |
 | B30 | Password and name inputs | `input[placeholder=…]`: `Enter master password`, `Confirm master password`, `Enter new vault name`, `Enter current password`, `Enter new password`, `Confirm new password`, `Master password` | vault dialogs | placeholders kept (R3-VAULT, R3-SETTINGS) | unchanged | unchanged |
 | B31 | Form submit | `[data-dialog-content] form button[type=submit]` | form dialogs | `Dialog onSubmit` wraps header, body and footer (R3 packages) | unchanged | unchanged |

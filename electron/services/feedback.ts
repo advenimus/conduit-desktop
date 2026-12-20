@@ -49,6 +49,9 @@ const MAX_SCREENSHOT_SIZE = 5 * 1024 * 1024; // 5 MB
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 
 export class FeedbackService {
+  /** Files the user chose in the screenshot picker: the only files a report may read. */
+  private readonly pickedScreenshots = new Set<string>();
+
   getSystemInfo(): SystemInfo {
     return {
       appVersion: app.getVersion(),
@@ -71,7 +74,7 @@ export class FeedbackService {
     }
 
     const { filePaths, canceled } = await dialog.showOpenDialog({
-      title: 'Attach Screenshots',
+      title: 'Attach screenshots',
       properties: ['openFile', 'multiSelections'],
       filters: [
         { name: 'Images', extensions: IMAGE_EXTENSIONS },
@@ -93,6 +96,7 @@ export class FeedbackService {
           errors.push(`${path.basename(filePath)} exceeds 5 MB limit.`);
           continue;
         }
+        this.pickedScreenshots.add(filePath);
         files.push({
           path: filePath,
           name: path.basename(filePath),
@@ -104,7 +108,7 @@ export class FeedbackService {
     }
 
     if (filePaths.length > remaining) {
-      errors.push(`Only ${remaining} more screenshot(s) allowed — extra files were skipped.`);
+      errors.push(`Only ${remaining} more ${remaining === 1 ? 'screenshot fits' : 'screenshots fit'}, so the rest were skipped.`);
     }
 
     return { files, errors: errors.length > 0 ? errors : undefined };
@@ -114,6 +118,7 @@ export class FeedbackService {
    * Read an image file and return a base64 data URL for thumbnail rendering.
    */
   readImagePreview(filePath: string): string | null {
+    if (!this.pickedScreenshots.has(filePath)) return null;
     try {
       const ext = path.extname(filePath).slice(1).toLowerCase();
       const mimeMap: Record<string, string> = {
@@ -181,6 +186,10 @@ export class FeedbackService {
 
       for (let i = 0; i < submission.screenshotPaths.length; i++) {
         const filePath = submission.screenshotPaths[i];
+        if (!this.pickedScreenshots.has(filePath)) {
+          console.warn(`[feedback] Screenshot ${i} skipped: not a file picked for this report`);
+          continue;
+        }
         try {
           const ext = path.extname(filePath).slice(1).toLowerCase();
           const mimeMap: Record<string, string> = {

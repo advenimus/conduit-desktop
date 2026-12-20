@@ -50,6 +50,21 @@ describe('acquire (6.3 step 5)', () => {
     expect(stagingFiles()).toEqual([]);
   });
 
+  it('a vault already open on this device is refused after the peek, before the lease: a second lease would supersede the first', async () => {
+    const deps = { ...h.deps, isOpenHere: (lineageId: string) => lineageId === LINEAGE };
+    const err = await refusal(openPersonalVault(openInput(vaultPath), deps));
+    expect(err.message).toBe('This vault is already open.');
+    expect(h.client.of('peek')).toHaveLength(0);
+    expect(h.client.of('acquire')).toHaveLength(0);
+    expect(h.replicas.opened).toHaveLength(0);
+    expect(stagingFiles()).toEqual([]);
+  });
+
+  it('another vault open on this device does not stop the open', async () => {
+    const deps = { ...h.deps, isOpenHere: (lineageId: string) => lineageId !== LINEAGE };
+    await expect(openPersonalVault(openInput(vaultPath), deps)).resolves.toMatchObject({ lineageId: LINEAGE });
+  });
+
   it('granted on Pro: presence only', async () => {
     h.client.acquireResult = { kind: 'granted', leaseId: 'l', limit: -1, sessions: [], serverNowMs: null, deviceCap: null, ownership: null };
     await openPersonalVault(openInput(vaultPath), h.deps);

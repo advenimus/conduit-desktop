@@ -23,6 +23,7 @@ const stamps = { created_at: now(), updated_at: now() } as const;
 
 const TEAM_ROLES = ['admin', 'member'] as const;
 const VAULT_ROLES = ['admin', 'editor', 'viewer'] as const;
+export const PAIRING_STATUSES = ['pending', 'active', 'removed'] as const;
 
 export const TABLES: readonly TableSpec[] = [
   {
@@ -99,6 +100,10 @@ export const TABLES: readonly TableSpec[] = [
       stripe_customer_id: varchar(64),
       max_seats: int(false, 5),
       ...stamps,
+      // Nullable: teams made before the column read null, which means not allowed.
+      agent_trust_allowed: bool(false, true),
+      // Nullable: teams made before the column read null, which means on, as does true.
+      agent_memory_allowed: bool(true, true),
     },
     unique: [['slug']],
     indexes: [['owner_id'], ['stripe_subscription_id'], ['stripe_customer_id']],
@@ -327,7 +332,8 @@ export const TABLES: readonly TableSpec[] = [
         'entry_create', 'entry_update', 'entry_delete', 'entry_view', 'folder_create', 'folder_update',
         'folder_delete', 'member_add', 'member_remove', 'member_role_change', 'vault_create', 'vault_delete',
         'vault_access', 'permission_grant', 'permission_revoke', 'invitation_sent', 'invitation_accepted',
-        'invitation_declined',
+        'invitation_declined', 'agent_trust_allowed', 'agent_trust_blocked', 'vault_trust_granted', 'vault_trust_removed',
+        'agent_memory_allowed', 'agent_memory_blocked',
       ]),
       target_type: varchar(64),
       target_id: varchar(255),
@@ -526,6 +532,19 @@ export const TABLES: readonly TableSpec[] = [
     foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
   },
   {
+    // The website service records a request for review. Recording it never deletes an account.
+    name: 'account_deletion_requests',
+    serviceOnly: true,
+    primaryKey: ['user_id'],
+    columns: {
+      user_id: uuid(),
+      created_at: now(),
+      review_team: bool(false),
+      review_billing: bool(false),
+    },
+    foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
+  },
+  {
     // Sign-in attempt counters for the website (rpc rate_limit_hit); the key is a hash of what is limited.
     name: 'rate_limits',
     primaryKey: ['key'],
@@ -551,6 +570,47 @@ export const TABLES: readonly TableSpec[] = [
     },
     indexes: [['bucket', 'owner_id'], ['bucket', 'path']],
     foreignKeys: [{ column: 'owner_id', references: 'users', onDelete: 'cascade' }],
+  },
+  {
+    // A remote paired to a host. The id is the link id the relay routes by; the keys stay on the two
+    // devices. A pending row is a pairing whose code has not been confirmed yet and lapses at expires_at.
+    name: 'pairings',
+    primaryKey: ['id'],
+    columns: {
+      id: newId(),
+      user_id: uuid(),
+      host_id: uuid(),
+      status: oneOf(PAIRING_STATUSES, 'pending'),
+      expires_at: datetime(),
+      // Labels only, so a phone can be told apart and removed from any signed-in device.
+      host_name: varchar(100),
+      remote_name: varchar(100),
+      // Written at most once an hour per pairing, never per message.
+      last_used_at: datetime(),
+      // The record of a removal: when, and the name of the signed-in device it came from.
+      removed_at: datetime(),
+      removed_from: varchar(100),
+      ...stamps,
+    },
+    indexes: [['user_id', 'status'], ['host_id'], ['status', 'expires_at']],
+    foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
+  },
+  {
+    // Where a paired phone takes its pushes, one row per pairing. No client reads or writes it: only
+    // pairing_push_register (the phone) and push_send (its host) through the function.
+    name: 'pairing_push',
+    primaryKey: ['pairing_id'],
+    columns: {
+      pairing_id: uuid(),
+      user_id: uuid(),
+      host_id: uuid(),
+      device_token: varchar(200, false),
+      // Which of needs, replied and done the phone wants, in that order, comma separated.
+      kinds: varchar(40, false),
+      ...stamps,
+    },
+    indexes: [['user_id', 'host_id'], ['device_token']],
+    foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],
   },
 ];
 

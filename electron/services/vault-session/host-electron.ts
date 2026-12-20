@@ -11,6 +11,9 @@ import { createRendererEmitter, allWindows, type WindowList } from '../sync/host
 import { cachedTierCapabilities, cachedTierTimestampMs, type SettingsSource } from '../sync/host-electron-settings.js';
 import { SESSION_LOG_PREFIX, type Clock, type SyncHost, type SyncLogger } from '../sync/host.js';
 import { createAppwriteRealtime, createAppwriteRpcCaller, type BackendSource } from './host-electron-appwrite.js';
+import { serialLeaseCalls } from './lease-call-queue.js';
+import { oneDeviceCapNotice } from './device-cap-notice.js';
+import { shareRealtime } from './realtime-shared.js';
 import type {
   ActivityHost,
   BusyHost,
@@ -104,7 +107,7 @@ export interface BusySources {
   readonly vnc: () => number;
   readonly web: () => number;
   readonly commands: () => number;
-  /** Running CLI agent sessions (EngineManager). */
+  /** Running chat replies and agent terminals. */
   readonly agentJobs: () => number;
   /** Connections opened by MCP tools (AppState.mcpConnections). */
   readonly mcpJobs: () => number;
@@ -120,17 +123,31 @@ function count(fn: () => number, what: string, logger: SyncLogger): number {
   }
 }
 
-export function createBusyHost(sources: BusySources, logger: SyncLogger): BusyHost {
+/** One vault's part of the device total (app-sync-busy.ts busyShare). */
+export type BusyShare = (vaultKey: string, total: BusyReport) => BusyReport;
+
+function deviceTotal(sources: BusySources, logger: SyncLogger): BusyReport {
+  const sessions =
+    count(sources.terminals, 'terminals', logger) +
+    count(sources.rdp, 'rdp', logger) +
+    count(sources.vnc, 'vnc', logger) +
+    count(sources.web, 'web', logger) +
+    count(sources.commands, 'commands', logger);
+  const jobs = count(sources.agentJobs, 'agents', logger) + count(sources.mcpJobs, 'mcp', logger);
+  return { sessions, jobs };
+}
+
+export function createBusyHost(sources: BusySources, logger: SyncLogger, share?: BusyShare): BusyHost {
   return {
-    busy(): BusyReport {
-      const sessions =
-        count(sources.terminals, 'terminals', logger) +
-        count(sources.rdp, 'rdp', logger) +
-        count(sources.vnc, 'vnc', logger) +
-        count(sources.web, 'web', logger) +
-        count(sources.commands, 'commands', logger);
-      const jobs = count(sources.agentJobs, 'agents', logger) + count(sources.mcpJobs, 'mcp', logger);
-      return { sessions, jobs };
+    busy(vaultKey?: string): BusyReport {
+      const total = deviceTotal(sources, logger);
+      if (vaultKey === undefined || share === undefined) return total;
+      try {
+        return share(vaultKey, total);
+      } catch (err) {
+        logger.warn(`${P} busy share unavailable; reporting the device total`, { name: errorName(err) });
+        return total;
+      }
     },
   };
 }
@@ -160,19 +177,22 @@ export interface ElectronSessionHostDeps {
   readonly access: VaultAccessHost;
   readonly focus: FocusTracker;
   readonly windows?: WindowList;
+  /** Each open vault's part of the busy count. */
+  readonly busyShare?: BusyShare;
 }
 
+/** One per launch: every open vault shares the lease call queue and the one Realtime subscription. */
 export function createElectronSessionHost(sync: SyncHost, deps: ElectronSessionHostDeps): SessionHost {
   const windows = deps.windows ?? allWindows;
   return {
     ...sync,
-    rpc: createAppwriteRpcCaller(deps.backend, sync.logger),
-    realtime: createAppwriteRealtime(deps.backend, sync.timers, sync.logger),
+    rpc: serialLeaseCalls(createAppwriteRpcCaller(deps.backend, sync.logger)),
+    realtime: shareRealtime(createAppwriteRealtime(deps.backend, sync.timers, sync.logger), sync.logger),
     power: createPowerHost(),
     activity: deps.focus,
-    busy: createBusyHost(deps.busy, sync.logger),
+    busy: createBusyHost(deps.busy, sync.logger, deps.busyShare),
     tierCache: createTierCacheHost(deps.settings),
     access: deps.access,
-    sessionEvents: createRendererEmitter<SessionEventMap>(windows, sync.logger),
+    sessionEvents: oneDeviceCapNotice(createRendererEmitter<SessionEventMap>(windows, sync.logger), sync.clock),
   };
 }

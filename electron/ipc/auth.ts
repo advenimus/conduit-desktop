@@ -7,8 +7,9 @@ import dns from 'node:dns/promises';
 import { AppState } from '../services/state.js';
 import { getEnvConfig } from '../services/env-config.js';
 import { readSettings, writeSettings } from './settings.js';
-import { signOutReleasingVault } from './sign-out-flow.js';
+import { signOutOfApp } from './sign-out-lock.js';
 import { forgetAll } from './auto-unlock-lifecycle.js';
+import { endAllTrust } from './vault-trust.js';
 import { lifecycleDeps } from './startup-vault.js';
 
 export function registerAuthHandlers(): void {
@@ -64,12 +65,12 @@ export function registerAuthHandlers(): void {
 
   ipcMain.handle('auth_open_login', () => {
     const config = getEnvConfig();
-    shell.openExternal(`${config.websiteUrl}/login?desktop=true`);
+    shell.openExternal(`${config.websiteUrl}/login?desktop=true&state=${state.authService.beginSignIn()}`);
   });
 
   ipcMain.handle('auth_open_signup', () => {
     const config = getEnvConfig();
-    shell.openExternal(`${config.websiteUrl}/signup?desktop=true`);
+    shell.openExternal(`${config.websiteUrl}/signup?desktop=true&state=${state.authService.beginSignIn()}`);
   });
 
   ipcMain.handle('auth_open_account', () => {
@@ -102,13 +103,13 @@ export function registerAuthHandlers(): void {
   });
 
   ipcMain.handle('auth_sign_out', async () => {
-    await signOutReleasingVault({
-      releaseVault: () => state.appSync.signedOut(),
-      signOut: () => state.authService.signOut(),
-      forgetSavedUnlocks: () => {
+    await signOutOfApp(
+      state,
+      () => {
         forgetAll(lifecycleDeps(state), 'sign-out');
       },
-    });
+      () => endAllTrust(state, 'sign-out'),
+    );
     writeSettings({ ...readSettings(), local_mode_accepted_version: null });
   });
 

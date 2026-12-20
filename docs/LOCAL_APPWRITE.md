@@ -26,7 +26,9 @@ This runs `appwrite/scripts/setup-local.ts`. It:
 
 1. Installs Appwrite 2.3.0 in Docker (PostgreSQL database, HTTP port 8085, HTTPS port 8445).
 2. Points Appwrite's mail at a Mailpit container (`conduit-appwrite-mailpit`, port 8025) and lets
-   functions reach the API on the internal address `http://appwrite-api/v1`.
+   functions reach the API on the internal address `http://appwrite-api/v1`. Appwrite and Mailpit
+   answer only this Mac (`127.0.0.1`); see "Testing with an iPad or iPhone" to open Appwrite to the
+   local network.
 3. Creates the console account, the `conduit-dev` project, its platforms (web `localhost`; Apple
    `com.conduitapp.ios`, `com.conduitapp.ios.tests`, `com.conduitapp.ios.uitests`) and an API key.
 4. Writes the env file `conduit-dev.env` in the stack folder.
@@ -74,6 +76,21 @@ npm run appwrite:stop    # stops the stack and Mailpit; data is kept
 `appwrite/` changed since the last deploy. A stamp file, `.deployed-conduit-dev` in the stack folder,
 holds the fingerprint of the last deploy.
 
+### Relay tokens (local only)
+
+`npm run appwrite:setup` makes the relay signing key (`CONDUIT_RELAY_SIGNING_KEY`) in the env file;
+a stack set up before it gets one the next time a live suite or `npm run appwrite:start` reads the
+file, and the function is deployed again with it. A relay run by hand needs its public half as
+`RELAY_TOKEN_PUBLIC_KEY` (`docs/RELAY.md`); the live `pairing` suite hands it to its relay by itself.
+
+### Push to a phone (local only)
+
+`node appwrite/scripts/local-push.ts` adds the lookup signing key to the env file (made once), and with
+`--apns <AuthKey_<key id>.p8> --team <team id> --topic <bundle id>` the team's APNs key for the phone
+Debug build (sandbox unless `--production`). It prints the relay's `RELAY_LOOKUP_PUBLIC_KEY`. Then
+delete `.deployed-conduit-dev` and run `npm run appwrite:deploy` so the function gets them. The live
+`pairing` suite hands the public key to its relay by itself. The key file stays outside the repo.
+
 Sign-in happens on the website. In preview the app opens `http://localhost:3000`, so run the website
 locally against this stack, or skip the website with `npm run dev:account -- --signin` (below).
 
@@ -93,7 +110,8 @@ npm run dev:account -- --email you@example.com --plan pro --password '<choose on
 
 - `--plan` is `free`, `pro` or `team` (default `pro`).
 - Without `--password` a new account gets a random password, printed once.
-- `--signin` sends the dev app a real `conduit://auth/callback` link with a fresh session.
+- `--signin` sends the dev app a real `conduit://auth/callback` link with a fresh session. The app did
+  not open the sign-in page itself, so it asks "Sign in to Conduit as (email)?" first; click Sign In.
 - It refuses anything but a local stack.
 
 For an account with MFA turned on (to test the second step), load the env file and run:
@@ -171,6 +189,8 @@ It writes `<id>.env` in the same stack folder.
 
 ## Ports reference
 
+Appwrite and Mailpit listen on `127.0.0.1` only; Appwrite also listens on the local network when the stack was set up with `CONDUIT_APPWRITE_LAN=1`.
+
 | Service | Port |
 |---|---|
 | Appwrite HTTP (API and console) | 8085 |
@@ -206,6 +226,9 @@ event within a second or two.
 
 iOS Debug builds use this same local stack; Release builds always use production.
 
+- The stack answers only this Mac by default. To reach it from a device, rerun the setup with
+  `CONDUIT_APPWRITE_LAN=1 npm run appwrite:setup`, and rerun
+  it without the variable when you are done.
 - From a device on the same network the endpoint is `http://<mac-name>.local:8085/v1`, project `conduit-dev`.
 - The device and the Mac must be on the same network. The first connection may ask on the Mac to
   allow Docker incoming connections, and on the device to allow local network access.

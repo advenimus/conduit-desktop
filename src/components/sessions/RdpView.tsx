@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { isTypingInField } from "../../lib/typingFocus";
 import { invoke, listen, type UnlistenFn } from "../../lib/electron";
 import { useRemoteClipboard, type ClipboardFileInfo, type ClipboardFileProgress } from "../../hooks/useRemoteClipboard";
 import { useSessionStore, type ConnectionStatus } from "../../stores/sessionStore";
@@ -204,7 +205,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     const fileLabel = progress.totalFiles > 1
       ? `File ${progress.fileIndex + 1}/${progress.totalFiles}`
       : undefined;
-    const leftLabel = fileLabel ? `${fileLabel} — ${dirLabel}` : dirLabel;
+    const leftLabel = fileLabel ? `${fileLabel}: ${dirLabel}` : dirLabel;
 
     const title = progress.direction === "download"
       ? "Downloading from remote"
@@ -815,7 +816,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
 
   // Re-focus when tab becomes active
   useEffect(() => {
-    if (isActive) {
+    if (isActive && !isTypingInField()) {
       containerRef.current?.focus();
     }
   }, [isActive]);
@@ -823,9 +824,8 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
   if (rdpMode === "xfreerdp") {
     return (
       <SessionStatePanel className="h-full w-full">
-        <div className="mb-2 text-title">RDP Session Active</div>
-        <div className="mb-1 text-body text-ink-faint">Connected via FreeRDP (external window)</div>
-        <div className="text-label text-ink-faint">Server requires NLA — using xfreerdp subprocess</div>
+        <div className="mb-2 text-heading font-semibold text-ink">RDP session open in its own window</div>
+        <div className="text-body text-ink-muted">This server needs Network Level Authentication, so it opened in a FreeRDP window.</div>
         {onClose && (
           <Button className="mt-4" onClick={onClose}>
             Disconnect
@@ -868,6 +868,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     >
       <canvas
         ref={canvasRef}
+        data-cv-session-screen={sessionId}
         width={rdpWidth}
         height={rdpHeight}
         style={{
@@ -882,7 +883,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
         onContextMenu={handleContextMenu}
       />
       {rdpMode && (
-        <div className="absolute bottom-1 right-2 text-badge text-white/20 pointer-events-none select-none">
+        <div className="absolute bottom-1 right-2 text-meta text-white/20 pointer-events-none select-none">
           FreeRDP
         </div>
       )}

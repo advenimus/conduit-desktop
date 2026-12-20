@@ -3,7 +3,7 @@ import { LoaderIcon } from "../../lib/icons";
 import { COLOR_TRANSITION, cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "ghost-danger" | "danger" | "link";
+export type ButtonVariant = "primary" | "secondary" | "neutral-strong" | "ghost" | "ghost-danger" | "danger" | "link";
 export type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps extends ComponentPropsWithRef<"button"> {
@@ -19,17 +19,17 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
 }
 
 const BASE =
-  "inline-flex items-center justify-center whitespace-nowrap rounded select-none disabled:opacity-40 disabled:pointer-events-none";
+  "inline-flex items-center justify-center whitespace-nowrap rounded-md select-none disabled:opacity-40 disabled:pointer-events-none";
 
 const SIZE_BOX: Readonly<Record<ButtonSize, string>> = {
-  sm: "h-control-sm gap-1 px-2",
+  sm: "h-control-sm gap-1.5 px-2",
   md: "h-control gap-1.5 px-3",
   lg: "h-control-lg gap-1.5 px-4",
 };
 
 const SIZE_TEXT: Readonly<Record<ButtonSize, string>> = {
   sm: "text-meta",
-  md: "text-label",
+  md: "text-body",
   lg: "text-body",
 };
 
@@ -37,6 +37,9 @@ const VARIANT: Readonly<Record<ButtonVariant, string>> = {
   primary: "border bg-btn-primary hover:bg-btn-primary-hover text-white border-transparent",
   secondary:
     "border bg-(--c-btn-secondary-bg) text-(--c-btn-secondary-fg) border-(--c-btn-secondary-border) hover:bg-(--c-btn-secondary-hover)",
+  // Ink on the raised surface with a hairline: a strong action that leaves the accent to the view's one primary.
+  "neutral-strong":
+    "border bg-overlay border-card-border text-ink hover:bg-[image:linear-gradient(var(--c-hover),var(--c-hover))]",
   ghost: "border bg-transparent border-transparent text-ink-secondary hover:bg-hover hover:text-ink",
   "ghost-danger": "border bg-transparent border-transparent text-danger hover:bg-hover",
   danger: "border bg-btn-danger hover:bg-btn-danger-hover text-white border-transparent",
@@ -57,12 +60,10 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const iconSize = size === "sm" ? 12 : 16;
-  const compact = size === "sm";
   const leading = loading ? (
-    <LoaderIcon size={iconSize} compact={compact} className="shrink-0 animate-spin" />
+    <LoaderIcon size={16} className="shrink-0 animate-spin" />
   ) : icon ? (
-    <IconSlot icon={icon} size={iconSize} compact={compact} className="shrink-0" />
+    <IconSlot icon={icon} size={16} className="shrink-0" />
   ) : null;
 
   return (
@@ -83,7 +84,7 @@ export function Button({
     >
       {leading}
       {loading && loadingLabel ? loadingLabel : children}
-      {iconEnd && !loading && <IconSlot icon={iconEnd} size={iconSize} compact={compact} className="shrink-0" />}
+      {iconEnd && !loading && <IconSlot icon={iconEnd} size={16} className="shrink-0" />}
     </button>
   );
 }
