@@ -20,6 +20,7 @@ import { loadClaudeTape, segmentTape } from './tape.mjs';
 import { findSessionFile, Transcript } from './transcript.mjs';
 import { runTerminal } from '../terminal.mjs';
 import { claudeNamingProblems, NAMING_TOOL_FILE, NAMING_TOOL_GRACE_MS, readInput, standInNamingReply, waitWhileNameHeld } from '../naming.mjs';
+import { createLiveTools } from './live-tools.mjs';
 
 const REFUSAL = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
 const HOOK_TIMED_OUT = 'did not respond before its timeout';
@@ -201,6 +202,8 @@ class Chat {
       await diverge(`the recording "${this.tape.name}" has one MCP server; the host configured ${servers.length} (${servers.join(', ')})`);
     }
     this.materialize = materializer({ ids: this.ids, cwd: process.cwd(), serverRename: recorded ? { from: recorded, to: servers[0] } : null });
+    // A constructed film recording paces its steps and runs its tool calls on the host's real MCP server.
+    this.live = this.tape.header.liveTools === true ? createLiveTools({ stateFile, init: this.init, flags, log }) : null;
     mcpStatus = servers.map((name) => ({ name, status: 'connected' }));
     await this.openSession();
     await peer.respond(initMsg.request_id, this.initializeResponse());
@@ -263,7 +266,8 @@ class Chat {
     log({ kind: 'prompt', tape: this.tape.name });
     for (let i = 0; i < turn.length; i++) {
       const step = turn[i];
-      if (step.kind === 'sdk') await this.emit(step.data);
+      if (this.live && step.pause) await this.live.pause(step.pause);
+      if (step.kind === 'sdk') await this.emit(this.live ? await this.live.prepare(step) : step.data);
       else if (step.kind === 'canUseTool') await this.askHost(step, turn[i + 1], turn);
       else if (step.kind === 'hook') await this.runHook(step, turn.slice(i + 1));
       else if (step.kind === 'kill') {
@@ -339,7 +343,7 @@ class Chat {
   }
 
   async askHost(step, answerStep, turn) {
-    const asked = this.materialize(step.data);
+    const asked = this.materialize(this.live ? this.live.substitute(step.data) : step.data);
     if (peer.ended) return this.refuse(asked, turn);
     if (answerStep?.kind === 'kill' || answerStep?.kind === 'hostQuits') {
       log({ kind: 'canUseTool', toolName: asked.toolName, behavior: null });
