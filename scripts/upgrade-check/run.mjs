@@ -42,9 +42,8 @@ function switches() {
 }
 
 function probe(electron, mode, dir) {
-  const { ELECTRON_RUN_AS_NODE: _unused, ...env } = process.env;
   const res = spawnSync(electron, [...switches(), path.join(HERE, 'probe')], {
-    encoding: 'utf8', timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL', env: { ...env, PROBE_MODE: mode, PROBE_DIR: dir, PROBE_CODE: CODE },
+    encoding: 'utf8', timeout: PROBE_TIMEOUT_MS, killSignal: 'SIGKILL', env: { ...process.env, PROBE_MODE: mode, PROBE_DIR: dir, PROBE_CODE: CODE },
   });
   const line = (res.stdout ?? '').split(/\r?\n/).find((l) => l.startsWith('PROBE '));
   if (!line) throw new Error(`${mode}: no answer (status ${res.status}, signal ${res.signal})\n${(res.stderr ?? '').slice(-1500)}`);
