@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: test-windows
+  group: test-windows-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
