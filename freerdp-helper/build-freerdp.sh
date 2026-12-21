@@ -4,9 +4,9 @@
 # No Homebrew or system package manager dependencies required.
 #
 # Dependencies built:
-#   1. OpenSSL 3.x   (TLS/crypto for RDP)
+#   1. OpenSSL 3.5 LTS (TLS/crypto for RDP)
 #   2. FFmpeg minimal (H.264 codec for GFX pipeline)
-#   3. FreeRDP 3.34   (with BUILTIN_CHANNELS=ON for RDPDR)
+#   3. FreeRDP 3.35   (with BUILTIN_CHANNELS=ON for RDPDR)
 #
 # Usage: bash build-freerdp.sh [--clean | --print-stamp]
 #
@@ -17,15 +17,15 @@
 #
 set -e
 
-OPENSSL_VERSION="3.4.8"
+OPENSSL_VERSION="3.5.10"
 FFMPEG_VERSION="9.1"
-FREERDP_VERSION="3.34.2"
+FREERDP_VERSION="3.35.0"
 # Every source archive is checked against these before it is unpacked.
-OPENSSL_SHA256="9de9ce2f29e584044ae07ab93fc601637be01fdc91d109c5a655ec7419e6022b"
+OPENSSL_SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
 FFMPEG_SHA256="a7a5c7219a9232e2017f7584922b50e96c1d6d7b55737184f94e394a229d13c7"
-FREERDP_SHA256="190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94"
+FREERDP_SHA256="573106e98d0a5cc74d7321ac0966bc0a73a5e02f2c0acca72a2de30fbe39acb8"
 # Bump when build flags below change, so shared caches rebuild.
-DEPS_CACHE_REVISION=4
+DEPS_CACHE_REVISION=5
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LOCAL_DEPS="$SCRIPT_DIR/deps"
@@ -36,6 +36,14 @@ if [ "$OS" = "Darwin" ] && [ "$ARCH" = "x86_64" ] && [ "$(sysctl -n sysctl.proc_
     ARCH="arm64"
 fi
 NCPU=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+
+# OpenSSL loads settings and trusted certificates from this folder, so it must be one only an
+# administrator can create. Conduit never creates it.
+if [ "$OS" = "Darwin" ]; then
+    OPENSSL_SETTINGS_DIR="/Library/Conduit/ssl"
+else
+    OPENSSL_SETTINGS_DIR="/etc/conduit/ssl"
+fi
 
 # Platform-specific library extension
 if [ "$OS" = "Darwin" ]; then
@@ -245,7 +253,7 @@ build_openssl() {
 
     ./Configure "$target" \
         --prefix="$PREFIX" \
-        --openssldir="$PREFIX/ssl" \
+        --openssldir="$OPENSSL_SETTINGS_DIR" \
         --libdir=lib \
         shared \
         enable-legacy \
@@ -259,6 +267,13 @@ build_openssl() {
     if [ ! -f "$PREFIX/lib/ossl-modules/legacy.${LIB_EXT}" ]; then
         echo "ERROR: OpenSSL legacy provider not found at $PREFIX/lib/ossl-modules/legacy.${LIB_EXT}"
         echo "NTLM authentication will not work without it."
+        exit 1
+    fi
+
+    local settings
+    settings="$(LD_LIBRARY_PATH="$PREFIX/lib" "$PREFIX/bin/openssl" version -d)"
+    if [ "$settings" != "OPENSSLDIR: \"$OPENSSL_SETTINGS_DIR\"" ]; then
+        echo "ERROR: OpenSSL reports $settings, expected $OPENSSL_SETTINGS_DIR"
         exit 1
     fi
     echo "  OpenSSL installed to $PREFIX (legacy provider: OK)"
@@ -330,9 +345,7 @@ build_ffmpeg() {
         --disable-network \
         --disable-everything \
         --enable-decoder=h264 \
-        --enable-decoder=hevc \
         --enable-parser=h264 \
-        --enable-parser=hevc \
         --enable-swscale \
         --disable-xlib \
         --disable-libxcb \

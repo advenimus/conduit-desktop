@@ -7,9 +7,9 @@
 #   - Perl (Strawberry Perl) — for building OpenSSL from source
 #
 # Dependencies built:
-#   1. OpenSSL 3.4.8  (TLS/crypto)
-#   2. zlib 1.3.1     (compression)
-#   3. FreeRDP 3.34   (H.264 off: no FFmpeg or Media Foundation)
+#   1. OpenSSL 3.5 LTS (TLS/crypto)
+#   2. zlib 1.4       (compression)
+#   3. FreeRDP 3.35   (H.264 off: no FFmpeg or Media Foundation)
 #
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 [-Clean | -PrintStamp]
 #
@@ -20,14 +20,19 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$OPENSSL_VERSION = "3.4.8"
-$ZLIB_VERSION = "1.3.1"
-$FREERDP_VERSION = "3.34.2"
+$OPENSSL_VERSION = "3.5.10"
+$ZLIB_VERSION = "1.4"
+$FREERDP_VERSION = "3.35.0"
 # Every source archive is checked against these before it is unpacked.
-$OPENSSL_SHA256 = "9de9ce2f29e584044ae07ab93fc601637be01fdc91d109c5a655ec7419e6022b"
-$ZLIB_SHA256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
-$FREERDP_SHA256 = "190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94"
-$DepsStamp = "openssl${OPENSSL_VERSION}-zlib${ZLIB_VERSION}-freerdp${FREERDP_VERSION}"
+$OPENSSL_SHA256 = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+$ZLIB_SHA256 = "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584"
+$FREERDP_SHA256 = "573106e98d0a5cc74d7321ac0966bc0a73a5e02f2c0acca72a2de30fbe39acb8"
+# With this set, OpenSSL takes its settings, engine and module folders from an administrator-only
+# registry key, which Conduit never writes, instead of the folder it was built in.
+$OPENSSL_REGISTRY_CONTEXT = "Conduit"
+# Bump when build flags below change, so existing dependency folders rebuild.
+$DEPS_CACHE_REVISION = 2
+$DepsStamp = "openssl${OPENSSL_VERSION}-zlib${ZLIB_VERSION}-freerdp${FREERDP_VERSION}-r${DEPS_CACHE_REVISION}"
 
 # The app compares this without building.
 if ($PrintStamp) {
@@ -186,7 +191,7 @@ if (Test-Path $OpenSSLMarker) {
     Push-Location $OpenSSLSrc
 
     # Configure for 64-bit Windows MSVC. no-asm avoids NASM dependency.
-    perl Configure VC-WIN64A --prefix="$Prefix" --openssldir="$Prefix\ssl" shared no-tests no-docs no-asm
+    perl Configure VC-WIN64A --prefix="$Prefix" "-DOSSL_WINCTX=$OPENSSL_REGISTRY_CONTEXT" shared no-tests no-docs no-asm
     Assert-ExitCode "OpenSSL configure"
 
     nmake
@@ -196,6 +201,13 @@ if (Test-Path $OpenSSLMarker) {
     Assert-ExitCode "OpenSSL install"
 
     Pop-Location
+
+    $folders = (& (Join-Path $Prefix "bin\openssl.exe") version -d -e -m) -join "; "
+    Write-Host "  $folders"
+    if (-not $folders -or $folders -match '[A-Za-z]:[\\/]') {
+        Write-Host "Error: OpenSSL would load files from a folder fixed at build time"
+        exit 1
+    }
     Write-Host "  OpenSSL installed to $Prefix"
 }
 
@@ -203,7 +215,7 @@ if (Test-Path $OpenSSLMarker) {
 
 $ZlibSrc = Join-Path $DepsDir "zlib-src"
 $ZlibBuild = Join-Path $DepsDir "zlib-build"
-$ZlibMarker = Join-Path (Join-Path $Prefix "lib") "zlib.lib"
+$ZlibMarker = Join-Path (Join-Path $Prefix "lib") "libz.lib"
 
 if (Test-Path $ZlibMarker) {
     Write-Host "[2/5] zlib ${ZLIB_VERSION} - already built"
@@ -223,6 +235,8 @@ if (Test-Path $ZlibMarker) {
 
     cmake -S $ZlibSrc -B $ZlibBuild `
         -DCMAKE_BUILD_TYPE=Release `
+        -DZLIB_BUILD_STATIC=OFF `
+        -DZLIB_BUILD_TESTING=OFF `
         -DCMAKE_INSTALL_PREFIX="$Prefix"
     Assert-ExitCode "zlib cmake configure"
 
@@ -265,6 +279,8 @@ if (Test-Path $FreerdpMarker) {
         -DCMAKE_INSTALL_PREFIX="$Prefix" `
         -DCMAKE_PREFIX_PATH="$Prefix" `
         -DOPENSSL_ROOT_DIR="$Prefix" `
+        -DZLIB_LIBRARY="$ZlibMarker" `
+        -DZLIB_INCLUDE_DIR="$Prefix\include" `
         -DBUILD_SHARED_LIBS=ON `
         -DWITH_FFMPEG=OFF `
         -DWITH_SWSCALE=OFF `
