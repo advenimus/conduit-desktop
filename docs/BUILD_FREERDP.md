@@ -34,9 +34,9 @@ brew install nasm  # Only needed on Intel Macs
 - **Visual Studio Build Tools 2022** with "Desktop development with C++" workload
   - Download from: https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022
 - **CMake** 3.16+ (included with VS Build Tools, or install separately)
-- **Git** (for downloading FreeRDP source)
+- **Perl** (Strawberry Perl) to configure OpenSSL
 
-Windows builds use native SChannel (TLS) and Media Foundation (H.264), so OpenSSL and FFmpeg are not required.
+Windows builds compile OpenSSL, zlib and FreeRDP from source, like the other platforms. H.264 is off there: no FFmpeg and no Media Foundation.
 
 ### Linux (Ubuntu/Debian)
 
@@ -113,7 +113,7 @@ See `.github/workflows/build-freerdp.yml` for the full workflow.
 | Runner | Platform | Architecture |
 |--------|----------|--------------|
 | `macos-15` | darwin | arm64 |
-| `windows-latest` | win32 | x64 |
+| `windows-2022` | win32 | x64 |
 | `ubuntu-latest` | linux | x64 |
 
 Dependencies are cached between CI runs using `actions/cache` keyed on the build script hash.
@@ -132,6 +132,32 @@ rm -rf build bundle/darwin bundle/linux
 cd freerdp-helper
 powershell -File scripts/build-windows.ps1 -Clean
 ```
+
+## Bundled libraries
+
+| Library | Platforms | Line to follow |
+|---------|-----------|----------------|
+| OpenSSL | all | 3.5 long-term support, until April 2030 |
+| FreeRDP | all | latest 3.x release |
+| FFmpeg (H.264 decoding only) | macOS, Linux | latest release |
+| zlib | Windows | latest release |
+| cJSON (`src/cjson/`, copied into the repo) | all | latest release |
+
+### Raising a version
+
+1. Read every security advisory the project published since the current version, not only the ones in the new release's notes.
+2. Download the source archive and take its SHA-256. Compare it with the checksum the project publishes, if there is one.
+3. For OpenSSL, also check the `.asc` signature with `gpg --verify`. Take the signing key from OpenSSL's own website and compare the full fingerprint.
+4. Change the version and the hash in `build-freerdp.sh` and `scripts/build-windows.ps1` together. When only build flags change, raise `DEPS_CACHE_REVISION` instead.
+5. Run `npx vitest run scripts/__tests__/freerdp-build-pins.test.ts` and `bash freerdp-helper/tests/run-tests.sh`, then sign in through `scripts/gateway-test/` with the new helper.
+
+### OpenSSL's settings folder
+
+OpenSSL loads `openssl.cnf` and trusted certificates from a folder that is normally fixed when it is built. Only an administrator may be able to create it, because that file can name code to load. Conduit never creates or needs it, and the build scripts stop when the built OpenSSL reports anything else.
+
+- **macOS:** `/Library/Conduit/ssl`
+- **Linux:** `/etc/conduit/ssl`
+- **Windows:** no folder. The build sets `OSSL_WINCTX=Conduit`, so OpenSSL reads its settings, engine and module folders from `HKLM\SOFTWARE\WOW6432Node\OpenSSL-3.5-Conduit`, which does not exist. The app passes the folder of the legacy provider in `OPENSSL_MODULES`.
 
 ## Troubleshooting
 
