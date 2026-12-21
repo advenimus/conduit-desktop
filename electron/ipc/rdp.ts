@@ -17,7 +17,7 @@ import { GatewayConfigError } from '../services/rdp/gateway-config.js';
 import { connectGateway, describeGateway, parseGatewayIdArg } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
 import { openingManualSession, registerManualSession, VAULT_NOT_NAMED_MESSAGE, type ManualOpening } from './manual-session.js';
-import { openingAddress, openingLogin, type SessionLogin } from '../services/session-login.js';
+import { openingAddress, openingHostname, openingLogin, type SessionLogin } from '../services/session-login.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 
 /** An RDP login: a stored login with no username or domain takes the entry's own. */
@@ -100,7 +100,7 @@ export function registerRdpHandlers(): void {
 
     const config: RdpEngineConfig = {
       host,
-      hostname: args.hostname,
+      hostname: openingHostname(opening, args.hostname),
       port,
       ...login,
       width: args.width ?? 1920,

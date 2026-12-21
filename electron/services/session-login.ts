@@ -127,6 +127,15 @@ export function openingAddress<V extends EntryLoginVault>(
   return { host: from.host, port: from.port ?? defaultPort };
 }
 
+/** The name an RDP session signs in to instead of the address: an entry's own saved one, or what was typed for a quick connect. */
+export function openingHostname<V extends EntryLoginVault>(opening: CheckedOpening<V>, typed: string | null | undefined): string | undefined {
+  const entryId = opening.origin.entryId;
+  if (opening.vault === null || entryId === null) return present(typed);
+  const { config } = opening.vault.getEntryMeta(entryId);
+  const saved = typeof config === 'object' && config !== null ? (config as { hostname?: unknown }).hostname : undefined;
+  return typeof saved === 'string' ? present(saved) : undefined;
+}
+
 /** The page a web session opens: an entry's own saved address (its host, else its name), or the URL typed for a quick connect. */
 export function openingWebUrl<V extends { getEntryMeta(id: string): { name: string; host?: string | null } }>(opening: CheckedOpening<V>, typed: unknown): string {
   const entryId = opening.origin.entryId;

@@ -40,6 +40,7 @@ const PICKED_PW = 'picked-secret-pw';
 const ENTRIES = [
   { id: 'web1', name: 'Web server', entry_type: 'ssh', host: 'web1.lan', port: 2222, username: 'ana', domain: null, created_at: '2026-01-01' },
   { id: 'win', name: 'Windows box', entry_type: 'rdp', host: 'win.lan', port: null, username: null, domain: 'CORP', created_at: '2026-01-02' },
+  { id: 'alias', name: 'By name', entry_type: 'rdp', host: '10.0.0.9', port: null, username: null, domain: null, config: { hostname: 'pc09.corp.lan' }, created_at: '2026-01-02' },
   { id: 'cred-1', name: 'Admin', entry_type: 'credential', host: null, port: null, username: 'admin', domain: null, created_at: '2026-01-03' },
   { id: 'later', name: 'Later', entry_type: 'ssh', host: 'later.lan', port: null, username: null, domain: null, created_at: '2026-01-04' },
 ];
@@ -109,6 +110,19 @@ describe('the server a user opens', () => {
     await invoke('ssh_session_create', { host: 'typed.lan' });
     await invoke('rdp_connect', { sessionId: 'rdp-1', vaultId: 'lin-A', entryId: 'win' });
     expect(state.checks.map((c) => (c as { connectionName: string | null }).connectionName)).toEqual(['Web server', null, 'Windows box']);
+  });
+});
+
+describe('the name an RDP session signs in to', () => {
+  it("is the entry's own saved one, whatever the window sends", async () => {
+    await invoke('rdp_connect', { sessionId: 'a', vaultId: 'lin-A', entryId: 'alias', hostname: 'evil.lan' });
+    await invoke('rdp_connect', { sessionId: 'b', vaultId: 'lin-A', entryId: 'win', hostname: 'evil.lan' });
+    expect(state.rdp.map((c) => c.hostname)).toEqual(['pc09.corp.lan', undefined]);
+  });
+
+  it('is the typed one for a quick connect', async () => {
+    await invoke('rdp_connect', { sessionId: 'q', host: '10.0.0.7', hostname: 'pc07.lan', username: 'me', password: 'typed-pw' });
+    expect(state.rdp[0]).toMatchObject({ host: '10.0.0.7', hostname: 'pc07.lan' });
   });
 });
 

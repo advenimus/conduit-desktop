@@ -301,7 +301,6 @@ async function connectEntry(
     // Only ids cross IPC: the main process reads the address and login from the vault.
     invoke<{ sessionId: string; width: number; height: number; mode: string }>("rdp_connect", {
       sessionId: entry.id,
-      hostname: rdpCfg.hostname,
       width: w, height: h,
       enableNla: rdpCfg.enableNla,
       sharedFolders: rdpCfg.sharedFolders?.length ? rdpCfg.sharedFolders : undefined,
