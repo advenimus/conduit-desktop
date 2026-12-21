@@ -1,7 +1,8 @@
 # Conduit Features
 
-> **Auto-maintained**: This document is updated whenever a new feature is implemented.
-> Last updated: 2026-12-12
+[Conduit 1.0 release notes](releases/v1.0.0.md) · [Getting started](https://www.conduitdesktop.com/docs/getting-started) · [Security model](../SECURITY.md)
+
+For the new desktop workflows, see [native chats](#native-chats), [memory](#memory), [scheduled chats](#scheduled-chats), [phone pairing](#phones-as-remotes-pairing), [trusted vaults](#trusted-vaults) and [MCP](#mcp-server).
 
 ---
 
@@ -178,10 +179,9 @@ A structured memory that agents and the user build up about every asset. Data co
 ## Vault & Credentials
 
 ### Encryption
-- AES-256 encryption via better-sqlite3
-- Master password-based key derivation
+- Conduit encrypts passwords, private keys and one-time password seeds with AES-256-GCM before writing them to SQLite. It derives the personal vault key from the master password with PBKDF2-HMAC-SHA256.
+- Names, hosts, usernames and ordinary notes are readable in the working vault file. Use secret chips for sensitive text and restrict access to the file and any synced copies. The backup formats encrypt the entire file.
 - **Master password length**: a new vault or a password change needs a master password of at least 8 characters, checked by the main process as well as the window. Unlocking never checks the length, so a vault with a shorter password still opens
-- Per-vault encrypted database (local file)
 - **SSH and RDP logins stay in the main process**: opening an SSH or RDP entry (or reconnecting, or opening it with another stored login) sends only the vault, entry and stored login ids from the window; the main process reads the entry's saved address and login from the vault itself, checks the plan lock, and signs in. An address or login the window sends for an entry is ignored. Copy Password, Auto-type and the entry page's Copy password ask the main process, which copies or types the password itself; the window learns who signs in and whether there is a password or key, never the password, key or passphrase, and the entry page no longer reveals an SSH or RDP password. Quick Connect still sends what the user typed, once. VNC entries open from ids the same way
 - **Saved secrets are write-only in the window**: no answer or message to the window part of the app holds a saved password, private key, one-time password seed, secret chip value or old password, for any entry type. The window learns only which secrets are saved. The entry editor and the stored login form leave a saved secret's field empty with "A password is saved. Type a new one to replace it." and a Remove link: a save keeps a secret the user did not touch, replaces it with what was typed, or clears it after Remove (Undo puts it back before saving). The entry page, the editor and the credential picker show the current one-time password, worked out in the main process with its seconds left; the seed never reaches the window. Copy password, Copy code, copying a key, secret chips (Copy and Type) and the sync review's secret versions are copied or typed by the main process. Reveal buttons were replaced by Copy: the entry page, password history, the picker and secret chips no longer show a saved value. Password history shows when, who and the old username, and copies or restores an old password through the main process (Restore asks first and keeps the current password in history). A plain-text `!!secret!!` an older app left in notes or a document reaches the window as a token and shows as "Unencrypted secret"; a save puts the stored value back, and Encrypt now turns it into a secret chip. A stored login picked to open an entry must be a visible stored login, not another entry, a gateway, an article or a secret in notes
 - **Copied secrets clear themselves**: every copied password, private key, one-time password, secret chip, old password, sync review secret version, generated password or key and recovery passphrase goes onto the clipboard through the main process. It is marked as concealed for clipboard history tools (the nspasteboard.org concealed and transient types on macOS; kept out of Clipboard History, the cloud clipboard and clipboard monitors on Windows; KDE's password hint on Linux) and is cleared after 90 seconds if the clipboard still holds it, as 1Password does by default. It is also cleared, again only if the clipboard still holds it, when any vault locks and when Conduit quits (the quit waits at most 2 seconds for it). Anything copied since is left alone. A copy made just before Conduit quits is not cleared
@@ -252,15 +252,14 @@ A structured memory that agents and the user build up about every asset. Data co
 - Markdown notes with GitHub-style Write/Preview editor, formatting toolbar, and `!!secret!!` syntax for masking sensitive inline text
 
 ### Auto-Lock
-- Manual lock of every vault via File > Lock All Vaults or Cmd+Shift+L, or of one vault from its menu; locking and signing out lock every open vault, personal and team. Closing the window to the tray, the idle lock and the screen lock lock every open vault that is not trusted; trusted vaults stay open (see Trusted Vaults)
+- Choose **Lock** from a vault’s menu to lock only that vault. **File > Lock all vaults** (Cmd/Ctrl+Shift+L) locks every open vault, including trusted ones. Closing the window to the tray locks every untrusted vault.
 - Signing out locks every open vault, personal and team, and closes their sessions. This also happens when the account ends without the Sign Out button: a forced sign-out, a session ended on the server while the app runs (signed out everywhere, removed, expired, or the account deleted or blocked), a session found ended when the window reloads, or another account signing in. The app notices an ended session when the server refuses one of its calls and the account check confirms it, and also checks every few minutes; being offline, a timeout, a server error or a rate limit never signs out. The sign-in screen then says the session ended. Agent questions about those vaults are denied. Vaults opened in local mode (never signed in) stay open when you sign in
 - Optional "Lock vaults when idle" in Settings > Vaults > All vaults: Off (default), 5, 15 or 30 minutes, or 1 hour. It locks every vault that is not trusted
   - Any other whole number of minutes stored in settings.json shows as "Custom (N min)" and is kept when Settings is saved
-- While it is on, open vaults also lock when the computer's screen locks
+- With idle locking enabled, a screen-lock event also locks untrusted vaults.
 - Uses system idle time (checked every 30 s)
 - Each vault locks on its own: a lock closes the connections opened from that vault; connections not opened from a vault (a local shell, a quick connect) close once no vault is left open
-- An automatic lock is a normal lock: the app returns to the locked state
-- **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens show. Nothing acts on a vault because it is in front: every screen call, including backups, sync settings, Touch ID, rename and password change, names the vault it shows by its id, and every agent tool names its vault or reaches none (a local shell, a web page or a server typed in by hand records no vault, so only the lock of the last open vault closes it); the app refuses a call whose vault is not open and unlocked ("This vault is not open. Unlock it and try again.") and never acts on another vault instead. Team audit events and the plan's connection limit follow the vault named. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. "Lock <vault name>" in the vault menu locks only the vault in front; the Lock shortcut, closing the window, the idle lock and the screen lock still lock every vault. Closing the vault in front brings back the vault that was in front before it, if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
+- **Several vaults open at once**: any number of personal vaults and team vaults can be open together. Opening, unlocking or creating a vault never locks or closes another, or its connections. One vault is in front: the one the screens show. Nothing acts on a vault because it is in front: every screen call, including backups, sync settings, Touch ID, rename and password change, names the vault it shows by its id, and every agent tool names its vault or reaches none (a local shell, a web page or a server typed in by hand records no vault, so only the lock of the last open vault closes it); the app refuses a call whose vault is not open and unlocked ("This vault is not open. Unlock it and try again.") and never acts on another vault instead. Team audit events and the plan's connection limit follow the vault named. The vault switcher marks every open vault "Open"; choosing an open vault brings it to front with no password, and choosing a vault file that is already open does the same. Closing the vault in front brings back the vault that was in front before it, if it is still open. A vault already open is never opened twice: a second unlock of it is refused with "This vault is already open."
 - With several vaults open, each personal vault keeps its own device lease, heartbeat and soft lock. On Free, another device taking one vault locks only that vault here; a vault behind the one in front shows a short notice instead of the blocking dialog. When the account's device cap locks every personal vault of this device at once, one notice is shown. An agent question about a vault is denied only when that vault locks
 - Each team vault keeps its own sync and its own cloud lock (Pro)
 - Each open personal vault keeps its own backups: local backup, cloud backup, the file watcher of a vault opened in place, and the master password they use. Locking a vault, or another device taking it, stops only that vault's backups; the others keep running. Settings > Vaults > Backup shows the backups of the vault picked at its top
@@ -275,7 +274,7 @@ A structured memory that agents and the user build up about every asset. Data co
 - Conduit reads the team setting when a team vault opens, when Settings, Team opens, before a grant, and every 5 minutes while a team vault is trusted or open. Until it has read it, no team vault counts as trusted. When it reads that an admin turned agent trust off, trust ends on that team's vaults on this computer and they lock like other vaults the next time you step away
 - Start unlock lists personal vaults only: a trusted team vault has no master password or Touch ID entry and opens from the vault list with one click, then stays open like any trusted vault
 - **Start unlock**: once per app start, after the startup vaults, one prompt ("Unlock your trusted vaults") lists every trusted personal vault still locked, and only trusted ones. One Touch ID (Windows Hello on Windows) opens every listed vault that has it set up, each from its own entry; the others ask for their master password in the prompt. If the prompt fails for any reason other than a cancel (not set up, turned off, no window to show over), each of those vaults asks for its master password too, with the reason under it; a cancel opens nothing and keeps the button to try again. A trusted vault set to open at startup is asked for here instead of in its own unlock dialog. "Not now" opens nothing, chats that need those vaults wait, and the prompt does not come back until the next start; the vaults can still be unlocked from the vault list. A vault whose file now holds another vault is not listed or opened. Nothing is stored for this
-- **Trusted vaults stay open when you step away**: closing the window to the tray, locking the screen and the idle lock leave trusted vaults open, with their sessions, and agents keep working in them. Vaults that are not trusted lock as before, and the chats using them pause first. Opening the window again needs no unlock for a trusted vault: it is still open in the Vaults panel with its Trusted badge, and only the vaults that locked leave the window. The Lock command (Cmd+Shift+L), locking one vault yourself and signing out still lock, trusted or not
+- **Trusted vaults stay open when you step away.** Closing the window to the tray and any enabled idle or screen lock leave their sessions open for agents. Chats using a vault that locks pause. To end access now, lock the vault manually. To revoke trust, choose **Stop trusting** under **Settings > Vaults > All vaults**.
 - **Trust ends by itself**, and must be granted again, when:
   - you sign out of Conduit on that computer, or another account signs in (every vault there). A vault trusted in local mode loses trust once an account signs in
   - the vault's master password changes: at once on the computer where it changed, and on every other computer as soon as sync learns of the change (sync pauses for the new password, or an unlock takes the new password or an old one)
@@ -410,18 +409,21 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Team invite accept** goes through the website (bearer token), which reserves the seat and updates billing. A full team or ended plan shows the website's reason in a toast
 
 ### Team & Shared Vaults (Zero-Knowledge)
+
+> **Availability in 1.0.0** · Existing team vaults open and sync. Creating a team vault, changing its membership or roles, and rotating keys are paused during the service upgrade. The administration features below require server support.
+
 - **Zero-knowledge encryption**: X25519 identity key pairs per user-device, ECIES VEK wrapping
 - **Vault Encryption Key (VEK)**: Per-vault 256-bit AES key, wrapped individually for each authorized user
 - **Recovery passphrase**: a random 28-character lowercase code (140 bits) in groups of four, for cross-device key backup; typed back in any case, with or without dashes or spaces. A user whose backup was made with an older 6-word passphrase sees "Make a new recovery passphrase" in Settings, Team on a device that holds their team key; the new code replaces the backup and the old passphrase stops working
 - **Device authorization**: Approve new devices from existing ones via device-to-device key transfer. The new device shows a 12-letter code; the approving device sends the key only after the user types that code
 - **Safety numbers**: Each team identity key has a safety number (Settings > Team shows yours; a vault's Members shows each member's). The first key used for a teammate is pinned on the computer (when a teammate lists several keys, the newest one, and its safety number is the one shown); a vault key is never wrapped to a different key for them, and a notice names them until you compare the new number with them and trust it. Adding someone to a vault uses only the key whose number was shown
 - **Team entity management**: Teams with admin/member roles, invitation system with accept/decline
-- **Team vaults**: Create and share encrypted vaults within a team (no shared password)
+- Team members open shared vaults with their own keys. No shared password is needed.
 - **Entry-level cloud sync**: Appwrite Realtime for live entry/folder updates across devices (rows reach only members of that team vault). Edits from the same account's other computers and phones arrive live too; a device's own writes coming back change nothing, and a row never replaces a local change still waiting to upload
 - **Offline mutation queue**: Queues changes when offline, flushes on reconnect (1000 op cap). A lost link mid-upload keeps every unsent change queued, in the team vault file across a quit; a change the server refuses backs off and gives way to the server's copy. Deleting a team folder deletes its subfolders, entries and history on the server too
 - **Optimistic concurrency**: Version-checked writes with last-write-wins conflict resolution
 - **Full reconciliation**: Periodic 5-minute sync to catch missed Realtime events, deletes included; it compares the server's time for a row with the server time this device last held, never with this computer's clock. Linked credentials and credential types sync with their entries
-- **Team vault key rotation** requires both team and vault admin rights. The server updates encrypted entries, password history and member keys together after checking the version and membership. A change too large for a single transaction stops before anything is written. Reopening migrates an older local cache and keeps pending edits.
+- **Team vault key rotation**, when enabled, requires both team and vault admin rights. The server updates encrypted entries, password history and member keys together after checking the version and membership. A change too large for a single transaction stops before anything is written. Reopening migrates an older local cache and keeps pending edits.
 - **Pro vault locking**: Exclusive lock with 60s TTL and 30s heartbeat (Team plan: concurrent access)
 - **Network share advisory locking**: .lock file with stale detection for shared-drive vaults
 - **Network file watcher**: mtime polling (3s) for network paths, fs.watch() for local paths
@@ -430,8 +432,8 @@ Full design: `docs/PLAN_ENFORCEMENT.md`. The server decides every limit; the app
 - **Sync status indicator**: Real-time sync state in sidebar (synced/syncing/offline/error)
 - **Team invitation banner**: Amber notification in sidebar for pending team invitations (shown once the account's email address is verified; the server matches invitations only to a verified address)
 - **Unified vault switcher**: Combined personal and team vault dropdown with active indicator, member counts, and quick-switch between vault types
-- **Team vault creation from desktop**: Create team vaults directly from the vault switcher or Team settings tab (admin only), with automatic identity key generation if needed
-- **Team vault member management**: Full CRUD dialog for vault members — add from team roster, change roles (admin/editor/viewer) via dedicated update IPC, remove members, rotate vault encryption key, and last-admin protection
+- With administration enabled, an admin can create a team vault from the desktop. Conduit generates identity keys if needed.
+- With administration enabled, vault admins can add team members, change vault roles and remove members. A vault must retain an admin.
 - **Identity key onboarding**: Auto-detect new devices that need identity key setup, with recovery passphrase entry or device-to-device authorization
 - **Team vault context bar**: Theme-aware accent bar shown when a team vault is active, displaying sync status, member count, and quick-access buttons for members/audit/settings
 - **Theme-aware team indicators**: Team vault accent colors derived from the active color scheme (Modern, Ocean, Ember, Forest, Amethyst, Rose, Midnight) via CSS custom properties
@@ -469,16 +471,14 @@ Whole-file encrypted backups to the server's `vaults` storage bucket. This is a 
 - Snapshot cap per vault (`max_cloud_backups`: Pro 25, Team unlimited): the oldest snapshots are removed before a new one, so at most the cap remain. A refused snapshot shows "Cloud backup is full. Conduit removes the oldest backup before the next one."
 - Vault cap per account (`max_cloud_backup_vaults`: Pro 10, Team unlimited): a new vault past it shows "Cloud backup is full: your plan backs up 10 vaults. Remove an old vault's backups to back up this one."
 - The server refuses uploads from a plan without cloud backup; the status line reads "Cloud backup needs Pro or Team. Your earlier backups are still here." with a See plans link. Team members may back up whatever their tier row says
-- Cross-vault backup history: view and restore backups from all cloud-backed vaults, grouped by vault name
-- Dedicated Backup Manager dialog with vault sidebar, date-grouped backup list, and cross-vault restore
+- Backup Manager groups cloud backups by vault and date. Restore to the original vault or choose a new file when available. A backup cannot replace a different vault.
 
 ---
 
 ## AI & Chat
 
-Conduit hosts Claude Code and Codex as chats in the Chat tab, or as terminal chats that run the
-program itself, and exposes all Conduit capabilities to them via an MCP server. There is no built-in Conduit AI model. Users
-bring their own agent subscription. Terminal chats and every other CLI agent terminal end when the account signs out or
+The Chat tab runs Claude Code or Codex using the user’s own installation and provider account.
+Native chats use Conduit’s interface and MCP tools. Terminal chats show the agent’s own interface. Terminal chats and every other CLI agent terminal end when the account signs out or
 another account signs in: their programs stop and the next account sees none of them.
 
 ### Engine Architecture
@@ -502,7 +502,7 @@ another account signs in: their programs stop and the next account sees none of 
 - Approval flow for agent operations, inline in the chat: the tool call's row that waits opens into its question in place (Action, Asset, Vault, Why; Allow once, This asset, Deny, with Deny first on an always-ask action; Deny takes a note in place), then folds back into a normal tool row that says who answered ("You allowed it here", "Allowed on iPhone with Face ID, Touch ID or the passcode", "Denied on iPhone" with the note, "Conduit stopped waiting"); saved and reopened chats keep those lines. A question with no tool row (a secret a call reveals or types, a Codex question no running call matched) shows as a card at that point and shrinks to a one-line receipt once answered. Scrolled away, the jump to latest button gets a small amber dot and brings the question into view. A paired phone shows the same (`toolCallId` and `by` in `docs/REMOTE_LINK.md`)
 - Default working directory for agent sessions
 
-### Native Chats (Beta)
+### Native Chats
 - The Chat tab, right after Home in the middle pane (first while no vault is open), holds a chat with Claude or Codex, picked in the empty chat or from the model button in the message box. The first message starts the chat; the reply streams into the pane as it comes. The header holds only the chat's name, whether it is running, and New chat. A chat keeps its provider for life; to use the other one, start a new chat. The empty chat shows the chosen provider's logo large above "Chat with Claude", and its Claude | Codex switch carries each provider's logo, as the chat list rows do. Claude and Codex chats show the same way: both report the same chat events (`electron/services/chats/chat-events.ts`) through one chat host
 - **Model button**: the bottom row of the message box holds the chat's controls, left to right: the model button (provider logo, "Claude · Sonnet", and the effort when it is not the default), the approval mode and the vaults the chat can reach as small pills, then Send. The model button opens one compact menu with a fixed maximum height that scrolls inside: the chat's provider's current models with a line on each and a tick on the current one, then Effort (showing the level in use), More models (older models, when the provider lists them) and, in a new chat, the other provider, each a row that opens a side menu, and the sign-in method when the provider reports it. The Effort side menu explains effort in one line, lists the levels the model takes, tags the provider's own default as Recommended and Max as the one that uses limits fastest. In a new chat a model of either provider can be picked; a started chat lists only its own provider. Side menus open on hover, click, Enter or Right, on whichever side has room, and stay inside the window. The menu opens on the ticked item, moves with the arrow keys, picks with Enter; Left or Escape closes a side menu, and Escape closes the menu with the focus back on the model button. After a pick the focus goes to the message box. In a narrow pane the provider name and "Can reach" give way to their icons, and the controls wrap onto a second line before Send would move
 - **New chats defaults** (Settings, Chats and agents, New chats): the provider a new chat starts on (or the last chat's provider, the default), and per provider the model and an effort for each model, set from the same menu as the chat. A new chat, a new scheduled chat and a chat a paired phone starts take them; picking another model in a new chat brings that model's effort. Unset values start a chat on the provider's own default model and effort, as before. Saved in `settings.json` as `chat_defaults` and read back checked: a model no longer offered or a level the model does not take reads as unset
@@ -555,7 +555,7 @@ another account signs in: their programs stop and the next account sees none of 
 - When the computer has no usable secure storage, chats are kept until Conduit quits and the Chat tab says so. When saved chats can't be read (their key is gone or can't be opened), they are kept as they are, new chats are kept until quit, and "Delete saved chats and start over" (after a confirmation) deletes them and saves again. Damaged saved chats are counted and never shown
 - **Screenshots in chats**: a picture a tool returns (an RDP, VNC or web screenshot) shows under its tool call, from Claude and Codex chats alike. It is saved with the chat, only on this computer, each in its own file beside the chat file, encrypted with the chat's key and bound to its chat. Screenshots 30 days old are dropped (when the chats open, and hourly while the app runs) and the chat shows "Screenshot removed after 30 days" in their place; the chat text stays. Deleting a chat deletes its screenshots. Scrubbing cannot read a picture, so a screenshot can show anything that was on screen, including secrets: the chat says so once, the first time a screenshot appears (until "Got it"). Settings, Chats and agents says Conduit keeps its copy encrypted for 30 days beside "Delete screenshots now", which (after a confirmation) deletes Conduit's copy of every screenshot of the signed-in account's chats and keeps the chats. A screenshot is a tool result the agent reads, so Claude Code and Codex also keep it in their own chat history on this computer (Claude Code's session files, Codex's saved threads), as they keep the rest of the conversation; the 30-day drop, "Delete screenshots now" and deleting a chat leave that history alone, and the setting and its confirmation say so. Session card pictures are live and never saved
 
-### Memory (Beta)
+### Memory
 - A **memory** is one short line about the user and how they work ("I like short answers"), kept in a vault and given to every Conduit chat when it starts. The agent saves memories on its own with `memory_save` when the user says or clearly shows something lasting (preferences, facts about them or their setup, habits, rules, lessons from a fix); "remember that..." and "forget that..." work in any chat. One-time tasks, guesses and facts about one machine are not memories: a machine's facts go to its knowledge base
 - Each change shows a note in the chat: "Memory saved", "Memory changed" or "Memory forgotten", with the text, the vault and **Undo**. Undo deletes a new memory, gives an edited one its previous text back, and makes a forgotten one again as it was (who saved it, who changed it last and when, and whether it was kept); it refuses when the memory changed since, when a forgotten memory's secret went with it, and in a team vault the user can only read. Undo works after a restart, also in a chat that ended. Notes show a plaintext secret span only as [SECRET_n]
 - A chat gets its memories at the top of its first message, before any asset or scheduled context, as background the agent never acts on by itself; the user sees "1 memory loaded" above that message. A chat carried on after a restart does not get them again; a rewind to before the first message loads them again. Memories from a locked vault, or one that cannot be read, are left out with a line saying so, and a chat always starts
@@ -578,19 +578,19 @@ another account signs in: their programs stop and the next account sees none of 
 - **No personal vault** (for example a Teams account with only a team vault): there is no memory home. The first time the agent saves a memory about the user in a chat, or an agent's save meant for a team vault has to go home, the chat shows a card, "Keep memories about you in a small personal vault?", with **Create** and **Not now**. Create opens the usual new vault flow with the file named "My memories" (that is the vault's name) and its master password form; once the vault exists it becomes the memory home and the saves the card held land in it, each with its "Memory saved" note and Undo. Not now stops the card for the rest of that chat, kept with the saved chat, so a restart does not ask again. Until then the save is refused with a result that tells the agent to say once in that chat that it can't keep memories about the user, and, while a card waits, that the memory is saved if the user agrees. A memory about the user never goes to a team vault; a save about a team vault the user may change works as before. A user whose memory home exists but is locked is not asked: the save is refused with the vault named
 - **Don't use memory**: a new chat has this choice in its message box, off by default. A chat started with it loads no memories and shows no "memories loaded" line; its first message carries only the line that memory is off in this chat; every memory tool is refused with "Memory is off in this chat." (before anything is asked or saved); and its header shows a "Memory off" tag. While "Use memory" is off in Settings, Memory, every chat is a chat with memory off: its first message carries the same line and every chat shows the tag, with a tooltip that says where to turn memory back on. The choice is fixed for the chat, saved with it (a `memory_off` event) and kept after a restart and a rewind. A scheduled chat's setup has the same checkbox and each run follows it; an agent that changes a scheduled chat keeps the choice, and a chat started from a paired phone uses memory unless the phone picks Don't use memory (`memoryOff`). Claude Code's and Codex's own memory stays off in every Conduit chat (Claude chats run with no settings sources and no built-in tools; Codex chats run with `features.memories` off)
 
-### Scheduled Chats (Beta)
+### Scheduled Chats
 - A **scheduled chat** runs by itself on a timer: every day at a time, every week on a day at a time, every month on a day at a time (day 29, 30 or 31 runs on a shorter month's last day), or every 1 to 24 hours counted from when it was saved. Times are this computer's local time; a time the spring clock change skips runs an hour later on the clock, and a time the autumn change repeats runs once
 - The **Scheduled** button at the foot of the chat list (with its count) opens the Scheduled view: it slides up over the chat list and takes the whole pane under the header (no slide with reduced motion), and the Scheduled button shows as selected while it is open. The chevron at its top, Escape or the Scheduled button again close it, and the chat list is back as it was (its scroll, search text and tab). Focus moves into the view as it opens and back to the Scheduled button as it closes. Each scheduled chat shows its name, when it runs, the model its runs start on with the effort when it is not the provider's default ("Opus · High", in the model button's words), its next run ("Paused", or what a due run waits for), an on/off switch (off pauses it, on resumes it) and how its last run went: Done, Failed (its last reply ended in an error), Working, Needs you or Paused, with when it started. A click on a scheduled chat shows its runs, newest first, five at a time with "Show all N runs"; each says when it started, how it went and "Ran late" when it did, and opens its chat (archived runs included) while the view stays open. A lone scheduled chat shows its runs from the start. New scheduled chat (at the top, or in the middle of the empty view) and Change in a scheduled chat's More menu open its setup: name, instructions (the first message of each run), when it repeats, Claude or Codex, its own approval mode, the vaults it can reach and "Don't use memory". Each scheduled chat has Run now, always shown (starts a run at once and opens it once it has started, paused or not, leaving the next run time as it was; when the program could not start, the reason shows instead of an empty chat) and More on hover (Change, Delete after a confirmation; the chats of its past runs stay). A run in the chat list says which scheduled chat it came from on a second line ("From <name>") while that scheduled chat exists. Creating and changing one in the app asks nothing. There is no cap on how many there are
 - Each run is a normal chat: it shows in the chat list (a clock marks it as a scheduled run), keeps going with the window closed to the tray while its vaults are open, and its first message is labelled "Scheduled run of <name>". The agent is told the run started by itself and that the user may not be watching. A run uses the scheduled chat's own approval mode and reach; always-ask actions still ask in every mode
 - A run that needs the user waits in Needs you, in Working now, in the tray and in a desktop notification, as long as it takes: nothing times out or answers for the user. While a run still works, the next run time waits for it and then starts once
-- A run starts only for the account that made the scheduled chat (local mode for local mode), and only when its vaults are open: a chosen vault that is not open makes the run wait for it ("A run waits for Home to open"), and "All open vaults" waits for any vault to open. The app checks for due runs at each run time, at least once a minute, when a vault opens, when the account changes, when a chat stops working and when the computer wakes. A run time missed while waiting runs once when it can; missed times never pile up, and Resume skips the times it was paused for. A changed timing counts from the change
+- A run starts only for the signed-in Pro or Team account that made the scheduled chat, with the required vaults open. A chosen vault that is not open makes the run wait for it ("A run waits for Home to open"), and "All open vaults" waits for any vault to open. The app checks for due runs at each run time, at least once a minute, when a vault opens, when the account changes, when a chat stops working and when the computer wakes. A run time missed while waiting runs once when it can; missed times never pile up, and Resume skips the times it was paused for. A changed timing counts from the change
 - **Missed runs catch up once**: when the computer slept, Conduit was off or a vault was still locked through one or more run times, the scheduled chat runs once, as soon as it can, for the newest run time it missed. A run that starts more than two minutes after its time shows "Ran late. This run was due <time>. Missed run times run once, not once each." at the top of its chat, and "Ran late" on its row in the chat list
 - **Waiting for an unlock**: when a due run waits for a vault to be unlocked (for example after skipping the start unlock), the user is told once: a toast in the window ("<name> waits for an unlock", naming the vaults to unlock), and on macOS a desktop notification with Open Conduit while the window is closed or behind other apps. The notification goes away once the run starts or stops waiting
 - **Pro and Team only**: scheduled runs start on the Pro and Team plans. Before a run starts (and on Run now) Conduit asks the server, which decides from the account's plan (a team member always runs). On Free, signed out or in local mode, scheduled chats can be set up and stay listed, but a due run waits: its row says "Runs on Pro and Team" and the Scheduled view shows "Scheduled chats run on Pro and Team. They are kept and run again on those plans." with a See plans link; Run now says so too. No unlock notice is raised for it. When a paid plan ends, runs stop and the scheduled chats are kept; on renewal each runs once, late, for the newest time it missed. When the server cannot be reached, the plan Conduit last read from it decides (a cached copy counts for 7 days). The only thing sent is the question itself: no chat, schedule or vault data
 - Agents can list scheduled chats (`scheduled_chat_list`, a Look) and set one up, change, pause, resume or delete it (`scheduled_chat_create`, `scheduled_chat_update`, `scheduled_chat_delete`). Every one of those changes always asks the user with Allow once or Deny only, in every approval mode including Full auto, whether a chat Conduit runs, a terminal chat or an external agent sends it. The question shows the scheduled chat as it would be after the call: its name, what each run does, when it runs, its vaults, its approval mode (Full auto marked) and its agent with its model and effort, with the parts a change changes marked. The agent may name the model and the effort (`low` to `max`, a level the model takes, or null for the provider's default); a change that names no effort keeps the one set, in the app or by an agent, while the model still takes it. The agent names the vaults (`"all"`, or open vaults by id or name); a chat limited to some vaults can only give it those. A call that could not run (a vault that is not open, an unknown id, a setup that is not complete) is refused before anything is asked. There is no agent tool to start a run at once
 - Scheduled chats are kept on this computer in the data folder (`chats/scheduled/`), encrypted (AES-256-GCM) with a random key the OS secure store seals, like saved chats. With no usable secure storage they are kept until Conduit quits and the Scheduled view says so. When the saved scheduled chats can't be read (their key is gone or can't be opened, or the file is damaged), the file is kept as it is and never written over, new ones are kept until quit, and "Delete and start over" (after a confirmation) deletes it and saves again. A saved scheduled chat this version can't read (one from a newer version) is kept as it is. They are never synced or sent to the backend
 
-### Terminal Chats (Beta)
+### Terminal Chats
 - Any new chat can be started as a terminal chat instead ("Start in a terminal instead" in the empty Chat tab), and when a normal chat cannot start the Chat tab offers "Start a terminal chat instead". Only Claude and Codex are offered
 - A running Claude chat that loses its sign-in says so in plain words with the sign-in command, and keeps the program's own text behind Details; a Claude Code that exits for the same reason says the same
 - A terminal chat runs the user's own Claude Code or Codex in a terminal pane in the Chat tab: the install the install check found, by its full path, with the same hand-built environment as native chats, so a stray API key or token in Conduit's environment never reaches it. A missing or too old program shows the install check's message with Retry
@@ -599,11 +599,12 @@ another account signs in: their programs stop and the next account sees none of 
 - Terminal chats are not saved by Conduit and cannot be rewound
 
 ### Phones as Remotes (pairing)
+- Remote chats need Conduit 1.3 or later on iPhone or iPad, a Pro or Team account, and the computer running Conduit and online. Pairing is separate from syncing the vault file.
 - Settings, Phone, **Pair your phone** shows a QR code that is good for five minutes. Conduit on the phone, signed in to the same account, scans it
 - Both sides then show the same 6-digit code. The user confirms it on the phone and on the computer; "They differ" on either side stops the pairing and nothing is kept
 - Each pairing makes fresh keys for that link alone (never the account's shared key). The computer keeps them sealed by the system key store, outside every vault, so the link works while vaults are locked. On a computer whose key store does not protect secrets, pairing is refused and the user is told why
 - The pairing is recorded on the account (`pairings`), so a phone can later be removed from any signed-in device. A paired phone does not use a device slot
-- Pairing is part of Pro and Team. On Free, the Paired phones tab shows the same "Pro and Team" pill as Cloud Backup, its Pair your phone button is off, and one line says "Pairing a phone is part of Pro and Team." with no link, price or buy button. While Conduit's server has no pairing yet (it answers that it has no `pairing_start`) or no relay serves the link (a new link refused as unknown before it ever opened), the dialog says "Conduit's servers can't pair phones yet. Try again later." instead of blaming the connection. If the dialog is still reached (a plan that changed while the app was open), it says so in plain words with only Close; the same for a signed-out account or a key store that cannot keep secrets, which starting again cannot change. The link runs through the relay (`docs/RELAY.md`) with end-to-end encryption; the protocol and its test vectors are in `docs/PAIRING.md`
+- Pairing is part of Pro and Team. On Free, **Settings > Phone** shows the plan requirement and a **See plans** link. **Pair your phone** is disabled. While Conduit's server has no pairing yet (it answers that it has no `pairing_start`) or no relay serves the link (a new link refused as unknown before it ever opened), the dialog says "Conduit's servers can't pair phones yet. Try again later." instead of blaming the connection. If the dialog is still reached (a plan that changed while the app was open), it says so in plain words with only Close; the same for a signed-out account or a key store that cannot keep secrets, which starting again cannot change. The link runs through the relay (`docs/RELAY.md`) with end-to-end encryption; the protocol and its test vectors are in `docs/PAIRING.md`
 - While signed in, the computer keeps the link to each phone paired to that account open by itself, and comes back after the relay drops. Over it a paired phone lists the computer's chats (with what each is doing and the questions waiting), reads a chat a page at a time, watches it as it goes, sends a message (continuing a saved chat that is not open), and starts a new chat with its approval mode and the vaults it reaches (`docs/REMOTE_LINK.md`)
 - The phone's list also shows each terminal chat running on the computer, greyed, with "Terminal chat. Opens only on <computer>.": the computer sends only its provider, title, start time and whether it works, and refuses every other request about it
 - A phone goes through the same rules as the user at the computer: a new chat is checked as New chat checks it, and the agent's actions are asked about, refused or allowed by the chat's mode, the always-ask actions, the secret rule and the vault reach as usual. The phone sees chats as they are saved, scrubbed of secret values, never a password. It cannot take over a session or change a schedule over this link
@@ -642,6 +643,7 @@ another account signs in: their programs stop and the next account sees none of 
 - `vault_max_open_devices`: how many devices can have a personal vault open at once (Free = 1, Pro/Team = -1 unlimited). Team members get -1 server-side
 - `personal_sync`: `on` or `paused`. Server kill switch for the personal sync engine; `paused` stops merging and publishing and keeps every edit on the device
 - `shared_vaults`: multi-user shared vaults (Team only)
+- The desktop requires the Team plan flag `coordinated_vault_admin` for team vault administration. The server also checks `team_vault_rotation` before rotating a key. Both remain off for the 1.0.0 rollout.
 - `scheduled_chats_enabled`: scheduled chats run on a timer (Pro + Team; team members always). The desktop asks `scheduled_runs_allowed` before runs start, and a due run that waits keeps the answer for five minutes (Run now always asks); a refused run waits as "needs Pro or Team" and the scheduled chat is kept
 - `pairing_enabled`: phones paired to a desktop reach it through the relay (Pro + Team; team members always). The relay checks it on every connect and again while a link is open, and the desktop asks `pairing_allowed` before it serves a phone; pairings are kept when a plan lapses and work again on renewal
 - `is_team_member`: team membership flag (UI/team vault logic only)
@@ -780,7 +782,7 @@ Standalone MCP server process exposes Conduit tools to AI agents (Claude Code, e
 
 ## Team Management (Website)
 
-Team administration is handled on conduitdesktop.com. The desktop app is team-aware but defers management to the website.
+The website manages team subscriptions, seats and invitations. These account roles are separate from access to individual [team vaults](#team--shared-vaults-zero-knowledge).
 
 ### Team Lifecycle
 - **Creation**: Team setup form with name, slug (auto-generated, editable), seat count (1-100), billing interval (monthly/annual)
@@ -908,7 +910,7 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - A selected icon pack or color scheme card shows a check and a stronger neutral edge, not the accent
 
 ### Sessions
-- Terminal, SSH, RDP, VNC and Web pages; Terminal holds the default shell (bash, zsh, fish, etc.)
+- Terminal, SSH, RDP and Web have settings pages. Terminal includes the default shell for local terminals.
 
 ### Chats and agents
 - Starting folder for terminal chats
@@ -916,40 +918,29 @@ Team administration is handled on conduitdesktop.com. The desktop app is team-aw
 - **Delete old chats** after a set time, and saved screenshots: Conduit's copy kept encrypted for 30 days, with "Delete screenshots now"; Claude Code and Codex keep their own copy in their chat history (see Native Chats)
 - MCP setup and the agent terminal font size
 - **Providers on this computer**: Claude Code and Codex, each with where it is, its version against the tested one, and on "Check sign-in" how it is signed in, with one line on using your own API key in that program
-
-### Agent activity
-- A short note and an **Open agent activity** button that opens the Agent activity view (see MCP Server, Safety & Controls)
+- **Open agent activity** opens the same log as **Tools > Agent activity**.
 
 ### Memory
 - Every open vault's memories, the To review list, the memory home and the **Use memory** switch (see AI & Chat, Memory)
 
-### Remotes
-- Pair a phone, and list or remove paired phones (see Phones as Remotes)
+### Phone
+- **Paired phones** lists devices and lets you pair or remove an iPhone or iPad. See [phone pairing](#phones-as-remotes-pairing).
+- **Get the phone app** shows the App Store QR code and explains how to share a personal vault file.
 
 ### Team
-- Members, vaults and, for admins, the **Agent trust** switch (members see it read only; see Trusted Vaults)
+- Members, vaults and the **Agent trust** switch for admins. Members see this setting read-only.
 
-### Mobile
-- **Mobile settings tab**: QR code for downloading Conduit on iPhone & iPad from the App Store
-- Vault sync info: keep the vault file in iCloud Drive, OneDrive or Dropbox to use it on every device; Conduit merges the changes. On Free a vault can be open on one device at a time
+### Account
+- Sign-in details, plan, trial status where applicable, and Sign out.
 
 ### General
-- Open at startup (see Startup Vault and Automatic Unlock)
-- Updates: current version, "Get beta updates" switch and Check for updates (see Auto-Update)
+- Choose the startup vaults, set **Start at login**, check for updates or change **Get beta updates**.
 
-### Security
-- Quick Unlock toggle (Touch ID on macOS, Windows Hello on Windows)
-- Automatic unlock at startup, with its warning (see Startup Vault and Automatic Unlock)
-- "Lock the vault when idle" (off by default; see Auto-Lock)
-
-### Sync
-- Plan line (marks the dev override), paused notice, Sync now, devices list and review tools (see Multi-Device Sync). No on/off switch
-
-### Vault
-- Recent vaults tracking (last 10)
-- Last opened vault persistence
-- Open from recent list
-- Remove individual vaults from recents (right-click context menu) with "Copy Path" option
+### Vaults
+- **All vaults** sets idle locking and lists trusted vaults. Choose **Stop trusting** to revoke trust on this computer.
+- **Security** controls Quick Unlock, automatic unlock at startup and agent trust for the selected vault. You can also encrypt secrets in notes here.
+- **Backup** manages local backups and optional cloud backups for the selected personal vault.
+- **Sync** shows the plan, devices, sync state and changes to review.
 
 ---
 
@@ -1213,12 +1204,13 @@ The menu follows what is happening: it is built again when the open vaults, the 
 - **Real-time download progress**: Progress bar with percentage, transferred/total bytes, and speed during update download; shown in both main window and overlay notification
 - Silent install on next restart
 - Graceful install failure fallback: if `quitAndInstall()` fails (e.g., ad-hoc signed builds), auto-opens the website download page and transitions UI to error state with "Download from Website" button
+- **Help > What's New** opens the release history. The single public 1.0.0 entry includes the light and dark demos from the beta.
 - **What's New in-app links**: Release note highlights support `[label](conduit://settings/<tab>)` syntax to link directly to settings tabs (e.g., promote mobile app download from release notes)
 - **Beta update channel** (see `docs/BETA_CHANNEL.md`): Settings > General > Updates shows the current version, a "Get beta updates" switch that takes effect at once, and a Check for updates button
   - Beta builds carry a `-beta.N` version and are GitHub pre-releases. They use the normal production account and data
   - A beta build turns beta updates on by itself until the user changes the switch. Turning it off never downgrades: the app moves to the next regular release when it comes out
   - Beta builds show a small Beta pill in the title bar (the chat list or rail header when one is shown, the first tab row otherwise) and the About dialog; clicking it opens Send Feedback
-  - Conduit 1.0.0-beta.1 shows the 1.0.0 What’s New entry with its beta version and bundled dark and light demos, even offline. Other betas skip it unless explicitly listed.
+  - The published 1.0.0-beta.1 build carries its own copy of the 1.0.0 entry under the beta version. Other betas skip it unless explicitly listed.
 
 ---
 

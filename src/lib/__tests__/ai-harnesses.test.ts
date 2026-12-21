@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ENGINE_TYPES as rendererIds, AI_HARNESSES, getHarness, mcpSetupCommand } from "../ai-harnesses";
-import { ENGINE_TYPES as mainIds, mcpSetupCommand as mainSetupCommand } from "../../../electron/services/ai/cli-harnesses";
+import { ENGINE_TYPES as mainIds } from "../../../electron/services/ai/cli-harnesses";
 import { conduitMcpLaunch } from "../../../electron/services/ai/conduit-mcp-launch";
 
 describe("renderer harness catalog", () => {
@@ -24,10 +24,20 @@ describe("renderer harness catalog", () => {
     }
   });
 
-  it("shows the same MCP setup command the main process builds", () => {
-    const launch = conduitMcpLaunch("/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp");
-    for (const id of rendererIds) {
-      expect(mcpSetupCommand(id, launch, "/tmp/conduit.sock")).toBe(mainSetupCommand(id, launch, "/tmp/conduit.sock"));
-    }
+  it("keeps special characters literal in the helper and socket paths", () => {
+    const launch = conduitMcpLaunch("/Volumes/$Archive/O'Brien/conduit-mcp");
+    expect(mcpSetupCommand("codex", launch, "/tmp/$HOME.sock", "posix")).toBe(
+      `codex mcp add conduit --env CONDUIT_SOCKET_PATH='/tmp/$HOME.sock' -- '/Volumes/$Archive/O'\\''Brien/conduit-mcp'`,
+    );
+    expect(mcpSetupCommand("codex", launch, "/tmp/$HOME.sock", "powershell")).toBe(
+      `codex mcp add conduit --env CONDUIT_SOCKET_PATH='/tmp/$HOME.sock' -- '/Volumes/$Archive/O''Brien/conduit-mcp'`,
+    );
+  });
+
+  it("uses Codex's long environment option for each variable and quotes paths with spaces", () => {
+    const launch = { ...conduitMcpLaunch("/My Apps/conduit-mcp"), args: ["--profile", "My Profile"], env: { CONDUIT_ENV: "preview" } };
+    expect(mcpSetupCommand("codex", launch, "/Application Support/conduit.sock")).toBe(
+      'codex mcp add conduit --env CONDUIT_ENV="preview" --env CONDUIT_SOCKET_PATH="/Application Support/conduit.sock" -- "/My Apps/conduit-mcp" "--profile" "My Profile"',
+    );
   });
 });

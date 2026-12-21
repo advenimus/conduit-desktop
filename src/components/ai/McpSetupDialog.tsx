@@ -51,7 +51,8 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
     >
       <div className="flex flex-col gap-3 py-2">
         <p className="text-body text-ink-secondary">
-          A terminal agent needs Conduit's MCP server registered by hand. Run the command for your agent in your project folder.
+          Copy the command for your agent. Run it in your project folder using PowerShell on Windows or a terminal on macOS or Linux.
+          Claude Code registers the server for this project. Codex registers it for your user account.
           It can use the tools only while Allow external agents is on in {EXTERNAL_AGENTS_PLACE}.
         </p>
 

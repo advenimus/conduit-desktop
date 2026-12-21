@@ -39,7 +39,7 @@ describe('mcp setup commands', () => {
     expect(mcpSetupCommand('claude-code', launchOf(p), s)).toBe(
       `claude mcp add --transport stdio --scope project conduit -e CONDUIT_SOCKET_PATH="${s}" -- "${p}"`,
     );
-    expect(mcpSetupCommand('codex', launchOf(p), s)).toBe(`codex mcp add conduit -e CONDUIT_SOCKET_PATH="${s}" -- "${p}"`);
+    expect(mcpSetupCommand('codex', launchOf(p), s)).toBe(`codex mcp add conduit --env CONDUIT_SOCKET_PATH="${s}" -- "${p}"`);
   });
 
   it('exposes a label for every harness', () => {

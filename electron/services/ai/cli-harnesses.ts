@@ -54,16 +54,7 @@ export function getHarness(id: EngineType): CliHarness {
   return HARNESSES[id];
 }
 
-export function mcpSetupCommand(id: EngineType, launch: McpServerLaunch, socketPath: string): string {
-  const env = Object.entries({ ...launch.env, CONDUIT_SOCKET_PATH: socketPath }).map(([key, value]) => `-e ${key}="${value}"`).join(' ');
-  const run = [launch.command, ...launch.args].map((part) => `"${part}"`).join(' ');
-  switch (id) {
-    case 'claude-code':
-      return `claude mcp add --transport stdio --scope project conduit ${env} -- ${run}`;
-    case 'codex':
-      return `codex mcp add conduit ${env} -- ${run}`;
-  }
-}
+export { mcpSetupCommand } from './mcp-setup-command.js';
 
 export interface ProjectMcpFile {
   relativePath: string;

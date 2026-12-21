@@ -1,10 +1,9 @@
 # Contributing to Conduit
 
-Thanks for your interest in Conduit. This repo is the Apache 2.0 client — the
-Electron desktop app, protocol handlers (SSH/RDP/VNC/Web), FreeRDP helper, and
-the MCP server that AI agents connect to. The server rules and schema live in
-`appwrite/` (as the SQL in `supabase/` did before); billing and the website live in
-a separate proprietary repo.
+This Apache 2.0 repository includes the Electron desktop app, protocol
+handlers, FreeRDP helper, MCP server and pairing relay. Server rules and
+schema live in `appwrite/`. Billing and the website live in a separate
+repository.
 
 ## What we accept
 
@@ -21,16 +20,19 @@ proposal before starting work.
 
 ## Getting set up
 
-Prerequisites:
-- Node 22.12+
-- Docker Desktop (for the local Appwrite backend)
-- macOS: Xcode Command Line Tools. Windows: Visual Studio Build Tools 2022. Linux: build-essential + GTK3.
-- Apple Developer ID if you want to produce signed macOS builds (optional; ad-hoc signing works for local development)
+Use Node.js 22.18 or later with npm, Python 3 and a running Docker engine
+for the local Appwrite backend. Install the build tools for your platform.
+
+- macOS requires Xcode Command Line Tools. Local builds can use ad hoc signing.
+- Windows requires Visual Studio Build Tools 2022.
+- Linux requires build-essential and GTK3.
 
 ```bash
 git clone https://github.com/advenimus/conduit-desktop.git
 cd conduit-desktop
-npm install
+npm ci
+npm ci --prefix mcp
+npm ci --prefix relay
 
 # First time only: install the local Appwrite stack for auth and tier data
 npm run appwrite:setup
@@ -42,17 +44,21 @@ npm run appwrite:start
 npm run dev:electron
 ```
 
-See `docs/LOCAL_APPWRITE.md` for the full local-backend setup.
+The setup script installs the backend dependencies. See the [local Appwrite
+guide](docs/LOCAL_APPWRITE.md) for the development stack and the
+[FreeRDP build guide](docs/BUILD_FREERDP.md) for the RDP helper.
 
 ## Repo layout
 
 ```
 electron/            Electron main process (TypeScript)
   ipc/               IPC handlers registered with ipcMain
-  services/          Domain services (vault, ssh, rdp, vnc, web, ai engines)
-  ipc-server/        Unix socket server used by the MCP binary
+  services/          Sessions, vaults, chats, schedules, memory and pairing
+  ipc-server/        Local socket or named pipe for the MCP helper
 mcp/                 Standalone MCP server (Node, TypeScript)
   src/tools/         One file per tool category
+scripts/agent-helper/ Builds the standalone MCP executable
+relay/               WebSocket relay for paired devices
 src/                 React renderer (Vite)
   components/        UI
   stores/            Zustand state
@@ -67,8 +73,11 @@ Before opening a PR:
 
 - [ ] `npx tsc --noEmit -p electron/tsconfig.json` passes
 - [ ] `npx tsc --noEmit` (renderer) passes
-- [ ] `cd mcp && npx tsc --noEmit` passes
-- [ ] `npm run test:server` passes if you changed `appwrite/`
+- [ ] `npm run typecheck:mcp` passes, including MCP tests
+- [ ] `npm run typecheck:server` and `npm run test:server` pass for changes to `appwrite/`
+- [ ] `npm run typecheck:relay` and `npm run test:relay` pass for changes to `relay/`
+- [ ] Relevant unit tests and [live checks](scripts/verify/README.md) pass
+- [ ] Feature changes are reflected in the [feature reference](docs/FEATURES.md)
 - [ ] `npm run lint` has no new errors
 - [ ] Feature or fix is described in the PR body
 - [ ] Added or updated tests if the change is non-trivial
@@ -80,12 +89,14 @@ your contribution is licensed under Apache 2.0 (see LICENSE).
 
 ## Reporting bugs
 
-Open an issue with:
-1. Conduit version (Settings → About, or the app menu)
+Remove secrets, hostnames and personal details from logs and screenshots.
+Include the following in the issue.
+
+1. Conduit version (**Settings > General > Updates**)
 2. Operating system and version
 3. Steps to reproduce
 4. What you expected vs. what happened
-5. Any console errors (View → Toggle Developer Tools → Console)
+5. Relevant error messages
 
 ## Reporting security issues
 
@@ -100,5 +111,4 @@ Please don't file public issues for security vulnerabilities. See [SECURITY.md](
 
 ## Community
 
-- Issues: https://github.com/advenimus/conduit-desktop/issues
-- Discussions: https://github.com/advenimus/conduit-desktop/discussions
+[GitHub Issues](https://github.com/advenimus/conduit-desktop/issues)

@@ -7,5 +7,5 @@ export interface McpToolCommand {
 
 export const MCP_TOOL_COMMANDS: McpToolCommand[] = AI_HARNESSES.map((harness) => ({
   label: harness.name,
-  command: (launch, s) => mcpSetupCommand(harness.id, launch, s),
+  command: (launch, s) => mcpSetupCommand(harness.id, launch, s, navigator.userAgent.includes("Windows") ? "powershell" : "posix"),
 }));
