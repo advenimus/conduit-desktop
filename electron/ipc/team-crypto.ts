@@ -15,6 +15,7 @@ import {
   storePrivateKey,
   loadPrivateKey,
   hasPrivateKey,
+  refuseNewKeyWhileOneWaits,
   derivePublicKey,
   getOrCreateDeviceId,
   wrapVEK,
@@ -104,6 +105,8 @@ export function registerTeamCryptoHandlers(): void {
     const userId = authState.user.id;
     const deviceId = getOrCreateDeviceId(userId);
     const deviceName = os.hostname();
+
+    await refuseNewKeyWhileOneWaits(userId);
 
     // Generate key pair
     const { privateDer, publicDer } = generateIdentityKeyPair();

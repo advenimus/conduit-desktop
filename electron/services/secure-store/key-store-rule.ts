@@ -74,7 +74,7 @@ export function keyStoreNote(verdict: KeyStoreVerdict, platform: NodeJS.Platform
     const fix = store ? 'allow access if your computer asks' : 'unlock the keyring if your computer asks. If it has no keyring, install GNOME Keyring or KWallet';
     return {
       title: `Can't open ${name}`,
-      message: `Conduit got no key from ${name} at this start, so it can't open what it saved with it, and it saves no sign-in or keys until you quit. What it saved is kept. Quit Conduit, open it again, and ${fix}.`,
+      message: `Conduit got no key from ${name} at this start, so it can't open what it saved with it, and it saves no sign-in or keys until you quit. What is sealed with that key is kept. Quit Conduit, open it again, and ${fix}. Signing in before that turns automatic unlock off.`,
     };
   }
   if (store !== undefined) {

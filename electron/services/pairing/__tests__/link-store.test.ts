@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LinkRecord } from '../host-pairing.js';
 import { KEY_CHECK_TEXT } from '../../secure-store/key-store.js';
+import { fakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
 import { createLinkStore, KeyStoreUnusableError } from '../link-store.js';
 import { generateKeyPair } from '../noise.js';
 
@@ -81,6 +82,30 @@ describe('the link keys a host keeps', () => {
       expect(fs.readdirSync(dir)).toEqual([]);
       expect(await links.list('user-a')).toEqual([]);
     }
+  });
+
+  it('when the key store gave no key at this start, refuses to answer or change what it sealed, and opens it at the next start', async () => {
+    const store = fakeSecureStore();
+    const make = () => createLinkStore({ store, platform: 'linux', dir });
+    await make().add('user-a', link(1));
+    store.publicKeyThisStart = true;
+    await expect(make().list('user-a')).rejects.toThrow();
+    await expect(make().remove('user-a', link(1).linkId)).rejects.toThrow();
+    await expect(make().add('user-a', link(2))).rejects.toBeInstanceOf(KeyStoreUnusableError);
+    store.publicKeyThisStart = false;
+    expect((await make().list('user-a')).map((l) => l.linkId)).toEqual([link(1).linkId]);
+  });
+
+  it('removes links sealed with the public key a Linux keyring that gave no key leaves, writing nothing back', async () => {
+    const store = fakeSecureStore();
+    await createLinkStore({ store, platform: 'linux', dir }).add('user-a', link(1));
+    store.publicKeyThisStart = true;
+    const [file] = fs.readdirSync(dir);
+    fs.writeFileSync(path.join(dir, file), await store.encryptStringAsync('{"v":1,"links":[]}'));
+    const links = createLinkStore({ store, platform: 'linux', dir });
+    await links.remove('user-a', link(1).linkId);
+    expect(await links.list('user-a')).toEqual([]);
+    expect(fs.readdirSync(dir)).toEqual([]);
   });
 
   it('has no links for an account that paired none, and replaces a link paired again under the same id', async () => {

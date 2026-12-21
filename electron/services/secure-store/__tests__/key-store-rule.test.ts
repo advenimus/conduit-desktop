@@ -116,7 +116,7 @@ describe('the note that says why nothing is saved', () => {
   });
 
   it('when the store gave no key at this start, says what is saved is kept and how to get it back', () => {
-    expect(keyStoreNote(NO_KEY, 'linux')).toMatchObject({ title: "Can't open the system keyring", message: expect.stringMatching(/What it saved is kept\. Quit Conduit, open it again, and unlock the keyring/) });
+    expect(keyStoreNote(NO_KEY, 'linux')).toMatchObject({ title: "Can't open the system keyring", message: expect.stringMatching(/What is sealed with that key is kept\. Quit Conduit, open it again, and unlock the keyring/) });
     expect(keyStoreNote(NO_KEY, 'darwin')).toMatchObject({ title: "Can't open the system keychain", message: expect.stringMatching(/open it again, and allow access/) });
     expect(keyStoreNote(NO_KEY, 'win32')).toMatchObject({ title: "Can't open the Windows credential store" });
   });

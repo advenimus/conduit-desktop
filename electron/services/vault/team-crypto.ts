@@ -76,6 +76,12 @@ export function loadPrivateKey(userId: string): Promise<Buffer | null> {
 }
 
 /** Whether this computer has a usable private key for this user. */
+/** Throws while a saved team key only waits for the key store: a new one would replace its public key and recovery backup. */
+export async function refuseNewKeyWhileOneWaits(userId: string): Promise<void> {
+  if (!(await teamKeys.waiting(userId))) return;
+  throw new Error("Your team key is saved on this computer, but Conduit can't open it at this start. Quit Conduit and open it again. If that doesn't help, open a team vault and recover the key with your recovery passphrase.");
+}
+
 export function hasPrivateKey(userId: string): Promise<boolean> {
   return teamKeys.has(userId);
 }

@@ -112,6 +112,30 @@ describe('the team key on Linux with no system keyring', () => {
     expect(await make().load('user-a')).toEqual(a);
   });
 
+  it('a copy sealed with the public key is sealed again by the next start whose keyring gives a key', async () => {
+    store.backend = 'gnome_libsecret';
+    const a = generateIdentityKeyPair().privateDer;
+    store.publicKeyThisStart = true;
+    fs.writeFileSync(keyFile('user-a'), await store.encryptStringAsync(a.toString('base64')));
+    store.publicKeyThisStart = false;
+    await make().sweep();
+    expect(fs.readFileSync(keyFile('user-a'), 'latin1').startsWith('k1:')).toBe(true);
+    expect(await make().load('user-a')).toEqual(a);
+  });
+
+  it('a saved key waits only while the store cannot open it and none is held', async () => {
+    store.backend = 'gnome_libsecret';
+    const a = generateIdentityKeyPair().privateDer;
+    await make().store(a, 'user-a');
+    expect(await make().waiting('user-a')).toBe(false);
+    store.publicKeyThisStart = true;
+    const keys = make();
+    expect(await keys.waiting('user-a')).toBe(true);
+    expect(await keys.waiting('user-b')).toBe(false);
+    await keys.store(a, 'user-a');
+    expect(await keys.waiting('user-a')).toBe(false);
+  });
+
   it('an unsealed copy ending in a new line is still found and removed', async () => {
     const { privateDer } = generateIdentityKeyPair();
     fs.writeFileSync(keyFile('user-1'), `${privateDer.toString('base64')}\n`, 'utf-8');

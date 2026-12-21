@@ -8,6 +8,9 @@ import { errorText } from "../../lib/errorText";
 const NO_KEY_STORE_NOTE =
   "This computer has no system keyring, so Conduit keeps your team key only until it quits. You'll recover it again each time Conduit starts.";
 
+const NO_KEY_NOTE =
+  "Conduit got no key from this computer's secure storage at this start, so it keeps your team key only until it quits. A team key saved here earlier comes back when you quit Conduit and open it again.";
+
 interface DeviceSetupDialogProps {
   onComplete: () => void;
   onSkip: () => void;
@@ -48,13 +51,13 @@ export default function DeviceSetupDialog({
   // Tracks mode before error so "Back" returns to the right screen
   const [errorReturnMode, setErrorReturnMode] = useState<SetupMode>("first-time");
 
-  const [keyStoreProtects, setKeyStoreProtects] = useState(true);
+  const [keyStoreNote, setKeyStoreNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    invoke<{ usable: boolean } | undefined>("key_store_status")
+    invoke<{ usable: boolean; reason: string } | undefined>("key_store_status")
       .then((status) => {
-        if (!cancelled && status) setKeyStoreProtects(status.usable);
+        if (!cancelled && status && !status.usable) setKeyStoreNote(status.reason === "no-key" ? NO_KEY_NOTE : NO_KEY_STORE_NOTE);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -243,9 +246,9 @@ export default function DeviceSetupDialog({
         </div>
       )}
 
-      {!keyStoreProtects && (mode === "first-time" || mode === "choose") && (
+      {keyStoreNote && (mode === "first-time" || mode === "choose") && (
         <Callout tone="warning" title="Kept only until Conduit quits">
-          {NO_KEY_STORE_NOTE}
+          {keyStoreNote}
         </Callout>
       )}
 

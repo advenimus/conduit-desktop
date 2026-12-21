@@ -27,6 +27,8 @@ export interface TeamKeyStore {
   store(privateDer: Buffer, userId: string): Promise<void>;
   load(userId: string): Promise<Buffer | null>;
   has(userId: string): Promise<boolean>;
+  /** A key is saved here, but the key store can't open it at this start. Making a new one would replace its recovery backup. */
+  waiting(userId: string): Promise<boolean>;
   /** At start: removes or seals every unsealed copy, and every copy sealed under a weak store. */
   sweep(): Promise<void>;
 }
@@ -122,6 +124,11 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       return (await verdict()).usable && fs.existsSync(fileOf(userId));
     },
 
+    async waiting(userId) {
+      requireAccountId(userId);
+      return !held.has(userId) && fs.existsSync(fileOf(userId)) && !(await verdict()).usable;
+    },
+
     async sweep() {
       const dir = deps.dataDir();
       if (!fs.existsSync(dir)) return;
@@ -129,7 +136,8 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       for (const name of fs.readdirSync(dir)) {
         if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) continue;
         const userId = name.slice(PREFIX.length, -SUFFIX.length);
-        if (v.usable && plainKey(fs.readFileSync(path.join(dir, name))) === null) continue;
+        const raw = fs.readFileSync(path.join(dir, name));
+        if (v.usable && plainKey(raw) === null && !sealedWithPublicKey(raw, deps.source().platform)) continue;
         try {
           (await fromDisk(userId, v))?.fill(0);
         } catch (err) {

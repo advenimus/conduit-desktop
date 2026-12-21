@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeSecureStore } from '../../services/secure-store/__tests__/fake-secure-store.js';
+import { fakeSecureStore, type FakeSecureStore } from '../../services/secure-store/__tests__/fake-secure-store.js';
 import { FakeKeysDb } from '../../services/vault/__tests__/team-keys-fake-db.js';
 
 const env = vi.hoisted(() => ({ dir: '', store: null as unknown, db: null as unknown }));
@@ -49,6 +49,18 @@ async function newDeviceAsks(): Promise<{ requestId: string; code: string }> {
 }
 
 const approvals = () => server.writes.filter((w) => w.table === 'device_auth_requests' && w.op === 'update');
+
+describe('making a team key', () => {
+  it('is refused, sending nothing, while the saved one waits for the key store', async () => {
+    await storePrivateKey(identity.privateDer, 'user-1');
+    (env.store as FakeSecureStore).noKeyThisStart = true;
+    expect(await call('identity_key_exists')).toBe(false);
+    await expect(call('identity_key_generate')).rejects.toThrow('Quit Conduit and open it again');
+    expect(server.writes).toEqual([]);
+    (env.store as FakeSecureStore).noKeyThisStart = false;
+    expect(await loadPrivateKey('user-1')).toEqual(identity.privateDer);
+  });
+});
 
 describe('approving a new device', () => {
   it('shows a 12-letter code on the new device', async () => {
