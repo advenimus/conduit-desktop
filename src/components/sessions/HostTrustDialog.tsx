@@ -4,7 +4,9 @@ import { followPending } from "../../lib/pendingFeed";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
 import { Button, Callout, Dialog } from "../ui";
+import { certificateProblemText, issuerText } from "../../../electron/services/host-trust/certificate-facts";
 import type { TrustAnswer, TrustPromptInfo } from "../../../electron/services/host-trust/trust-prompts";
+import { visibleText } from "../../../electron/services/visible-text";
 
 export type { TrustAnswer, TrustPromptInfo };
 
@@ -34,7 +36,7 @@ function Detail({ label, value, mono }: { label: string; value: string; mono?: b
   return (
     <div>
       <p className={LABEL}>{label}</p>
-      <p className={mono ? MONO : VALUE}>{value}</p>
+      <p className={mono ? MONO : VALUE}>{visibleText(value)}</p>
     </div>
   );
 }
@@ -76,7 +78,8 @@ export default function HostTrustDialog() {
   const noun = nounOf(current);
   const previous = current.kind === "changed" ? current.previous : null;
   const ssh = current.protocol === "ssh";
-  const fingerprintLabel = ssh ? "Fingerprint" : "SHA-256 fingerprint";
+  const certificate = current.certificate;
+  const fingerprintLabel = ssh ? "fingerprint" : "SHA-256 fingerprint";
 
   return (
     <Dialog
@@ -114,16 +117,27 @@ export default function HostTrustDialog() {
         ) : (
           <p className="text-ink">
             Conduit has not connected to <span className="font-mono allow-select">{placeOf(current)}</span>
-            {current.connection_name ? <> ({current.connection_name})</> : null} on this device before, or could not verify
-            its {noun}.
+            {current.connection_name ? <> ({current.connection_name})</> : null} on this device before.
           </p>
         )}
 
         <div className="space-y-2 rounded-md border border-card-border bg-well px-3 py-2">
+          <Detail label={previous ? `New ${fingerprintLabel}` : ssh ? "Fingerprint" : fingerprintLabel} value={current.fingerprint} mono />
+          {previous && <Detail label={`Trusted ${fingerprintLabel}`} value={previous.fingerprint} mono />}
           <Detail label={ssh ? "Key type" : "Issued to"} value={current.description || "(none)"} />
-          <Detail label={previous ? `New ${fingerprintLabel.toLowerCase()}` : fingerprintLabel} value={current.fingerprint} mono />
-          {previous && <Detail label={`Trusted ${fingerprintLabel.toLowerCase()}`} value={previous.fingerprint} mono />}
+          {certificate && <Detail label="Issued by" value={issuerText(certificate)} />}
+          {certificate && <Detail label="Valid" value={`${formatDate(certificate.valid_from)} to ${formatDate(certificate.valid_to)}`} />}
         </div>
+
+        {certificate && certificate.problems.length > 0 && (
+          <Callout tone="warning">
+            <ul className="space-y-1">
+              {certificate.problems.map((problem) => (
+                <li key={problem}>{certificateProblemText(problem, current.host)}</li>
+              ))}
+            </ul>
+          </Callout>
+        )}
 
         <p className="text-body text-ink-muted">
           Compare the fingerprint with the one the server's admin gives you. {previous ? "Trust the new one" : "Always trust"}{" "}

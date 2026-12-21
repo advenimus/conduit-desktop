@@ -9,7 +9,7 @@ const { TrustPromptManager } = await import('../../services/host-trust/trust-pro
 
 const INFO = {
   protocol: 'ssh' as const, kind: 'new' as const, hop: 'target' as const, host: 'h', port: 22,
-  connection_name: null, fingerprint: 'SHA256:a', description: 'ssh-ed25519', previous: null,
+  connection_name: null, fingerprint: 'SHA256:a', description: 'ssh-ed25519', certificate: null, previous: null,
 };
 
 function setup(window: { focused: boolean } | null = { focused: true }) {

@@ -6,8 +6,10 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Answer, QuestionInput, QuestionVault } from '../services/approval-queue.js';
+import { certificateProblemText, issuerText } from '../services/host-trust/certificate-facts.js';
 import { identityNoun, identityPlace, type AgentTrustQuestion, type HostTrust, type IdentityCheck, type ServerIdentity } from '../services/host-trust/host-trust.js';
 import type { GateConnection } from './external-agent-gate.js';
+import { summaryCut } from './request-detail.js';
 
 export interface AgentTrustDeps {
   readonly queue: { ask(input: QuestionInput, stopped?: AbortSignal): Promise<Answer> };
@@ -21,16 +23,24 @@ export interface AgentTrustDeps {
   readonly connection?: GateConnection;
 }
 
+/** The names in a certificate are the server's own claim, so they come after the fingerprint and the advice. */
+function certificateLines(identity: ServerIdentity): string[] {
+  const facts = identity.certificate;
+  return [
+    ...(facts?.problems ?? []).map((problem) => `Warning: ${certificateProblemText(problem, identity.host)}`),
+    `Issued to: ${identity.description || '(no subject)'}`,
+    ...(facts ? [`Issued by: ${issuerText(facts)}`, `Valid: ${facts.valid_from.slice(0, 10)} to ${facts.valid_to.slice(0, 10)}`] : []),
+  ];
+}
+
 export function trustQuestionSummary(identity: ServerIdentity): string {
-  const shown =
-    identity.protocol === 'ssh'
-      ? `Key: ${identity.description} ${identity.fingerprint}`
-      : `Certificate: ${identity.description || '(no subject)'}\nSHA-256: ${identity.fingerprint}`;
-  return (
-    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has not trusted this server before.\n` +
-    `${shown}\n` +
-    `Allow only if this fingerprint is the one the server's admin gives you.`
-  );
+  const ssh = identity.protocol === 'ssh';
+  return [
+    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has not trusted this server before.`,
+    ssh ? `Key: ${identity.description} ${identity.fingerprint}` : `SHA-256: ${identity.fingerprint}`,
+    `Allow only if this fingerprint is the one the server's admin gives you.`,
+    ...(ssh ? [] : certificateLines(identity)),
+  ].join('\n');
 }
 
 /** Made while the agent's request is served, so the question names its chat and caller when the server answers later. */
@@ -44,6 +54,7 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
       return { allowed: false, message: `No vault is open, so Conduit could not ask the user about the ${noun} of ${place}. It did not connect.` };
     }
     deps.connection?.waiting?.();
+    const summary = trustQuestionSummary(identity);
     const signals = [stopped, deps.connection?.stopped].filter((s): s is AbortSignal => s !== undefined);
     const answer = await inRequest(() =>
       deps.queue.ask(
@@ -51,7 +62,7 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
           kind: 'always_ask',
           vault,
           agent_name: deps.agentName,
-          detail: { type: 'tool_call', tool: deps.tool, tool_class: 'always-ask', target: deps.target, summary: trustQuestionSummary(identity) },
+          detail: { type: 'tool_call', tool: deps.tool, tool_class: 'always-ask', target: deps.target, summary, summary_cut: summaryCut(summary) },
           chat_scope: false,
         },
         AbortSignal.any(signals),
