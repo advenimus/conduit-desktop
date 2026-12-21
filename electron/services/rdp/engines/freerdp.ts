@@ -416,9 +416,12 @@ export class FreeRdpEngine implements RdpEngine {
         const json = parseHelperJson(payload);
         this._connected = false;
 
-        if (this.onClose) {
+        // Killing the helper below also fires 'exit', which must not replace this reason.
+        const onClose = this.onClose;
+        this.onClose = null;
+        if (onClose) {
           const error = json ? json.error : payload.toString().trim();
-          this.onClose(typeof error === 'string' && error ? error : null);
+          onClose(typeof error === 'string' && error ? error : null);
         }
 
         // Kill the zombie process — event loop has exited but command_loop is still alive

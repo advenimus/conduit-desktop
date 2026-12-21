@@ -54,7 +54,7 @@ bool cert_prompt_ask(const CertRequest *req) {
     if (!s_active || GetCurrentThreadId() != s_owner_thread) {
         fprintf(stderr, "[conduit-freerdp] Certificate of %s:%d (%s) came outside the connect step; not trusting it\n",
                 host, req->port, hop);
-        if (!s_active && !req->gateway) s_refused_late = true;
+        if (!s_active) s_refused_late = true;
         return false;
     }
 
