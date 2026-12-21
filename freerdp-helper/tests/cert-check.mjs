@@ -1,5 +1,6 @@
 // Runs the built helper against a throwaway server and checks that every certificate is asked about, and that
-// nothing is sent to the server before the answer is yes. Needs `openssl` on the PATH.
+// nothing but RDP's opening request (which names the user, never the password) is sent before the answer is yes.
+// Needs `openssl` on the PATH.
 //
 //   node cert-check.mjs <path to conduit-freerdp>
 import net from 'node:net';
@@ -16,6 +17,7 @@ const CASE_TIMEOUT_MS = 20_000;
 const ANSWER_DELAY_MS = 1_000;
 const LISTEN_AFTER_ANSWER_MS = 1_500;
 
+const PASSWORD = 'not-to-be-sent';
 const PROTOCOL = { RDP: 0, TLS: 1, NLA: 2 };
 
 if (!process.argv[2]) {
@@ -49,10 +51,11 @@ function connectionConfirm(selected) {
   return packet;
 }
 
-function startServer(certificate, selected, seen) {
+function startServer(certificate, selected, seen, openings) {
   const server = net.createServer((socket) => {
     socket.on('error', () => {});
-    socket.once('data', () => {
+    socket.once('data', (opening) => {
+      openings.push(opening);
       socket.write(connectionConfirm(selected));
       if (selected === PROTOCOL.RDP) {
         socket.on('data', (data) => seen.push({ at: Date.now(), bytes: data.length }));
@@ -72,11 +75,12 @@ function startServer(certificate, selected, seen) {
 
 async function connect({ certificate, selected, nla, answer, configDir, trustCa }) {
   const seen = [];
+  const openings = [];
   const questions = [];
   let answeredAt = null;
   let error = null;
   let timedOut = false;
-  const server = await startServer(certificate, selected, seen);
+  const server = await startServer(certificate, selected, seen, openings);
   const { port } = server.address();
   const child = spawn(helper, [], {
     env: {
@@ -125,14 +129,14 @@ async function connect({ certificate, selected, nla, answer, configDir, trustCa 
         }
       }
     });
-    const config = { host: 'localhost', port, username: 'someone', password: 'unused', domain: '', width: 800, height: 600, enableNla: nla, drives: [], configDir };
+    const config = { host: 'localhost', port, username: 'someone', password: PASSWORD, domain: '', width: 800, height: 600, enableNla: nla, drives: [], configDir };
     child.stdin.write(`${JSON.stringify({ type: 'connect', config })}\n`);
   });
   server.close();
 
   const early = seen.filter((s) => answeredAt === null || s.at < answeredAt);
   const count = (list) => list.reduce((sum, s) => sum + s.bytes, 0);
-  return { port, questions, error, timedOut, bytes: count(seen), earlyBytes: count(early) };
+  return { port, openings, questions, error, timedOut, bytes: count(seen), earlyBytes: count(early) };
 }
 
 const freshConfigDir = () => mkdtempSync(join(dir, 'freerdp-'));
@@ -145,6 +149,13 @@ function askedOnceAbout(certificate) {
     if (host !== 'localhost' || port !== r.port || hop !== 'target') return `asked about ${hop} ${host}:${port}`;
     return new X509Certificate(pem).fingerprint256 === shown ? null : 'asked about another certificate';
   };
+}
+const CONNECTION_REQUEST = 0xe0;
+/** One whole X.224 connection request and nothing after it: the frame and the packet both end where the data does. */
+function opensPlainly(r) {
+  const bad = r.openings.find((d) => d.length < 7 || d[0] !== 3 || d.readUInt16BE(2) !== d.length || d[4] !== d.length - 5 || d[5] !== CONNECTION_REQUEST);
+  if (r.openings.length === 0 || bad) return 'did not open with one RDP connection request';
+  return r.openings.some((d) => d.includes(PASSWORD)) ? 'the password is in the opening request' : null;
 }
 const nothingSent = (r) => (r.bytes === 0 ? null : `${r.bytes} bytes sent to the server`);
 const nothingSentEarly = (r) => (r.earlyBytes === 0 ? null : `${r.earlyBytes} bytes sent before the answer`);
@@ -168,7 +179,7 @@ function cases() {
 }
 
 function report(name, result, checks) {
-  const problems = [...(result.timedOut ? ['timed out'] : []), ...checks.map((check) => check(result)).filter(Boolean)];
+  const problems = [...(result.timedOut ? ['timed out'] : []), ...[opensPlainly, ...checks].map((check) => check(result)).filter(Boolean)];
   console.log(`${problems.length ? 'FAIL' : 'PASS'}  ${name}${problems.length ? `: ${problems.join('; ')} (error: ${result.error})` : ''}`);
   return problems.length === 0;
 }

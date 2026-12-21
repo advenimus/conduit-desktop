@@ -95,8 +95,8 @@ function runCase(helper, c) {
         const result = evaluateCase(c.expect, events);
         const asked = events.filter((e) => e.kind === 'cert');
         const hops = asked.map((e) => e.hop);
-        const expected = c.expect === 'connect' ? ['gateway', 'target'] : c.certAnswer === false ? ['gateway'] : [];
-        if (asked.some((e) => !e.hasPem) || expected.some((hop) => !hops.includes(hop))) result.pass = false;
+        const expected = c.expect === 'connect' ? 'gateway, target' : c.certAnswer === false ? 'gateway' : null;
+        if (asked.some((e) => !e.hasPem) || (expected !== null && hops.join(', ') !== expected)) result.pass = false;
         result.detail = `asked about: ${hops.join(', ') || 'nothing'}; ${result.detail}`;
         const leaked = [GW_PASS, DESK_PASS, c.cmd.gateway?.password].filter(
           (s) => s && stderr.includes(s),
