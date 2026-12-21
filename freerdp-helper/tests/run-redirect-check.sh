@@ -1,6 +1,7 @@
 #!/bin/bash
 #
-# Check that the built helper asks the app about a server it is redirected to. macOS and Linux.
+# Check that the built helper asks the app about a server it is redirected to, and never opens a session on it
+# without a yes. macOS and Linux.
 # Needs the dependencies (build-freerdp.sh) and the bundle.
 #
 set -e
@@ -22,4 +23,4 @@ mkdir -p "$OUT_DIR"
     -o "$OUT_DIR/redirect_server"
 
 node "$SCRIPT_DIR/redirect-check.mjs" \
-    "${1:-$PROJECT_DIR/bundle/$PLATFORM/conduit-freerdp}" "$OUT_DIR/redirect_server" "$OUT_DIR"
+    "${1:-$PROJECT_DIR/bundle/$PLATFORM/conduit-freerdp}" "$OUT_DIR/redirect_server"

@@ -124,7 +124,7 @@ jobs:
           file freerdp-helper/bundle/linux/conduit-freerdp
           ldd freerdp-helper/bundle/linux/conduit-freerdp
 
-      - name: Check that a redirected connection is still asked about (macOS, Linux)
+      - name: Check that a server cannot vouch for the next one (macOS, Linux)
         if: matrix.platform != 'win32'
         run: bash freerdp-helper/tests/run-redirect-check.sh
 

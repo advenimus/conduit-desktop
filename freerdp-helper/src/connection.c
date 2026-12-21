@@ -292,7 +292,8 @@ static BOOL cb_desktop_resize(rdpContext *context) {
     return TRUE;
 }
 
-/* FreeRDP marks the certificate a redirecting server names as accepted. Forget it, so the app decides. */
+/* FreeRDP marks the certificate a redirecting server names as accepted. Forget it, so the app decides;
+ * after the connect step it cannot be asked, and cert_prompt refuses. */
 static BOOL cb_redirect(freerdp *instance) {
     rdpSettings *settings = instance->context->settings;
     return freerdp_settings_set_string(settings, FreeRDP_RedirectionAcceptedCert, NULL) &&

@@ -1,9 +1,12 @@
 /* Test RDP server on 127.0.0.1. The first connection shows one certificate and redirects the client to the
- * same address, naming a second certificate to expect. Later connections show the second one. */
+ * same address, naming a second certificate to expect. Later connections show the second one.
+ *
+ * redirect_server connecting|open: redirect before the session opens, as a connection broker does, or after. */
 
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <freerdp/constants.h>
@@ -35,6 +38,7 @@ typedef struct {
 static Identity s_first;
 static Identity s_second;
 static int s_connection = 0;
+static bool s_redirect_while_connecting = false;
 
 static void say(const char *what) {
     printf("%s %d\n", what, s_connection);
@@ -103,6 +107,17 @@ static BOOL send_redirect(freerdp_peer *peer) {
     return ok;
 }
 
+static void redirect(freerdp_peer *peer) {
+    say(send_redirect(peer) ? "redirected" : "redirect-failed");
+}
+
+/* Called when the client is signed in and the session is about to open. FALSE ends this connection. */
+static BOOL on_capabilities(freerdp_peer *peer) {
+    if (s_connection > 1 || !s_redirect_while_connecting) return TRUE;
+    redirect(peer);
+    return FALSE;
+}
+
 static BOOL on_post_connect(freerdp_peer *peer) {
     (void)peer;
     return TRUE;
@@ -114,7 +129,7 @@ static BOOL on_activate(freerdp_peer *peer) {
         say("session-open");
     } else if (!redirected) {
         redirected = TRUE;
-        say(send_redirect(peer) ? "redirected" : "redirect-failed");
+        redirect(peer);
     }
     return TRUE;
 }
@@ -138,6 +153,7 @@ static void serve(int fd) {
         say("setup-failed");
         exit(1);
     }
+    peer->Capabilities = on_capabilities;
     peer->PostConnect = on_post_connect;
     peer->Activate = on_activate;
     say("connection");
@@ -156,11 +172,12 @@ static void serve(int fd) {
     freerdp_peer_free(peer);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     socklen_t length = sizeof(address);
     const int listener = socket(AF_INET, SOCK_STREAM, 0);
 
+    s_redirect_while_connecting = argc > 1 && strcmp(argv[1], "connecting") == 0;
     winpr_InitializeSSL(WINPR_SSL_INIT_DEFAULT);
     if (!make_identity(&s_first, "first") || !make_identity(&s_second, "second")) {
         say("setup-failed");

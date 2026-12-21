@@ -18,4 +18,7 @@ bool cert_prompt_ask(const CertRequest *req);
 /* A disconnect or stdin EOF arrived while waiting for an answer. */
 bool cert_prompt_disconnect_requested(void);
 
+/* A computer was refused after the connect step, when Electron can no longer be asked: the session was sent on to it. */
+bool cert_prompt_refused_late(void);
+
 #endif /* CERT_PROMPT_H */
