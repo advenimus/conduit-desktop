@@ -388,7 +388,6 @@ freerdp *connection_init(const ConnectConfig *config) {
     instance->PreConnect = cb_pre_connect;
     instance->PostConnect = cb_post_connect;
     instance->PostDisconnect = cb_post_disconnect;
-    instance->Redirect = cb_redirect;
     instance->VerifyCertificateEx = cb_verify_certificate;
     instance->VerifyChangedCertificateEx = cb_verify_changed_certificate;
 
@@ -410,6 +409,7 @@ freerdp *connection_init(const ConnectConfig *config) {
      * channels and reloads them via this callback. Without it, channels
      * (RDPDR, rdpsnd) are never loaded into the connection. */
     instance->LoadChannels = freerdp_client_load_channels;
+    instance->Redirect = cb_redirect;
 
     rdpSettings *settings = instance->context->settings;
 
