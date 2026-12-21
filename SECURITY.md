@@ -55,20 +55,35 @@ remain anonymous.
 Only the latest released version of Conduit receives security updates. We
 recommend enabling auto-update to stay current.
 
-## Security model — quick overview
+## How Conduit protects your data
 
-- **Vault:** AES-256-GCM, master password derived via Argon2id. The master
-  password never leaves the device.
-- **Cloud sync (Pro/Team):** vault entries are re-encrypted with a wrapping
-  key derived from the master password before upload. The backend sees only
-  ciphertext.
-- **MCP server:** IPC over Unix socket (or named pipe on Windows) with the
-  socket file only readable by the current user. The agent helper and the app
-  prove to each other, on every connection, that they hold a key the app keeps
-  in a file only the current user can read, so the helper only talks to this
-  user's Conduit. Tools that read credentials
-  require explicit user approval; tools that execute commands are gated by
-  per-tool approval policies.
-- **AI agents:** Claude Code and Codex authenticate directly with Anthropic
-  and OpenAI via your own subscription. Conduit never sees your API keys or
-  proxies your inference calls.
+- **Personal vaults** use a key derived from the master password with
+  PBKDF2-HMAC-SHA256. Conduit encrypts passwords, private keys and one-time
+  password seeds with AES-256-GCM before writing them to SQLite. Anyone
+  who can read the file can see metadata such as hostnames and usernames,
+  as well as ordinary notes. Use secret chips for sensitive values.
+- **Backups** encrypt the whole vault before saving a local backup or
+  uploading an optional cloud backup (Pro and Team). Sharing the working
+  vault file through a [sync folder](docs/MULTI_DEVICE_SYNC.md) retains
+  the field-level protection described above.
+- **Vault access** for entries and sessions is limited to the vaults selected
+  for a chat. Personal preferences can also load from your unlocked memory
+  home. Select **Don’t use memory** in a new chat to skip saved memories.
+  Trusted vaults stay open when the window closes to the tray or automatic
+  locking takes effect. Choose **File > Lock all vaults** to lock them too.
+- **External agents** are off by default. The MCP helper and desktop app
+  authenticate each other over a local socket or Windows named pipe with
+  a key stored in a file restricted to your user. Enabling external agents
+  lets any program running as your user request tools. Review the approval
+  mode before enabling this option.
+- **Approvals** apply to Conduit's tools. Native chats have individual modes.
+  Terminal chats and external agents share a mode. Even in Full auto, the
+  agent needs approval to reveal a secret, delete a stored credential or
+  change a schedule. Review requests under **Needs you** and past actions in
+  **Tools > Agent activity**.
+- **AI providers** receive prompts and tool results through your installation
+  of Claude Code or Codex. These can include session output and screenshots.
+  Deleting a chat in Conduit leaves the provider program's own history intact.
+- **Paired devices** use an [encrypted link](docs/PAIRING.md) to read and
+  answer chats on the computer. Confirm the same code on both screens
+  before pairing. Remove a lost device in **Settings > Phone**.

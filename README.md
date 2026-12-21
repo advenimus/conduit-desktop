@@ -1,307 +1,105 @@
-# <img src="readme/conduit-icon.png" alt="Conduit" width="36"> Conduit
+# <img src="readme/conduit-icon.png" alt="" width="36"> Conduit
 
-**The remote-connection manager Claude Code can drive.**
+**Manage SSH, RDP, VNC and web sessions in one window. Work on your own or ask Claude Code or Codex to help.**
 
-[![Download](https://img.shields.io/github/v/release/advenimus/conduit-desktop?label=Download&style=for-the-badge)](https://github.com/advenimus/conduit-desktop/releases/latest) [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=for-the-badge)](#installation) [![MCP](https://img.shields.io/badge/MCP-Compatible-green?style=for-the-badge)](#mcp-quick-start) [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge)](LICENSE)
+[Download desktop](https://github.com/advenimus/conduit-desktop/releases/latest) · [iPhone and iPad](https://apps.apple.com/app/id6760924705) · [What's new in 1.0](docs/releases/v1.0.0.md) · [User guide](https://www.conduitdesktop.com/docs) · [Apache 2.0](LICENSE)
 
-<img src="readme/og-image.png" alt="Conduit Desktop App" width="800">
+![Conduit shows a disk usage check on web-01. The chat asks for permission to clear old logs beside the live SSH terminal.](readme/desktop-chat.png)
 
----
-
-## What is Conduit?
-
-Conduit is a cross-platform remote connection manager for **SSH, RDP, VNC, and web sessions** with an encrypted credential vault. It runs on macOS, Windows, and Linux.
-
-What makes it different: Conduit ships a **Model Context Protocol (MCP) server** that exposes every connection, every session, and every credential operation as a tool. Point Claude Code or Codex at it and your AI agent can open an SSH shell, click through an RDP desktop, fill out a web form, read credentials with approval, or manage a fleet of servers — through the same connections you already use.
-
-Conduit does not ship its own AI. You bring your own: **Claude Code** (Anthropic) or **Codex** (OpenAI), using your own subscription. Conduit never proxies your AI calls and never sees your API keys or tokens.
-
-### Who is Conduit for?
-
-- **DevOps & SREs** who want their AI agent to operate real infrastructure, not just generate text about it
-- **System administrators** managing mixed SSH / RDP / VNC fleets
-- **IT professionals** who need one tool for shells, remote desktops, and web portals
-- **AI-first engineers** already using Claude Code or Codex daily
-- **Teams** that need shared, zero-knowledge credential vaults
-
----
-
-## Why Conduit
-
-- **MCP-native.** The MCP server is not an add-on — it is the product's first-class interface. Anything you can do in the UI, an agent can do through a tool call.
-- **Bring your own subscription, no proxy.** Claude Code and Codex authenticate directly with Anthropic and OpenAI using your own account. Conduit never sees your API keys, tokens, or prompts.
-- **Local-first.** Credentials live in a local AES-256 vault. Cloud sync is optional and zero-knowledge.
-- **Open source client.** The Electron app, protocol handlers, FreeRDP helper, and MCP server are Apache 2.0. You can read exactly what AI agents can see and do.
-- **Multi-protocol.** SSH, RDP, VNC, web — one app, one vault, one MCP endpoint.
-
----
-
-## MCP Quick Start
-
-Register Conduit's MCP server with Claude Code. The server runs in Conduit's agent helper, a small program that ships inside the app, so you do not need Node.js:
-
-```bash
-# macOS
-claude mcp add conduit \
-  --env CONDUIT_SOCKET_PATH="$HOME/Library/Application Support/conduit/conduit.sock" \
-  --env CONDUIT_ENV="production" \
-  -- "/Applications/Conduit.app/Contents/Resources/agent-helper/conduit-mcp"
-```
-
-```bash
-# Windows (PowerShell)
-claude mcp add conduit `
-  --env CONDUIT_SOCKET_PATH="\\.\pipe\conduit" `
-  --env CONDUIT_ENV="production" `
-  -- "C:\Users\<you>\AppData\Local\Programs\Conduit\resources\agent-helper\conduit-mcp.exe"
-```
-
-```bash
-# Linux
-claude mcp add conduit \
-  --env CONDUIT_SOCKET_PATH="$XDG_RUNTIME_DIR/conduit/conduit.sock" \
-  --env CONDUIT_ENV="production" \
-  -- "/opt/Conduit/resources/agent-helper/conduit-mcp"
-```
-
-Conduit's MCP setup dialog shows the exact command for your install.
-
-Then in any Claude Code session:
-
-```
-> list my active connections
-> run `uptime` on the prod-db-1 SSH session
-> take a screenshot of the Windows RDP box and click the Start menu
-```
-
-Codex and other MCP-compatible clients work the same way — Conduit exposes a standard MCP endpoint over a local Unix socket (or named pipe on Windows).
-
----
-
-## Key Features
-
-### Remote connection management
-
-Tabbed sessions, split-view panes, and side-by-side work across protocols.
-
-<img src="readme/split-view-panes.gif" alt="Split-view panes" width="720">
-
-| Protocol | Highlights |
-|----------|------------|
-| **SSH** | xterm.js terminal, key + password auth, multi-session tabs |
-| **RDP** | FreeRDP 3.x engine, dynamic resize (RDPEDISP), clipboard sync, drag-and-drop file transfer, High DPI / Retina |
-| **VNC** | Full mouse/keyboard interaction, clipboard sync, screenshot capture |
-| **Web** | Native Chromium webview, multi-tab browsing, autofill, DOM-aware interaction |
-| **Commands** | Run local scripts as managed entries with timeout and shell selection |
-
-- Bidirectional clipboard for RDP and VNC
-- Shared folder redirection with per-drive read-only enforcement
-- Edge / WebView2 on Windows for native SSO against M365, ServiceNow, SharePoint
-- Up to 12 tabs per web session with address bar and navigation controls
-
-<img src="readme/rdp-file-transfer.gif" alt="RDP file transfer" width="720">
-
----
-
-### MCP server — the differentiator
-
-The MCP server exposes 60+ tools covering every corner of the app. Agents connect over a local socket; nothing leaves your machine unless you tell it to.
-
-<img src="readme/mcp-agent-workflow.gif" alt="MCP agent workflow" width="720">
-
-```
-Terminal     execute commands, read output, send keystrokes, create local shells
-RDP          screenshot, click, type, drag, scroll, resize remote desktops
-VNC          screenshot, click, type, drag, scroll remote sessions
-Web          screenshot, navigate, click by CSS selector, fill forms, execute JS
-Web tabs     list, create, close, switch tabs in web sessions
-Credentials  list, create, read (with approval), delete stored credentials
-Connections  list, open, close SSH / RDP / VNC / web sessions
-Documents    read, create, update markdown documents in the vault
-Entries      get metadata, update notes on any vault entry
-```
-
-Supported agents:
-
-| Agent | Integration |
-|-------|-------------|
-| **Claude Code** (Anthropic) | Full MCP tool access. Runs under your own Claude subscription. |
-| **Codex CLI** (OpenAI) | Full MCP tool access. Runs under your own OpenAI subscription. |
-| Any MCP-compatible client | Standard MCP over local socket / named pipe. |
-
-> Conduit does not proxy AI requests and does not see your API keys, tokens, or conversation content. Claude Code and Codex connect directly to their respective providers using credentials you manage.
-
-#### How it works
-
-1. Connect to your servers via SSH, RDP, VNC, or web in Conduit.
-2. Ask Claude Code or Codex to perform a task against those connections.
-3. Approve tool calls through the universal approval gate (or mark trusted tools "always allow").
-4. Watch the agent work — executing commands, driving GUIs, reading screens.
-
-#### Safety controls
-
-- Per-tool and per-category approval with color-coded badges (read, execute, write, credential)
-- Sensitive argument masking (passwords and tokens redacted in prompts)
-- 120-second auto-deny timeout for unattended prompts
-- Rate limiting and an encrypted agent activity log (Settings > Agent activity)
-
-<img src="readme/mcp-approval-dialog.gif" alt="MCP approval dialog" width="600">
-
----
-
-### Agent chats
-
-Conduit's chats host **Claude Code and Codex sessions** side-by-side with your connections. The chat UI is a thin shell — the agent binaries run locally, authenticate with their own providers, and drive Conduit through the same MCP endpoint an external agent would use.
-
-<img src="readme/ai-chat-panel.png" alt="Agent chat panel">
-
-No built-in models. No proxied API calls. No subscription bundled with Conduit.
-
----
-
-### Encrypted credential vault
-
-All credentials live in a local, AES-256 encrypted vault — not in plaintext config files, not in the cloud (unless you opt in to Pro sync).
-
-<img src="readme/credential-vault.png" alt="Credential vault" width="680">
-
-- AES-256 with master-password key derivation
-- SSH key storage with fingerprint display and key generation (Ed25519, RSA, ECDSA)
-- TOTP / MFA codes with countdown timer
-- Password generator with configurable length and character sets
-- Auto-lock on inactivity
-- Auto-type into active sessions (right-click a credential)
-- Global credential picker — `Cmd+Shift+Space` from anywhere, even when tray-minimized
-- Passphrase-encrypted `.conduit-export` files
-
----
-
-### Team vaults (Pro/Team, optional)
-
-Zero-knowledge credential sharing. The server stores ciphertext; keys never leave the client.
-
-<img src="readme/team-vault.gif" alt="Team vaults" width="720">
-
-- X25519 key exchange, per-vault encryption keys
-- Realtime sync across devices
-- Folder-level roles (admin / editor / viewer)
-- VEK rotation when members are removed
-- 2-year audit retention, offline change queue
-- 140-bit recovery code
-
----
-
-### Platform themes
-
-Four OS-native themes with matching icon sets.
-
-<img src="readme/platform-themes-grid.gif" alt="Platform themes" width="720">
-
-| Theme | Style |
-|-------|-------|
-| **Default** | Conduit Classic |
-| **macOS Tahoe** | Liquid-glass translucency, SF Pro, backdrop blur |
-| **Windows 11** | Fluent, Mica surfaces, Segoe UI, WinUI 3 controls |
-| **Ubuntu** | GNOME / Libadwaita, Ubuntu font |
-
-Dark + light modes, plus Ocean, Ember, Forest, Amethyst, Rose, Midnight, and OS-native color schemes.
-
----
-
-### Import from other tools
-
-- **Devolutions Remote Desktop Manager** (`.rdm`) — SSH, RDP, VNC, web, credentials, folders, secure notes, documents. Automatic decryption, duplicate detection, folder preservation.
-- **Conduit vault export** (`.conduit-export`) — encrypted transfer between vaults.
-
-<img src="readme/import-rdm-preview.png" alt="Import from RDM" width="680">
-
----
+*In this demo, the disk on web-01 is 96% full. The agent found 18 GB of old logs. You can review the proposed command, deny it or take over the terminal.*
 
 ## Installation
 
-Download the latest release from [GitHub Releases](https://github.com/advenimus/conduit-desktop/releases/latest) or [conduitdesktop.com/download](https://conduitdesktop.com/download).
+| Platform | Download | Requirements |
+| --- | --- | --- |
+| macOS | [Disk image (.dmg)](https://www.conduitdesktop.com/download) | Apple Silicon, macOS 13.5 or later |
+| Windows | [Installer (.exe)](https://www.conduitdesktop.com/download) | Windows 10 or 11, x64 |
+| Linux | [AppImage or .deb](https://www.conduitdesktop.com/download) | x64. A working keyring is needed to save chats between launches and pair a phone. |
+| iPhone and iPad | [App Store](https://apps.apple.com/app/id6760924705) | Conduit 1.3 or later for remote chats |
 
-Want new features early? Install the newest pre-release from [GitHub Releases](https://github.com/advenimus/conduit-desktop/releases), or turn on **Get beta updates** in Settings > General. See [the beta channel](docs/BETA_CHANNEL.md).
+**Windows users** may see an unknown publisher warning. The 1.0.0 Windows installer is unsigned. Download it from the [official release](https://github.com/advenimus/conduit-desktop/releases/latest).
 
-- **macOS** — `.dmg`, Apple Silicon, macOS 13.5 or later
-- **Windows** — `.exe`, Windows 10/11 (x64)
-- **Linux** — `.AppImage` or `.deb`, x64
+**Upgrading?** Back up each personal vault in **Settings > Vaults > Backup**. Check **Settings > General > Updates** to choose whether to get [beta updates](docs/BETA_CHANNEL.md).
 
----
+## Try your first connection
 
-## Comparison
+1. Create or open a vault. You can use local mode without a Conduit account.
+2. Choose **File > New entry** and add a server or web page. Open the saved entry to connect.
+3. Verify an unfamiliar SSH fingerprint or RDP certificate with the server owner before you trust it.
 
-| | Conduit | Devolutions RDM | Royal TS | Termius | MobaXterm |
-|---|---|---|---|---|---|
-| SSH / RDP / VNC / Web | Yes | Yes | Yes | SSH + limited | Yes (Windows) |
-| **Built-in MCP server for AI agents** | **Yes** | No | No | No | No |
-| Claude Code / Codex integration | Yes (your own subscription) | No | No | No | No |
-| macOS native app | Yes | Limited | No (Windows-first) | Yes | No |
-| Zero-knowledge team vaults | Yes | Requires DVLS server | Requires server | Yes | N/A |
-| Open-source client | **Yes (Apache 2.0)** | No | No | No | Partial |
-| Free tier | Yes | Free for personal | Free (limited) | Free (limited) | Free (Home) |
-| Pro pricing | $8–$10 /mo | $200/yr (Team) | $70 one-time | $10/mo | $69 one-time (Pro) |
+Use tabs and split panes to work across servers. A connection manager, terminal, browser and credential vault are all available without an AI subscription.
 
-Conduit's angle: it is the only remote-connection manager built to be driven by an AI agent. If you already use Claude Code or Codex, Conduit is the bridge between your agent and your infrastructure.
+| Session | What you can do |
+| --- | --- |
+| [SSH](https://www.conduitdesktop.com/docs/connections/ssh) | Sign in with a password or key, resize the terminal and reconnect. |
+| [Remote Desktop](https://www.conduitdesktop.com/docs/connections/rdp) | Share the clipboard, redirect folders and reuse an [RD Gateway](docs/RDP_GATEWAY.md). The server needs TLS or Negotiate. |
+| [VNC](https://www.conduitdesktop.com/docs/connections/vnc) | Control a remote screen with your keyboard and mouse. |
+| [Web](https://www.conduitdesktop.com/docs/connections/web) | Open an admin portal in its own tabs and fill a saved login. |
 
----
+You can also open a local terminal, save a command as an entry or [import connections](https://www.conduitdesktop.com/docs/import) from Devolutions Remote Desktop Manager or a Conduit export.
 
-## What's open source
+## Ask an agent to help
 
-The desktop client is open source under Apache 2.0 — this entire repository, including the Electron app, protocol handlers, FreeRDP helper, MCP server, and credential vault.
+Install and sign in to [Claude Code or Codex](https://www.conduitdesktop.com/docs/ai) on your computer. Desktop chats work on every plan. The agent uses your own provider account and usage allowance.
 
----
+1. Select **New chat**, choose an agent and pick the vaults the chat can use.
+2. Select **Ask** and try *“Check disk usage on web-01. Explain what’s taking up space and stop before making changes.”* Use the name of a server in your vault.
+3. Review the request in the chat or under **Needs you**. Choose **Allow once** or **Deny**. For some requests, **This asset** allows that class of action on the same asset for the rest of the chat.
+4. Watch the session next to the chat. Select **Take over** to work in it yourself, then **Hand back** to let the agent continue.
 
-## Contributing
+| Approval mode | What happens |
+| --- | --- |
+| **Ask** | Review each tool call unless you already allowed it for this asset. |
+| **Ask for changes** | The agent can inspect sessions, open saved connections and record knowledge or memories. Running a terminal command asks first unless already allowed. |
+| **Full auto** | The agent can run commands and make changes on its own. Use this only where you accept that risk. |
 
-We welcome issues, discussions, and pull requests. A `CONTRIBUTING.md` with dev setup, code style, and PR conventions is in progress — watch this repo for it.
+Even in **Full auto**, Conduit asks before an agent reveals a secret, deletes a saved credential or changes a schedule. Check **Tools > Agent activity** to see what was requested and how it was handled.
 
-In the meantime:
+- **[Saved chats](https://www.conduitdesktop.com/docs/ai/chats)** let you search, pin or rewind a conversation. Rewinding changes the conversation. Actions already taken on a server stay in effect.
+- **[Memory](https://www.conduitdesktop.com/docs/ai/memory)** keeps reusable notes in a vault. Review them in **Settings > Memory** or undo a change in the chat. Personal preferences can load from your unlocked memory home even if it’s outside the selected vaults. Choose **Don’t use memory** to skip them.
+- **[Scheduled chats](https://www.conduitdesktop.com/docs/ai/schedules)** can run recurring checks on Pro and Team. Leave Conduit running with the selected vaults open. If the computer sleeps through several checks, Conduit catches up once.
 
-- File bugs and feature requests at [GitHub Issues](https://github.com/advenimus/conduit-desktop/issues)
-- Check open discussions before starting large changes
-- Sign your commits and keep PRs focused
+When secure storage is available, Conduit encrypts its saved chats on this computer. Terminal chats use the agent’s own interface and history. Claude Code and Codex send prompts and tool results to their providers and can keep separate histories. Deleting a chat in Conduit clears only Conduit's copy.
 
----
+## Continue on iPhone or iPad
 
-## Documentation
+On Pro and Team, [pair a device](https://www.conduitdesktop.com/docs/mobile#pair) to start a chat, check a reply or answer an approval while away from your desk.
 
-Full documentation at [conduitdesktop.com/docs](https://conduitdesktop.com/docs):
+1. Sign in to the same Conduit account on both devices.
+2. On the computer, open **Settings > Phone > Pair your phone**. Scan the pairing QR code in the mobile app.
+3. Confirm the six digits match on both screens. If they differ, cancel pairing.
 
-- [Getting Started](https://conduitdesktop.com/docs/getting-started)
-- [SSH](https://conduitdesktop.com/docs/connections/ssh) · [RDP](https://conduitdesktop.com/docs/connections/rdp) · [VNC](https://conduitdesktop.com/docs/connections/vnc) · [Web](https://conduitdesktop.com/docs/connections/web)
-- [MCP Server Setup](https://conduitdesktop.com/docs/mcp/setup)
-- [MCP Tools Reference](https://conduitdesktop.com/docs/mcp/tools)
-- [Claude Code Integration](https://conduitdesktop.com/docs/agents/claude-code)
-- [Codex Integration](https://conduitdesktop.com/docs/agents/codex)
-- [Vault & Credentials](https://conduitdesktop.com/docs/vault/security)
-- [Team Vaults](https://conduitdesktop.com/docs/vault/team-vaults)
-- [Import Guide](https://conduitdesktop.com/docs/import)
-
----
-
-## Support
-
-- **Bug reports** — [GitHub Issues](https://github.com/advenimus/conduit-desktop/issues) or in-app via Help > Submit a Bug
-- **Feature requests** — [GitHub Issues](https://github.com/advenimus/conduit-desktop/issues) or in-app via Help > Submit Feedback
-- **Website** — [conduitdesktop.com](https://conduitdesktop.com)
-
----
-
-## License
-
-This repository is licensed under [Apache License 2.0](LICENSE).
-
-The Conduit backend API and marketing website are proprietary and live in separate repositories. Conduit, the Conduit logo, and associated branding are trademarks of the Conduit project maintainers.
-
----
-
-## Keywords
-
-`remote-desktop-manager` `ssh-client` `rdp-client` `vnc-client` `mcp-server` `model-context-protocol` `claude-code` `codex` `ai-agent-tools` `credential-vault` `password-manager` `connection-manager` `devops-tools` `sysadmin` `remote-access` `electron` `cross-platform` `team-vault` `zero-knowledge-encryption` `freerdp` `open-source` `apache-2`
-
----
+Keep the computer awake, online and running Conduit. The agent runs there. The paired device can notify you when the agent needs an answer and show a preview of the session. To control a session directly, use **Take over** on the computer. Remove a pairing in **Settings > Phone**.
 
 <p align="center">
-  <a href="https://conduitdesktop.com">conduitdesktop.com</a>
+  <img src="readme/iphone-approval.png" width="24%" alt="iPhone shows the proposed log cleanup with Allow Once, This Asset and Deny options">
+  <img src="readme/ipad-chat.png" width="70%" alt="iPad shows the chat list next to the completed check. Disk usage is down to 64% in the demo.">
 </p>
+
+## Keep vaults separate
+
+Open and search several vaults at once. Lock one from its menu, or use **File > Lock all vaults**. Closing the window to the tray locks untrusted vaults. Enable **Lock vaults when idle** in **Settings > Vaults > All vaults** to lock them after inactivity or when the screen locks.
+
+- **[Credentials](https://www.conduitdesktop.com/docs/vault)** include passwords, SSH keys and one-time codes. Conduit encrypts secret fields. Hostnames, usernames and ordinary notes are readable in a local vault file. Use secret chips for sensitive values in [knowledge articles](https://www.conduitdesktop.com/docs/knowledge-base) and notes.
+- **[Trusted vaults](https://www.conduitdesktop.com/docs/vault/trusted)** stay open for agents when the window closes to the tray or automatic locking takes effect. Trust only the vaults you need for unattended work. You can still lock them manually.
+- **[Personal vault sync](https://www.conduitdesktop.com/docs/vault/sync)** uses a shared file such as one in iCloud Drive, OneDrive or Dropbox. On Free, a personal vault can be open on one device at a time. Pro and Team add simultaneous access and optional encrypted cloud backups.
+- **[Team vaults](https://www.conduitdesktop.com/docs/tiers#team-vaults)** still open and sync. Creating shared vaults, changing vault membership or roles and rotating keys are paused during the service upgrade.
+
+## MCP quick start
+
+Conduit includes a [Model Context Protocol server](https://www.conduitdesktop.com/docs/mcp/setup). Chats inside Conduit are already connected. To let a program in a separate terminal use Conduit's tools, follow these steps.
+
+1. Open **Settings > Chats and agents**. Review the external agent **Approval mode** and turn on **Allow external agents**. It's off by default. When enabled, any program running as your computer user can request tools.
+2. Under **MCP setup**, choose **Show setup commands**. Copy the command for your agent, select **Done**, then **Save** in Settings.
+3. Run the copied command in your project folder using PowerShell on Windows or a terminal on macOS or Linux. Claude Code writes to the project's `.mcp.json`. Review local paths before sharing that file. Codex registers the server for your user account. The bundled helper runs without a separate Node.js installation.
+4. With Conduit running and your vault open, ask the agent to list your saved connections. Check **Needs you** for pending requests.
+
+External agents and terminal chats share one approval mode. Conduit places no daily cap on [MCP tool calls](https://www.conduitdesktop.com/docs/mcp/tools). [Approval rules and rate limits](https://www.conduitdesktop.com/docs/mcp/safety) still apply.
+
+## Documentation and support
+
+- [Getting started](https://www.conduitdesktop.com/docs/getting-started) · [Feature reference](docs/FEATURES.md) · [Plans](https://www.conduitdesktop.com/pricing)
+- [Report a bug or request a feature](https://github.com/advenimus/conduit-desktop/issues), or use **Help > Submit feedback**. Report security issues privately using the [security policy](SECURITY.md).
+- [Build and contribute](CONTRIBUTING.md). This [Apache 2.0](LICENSE) repository includes the Electron app, FreeRDP helper, MCP server, Appwrite function and pairing relay. Billing and the website live in a separate repository.
+
+Conduit, the Conduit logo and associated branding are trademarks of the Conduit project maintainers.

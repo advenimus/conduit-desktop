@@ -2,6 +2,40 @@
   "schema_version": 1,
   "releases": [
     {
+      "version": "1.0.0",
+      "date": "2026-12-21",
+      "title": "Talk to your servers",
+      "summary": "Ask why a server’s disk is full, then pick up the same chat on your iPhone or iPad.",
+      "highlights": [
+        {
+          "text": "**Chat with Claude Code or Codex.** Watch each step and take over when you need to.",
+          "category": "feature"
+        },
+        {
+          "text": "**Choose what needs approval.** Answer in the chat or open **Needs you**.",
+          "category": "feature"
+        },
+        {
+          "text": "**Continue on mobile.** Pair Conduit 1.3 or later in [Settings > Phone](conduit://settings/remotes) on Pro or Team.",
+          "category": "feature"
+        },
+        {
+          "text": "**Schedule a check** to run every few hours, daily, weekly or monthly on Pro or Team.",
+          "category": "feature"
+        },
+        {
+          "text": "**Open several vaults** and choose which ones each chat can use.",
+          "category": "feature"
+        },
+        {
+          "text": "**Review saved notes** in [Settings > Memory](conduit://settings/memory). Manage access in [Chats and agents](conduit://settings/ai/agent).",
+          "category": "improvement"
+        }
+      ],
+      "hasMedia": true,
+      "hasLightMedia": true
+    },
+    {
       "version": "0.18.3",
       "date": "2026-10-16",
       "title": "Try new features early",

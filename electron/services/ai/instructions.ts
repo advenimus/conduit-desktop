@@ -7,6 +7,7 @@
  *   directories ({dataDir}/agent/{engine}/CLAUDE.md or AGENTS.md)
  */
 
+import { quoteSetupValue } from './mcp-setup-command.js';
 import { TOOL_REGISTRY } from './tool-registry.js';
 import { MEMORY_TEXT_MAX } from '../memory/memory-model.js';
 import { LOAD_CAP, STALE_DAYS } from '../memory/memory-rank.js';
@@ -228,10 +229,10 @@ export function getExternalClaudeMd(opts: {
     ``,
     '```bash',
     `claude mcp add conduit \\`,
-    ...Object.entries(opts.mcpLaunch.env).map(([key, value]) => `  --env ${key}="${value}" \\`),
-    `  --env CONDUIT_SOCKET_PATH="${opts.socketPath}" \\`,
-    `  --env CONDUIT_ENV="${opts.conduitEnv}" \\`,
-    `  -- ${[opts.mcpLaunch.command, ...opts.mcpLaunch.args].map((part) => `"${part}"`).join(' ')}`,
+    ...Object.entries(opts.mcpLaunch.env).map(([key, value]) => `  --env ${key}=${quoteSetupValue(value)} \\`),
+    `  --env CONDUIT_SOCKET_PATH=${quoteSetupValue(opts.socketPath)} \\`,
+    `  --env CONDUIT_ENV=${quoteSetupValue(opts.conduitEnv)} \\`,
+    `  -- ${[opts.mcpLaunch.command, ...opts.mcpLaunch.args].map((part) => quoteSetupValue(part)).join(' ')}`,
     '```',
     ``,
     `## Available Tools`,
