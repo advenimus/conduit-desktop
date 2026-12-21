@@ -1,6 +1,7 @@
 import type { SecureStore } from '../secure-store.js';
 
 const DECRYPT_ERROR = 'Error while decrypting the ciphertext provided to safeStorage.decryptStringAsync.';
+const BUSY_ERROR = 'safeStorage.decryptStringAsync is temporarily unavailable. Please try again.';
 
 /**
  * An in-memory stand-in for Electron's async safeStorage. Sealed bytes look like `k<generation>:<base64>`;
@@ -13,6 +14,7 @@ export function fakeSecureStore() {
     generation: 1,
     encryptFails: false,
     decryptFails: false,
+    decryptBusy: false,
     backend: 'gnome_libsecret',
     seals: 0,
     opens: 0,
@@ -29,6 +31,7 @@ export function fakeSecureStore() {
     },
     async decryptStringAsync(sealed: Buffer) {
       s.opens += 1;
+      if (s.decryptBusy) throw new Error(BUSY_ERROR);
       if (s.decryptFails) throw new Error(DECRYPT_ERROR);
       const m = /^k(\d+):(.*)$/s.exec(sealed.toString('latin1'));
       if (!m) throw new Error(DECRYPT_ERROR);

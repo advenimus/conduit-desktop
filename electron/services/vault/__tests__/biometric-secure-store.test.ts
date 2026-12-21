@@ -101,4 +101,18 @@ describe('Touch ID unlock keeps the master password in the OS secure store', () 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not open a stored password'), { name: expect.any(String) });
     warn.mockRestore();
   });
+
+  it('keeps a stored password while the OS store is only temporarily unavailable', async () => {
+    const bio = getBiometricService();
+    await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
+    const before = fs.readFileSync(entry('vault-a'));
+    store.decryptBusy = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(bio.retrievePassword('vault-a', 'unlock')).rejects.toThrow('key store is not ready');
+    expect(await bio.retrievePasswords(['vault-a'], 'unlock')).toEqual(new Map());
+    expect(fs.readFileSync(entry('vault-a'))).toEqual(before);
+    store.decryptBusy = false;
+    expect(await bio.retrievePassword('vault-a', 'unlock')).toBe('Fake-Master-Pw-1');
+    warn.mockRestore();
+  });
 });

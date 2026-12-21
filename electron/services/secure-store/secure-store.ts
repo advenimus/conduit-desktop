@@ -36,6 +36,11 @@ export async function openSecret(store: SecureStore, sealed: Buffer, reseal: (fr
   return result;
 }
 
+/** Whether opening failed only because the store is not ready yet (Electron says so in the message alone): the bytes are good, so keep them. */
+export function secureStoreBusy(err: unknown): boolean {
+  return err instanceof Error && err.message.includes('temporarily unavailable');
+}
+
 export async function secureStoreAvailable(store: SecureStore): Promise<boolean> {
   try {
     return await store.isAsyncEncryptionAvailable();
