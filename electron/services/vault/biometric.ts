@@ -52,7 +52,8 @@ export interface BiometricService {
 
   /**
    * One prompt, then the stored password of each vault named, by key. A vault with no entry, or
-   * one that cannot be read, is left out. Rejects if the user cancels or biometric fails.
+   * one that cannot be read, is left out. Rejects if the user cancels, biometric fails, or the OS
+   * secure store gave no key at this start.
    */
   retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>>;
 
@@ -218,6 +219,8 @@ const macTouchIdGate: BiometricGate = {
 
 // -- Gated implementation: the OS prompt, then the password sealed by the OS secure store --
 
+const RESTART_FOR_KEY_STORE = "This computer's secure storage is not available right now. Quit Conduit and open it again, or unlock with your password.";
+
 type StoredPassword = { kind: 'ok'; password: string } | { kind: 'busy' } | { kind: 'removed' };
 
 class GatedBiometricService implements BiometricService {
@@ -259,7 +262,7 @@ class GatedBiometricService implements BiometricService {
 
     await this.promptOrThrow(reason);
     const stored = await this.openStored(vaultKey);
-    if (stored.kind === 'busy') throw new Error("This computer's key store is not ready. Try again, or unlock with your password.");
+    if (stored.kind === 'busy') throw new Error(RESTART_FOR_KEY_STORE);
     if (stored.kind === 'removed') throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
     return stored.password;
   }
@@ -271,6 +274,8 @@ class GatedBiometricService implements BiometricService {
     const out = new Map<string, string>();
     for (const key of stored) {
       const entry = await this.openStored(key);
+      // One key opens every entry, so the rest would fail the same way.
+      if (entry.kind === 'busy') throw new Error(RESTART_FOR_KEY_STORE);
       if (entry.kind === 'ok') out.set(key, entry.password);
     }
     return out;
@@ -287,7 +292,7 @@ class GatedBiometricService implements BiometricService {
     }
   }
 
-  /** Only after a prompt succeeded. A corrupted entry is removed so the user isn't stuck; one the OS store can't open just now is kept. */
+  /** Only after a prompt succeeded. A corrupted entry is removed so the user isn't stuck; one the OS store has no key for in this run is kept. */
   private async openStored(vaultKey: string): Promise<StoredPassword> {
     const filePath = getEncFilePath(vaultKey);
     try {
@@ -296,7 +301,7 @@ class GatedBiometricService implements BiometricService {
       return { kind: 'ok', password };
     } catch (err) {
       if (secureStoreBusy(err)) {
-        console.warn('[biometric] the OS secure store is not ready; the stored password is kept');
+        console.warn('[biometric] the OS secure store gave no key at this start; the stored password is kept');
         return { kind: 'busy' };
       }
       console.warn('[biometric] the OS secure store could not open a stored password; it is removed', { name: err instanceof Error ? err.name : 'Error' });

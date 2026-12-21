@@ -59,6 +59,25 @@ describe('a sealed store key', () => {
     expect(fs.readFileSync(keyFile())).toEqual(keyBefore);
   });
 
+  it('is not_saved, never offering to delete, when the OS store gave no key at this start; the next start opens it', async () => {
+    const first = open();
+    await first.status();
+    const key = await first.forWrite();
+    fs.writeFileSync(dataFile(), 'saved');
+    const keyBefore = fs.readFileSync(keyFile());
+    secureStore.noKeyThisStart = true;
+    const store = open();
+    expect(await store.status()).toBe('not_saved');
+    const removed = vi.fn();
+    expect(await store.startOver(removed)).toBe(false);
+    expect(removed).not.toHaveBeenCalled();
+    expect(fs.readFileSync(keyFile())).toEqual(keyBefore);
+    secureStore.noKeyThisStart = false;
+    const next = open();
+    expect(await next.status()).toBe('saved');
+    expect(next.current()).toEqual(key);
+  });
+
   it('is unreadable when the store says its saved data does not open under the key', async () => {
     const first = open();
     await first.status();

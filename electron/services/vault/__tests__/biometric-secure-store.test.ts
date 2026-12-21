@@ -102,17 +102,19 @@ describe('Touch ID unlock keeps the master password in the OS secure store', () 
     warn.mockRestore();
   });
 
-  it('keeps a stored password while the OS store is only temporarily unavailable', async () => {
+  it('keeps the stored passwords when the OS store gave no key at this start, and says to restart', async () => {
     const bio = getBiometricService();
     await bio.storePassword('vault-a', 'Fake-Master-Pw-1');
     const before = fs.readFileSync(entry('vault-a'));
-    store.decryptBusy = true;
+    store.noKeyThisStart = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    await expect(bio.retrievePassword('vault-a', 'unlock')).rejects.toThrow('key store is not ready');
-    expect(await bio.retrievePasswords(['vault-a'], 'unlock')).toEqual(new Map());
+    await expect(bio.retrievePassword('vault-a', 'unlock')).rejects.toThrow('Quit Conduit and open it again, or unlock with your password.');
+    await expect(bio.retrievePasswords(['vault-a'], 'unlock')).rejects.toThrow('Quit Conduit and open it again, or unlock with your password.');
     expect(fs.readFileSync(entry('vault-a'))).toEqual(before);
-    store.decryptBusy = false;
-    expect(await bio.retrievePassword('vault-a', 'unlock')).toBe('Fake-Master-Pw-1');
     warn.mockRestore();
+    // The next start of the app: Electron asks the OS store for its key again only then.
+    const next = fakeSecureStore();
+    env.store = next;
+    expect(await bio.retrievePassword('vault-a', 'unlock')).toBe('Fake-Master-Pw-1');
   });
 });

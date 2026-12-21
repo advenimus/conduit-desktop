@@ -36,7 +36,10 @@ export async function openSecret(store: SecureStore, sealed: Buffer, reseal: (fr
   return result;
 }
 
-/** Whether opening failed only because the store is not ready yet (Electron says so in the message alone): the bytes are good, so keep them. */
+/**
+ * Whether opening failed only because the OS gave no key at this start (Electron says so in the
+ * message alone). The bytes are good, so keep them; Electron asks for the key again only when the app restarts.
+ */
 export function secureStoreBusy(err: unknown): boolean {
   return err instanceof Error && err.message.includes('temporarily unavailable');
 }

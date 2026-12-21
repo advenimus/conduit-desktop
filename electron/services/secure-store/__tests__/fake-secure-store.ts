@@ -14,7 +14,8 @@ export function fakeSecureStore() {
     generation: 1,
     encryptFails: false,
     decryptFails: false,
-    decryptBusy: false,
+    /** The OS gave no key at this start: nothing opens or seals until the app restarts, though it still says it is available. */
+    noKeyThisStart: false,
     backend: 'gnome_libsecret',
     seals: 0,
     opens: 0,
@@ -25,13 +26,13 @@ export function fakeSecureStore() {
       return s.available;
     },
     async encryptStringAsync(plain: string) {
-      if (s.encryptFails) throw new Error('Error while encrypting the text provided to safeStorage.encryptStringAsync.');
+      if (s.encryptFails || s.noKeyThisStart) throw new Error('Error while encrypting the text provided to safeStorage.encryptStringAsync.');
       s.seals += 1;
       return Buffer.from(`k${s.generation}:${Buffer.from(plain).toString('base64')}`);
     },
     async decryptStringAsync(sealed: Buffer) {
       s.opens += 1;
-      if (s.decryptBusy) throw new Error(BUSY_ERROR);
+      if (s.noKeyThisStart) throw new Error(BUSY_ERROR);
       if (s.decryptFails) throw new Error(DECRYPT_ERROR);
       const m = /^k(\d+):(.*)$/s.exec(sealed.toString('latin1'));
       if (!m) throw new Error(DECRYPT_ERROR);

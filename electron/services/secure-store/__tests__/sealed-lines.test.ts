@@ -68,4 +68,13 @@ describe('the local key', () => {
     expect(console.warn).toHaveBeenCalledWith(WARNING, { name: 'Error' });
     expect(fs.readFileSync(keyFile())).toEqual(before);
   });
+
+  it('rejects, and keeps the key file, when the OS store gave no key at this start', async () => {
+    const store = fakeSecureStore();
+    await createLocalKey(store, keyFile());
+    const before = fs.readFileSync(keyFile());
+    store.noKeyThisStart = true;
+    await expect(openLocalKey(store, keyFile(), WARNING)).rejects.toThrow('temporarily unavailable');
+    expect(fs.readFileSync(keyFile())).toEqual(before);
+  });
 });

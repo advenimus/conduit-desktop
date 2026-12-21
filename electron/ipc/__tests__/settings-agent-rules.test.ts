@@ -195,13 +195,13 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(await takeNote()).toMatchObject({ title: 'Agent settings were reset' });
   });
 
-  it('uses the rules that ask most for a start whose key does not open, and keeps the saved ones for when it does', async () => {
+  it.each(['decryptFails', 'noKeyThisStart'] as const)('uses the rules that ask most for a start whose key does not open (%s), and keeps the saved ones for when it does', async (why) => {
     const first = await checkedStart();
     first.writeSettings({ ...first.readSettings(), allow_external_agents: true, trusted_vaults: [TRUST] as never });
     const sealed = onDisk();
     const keyBefore = fs.readFileSync(path.join(dataDir.current, 'agent-rules.key'));
 
-    store.decryptFails = true;
+    store[why] = true;
     const paused = await checkedStart();
     expect(paused.readSettings()).toMatchObject(SAFE);
     expect(await takeNote()).toMatchObject({ title: 'Agent settings are paused', message: expect.stringContaining('could not open the key') });
@@ -211,7 +211,7 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(onDisk()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST], agent_rules_tag: sealed.agent_rules_tag, theme: 'light' });
     expect(fs.readFileSync(path.join(dataDir.current, 'agent-rules.key'))).toEqual(keyBefore);
 
-    store.decryptFails = false;
+    store[why] = false;
     const back = await checkedStart();
     expect(back.readSettings()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST] });
     expect(await takeNote()).toBeNull();

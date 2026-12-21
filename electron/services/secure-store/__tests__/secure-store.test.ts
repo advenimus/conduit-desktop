@@ -63,9 +63,9 @@ describe('secure store', () => {
 
   it('tells a store that is not ready yet from bytes it can never open', async () => {
     const sealed = await sealSecret(store, 'hello');
-    store.decryptBusy = true;
+    store.noKeyThisStart = true;
     expect(secureStoreBusy(await openSecret(store, sealed, vi.fn()).catch((e: unknown) => e))).toBe(true);
-    store.decryptBusy = false;
+    store.noKeyThisStart = false;
     expect(secureStoreBusy(await openSecret(store, Buffer.from('not sealed'), vi.fn()).catch((e: unknown) => e))).toBe(false);
     expect(secureStoreBusy('temporarily unavailable')).toBe(false);
   });
