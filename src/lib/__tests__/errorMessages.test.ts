@@ -42,6 +42,13 @@ describe("friendlyConnectionError", () => {
       }
     });
 
+    it("says why a certificate was not trusted in Conduit's own words, with no guess added", () => {
+      const message = "The certificate of pc01:3389 is not the one trusted on this device, so Conduit did not connect.";
+      const raw = formatRdpConnectError({ message, notTrusted: true });
+      expect(friendlyConnectionError(raw, "rdp")).toBe(message);
+      expect(friendlyConnectionError(raw, "rdp", { gateway: true })).toBe(message);
+    });
+
     it("maps TLS / certificate errors to a certificate hint", () => {
       const friendly = friendlyConnectionError(
         "The connection failed during TLS handshake.",

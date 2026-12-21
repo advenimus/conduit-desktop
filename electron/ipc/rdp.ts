@@ -58,7 +58,6 @@ export function registerRdpHandlers(): void {
     width?: number;
     height?: number;
     enableNla?: boolean;
-    skipCertVerification?: boolean;
     sharedFolders?: SharedFolder[];
     colorDepth?: 32 | 24 | 16 | 15;
     performanceMode?: 'best' | 'balanced' | 'fast';
@@ -107,7 +106,6 @@ export function registerRdpHandlers(): void {
       width: args.width ?? 1920,
       height: args.height ?? 1080,
       enableNla: args.enableNla ?? true,
-      skipCertVerification: args.skipCertVerification ?? false,
       sharedFolders: args.sharedFolders,
       colorDepth: args.colorDepth,
       performanceMode: args.performanceMode,

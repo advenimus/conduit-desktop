@@ -48,7 +48,7 @@ These exist only inside this rig. Never use them anywhere else.
 | Login that works on both | `shareduser` / `SharedTest-Pass1!`, for a gateway set to use the RDP entry's login |
 | Target the gateway refuses | anything else, for example `not-allowed-host` |
 
-The certificate is self-signed for `localhost` and `127.0.0.1`, so clients must skip certificate checks or trust it. The helper asks Electron about every certificate it cannot verify; the smoke cases skip the check, except the two certificate cases, which answer the helper's questions.
+The certificate is self-signed for `localhost` and `127.0.0.1`, so clients must trust it. The helper asks Electron about every certificate; the smoke test answers yes, except in the refused case.
 
 ## Helper smoke test
 
@@ -56,14 +56,13 @@ The certificate is self-signed for `localhost` and `127.0.0.1`, so clients must 
 
 | Case | Passes when |
 | --- | --- |
-| good login | The helper says connected and sends at least one frame. |
+| good login | The helper asks about the gateway's and the desktop's certificate (with the PEM), says connected and sends at least one frame. |
 | transport http | Same, with `transport: 'http'`. |
 | wrong gateway password | The helper sends a valid JSON error and never connects. The bad password has quotes and a backslash to test escaping. |
 | gateway down | Same, with the gateway port pointing at `DOWN_PORT`. |
 | target not allowed | Same, with the target set to `not-allowed-host`. |
 | transport rpc | Same. rdpgw has no RPC transport, so this must fail cleanly. A real Microsoft gateway does support RPC. |
-| certificates trusted | With certificate checks on, the helper sends a CERT_VERIFY with the PEM for the gateway (and for the desktop when its certificate is not trusted); answering yes connects. |
-| gateway certificate refused | Same, answering no: the helper sends a clean error and never connects. |
+| gateway certificate refused | The helper asks about the gateway's certificate, and answering no gives a clean error and never connects. |
 
 Every case also fails if a password shows up in the helper's stderr.
 

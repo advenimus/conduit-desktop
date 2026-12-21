@@ -433,7 +433,6 @@ async function dispatchRequest(
               width: 1920,
               height: 1080,
               enableNla: true,
-              skipCertVerification: false,
             };
 
             const name = `RDP ${host}`;

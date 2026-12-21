@@ -58,8 +58,7 @@ bool cert_prompt_ask(const CertRequest *req) {
         fprintf(stderr, "[conduit-freerdp] Could not send the certificate of %s:%d to the app\n", host, req->port);
         return false;
     }
-    fprintf(stderr, "[conduit-freerdp] Asked the app about the certificate of %s:%d (%s%s%s)\n", host, req->port, hop,
-            req->mismatch ? ", name mismatch" : "", req->changed ? ", changed" : "");
+    fprintf(stderr, "[conduit-freerdp] Asked the app about the certificate of %s:%d (%s)\n", host, req->port, hop);
 
     const bool accept = wait_for_answer(numbered.id);
     fprintf(stderr, "[conduit-freerdp] Certificate of %s:%d %s\n", host, req->port,

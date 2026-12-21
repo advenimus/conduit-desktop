@@ -46,7 +46,6 @@ function connectedSession(): { session: InstanceType<typeof RdpSession>; engine:
     width: 800,
     height: 600,
     enableNla: false,
-    skipCertVerification: true,
   });
   const engine: FakeEngine = {
     nativeClipboardActive: false,

@@ -21,7 +21,6 @@ export interface RdpEngineConfig {
   width: number;
   height: number;
   enableNla: boolean;
-  skipCertVerification: boolean;
   sharedFolders?: SharedFolder[];
   colorDepth?: 32 | 24 | 16 | 15;
   performanceMode?: 'best' | 'balanced' | 'fast';

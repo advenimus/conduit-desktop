@@ -548,7 +548,7 @@ export class FreeRdpEngine implements RdpEngine {
 
       case MSG_ERROR: {
         const info = parseHelperError(payload);
-        const message = this.certRefusal ?? formatRdpConnectError(info);
+        const message = formatRdpConnectError(this.certRefusal ? { message: this.certRefusal, notTrusted: true } : info);
         console.error(`[FreeRDP] Error: ${message}`);
 
         if (this.connectReject) {

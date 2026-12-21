@@ -16,8 +16,8 @@
  *   0x0B CURSOR_SET   - [hotspotX:u16][hotspotY:u16][width:u16][height:u16][rgba_data...]
  *   0x0C CURSOR_NULL  - (empty) hide cursor
  *   0x0D CURSOR_DEFAULT - (empty) system default cursor
- *   0x0E CERT_VERIFY  - JSON: {"id":N,"host":"...","port":N,"hop":"gateway"|"target","mismatch":bool,"changed":bool,
- *                              "commonName","subject","issuer","pem"}; Electron answers {"type":"cert_response","id":N,"accept":bool}
+ *   0x0E CERT_VERIFY  - JSON: {"id":N,"host":"...","port":N,"hop":"gateway"|"target","pem":"..."};
+ *                              Electron answers {"type":"cert_response","id":N,"accept":bool}
  *   0xFF ERROR        - JSON: {"message":"...","code":N,"phase":"gateway"|"target"} (code when non-zero, phase with a gateway)
  */
 

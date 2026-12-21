@@ -28,7 +28,6 @@ export function buildHelperConnectConfig(
     width: config.width,
     height: config.height,
     enableNla: config.enableNla,
-    skipCertVerification: config.skipCertVerification,
     enableGfx: true,
     enableH264: true,
     drives: (config.sharedFolders || []).map(f => ({
@@ -88,14 +87,12 @@ export function parseHelperError(payload: Buffer): RdpConnectErrorInfo {
   };
 }
 
-/** A CERT_VERIFY frame: a certificate FreeRDP could not verify. The helper waits for a cert_response with its id. */
+/** A CERT_VERIFY frame: a server's certificate. The helper waits for a cert_response with its id. */
 export interface HelperCertRequest {
   id: number;
   host: string;
   port: number;
   hop: 'gateway' | 'target';
-  /** FreeRDP's own store held another certificate for this host. */
-  changed: boolean;
   /** The server's public certificate; empty when the helper could not send it. */
   pem: string;
 }
@@ -104,7 +101,7 @@ export interface HelperCertRequest {
 export function parseHelperCertRequest(payload: Buffer): HelperCertRequest | null {
   const json = parseHelperJson(payload);
   if (!json) return null;
-  const { id, host, port, hop, changed, pem } = json;
+  const { id, host, port, hop, pem } = json;
   if (typeof id !== 'number' || !Number.isInteger(id)) return null;
   if (typeof host !== 'string' || !host) return null;
   if (typeof port !== 'number' || !Number.isInteger(port) || port <= 0 || port > 65535) return null;
@@ -113,7 +110,6 @@ export function parseHelperCertRequest(payload: Buffer): HelperCertRequest | nul
     host,
     port,
     hop: hop === 'gateway' ? 'gateway' : 'target',
-    changed: changed === true,
     pem: typeof pem === 'string' ? pem : '',
   };
 }

@@ -10,7 +10,6 @@ const base: RdpEngineConfig = {
   width: 1280,
   height: 720,
   enableNla: true,
-  skipCertVerification: true,
 };
 
 describe('buildHelperConnectConfig', () => {
@@ -57,8 +56,8 @@ describe('FreeRDP config folder', () => {
 
 describe('parseHelperCertRequest', () => {
   it('reads the id, address, hop and certificate', () => {
-    const payload = Buffer.from(JSON.stringify({ id: 3, host: 'gw.example', port: 443, hop: 'gateway', mismatch: true, changed: true, pem: 'PEM' }));
-    expect(parseHelperCertRequest(payload)).toEqual({ id: 3, host: 'gw.example', port: 443, hop: 'gateway', changed: true, pem: 'PEM' });
+    const payload = Buffer.from(JSON.stringify({ id: 3, host: 'gw.example', port: 443, hop: 'gateway', pem: 'PEM' }));
+    expect(parseHelperCertRequest(payload)).toEqual({ id: 3, host: 'gw.example', port: 443, hop: 'gateway', pem: 'PEM' });
   });
 
   it('rejects a request without an id, host or valid port', () => {

@@ -233,11 +233,10 @@ describe('the server an agent connects to', () => {
     expect(approvalQueue.listPending()).toEqual([]);
   });
 
-  it('checks the certificate of an agent-opened RDP connection instead of skipping it', async () => {
+  it('checks the certificate of an agent-opened RDP connection', async () => {
     await trustSetup();
     await call('ConnectionOpen', { connection_type: 'rdp', host: 'win', port: 3389, credential_id: null, username: 'admin', password: 'pw' }, A);
-    const opts = vi.mocked(openRdpSession).mock.calls[0][1] as unknown as CheckArg & { config: { skipCertVerification: boolean } };
-    expect(opts.config.skipCertVerification).toBe(false);
+    const opts = vi.mocked(openRdpSession).mock.calls[0][1] as unknown as CheckArg;
     expect(typeof opts.checkIdentity).toBe('function');
   });
 });

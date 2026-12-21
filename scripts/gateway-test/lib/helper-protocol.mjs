@@ -22,7 +22,6 @@ export function buildConnectCommand({
   width = 1024,
   height = 768,
   enableNla = true,
-  skipCertVerification = true,
   configDir,
   gateway,
 }) {
@@ -35,7 +34,6 @@ export function buildConnectCommand({
     width,
     height,
     enableNla,
-    skipCertVerification,
     enableGfx: true,
     enableH264: true,
     drives: [],

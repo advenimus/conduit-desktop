@@ -23,6 +23,11 @@ describe('formatRdpConnectError / parseRdpConnectError', () => {
     });
   });
 
+  it('marks a server whose certificate was not trusted', () => {
+    const raw = formatRdpConnectError({ message: 'You did not trust the certificate of pc:3389, so Conduit did not connect.', notTrusted: true });
+    expect(parseRdpConnectError(raw)).toEqual({ message: 'You did not trust the certificate of pc:3389, so Conduit did not connect.', notTrusted: true });
+  });
+
   it('keeps a code without a phase', () => {
     const raw = formatRdpConnectError({ message: 'Connection failed', code: 6 });
     expect(parseRdpConnectError(raw)).toEqual({ message: 'Connection failed', code: 6 });
