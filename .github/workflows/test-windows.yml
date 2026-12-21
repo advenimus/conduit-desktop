@@ -1,4 +1,4 @@
-name: Test Windows Build
+name: Test Builds
 
 # Builds and packages the app on each system, starts the package, and checks that secrets saved by
 # the last released Electron still open. Run it by hand on a branch that touches Electron, native
@@ -13,12 +13,26 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # The Electron version of the last release, which people update from.
-  RELEASED_ELECTRON: "44.13.3"
-
 jobs:
+  # The Electron version of the last release, which people update from.
+  released:
+    runs-on: ubuntu-latest
+    name: Find the released Electron
+    timeout-minutes: 5
+    outputs:
+      electron: ${{ steps.find.outputs.electron }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$tag" -H "Accept: application/vnd.github.raw+json" | jq -r '.devDependencies.electron // .dependencies.electron')
+          echo "$tag ships Electron $version"
+          echo "electron=$version" >> "$GITHUB_OUTPUT"
+
   test-windows:
+    needs: released
     runs-on: windows-2022
     name: Test Windows (npm ci + build + package)
     timeout-minutes: 45
@@ -95,7 +109,9 @@ jobs:
 
       - name: Open secrets saved by the released Electron
         timeout-minutes: 10
-        run: node scripts/upgrade-check/run.mjs ${{ env.RELEASED_ELECTRON }}
+        run: node scripts/upgrade-check/run.mjs $env:RELEASED_ELECTRON
+        env:
+          RELEASED_ELECTRON: ${{ needs.released.outputs.electron }}
 
       - name: Show build output
         if: always()
@@ -103,13 +119,14 @@ jobs:
         run: |
           if (Test-Path release) {
             Get-ChildItem release | ForEach-Object {
-              Write-Host "  $($_.Name) — $([math]::Round($_.Length / 1MB, 1)) MB"
+              Write-Host "  $($_.Name): $([math]::Round($_.Length / 1MB, 1)) MB"
             }
           } else {
             Write-Host "No release directory"
           }
 
   test-unix:
+    needs: released
     strategy:
       fail-fast: false
       matrix:
@@ -167,6 +184,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 gnome-keyring
 
+      # What the installed package does, so the app starts with its sandbox on.
+      - name: Give the sandbox helper its owner and mode
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root release/linux-unpacked/chrome-sandbox
+          sudo chmod 4755 release/linux-unpacked/chrome-sandbox
+
       - name: Start the packaged app
         timeout-minutes: 6
         run: |
@@ -185,6 +209,8 @@ jobs:
           else
             node scripts/upgrade-check/run.mjs "$RELEASED_ELECTRON"
           fi
+        env:
+          RELEASED_ELECTRON: ${{ needs.released.outputs.electron }}
 
       - name: Show build output
         if: always()

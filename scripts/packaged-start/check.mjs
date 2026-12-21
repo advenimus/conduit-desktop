@@ -19,8 +19,10 @@ import { freePort } from '../verify/lib/run-context.mjs';
 const GIVE_UP_MS = 4 * 60_000;
 const STEP_MS = 30_000;
 const POLL_MS = 500;
-const MARKER = 'packaged-shell-works';
-const SWITCHES = { darwin: ['--use-mock-keychain'], linux: ['--no-sandbox', '--disable-gpu'] };
+// Only a shell that ran the line prints the answer; its echo of the typed line does not hold it.
+const SUM = 'echo packaged-$((40+2))-works';
+const SUM_ANSWER = 'packaged-42-works';
+const SWITCHES = { darwin: ['--use-mock-keychain'], linux: ['--disable-gpu'] };
 
 async function until(label, check) {
   const deadline = Date.now() + STEP_MS;
@@ -63,9 +65,8 @@ async function use(page, work) {
   say('a vault is created and takes an entry');
 
   const sessionId = await page.invoke('local_shell_create', {});
-  await page.invoke('terminal_write', { sessionId, data: [...Buffer.from(`echo ${MARKER}\r`)] });
-  // Once as typed, once as the command's own output.
-  await until('the shell answers', async () => JSON.stringify(await page.invoke('terminal_read_buffer', { sessionId })).split(MARKER).length > 2);
+  await page.invoke('terminal_write', { sessionId, data: [...Buffer.from(`${SUM}\r`)] });
+  await until('the shell answers', async () => JSON.stringify(await page.invoke('terminal_read_buffer', { sessionId })).includes(SUM_ANSWER));
   say('a local shell runs a command');
 
   const web = await servePage();

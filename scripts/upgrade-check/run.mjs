@@ -28,8 +28,9 @@ function installElectron(version, into) {
   fs.mkdirSync(into, { recursive: true });
   fs.writeFileSync(path.join(into, 'package.json'), '{"private":true}');
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const options = { cwd: into, stdio: 'inherit', shell: process.platform === 'win32' };
-  execFileSync(npm, ['install', '--ignore-scripts', '--no-audit', '--no-fund', `electron@${version}`], options);
+  const options = { cwd: into, stdio: 'inherit' };
+  // Windows starts npm.cmd only through a shell.
+  execFileSync(npm, ['install', '--ignore-scripts', '--no-audit', '--no-fund', `electron@${version}`], { ...options, shell: process.platform === 'win32' });
   execFileSync(process.execPath, [path.join(into, 'node_modules', 'electron', 'install.js')], options);
   return electronIn(path.join(into, 'node_modules'));
 }

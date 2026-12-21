@@ -139,7 +139,7 @@ When the fingerprint changes, macOS can treat the build as a different program. 
 3. Ship the Electron bump **on its own**, never bundled with changes to local network handling — otherwise a failure cannot be attributed.
 4. Verify recovery on a **fresh macOS user account** (the permission is stored per user, so a new account is the only clean slate — see below). Install, launch, and confirm the consent alert appears and Conduit lands back in the Local Network list.
 5. Call it out in the release notes: macOS will ask for local network access again.
-6. Check that saved secrets still open. Set `RELEASED_ELECTRON` in `.github/workflows/test-windows.yml` to the version of the last release and run that workflow on the branch: it builds, packages and starts the app on Windows, Linux and macOS, and opens secrets sealed by the released version with the new one (`scripts/upgrade-check/run.mjs`), then the reverse. On macOS that check uses a stand-in key, so also update a signed release build on a spare Mac account and see that sign-in, automatic unlock and Quick Unlock still work.
+6. Check that saved secrets still open. Run the `.github/workflows/test-windows.yml` workflow on the branch: it builds, packages and starts the app on Windows, Linux and macOS, and opens secrets sealed by the released version with the new one (`scripts/upgrade-check/run.mjs`), then the reverse. On macOS that check uses a stand-in key, so also update a signed release build on a spare Mac account and see that sign-in, automatic unlock and Quick Unlock still work.
 
 ### Why a fresh user account is the only test
 

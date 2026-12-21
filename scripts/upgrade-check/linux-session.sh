@@ -4,6 +4,10 @@
 #   scripts/upgrade-check/linux-session.sh node some-check.mjs
 set -euo pipefail
 export XDG_CURRENT_DESKTOP=GNOME
+XDG_DATA_HOME="$(mktemp -d)"
+export XDG_DATA_HOME
 exec xvfb-run -a dbus-run-session -- bash -c '
-  eval "$(printf ci | gnome-keyring-daemon --unlock --components=secrets)"
+  set -euo pipefail
+  keyring=$(printf ci | gnome-keyring-daemon --unlock --components=secrets)
+  eval "$keyring"
   exec "$@"' _ "$@"
