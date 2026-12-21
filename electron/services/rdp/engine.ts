@@ -32,7 +32,7 @@ export interface RdpEngineConfig {
   enableClipboard?: boolean;
   /** Set only when the connection goes through an RD Gateway. */
   gateway?: RdpGatewayEngineConfig;
-  /** Decides on a certificate the helper could not verify; without one, every such certificate is refused. */
+  /** Decides on every server certificate; without it, every certificate is refused. */
   checkIdentity?: IdentityCheck;
 }
 

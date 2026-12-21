@@ -116,8 +116,8 @@ export default function HostTrustDialog() {
           </Callout>
         ) : (
           <p className="text-ink">
-            Conduit has not connected to <span className="font-mono allow-select">{placeOf(current)}</span>
-            {current.connection_name ? <> ({current.connection_name})</> : null} on this device before.
+            Conduit has no trusted {noun} for <span className="font-mono allow-select">{placeOf(current)}</span>
+            {current.connection_name ? <> ({current.connection_name})</> : null} on this device yet.
           </p>
         )}
 

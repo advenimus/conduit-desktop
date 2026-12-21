@@ -27,12 +27,15 @@ export function sshHostKeyIdentity(host: string, port: number, keyBlob: Buffer):
 const MAX_NAME_LENGTH = 200;
 
 function oneLine(dn: string): string {
-  const line = dn
+  const parts = dn
     .split('\n')
     .map((part) => part.trim())
-    .filter(Boolean)
-    .join(', ');
-  return line.length > MAX_NAME_LENGTH ? `${line.slice(0, MAX_NAME_LENGTH)}...` : line;
+    .filter(Boolean);
+  const line = parts.join(', ');
+  if (line.length <= MAX_NAME_LENGTH) return line;
+  const isName = (part: string) => part.startsWith('CN=');
+  const nameFirst = [...parts.filter(isName), ...parts.filter((part) => !isName(part))].join(', ');
+  return `${nameFirst.slice(0, MAX_NAME_LENGTH)}...`;
 }
 
 function isIssuedTo(cert: X509Certificate, host: string): boolean {

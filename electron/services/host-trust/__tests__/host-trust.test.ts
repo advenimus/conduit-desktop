@@ -91,10 +91,10 @@ describe('server identity', () => {
     expect(factsOf('desk.example', SIGNED_PEM)).toMatchObject({ issuer: 'CN=Test CA', self_signed: false });
   });
 
-  it('cuts a long subject the server picked', () => {
+  it('cuts a long subject the server picked, and keeps its name', () => {
     const identity = rdpCertificateIdentity({ host: 'desk.example', port: 3389, hop: 'target', pem: SIGNED_PEM }, IN_DATE);
     expect(identity?.description).toHaveLength(203);
-    expect(identity?.description.endsWith('...')).toBe(true);
+    expect(identity?.description).toMatch(/^CN=desk\.example, OU=x+, .*\.\.\.$/);
   });
 });
 

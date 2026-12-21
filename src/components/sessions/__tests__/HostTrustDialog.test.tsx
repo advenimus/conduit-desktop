@@ -62,6 +62,9 @@ describe("HostTrustDialog", () => {
     expect(screen.getByText("Trust this host key?")).toBeTruthy();
     expect(screen.getByText(NEW_SSH.fingerprint)).toBeTruthy();
     expect(screen.getByText("ssh-ed25519")).toBeTruthy();
+    expect(screen.getByText(/Conduit has no trusted host key for/).textContent).toBe(
+      "Conduit has no trusted host key for web-01.example:22 (Web server) on this device yet.",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Always trust" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("host_trust_respond", { request_id: "q1", answer: "always" }));
