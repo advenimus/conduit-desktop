@@ -33,7 +33,7 @@ async function mainProcessLogin(ctx) {
   const openIds = async () => (await ui.invoke(device, 'open_sessions_list')).map((s) => s.sessionId);
 
   const wrong = await open('not-the-password');
-  ctx.check(wrong.isError && wrong.text.includes('The VNC server did not accept the login. Check the username and password.'), `a wrong password is refused in plain words: ${wrong.text.slice(0, 200)}`);
+  ctx.check(wrong.isError && wrong.text.includes('The VNC server did not accept the login. Check the password.'), `a wrong password is refused in plain words: ${wrong.text.slice(0, 200)}`);
   ctx.checkEqual(await openIds(), [], 'a failed login opens no session');
   ctx.step('a wrong password was refused when the session opened, in plain words');
 
