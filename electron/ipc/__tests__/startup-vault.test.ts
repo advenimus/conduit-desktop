@@ -18,6 +18,8 @@ const world = {
   opened: [] as { source: string; password: string }[],
   lineage: 'L1' as string | null,
   user: 'user-a' as string | null,
+  noKey: false,
+  exposedRemovals: 0,
 };
 
 vi.mock('electron', () => ({ ipcMain: { handle: (c: string, fn: Handler) => handlers.set(c, fn) }, app: { getPath: () => tmp } }));
@@ -31,7 +33,11 @@ vi.mock('../settings.js', () => ({
 }));
 vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
   getAutoUnlockStore: () => ({
-    status: async () => ({ usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' }),
+    status: async () => ({ usable: !world.noKey, reason: world.noKey ? 'no-key' : 'ok', backend: 'keychain', storeName: 'system keychain' }),
+    removeExposed: () => {
+      world.exposedRemovals += 1;
+      return 0;
+    },
     dir: () => tmp,
     sealPassword: async (l: string, userId: string | null, password: string) => {
       world.entries.clear();
@@ -177,6 +183,18 @@ describe('startup vault runtime (docs/AUTO_UNLOCK.md 4.2 to 4.7)', () => {
     expect(await call('vault_startup_plan')).toMatchObject({ kind: 'personal', auto: true, vaultId: 'L1' });
     expect(await call('vault_auto_unlock', { vaultId: 'L1' })).toEqual({ ok: true });
 
+    await lockPersonalVaultOf(fakeState as never, 'L1', 'window-close');
+    sv.noteMainWindowShown(win as never);
+    expect(world.exposedRemovals).toBe(0);
+    world.noKey = true;
+    expect(await call('vault_startup_plan')).toMatchObject({ kind: 'personal', auto: false, vaultId: 'L1' });
+    expect(world.exposedRemovals).toBe(1);
+    expect(world.entries.has('L1')).toBe(true);
+    world.noKey = false;
+    win.sent.pop();
+
+    const { openPersonalAndFinish } = await import('../vault-unlock.js');
+    await openPersonalAndFinish(fakeState as never, { path: WORK, password: 'saved', source: 'auto_unlock' });
     await lockPersonalVaultOf(fakeState as never, 'L1', 'other');
     await lockPersonalVaultOf(fakeState as never, 'L1', 'window-close');
     sv.noteMainWindowShown(win as never);

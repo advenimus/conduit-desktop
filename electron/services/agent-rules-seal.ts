@@ -75,7 +75,7 @@ const widensDefaults = (rules: AgentRules): boolean =>
   rules.allow_external_agents || rules.trusted_vaults.length > 0 || rules.external_agent_mode === 'full_auto' || rules.chat_approval_mode === 'full_auto';
 
 /** Why the rules went back to the ones that ask most. */
-export type RulesReset = 'changed' | 'key_lost' | 'no_key_store';
+export type RulesReset = 'changed' | 'key_lost' | 'key_waiting' | 'no_key_store';
 
 export interface RulesKey {
   /** Null when no key store protects secrets here, or the key could not be opened or made. */
@@ -107,7 +107,7 @@ export function rulesVerdict(stored: AgentRules, tag: unknown, opened: RulesKey)
   });
   // A key store that works on this computer, or did (a saved key, tagged rules), but gives no key now: the file waits for it.
   if (opened.key === null && (opened.storeUsable || opened.keySaved === true || typeof tag === 'string')) {
-    return { rules: SAFE_AGENT_RULES, reset: widensDefaults(stored) ? 'key_lost' : null, write: false, keepFile: true };
+    return { rules: SAFE_AGENT_RULES, reset: widensDefaults(stored) ? (opened.storeUsable ? 'key_lost' : 'key_waiting') : null, write: false, keepFile: true };
   }
   if (opened.key === null) return reset('no_key_store');
   if (opened.made && tag === undefined && !widensDefaults(stored)) return { rules: stored, reset: null, write: true, keepFile: false };
@@ -170,6 +170,12 @@ export function rulesNote(reset: RulesReset): RulesNote {
     return {
       title: TITLE,
       message: `Conduit's agent settings were changed while Conduit was closed, and Conduit did not make that change. ${NOW_SAFE} Turn on what you need in Settings.`,
+    };
+  }
+  if (reset === 'key_waiting') {
+    return {
+      title: 'Agent settings are paused',
+      message: `Conduit can't use the system keychain or keyring at this start, so it could not open the key it checks its agent settings with, and it uses the ones that ask most. ${NOW_SAFE} Your saved agent settings are kept and come back once Conduit can open the key. What you change until then lasts until Conduit quits.`,
     };
   }
   if (reset === 'key_lost') {

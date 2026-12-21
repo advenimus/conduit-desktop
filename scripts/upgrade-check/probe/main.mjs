@@ -26,8 +26,8 @@ const load = (file) => import(pathToFileURL(path.join(code, 'services', file)).h
 
 async function stores() {
   const { platform } = process;
-  const [{ openSecret, sealSecret }, sessionFile, teamKey, autoUnlock, lines] = await Promise.all([
-    load('secure-store/secure-store.js'), load('auth/session-file.js'), load('vault/team-key-store.js'),
+  const [{ openSecret, sealSecret }, { readKeyStore, sealedWithPublicKey }, sessionFile, teamKey, autoUnlock, lines] = await Promise.all([
+    load('secure-store/secure-store.js'), load('secure-store/key-store.js'), load('auth/session-file.js'), load('vault/team-key-store.js'),
     load('vault/auto-unlock-store.js'), load('secure-store/sealed-lines.js'),
   ]);
   const data = path.join(dir, 'app', 'data');
@@ -39,6 +39,19 @@ async function stores() {
     secureStore: safeStorage, platform, env: { LOCALAPPDATA: path.join(dir, 'local') }, dataDir: () => data, excludeFromBackup: async () => {}, now: () => 0,
   });
   return {
+    // Linux: without a key from the keyring everything below would open anywhere, and prove nothing.
+    'key of its own': {
+      seal: async () => {
+        const { usable, reason } = await readKeyStore(safeStorage, platform);
+        if (!usable) throw new Error(`the key store is not usable: ${reason}`);
+        fs.writeFileSync(at('own-key.enc'), await sealSecret(safeStorage, TEXT));
+      },
+      opens: async () => {
+        const sealed = fs.readFileSync(at('own-key.enc'));
+        if (sealedWithPublicKey(sealed, platform)) throw new Error('sealed with the public key');
+        return (await openSecret(safeStorage, sealed, () => {})) === TEXT;
+      },
+    },
     'sign-in session': {
       seal: () => sessionFile.writeSessionFile(safeStorage, platform, at('session.enc'), signIn),
       opens: async () => (await sessionFile.readSessionFile(safeStorage, platform, at('session.enc'))) === signIn,

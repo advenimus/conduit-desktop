@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { vaultLineageToKey } from './biometric-keys.js';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
-import { keyStoreBackend, readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
+import { keyStoreBackend, readKeyStore, sealedWithPublicKey, type KeyStoreSource } from '../secure-store/key-store.js';
 import type { KeyStoreReason } from '../secure-store/key-store-rule.js';
 
 export const AUTO_UNLOCK_SUFFIX = '.auto.enc';
@@ -68,6 +68,8 @@ export interface AutoUnlockStore {
   /** Returns how many entries it removed. */
   removeAll(): number;
   removeAllExcept(keep: string | readonly string[] | null): number;
+  /** Removes every entry sealed with a key anyone has. For a start whose store cannot seal it again. */
+  removeExposed(): number;
 }
 
 function errName(err: unknown): string {
@@ -147,6 +149,21 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     return removeFiles(entries().filter((f) => !kept.has(f)));
   };
 
+  const isExposed = (file: string): boolean => {
+    try {
+      return sealedWithPublicKey(io.readFileSync(file), deps.platform);
+    } catch (err) {
+      console.warn(`${LOG} could not check how a saved unlock is sealed`, { name: errName(err) });
+      return false;
+    }
+  };
+
+  const removeExposed = (): number => {
+    const removed = removeFiles(entries().filter(isExposed));
+    if (removed > 0) console.warn(`${LOG} saved unlocks the key store did not protect were removed`, { count: removed });
+    return removed;
+  };
+
   const ensureDir = async (d: string): Promise<void> => {
     const created = !io.existsSync(d);
     io.mkdirSync(d, { recursive: true, mode: DIR_MODE });
@@ -177,7 +194,7 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     const s = await status();
     const file = fileFor(lineageId);
     if (!s.usable || file === null) {
-      removeAll();
+      if (s.reason !== 'no-key') removeAll();
       console.warn(`${LOG} saved unlock refused: the secret store is not usable`, { reason: s.reason, backend: s.backend });
       return { ok: false, reason: s.reason };
     }
@@ -229,5 +246,5 @@ export function createAutoUnlockStore(deps: AutoUnlockStoreDeps): AutoUnlockStor
     return file !== null && removeFiles([file]) > 0;
   };
 
-  return { status, dir, sealPassword, readPassword, hasEntry, removeEntry, removeAll, removeAllExcept };
+  return { status, dir, sealPassword, readPassword, hasEntry, removeEntry, removeAll, removeAllExcept, removeExposed };
 }

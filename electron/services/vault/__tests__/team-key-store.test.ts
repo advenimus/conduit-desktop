@@ -95,6 +95,23 @@ describe('the team key on Linux with no system keyring', () => {
     expect(await keys.load('user-b')).toEqual(b);
   });
 
+  it('with a keyring that gave no key at this start, nothing is written, what it sealed waits, and a copy anyone can open is held and removed', async () => {
+    store.backend = 'gnome_libsecret';
+    const a = generateIdentityKeyPair().privateDer;
+    const b = generateIdentityKeyPair().privateDer;
+    fs.writeFileSync(keyFile('user-a'), await store.encryptStringAsync(a.toString('base64')));
+    store.publicKeyThisStart = true;
+    fs.writeFileSync(keyFile('user-b'), await store.encryptStringAsync(b.toString('base64')));
+    const keys = make();
+    await keys.sweep();
+    expect(await keys.load('user-a')).toBeNull();
+    expect(await keys.load('user-b')).toEqual(b);
+    await keys.store(a, 'user-c');
+    expect(fs.readdirSync(dir)).toEqual([path.basename(keyFile('user-a'))]);
+    store.publicKeyThisStart = false;
+    expect(await make().load('user-a')).toEqual(a);
+  });
+
   it('an unsealed copy ending in a new line is still found and removed', async () => {
     const { privateDer } = generateIdentityKeyPair();
     fs.writeFileSync(keyFile('user-1'), `${privateDer.toString('base64')}\n`, 'utf-8');

@@ -83,11 +83,14 @@ function fromJson(raw: unknown): LinkRecord | null {
 export function createLinkStore(deps: LinkStoreDeps): LinkStore {
   const fileOf = (account: string) =>
     path.join(deps.dir, `links-${crypto.createHash('sha256').update(account).digest('hex').slice(0, 32)}.sealed`);
-  const canKeep = async () => (await readKeyStore(deps.store, deps.platform)).usable;
+  const verdict = () => readKeyStore(deps.store, deps.platform);
+  const canKeep = async () => (await verdict()).usable;
 
   async function list(account: string): Promise<LinkRecord[]> {
     const file = fileOf(account);
-    if (!fs.existsSync(file) || !(await canKeep())) return [];
+    if (!fs.existsSync(file)) return [];
+    const { usable, reason } = await verdict();
+    if (!usable && reason !== 'no-key') return [];
     const text = await openSecret(deps.store, fs.readFileSync(file), (sealed) => writeAtomic(file, sealed));
     const parsed = JSON.parse(text) as { v?: unknown; links?: unknown };
     if (parsed.v !== FILE_VERSION || !Array.isArray(parsed.links)) return [];

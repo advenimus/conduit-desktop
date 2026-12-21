@@ -7,7 +7,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { openSecret, sealSecret, secureStoreBusy, type SecureStore } from './secure-store.js';
+import { openSecret, sealSecret, type SecureStore } from './secure-store.js';
 
 const KEY_VERSION = 1;
 const KEY_BYTES = 32;
@@ -73,15 +73,13 @@ export async function createLocalKey(store: SecureStore, keyFile: string): Promi
 }
 
 /**
- * The saved key; null when the OS store cannot open it (logging `warning`) or it is not a key.
- * Rejects when the OS store gave no key at this start (`secureStoreBusy`): the saved key may be fine.
- * The key file is left as it is, so nothing saved under it is lost.
+ * The saved key; null when the OS store cannot open it (logging `warning`) or it is not a key. The
+ * key file is left as it is, so nothing saved under it is lost.
  */
 export async function openLocalKey(store: SecureStore, keyFile: string, warning: string): Promise<Buffer | null> {
   try {
     return parseKey(await openSecret(store, fs.readFileSync(keyFile), (sealed) => writeAtomic(keyFile, sealed)));
   } catch (err) {
-    if (secureStoreBusy(err)) throw err;
     console.warn(warning, { name: err instanceof Error ? err.name : 'Error' });
     return null;
   }

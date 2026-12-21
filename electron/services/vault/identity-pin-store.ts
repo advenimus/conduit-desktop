@@ -43,22 +43,24 @@ export function createIdentityPinStore(deps: IdentityPinStoreDeps): IdentityPinS
   let queue: Promise<unknown> = Promise.resolve();
   const fileOf = (account: string) =>
     path.join(deps.dir(), `identity-pins-${crypto.createHash('sha256').update(account).digest('hex').slice(0, 32)}.sealed`);
-  const usable = async () => {
+  const verdict = () => {
     const { store, platform } = deps.source();
-    return (await readKeyStore(store, platform)).usable;
+    return readKeyStore(store, platform);
   };
 
   async function read(account: string): Promise<Pins> {
     const inMemory = held.get(account);
     if (inMemory) return { ...inMemory };
     const file = fileOf(account);
-    if (!fs.existsSync(file) || !(await usable())) return {};
+    if (!fs.existsSync(file)) return {};
+    const { usable, reason } = await verdict();
+    if (!usable && reason !== 'no-key') return {};
     const text = await openSecret(deps.source().store, fs.readFileSync(file), (sealed) => writeAtomic(file, sealed));
     return parsePins(text);
   }
 
   async function write(account: string, pins: Pins): Promise<void> {
-    if (!(await usable())) {
+    if (!(await verdict()).usable) {
       held.set(account, { ...pins });
       return;
     }

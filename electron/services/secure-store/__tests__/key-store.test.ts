@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { keyStoreNoteOnce, readKeyStore } from '../key-store.js';
+import { keyStoreNoteOnce, readKeyStore, sealedWithPublicKey } from '../key-store.js';
 import { fakeSecureStore } from './fake-secure-store.js';
 
 describe('reading the key store of this computer', () => {
@@ -26,6 +26,29 @@ describe('reading the key store of this computer', () => {
     const failing = { ...fakeSecureStore(), isAsyncEncryptionAvailable: async () => { throw new Error('no store'); } };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await readKeyStore(failing, 'darwin')).toMatchObject({ usable: false, reason: 'unavailable' });
+  });
+
+  it('a store that says it is available but seals nothing gave no key at this start', async () => {
+    const store = fakeSecureStore();
+    store.noKeyThisStart = true;
+    expect(await readKeyStore(store, 'darwin')).toEqual({ usable: false, reason: 'no-key', backend: 'keychain' });
+    expect(await readKeyStore(store, 'win32')).toEqual({ usable: false, reason: 'no-key', backend: 'dpapi' });
+  });
+
+  it('on Linux a keyring that gave no key is caught by the public key Chromium seals with instead', async () => {
+    const store = fakeSecureStore();
+    store.publicKeyThisStart = true;
+    expect(await readKeyStore(store, 'linux')).toEqual({ usable: false, reason: 'no-key', backend: 'gnome_libsecret' });
+    store.backend = 'basic_text';
+    expect(await readKeyStore(store, 'linux')).toMatchObject({ usable: false, reason: 'weak' });
+  });
+
+  it('the same tag on macOS and Windows is a key of their own', () => {
+    const sealed = Buffer.from('v10sealed');
+    expect(sealedWithPublicKey(sealed, 'linux')).toBe(true);
+    expect(sealedWithPublicKey(Buffer.from('v11sealed'), 'linux')).toBe(false);
+    expect(sealedWithPublicKey(sealed, 'darwin')).toBe(false);
+    expect(sealedWithPublicKey(sealed, 'win32')).toBe(false);
   });
 
   it('a Linux store with no backend name, or one that throws, counts as unknown', async () => {

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LinkRecord } from '../host-pairing.js';
+import { KEY_CHECK_TEXT } from '../../secure-store/key-store.js';
 import { createLinkStore, KeyStoreUnusableError } from '../link-store.js';
 import { generateKeyPair } from '../noise.js';
 
@@ -16,7 +17,7 @@ function fakeStore(opts: { available?: boolean; backend?: string } = {}) {
     isAsyncEncryptionAvailable: async () => opts.available ?? true,
     getSelectedStorageBackend: () => opts.backend ?? 'gnome_libsecret',
     encryptStringAsync: async (plain: string) => {
-      sealed.push(plain);
+      if (plain !== KEY_CHECK_TEXT) sealed.push(plain);
       return Buffer.from(`sealed:${sealed.length}:${Buffer.from(plain).reverse().toString('base64')}`);
     },
     decryptStringAsync: async (bytes: Buffer) => {

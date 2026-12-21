@@ -192,11 +192,26 @@ describe('seal and read (spec 3.3)', () => {
     expect(await store.readPassword('L1')).toMatchObject({ kind: 'ok', password: 'pw-1' });
   });
 
-  it('refuses to seal when the OS store cannot encrypt, and writes nothing', async () => {
+  it('refuses to seal when the OS store gave no key at this start, and keeps the entries sealed before', async () => {
     const store = createAutoUnlockStore(deps());
-    safe.encryptFails = true;
-    expect(await store.sealPassword('L1', null, 'pw')).toEqual({ ok: false, reason: 'write-failed' });
-    expect(store.hasEntry('L1')).toBe(false);
+    await store.sealPassword('L1', null, 'pw');
+    safe.noKeyThisStart = true;
+    expect(await store.sealPassword('L2', null, 'pw')).toEqual({ ok: false, reason: 'no-key' });
+    expect(store.hasEntry('L2')).toBe(false);
+    safe.noKeyThisStart = false;
+    expect(await store.readPassword('L1')).toMatchObject({ kind: 'ok', password: 'pw' });
+  });
+
+  it('never seals with the public key a Linux keyring that gave no key leaves, and removes only an entry that was', async () => {
+    const store = createAutoUnlockStore(deps({ platform: 'linux' }));
+    await store.sealPassword('L1', null, 'pw');
+    safe.publicKeyThisStart = true;
+    expect(await store.sealPassword('L2', null, 'pw')).toEqual({ ok: false, reason: 'no-key' });
+    expect(store.hasEntry('L2')).toBe(false);
+    fs.writeFileSync(entryFile('L3'), await safe.encryptStringAsync('{}'));
+    expect(store.removeExposed()).toBe(1);
+    expect(store.hasEntry('L3')).toBe(false);
+    expect(store.hasEntry('L1')).toBe(true);
   });
 
   it('a re-seal under basic_text writes nothing and removes the old entry', async () => {
@@ -325,8 +340,8 @@ describe('logs never carry the password', () => {
     const store = createAutoUnlockStore(deps());
     await store.sealPassword('L1', null, 'pw-secret');
     expect(console.info).toHaveBeenCalledWith('[auto-unlock] saved unlock stored', { backend: 'keychain' });
-    safe.encryptFails = true;
-    await store.sealPassword('L1', null, 'pw-secret');
+    const full = recordingFs({ renameSync: () => { throw new Error('disk full'); } });
+    await createAutoUnlockStore(deps({ fs: full.fs })).sealPassword('L1', null, 'pw-secret');
     expect(console.error).toHaveBeenCalledWith('[auto-unlock] saved unlock could not be written', { name: 'Error' });
     const linux = createAutoUnlockStore(deps({ platform: 'linux' }));
     safe.backend = 'basic_text';

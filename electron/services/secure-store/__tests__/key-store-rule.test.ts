@@ -3,6 +3,7 @@ import { judgeKeyStore, keyStoreNote, sessionCopyStep, teamKeyCopyStep, type Key
 
 const PROTECTED: KeyStoreVerdict = { usable: true, reason: 'ok', backend: 'gnome_libsecret' };
 const WEAK: KeyStoreVerdict = { usable: false, reason: 'weak', backend: 'basic_text' };
+const NO_KEY: KeyStoreVerdict = { usable: false, reason: 'no-key', backend: 'gnome_libsecret' };
 const MISSING: KeyStoreVerdict = { usable: false, reason: 'unavailable', backend: 'unknown' };
 
 describe('whether this computer has a key store that protects secrets', () => {
@@ -49,6 +50,13 @@ describe('the saved sign-in session at start', () => {
     expect(sessionCopyStep(MISSING, 'sealed')).toBe('remove');
   });
 
+  it('keeps a sealed copy for a later start when the key store gave no key at this one, but not a copy anyone can open', () => {
+    expect(sessionCopyStep(NO_KEY, 'sealed')).toBe('keep');
+    expect(sessionCopyStep(NO_KEY, 'exposed')).toBe('remove');
+    expect(sessionCopyStep(NO_KEY, 'plain')).toBe('remove');
+    expect(sessionCopyStep(PROTECTED, 'exposed')).toBe('open');
+  });
+
   it('does nothing when there is no copy', () => {
     expect(sessionCopyStep(PROTECTED, 'none')).toBe('nothing');
     expect(sessionCopyStep(WEAK, 'none')).toBe('nothing');
@@ -78,6 +86,13 @@ describe('the saved team key at start', () => {
     expect(teamKeyCopyStep(MISSING, 'sealed')).toBe('keep');
   });
 
+  it('when the key store gave no key at this start, keeps what it sealed and takes away what anyone can open', () => {
+    expect(teamKeyCopyStep(NO_KEY, 'sealed')).toBe('keep');
+    expect(teamKeyCopyStep(NO_KEY, 'exposed')).toBe('open-then-remove');
+    expect(teamKeyCopyStep(NO_KEY, 'plain')).toBe('hold-and-remove');
+    expect(teamKeyCopyStep(PROTECTED, 'exposed')).toBe('open');
+  });
+
   it('does nothing when there is no copy', () => {
     expect(teamKeyCopyStep(PROTECTED, 'none')).toBe('nothing');
     expect(teamKeyCopyStep(WEAK, 'none')).toBe('nothing');
@@ -98,6 +113,12 @@ describe('the note that says why nothing is saved', () => {
     };
     expect(keyStoreNote(WEAK, 'linux')).toEqual(expected);
     expect(keyStoreNote(MISSING, 'linux')).toEqual(expected);
+  });
+
+  it('when the store gave no key at this start, says what is saved is kept and how to get it back', () => {
+    expect(keyStoreNote(NO_KEY, 'linux')).toMatchObject({ title: "Can't open the system keyring", message: expect.stringMatching(/What it saved is kept\. Quit Conduit, open it again, and unlock the keyring/) });
+    expect(keyStoreNote(NO_KEY, 'darwin')).toMatchObject({ title: "Can't open the system keychain", message: expect.stringMatching(/open it again, and allow access/) });
+    expect(keyStoreNote(NO_KEY, 'win32')).toMatchObject({ title: "Can't open the Windows credential store" });
   });
 
   it('on macOS and Windows names their own store', () => {

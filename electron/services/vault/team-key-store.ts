@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { requireAccountId } from './account-id.js';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
-import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
+import { readKeyStore, sealedWithPublicKey, type KeyStoreSource } from '../secure-store/key-store.js';
 import { teamKeyCopyStep, type KeyStoreVerdict, type SavedCopy } from '../secure-store/key-store-rule.js';
 
 const PREFIX = 'conduit-identity-key-';
@@ -71,8 +71,10 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
   const fromDisk = async (userId: string, v: KeyStoreVerdict): Promise<Buffer | null> => {
     const file = fileOf(userId);
     if (!fs.existsSync(file)) return null;
-    const plain = plainKey(fs.readFileSync(file));
-    const copy: SavedCopy = plain === null ? 'sealed' : 'plain';
+    const raw = fs.readFileSync(file);
+    const plain = plainKey(raw);
+    const sealedCopy: SavedCopy = sealedWithPublicKey(raw, deps.source().platform) ? 'exposed' : 'sealed';
+    const copy: SavedCopy = plain === null ? sealedCopy : 'plain';
     switch (teamKeyCopyStep(v, copy)) {
       case 'open':
         return open(file);

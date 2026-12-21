@@ -1,12 +1,13 @@
 /**
  * The saved sign-in session on disk, sealed by the OS secure store. Where the key store does not
  * protect it (key-store-rule.ts), nothing is written and any copy is removed: the user signs in again.
+ * A copy it protects but gave no key for at this start is kept for the next one, until a new sign-in replaces it.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
-import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
+import { readKeyStore, sealedWithPublicKey, type KeyStoreSource } from '../secure-store/key-store.js';
 import { sessionCopyStep, type SavedCopy } from '../secure-store/key-store-rule.js';
 
 function removeFile(file: string): void {
@@ -14,12 +15,12 @@ function removeFile(file: string): void {
 }
 
 /** A saved session is JSON; sealed bytes never parse as JSON. */
-function copyOf(raw: Buffer): SavedCopy {
+function copyOf(raw: Buffer, platform: NodeJS.Platform): SavedCopy {
   try {
     JSON.parse(raw.toString('utf-8'));
     return 'plain';
   } catch {
-    return 'sealed';
+    return sealedWithPublicKey(raw, platform) ? 'exposed' : 'sealed';
   }
 }
 
@@ -41,11 +42,16 @@ export async function writeSessionFile(
   fs.writeFileSync(file, bytes);
 }
 
-/** The saved text, or null when there is none or it was removed. Rejects when the file cannot be opened. */
+/** The saved text, or null when there is none, it was removed, or it waits for a start with a key. Rejects when the file cannot be opened. */
 export async function readSessionFile(store: KeyStoreSource, platform: NodeJS.Platform, file: string): Promise<string | null> {
   if (!fs.existsSync(file)) return null;
   const raw = fs.readFileSync(file);
-  if (sessionCopyStep(await readKeyStore(store, platform), copyOf(raw)) === 'remove') {
+  const step = sessionCopyStep(await readKeyStore(store, platform), copyOf(raw, platform));
+  if (step === 'keep') {
+    console.warn('[auth] the key store gave no key at this start; the saved session is kept');
+    return null;
+  }
+  if (step === 'remove') {
     removeFile(file);
     console.info('[auth] a saved session the key store does not protect was removed');
     return null;

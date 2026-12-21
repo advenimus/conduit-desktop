@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readKeyStore } from '../key-store.js';
 import { sealedStoreKey, type SealedStoreKeyOptions } from '../sealed-store.js';
 import { fakeSecureStore, type FakeSecureStore } from './fake-secure-store.js';
 
@@ -14,7 +15,7 @@ const dataFile = () => path.join(dir, 'store.data');
 const open = (more: Partial<SealedStoreKeyOptions> = {}) =>
   sealedStoreKey({
     secureStore,
-    storeUsable: async () => true,
+    storeUsable: async () => (await readKeyStore(secureStore, 'linux')).usable,
     keyFile,
     hasSaved: () => fs.existsSync(dataFile()),
     warnings: { keyNotOpened: 'key not opened', notOpened: 'not opened', keyNotMade: 'key not made' },
@@ -59,20 +60,20 @@ describe('a sealed store key', () => {
     expect(fs.readFileSync(keyFile())).toEqual(keyBefore);
   });
 
-  it('is not_saved, never offering to delete, when the OS store gave no key at this start; the next start opens it', async () => {
+  it.each(['noKeyThisStart', 'publicKeyThisStart'] as const)('is not_saved, never offering to delete, when the OS store gave no key at this start (%s); the next start opens it', async (why) => {
     const first = open();
     await first.status();
     const key = await first.forWrite();
     fs.writeFileSync(dataFile(), 'saved');
     const keyBefore = fs.readFileSync(keyFile());
-    secureStore.noKeyThisStart = true;
+    secureStore[why] = true;
     const store = open();
     expect(await store.status()).toBe('not_saved');
     const removed = vi.fn();
     expect(await store.startOver(removed)).toBe(false);
     expect(removed).not.toHaveBeenCalled();
     expect(fs.readFileSync(keyFile())).toEqual(keyBefore);
-    secureStore.noKeyThisStart = false;
+    secureStore[why] = false;
     const next = open();
     expect(await next.status()).toBe('saved');
     expect(next.current()).toEqual(key);
@@ -111,7 +112,7 @@ describe('a sealed store key', () => {
 
   it('is not_saved, with no key, when a new key cannot be made', async () => {
     secureStore.encryptFails = true;
-    const store = open();
+    const store = open({ storeUsable: async () => true });
     expect(await store.status()).toBe('saved');
     expect(await store.forWrite()).toBeNull();
     expect(await store.status()).toBe('not_saved');
