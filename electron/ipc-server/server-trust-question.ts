@@ -36,7 +36,7 @@ function certificateLines(identity: ServerIdentity): string[] {
 export function trustQuestionSummary(identity: ServerIdentity): string {
   const ssh = identity.protocol === 'ssh';
   return [
-    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has not trusted this server before.`,
+    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has no trusted ${identityNoun(identity)} for this server on this device yet.`,
     ssh ? `Key: ${identity.description} ${identity.fingerprint}` : `SHA-256: ${identity.fingerprint}`,
     `Allow only if this fingerprint is the one the server's admin gives you.`,
     ...(ssh ? [] : certificateLines(identity)),

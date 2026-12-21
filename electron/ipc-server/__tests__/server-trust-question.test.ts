@@ -17,7 +17,7 @@ const ssh: ServerIdentity = { protocol: 'ssh', hop: 'target', host: 'web', port:
 describe("an agent's question about a server", () => {
   it('puts the fingerprint and the advice before anything the server says about itself', () => {
     expect(trustQuestionSummary(rdp).split('\n')).toEqual([
-      'Trust the certificate of pc01:3389 on this device and connect? Conduit has not trusted this server before.',
+      'Trust the certificate of pc01:3389 on this device and connect? Conduit has no trusted certificate for this server on this device yet.',
       'SHA-256: AA:BB',
       "Allow only if this fingerprint is the one the server's admin gives you.",
       'Warning: It was issued to a name other than pc01. That is common when you connect by IP address or a short name.',
