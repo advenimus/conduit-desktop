@@ -11,6 +11,7 @@ import { emitLockScreen, idleChecks, stubSystemIdle } from '../lib/lifecycle-flo
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { webSessionWithWindowClosed } from '../lib/web-host-scenario.mjs';
 import { agentWebSessionWithWindowClosed } from '../lib/agent-web-host-scenario.mjs';
+import { webPagesRunNoXslt } from '../lib/web-xslt-scenario.mjs';
 import { mainEval } from '../lib/ui.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatsRunWithWindowClosed } from '../lib/tray-chat-scenario.mjs';
@@ -430,5 +431,6 @@ export default {
     { id: 'admin-blocks-trust-ends', title: "A team admin blocking agent trust ends trust on that team's vaults", run: adminBlocksTrustEnds },
     { id: 'web-session-window-closed', title: 'A web page keeps running and is read and screenshotted with the window closed to the tray; reopening shows the same page live', needsBackend: false, run: webSessionWithWindowClosed },
     { id: 'agent-web-session-window-closed', title: 'An agent reads and screenshots a web session of a trusted vault with the window closed to the tray', needsBackend: false, run: agentWebSessionWithWindowClosed },
+    { id: 'web-pages-run-no-xslt', title: 'No web page or cross-site frame runs XSLT, from a script, a stylesheet instruction or a public alert document', needsBackend: false, run: webPagesRunNoXslt },
   ],
 };
