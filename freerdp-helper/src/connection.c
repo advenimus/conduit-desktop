@@ -292,6 +292,13 @@ static BOOL cb_desktop_resize(rdpContext *context) {
     return TRUE;
 }
 
+/* FreeRDP marks the certificate a redirecting server names as accepted. Forget it, so the app decides. */
+static BOOL cb_redirect(freerdp *instance) {
+    rdpSettings *settings = instance->context->settings;
+    return freerdp_settings_set_string(settings, FreeRDP_RedirectionAcceptedCert, NULL) &&
+           freerdp_settings_set_uint32(settings, FreeRDP_RedirectionAcceptedCertLength, 0);
+}
+
 static void cb_post_disconnect(freerdp *instance) {
     if (!instance || !instance->context) return;
 
@@ -381,6 +388,7 @@ freerdp *connection_init(const ConnectConfig *config) {
     instance->PreConnect = cb_pre_connect;
     instance->PostConnect = cb_post_connect;
     instance->PostDisconnect = cb_post_disconnect;
+    instance->Redirect = cb_redirect;
     instance->VerifyCertificateEx = cb_verify_certificate;
     instance->VerifyChangedCertificateEx = cb_verify_changed_certificate;
 
