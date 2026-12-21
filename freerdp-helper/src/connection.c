@@ -458,6 +458,8 @@ freerdp *connection_init(const ConnectConfig *config) {
 
     /* ── Network ── */
     freerdp_settings_set_bool(settings, FreeRDP_NetworkAutoDetect, TRUE);
+    /* The UDP side channel is not built. Left on, it would only move keyboard, mouse and pointer to extra channels. */
+    freerdp_settings_set_bool(settings, FreeRDP_SupportMultitransportUdp, FALSE);
 
     /* ── GFX pipeline (H.264/AVC + progressive codec) ── */
     if (config->enable_gfx) {
