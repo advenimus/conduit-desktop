@@ -1,5 +1,8 @@
 name: Test Windows Build
 
+# Builds and packages the app on each system, starts the package, and checks that secrets saved by
+# the last released Electron still open. Run it by hand on a branch that touches Electron, native
+# modules or packaging. Nothing is signed or published.
 on:
   workflow_dispatch:
 
@@ -10,13 +13,20 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The Electron version of the last release, which people update from.
+  RELEASED_ELECTRON: "44.13.3"
+
 jobs:
   test-windows:
     runs-on: windows-2022
     name: Test Windows (npm ci + build + package)
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       # ── Set up MSVC ────────────────────────────────────────────────────
       - name: Set up MSVC
@@ -77,8 +87,15 @@ jobs:
       - name: Package with electron-builder
         run: npx electron-builder --win --x64 --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Start the packaged app
+        timeout-minutes: 6
+        run: node scripts/packaged-start/check.mjs release/win-unpacked/Conduit.exe
+
+      - name: Open secrets saved by the released Electron
+        timeout-minutes: 10
+        run: node scripts/upgrade-check/run.mjs ${{ env.RELEASED_ELECTRON }}
 
       - name: Show build output
         if: always()
@@ -91,3 +108,87 @@ jobs:
           } else {
             Write-Host "No release directory"
           }
+
+  test-unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Linux
+          - os: macos-15
+            name: macOS
+    runs-on: ${{ matrix.os }}
+    name: Test ${{ matrix.name }} (npm ci + build + package)
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build MCP server
+        working-directory: mcp
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build app
+        run: npm run build
+
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        run: npx electron-builder --linux --x64 --publish never
+
+      # Signed with no identity: the package is only started here, never shipped.
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        run: npx electron-builder --mac --dir --arm64 --publish never -c.mac.identity=- -c.mac.notarize=false -c.mac.timestamp=none
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Install a display and a keyring
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth dbus-x11 gnome-keyring
+
+      - name: Start the packaged app
+        timeout-minutes: 6
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- node scripts/packaged-start/check.mjs release/linux-unpacked/conduit
+          else
+            node scripts/packaged-start/check.mjs release/mac-arm64/Conduit.app/Contents/MacOS/Conduit
+          fi
+
+      # Linux uses a real GNOME keyring. macOS uses Chromium's stand-in key, so it checks the format only.
+      - name: Open secrets saved by the released Electron
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export XDG_CURRENT_DESKTOP=GNOME
+            xvfb-run -a dbus-run-session -- bash -c '
+              eval "$(printf ci | gnome-keyring-daemon --unlock --components=secrets)"
+              node scripts/upgrade-check/run.mjs "$RELEASED_ELECTRON"'
+          else
+            node scripts/upgrade-check/run.mjs "$RELEASED_ELECTRON"
+          fi
+
+      - name: Show build output
+        if: always()
+        run: ls -lh release || true
