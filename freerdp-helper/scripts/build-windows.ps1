@@ -201,14 +201,15 @@ if (Test-Path $OpenSSLMarker) {
     Assert-ExitCode "OpenSSL install"
 
     Pop-Location
-
-    $folders = (& (Join-Path $Prefix "bin\openssl.exe") version -d -e -m) -join "; "
-    Write-Host "  $folders"
-    if (-not $folders -or $folders -match '[A-Za-z]:[\\/]') {
-        Write-Host "Error: OpenSSL would load files from a folder fixed at build time"
-        exit 1
-    }
     Write-Host "  OpenSSL installed to $Prefix"
+}
+
+# Also run on a library built earlier, so a failed check cannot be skipped by starting the build again.
+$folders = (& (Join-Path $Prefix "bin\openssl.exe") version -d -e -m) -join "; "
+Write-Host "  $folders"
+if (-not $folders -or $folders -match '[A-Za-z]:[\\/]') {
+    Write-Host "Error: OpenSSL would load files from a folder fixed at build time"
+    exit 1
 }
 
 # -- 2. Build zlib --------------------------------------------------------

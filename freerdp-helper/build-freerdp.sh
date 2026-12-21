@@ -270,13 +270,17 @@ build_openssl() {
         exit 1
     fi
 
+    echo "  OpenSSL installed to $PREFIX (legacy provider: OK)"
+}
+
+# Also run on a library built earlier, so a failed check cannot be skipped by starting the build again.
+check_openssl_settings_dir() {
     local settings
     settings="$(LD_LIBRARY_PATH="$PREFIX/lib" "$PREFIX/bin/openssl" version -d)"
     if [ "$settings" != "OPENSSLDIR: \"$OPENSSL_SETTINGS_DIR\"" ]; then
         echo "ERROR: OpenSSL reports $settings, expected $OPENSSL_SETTINGS_DIR"
         exit 1
     fi
-    echo "  OpenSSL installed to $PREFIX (legacy provider: OK)"
 }
 
 # ── 2. Build FFmpeg (minimal — just codecs for H.264) ────────────────
@@ -426,6 +430,7 @@ build_freerdp() {
 # ── Run all builds ───────────────────────────────────────────────────
 
 build_openssl
+check_openssl_settings_dir
 build_ffmpeg
 build_freerdp
 
