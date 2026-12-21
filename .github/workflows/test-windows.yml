@@ -171,7 +171,7 @@ jobs:
         timeout-minutes: 6
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a dbus-run-session -- node scripts/packaged-start/check.mjs release/linux-unpacked/conduit
+            scripts/upgrade-check/linux-session.sh node scripts/packaged-start/check.mjs release/linux-unpacked/conduit
           else
             node scripts/packaged-start/check.mjs release/mac-arm64/Conduit.app/Contents/MacOS/Conduit
           fi
@@ -181,10 +181,7 @@ jobs:
         timeout-minutes: 10
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            export XDG_CURRENT_DESKTOP=GNOME
-            xvfb-run -a dbus-run-session -- bash -c '
-              eval "$(printf ci | gnome-keyring-daemon --unlock --components=secrets)"
-              node scripts/upgrade-check/run.mjs "$RELEASED_ELECTRON"'
+            scripts/upgrade-check/linux-session.sh node scripts/upgrade-check/run.mjs "$RELEASED_ELECTRON"
           else
             node scripts/upgrade-check/run.mjs "$RELEASED_ELECTRON"
           fi

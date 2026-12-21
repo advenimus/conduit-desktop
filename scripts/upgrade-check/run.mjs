@@ -4,7 +4,7 @@
 // way round (a downgrade). Run after `tsc -p electron/tsconfig.json`:
 //   node scripts/upgrade-check/run.mjs <old version>
 // On macOS it always uses Chromium's stand-in key, never the Keychain, so it proves the file format
-// only. On Linux it needs a display and an unlocked keyring (see .github/workflows/test-windows.yml).
+// only. On Linux it needs a display and an unlocked keyring (linux-session.sh gives a CI machine both).
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
