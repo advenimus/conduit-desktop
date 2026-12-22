@@ -1,8 +1,8 @@
 // What Conduit tells the user about their Claude Code or Codex install: help to install, update or sign
 // in, and whether a chat may start on the version found (the oldest supported version up to the
-// tested one is supported; an older one starts no chat; a newer one starts with a note).
+// tested one is supported; an older one starts no chat; a newer one starts too).
 
-import { OLDEST_VERSIONS, TESTED_VERSIONS, type ProviderProgram, type VersionJudgement } from './provider-versions.js';
+import { OLDEST_VERSIONS, type ProviderProgram, type VersionJudgement } from './provider-versions.js';
 import type { SignIn } from './sign-in.js';
 
 /** missing: no copy found; otherwise the version judgement. */
@@ -73,7 +73,6 @@ export function isVersionRefusal(message: string): boolean {
 
 export function chatStart(program: ProviderProgram, judgement: InstallJudgement, version: string | null): ChatStart {
   const name = PROGRAM_NAMES[program];
-  const tested = TESTED_VERSIONS[program];
   switch (judgement) {
     case 'missing':
       return { allowed: false, message: `${name} is not installed on this computer. ${INSTALL[program]}` };
@@ -82,10 +81,9 @@ export function chatStart(program: ProviderProgram, judgement: InstallJudgement,
         allowed: false,
         message: `${tooOldStart(program)}${version}. To update, ${UPDATE[program]}, then start the chat again.`,
       };
-    case 'newer':
-      return { allowed: true, note: `${name} ${version} is newer than the version Conduit was tested with (${tested}). If something in this chat looks wrong, this may be why.` };
     case 'unknown':
       return { allowed: true, note: `Conduit could not read the ${name} version, so it cannot say whether this version was tested` };
+    case 'newer':
     case 'tested':
       return { allowed: true };
   }
