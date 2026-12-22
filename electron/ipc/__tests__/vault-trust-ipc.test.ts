@@ -147,6 +147,14 @@ describe('granting trust on this computer', () => {
     expect(sent).toEqual([]);
   });
 
+  it('writes nothing to a team log when a personal vault is not trusted, and refuses a vault that is not open', async () => {
+    await expect(call('vault_trust_grant', { vaultId: 'lin-1', password: 'nope' })).rejects.toThrow("That password didn't work.");
+    for (const vaultId of ['lin-closed', undefined]) await expect(call('vault_trust_grant', { vaultId, password: PASSWORD })).rejects.toThrow(/open|unlock/i);
+    expect(readSettings().trusted_vaults).toEqual([]);
+    expect(audit.logAudit).not.toHaveBeenCalled();
+    expect(audit.recordAudit).not.toHaveBeenCalled();
+  });
+
   it('tells the window, and lists the trusted vaults', async () => {
     const listed = await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
     expect(listed).toEqual([expect.objectContaining({ vaultId: 'lin-1', kind: 'personal' })]);

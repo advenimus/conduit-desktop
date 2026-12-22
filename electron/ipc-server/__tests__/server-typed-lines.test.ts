@@ -249,6 +249,8 @@ describe('text typed into a terminal by an external agent in Full auto', () => {
   it.each([
     ['an exclamation mark', ['!', 'ls\r']],
     ['an exclamation mark after sudo', ['sudo !!\r']],
+    ['an exclamation mark further on, typed in two parts', ['echo !', 'cd\r']],
+    ['the last line with one word swapped', ['^ls^halt -p\r']],
   ])('asks about a command fetched from the history with %s', async (_key, parts) => {
     expect(await asksAtTheLast(parts)).toMatchObject({ reason: 'unreadable' });
   });
@@ -1386,6 +1388,12 @@ describe('a line changed with keys that Conduit cannot follow', () => {
     expect((await nextQuestion()).detail).toMatchObject({ summary: 'systemctl status nginx[edit key]stop nginx [Enter]' });
   });
 
+  it('leaves out the keys pressed before any text', async () => {
+    await passes('\x01', '\x17', 'reboot');
+    void type('\r');
+    expect((await nextQuestion()).detail).toMatchObject({ summary: 'reboot [Enter]', reason: 'restarts' });
+  });
+
   it('names the risk when the text shows it', async () => {
     await passes('rm -rf file', LEFT, 's');
     void type('\r');
@@ -1402,6 +1410,7 @@ describe('a line changed with keys that Conduit cannot follow', () => {
     ['Ctrl+U and Ctrl+K before a new line', ['ls foo', '\x15\x0b', 'ls -la', '\r']],
     ['a line cleared twice, with Ctrl+A and Ctrl+K and with Ctrl+U', ['ls foo', '\x01\x0b', '\x15', 'ls -la', '\r']],
     ['Escape before a line', ['\x1b', 'ls\r']],
+    ['Ctrl+W on an empty line', ['\x17', '\r']],
     ['Escape at the end of a line', ['git st', '\x1b', '\r']],
     ['Ctrl+D in Python, and a command after it', ['print(1)\r', '\x04', 'ls\r']],
     ['Ctrl+Z, and a command after it', ['sleep 100\r', '\x1a', 'bg\r']],

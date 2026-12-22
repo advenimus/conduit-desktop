@@ -56,7 +56,8 @@ const CMDLET = /^([a-z]+)-([a-z]\w*)$/i;
 /** As people write a PowerShell command, so `npm run clear-cache` is none. */
 const CMDLET_AS_WRITTEN = /^[A-Za-z]+-[A-Z]/;
 const ESCAPED_BREAKS = 'nrt';
-const HISTORY = /^!(?:!|-?\d|[a-z?])/i;
+/** What fetches a line of the shell's history or words of it, and what stops that: a backslash, single quotes. PowerShell's `!$name` and the first line of a script fetch none. */
+const HISTORY = /\\[^\n]|'[^'\n]*'|"|^#!|!(?:[\w!?^*%#{[./~]|-\d|:\S|\$(?![\w{?(]))|^\^\S/gm;
 const DRIVE = /^[a-z]:$/;
 const OPTION = /^-|^\/[a-z?]{1,2}(?::|$)/i;
 const FLAG_BUNDLE = /^-[a-z]{1,8}$/i;
@@ -178,8 +179,6 @@ class Reader {
   private bareVariable: number | null = null;
   private powershell = false;
 
-  constructor(private readonly typed: boolean) {}
-
   /** What the command hands on. */
   command(command: Command): ReadonlySet<HandsOn> {
     const { words, given, pipedFrom } = command;
@@ -190,7 +189,6 @@ class Reader {
     const handsOn = new Set<HandsOn>(pipedFrom?.handsOn);
     for (const { what } of given) handsOn.add(what);
     words.forEach((word, i) => {
-      if (this.typed && word.place === 'start' && HISTORY.test(word.text)) this.found.add('unreadable', word.at);
       const taken = word.place === 'start' ? kindOfCmdlet(programs[i]) : null;
       if (taken) this.found.add(KIND_BY_NAME.get(programs[i]) ?? taken, word.at);
       const known = RULES_BY_PROGRAM.get(programs[i]);
@@ -292,6 +290,21 @@ function updatesEveryRow(text: string): number[] {
   return places;
 }
 
+/** Each place where a shell that reads the text as keys fetches from its history: anywhere on a line, in double quotes too. */
+function fetchesFromHistory(text: string): number[] {
+  const places: number[] = [];
+  let inDoubleQuotes = false;
+  for (let match = HISTORY.exec(text); match; match = HISTORY.exec(text)) {
+    const [mark] = match;
+    if (mark === '"') inDoubleQuotes = !inDoubleQuotes;
+    else if (mark.startsWith("'")) {
+      // There, a single quote is a plain character.
+      if (inDoubleQuotes) HISTORY.lastIndex = match.index + 1;
+    } else if (mark !== '#!' && !mark.startsWith('\\')) places.push(match.index);
+  }
+  return places;
+}
+
 /** The kind of a PowerShell command that takes something away; null for any other name. */
 function kindOfCmdlet(name: string): RiskKind | null {
   const [, verb, noun] = CMDLET.exec(name) ?? [];
@@ -304,7 +317,7 @@ function kindOfName(word: string): RiskKind | null {
   return known ?? (CMDLET_AS_WRITTEN.test(word) ? kindOfCmdlet(word) : null);
 }
 
-/** The kind of risk in a command's text, the one that does the most harm; null when there is none. `typed`: a shell reads it as keys, and swaps `!ls` for a command from its history. */
+/** The kind of risk in a command's text, the one that does the most harm; null when there is none. `typed`: a shell reads it as keys, and puts a line from its history in place of `!ls`. */
 export function commandRisk(text: string, typed = false): RiskKind | null {
   return risksIn(text, typed).kind;
 }
@@ -316,7 +329,7 @@ export function commandRisks(text: string, typed = false): readonly RiskPlace[] 
 
 function risksIn(command: string, typed: boolean): Found {
   const text = withPlainBlanks(command);
-  const reader = new Reader(typed);
+  const reader = new Reader();
   readCommands(text, (one) => reader.command(one));
   reader.finish();
   const { found, explained } = reader;
@@ -329,5 +342,6 @@ function risksIn(command: string, typed: boolean): Found {
   }
   for (const { kind, pattern } of TEXT_RULES) for (const { index } of text.matchAll(pattern)) found.add(kind, index);
   for (const at of [...deletesEveryRow(text), ...updatesEveryRow(text)]) found.add('deletes_data', at);
+  if (typed) for (const at of fetchesFromHistory(text)) found.add('unreadable', at);
   return found;
 }

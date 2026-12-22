@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { newRulesKey, oldRulesVerdict, openRulesKey, rulesNote, rulesTag, rulesVerdict, SAFE_AGENT_RULES, type AgentRules, type RulesKey } from '../agent-rules-seal.js';
+import { givesNothingNew, newRulesKey, oldRulesVerdict, openRulesKey, rulesNote, rulesTag, rulesVerdict, SAFE_AGENT_RULES, type AgentRules, type RulesKey } from '../agent-rules-seal.js';
 import { fakeSecureStore, type FakeSecureStore } from '../secure-store/__tests__/fake-secure-store.js';
 
 const KEY = Buffer.alloc(32, 9);
@@ -23,6 +23,27 @@ const widened: ReadonlyArray<readonly [string, Partial<AgentRules>]> = [
   ['new chats start in Full auto', { chat_approval_mode: 'full_auto' }],
   ['Full auto is allowed', { full_auto_allowed: true }],
 ];
+
+describe('a change of the rules', () => {
+  const OTHER_TRUST = { ...TRUST, vaultId: 'v2', path: '/vaults/clinic.conduit' } as const;
+
+  it.each<[string, Partial<AgentRules>, Partial<AgentRules>]>([
+    ['external agents turned on', {}, { allow_external_agents: true }],
+    ['Full auto allowed', {}, { full_auto_allowed: true }],
+    ['external agents from asking for all to asking for changes', { external_agent_mode: 'ask' }, { external_agent_mode: 'ask_for_changes' }],
+    ['external agents from asking for changes to Full auto', { external_agent_mode: 'ask_for_changes' }, { external_agent_mode: 'full_auto' }],
+    ['new chats from asking for changes to Full auto', { chat_approval_mode: 'ask_for_changes' }, { chat_approval_mode: 'full_auto' }],
+    ['new chats to Full auto from no mode saved, which asks for changes', { chat_approval_mode: undefined }, { chat_approval_mode: 'full_auto' }],
+    ['new chats from asking for all to no mode saved', { chat_approval_mode: 'ask' }, { chat_approval_mode: undefined }],
+    ['a vault trusted', {}, { trusted_vaults: [TRUST] }],
+    ['one trusted vault in place of another', { trusted_vaults: [TRUST] }, { trusted_vaults: [OTHER_TRUST] }],
+  ])('gives something new one way, and nothing the other way: %s', (_what, less, more) => {
+    const [narrow, wide] = [{ ...SAFE_AGENT_RULES, ...less }, { ...SAFE_AGENT_RULES, ...more }];
+    expect(givesNothingNew(narrow, wide)).toBe(false);
+    expect(givesNothingNew(wide, narrow)).toBe(narrow.trusted_vaults.length === 0);
+    expect(givesNothingNew(wide, wide)).toBe(true);
+  });
+});
 
 describe('rules changed outside the app', () => {
   it.each(widened)('are reset, and the user is told, when all the change says is that %s', (_what, change) => {

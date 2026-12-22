@@ -252,6 +252,32 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(await takeNote()).toBeNull();
   });
 
+  it('keeps the rights that are left when some are taken away while the key does not open', async () => {
+    await checkedStart();
+    fs.writeFileSync(path.join(dataDir.current, 'agent-rules-2.key'), 'not a sealed key');
+    const paused = await checkedStart();
+    const save = (changes: Record<string, unknown>) => handlers.get('settings_save')!({}, { settings: { ...paused.readSettings(), ...changes } });
+    store.encryptFails = true;
+    await save({ allow_external_agents: true, external_agent_mode: 'ask_for_changes' });
+    store.encryptFails = false;
+    expect(await save({ external_agent_mode: 'ask' })).toBeNull();
+
+    expect((await checkedStart()).readSettings()).toMatchObject({ allow_external_agents: true, external_agent_mode: 'ask' });
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('keeps its key when the user changes the rules while it opens, and makes no new one', async () => {
+    const settings = await checkedStart();
+    const keyFile = path.join(dataDir.current, 'agent-rules-2.key');
+    const before = fs.readFileSync(keyFile);
+    const save = (changes: Record<string, unknown>) => handlers.get('settings_save')!({}, { settings: { ...settings.readSettings(), ...changes } });
+    expect(await save({ allow_external_agents: true })).toBeNull();
+    expect(await save({ allow_external_agents: false, external_agent_mode: 'ask' })).toBeNull();
+    expect(fs.readFileSync(keyFile)).toEqual(before);
+    expect((await checkedStart()).readSettings()).toMatchObject({ allow_external_agents: false, external_agent_mode: 'ask' });
+    expect(await takeNote()).toBeNull();
+  });
+
   it.each([
     ['external agents turned on', { allow_external_agents: true }],
     ['a mode that asks less', { external_agent_mode: 'ask_for_changes' }],

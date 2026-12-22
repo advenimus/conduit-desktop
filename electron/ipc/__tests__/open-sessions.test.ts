@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 
-const { listOpenSessions, pushOpenSessions, sessionsOpenedByUser, takeOverSession, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
+const { ipcMain } = await import('electron');
+const { AppState } = await import('../../services/state.js');
+const { listOpenSessions, pushOpenSessions, registerOpenSessionHandlers, sessionsOpenedByUser, takeOverSession, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
 const { MANUAL, SessionRegistry, externalAgent } = await import('../../services/session-record.js');
 const { SessionDrivers } = await import('../../services/session-drivers.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
@@ -123,6 +125,43 @@ describe('Take over in the list', () => {
     expect(takeOverSession(state, 's-1')).toBe(true);
     expect(await asked).toEqual({ choice: 'deny', note: expect.stringContaining('took over this session') });
     expect(state.approvalQueue.listPending().map((q) => (q.detail as { target?: string }).target)).toEqual(['mine']);
+  });
+});
+
+describe('what the window asks about open sessions', () => {
+  it('lists them, takes one over, hands it back and closes it, and is told of each change', async () => {
+    const mcpConnections = new SessionRegistry();
+    const send = vi.fn();
+    const closeSessions = vi.fn(async () => undefined);
+    const state = {
+      mcpConnections, closeSessions, sessionDrivers: new SessionDrivers(mcpConnections), approvalQueue: new ApprovalQueue(),
+      getMainWindow: () => ({ isDestroyed: () => false, webContents: { send } }),
+    };
+    const instance = vi.spyOn(AppState, 'getInstance').mockReturnValue(state as never);
+    vi.mocked(ipcMain.handle).mockClear();
+    registerOpenSessionHandlers();
+    instance.mockRestore();
+    const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls);
+    const call = (channel: string, args?: unknown) => handlers.get(channel)!({} as never, args);
+
+    mcpConnections.register(record('s-1', 'nas-01', 'ssh', { vault: personal, entryId: 'e-1', openedBy: externalAgent(null) }));
+    const asked = runInSession('s-1', () => state.approvalQueue.ask({
+      kind: 'always_ask',
+      vault: { id: 'lineage-1', name: 'Work' },
+      agent_name: 'Claude Code',
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'always-ask', target: 's-1', summary: 'reboot' },
+    }));
+
+    expect(call('session_take_over', { sessionId: 's-1' })).toBe(true);
+    expect(await asked).toMatchObject({ choice: 'deny' });
+    expect(call('open_sessions_list')).toEqual([expect.objectContaining({ sessionId: 's-1', takenOver: true })]);
+    expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, call('open_sessions_list'));
+    call('session_hand_back', { sessionId: 's-1' });
+    expect(call('open_sessions_list')).toEqual([expect.objectContaining({ sessionId: 's-1', takenOver: false })]);
+    await call('open_session_close', { sessionId: 'gone' });
+    expect(closeSessions).not.toHaveBeenCalled();
+    await call('open_session_close', { sessionId: 's-1' });
+    expect(closeSessions).toHaveBeenCalledWith(['s-1']);
   });
 });
 

@@ -97,6 +97,22 @@ describe('the lines of a stored key file', () => {
     expect(hide(stored, other)).toBe(other);
   });
 
+  it('leaves the first line of an OpenSSH key as ssh-keygen writes it readable, and hides one that says more', () => {
+    const [begin, ...lines] = sshKey().trimEnd().split('\n');
+    const end = lines.pop()!;
+    const [opening, ...rest] = linesOf(lines.join(''), 70);
+    expect(hide([begin, opening, ...rest, end].join('\n'), opening)).toBe(opening);
+    expect(hide([begin, `${opening}Q`, ...rest, end].join('\n'), `${opening}Q`)).toBe(HIDDEN);
+  });
+
+  it('hides a random text behind a long word, and only that', () => {
+    const [word, random] = ['x'.repeat(20), bytes('tail', 40).toString('base64url').slice(0, 48)];
+    const name = `${'monthly-report-of-the-shop-front-for-the-'}office`;
+    const line = (secret: string): string => `${word} ${secret} ${name}`;
+    expect(hide(line(random), `seen: ${line(random)}`)).toBe(`seen: ${HIDDEN}`);
+    expect(hide(line(random), `seen: ${random} ${name}`)).toBe(`seen: ${HIDDEN} ${name}`);
+  });
+
   it('leaves the public half of a stored key readable, also where it repeats lines of the private file', () => {
     const made = ssh2.utils.generateKeyPairSync('rsa', { bits: 2048 });
     const pairs = [generateKeyPairSync('rsa', { modulusLength: 2048 }), generateKeyPairSync('ec', { namedCurve: 'P-521' })]
@@ -231,7 +247,7 @@ describe('ordinary texts beside stored key files', () => {
       ...cut(read('package-lock.json'), 60),
       ...cut(read('electron/ipc-server/server.ts'), 40),
       ...cut(read('docs/FEATURES.md'), 30),
-      ...cut(read('freerdp-helper/build-freerdp.sh'), 10),
+      ...cut(read('scripts/build-linux.sh'), 10),
       ...Array.from({ length: 40 }, (_, i) => log(i)),
       ...Array.from({ length: 10 }, sshKey),
       ...Array.from({ length: 10 }, (_, i) => pem('CERTIFICATE', bytes(`other ${i}`, 1200)) + pem('RSA PRIVATE KEY', bytes(`other key ${i}`, 1191))),
