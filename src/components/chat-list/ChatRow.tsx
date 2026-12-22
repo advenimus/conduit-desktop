@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { IconButton, IconSlot, ListRow, Menu, MenuItem, MenuSeparator, Popover, RevealText, Spinner, StatusText } from "../ui";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { whenLabel, type ChatListEntry } from "../../lib/chatGroups";
 import { Highlighted } from "./Highlighted";
+import { sameRow } from "./sameRow";
 
 interface Point {
   x: number;
@@ -28,11 +29,11 @@ function Leading({ entry }: { entry: ChatListEntry }) {
 }
 
 /** The row's one state on the right: a live spinner, Needs you, Paused, or else when it last changed. */
-function Activity({ entry, now }: { entry: ChatListEntry; now: number }) {
+function Activity({ entry, today }: { entry: ChatListEntry; today: number }) {
   if (entry.activity === "running" && !entry.quiet) return <Spinner label="Running" className="text-ink-muted" />;
   if (entry.activity === "needs_you") return <StatusText tone="warning" icon="hand">Needs you</StatusText>;
   if (entry.activity === "paused") return <StatusText icon="pauseCircle">Paused</StatusText>;
-  return <span className="tabular-nums">{whenLabel(entry.updatedAt, now)}</span>;
+  return <span className="tabular-nums">{whenLabel(entry.updatedAt, today)}</span>;
 }
 
 /** The row's actions as a menu: the "..." button and a right-click on the row open the same one. */
@@ -105,7 +106,7 @@ function Trailing({ entry, actions }: { entry: ChatListEntry; actions: ChatRowAc
 }
 
 /** One chat in the list: open it with a click; pin, archive, rename or delete it from the buttons shown on hover or a right-click. */
-export default function ChatRow({ entry, open, now, actions, query = null }: { entry: ChatListEntry; open: boolean; now: number; actions: ChatRowActions; query?: string | null }) {
+function ChatRow({ entry, open, today, actions, query = null }: { entry: ChatListEntry; open: boolean; today: number; actions: ChatRowActions; query?: string | null }) {
   const [menuAt, setMenuAt] = useState<Point | null>(null);
   return (
     <div
@@ -120,7 +121,7 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
       <ListRow
         selected={open}
         leading={<Leading entry={entry} />}
-        meta={<Activity entry={entry} now={now} />}
+        meta={<Activity entry={entry} today={today} />}
         description={entry.snippet && query ? <Highlighted text={entry.snippet} query={query} /> : entry.scheduleName ? <span data-cv-chat-schedule-name="">{`From ${entry.scheduleName}`}</span> : undefined}
         trailing={<Trailing entry={entry} actions={actions} />}
         trailingOverlay
@@ -144,3 +145,5 @@ export default function ChatRow({ entry, open, now, actions, query = null }: { e
     </div>
   );
 }
+
+export default memo(ChatRow, sameRow);

@@ -24,6 +24,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: (c: string, fn: Handler) => hand
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => path.join(tmp, 'x.sock'), isNamedPipe: () => false }));
 vi.mock('../settings.js', () => ({
   readSettings: () => ({ last_vault_type: null, ...world.settings }),
+  fullAutoAllowed: () => world.settings.full_auto_allowed === true,
   writeSettings: (s: Record<string, unknown>) => {
     world.settings = s;
   },

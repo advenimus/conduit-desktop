@@ -29,17 +29,17 @@ export interface RecoveryStatus {
 }
 
 /** A new passphrase and the backup row it opens. */
-export function newRecoveryBackup(privateDer: Buffer): { passphrase: string; row: Required<RecoveryBackupRow> } {
+export async function newRecoveryBackup(privateDer: Buffer): Promise<{ passphrase: string; row: Required<RecoveryBackupRow> }> {
   const passphrase = generateRecoveryPassphrase();
-  const { encryptedB64, saltB64 } = encryptPrivateKeyForRecovery(privateDer, passphrase);
+  const { encryptedB64, saltB64 } = await encryptPrivateKeyForRecovery(privateDer, passphrase);
   return { passphrase, row: { encrypted_private_key_b64: encryptedB64, kdf_salt_b64: saltB64, kdf_algorithm: RECOVERY_KDF_CODE } };
 }
 
 /** The identity private key from the backup and what the user typed; throws when it does not open. */
-export function openRecoveryBackup(backup: RecoveryBackupRow, typed: string): Buffer {
+export async function openRecoveryBackup(backup: RecoveryBackupRow, typed: string): Promise<Buffer> {
   for (const passphrase of recoveryPassphraseCandidates(typed)) {
     try {
-      return decryptPrivateKeyFromRecovery(backup.encrypted_private_key_b64, backup.kdf_salt_b64, passphrase);
+      return await decryptPrivateKeyFromRecovery(backup.encrypted_private_key_b64, backup.kdf_salt_b64, passphrase);
     } catch {
       // Not this form of the passphrase: try the next one.
     }
@@ -60,7 +60,7 @@ export async function renewRecoveryBackup(ports: RecoveryBackupPorts): Promise<s
   const privateDer = await ports.loadPrivateKey();
   if (privateDer === null) throw new Error('This device has no team key to back up. Set up team access on this device first.');
   try {
-    const { passphrase, row } = newRecoveryBackup(privateDer);
+    const { passphrase, row } = await newRecoveryBackup(privateDer);
     await ports.writeBackup(row);
     return passphrase;
   } finally {

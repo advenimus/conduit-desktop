@@ -4,6 +4,7 @@
 
 import { clickSelector, clickText, mainEval, waitFor, withTimeout } from './ui.mjs';
 import { evaluateIn } from './selectors.mjs';
+import { allowFullAuto } from './settings-flows.mjs';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -62,8 +63,9 @@ export async function selectOption(device, selector, value, { timeoutMs = DEFAUL
 const CHAT_MODE_BUTTON = '[data-cv-chat] button[data-cv-chat-mode-button]';
 const CHAT_MODE_MENU = 'body > div:not([aria-hidden="true"]) [data-cv-chat-mode-menu]';
 
-/** Sets the approval mode of the chat in front: opens the pill's menu, clicks the mode, and waits for the pill to show it. */
+/** Sets the approval mode of the chat in front: opens the pill's menu, clicks the mode, and waits for the pill to show it. Allows Full auto in Settings first when that is the mode. */
 export async function selectChatMode(device, mode, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+  if (mode === 'full_auto') await allowFullAuto(device);
   await clickSelector(device, CHAT_MODE_BUTTON, { timeoutMs });
   await clickSelector(device, `${CHAT_MODE_MENU} [data-cv-chat-mode-option="${mode}"]`, { timeoutMs });
   await waitFor(() => device.page.evaluate(({ button, menu, mode }) => {

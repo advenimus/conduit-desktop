@@ -41,8 +41,10 @@ describe('otherOwner', () => {
   });
 
   it('goes by the chat id, not its name', () => {
-    expect(otherOwner(RECORDS.get('shell'), { id: CHAT_A.id, name: 'Renamed' })).toBeNull();
-    expect(otherOwner(RECORDS.get('shell'), { id: 'chat-c', name: CHAT_A.name })).toEqual(CHAT_A);
+    const renamed = { id: CHAT_A.id, name: 'Renamed' };
+    const sameName = { id: 'chat-c', name: CHAT_A.name };
+    expect(otherOwner(RECORDS.get('shell'), renamed)).toBeNull();
+    expect(otherOwner(RECORDS.get('shell'), sameName)).toEqual(CHAT_A);
   });
 });
 

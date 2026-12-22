@@ -1,5 +1,5 @@
 {
-  "about": "Words the host sends a phone, from the same pure modules as the desktop: approval modes with hints (host.info newChat.modes, chat.settings modes), New chat examples, a question card's title and Why line for given question fields (each question's title and why; an always-ask question's detail `reason` gives its Why line, and a type_secret `reason` its title, while an unknown reason is ignored), and how a failed answer's message splits at the Details marker (note: the message; text and detail: the two parts).",
+  "about": "Words the host sends a phone, from the same pure modules as the desktop: approval modes with hints (host.info newChat.modes, chat.settings modes), New chat examples, a question card's title and Why line for given question fields (each question's title and why; an always-ask question's detail `reason` gives its Why line, and a type_secret `reason` its title, while an unknown reason is ignored; a risky command's reason is its kind of risk), and how a failed answer's message splits at the Details marker (note: the message; text and detail: the two parts).",
   "modes": [
     {
       "value": "ask",
@@ -14,7 +14,7 @@
     {
       "value": "full_auto",
       "label": "Full auto",
-      "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+      "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
     }
   ],
   "examples": [
@@ -151,6 +151,150 @@
       },
       "title": "Run a script in the page on Portal?",
       "why": "A secret was typed into this page or the one before it, and this could show it to the agent, so this always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "wipes_disk"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This can wipe a disk, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "deletes_data"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This deletes data in a database, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "destroys_infrastructure"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This destroys infrastructure or Git history, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "runs_hidden_code"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This runs code it downloads or hides, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "deletes_files"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This deletes files, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "cuts_access"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This can cut off access to the machine, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "changes_users"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This changes users or opens permissions, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "stops_service"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This stops a service or removes containers, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "restarts"
+      },
+      "title": "Run a command on web-01?",
+      "why": "This restarts or shuts down the machine, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "unreadable"
+      },
+      "title": "Run a command on web-01?",
+      "why": "Conduit cannot tell what this command runs, so it always asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "full_auto",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_execute",
+        "target": "web-01",
+        "reason": "not_checked"
+      },
+      "title": "Run a command on web-01?",
+      "why": "Conduit could not check this command, so it asks."
+    },
+    {
+      "kind": "always_ask",
+      "mode": "ask_for_changes",
+      "detail": {
+        "type": "tool_call",
+        "tool": "terminal_send_keys",
+        "target": "web-01",
+        "reason": "deletes_files"
+      },
+      "title": "Type keys on web-01?",
+      "why": "This deletes files, so it always asks."
     }
   ],
   "details": [

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -82,6 +82,56 @@ describe('saved screenshot files', () => {
     const gone = { kind: 'removed', reason: 'gone' };
     expect(shots.load(key, CHAT, odd)).toEqual({ ...odd, images: [gone, gone, gone, { kind: 'image', mediaType: 'image/png', data: 'AAAA' }] });
     expect(fs.existsSync(outside)).toBe(true);
+  });
+
+  it('names a picture whose line, written by an older Conduit, does not say what it is, opening its file once', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-shots-'));
+    const shots = chatScreenshots(() => dir, () => 40 * DAY);
+    const key = crypto.randomBytes(32);
+    const event = { type: 'tool_result', id: 't', output: '', isError: false, images: [{ kind: 'image', mediaType: 'image/webp', data: 'AAAA' }] } as const;
+    const stored = shots.store(key, CHAT, event as unknown as ChatEvent, 39 * DAY);
+    const older = mapImages(stored, (image) => ({ kind: 'saved', shot: (image as { shot: string }).shot }));
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    try {
+      const names = { ...event, images: [{ kind: 'image', mediaType: 'image/webp' }] };
+      expect(shots.names(key, CHAT, older)).toEqual(names);
+      expect(shots.names(key, CHAT, older)).toEqual(names);
+      expect(readFile).toHaveBeenCalledTimes(1);
+      expect(shots.load(key, CHAT, older)).toEqual(event);
+    } finally {
+      readFile.mockRestore();
+    }
+  });
+
+  it('forgets what a picture is with its file: one put back is opened again', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-shots-'));
+    let now = 40 * DAY;
+    const shots = chatScreenshots(() => dir, () => now);
+    const key = crypto.randomBytes(32);
+    const event = { type: 'tool_result', id: 't', output: '', isError: false, images: [{ kind: 'image', mediaType: 'image/webp', data: 'AAAA' }] } as const;
+    const older = mapImages(shots.store(key, CHAT, event as unknown as ChatEvent, 39 * DAY), (image) => ({ kind: 'saved', shot: (image as { shot: string }).shot }));
+    const [file] = fs.readdirSync(dir).map((name) => path.join(dir, name));
+    const bytes = fs.readFileSync(file);
+    const expire = (drop: () => void) => () => {
+      now = 80 * DAY;
+      drop();
+      now = 40 * DAY;
+    };
+    const drops = [() => void shots.remove(CHAT), () => void shots.remove(null), expire(shots.dropExpired), expire(() => void shots.names(key, CHAT, older))];
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    try {
+      for (const drop of drops) {
+        shots.names(key, CHAT, older);
+        drop();
+        expect(fs.existsSync(file)).toBe(false);
+        fs.writeFileSync(file, bytes);
+        readFile.mockClear();
+        shots.names(key, CHAT, older);
+        expect(readFile).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      readFile.mockRestore();
+    }
   });
 
   it('keeps a picture already removed as it is, and stores one that is not a picture as gone', () => {

@@ -361,7 +361,7 @@ describe('stopping a reply', () => {
 describe("the chat's tool calls ask the user", () => {
   type CanUse = (name: string, input: unknown, opts: unknown) => Promise<Record<string, unknown>>;
   const askOpts = (toolUseID: string) => ({ signal: new AbortController().signal, suggestions: [], toolUseID });
-  const covers = (passes: ToolCallPasses, token: string) => passes.covers(token, { tool: 'echo', toolClass: 'always-ask', vaultId: 'vault-a', targetId: null });
+  const covers = (passes: ToolCallPasses, token: string) => passes.covers(token, { tool: 'echo', toolClass: 'always-ask', vaultId: 'vault-a', targetId: null, riskyText: null, inputs: 0 });
 
   function asking(fake: FakeQuery) {
     const queue = new ApprovalQueue();

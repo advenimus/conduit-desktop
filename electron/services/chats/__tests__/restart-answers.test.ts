@@ -34,6 +34,15 @@ describe('an answer carried over a restart', () => {
     expect(answers.take('chat-1', CALL)).toEqual({ choice: 'once' });
   });
 
+  it('covers a risky command only for the same text: an entry edited since asks again', () => {
+    const answers = new RestartAnswers();
+    const saved: RestartCall = { tool: 'command_execute', input: { entry_id: 'e1' }, vaultId: 'vault-a', kind: 'always_ask', riskyText: 'rm old.txt' };
+    answers.carry('chat-1', saved, { choice: 'once' });
+    expect(answers.take('chat-1', { ...saved, riskyText: 'rm -rf /srv' })).toBeNull();
+    expect(answers.take('chat-1', { ...saved, riskyText: null })).toBeNull();
+    expect(answers.take('chat-1', saved)).toEqual({ choice: 'once' });
+  });
+
   it('tells arrays from objects and keeps their order', () => {
     const answers = new RestartAnswers();
     answers.carry('chat-1', { ...CALL, input: { keys: ['a', 'b'] } }, { choice: 'once' });

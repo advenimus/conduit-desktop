@@ -19,15 +19,17 @@ const OK = { type: 'Success' as const, payload: { ran: true } };
 const LOCKED = { type: 'Error' as const, payload: { code: 'VAULT_LOCKED', message: 'locked' } };
 const EXECUTE = { type: 'TerminalExecute', payload: { session_id: 'session-1', command: 'df -h' }, token: 'chat-token' };
 
-function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null; asksItself?: boolean; mode?: ApprovalMode; asset?: string | null; provider?: 'claude' | 'codex' } = {}) {
+function setup(opts: { toolClass?: ToolClass; vault?: () => typeof VAULT | null; asksItself?: boolean; mode?: ApprovalMode; asset?: string | null; provider?: 'claude' | 'codex'; riskyText?: () => string | null } = {}) {
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
   const book = passes.register('chat-token', () => CHAT, opts.provider);
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   rules.begin(CHAT.id, opts.mode ?? 'ask', () => {});
   const deps: ChatGateDeps = {
     passes,
     classOf: () => opts.toolClass ?? 'act',
+    riskyText: opts.riskyText ?? (() => null),
+    inputs: () => 0,
     questionVault: opts.vault ?? (() => VAULT),
     target: () => 'session-1',
     asset: () => (opts.asset === undefined ? 'entry:web-01' : opts.asset),
@@ -165,6 +167,23 @@ describe("a request from a chat's session token", () => {
     queue.answer(queue.listPending()[0].request_id, { choice: 'once' });
     expect(await result).toEqual(LOCKED);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('asks again when the risky command changed while the user answered, and runs only what the last answer saw', async () => {
+    let text = 'rm notes.txt';
+    const { queue, next, run } = setup({ toolClass: 'always-ask', mode: 'full_auto', riskyText: () => text });
+    const result = run();
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    const [first] = queue.listPending();
+    text = 'rm -rf /srv';
+    queue.answer(first.request_id, { choice: 'once' });
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    const [second] = queue.listPending();
+    expect(second.request_id).not.toBe(first.request_id);
+    expect(next).not.toHaveBeenCalled();
+    queue.answer(second.request_id, { choice: 'once' });
+    expect(await result).toEqual(OK);
+    expect(next).toHaveBeenCalledTimes(1);
   });
 
   it('takes the question down when the caller stops waiting', async () => {

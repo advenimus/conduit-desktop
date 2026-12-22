@@ -84,7 +84,7 @@ const allSteps: OnboardingStep[] = [
     details: [
       "Ask: every action asks you first",
       "Ask for changes: looking is free, changes ask you",
-      "Full auto: it runs without asking, but deleting an entry or revealing a secret always asks",
+      "Full auto: it runs without asking, but risky actions such as deleting files or revealing a secret always ask",
       "Every chat is saved, encrypted, on this computer",
     ],
     media: image(chatApprovalImage, chatApprovalLightImage),

@@ -26,7 +26,7 @@ function actions(): ChatRowActions {
 }
 
 function show(e: ChatListEntry, a: ChatRowActions) {
-  render(<ChatRow entry={e} open={false} now={NOW} actions={a} />);
+  render(<ChatRow entry={e} open={false} today={NOW} actions={a} />);
   return screen.getByTitle(e.title);
 }
 

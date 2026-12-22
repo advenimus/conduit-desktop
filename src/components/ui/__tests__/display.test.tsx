@@ -25,8 +25,16 @@ describe("Spinner", () => {
     const { container } = render(<Spinner />);
     const svg = container.querySelector("svg") as SVGElement;
     expect(svg).toHaveAttribute("aria-hidden", "true");
-    expect(svg.getAttribute("class")).toContain("animate-spin");
     expect(container.querySelector("[role=status]")).toBeNull();
+  });
+
+  it("turns a plain element around the icon, never the svg, and stands still for reduced motion", () => {
+    const { container } = render(<Spinner text="Loading..." />);
+    const turning = container.querySelector(".animate-spin");
+    expect(turning).toBeInstanceOf(HTMLElement);
+    expect(turning).toHaveClass("motion-reduce:animate-none");
+    expect([...turning!.children].map((child) => child.tagName)).toEqual(["svg"]);
+    expect(turning).toHaveTextContent("");
   });
 
   it("with a label it is an image with that name", () => {

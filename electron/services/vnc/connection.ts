@@ -131,10 +131,14 @@ export class VncConnection {
     return { width, height, rgba: this.framebuffer.toRgba(this.client.colorMap) };
   }
 
-  /** The area of the current picture as RGBA, 4 bytes a pixel, alpha 255. */
+  /**
+   * The area of the current picture as RGBA, 4 bytes a pixel, alpha 255. In memory of its own: a window
+   * is sent all the memory under a buffer, and the library's small ones share Node's pool.
+   */
   rgba(area: Area): Buffer {
     if (!this.framebuffer) return Buffer.alloc(0);
-    return this.framebuffer.toRgba(this.client.colorMap, area);
+    const pixels = this.framebuffer.toRgba(this.client.colorMap, area);
+    return pixels.length === pixels.buffer.byteLength ? pixels : Buffer.from(new Uint8Array(pixels).buffer);
   }
 
   /** Hears the areas of the screen each update changed, once there is a picture. */

@@ -8,7 +8,7 @@ import type { ChatEvent } from '../chat-events.js';
 const call = (over: Partial<ChatCall> = {}): ChatCall => ({ toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01', ...over });
 
 function started(mode: 'ask' | 'ask_for_changes' | 'full_auto') {
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   const events: ChatEvent[] = [];
   rules.begin('chat-1', mode, (e) => events.push(e));
   return { rules, events };
@@ -79,6 +79,39 @@ describe('what each mode asks in a chat', () => {
     const { rules } = started('full_auto');
     rules.end('chat-1');
     expect(rules.decide('chat-1', call({ toolClass: 'look' }))).toBe('ask_normal');
+  });
+});
+
+describe('Full auto while it is locked', () => {
+  const FULL_AUTO_LOCKED = 'Full auto is locked. Allow it in Settings, Chats and agents.';
+
+  it('is refused for a chat that is told of no setting, which keeps the mode it has', () => {
+    const rules = new ChatApprovals();
+    rules.begin('chat-1', 'ask', () => {});
+    expect(() => rules.setMode('chat-1', 'full_auto')).toThrow(FULL_AUTO_LOCKED);
+    expect(rules.modeOf('chat-1')).toBe('ask');
+    rules.setMode('chat-1', 'ask_for_changes');
+    expect(rules.modeOf('chat-1')).toBe('ask_for_changes');
+  });
+
+  it('starts and is recorded as Ask for changes, and does not become Full auto by itself once it is allowed', () => {
+    let allowed = false;
+    const rules = new ChatApprovals(() => allowed);
+    const events: ChatEvent[] = [];
+    rules.begin('chat-1', 'full_auto', (e) => events.push(e));
+    expect(events).toEqual([{ type: 'approval_mode', mode: 'ask_for_changes' }]);
+    allowed = true;
+    expect(rules.modeOf('chat-1')).toBe('ask_for_changes');
+  });
+
+  it('can be left for Ask for changes, which is then recorded', () => {
+    let allowed = true;
+    const rules = new ChatApprovals(() => allowed);
+    const events: ChatEvent[] = [];
+    rules.begin('chat-1', 'full_auto', (e) => events.push(e));
+    allowed = false;
+    rules.setMode('chat-1', 'ask_for_changes');
+    expect(events.at(-1)).toEqual({ type: 'approval_mode', mode: 'ask_for_changes' });
   });
 });
 

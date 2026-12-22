@@ -29,7 +29,7 @@ import {
 } from './backup-restore-app.js';
 import { handleChannel, type ChannelOptions } from './sync-errors.js';
 import type { IpcArgs } from './sync-args.js';
-import { personalTarget, unlockedPersonalTarget } from './personal-target.js';
+import { personalTarget, unlockedPersonalTarget, type PersonalTarget } from './personal-target.js';
 import type { CloudSyncService } from '../services/vault/cloud-sync.js';
 
 const RESTORE_CHANNEL_OPTIONS: ChannelOptions = { prefix: '[cloud-sync]', genericMessage: RESTORE_GENERIC_MESSAGE };
@@ -86,6 +86,26 @@ function cloudOf(state: AppState, args: unknown): CloudSyncService {
   return state.backupSlotOf(personalTarget(state, args).vault).cloudSync;
 }
 
+/** Turns cloud backup of an open vault on, in the vault and in its service. */
+function startCloudBackup(state: AppState, target: PersonalTarget, userId: string, masterPassword: string): void {
+  target.vault.setCloudSyncEnabled(true);
+  state.backupSlotOf(target.vault).cloudSync.configure({
+    userId,
+    vaultId: target.vault.getVaultId(),
+    masterPassword,
+    vaultPath: target.path,
+    enabled: true,
+    snapshot: backupSnapshot(state, target.lineageId) ?? undefined,
+  });
+  rebuildMutationCallback(state, target.vault);
+}
+
+function stopCloudBackup(state: AppState, target: PersonalTarget): void {
+  if (target.vault.isUnlocked()) target.vault.setCloudSyncEnabled(false);
+  state.backupSlotOf(target.vault).cloudSync.disable();
+  rebuildMutationCallback(state, target.vault);
+}
+
 export function registerCloudSyncHandlers(): void {
   const state = AppState.getInstance();
 
@@ -118,26 +138,14 @@ export function registerCloudSyncHandlers(): void {
     // Plan gate: whole-file cloud backup is a Pro and Team feature.
     requireCloudBackupPlan(await reloadedAuthState(state), readSettings(), CLOUD_BACKUP_PLAN_MESSAGE);
 
-    target.vault.setCloudSyncEnabled(true);
-    slot.cloudSync.configure({
-      userId: authState.user.id,
-      vaultId: target.vault.getVaultId(),
-      masterPassword: slot.currentMasterPassword,
-      vaultPath: target.path,
-      enabled: true,
-      snapshot: backupSnapshot(state, target.lineageId) ?? undefined,
-    });
-    rebuildMutationCallback(state, target.vault);
+    startCloudBackup(state, target, authState.user.id, slot.currentMasterPassword);
 
     if (vaultHasContent(target.vault)) await slot.cloudSync.syncNow();
   });
 
   /** Disable cloud backup of the vault named, and clear its preference. */
   ipcMain.handle('cloud_sync_disable', async (_e, args: unknown) => {
-    const target = personalTarget(state, args);
-    if (target.vault.isUnlocked()) target.vault.setCloudSyncEnabled(false);
-    state.backupSlotOf(target.vault).cloudSync.disable();
-    rebuildMutationCallback(state, target.vault);
+    stopCloudBackup(state, personalTarget(state, args));
   });
 
   /** Back up the vault named now. */
@@ -148,14 +156,28 @@ export function registerCloudSyncHandlers(): void {
   /** Restore the latest cloud copy (plan checked; rollback or new vault when the engine runs it). */
   handleChannel(ipcMain, 'cloud_vault_restore', (a) => restoreLatestCloudVault(state, a), RESTORE_CHANNEL_OPTIONS);
 
-  /** Delete the cloud copy of the vault named from storage, and turn its cloud backup off. */
+  /**
+   * Delete the cloud copy of the vault named from storage, and turn its cloud backup off. Off first: the
+   * delete can wait long for an upload, and a lock meanwhile would leave the backup on, to send it all again.
+   */
   ipcMain.handle('cloud_vault_delete', async (_e, args: unknown) => {
     const target = personalTarget(state, args);
     const { cloudSync } = state.backupSlotOf(target.vault);
-    await cloudSync.deleteCloudVault();
-    cloudSync.disable();
-    rebuildMutationCallback(state, target.vault);
-    if (target.vault.isUnlocked()) target.vault.setCloudSyncEnabled(false);
+    const wasOn = cloudSync.getState().enabled;
+    const deleting = cloudSync.deleteCloudVault();
+    stopCloudBackup(state, target);
+    try {
+      await deleting;
+    } catch (err) {
+      const { user } = state.authService.getAuthState();
+      const password = target.vault.isUnlocked() ? state.backupSlotOf(target.vault).currentMasterPassword : null;
+      if (wasOn && user && password) {
+        startCloudBackup(state, target, user.id, password);
+        // An edit made while the backup was off is not lost.
+        state.backupSlotOf(target.vault).cloudSync.notifyMutation();
+      }
+      throw err;
+    }
   });
 
   /** Versioned backup snapshots of the vault named. */

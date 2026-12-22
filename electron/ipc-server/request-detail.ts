@@ -6,7 +6,8 @@
 
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { ToolCallDetail } from '../services/approval-queue.js';
-import { requestTool } from './request-classes.js';
+import { requestRisk, requestTool } from './request-classes.js';
+import { EMPTY_LINE, runOf, shownText, type TypedLine } from './typed-lines.js';
 
 /** The longest summary a short view (the tray, a phone list) may show whole. */
 export const SUMMARY_MAX = 300;
@@ -14,12 +15,19 @@ export const SUMMARY_MAX = 300;
 export interface DetailLookups {
   sessionName(sessionId: string): string | null;
   entryName(entryId: string): string | null;
+  /** The text of the saved command the request runs (savedCommandOf); absent or null when it runs none. */
+  readonly savedCommand?: string | null;
+  /** What was typed into the request's session and not sent yet (typed-lines.ts). Absent: nothing. */
+  readonly typedBefore?: TypedLine;
+  /** The keys as the agent wrote them, escapes and all; absent or null: they are read from the request's bytes. */
+  readonly keys?: string | null;
 }
 
 type Payload = Record<string, unknown>;
 
 const SESSION_FIELDS = ['session_id', 'connection_id'] as const;
-const ENTRY_FIELDS = ['entry_id', 'id', 'credential_id', 'secret_id', 'article_id'] as const;
+/** An article comes first: a request that names one acts on it, whatever asset it names beside it. */
+const ENTRY_FIELDS = ['article_id', 'entry_id', 'id', 'credential_id', 'secret_id'] as const;
 const TEXT_FIELDS = ['command', 'text', 'url', 'code', 'query', 'name'] as const;
 const KEY_BYTES = new Set(['TerminalSendKeys', 'TerminalWrite']);
 const KEY_PRESSES = new Set(['WebSessionSendKey', 'RdpSendKey', 'VncSendKey']);
@@ -119,9 +127,39 @@ export function requestSummary(type: string, payload: Payload): string | null {
   return firstOf(payload, TEXT_FIELDS);
 }
 
+/** Typed text with each Enter as a word, as a key press on a remote screen shows it, and what follows it on its own line. */
+function withEnters(typed: string): string {
+  const lines = typed.split('\r');
+  const last = lines.pop();
+  return [...lines.map((line) => (line === '' ? '[Enter]' : `${line} [Enter]`)), ...(last ? [last] : [])].join('\n');
+}
+
+/** What the question says is run or typed: a line typed in parts whole, and its Enter as a word. */
+function shownSummary(request: { type: string; payload?: Payload }, own: string | null, typedBefore: TypedLine): string | null {
+  return asShown(request, runOf(request, typedBefore) === null ? own : afterLine(request, own, typedBefore));
+}
+
+function asShown(request: { type: string }, text: string | null): string | null {
+  return text !== null && KEY_BYTES.has(request.type) ? withEnters(text) : text;
+}
+
+/** `own`, the request's own words, after what was typed before it. */
+function afterLine(request: { type: string }, own: string | null, typedBefore: TypedLine): string | null {
+  const before = shownText(typedBefore);
+  if (before === '') return own;
+  if (request.type === 'TerminalExecute') return `${before}\n${own}`;
+  return KEY_PRESSES.has(request.type) ? `${before} [${own}]` : `${before}${own}`;
+}
+
 /** Whether a short view has to cut the summary. */
 export function summaryCut(summary: string | null): boolean {
   return summary !== null && summary.length > SUMMARY_MAX;
+}
+
+/** The text a question about a secret shows: the whole line the secret becomes part of, sent or not, with its ref in place of the value. */
+export function textAroundSecret(request: { type: string; payload?: Payload }, typedBefore: TypedLine): { summary: string | null; summary_cut: boolean } {
+  const summary = asShown(request, afterLine(request, requestSummary(request.type, request.payload ?? {}), typedBefore));
+  return { summary, summary_cut: summaryCut(summary) };
 }
 
 export function describeRequest(
@@ -130,7 +168,10 @@ export function describeRequest(
   names: DetailLookups,
 ): ToolCallDetail {
   const payload = request.payload ?? {};
-  const summary = requestSummary(request.type, payload);
+  const savedCommand = names.savedCommand ?? null;
+  const typedBefore = names.typedBefore ?? EMPTY_LINE;
+  const summary = savedCommand ?? shownSummary(request, str(names.keys) ?? requestSummary(request.type, payload), typedBefore);
+  const risk = requestRisk(request, savedCommand, typedBefore);
   return {
     type: 'tool_call',
     tool: requestTool(request.type) ?? request.type,
@@ -138,5 +179,6 @@ export function describeRequest(
     target: targetOf(request.type, payload, names),
     summary,
     summary_cut: summaryCut(summary),
+    ...(risk !== null && { reason: risk.reason }),
   };
 }

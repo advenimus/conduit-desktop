@@ -9,11 +9,11 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const settings = vi.hoisted(() => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }));
+const settings = vi.hoisted(() => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }));
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }), fullAutoAllowed: () => settings.full_auto_allowed === true }));
 
 const { handleRequest } = await import('../server.js');
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');

@@ -85,6 +85,46 @@ export async function setAllowExternalAgents(device, on) {
   return before;
 }
 
+const FULL_AUTO_SWITCH = `${SETTINGS_ROOT} [data-cv-full-auto-setting]`;
+const FULL_AUTO_DIALOG = '[data-cv-full-auto-dialog]';
+const FULL_AUTO_SUBMIT = `${FULL_AUTO_DIALOG} button[type="submit"]`;
+
+/** AI tab: whether "Allow Full auto" shows on; null while the switch is not on the screen. */
+export function fullAutoSwitchOn(device) {
+  return withTimeout(device.page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    return el && el.getAttribute('aria-checked') === 'true';
+  }, FULL_AUTO_SWITCH), 10_000, `${device.name}: read the Allow Full auto switch`);
+}
+
+const allowButtonDisabled = (device) => device.page.evaluate((sel) => document.querySelector(sel)?.disabled ?? null, FULL_AUTO_SUBMIT);
+
+/** With Settings open on the switch, which is off: the switch, the box in the warning, then its button. `beforeTick` runs while the warning shows and its button still waits for the box. */
+export async function allowThroughTheWarning(device, { beforeTick = async () => {} } = {}) {
+  await clickSelector(device, FULL_AUTO_SWITCH);
+  await waitFor(async () => (await allowButtonDisabled(device)) === true, { timeoutMs: 10_000, label: `${device.name}: Allow Full auto waits for its box` });
+  await beforeTick();
+  await setCheckbox(device, 'I understand that agents can change things', true, { scope: FULL_AUTO_DIALOG });
+  await waitFor(async () => (await allowButtonDisabled(device)) === false, { timeoutMs: 10_000, label: `${device.name}: Allow Full auto can be clicked` });
+  await clickSelector(device, FULL_AUTO_SUBMIT);
+  await waitFor(() => fullAutoSwitchOn(device), { timeoutMs: 10_000, label: `${device.name}: Full auto allowed` });
+}
+
+/** AI tab: allows Full auto as the user does. Does nothing when it shows on. */
+export async function allowFullAuto(device) {
+  await openSettings(device, 'ai/agent');
+  if (!(await fullAutoSwitchOn(device))) await allowThroughTheWarning(device);
+  await cancelSettings(device);
+}
+
+/** AI tab: turns "Allow Full auto" off. It acts at once, so Settings is closed with Cancel. */
+export async function lockFullAuto(device) {
+  await openSettings(device, 'ai/agent');
+  await clickSelector(device, FULL_AUTO_SWITCH);
+  await waitFor(async () => !(await fullAutoSwitchOn(device)), { timeoutMs: 10_000, label: `${device.name}: Full auto locked` });
+  await cancelSettings(device);
+}
+
 const EXTERNAL_AGENT_MODE_SELECT = 'select[aria-label="External agent approval mode"]';
 
 /** AI tab: the external agent approval mode the select shows ('ask', 'ask_for_changes' or 'full_auto'). */
@@ -99,8 +139,9 @@ export async function externalAgentModeShown(device) {
   return value;
 }
 
-/** AI tab: picks the external agent approval mode, then Save. Returns what the select showed before. */
+/** AI tab: picks the external agent approval mode, then Save, allowing Full auto first when that is the mode. Returns what the select showed before. */
 export async function setExternalAgentMode(device, mode) {
+  if (mode === 'full_auto') await allowFullAuto(device);
   const before = await externalAgentModeShown(device);
   await selectOption(device, `${SETTINGS_ROOT} ${EXTERNAL_AGENT_MODE_SELECT}`, mode);
   await saveSettings(device);

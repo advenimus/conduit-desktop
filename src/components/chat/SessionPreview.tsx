@@ -12,9 +12,14 @@ export const TERMINAL_ROWS = Math.floor((PREVIEW_HEIGHT - 2 * TERMINAL_PAD_Y_PX)
 const WEB_EVERY_TICKS = 3;
 
 type Source = "terminal" | "screen" | "web";
+type ScreenProtocol = "rdp" | "vnc";
+
+function isScreen(connectionType: string): connectionType is ScreenProtocol {
+  return connectionType === "rdp" || connectionType === "vnc";
+}
 
 function sourceOf(connectionType: string): Source {
-  if (connectionType === "rdp" || connectionType === "vnc") return "screen";
+  if (isScreen(connectionType)) return "screen";
   return connectionType === "web" ? "web" : "terminal";
 }
 
@@ -60,13 +65,12 @@ function TerminalPicture({ sessionId }: { sessionId: string }) {
   );
 }
 
-function ScreenPicture({ sessionId }: { sessionId: string }) {
+function ScreenPicture({ sessionId, protocol }: { sessionId: string; protocol: ScreenProtocol }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [shown, setShown] = useState(true);
-  useWhileInView(ref, () => {
+  const draw = () => {
     const target = ref.current;
     const source = screenCanvas(sessionId);
-    setShown(source !== null);
     if (!target || !source) return;
     const box = target.parentElement?.clientWidth ?? 0;
     const size = fitWithin(source.width, source.height, box, PREVIEW_HEIGHT);
@@ -76,6 +80,16 @@ function ScreenPicture({ sessionId }: { sessionId: string }) {
       target.height = size.height;
     }
     target.getContext("2d")?.drawImage(source, 0, 0, size.width, size.height);
+  };
+  useWhileInView(ref, () => {
+    const open = screenCanvas(sessionId) !== null;
+    setShown(open);
+    if (!open) return;
+    draw();
+    // A view out of sight is sent no pictures, so the card asks for one; the answer says whether one came.
+    invoke<boolean>(`${protocol}_card_picture`, { sessionId })
+      .then((sent) => { if (sent) draw(); })
+      .catch((err) => console.warn("[session card] screen picture failed", err));
   });
   return (
     <div className="flex h-full items-center justify-center bg-black/40">
@@ -111,7 +125,7 @@ export default function SessionPreview({ sessionId, connectionType }: { sessionI
   return (
     <div data-cv-session-preview={source} className="relative overflow-hidden" style={{ height: PREVIEW_HEIGHT }}>
       {source === "terminal" && <TerminalPicture sessionId={sessionId} />}
-      {source === "screen" && <ScreenPicture sessionId={sessionId} />}
+      {isScreen(connectionType) && <ScreenPicture sessionId={sessionId} protocol={connectionType} />}
       {source === "web" && <WebPicture sessionId={sessionId} />}
     </div>
   );

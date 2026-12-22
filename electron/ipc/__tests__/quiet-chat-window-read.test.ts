@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeIpc } from './sync-fakes.js';
-import type { ChatEvent, ChatEventEnvelope } from '../../services/chats/chat-events.js';
+import type { ChatEvent, ChatEventEnvelope, LiveChatEvent } from '../../services/chats/chat-events.js';
 import type { ProviderChat } from '../../services/chats/chat-host.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -91,7 +91,7 @@ function app(saving: Saving = 'saved') {
   /** What the window is sent: every event with its number, as the main process sends it. */
   const feed: WindowEnvelope[] = [];
   /** Every event the host published, in order: the chat as it really is. */
-  const published: ChatEvent[] = [];
+  const published: LiveChatEvent[] = [];
   const host = new ChatHost(
     { claude: (_id, emit) => made(emit) },
     (envelope) => {
@@ -111,7 +111,7 @@ function app(saving: Saving = 'saved') {
   );
   const ipc = new FakeIpc();
   registerChatHandlers(
-    { host, saved, recorder, viewerId: () => VIEWER, search: createChatSearch(saved), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: () => {}, now: () => Date.now(), lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
+    { host, saved, recorder, viewerId: () => VIEWER, search: createChatSearch(saved), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: () => {}, now: () => Date.now(), fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
     ipc,
   );
   const read = async () => ((await ipc.invoke('chat_saved_read', { chatId: CHAT_ID })) as { chat: WindowRead }).chat;

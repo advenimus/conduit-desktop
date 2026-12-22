@@ -1,7 +1,8 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import { AlertTriangleIcon, CircleFilledIcon, LoaderIcon } from "../../lib/icons";
+import { AlertTriangleIcon, CircleFilledIcon } from "../../lib/icons";
 import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
+import { Spinner } from "./Spinner";
 
 export type StatusDotState = "connected" | "connecting" | "disconnected" | "idle";
 
@@ -52,7 +53,7 @@ export function StatusText({ tone = "neutral", dot, icon, spinner = false, class
   return (
     <span className={cx("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-meta", TEXT[tone], className)} {...rest}>
       {spinner ? (
-        <LoaderIcon size={16} className="shrink-0 animate-spin motion-reduce:animate-none" />
+        <Spinner className="shrink-0" />
       ) : dot ? (
         <StatusDot state={dot} />
       ) : icon ? (

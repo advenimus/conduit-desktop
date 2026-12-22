@@ -5,6 +5,7 @@
  * to be busy until the command really finishes.
  */
 
+import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
 import { AnsiStripper } from './ansi.js';
 import { OutputCapture } from './output-capture.js';
 import { endMarkerPattern, endMarkerPrefix, startMarker, type CommandInput } from './shell-wrapper.js';
@@ -54,6 +55,7 @@ export class CommandExecution {
   private lookahead = '';
   private readonly capture = new OutputCapture(OUTPUT_HEAD_CHARS, OUTPUT_TAIL_CHARS);
   private started = false;
+  private hide = HIDE_NOTHING;
   private settle: ((result: ExecResult) => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private cleanups: Array<() => void> = [];
@@ -74,14 +76,20 @@ export class CommandExecution {
     return this.phase !== 'finished';
   }
 
+  /** True from the call until the shell began the command, or the call returned without it: what is typed now joins its line. */
+  get goingOut(): boolean {
+    return this.phase === 'pending' || this.phase === 'prelude' || this.phase === 'awaiting-start';
+  }
+
   /** True once the call has returned on timeout while the command keeps running. */
   get detached(): boolean {
     return this.phase === 'detached';
   }
 
-  run(input: CommandInput, timeoutMs: number): Promise<ExecResult> {
+  run(input: CommandInput, timeoutMs: number, hide = HIDE_NOTHING): Promise<ExecResult> {
     if (this.phase !== 'pending') throw new Error('CommandExecution.run called twice');
     this.input = input;
+    this.hide = hide;
     return new Promise((resolve, reject) => {
       this.settle = resolve;
       this.cleanups.push(this.io.subscribe((text) => this.onData(text)));
@@ -223,7 +231,7 @@ export class CommandExecution {
 
     this.capture.append(this.lookahead);
     this.lookahead = '';
-    const captured = this.capture.render();
+    const captured = this.capture.render(this.hide);
     const result: ExecResult = {
       status,
       stdout: this.started ? captured.text.trimEnd() : '',

@@ -116,6 +116,77 @@ describe('RdpSession.syncLocalClipboardToRemote', () => {
     expect(engine.sendClipboardFiles).toHaveBeenCalledTimes(1);
   });
 
+  it('sends two overlapping pastes of different files in the order they were asked for', async () => {
+    const { session, engine } = connectedSession();
+    const files = ['first.txt', 'second.txt'].map((name) => path.join(tmpDir, name));
+    for (const file of files) fs.writeFileSync(file, 'x');
+    mocks.clipboardHasFiles.mockResolvedValue(true);
+    const finish: Array<() => void> = [];
+    mocks.readClipboardFiles.mockImplementation(() => {
+      const file = files[finish.length];
+      return new Promise((resolve) => finish.push(() => resolve([file])));
+    });
+
+    const both = Promise.all([session.syncLocalClipboardToRemote(), session.syncLocalClipboardToRemote()]);
+    await vi.waitFor(() => expect(finish).toHaveLength(1));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(finish).toHaveLength(1);
+    finish[0]();
+    await vi.waitFor(() => expect(finish).toHaveLength(2));
+    finish[1]();
+    await both;
+
+    expect(engine.sendClipboardFiles.mock.calls.map(([sent]) => sent[0].name)).toEqual(['first.txt', 'second.txt']);
+  });
+
+  it('sends the size of a large file without reading the file', async () => {
+    const { session, engine } = connectedSession();
+    const file = path.join(tmpDir, 'disk.img');
+    fs.writeFileSync(file, '');
+    fs.truncateSync(file, 5 * 1024 ** 3);
+    mocks.clipboardHasFiles.mockResolvedValue(true);
+    mocks.readClipboardFiles.mockResolvedValue([file]);
+
+    await session.syncLocalClipboardToRemote();
+
+    expect(engine.sendClipboardFiles).toHaveBeenCalledWith([{ path: file, name: 'disk.img', size: 5 * 1024 ** 3, isDirectory: false }]);
+  });
+
+  it('still sends the other files when one vanishes while they are being read', async () => {
+    const { session, engine } = connectedSession();
+    const [gone, kept] = ['gone.txt', 'kept.txt'].map((name) => path.join(tmpDir, name));
+    for (const file of [gone, kept]) fs.writeFileSync(file, 'abc');
+    mocks.clipboardHasFiles.mockResolvedValue(true);
+    mocks.readClipboardFiles.mockImplementation(async () => {
+      fs.rmSync(gone);
+      return [gone, kept];
+    });
+
+    await session.syncLocalClipboardToRemote();
+
+    expect(engine.sendClipboardFiles.mock.calls[0][0]).toContainEqual({ path: kept, name: 'kept.txt', size: 3, isDirectory: false });
+  });
+
+  it('sends no files when the session closes while they are being read', async () => {
+    const { session, engine } = connectedSession();
+    const close = vi.fn(async () => {});
+    Object.assign(engine, { close });
+    const file = path.join(tmpDir, 'late.txt');
+    fs.writeFileSync(file, 'x');
+    mocks.clipboardHasFiles.mockResolvedValue(true);
+    mocks.readClipboardFiles.mockImplementation(async () => {
+      await session.disconnect();
+      return [file];
+    });
+    mocks.readText.mockResolvedValue('late text');
+
+    await expect(session.syncLocalClipboardToRemote()).resolves.toBeUndefined();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(engine.sendClipboardFiles).not.toHaveBeenCalled();
+    expect(engine.sendClipboard).not.toHaveBeenCalled();
+  });
+
   it('stops quietly if the session disconnects while the clipboard is being read', async () => {
     const { session, engine } = connectedSession();
     mocks.clipboardHasFiles.mockImplementation(async () => {

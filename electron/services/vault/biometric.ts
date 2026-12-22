@@ -24,6 +24,7 @@ import { promisify } from 'node:util';
 import { safeStorage } from 'electron';
 import { getDataDir } from '../env-config.js';
 import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
+import { overwriteFileAtomic } from '../sync/paths.js';
 import { biometricFilePath, moveKeyFile, removeAllKeyFiles } from './biometric-keys.js';
 import { BiometricCancelledError, type BiometricGate } from './biometric-gate.js';
 import { windowsHelloGate } from './windows-hello.js';
@@ -245,7 +246,7 @@ class GatedBiometricService implements BiometricService {
 
     const encrypted = await sealSecret(safeStorage, masterPassword);
     ensureBiometricDir();
-    fs.writeFileSync(getEncFilePath(vaultKey), encrypted);
+    overwriteFileAtomic(getEncFilePath(vaultKey), encrypted);
   }
 
   async retrievePassword(vaultKey: string, reason: string): Promise<string> {
@@ -289,7 +290,7 @@ class GatedBiometricService implements BiometricService {
     const filePath = getEncFilePath(vaultKey);
     try {
       const encrypted = fs.readFileSync(filePath);
-      return await openSecret(safeStorage, encrypted, (sealed) => fs.writeFileSync(filePath, sealed));
+      return await openSecret(safeStorage, encrypted, (sealed) => overwriteFileAtomic(filePath, sealed));
     } catch (err) {
       console.warn('[biometric] the OS secure store could not open a stored password; it is removed', { name: err instanceof Error ? err.name : 'Error' });
       this.removePassword(vaultKey);

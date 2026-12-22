@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { FakeIpc } from './sync-fakes.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
-import type { ChatEvent, ChatEventEnvelope } from '../../services/chats/chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../../services/chats/chat-events.js';
 import type { ProviderChat } from '../../services/chats/chat-host.js';
 import type { ChatIpcDeps } from '../chats.js';
 
@@ -61,6 +61,7 @@ function registered(host: ChatIpcDeps['host'], reachOf: (chatId: string) => Vaul
       scrub: () => null,
       removeWorkFolder: vi.fn(),
       now: () => 1,
+      fullAutoAllowed: () => true,
       lastApprovalMode: () => undefined,
       rememberApprovalMode: vi.fn(),
       reach: { openVaultName: (id) => OPEN[id] ?? null, of: reachOf },
@@ -142,7 +143,7 @@ describe("a chat's vault reach over IPC", () => {
           now: () => 1,
           closeSessions: async () => {},
           reaches,
-          reopen: async (chatId) => ({ point: { conversationId: 'c-1', model: null }, saved: published.filter((p) => p.chatId === chatId).map((p) => p.event) }),
+          reopen: async (chatId) => ({ point: { conversationId: 'c-1', model: null }, saved: published.filter((p) => p.chatId === chatId).map((p) => p.event).filter(isSavedEvent) }),
         },
       );
       const { ipc } = registered(host, (chatId) => reaches.of(chatId));

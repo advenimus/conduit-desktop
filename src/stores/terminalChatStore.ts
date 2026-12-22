@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { shallow } from "zustand/shallow";
 import { invoke } from "../lib/electron";
 import type { ChatProvider } from "../lib/chatEvents";
 
@@ -72,15 +73,16 @@ export const useTerminalChatStore = create<TerminalChatState>((set) => ({
   setWorking: (work) => {
     const workingSessions = new Set(work.filter((w) => w.working).map((w) => w.sessionId));
     const liveSessions = new Set(work.filter((w) => w.working && w.live).map((w) => w.sessionId));
-    set((s) => ({
-      workingSessions,
-      liveSessions,
-      chats: s.chats.map((c) => {
+    set((s) => {
+      const told = s.chats.map((c) => {
         const working = c.sessionId !== undefined && workingSessions.has(c.sessionId);
         const live = c.sessionId !== undefined && liveSessions.has(c.sessionId);
         return working === c.working && live === c.live ? c : { ...c, working, live };
-      }),
-    }));
+      });
+      const chats = shallow(told, s.chats) ? s.chats : told;
+      const nothingNew = chats === s.chats && shallow(workingSessions, s.workingSessions) && shallow(liveSessions, s.liveSessions);
+      return nothingNew ? s : { workingSessions, liveSessions, chats };
+    });
   },
 }));
 

@@ -10,6 +10,8 @@ class FakeChat implements ProviderChat {
   sent: Array<[string, string | undefined]> = [];
   running = false;
   closed = false;
+  /** The question it waits on; like a real provider it takes it down just after it closes, then ends. */
+  asking: string | null = null;
   constructor(readonly emit: (e: ChatEvent) => void) {}
   async send(text: string, ownWords?: string) {
     this.sent.push([text, ownWords]);
@@ -20,6 +22,12 @@ class FakeChat implements ProviderChat {
   close() {
     this.closed = true;
     this.running = false;
+    const id = this.asking;
+    if (id === null) return;
+    queueMicrotask(() => {
+      this.emit({ type: 'question_taken_down', id, reason: 'chat_closed' });
+      this.emit({ type: 'ended' });
+    });
   }
 }
 
@@ -62,6 +70,20 @@ describe('pausing a chat because a vault it uses locked', () => {
     expect(h.isOpen(chatId)).toBe(false);
     expect(h.openChats()).toEqual([]);
     expect(h.isWorking(chatId)).toBe(false);
+  });
+
+  it('records that the question it was waiting on went away', async () => {
+    const { h, chats, published } = setUp();
+    const chatId = h.start('claude');
+    await h.send(chatId, 'Patch the domain controller');
+    chats[0].asking = 't1';
+    h.pause(chatId, { vault: WORK, cause: 'locked', closed: [] });
+    await settle();
+    expect(published.slice(-3).map((p) => p.event)).toEqual([
+      { type: 'paused', reason: 'vault_locked', vault: WORK, cause: 'locked', closed: [] },
+      { type: 'question_taken_down', id: 't1', reason: 'chat_closed' },
+      { type: 'ended' },
+    ]);
   });
 
   it('does nothing for a chat that is not open here', () => {

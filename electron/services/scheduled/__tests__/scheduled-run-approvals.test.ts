@@ -21,8 +21,8 @@ const START = Date.UTC(2026, 11, 3, 12);
 const HOUR = 60 * 60 * 1000;
 
 /** A scheduler on a real chat host whose chats follow real approval rules; the run time is an hour away. */
-async function firstRun(approvalMode: ApprovalMode) {
-  const rules = new ChatApprovals();
+async function firstRun(approvalMode: ApprovalMode, fullAutoAllowed = true) {
+  const rules = new ChatApprovals(() => fullAutoAllowed);
   const published: ChatEventEnvelope[] = [];
   let n = 0;
   const host = new ChatHost(
@@ -71,6 +71,13 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("a run's approvals", () => {
+  it('follow Ask for changes when the scheduled chat is set to Full auto and Full auto is locked', async () => {
+    const { chatId, rules, published } = await firstRun('full_auto', false);
+    expect(published[0].event).toEqual({ type: 'approval_mode', mode: 'ask_for_changes' });
+    expect(rules.decide(chatId, call('look'))).toBe('run');
+    expect(rules.decide(chatId, call('act'))).toBe('ask_normal');
+  });
+
   it("follow the scheduled chat's own approval mode", async () => {
     const { chatId, rules, published } = await firstRun('full_auto');
     expect(rules.modeOf(chatId)).toBe('full_auto');

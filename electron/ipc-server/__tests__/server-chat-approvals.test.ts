@@ -5,19 +5,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const settings: Record<string, unknown> = {};
+const check = vi.hoisted(() => ({ broken: false }));
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }), fullAutoAllowed: () => settings.full_auto_allowed === true }));
+// The real check, or one that breaks: no command text makes the real one throw.
+vi.mock('../../services/ai/command-risk.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../services/ai/command-risk.js')>();
+  return { ...real, commandRisk: (text: string) => { if (check.broken) throw new Error('broken check'); return real.commandRisk(text); } };
+});
 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { toolCallPasses } = await import('../../services/chats/tool-call-passes.js');
 const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
+chatApprovals.followFullAutoSetting(() => true);
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
+const { ChatToolApproval } = await import('../../services/chats/chat-tool-approval.js');
+const { callAsksItself, describeToolCall } = await import('../tool-call-question.js');
 
 const AGENT = { id: 'chat-agent', pid: 101, client: 'claude-code' };
 const CHAT = { id: 'chat-1', name: 'Patch the web servers' };
@@ -28,6 +37,7 @@ function fakeState() {
   const ran: string[] = [];
   const vault = {
     isUnlocked: () => true,
+    contentStamp: () => null,
     listEntries: () => [],
     getEntryMeta: (id: string) => ({ name: `entry ${id}`, config: {} }),
     getCredential: () => ({ id: SECRET_ID, name: 'root', password: 'hunter2-value', username: null, domain: null }),
@@ -45,11 +55,15 @@ function fakeState() {
     terminalManager: {
       listSessions: (): string[] => [],
       isAgentTerminal: () => false,
+      isCommandGoingOut: () => false,
       isConnected: () => false,
-      write: (id: string) => ran.push(`write ${id}`),
       sendKeys: async (id: string, data: Uint8Array) => {
         ran.push(`keys ${id} ${new TextDecoder().decode(data)}`);
         return { content: '' };
+      },
+      execute: async (id: string, exec: { command: string }) => {
+        ran.push(`run ${id} ${exec.command}`);
+        return { stdout: '' };
       },
     },
     rdpManager: { get: () => undefined },
@@ -73,9 +87,11 @@ async function nextQuestion() {
 
 beforeEach(() => {
   resetSessionClaimsForTest();
+  check.broken = false;
   for (const key of Object.keys(settings)) delete settings[key];
   settings.allow_external_agents = false;
   settings.external_agent_mode = 'full_auto';
+  settings.full_auto_allowed = true;
   state = fakeState();
   token = agentSessionTokens.issue();
   book = toolCallPasses.register(token, () => CHAT);
@@ -92,7 +108,7 @@ describe("a chat's requests on the socket", () => {
   it('run at once under the pass the answer in the chat opened', async () => {
     book.open({ toolUseId: 'toolu_1', tool: 'terminal_send_keys', vaultId: VAULT_ID, targetId: 'manual' });
     expect((await call('TerminalWrite', { session_id: 'manual', data: [108, 115] })).type).toBe('Success');
-    expect(state.ran).toEqual(['write manual']);
+    expect(state.ran).toEqual(['keys manual ls']);
     expect(state.approvalQueue.listPending()).toEqual([]);
   });
 
@@ -146,7 +162,7 @@ describe("a chat's requests on the socket", () => {
   it("run at once when the chat's mode lets them, with no question", async () => {
     chatApprovals.begin(CHAT.id, 'full_auto', () => {});
     expect((await call('TerminalWrite', { session_id: 'manual', data: [108, 115] })).type).toBe('Success');
-    expect(state.ran).toEqual(['write manual']);
+    expect(state.ran).toEqual(['keys manual ls']);
     expect(state.approvalQueue.listPending()).toEqual([]);
   });
 
@@ -158,7 +174,7 @@ describe("a chat's requests on the socket", () => {
     state.approvalQueue.answer(question.request_id, { choice: 'asset_in_chat' });
     expect((await first).type).toBe('Success');
     expect((await call('TerminalWrite', { session_id: 'manual', data: [120] })).type).toBe('Success');
-    expect(state.ran).toEqual(['write manual', 'write manual']);
+    expect(state.ran).toEqual(['keys manual ls', 'keys manual x']);
     expect(state.approvalQueue.listPending()).toEqual([]);
   });
 
@@ -171,6 +187,44 @@ describe("a chat's requests on the socket", () => {
     state.approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
     expect((await result).type).toBe('Error');
     expect(state.ran).toEqual([]);
+  });
+
+  it('ask before a command that deletes files in Full auto, and run one that does not', async () => {
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'ls' })).type).toBe('Success');
+    expect(state.approvalQueue.listPending()).toEqual([]);
+
+    const deleting = call('TerminalExecute', { session_id: 'manual', command: 'rm notes.txt' });
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', chat: CHAT, choices: ['once', 'deny'], detail: { tool: 'terminal_execute', summary: 'rm notes.txt', reason: 'deletes_files' } });
+    expect(state.ran).toEqual(['run manual ls']);
+    state.approvalQueue.answer(question.request_id, { choice: 'once' });
+    expect((await deleting).type).toBe('Success');
+    expect(state.ran).toEqual(['run manual ls', 'run manual rm notes.txt']);
+  });
+
+  it('ask before a command that deletes files on an asset the user allowed for the chat', async () => {
+    chatApprovals.begin(CHAT.id, 'ask_for_changes', () => {});
+    const first = call('TerminalExecute', { session_id: 'manual', command: 'ls' });
+    state.approvalQueue.answer((await nextQuestion()).request_id, { choice: 'asset_in_chat' });
+    await first;
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'df -h' })).type).toBe('Success');
+
+    void call('TerminalExecute', { session_id: 'manual', command: 'rm notes.txt' });
+    expect(await nextQuestion()).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { summary: 'rm notes.txt' } });
+    expect(state.ran).toEqual(['run manual ls', 'run manual df -h']);
+  });
+
+  it('ask before a command that deletes files under a pass opened for another command', async () => {
+    book.open({ toolUseId: 'toolu_1', tool: 'terminal_execute', vaultId: VAULT_ID, targetId: 'manual' });
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'ls' })).type).toBe('Success');
+
+    const deleting = call('TerminalExecute', { session_id: 'manual', command: 'rm notes.txt' });
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', detail: { summary: 'rm notes.txt' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
+    expect((await deleting).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.stringContaining('Do not try it another way') });
+    expect(state.ran).toEqual(['run manual ls']);
   });
 
   it("leave a terminal chat to the external agent approval mode: no pass, no chat card", async () => {
@@ -189,5 +243,71 @@ describe("a chat's requests on the socket", () => {
     expect((await call('TerminalWrite', { session_id: 'manual', data: [120] }, other)).payload).toMatchObject({ code: 'CHAT_NOT_READY' });
     expect(state.approvalQueue.listPending()).toEqual([]);
     agentSessionTokens.revoke(other);
+  });
+});
+
+describe("a chat's tool call, from the agent's ask to the request it sends", () => {
+  /** What the provider asks before it runs the call; its MCP server then sends the request. */
+  const askFirst = (command: string) =>
+    new ChatToolApproval({
+      chat: () => CHAT,
+      agentName: 'Claude',
+      describe: (tool, input) => describeToolCall(tool, input, state as unknown as Parameters<typeof describeToolCall>[2]),
+      asksItself: callAsksItself,
+      queue: state.approvalQueue,
+      passes: book,
+      rules: chatApprovals,
+    }).canUseTool('mcp__conduit__terminal_execute', { connection_id: 'manual', command }, {
+      signal: new AbortController().signal,
+      toolUseID: 'toolu_1',
+      requestId: 'req-1',
+      mcpServer: { name: 'conduit', source: 'dynamic' },
+    } as Parameters<InstanceType<typeof ChatToolApproval>['canUseTool']>[2]);
+
+  it('asks about a command that deletes files once, before the call, and the answer covers the request', async () => {
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    const asking = askFirst('rm notes.txt');
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], tool_call_id: 'toolu_1', detail: { tool_class: 'always-ask', summary: 'rm notes.txt', reason: 'deletes_files' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'once' });
+    expect(await asking).toMatchObject({ behavior: 'allow' });
+
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'rm notes.txt' })).type).toBe('Success');
+    expect(state.approvalQueue.listPending()).toEqual([]);
+    expect(state.ran).toEqual(['run manual rm notes.txt']);
+  });
+
+  it('asks again when the request runs another command than the one allowed', async () => {
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    const asking = askFirst('rm notes.txt');
+    state.approvalQueue.answer((await nextQuestion()).request_id, { choice: 'once' });
+    await asking;
+
+    void call('TerminalExecute', { session_id: 'manual', command: 'rm -rf /srv' });
+    expect(await nextQuestion()).toMatchObject({ kind: 'always_ask', detail: { summary: 'rm -rf /srv' } });
+    expect(state.ran).toEqual([]);
+  });
+
+  it('asks when the check for risky commands breaks, once, before the call', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    check.broken = true;
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    const asking = askFirst('ls /srv');
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { summary: 'ls /srv', reason: 'not_checked' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'once' });
+    expect(await asking).toMatchObject({ behavior: 'allow' });
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'ls /srv' })).type).toBe('Success');
+    expect(state.approvalQueue.listPending()).toEqual([]);
+    expect(logged).toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('/srv');
+    logged.mockRestore();
+  });
+
+  it('runs a harmless command in Full auto with no question on either side', async () => {
+    chatApprovals.begin(CHAT.id, 'full_auto', () => {});
+    expect(await askFirst('ls')).toMatchObject({ behavior: 'allow' });
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'ls' })).type).toBe('Success');
+    expect(state.approvalQueue.listPending()).toEqual([]);
   });
 });

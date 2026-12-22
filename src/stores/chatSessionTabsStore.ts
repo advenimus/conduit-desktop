@@ -27,7 +27,7 @@ interface ChatSessionTabsState {
   /** Chats whose sessions the Chats list folds away. */
   collapsed: ReadonlySet<string>;
   chatShare: number;
-  /** The Chat tab is wide enough to show the chat and a session side by side. */
+  /** The Chat tab is wide enough to show the chat and a session side by side; false until it was on screen. */
   wide: boolean;
   show: (chatId: string, sessionId: string | null) => void;
   toggleCollapsed: (chatId: string) => void;
@@ -40,7 +40,7 @@ export const useChatSessionTabsStore = create<ChatSessionTabsState>((set, get) =
   shownByChat: {},
   collapsed: new Set(),
   chatShare: loadChatShare(),
-  wide: true,
+  wide: false,
   show: (chatId, sessionId) => set((s) => ({ shownByChat: { ...s.shownByChat, [chatId]: sessionId } })),
   toggleCollapsed: (chatId) =>
     set((s) => {

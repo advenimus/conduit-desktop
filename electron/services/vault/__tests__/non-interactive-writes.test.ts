@@ -81,14 +81,14 @@ describe('non-interactive writes', () => {
     expect(hooks.interactiveFlags().every((f) => f === false)).toBe(true);
   });
 
-  it('.conduit-export import', () => {
+  it('.conduit-export import', async () => {
     const source = openVault('source.conduit');
     const folder = source.createFolder({ name: 'Servers' });
     source.createEntry({ name: 'web', entry_type: 'ssh', host: 'h', folder_id: folder.id });
     const exportPath = path.join(dir, 'x.conduit-export');
-    exportVault(source, { scope: 'full', passphrase: 'correct horse battery', outputPath: exportPath });
+    await exportVault(source, { scope: 'full', passphrase: 'correct horse battery', outputPath: exportPath });
     source.lock();
-    importIntoVault(vault, exportPath, 'correct horse battery');
+    await importIntoVault(vault, exportPath, 'correct horse battery');
     expect(hooks.captures.length).toBeGreaterThan(0);
     expect(hooks.interactiveFlags().every((f) => f === false)).toBe(true);
   });

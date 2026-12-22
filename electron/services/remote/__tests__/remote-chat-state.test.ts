@@ -18,6 +18,7 @@ interface StateCase {
   busy: boolean;
   questions: number;
   useMemory: boolean;
+  fullAutoAllowed: boolean;
   title: string | null;
   openVaults: { id: string; name: string }[];
   events: ChatEvent[];
@@ -54,7 +55,7 @@ describe('the words a phone is sent (vectors shared with the phone)', () => {
     expect(NEW_CHAT_EXAMPLES).toEqual(words.examples);
   });
 
-  it.each(words.questions.map((q) => [q.title, q] as const))('titles a question "%s" and says why it asked', (_title, q) => {
+  it.each(words.questions.map((q) => [q.title, q.why, q] as const))('titles a question "%s" and says why it asked: %s', (_title, _why, q) => {
     expect(questionTitle(q.detail)).toBe(q.title);
     expect(questionWhy(q.kind, q.mode, q.detail)).toBe(q.why);
   });

@@ -9,13 +9,14 @@ const settings: Record<string, unknown> = {};
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }), fullAutoAllowed: () => settings.full_auto_allowed === true }));
 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
 const { toolCallPasses } = await import('../../services/chats/tool-call-passes.js');
 const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
+chatApprovals.followFullAutoSetting(() => true);
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { Scheduler } = await import('../../services/scheduled/scheduler.js');
@@ -49,6 +50,7 @@ function fakeState() {
   });
   const vault = {
     isUnlocked: () => true,
+    contentStamp: () => null,
     listEntries: () => [{ id: 'secret-1', name: 'Router', entry_type: 'ssh', config: {}, updated_at: '2026-01-01' }],
     getEntry: () => ({ password: 'synthetic-vault-value' }),
     getEntryMeta: () => ({ name: 'entry', config: {} }),
@@ -96,6 +98,7 @@ beforeEach(() => {
   resetSessionClaimsForTest();
   for (const key of Object.keys(settings)) delete settings[key];
   settings.allow_external_agents = true;
+  settings.full_auto_allowed = true;
   state = fakeState();
 });
 

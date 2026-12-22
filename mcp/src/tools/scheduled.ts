@@ -27,7 +27,9 @@ const SETUP_PARAMS = {
   approval_mode: {
     type: 'string',
     enum: ['ask', 'ask_for_changes', 'full_auto'],
-    description: 'How each run asks: ask (before every action), ask_for_changes (before changes only) or full_auto (no questions except always-ask actions)',
+    description:
+      'How each run asks: ask (before every action), ask_for_changes (before changes only) or full_auto (no questions except always-ask actions; ' +
+      'only while the user allows Full auto in Conduit\'s Settings)',
   },
   vaults: {
     type: ['string', 'array'],

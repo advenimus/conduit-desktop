@@ -1,4 +1,4 @@
-import { IconSlot, StatusText, cx } from "../ui";
+import { IconSlot, Spinner, StatusText, cx } from "../ui";
 import type { Question } from "../ai/ApprovalQuestionBody";
 import ApprovalCard from "./ApprovalCard";
 import AnswerLines from "./AnswerLines";
@@ -9,14 +9,15 @@ import type { AgentBlock } from "../../lib/chatEvents";
 
 type ToolBlock = Extract<AgentBlock, { kind: "tool" }>;
 
-const TOOL_ICONS = { running: "loader", done: "circleCheck", error: "circleX", cut_off: "circleStop" } as const;
-const TOOL_TONES = { running: "text-ink-muted", done: "text-success", error: "text-danger" } as const;
+const TOOL_ICONS = { done: "circleCheck", error: "circleX", cut_off: "circleStop" } as const;
+const TOOL_TONES = { done: "text-success", error: "text-danger" } as const;
 
 /** The one status at the right of the row: an icon, with a word where the icon alone would not say it. */
 function Outcome({ block, refused }: { block: ToolBlock; refused: boolean }) {
   if (refused) return <StatusText icon="ban" className="mt-0.5">Did not run</StatusText>;
   if (block.status === "cut_off") return <StatusText icon={TOOL_ICONS.cut_off} className="mt-0.5">Did not finish</StatusText>;
-  return <IconSlot icon={TOOL_ICONS[block.status]} className={cx("mt-0.5 shrink-0", TOOL_TONES[block.status], block.status === "running" && "animate-spin")} />;
+  if (block.status === "running") return <Spinner className="mt-0.5 shrink-0 text-ink-muted" />;
+  return <IconSlot icon={TOOL_ICONS[block.status]} className={cx("mt-0.5 shrink-0", TOOL_TONES[block.status])} />;
 }
 
 /** One tool call: a quiet folded row, with who answered its question when one was asked; the waiting question while it waits. */

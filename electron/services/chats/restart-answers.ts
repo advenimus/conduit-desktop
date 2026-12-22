@@ -3,8 +3,8 @@
  * provider does not ask again, so Conduit asks from its own record, then tells the agent the answer;
  * the agent then calls the tool again under a new call id. That one call is covered by the answer
  * already given, so the user is not asked twice. An answer covers the same tool on the same input,
- * in the same vault, asked the same way, in the same chat, once; the chat drops what is left when
- * the reply ends or the chat closes.
+ * in the same vault, asked the same way, in the same chat, once, and a risky command only while its
+ * text is the one the question showed; the chat drops what is left when the reply ends or the chat closes.
  */
 
 import type { Answer } from '../approval-queue.js';
@@ -15,6 +15,8 @@ export interface RestartCall {
   readonly input: unknown;
   readonly vaultId: string;
   readonly kind: QuestionKind;
+  /** The risky command the call runs, whole: a saved command's text is in its entry, not in `input`. Absent or null: it runs none. */
+  readonly riskyText?: string | null;
 }
 
 interface Carried {
@@ -32,7 +34,7 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-const keyOf = (call: RestartCall): string => canonical([call.tool, call.vaultId, call.kind, call.input]);
+const keyOf = (call: RestartCall): string => canonical([call.tool, call.vaultId, call.kind, call.input, call.riskyText]);
 
 export class RestartAnswers {
   private readonly chats = new Map<string, Carried[]>();

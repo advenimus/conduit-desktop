@@ -8,6 +8,7 @@
 
 import type { ApprovalMode, ChatEvent, ChatProvider, ChatTranscript } from '../chats/chat-events.js';
 import { approvalModeOptions, type ModeOption } from '../chats/approval-mode-words.js';
+import { modesUnderLock } from '../ai/full-auto-lock.js';
 import { pausedChat } from '../chats/chat-pause.js';
 import { pausedWords } from '../chats/paused-words.js';
 import { defaultEffort, effortsFor, type ChatEffort } from '../chats/chat-effort.js';
@@ -181,6 +182,8 @@ export interface ChatStateInput {
   /** The chat list's title: the user's name for it, else its first message; null before one. */
   readonly title: string | null;
   readonly openVaults: ReadonlyArray<{ readonly id: string }>;
+  /** Whether the user allowed Full auto in Settings; the phone is offered it only then. */
+  readonly fullAutoAllowed: boolean;
 }
 
 function pausedBanner(input: ChatStateInput): RemotePausedBanner | null {
@@ -208,7 +211,7 @@ export function chatState(input: ChatStateInput): RemoteChatState {
     continuable: input.t.ended && input.t.continuable,
     memory: input.live && input.t.memoryOff ? 'off_chat' : input.useMemory ? 'on' : 'off_settings',
     title: input.title ?? 'Chat',
-    modes: approvalModeOptions(),
+    modes: modesUnderLock(approvalModeOptions(), input.fullAutoAllowed),
     paused,
   };
 }

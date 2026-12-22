@@ -34,6 +34,8 @@ export interface TrustTarget {
 export interface TrustDeps {
   read(): readonly TrustRecord[];
   write(records: readonly TrustRecord[]): void;
+  /** Ends trust the settings file keeps for a later start (endKeptTrust in settings.ts); `read` does not give it. */
+  endKept(match: (record: TrustRecord) => boolean): void;
   now(): number;
   /** The signed-in account; null in local mode. */
   accountId(): string | null;
@@ -119,7 +121,8 @@ export function withTrustPathMoved(records: readonly TrustRecord[], oldPath: str
 }
 
 /** Ends trust for every record `match` picks, in one write. Returns the ended records. */
-export function endTrust(deps: Pick<TrustDeps, 'read' | 'write'>, match: (record: TrustRecord) => boolean): TrustRecord[] {
+export function endTrust(deps: Pick<TrustDeps, 'read' | 'write' | 'endKept'>, match: (record: TrustRecord) => boolean): TrustRecord[] {
+  deps.endKept(match);
   const records = deps.read();
   const ended = records.filter(match);
   if (ended.length > 0) deps.write(records.filter((r) => !match(r)));
@@ -170,7 +173,9 @@ export interface EndedTrust {
 }
 
 /** Ends every record whose trust has ended by itself, in one write. */
-export function reviewTrust(deps: Pick<TrustDeps, 'read' | 'write'>, ctx: ReviewContext): EndedTrust[] {
+export function reviewTrust(deps: Pick<TrustDeps, 'read' | 'write' | 'endKept'>, ctx: ReviewContext): EndedTrust[] {
+  // A kept vault that is only unused is found again at the start that reads it, and ends alone there.
+  deps.endKept((r) => trustEndCause(r, ctx) === 'sign-out');
   const ended: EndedTrust[] = [];
   for (const record of deps.read()) {
     const cause = trustEndCause(record, ctx);

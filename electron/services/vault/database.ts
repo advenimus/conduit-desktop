@@ -87,6 +87,8 @@ export interface PasswordAgeRow {
 
 export class ConduitDatabase {
   private db: Database.Database;
+  private readonly ownChanges: Database.Statement;
+  private readonly otherChanges: Database.Statement;
 
   constructor(dbPath: string, opts: ConduitDatabaseOptions = {}) {
     this.db = new Database(dbPath, opts.create === false ? { fileMustExist: true } : undefined);
@@ -115,6 +117,17 @@ export class ConduitDatabase {
     }
     // Fresh schema-10 files never got password_history (it lives in migration v3).
     ensurePasswordHistory(this.db);
+    this.ownChanges = this.db.prepare('SELECT total_changes()').pluck();
+    this.otherChanges = this.db.prepare('PRAGMA data_version').pluck();
+  }
+
+  /**
+   * SQLite's counts of rows changed through this connection and of commits by any other; null inside
+   * a transaction, since a rollback undoes its changes but not the count.
+   */
+  changeCounts(): string | null {
+    if (this.db.inTransaction) return null;
+    return `${this.ownChanges.get()}:${this.otherChanges.get()}`;
   }
 
   /** The raw connection (a working copy's only connection, shared with the sync layer). */

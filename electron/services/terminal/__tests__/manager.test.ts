@@ -116,10 +116,9 @@ describe('TerminalManager agent operations', () => {
     const win = {
       isDestroyed: () => false,
       webContents: {
-        send: (channel: string, payload: { sessionId: string; data: number[] }) => {
+        send: (channel: string, payload: { sessionId: string; data: string }) => {
           if (channel !== 'terminal:data') return;
-          const text = Buffer.from(payload.data).toString('utf8');
-          rendered.set(payload.sessionId, (rendered.get(payload.sessionId) ?? '') + text);
+          rendered.set(payload.sessionId, (rendered.get(payload.sessionId) ?? '') + payload.data);
         },
       },
     };
@@ -195,6 +194,16 @@ describe('TerminalManager agent operations', () => {
     const next = exec('ls');
     finish(pty, await typedMarkerId(pty), 'ok\r\n');
     await expect(next).resolves.toMatchObject({ stdout: 'ok' });
+  });
+
+  it('tells when a full-screen program has the screen, and when it is gone', async () => {
+    await openShell();
+    expect(manager.isFullScreen(sessionId)).toBe(false);
+    pty.emit('\x1b[?1049h\x1b[Hless screen');
+    await waitFor(() => manager.isFullScreen(sessionId) || undefined);
+    pty.emit('\x1b[?1049l$ ');
+    await waitFor(() => !manager.isFullScreen(sessionId) || undefined);
+    expect(manager.isFullScreen('no-such-terminal')).toBe(false);
   });
 
   it('reports unsupported shells instead of typing into them', async () => {

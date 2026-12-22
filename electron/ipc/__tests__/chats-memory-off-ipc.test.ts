@@ -17,6 +17,7 @@ function setup() {
       saved: {},
       viewerId: () => 'user-1',
       now: () => 1,
+      fullAutoAllowed: () => true,
       lastApprovalMode: () => undefined,
       rememberApprovalMode: vi.fn(),
     } as unknown as Parameters<typeof registerChatHandlers>[0],

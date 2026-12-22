@@ -92,6 +92,32 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+describe('telling the window a saved chat is open here again', () => {
+  const types = (published: ChatEventEnvelope[]) => published.map((p) => p.event.type);
+
+  it.each([
+    ['one that ended, with no message', [...IDLE, { type: 'ended' } as ChatEvent], null, ['continued']],
+    ['one that ended, with a message', [...IDLE, { type: 'ended' } as ChatEvent], 'And the logs', ['continued', 'user_message']],
+    ['a paused one that carries on by itself', RUNNING, null, ['continued', 'user_message']],
+    ['a paused one, with a message', RUNNING, 'Use port 51820 instead.', ['continued', 'user_message']],
+  ])('says it once, before anything it says next: %s', async (_what, saved, text, expected) => {
+    const { h, published } = setUp();
+    await h.resume('chat-1', 'claude', POINT, saved, text);
+    await settle();
+    expect(types(published)).toEqual(expected);
+    expect(h.isOpen('chat-1')).toBe(true);
+  });
+
+  it('says nothing for a chat closed before it opened, or whose provider does not start', async () => {
+    const { h, published } = setUp();
+    const opening = h.resume('chat-1', 'claude', POINT, IDLE);
+    h.close('chat-1');
+    await expect(opening).rejects.toThrow('This chat was closed.');
+    await expect(h.resume('chat-1', 'codex', POINT, IDLE)).rejects.toThrow();
+    expect(published).toEqual([]);
+  });
+});
+
 describe('continuing a chat that was working when Conduit closed', () => {
   it('tells the agent Conduit restarted and its sessions closed, and shows the user Continue with what Conduit told it', async () => {
     const { h, chats, shown } = setUp();

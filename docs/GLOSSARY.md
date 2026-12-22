@@ -61,15 +61,23 @@ _Avoid_: Plain session, user session
 ### Approvals
 
 **Approval mode**:
-One of three settings, chosen per chat. Ask: every action needs the user's OK. Ask for changes: looking is free, changing needs the user's OK. Full auto: the agent acts freely except always-ask actions.
+One of three settings, chosen per chat. Ask: every action needs the user's OK. Ask for changes: looking is free, changing needs the user's OK. Full auto: the agent acts freely except always-ask actions. Full auto starts locked.
 _Avoid_: Permission mode, autonomy level
 
+**Full auto lock**:
+The setting that decides whether any chat, scheduled chat or external agent may use Full auto. Only the user can open it, in the desktop's Settings ("Allow Full auto"). While it is locked, whatever is set to Full auto runs as Ask for changes.
+_Avoid_: Bypass switch, unlock mode
+
 **Always-ask action**:
-An action that needs the user's OK in every approval mode, for example deleting an entry or revealing a password.
+An action that needs the user's OK in every approval mode, for example deleting an entry, revealing a password or running a risky command.
 _Avoid_: Protected action, dangerous action
 
+**Risky command**:
+A command, or text typed into a session, that Conduit reads as one that could do lasting harm (deletes files, wipes a disk, restarts a machine, cuts off access and the like), or whose text does not say what it runs. It is an always-ask action, and its question names the kind of risk.
+_Avoid_: Dangerous command, blocked command
+
 **Tool class**:
-What an approval mode looks at for each agent tool call: Look (reads, screenshots, opening a session to an asset), Act (types, clicks, runs or changes something) or Always-ask. Some calls change class with their details, for example a credential read that reveals the value is always-ask.
+What an approval mode looks at for each agent tool call: Look (reads, screenshots, opening a session to an asset), Act (types, clicks, runs or changes something) or Always-ask. Some calls change class with their details, for example a credential read that reveals the value, or a risky command, is always-ask.
 _Avoid_: Tool category, risk level
 
 ### Phone and desktop

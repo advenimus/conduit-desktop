@@ -126,6 +126,49 @@ describe('screenshots in saved chats', () => {
     expect((await store.read(CHAT, OWNER))?.events).toEqual([ask, shot(), answer, shot()]);
   });
 
+  it('names a screenshot that is 30 days old, or whose file is gone, as removed', async () => {
+    const store = open();
+    store.begin(header());
+    await store.append(CHAT, shot([picture], 'toolu_old'));
+    clock += 2 * DAY;
+    await store.append(CHAT, shot([picture], 'toolu_lost'));
+    clock += 1;
+    await store.append(CHAT, shot([picture], 'toolu_new'));
+    fs.rmSync(path.join(dir, shotFiles()[1]));
+    // Less than an hour after the last look for old screenshots, so this read finds the old one itself.
+    clock = START + 30 * DAY - 1;
+    await store.list(OWNER);
+    clock = START + 30 * DAY;
+    const named = (await store.readNamed(CHAT, OWNER))?.events.flatMap((e) => (e.type === 'tool_result' ? (e.images ?? []) : []));
+    expect(named).toEqual([{ kind: 'removed', reason: 'expired' }, { kind: 'removed', reason: 'gone' }, { kind: 'image', mediaType: 'image/png' }]);
+    expect(shotFiles()).toHaveLength(1);
+    expect(await store.picture(CHAT, OWNER, 0, 0)).toEqual({ picture: { kind: 'removed', reason: 'expired' } });
+    expect(await store.picture(CHAT, OWNER, 1, 0)).toEqual({ picture: { kind: 'removed', reason: 'gone' } });
+    expect(await store.picture(CHAT, OWNER, 2, 0)).toEqual({ picture });
+  });
+
+  it('says a damaged screenshot is gone when it is asked for', async () => {
+    await saved(open(), [shot()]);
+    fs.writeFileSync(path.join(dir, shotFiles()[0]), 'not a sealed picture');
+    expect(await open().picture(CHAT, OWNER, 0, 0)).toEqual({ picture: { kind: 'removed', reason: 'gone' } });
+  });
+
+  it('names and gives a screenshot kept in memory', async () => {
+    const store = open();
+    await saved(store, [ask]);
+    fs.chmodSync(dir, 0o500);
+    await store.append(CHAT, shot());
+    expect((await store.readNamed(CHAT, OWNER))?.events[1]).toMatchObject({ images: [{ kind: 'image', mediaType: 'image/png' }] });
+    expect(await store.picture(CHAT, OWNER, 1, 0)).toEqual({ picture });
+  });
+
+  it('names and gives nothing of a chat of another account', async () => {
+    const store = open();
+    await saved(store, [shot()], CHAT, 'user-2');
+    expect(await store.readNamed(CHAT, OWNER)).toBeNull();
+    expect(await store.picture(CHAT, OWNER, 0, 0)).toBeNull();
+  });
+
   it('deletes a chat with its screenshots and leaves other chats\' screenshots', async () => {
     const store = open();
     await saved(store, [ask, shot()]);

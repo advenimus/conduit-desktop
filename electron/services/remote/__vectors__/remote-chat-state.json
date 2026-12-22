@@ -1,5 +1,5 @@
 {
-  "about": "chat.settings: the header state, memory tag, title, modes and paused banner the host adds for given chat events (electron/services/remote/remote-chat-settings.ts chatState). The chat is folded as the desktop folds it, ended unless live.",
+  "about": "chat.settings: the header state, memory tag, title, modes and paused banner the host adds for given chat events (electron/services/remote/remote-chat-settings.ts chatState). The chat is folded as the desktop folds it, ended unless live. fullAutoAllowed: whether Full auto is allowed in the host's Settings; while it is not, modes leaves it out.",
   "cases": [
     {
       "name": "running here",
@@ -8,6 +8,7 @@
       "busy": true,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -45,7 +46,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -58,6 +59,7 @@
       "busy": true,
       "questions": 1,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -119,7 +121,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -132,6 +134,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -177,7 +180,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -190,6 +193,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -231,7 +235,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -244,6 +248,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -280,7 +285,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -293,6 +298,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -354,7 +360,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": {
@@ -374,6 +380,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -428,7 +435,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": {
@@ -452,6 +459,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -501,7 +509,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": {
@@ -524,6 +532,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -573,7 +582,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": {
@@ -597,6 +606,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -641,7 +651,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -654,6 +664,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": false,
+      "fullAutoAllowed": true,
       "title": "Check the backups",
       "openVaults": [
         {
@@ -695,7 +706,7 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
           }
         ],
         "paused": null
@@ -708,6 +719,7 @@
       "busy": false,
       "questions": 0,
       "useMemory": true,
+      "fullAutoAllowed": true,
       "title": null,
       "openVaults": [
         {
@@ -735,7 +747,61 @@
           {
             "value": "full_auto",
             "label": "Full auto",
-            "hint": "Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else."
+            "hint": "Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else."
+          }
+        ],
+        "paused": null
+      }
+    },
+    {
+      "name": "Full auto locked on the host",
+      "provider": "claude",
+      "live": true,
+      "busy": false,
+      "questions": 0,
+      "useMemory": true,
+      "fullAutoAllowed": false,
+      "title": "Check the backups",
+      "openVaults": [
+        {
+          "id": "lin-work",
+          "name": "Work"
+        }
+      ],
+      "events": [
+        {
+          "type": "user_message",
+          "text": "Check the backups"
+        },
+        {
+          "type": "conversation",
+          "id": "thread-1",
+          "model": null
+        },
+        {
+          "type": "text_delta",
+          "text": "All fine."
+        },
+        {
+          "type": "turn_ended",
+          "outcome": "done"
+        }
+      ],
+      "state": {
+        "status": "ready",
+        "continuable": false,
+        "memory": "on",
+        "title": "Check the backups",
+        "modes": [
+          {
+            "value": "ask",
+            "label": "Ask",
+            "hint": "Every action needs your OK, even looking."
+          },
+          {
+            "value": "ask_for_changes",
+            "label": "Ask for changes",
+            "hint": "Looking is free. Changing things needs your OK."
           }
         ],
         "paused": null

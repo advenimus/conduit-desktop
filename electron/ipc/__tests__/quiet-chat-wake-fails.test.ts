@@ -93,6 +93,7 @@ function app() {
     scrub: () => null,
     removeWorkFolder: () => {},
     now: () => Date.now(),
+    fullAutoAllowed: () => true,
     lastApprovalMode: () => undefined,
     rememberApprovalMode: () => {},
   };

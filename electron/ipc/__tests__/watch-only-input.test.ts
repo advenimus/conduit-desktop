@@ -141,13 +141,17 @@ describe('user input to a session an agent drives', () => {
     await invoke('rdp_resize', { ...S, width: 800, height: 600 });
     await invoke('rdp_request_frame', S);
     await invoke('vnc_request_frame', S);
+    for (const protocol of ['rdp', 'vnc']) {
+      await invoke(`${protocol}_set_on_screen`, { ...S, onScreen: true });
+      await invoke(`${protocol}_card_picture`, S);
+    }
     await invoke('vnc_keys_release', S);
     await invoke('web_session_hide', S);
     await invoke('rdp_disconnect', S);
     await invoke('web_session_close', S);
     expect(terminal.calls).toContain('resize');
-    expect(rdp.calls).toEqual(expect.arrayContaining(['resize', 'sendFullFrame', 'remove']));
-    expect(vnc.calls).toEqual(['sendFullFrame', 'releaseKeys']);
+    expect(rdp.calls).toEqual(expect.arrayContaining(['resize', 'fillEmptyCanvas', 'setOnScreen', 'sendMissedPicture', 'remove']));
+    expect(vnc.calls).toEqual(['fillEmptyCanvas', 'setOnScreen', 'sendMissedPicture', 'releaseKeys']);
     expect(web.calls).toEqual(expect.arrayContaining(['hideSession', 'closeSession']));
   });
 });

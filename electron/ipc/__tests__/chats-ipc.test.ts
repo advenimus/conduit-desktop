@@ -25,7 +25,7 @@ const FRESH = 'b2c3d4e5-4444-4a3c-9e55-2f0c1f6a7d10';
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 3, 12);
 
-function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore: ReturnType<typeof fakeSecureStore> } } = {}) {
+function setup(opts: { usable?: boolean; fullAutoAllowed?: boolean; restartOf?: { dir: string; secureStore: ReturnType<typeof fakeSecureStore> } } = {}) {
   const host = {
     start: vi.fn((_provider: string, _options: unknown) => 'chat-1'),
     send: vi.fn(async () => {}),
@@ -66,6 +66,7 @@ function setup(opts: { usable?: boolean; restartOf?: { dir: string; secureStore:
       scrub: () => scrub.fn,
       removeWorkFolder,
       now: () => NOW,
+      fullAutoAllowed: () => opts.fullAutoAllowed ?? true,
       lastApprovalMode: () => lastMode.value,
       rememberApprovalMode: (mode) => {
         lastMode.value = mode;
@@ -181,7 +182,7 @@ describe('chat IPC', () => {
     const ipc = new FakeIpc();
     const restarted = createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 });
     registerChatHandlers(
-      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
+      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
       ipc,
     );
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'unreadable', chat: null });
@@ -313,6 +314,13 @@ describe('the approval mode of chats over IPC', () => {
     const { host, ipc, lastMode } = setup();
     host.setApprovalMode.mockRejectedValue(new Error('This chat is not open.'));
     await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-9', mode: 'full_auto' })).rejects.toThrow('This chat is not open.');
+    expect(lastMode.value).toBeUndefined();
+  });
+
+  it('refuses Full auto while it is locked without opening a quiet chat again for it', async () => {
+    const { host, ipc, lastMode } = setup({ fullAutoAllowed: false });
+    await expect(ipc.invoke('chat_set_approval_mode', { chatId: 'chat-1', mode: 'full_auto' })).rejects.toThrow('Full auto is locked. Allow it in Settings, Chats and agents.');
+    expect(host.setApprovalMode).not.toHaveBeenCalled();
     expect(lastMode.value).toBeUndefined();
   });
 
@@ -502,6 +510,18 @@ describe('the chat list over IPC', () => {
     expect((await ipc.invoke('chat_list')) as { chats: unknown[] }).toMatchObject({ chats: [] });
   });
 
+  it('deletes a chat without reading it', async () => {
+    const { ipc, saved } = setup();
+    await savedChat(saved, NEWER, 'to delete');
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    try {
+      await ipc.invoke('chat_delete', { chatId: NEWER });
+      expect(readFile.mock.calls.filter(([file]) => String(file).endsWith('.chat'))).toEqual([]);
+    } finally {
+      readFile.mockRestore();
+    }
+  });
+
   it('deleting a chat by hand or by age takes its screenshots with it', async () => {
     const { ipc, saved, dir, settings } = setup();
     const shot = { type: 'tool_result' as const, id: 't1', output: '', isError: false, images: [{ kind: 'image' as const, mediaType: 'image/png' as const, data: 'AAAA' }] };
@@ -518,6 +538,20 @@ describe('the chat list over IPC', () => {
     await ipc.invoke('chat_list');
     expect(fs.existsSync(path.join(dir, `${OLDER}.chat`))).toBe(false);
     expect(shotsOf(OLDER)).toEqual([]);
+  });
+
+  it('deleting a chat by hand or by age leaves nothing of it with the recorder', async () => {
+    const { ipc, saved, dir, settings, recorder } = setup();
+    for (const id of [OLDER, FRESH, PINNED]) {
+      await savedChat(saved, id, 'look');
+      recorder.record({ chatId: id, event: { type: 'text_delta', text: 'half a reply' } });
+    }
+    await ipc.invoke('chat_delete', { chatId: FRESH });
+    ageFile(dir, OLDER, NOW - 31 * DAY);
+    settings.autoDeleteDays = 30;
+    await ipc.invoke('chat_list');
+    for (const id of [OLDER, FRESH]) expect(recorder.unsaved(id)).toEqual({ seq: 0, streaming: null });
+    expect(recorder.unsaved(PINNED)).toEqual({ seq: 1, streaming: { type: 'text_delta', text: 'half a reply' } });
   });
 
   it('searches the chats of the signed-in account', async () => {

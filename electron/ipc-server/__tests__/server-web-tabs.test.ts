@@ -8,7 +8,7 @@ const window = { isDestroyed: () => false, webContents: { send: (...args: unknow
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => window }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }), fullAutoAllowed: () => true }));
 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
@@ -24,7 +24,7 @@ function fakeState() {
   return {
     closed,
     approvalQueue: new ApprovalQueue(),
-    openVaults: oneOpenVault({ isUnlocked: () => true, listEntries: () => [], getEntry: () => null }),
+    openVaults: oneOpenVault({ isUnlocked: () => true, contentStamp: () => null, listEntries: () => [], getEntry: () => null }),
     mcpConnections: new SessionRegistry(),
     sessionDrivers: { isTakenOver: () => false },
     terminalManager: {
@@ -67,4 +67,15 @@ describe("a web session's tabs, listed for an agent", () => {
       active_tab_id: 'tab-2',
     });
   });
+});
+
+it.each([
+  ['switches the tab', 'WebSessionSwitchTab', { tab_id: 'tab-1' }],
+  ['goes back', 'WebSessionGoBack', {}],
+  ['goes forward', 'WebSessionGoForward', {}],
+  ['reloads', 'WebSessionReload', {}],
+])('an agent that %s is told it worked', async (_what, type, payload) => {
+  const done = () => undefined;
+  Object.assign(state.webManager, { switchTab: done, goBack: done, goForward: done, reload: done });
+  expect(await call(type, { session_id: 'web-1', ...payload })).toEqual({ type: 'Success', payload: null });
 });

@@ -73,6 +73,17 @@ export function isJobRecord(record: Pick<SessionRecord, 'connection_type'>): boo
   return !NOT_JOBS.has(record.connection_type);
 }
 
+/** From a record made by `reassign` to the record its session was opened with. */
+const openingRecords = new WeakMap<object, object>();
+
+/**
+ * The object that stands for the open session itself: the same one when the session gets a new owner,
+ * another one for a new session under the same id. For what has to last as long as the session does.
+ */
+export function sessionKey(record: object): object {
+  return openingRecords.get(record) ?? record;
+}
+
 export class SessionRegistry {
   private readonly records = new Map<string, SessionRecord>();
   private readonly listeners: (() => void)[] = [];
@@ -91,11 +102,16 @@ export class SessionRegistry {
     this.changed();
   }
 
-  /** The session now belongs to `openedBy`; it is recorded anew, so its old owner's hold on it ends. */
+  /**
+   * The session now belongs to `openedBy`; it is recorded anew, so its old owner's hold on it ends.
+   * What belongs to the session and not to its owner goes by `sessionKey`.
+   */
   reassign(sessionId: string, openedBy: SessionOpener): void {
     const record = this.records.get(sessionId);
     if (!record) return;
-    this.register({ ...record, origin: { ...record.origin, openedBy } });
+    const reassigned: SessionRecord = { ...record, origin: { ...record.origin, openedBy } };
+    openingRecords.set(reassigned, sessionKey(record));
+    this.register(reassigned);
   }
 
   get(sessionId: string): SessionRecord | undefined {

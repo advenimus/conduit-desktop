@@ -16,6 +16,8 @@ function depsOf(queue: ApprovalQueue): ExternalAgentGateDeps {
     openVault: () => VAULT,
     lockedResponse: () => LOCKED,
     classOf: () => 'act',
+    riskyText: () => null,
+    inputs: () => 0,
     describe: (_r, toolClass) => ({ type: 'tool_call', tool: 'terminal_execute', tool_class: toolClass, target: null, summary: null }),
     asksItself: () => false,
     queue,
@@ -29,6 +31,8 @@ function setup(opts: { mode?: ApprovalMode; toolClass?: ToolClass; vault?: typeo
     openVault: () => (opts.vault === undefined ? VAULT : opts.vault),
     lockedResponse: () => LOCKED,
     classOf: () => opts.toolClass ?? 'act',
+    riskyText: () => null,
+    inputs: () => 0,
     describe: (_r, toolClass) => ({ type: 'tool_call', tool: 'terminal_execute', tool_class: toolClass, target: 'web-01', summary: 'ls' }),
     asksItself: () => false,
     queue,
@@ -203,6 +207,25 @@ describe('the external agent approval gate', () => {
       expect([later, await result]).toEqual([later, LOCKED]);
       expect(next).not.toHaveBeenCalled();
     }
+  });
+
+  it('asks again when the risky command changed while the user answered, and runs only what the last answer saw', async () => {
+    let text = 'rm notes.txt';
+    const queue = new ApprovalQueue();
+    const next = vi.fn(async () => OK);
+    const deps = { ...depsOf(queue), mode: () => 'full_auto' as const, classOf: () => 'always-ask' as const, riskyText: () => text };
+    const result = gateExternalAgentCall({ type: 'TerminalExecute' }, { caller: 'outside', agentName: 'A', connection: {} }, deps, next);
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    const [first] = queue.listPending();
+    text = 'rm -rf /srv';
+    queue.answer(first.request_id, { choice: 'once' });
+    await vi.waitFor(() => expect(queue.listPending()).toHaveLength(1));
+    const [second] = queue.listPending();
+    expect(second.request_id).not.toBe(first.request_id);
+    expect(next).not.toHaveBeenCalled();
+    queue.answer(second.request_id, { choice: 'once' });
+    expect(await result).toEqual(OK);
+    expect(next).toHaveBeenCalledTimes(1);
   });
 
   it('runs after Once when the same vault is still open', async () => {

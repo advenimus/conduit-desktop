@@ -29,7 +29,7 @@ async function openChatBesideSession(ctx, device) {
   const agent = await ctx.connectMcp(device);
   const { session_id: shell } = await agent.callTool('local_shell_create', {});
   await agent.callToolRaw('terminal_execute', { connection_id: shell, command: 'echo hello from the agent' });
-  await ctx.ui.waitFor(async () => (await device.page.$('[data-cv-driven-session] .xterm')) !== null, { label: 'the session beside the chat' });
+  await ctx.ui.waitFor(async () => (await device.page.$('[data-cv-driven-session] [data-cv-terminal-inset]')) !== null, { label: 'the session beside the chat' });
 }
 
 export async function windowNeverSlides(ctx) {

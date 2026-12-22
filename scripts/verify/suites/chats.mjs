@@ -21,6 +21,7 @@ import { agentOpenedSessionStaysInChat } from '../lib/stay-in-chat-scenario.mjs'
 import { chatOpenedSessionsStayInChat } from '../lib/chat-own-sessions-scenario.mjs';
 import { WRAP_WIDTHS, measureTranscript } from '../lib/chat-wrap.mjs';
 import { chatsNamedAfterFirstMessage } from '../lib/chat-names-scenario.mjs';
+import { chatStaysFast } from '../lib/chat-stays-fast-scenario.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1056,6 +1057,8 @@ async function restartShowsPaused(ctx) {
   await ctx.ui.clickText(restarted, 'Continue', { exact: true, selector: `${PAUSED} button` });
   const again = await ctx.ui.waitFor(() => questionCard(restarted), { label: 'the question asked again' });
   ctx.check(again.text.includes('survives?'), `Continue asks the waiting question again in the chat: ${JSON.stringify(again.text)}`);
+  // Conduit asks this question itself, so it can show before the new process has logged its start.
+  await ctx.ui.waitFor(() => launches().length > 1, { label: 'the Claude process Continue starts' });
   ctx.checkEqual(launches().length, 2, 'Continue started one Claude process');
   ctx.checkEqual(await textOf(restarted, PAUSED), null, 'the chat is no longer paused');
   await ctx.shot(restarted, 'chat-paused-asked-again');
@@ -1453,6 +1456,12 @@ export default {
       title: 'A new Claude or Codex chat is named after its first message in the background: the reply does not wait, the row and header reveal the name once, a rename made meanwhile wins, and the names stay after a restart',
       needsBackend: false,
       run: onProviderStandIns((ctx) => chatsNamedAfterFirstMessage(ctx, PASSWORD)),
+    },
+    {
+      id: 'stays-fast-and-in-place',
+      title: 'While the chat\'s agent prints 400 lines into a shell out of sight the window answers within 100 ms, a long chat stays where the user left it as words arrive, and an opened tool row stays open when the reply ends',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => chatStaysFast(ctx, PASSWORD)),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

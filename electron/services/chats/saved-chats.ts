@@ -11,11 +11,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ChatEvent } from './chat-events.js';
+import type { ChatEvent, ChatImage } from './chat-events.js';
 import { canSee, isChatId, parseChatLine, type ChatLine, type SavedChatHeader } from './chat-record.js';
 import { changeMarks, NO_MARKS, parseMarks, userMarks, type ChatMarks, type ChatMarksChange, type KeptMarks } from './chat-marks.js';
-import { chatScreenshots, mapImages, pictureCount, withoutPictures } from './chat-screenshots.js';
+import { chatScreenshots, mapImages, pictureCount, withImageNames, withoutPictures, type NamedChatEvent } from './chat-screenshots.js';
 import { keptImage } from './chat-images.js';
+import { inTurn } from '../in-turn.js';
 import { endedInError, workingAtEnd } from './chat-pause.js';
 import { messageTitle } from './chat-name.js';
 import { FILE_MODE, openLine, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
@@ -44,10 +45,10 @@ export interface ReadOptions {
   readonly pictures?: boolean;
 }
 
-export interface SavedChat {
+export interface SavedChat<E = ChatEvent> {
   readonly header: SavedChatHeader;
   /** Oldest first. */
-  readonly events: readonly ChatEvent[];
+  readonly events: readonly E[];
   /** Damaged lines in the chat's file. */
   readonly skipped: number;
 }
@@ -86,7 +87,15 @@ export interface SavedChats {
   append(chatId: string, event: ChatEvent): Promise<void>;
   /** null when there is no such chat, or `viewerId` may not see it. */
   read(chatId: string, viewerId: string | null, options?: ReadOptions): Promise<SavedChat | null>;
+  /** As read, with each picture only named, so opening a chat reads none of them. */
+  readNamed(chatId: string, viewerId: string | null): Promise<SavedChat<NamedChatEvent> | null>;
+  /** One picture of a tool result, by the places of the event and the picture; `picture` is null when there is none there. Null as read. */
+  picture(chatId: string, viewerId: string | null, index: number, image: number): Promise<{ picture: ChatImage | null } | null>;
+  /** Whether there is such a chat and `viewerId` may see it, told by its first line; a chat whose first line does not open is nobody's. */
+  sees(chatId: string, viewerId: string | null): Promise<boolean>;
   list(viewerId: string | null): Promise<ChatList>;
+  /** Whether any chat saved here, of any account, passes the test: for the app's own checks, never to show a chat. */
+  some(test: (chat: SavedChat) => boolean): Promise<boolean>;
   /** Pins, archives or names a chat; null when there is no such chat, or `viewerId` may not see it. */
   mark(chatId: string, viewerId: string | null, change: ChatMarksChange): Promise<ChatMarks | null>;
   /**
@@ -112,6 +121,12 @@ export interface SavedChats {
 interface Held {
   readonly at: number;
   readonly event: ChatEvent;
+}
+
+/** An event as it is kept: from the chat's file, its pictures in files `key` opens, or from memory with its pictures in it. */
+interface Kept {
+  readonly event: ChatEvent;
+  readonly key: Buffer | null;
 }
 
 function errName(err: unknown): string {
@@ -182,20 +197,38 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return fs.readdirSync(deps.dir()).filter((name) => name.endsWith(CHAT_EXT) && isChatId(name.slice(0, -CHAT_EXT.length)));
   };
 
-  /** The whole lines at the head of each saved chat file, where its header is. */
+  /** The head of a saved chat's file, where its header is. */
+  const headText = (chatId: string): string => {
+    const fd = fs.openSync(chatFile(chatId), 'r');
+    try {
+      const buf = Buffer.alloc(HEAD_BYTES);
+      return buf.subarray(0, fs.readSync(fd, buf, 0, HEAD_BYTES, 0)).toString('utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+  };
+
+  /** What `look` finds in a chat's file; null, with a warning, when the file cannot be read, so the other chats still count. */
+  const readable = <T>(look: () => T): T | null => {
+    try {
+      return look();
+    } catch (err) {
+      console.warn(`${LOG} a saved chat could not be read; the others are`, { name: errName(err) });
+      return null;
+    }
+  };
+
+  /** The whole lines at the head of each saved chat file that can be read; fails when there are files and none can. */
   function* headLines(): Generator<{ chatId: string; line: string }> {
-    for (const name of savedFiles()) {
-      const chatId = name.slice(0, -CHAT_EXT.length);
-      const fd = fs.openSync(chatFile(chatId), 'r');
-      let head: string;
-      try {
-        const buf = Buffer.alloc(HEAD_BYTES);
-        head = buf.subarray(0, fs.readSync(fd, buf, 0, HEAD_BYTES, 0)).toString('utf8');
-      } finally {
-        fs.closeSync(fd);
-      }
+    const ids = savedFiles().map((name) => name.slice(0, -CHAT_EXT.length));
+    let read = 0;
+    for (const chatId of ids) {
+      const head = readable(() => headText(chatId));
+      if (head === null) continue;
+      read += 1;
       for (const line of wholeLines(head)) yield { chatId, line };
     }
+    if (ids.length > 0 && read === 0) throw new Error('No saved chat can be read.');
   }
 
   const savedKey = sealedStoreKey({
@@ -295,43 +328,62 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if (await write(header, [entry])) await writeWaiting();
   };
 
-  const readDisk = (chatId: string, pictures: boolean): SavedChat | null => {
+  const readDisk = (chatId: string): SavedChat<Kept> | null => {
     const open = key();
     if (!open || !exists(chatFile(chatId))) return null;
     let header: SavedChatHeader | null = null;
-    const events: ChatEvent[] = [];
+    const events: Kept[] = [];
     let skipped = 0;
     for (const raw of fs.readFileSync(chatFile(chatId), 'utf8').split('\n')) {
       if (raw === '') continue;
       const text = openLine(open, aadOf(chatId), raw);
       const line = text === null ? null : parseChatLine(text);
       if (line?.k === 'h' && header === null && line.header.chatId === chatId) header = line.header;
-      else if (line?.k === 'e') events.push(pictures ? shots.load(open, chatId, line.event) : withoutPictures(line.event));
+      else if (line?.k === 'e') events.push({ event: line.event, key: open });
       else skipped += 1;
     }
     return header && { header, events, skipped };
   };
 
-  const heldChat = (chatId: string): SavedChat | null => {
+  const heldChat = (chatId: string): SavedChat<Kept> | null => {
     const header = headers.get(chatId);
     const events = held.get(chatId);
-    return header && events ? { header, events: events.map((h) => h.event), skipped: 0 } : null;
+    return header && events ? { header, events: events.map((h) => ({ event: h.event, key: null })), skipped: 0 } : null;
   };
 
-  const readChat = (chatId: string, pictures: boolean): SavedChat | null => {
-    const disk = readDisk(chatId, pictures);
-    const held = heldChat(chatId);
-    const memory = held && !pictures ? { ...held, events: held.events.map(withoutPictures) } : held;
+  const readChat = (chatId: string): SavedChat<Kept> | null => {
+    const disk = readDisk(chatId);
+    const memory = heldChat(chatId);
     if (disk && memory) return { ...disk, events: [...disk.events, ...memory.events] };
     return disk ?? memory;
   };
 
-  const read = async (chatId: string, viewerId: string | null, options: ReadOptions = {}): Promise<SavedChat | null> => {
+  const readKept = async (chatId: string, viewerId: string | null): Promise<SavedChat<Kept> | null> => {
     if (!isChatId(chatId)) return null;
     if ((await ready()) === 'saved') dropOldShots();
-    const chat = readChat(chatId, options.pictures !== false);
-    if (chat) seenTitle(chatId, titleOf(chat.events));
+    const chat = readChat(chatId);
+    if (chat) seenTitle(chatId, titleOf(chat.events.map((k) => k.event)));
     return chat && canSee(chat.header, viewerId) ? chat : null;
+  };
+
+  const read = async (chatId: string, viewerId: string | null, options: ReadOptions = {}): Promise<SavedChat | null> => {
+    const chat = await readKept(chatId, viewerId);
+    const withPictures = ({ event, key }: Kept) => (key ? shots.load(key, chatId, event) : event);
+    return chat && { ...chat, events: chat.events.map((k) => (options.pictures === false ? withoutPictures(k.event) : withPictures(k))) };
+  };
+
+  const readNamed = async (chatId: string, viewerId: string | null): Promise<SavedChat<NamedChatEvent> | null> => {
+    const chat = await readKept(chatId, viewerId);
+    return chat && { ...chat, events: chat.events.map(({ event, key }) => (key ? shots.names(key, chatId, event) : withImageNames(event))) };
+  };
+
+  const picture = async (chatId: string, viewerId: string | null, index: number, image: number): Promise<{ picture: ChatImage | null } | null> => {
+    const chat = await readKept(chatId, viewerId);
+    if (chat === null) return null;
+    const kept = chat.events[index];
+    const images: readonly unknown[] = kept?.event.type === 'tool_result' && Array.isArray(kept.event.images) ? kept.event.images : [];
+    if (!(image in images)) return { picture: null };
+    return { picture: kept.key ? shots.open(kept.key, chatId, images[image]) : keptImage(images[image]) };
   };
 
   const linesOf = (chatId: string, text: string): Array<ChatLine | null> =>
@@ -339,6 +391,23 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const opened = raw === '' ? null : openLine(key() as Buffer, aadOf(chatId), raw);
       return opened === null ? null : parseChatLine(opened);
     });
+
+  const headerIn = (chatId: string, line: ChatLine | null): SavedChatHeader | null =>
+    line?.k === 'h' && line.header.chatId === chatId ? line.header : null;
+
+  /** The header a saved chat's file starts with; it is written there with the chat's first event, and nowhere else. */
+  const firstHeader = (chatId: string): SavedChatHeader | null => {
+    if (!key() || !exists(chatFile(chatId))) return null;
+    const [first] = headText(chatId).split('\n', 1);
+    return headerIn(chatId, linesOf(chatId, first)[0]);
+  };
+
+  const sees = async (chatId: string, viewerId: string | null): Promise<boolean> => {
+    if (!isChatId(chatId)) return false;
+    if ((await ready()) === 'saved') dropOldShots();
+    const header = firstHeader(chatId) ?? heldChat(chatId)?.header ?? null;
+    return header !== null && canSee(header, viewerId);
+  };
 
   const eventsOf = (lines: ReadonlyArray<ChatLine | null>): ChatEvent[] => lines.flatMap((l) => (l?.k === 'e' ? [l.event] : []));
 
@@ -360,8 +429,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       fs.closeSync(fd);
     }
     const lines = linesOf(chatId, head);
-    const first = lines[0];
-    const header = first?.k === 'h' && first.header.chatId === chatId ? first.header : null;
+    const header = headerIn(chatId, lines[0]);
     const events = eventsOf(lines);
     const last = tail === null ? events : eventsOf(linesOf(chatId, tail));
     const named = [...events, ...last].some((e) => e.type === 'conversation');
@@ -374,9 +442,16 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     let damaged = 0;
     for (const name of savedFiles()) {
       const chatId = name.slice(0, -CHAT_EXT.length);
-      const { mtimeMs, size } = fs.statSync(chatFile(chatId));
-      const known = heads.get(chatId);
-      const head = known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId, size) };
+      const head = readable(() => {
+        const { mtimeMs, size } = fs.statSync(chatFile(chatId));
+        const known = heads.get(chatId);
+        return known?.mtimeMs === mtimeMs && known.size === size ? known : { mtimeMs, size, ...headOf(chatId, size) };
+      });
+      if (head === null) {
+        damaged += 1;
+        continue;
+      }
+      const { mtimeMs } = head;
       heads.set(chatId, head);
       seenTitle(chatId, head.title);
       if (!head.header) damaged += 1;
@@ -403,6 +478,14 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     }
     const visible = [...byId.values()].filter((c) => canSee(c.header, viewerId)).map(withMarks);
     return { chats: visible.sort((a, b) => b.updatedAt - a.updatedAt), damaged };
+  };
+
+  const some = async (test: (chat: SavedChat) => boolean): Promise<boolean> => {
+    if ((await ready()) !== 'saved') return false;
+    return savedFiles().some((name) => {
+      const chat = readable(() => readDisk(name.slice(0, -CHAT_EXT.length)));
+      return chat !== null && test({ ...chat, events: chat.events.map(({ event }) => event) });
+    });
   };
 
   /** The sealed marks of a chat as text; null when there are none or they cannot be read, so the chat is listed unmarked. */
@@ -443,7 +526,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const mark = async (chatId: string, viewerId: string | null, change: ChatMarksChange): Promise<ChatMarks | null> => {
-    if ((await read(chatId, viewerId, { pictures: false })) === null) return null;
+    if (!(await sees(chatId, viewerId))) return null;
     const next = changeMarks(marksOf(chatId), change);
     marks.set(chatId, next);
     writeMarks(chatId, next);
@@ -463,7 +546,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const remove = async (chatId: string, viewerId: string | null): Promise<boolean> => {
-    if ((await read(chatId, viewerId, { pictures: false })) === null) return false;
+    if (!(await sees(chatId, viewerId))) return false;
     fs.rmSync(chatFile(chatId), { force: true });
     fs.rmSync(marksFile(chatId), { force: true });
     shots.remove(chatId);
@@ -513,34 +596,33 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     return removed;
   };
 
-  let tail: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
-    const next = tail.then(run);
-    tail = next.catch(() => undefined);
-    return next;
-  };
+  const next = inTurn();
 
   return {
-    status: () => inTurn(ready),
+    status: () => next(ready),
     begin: (header) => {
       headers.set(header.chatId, header);
     },
     append: (chatId, event) => {
       if (event.type === 'user_message' && (firstTitles.get(chatId) ?? null) === null) seenTitle(chatId, titleOf([event]));
-      return inTurn(() => append(chatId, event));
+      return next(() => append(chatId, event));
     },
-    read: (chatId, viewerId, options) => inTurn(() => read(chatId, viewerId, options)),
-    list: (viewerId) => inTurn(() => list(viewerId)),
-    mark: (chatId, viewerId, change) => inTurn(() => mark(chatId, viewerId, change)),
-    nameAutomatically: (chatId, name) => inTurn(() => nameAutomatically(chatId, name)),
+    read: (chatId, viewerId, options) => next(() => read(chatId, viewerId, options)),
+    readNamed: (chatId, viewerId) => next(() => readNamed(chatId, viewerId)),
+    picture: (chatId, viewerId, index, image) => next(() => picture(chatId, viewerId, index, image)),
+    sees: (chatId, viewerId) => next(() => sees(chatId, viewerId)),
+    list: (viewerId) => next(() => list(viewerId)),
+    some: (test) => next(() => some(test)),
+    mark: (chatId, viewerId, change) => next(() => mark(chatId, viewerId, change)),
+    nameAutomatically: (chatId, name) => next(() => nameAutomatically(chatId, name)),
     titleNow: (chatId) => {
       // Marks are read from disk only once the key is open, so none are taken for missing while it is not.
       const kept = marks.get(chatId) ?? (key() !== null && isChatId(chatId) ? marksOf(chatId) : null);
       return kept?.name ?? kept?.autoName ?? firstTitles.get(chatId) ?? null;
     },
-    remove: (chatId, viewerId) => inTurn(() => remove(chatId, viewerId)),
-    startOver: () => inTurn(startOver),
-    screenshotCount: (viewerId) => inTurn(() => screenshotCount(viewerId)),
-    deleteScreenshots: (viewerId) => inTurn(() => deleteScreenshots(viewerId)),
+    remove: (chatId, viewerId) => next(() => remove(chatId, viewerId)),
+    startOver: () => next(startOver),
+    screenshotCount: (viewerId) => next(() => screenshotCount(viewerId)),
+    deleteScreenshots: (viewerId) => next(() => deleteScreenshots(viewerId)),
   };
 }

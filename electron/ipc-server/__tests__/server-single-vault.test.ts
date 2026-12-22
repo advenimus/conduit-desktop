@@ -10,7 +10,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 // Calls from outside programs: the switch is on, and full auto so nothing waits for an answer.
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }), fullAutoAllowed: () => true }));
 vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: async () => undefined }));
 
 const { handleRequest } = await import('../server.js');
@@ -38,6 +38,7 @@ function fakeVault(name: string, entries: ReturnType<typeof entry>[]) {
       if (v.blocked !== null) throw Object.assign(new Error('Vault is locked'), { name: 'VaultLockedError', reason: v.blocked });
       return value();
     },
+    contentStamp: () => null,
     listEntries: () => v.read(() => entries),
     listFolders: () => v.read(() => []),
     listCredentials: () => v.read(() => []),

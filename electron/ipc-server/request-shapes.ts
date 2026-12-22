@@ -295,6 +295,13 @@ function misfit(field: Field, value: unknown): string | null {
   }
 }
 
+/** The payload without the fields the socket would drop; null for a type the socket does not know. */
+export function namedFields(type: string, payload: Readonly<Record<string, unknown>>): Record<string, unknown> | null {
+  if (!Object.hasOwn(REQUEST_SHAPES, type)) return null;
+  const shape = REQUEST_SHAPES[type];
+  return Object.fromEntries(Object.entries(payload).filter(([name]) => Object.hasOwn(shape, name)));
+}
+
 export type CheckedRequest<R> = { readonly ok: R } | { readonly refused: IpcResponse };
 
 /**

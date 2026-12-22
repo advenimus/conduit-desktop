@@ -6,19 +6,15 @@
  */
 
 import type { Answer, AnswerResult, AnswerSource } from '../approval-queue.js';
-import type { ChatEvent, ChatImage, ChatProvider, ImageMediaType } from '../chats/chat-events.js';
+import type { ChatImage, ChatProvider } from '../chats/chat-events.js';
+import type { NamedChatEvent } from '../chats/chat-screenshots.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from './remote-request.js';
 import type { RemoteChatSettings, RemoteChatState, RemoteNewChatModels } from './remote-chat-settings.js';
 import type { ModeOption } from '../chats/approval-mode-words.js';
 import type { HostUnlockState } from './host-state.js';
 
-/** A picture in a tool result as the phone first gets it: what it is, without its data. */
-export type RemotePictureName = { readonly kind: 'image'; readonly mediaType: ImageMediaType } | Extract<ChatImage, { kind: 'removed' }>;
-
-type ToolResult = Extract<ChatEvent, { type: 'tool_result' }>;
-
 /** A saved chat event as the phone gets it: a tool result's pictures only named. */
-export type RemoteChatEvent = Exclude<ChatEvent, ToolResult> | (Omit<ToolResult, 'images'> & { readonly images?: readonly RemotePictureName[] });
+export type RemoteChatEvent = NamedChatEvent;
 
 export type RemoteChatActivity = 'needs_you' | 'running' | 'paused' | 'idle';
 

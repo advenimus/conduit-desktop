@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { MANUAL, SessionRegistry, agentOpener, commandSessionRecord, openedByAgent, owningChat, webSessionRecord, type SessionRecord } from '../session-record.js';
+import { MANUAL, SessionRegistry, sessionKey, agentOpener, commandSessionRecord, openedByAgent, owningChat, webSessionRecord, type SessionRecord } from '../session-record.js';
 import { runInChat } from '../request-caller.js';
 import { SessionEnds, followSessionEnds } from '../session-ends.js';
 
@@ -102,5 +102,17 @@ describe('who opened a session', () => {
     expect(registry.get('shell-1')).toEqual(shell);
     expect(registry.get('shell-1')).not.toBe(before);
     expect(heard).toBe(2);
+  });
+
+  it('knows a session by the same key through every new owner, and a new session under its id by another', () => {
+    const registry = new SessionRegistry();
+    const key = () => sessionKey(registry.get('shell-1')!);
+    registry.register({ ...shell });
+    const opened = key();
+    registry.reassign('shell-1', { kind: 'chat', chat, agent });
+    registry.reassign('shell-1', MANUAL);
+    expect(key()).toBe(opened);
+    registry.register({ ...shell });
+    expect(key()).not.toBe(opened);
   });
 });

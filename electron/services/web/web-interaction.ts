@@ -8,6 +8,7 @@
  */
 
 import type { WebContentsView } from 'electron';
+import { ROOM_FOR_SECRET, type HideSecrets } from '../secrets/hide-secrets.js';
 import type { WebView2Scripts } from './webview2-session.js';
 import { sendAgentInput } from './agent-input.js';
 import { COPY_GUARD_WORLD } from './copy-guard.js';
@@ -244,15 +245,29 @@ export async function webFillInput(
 //  Get interactive elements
 // ──────────────────────────────────────────────────────────────
 
-const DISCOVER_ELEMENTS_SCRIPT = `(function(){var results={buttons:[],links:[],inputs:[],selects:[]};function getRect(el){var r=el.getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}}function getText(el){return(el.innerText||el.textContent||'').trim().slice(0,100)}document.querySelectorAll('button,[role="button"],input[type="submit"],input[type="button"]').forEach(function(el){if(el.offsetParent===null)return;results.buttons.push({text:getText(el),selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),bounds:getRect(el),disabled:el.disabled||false})});document.querySelectorAll('a[href]').forEach(function(el){if(el.offsetParent===null)return;results.links.push({text:getText(el),href:el.href,bounds:getRect(el)})});document.querySelectorAll('input,textarea').forEach(function(el){if(el.offsetParent===null)return;results.inputs.push({type:el.type||'text',name:el.name||'',placeholder:el.placeholder||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),value:el.value?'[filled]':'',bounds:getRect(el)})});document.querySelectorAll('select').forEach(function(el){if(el.offsetParent===null)return;var opts=Array.from(el.options).map(function(o){return{value:o.value,text:o.text,selected:o.selected}});results.selects.push({name:el.name||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),options:opts,bounds:getRect(el)})});return results})()`;
+const ELEMENT_TEXT_CHARS = 100;
+const ELEMENT_TEXT_READ = ELEMENT_TEXT_CHARS + ROOM_FOR_SECRET;
+
+const DISCOVER_ELEMENTS_SCRIPT = `(function(){var results={buttons:[],links:[],inputs:[],selects:[]};function getRect(el){var r=el.getBoundingClientRect();return{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}}function getText(el){return(el.innerText||el.textContent||'').trim().slice(0,${ELEMENT_TEXT_READ})}document.querySelectorAll('button,[role="button"],input[type="submit"],input[type="button"]').forEach(function(el){if(el.offsetParent===null)return;results.buttons.push({text:getText(el),selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),bounds:getRect(el),disabled:el.disabled||false})});document.querySelectorAll('a[href]').forEach(function(el){if(el.offsetParent===null)return;results.links.push({text:getText(el),href:el.href,bounds:getRect(el)})});document.querySelectorAll('input,textarea').forEach(function(el){if(el.offsetParent===null)return;results.inputs.push({type:el.type||'text',name:el.name||'',placeholder:el.placeholder||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),value:el.value?'[filled]':'',bounds:getRect(el)})});document.querySelectorAll('select').forEach(function(el){if(el.offsetParent===null)return;var opts=Array.from(el.options).map(function(o){return{value:o.value,text:o.text,selected:o.selected}});results.selects.push({name:el.name||'',selector:el.tagName.toLowerCase()+(el.id?'#'+el.id:''),options:opts,bounds:getRect(el)})});return results})()`;
+
+function shortText(text: string, hide: HideSecrets): string {
+  const hidden = hide(text);
+  // Of a text that was not read to its end, the last part may be the start of a secret.
+  const known = text.length < ELEMENT_TEXT_READ ? hidden.length : Math.max(0, hidden.length - ROOM_FOR_SECRET);
+  return hidden.slice(0, Math.min(ELEMENT_TEXT_CHARS, known));
+}
 
 export async function webGetInteractiveElements(
   wv2: WebView2Scripts | undefined,
   view: WebContentsView | undefined,
+  hide: HideSecrets,
 ): Promise<unknown> {
-  if (wv2) return wv2.executeScript(DISCOVER_ELEMENTS_SCRIPT);
-  if (!view) throw new Error('No webview available');
-  return view.webContents.executeJavaScript(DISCOVER_ELEMENTS_SCRIPT);
+  if (!wv2 && !view) throw new Error('No webview available');
+  const found = (await (wv2 ? wv2.executeScript(DISCOVER_ELEMENTS_SCRIPT) : view!.webContents.executeJavaScript(DISCOVER_ELEMENTS_SCRIPT))) as
+    | Partial<Record<'buttons' | 'links', { text: string }[]>>
+    | null;
+  const short = <T extends { text: string }>(elements: T[] = []) => elements.map((element) => ({ ...element, text: shortText(element.text, hide) }));
+  return found && { ...found, buttons: short(found.buttons), links: short(found.links) };
 }
 
 // ──────────────────────────────────────────────────────────────

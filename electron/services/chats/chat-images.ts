@@ -11,13 +11,21 @@ const MEDIA_TYPES: Record<ImageMediaType, true> = { 'image/png': true, 'image/jp
 const REASONS: Record<Extract<ChatImage, { kind: 'removed' }>['reason'], true> = { expired: true, gone: true };
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
+/** A picture without its data: what it is, or why it is gone. */
+export type ImageName = { readonly kind: 'image'; readonly mediaType: ImageMediaType } | Extract<ChatImage, { kind: 'removed' }>;
+
 type Raw = Record<string, unknown>;
 const record = (v: unknown): Raw | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
 
-function picture(mediaType: unknown, data: unknown): ChatImage | null {
-  if (typeof mediaType !== 'string' || !Object.hasOwn(MEDIA_TYPES, mediaType)) return null;
+export function imageMediaType(raw: unknown): ImageMediaType | null {
+  return typeof raw === 'string' && Object.hasOwn(MEDIA_TYPES, raw) ? (raw as ImageMediaType) : null;
+}
+
+function picture(rawType: unknown, data: unknown): ChatImage | null {
+  const mediaType = imageMediaType(rawType);
+  if (mediaType === null) return null;
   if (typeof data !== 'string' || data.length > IMAGE_DATA_MAX || data.length % 4 !== 0 || !BASE64.test(data)) return null;
-  return { kind: 'image', mediaType: mediaType as ImageMediaType, data };
+  return { kind: 'image', mediaType, data };
 }
 
 /** The picture as the chat keeps it; null when it is not one. */
@@ -28,6 +36,13 @@ export function keptImage(raw: unknown): ChatImage | null {
     return { kind: 'removed', reason: image.reason as 'expired' | 'gone' };
   }
   return null;
+}
+
+/** The picture named without its data; one that is not a picture is gone. */
+export function imageName(raw: unknown): ImageName {
+  const image = keptImage(raw);
+  if (image?.kind === 'image') return { kind: 'image', mediaType: image.mediaType };
+  return image ?? { kind: 'removed', reason: 'gone' };
 }
 
 function contentImage(raw: unknown): ChatImage | null {

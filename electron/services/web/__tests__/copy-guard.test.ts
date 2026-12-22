@@ -85,6 +85,17 @@ describe("a page's copy guard", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it('cancels a copy of one line of a typed key file, and leaves its header line alone', () => {
+    const line = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA';
+    start([`-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----\n`]);
+    for (const [text, cancelled] of [[line, true], ['-----BEGIN PRIVATE KEY-----', false]] as const) {
+      revealedField(text);
+      const { event } = copyEvent();
+      document.activeElement!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(cancelled);
+    }
+  });
+
   it('cancels the copy a copy library makes, whose handler stops the event before it reaches the window', () => {
     start([SECRET]);
     // As the copy-to-clipboard package does: a span holding the text, selected, with a handler that stops the copy.

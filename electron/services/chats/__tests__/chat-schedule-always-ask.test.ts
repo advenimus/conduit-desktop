@@ -2,7 +2,7 @@
 // Creating, changing, pausing, resuming or deleting a scheduled chat from a chat Conduit runs asks the
 // user in the chat with Once or Deny only, in every approval mode, Full auto included, and in a
 // scheduled run's chat too. Nothing runs until the user says Once.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
@@ -13,6 +13,8 @@ import { SessionRegistry } from '../../session-record.js';
 import { Scheduler } from '../../scheduled/scheduler.js';
 import { describeToolCall, type ToolCallState } from '../../../ipc-server/tool-call-question.js';
 import type { ApprovalMode } from '../chat-events.js';
+
+vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({ full_auto_allowed: true }), fullAutoAllowed: () => true }));
 
 const CHAT = { id: 'chat-1', name: 'Plan the backups' };
 const MODES: readonly ApprovalMode[] = ['ask', 'ask_for_changes', 'full_auto'];
@@ -39,7 +41,7 @@ async function setUp(mode: ApprovalMode) {
   const state = { openVaults: registry, mcpConnections: new SessionRegistry(), sessionDrivers: { isTakenOver: () => false }, scheduledChats: scheduler } as unknown as ToolCallState;
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   rules.begin(CHAT.id, mode, () => {});
   const approval = new ChatToolApproval({
     chat: () => CHAT,
@@ -52,7 +54,7 @@ async function setUp(mode: ApprovalMode) {
   });
   const ask = (tool: string, input: Record<string, unknown>) =>
     approval.canUseTool(`mcp__conduit__${tool}`, input, { signal: new AbortController().signal, suggestions: [], toolUseID: `toolu_${tool}`, requestId: 'r', mcpServer: { name: 'conduit', source: 'dynamic' } } as never) as Promise<PermissionResult>;
-  const covered = (tool: string, targetId: string | null) => passes.covers('token-1', { tool, toolClass: 'always-ask', vaultId: '/v/Work.conduit', targetId });
+  const covered = (tool: string, targetId: string | null) => passes.covers('token-1', { tool, toolClass: 'always-ask', vaultId: '/v/Work.conduit', targetId, riskyText: null, inputs: 0 });
   return { queue, ask, covered, scheduler, id: existing.id };
 }
 

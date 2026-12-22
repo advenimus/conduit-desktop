@@ -16,6 +16,7 @@ import type { RdpEngine, RdpEngineConfig, RdpBitmapUpdate, CursorUpdate, Clipboa
 import { createRdpEngine } from './engines/factory.js';
 import { clipboardCall, readClipboardFiles, writeClipboardFiles, clipboardHasFiles } from './clipboard-files.js';
 import * as input from './input.js';
+import { followWindow, PictureDelivery, type ShowableWindow, type WindowEvents } from '../picture-delivery.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 /** How long after our own clipboard write lands to skip local→remote sync. */
@@ -33,7 +34,7 @@ interface DirtyRegion {
 }
 
 /** The window an RDP session sends its frames and events to. */
-export interface RdpWindow {
+export interface RdpWindow extends ShowableWindow {
   isDestroyed(): boolean;
   webContents: { send(channel: string, ...args: unknown[]): void };
 }
@@ -76,6 +77,7 @@ export class RdpSession {
   private cursorCache = new Map<string, { dataUrl: string; hotspotX: number; hotspotY: number }>();
   /** Current desktop scale factor (100 = 1x, 200 = 2x Retina, etc.) */
   private currentScaleFactor = 100;
+  private readonly pictures = new PictureDelivery(() => this.liveWindow(), () => this.sendWholePicture());
 
   /** onEnded: the connection closed after it was up, from either side. */
   constructor(id: string, config: RdpEngineConfig, getWindow: () => RdpWindow | null = () => null, onEnded: () => void = () => {}) {
@@ -867,12 +869,32 @@ export class RdpSession {
     return win && !win.isDestroyed() ? win : null;
   }
 
-  /** Send a full frame to the renderer (for initial paint or tab reactivation) */
-  sendFullFrame(): void {
+  /** Whether the session's tab can be seen; one that comes into sight gets the whole current picture. */
+  setOnScreen(onScreen: boolean): void {
+    this.pictures.setTabOnScreen(onScreen);
+  }
+
+  /** The window shows again after it was in the tray or minimised. */
+  windowShown(): void {
+    this.pictures.windowShown();
+  }
+
+  /** For a session card, which shows the picture of a tab out of sight: true when a new one was sent. */
+  sendMissedPicture(): boolean {
+    return this.pictures.sendForCard();
+  }
+
+  /** The whole current picture, for a tab whose canvas is empty; out of sight, only a session card brings it. */
+  fillEmptyCanvas(): void {
+    this.pictures.fillEmptyCanvas();
+  }
+
+  /** False when nothing was sent: no window is open, or the screen has no size. */
+  private sendWholePicture(): boolean {
     const win = this.liveWindow();
-    if (!win) return;
+    if (!win) return false;
     const { width, height } = this.frameBuffer.getDimensions();
-    if (width === 0 || height === 0) return;
+    if (width === 0 || height === 0) return false;
 
     const data = this.frameBuffer.toRgba();
     win.webContents.send('rdp:frame', {
@@ -883,6 +905,7 @@ export class RdpSession {
       height,
       regions: [{ x: 0, y: 0, width, height, data }],
     });
+    return true;
   }
 
   /** Handle server-initiated resize (after RDPEDISP deactivation-reactivation) */
@@ -990,6 +1013,11 @@ export class RdpSession {
       );
     }
 
+    this.pictures.change(() => this.sendRegions(this.pendingRegions));
+    this.pendingRegions = [];
+  }
+
+  private sendRegions(regions: DirtyRegion[]): void {
     const win = this.liveWindow();
     if (win) {
       const { width, height } = this.frameBuffer.getDimensions();
@@ -997,7 +1025,7 @@ export class RdpSession {
 
       // Calculate total bytes before merging
       let totalRegionBytes = 0;
-      for (const r of this.pendingRegions) {
+      for (const r of regions) {
         totalRegionBytes += r.data.length;
       }
 
@@ -1012,7 +1040,7 @@ export class RdpSession {
         });
       } else {
         // Merge adjacent regions to reduce IPC overhead
-        const mergedRegions = this.mergeRegions(this.pendingRegions);
+        const mergedRegions = this.mergeRegions(regions);
 
         // Send merged regions. width/height carry the authoritative framebuffer
         // resolution so the renderer can detect canvas/framebuffer drift.
@@ -1024,8 +1052,6 @@ export class RdpSession {
         });
       }
     }
-
-    this.pendingRegions = [];
   }
 }
 
@@ -1160,6 +1186,11 @@ export class RdpSessionManager implements EndsSessions {
   private readonly ends = new SessionEnds();
 
   constructor(private readonly getWindow: () => RdpWindow | null = () => null) {}
+
+  /** The main window opened: its tabs catch up whenever it shows again. */
+  watchMainWindow(win: WindowEvents): void {
+    followWindow(win, () => this.sessions.values());
+  }
 
   /** Get a session by ID */
   get(sessionId: string): RdpSession | undefined {

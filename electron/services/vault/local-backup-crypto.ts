@@ -11,15 +11,10 @@
  */
 
 import crypto from 'node:crypto';
+import { withPasswordKey } from './password-key.js';
 
 /** Format version byte */
 const VERSION = 0x01;
-
-/** PBKDF2 iteration count (matches crypto.ts) */
-const PBKDF2_ITERATIONS = 600_000;
-
-/** Derived key length for AES-256 (bytes) */
-const KEY_LEN = 32;
 
 /** Salt length (bytes) */
 const SALT_LEN = 32;
@@ -46,14 +41,13 @@ export const LOCAL_BACKUP_WRONG_PASSWORD_MESSAGE = 'Invalid master password. The
  *
  * @returns Blob: [version(1) | salt(32) | nonce(12) | ciphertext | auth_tag(16)]
  */
-export function encryptForLocalBackup(fileBuffer: Buffer, masterPassword: string): Buffer {
+export async function encryptForLocalBackup(fileBuffer: Buffer, masterPassword: string): Promise<Buffer> {
   const salt = crypto.randomBytes(SALT_LEN);
   const nonce = crypto.randomBytes(NONCE_LEN);
   // Domain-separated salt to ensure local backup key differs from other keys
   const domainSalt = Buffer.concat([salt, LOCAL_BACKUP_KDF_CONTEXT]);
-  const key = crypto.pbkdf2Sync(masterPassword, domainSalt, PBKDF2_ITERATIONS, KEY_LEN, 'sha256');
 
-  try {
+  return withPasswordKey(masterPassword, domainSalt, (key) => {
     const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
     const ciphertext = Buffer.concat([cipher.update(fileBuffer), cipher.final()]);
     const tag = cipher.getAuthTag();
@@ -65,9 +59,7 @@ export function encryptForLocalBackup(fileBuffer: Buffer, masterPassword: string
       ciphertext,
       tag,
     ]);
-  } finally {
-    key.fill(0);
-  }
+  });
 }
 
 /**
@@ -79,7 +71,7 @@ export function encryptForLocalBackup(fileBuffer: Buffer, masterPassword: string
  * @throws Error if the blob is malformed, the version is unsupported,
  *         or the master password is incorrect (auth tag mismatch).
  */
-export function decryptFromLocalBackup(blob: Buffer, masterPassword: string): Buffer {
+export async function decryptFromLocalBackup(blob: Buffer, masterPassword: string): Promise<Buffer> {
   if (blob.length < MIN_BLOB_SIZE) {
     throw new Error('Local backup blob too short');
   }
@@ -101,9 +93,8 @@ export function decryptFromLocalBackup(blob: Buffer, masterPassword: string): Bu
 
   // Domain-separated salt (must match encrypt)
   const domainSalt = Buffer.concat([salt, LOCAL_BACKUP_KDF_CONTEXT]);
-  const key = crypto.pbkdf2Sync(masterPassword, domainSalt, PBKDF2_ITERATIONS, KEY_LEN, 'sha256');
 
-  try {
+  return withPasswordKey(masterPassword, domainSalt, (key) => {
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
     decipher.setAuthTag(tag);
 
@@ -112,9 +103,7 @@ export function decryptFromLocalBackup(blob: Buffer, masterPassword: string): Bu
     } catch {
       throw new Error(LOCAL_BACKUP_WRONG_PASSWORD_MESSAGE);
     }
-  } finally {
-    key.fill(0);
-  }
+  });
 }
 
 /**

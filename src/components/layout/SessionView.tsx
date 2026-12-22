@@ -1,5 +1,5 @@
 import AgentActivityView from "../agent-activity/AgentActivityView";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import VaultKnowledgeView from "../knowledge/VaultKnowledgeView";
 import DashboardSubTabs from "../knowledge/DashboardSubTabs";
 import { useSessionStore, type Session } from "../../stores/sessionStore";
@@ -24,12 +24,15 @@ import { useWatchOnly } from "../../lib/sessionDriving";
 /** Session kinds with one bar over their tab (who drives it, or Start a chat about a manual session's asset), the user's input held while an agent drives. */
 const DRIVABLE: ReadonlySet<string> = new Set(["local_shell", "ssh", "rdp", "vnc", "web"]);
 
-function DrivenSession({ sessionId, children }: { sessionId: string; children: ReactNode }) {
+/** Scrolling these moves the window's own copy of the output; the other kinds send the wheel to the remote screen. */
+const TERMINALS: ReadonlySet<string> = new Set(["local_shell", "ssh"]);
+
+function DrivenSession({ sessionId, mayScroll, children }: { sessionId: string; mayScroll: boolean; children: ReactNode }) {
   const watchOnly = useWatchOnly(sessionId);
   return (
     <div data-cv-driven-session={sessionId} className="flex h-full w-full min-w-0 flex-col">
       <SessionDriverBar sessionId={sessionId} />
-      <WatchOnlyGuard watchOnly={watchOnly}>{children}</WatchOnlyGuard>
+      <WatchOnlyGuard watchOnly={watchOnly} mayScroll={mayScroll}>{children}</WatchOnlyGuard>
     </div>
   );
 }
@@ -142,7 +145,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
       if (view.kind === "folder") return withArticles("Folder", <FolderDashboard folderId={view.folderId} />);
       if (view.kind === "entry") return withArticles("Info", <EntryDashboard entryId={view.entryId} />);
       if (view.kind === "knowledge") return withArticles("All knowledge", <VaultKnowledgeView />);
-      if (view.kind === "agent-activity") return <AgentActivityView />;
+      if (view.kind === "agent-activity") return <AgentActivityView active={isPaneActive} />;
       return <DashboardOverview active={isPaneActive} />;
     }
     default:
@@ -152,12 +155,15 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
   }
 }
 
-/** One session's view, in a pane's tab or a chat's sub-tab. The Chat tab itself is drawn by ChatTab. */
-export default function SessionView(props: SessionViewProps) {
+/**
+ * One session's view, in a pane's tab or a chat's sub-tab. The Chat tab itself is drawn by ChatTab.
+ * Memoized: the sessions of a pane and of a chat are drawn together, and one changing leaves the others.
+ */
+export default memo(function SessionView(props: SessionViewProps) {
   if (!DRIVABLE.has(props.session.type)) return <SessionBody {...props} />;
   return (
-    <DrivenSession sessionId={props.session.id}>
+    <DrivenSession sessionId={props.session.id} mayScroll={TERMINALS.has(props.session.type)}>
       <SessionBody {...props} />
     </DrivenSession>
   );
-}
+});

@@ -129,7 +129,7 @@ export function registerTeamCryptoHandlers(): void {
       throw new Error(`Failed to upload public key: ${pubKeyError.message}`);
     }
 
-    const { passphrase, row } = newRecoveryBackup(privateDer);
+    const { passphrase, row } = await newRecoveryBackup(privateDer);
     await backupPorts(userId).writeBackup(row);
 
     // Zero private key memory
@@ -225,7 +225,7 @@ export function registerTeamCryptoHandlers(): void {
     if (!backup) {
       throw new Error('No recovery backup found. Generate a new identity key instead.');
     }
-    const privateDer = openRecoveryBackup(backup, passphrase);
+    const privateDer = await openRecoveryBackup(backup, passphrase);
 
     // Store private key locally (user-scoped)
     await storePrivateKey(privateDer, userId);

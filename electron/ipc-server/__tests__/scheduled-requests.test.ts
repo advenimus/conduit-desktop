@@ -27,9 +27,10 @@ function setup(reach: VaultReach | null = null) {
     plan: { runsAllowed: async () => true },
   });
   schedulers.push(scheduler);
-  const deps: ScheduledRequestDeps = { scheduler, openVaults: () => open, reach, now: () => NOW };
+  const fullAuto = { allowed: true };
+  const deps: ScheduledRequestDeps = { scheduler, openVaults: () => open, reach, now: () => NOW, fullAutoAllowed: () => fullAuto.allowed };
   const send = (type: string, payload: Record<string, unknown> = {}) => handleScheduledRequest({ type, payload }, deps);
-  return { scheduler, send, open, deps, clock, start };
+  return { scheduler, send, open, deps, clock, start, fullAuto };
 }
 
 const NEW_SETUP_OFF = { memoryOff: true } as const;
@@ -80,6 +81,24 @@ describe('scheduled chats an agent sets up, once the user allowed it', () => {
     closed.open.splice(0, 1);
     expect((await closed.send('ScheduledChatCreate', NEW)).payload).toMatchObject({ code: 'VAULT_NOT_OPEN' });
     expect([inChat.scheduler.list(), closed.scheduler.list()]).toEqual([[], []]);
+  });
+
+  it('cannot set a scheduled chat to Full auto while it is locked, and the user is not asked about it; one already set to it can still change', async () => {
+    const { send, scheduler, deps, fullAuto } = setup();
+    const LOCKED = { code: 'INVALID_ARGUMENT', message: 'Full auto is locked. Allow it in Settings, Chats and agents.' };
+    await send('ScheduledChatCreate', { ...NEW, approval_mode: 'full_auto' });
+    await send('ScheduledChatCreate', { ...NEW, name: 'Disk check' });
+    const [onFullAuto, asking] = scheduler.list();
+    fullAuto.allowed = false;
+
+    const create = { type: 'ScheduledChatCreate', payload: { ...NEW, approval_mode: 'full_auto' } };
+    const change = { type: 'ScheduledChatUpdate', payload: { scheduled_chat_id: asking.id, approval_mode: 'full_auto' } };
+    for (const request of [create, change]) {
+      expect(previewScheduledRequest(request, deps)).toEqual({ refused: { type: 'Error', payload: LOCKED } });
+      expect((await handleScheduledRequest(request, deps)).payload).toEqual(LOCKED);
+    }
+    expect((await send('ScheduledChatUpdate', { scheduled_chat_id: onFullAuto.id, name: 'Nightly backup check' })).type).toBe('Success');
+    expect(scheduler.list().map((c) => [c.name, c.approvalMode])).toEqual([['Nightly backup check', 'full_auto'], ['Disk check', 'ask_for_changes']]);
   });
 
   it('refuses a new scheduled chat that leaves out its vaults or is not complete, saying what is missing', async () => {

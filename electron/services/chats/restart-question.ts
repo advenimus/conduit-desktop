@@ -71,7 +71,7 @@ export async function askAgain(
   if (answer.choice === 'asset_in_chat' && asked.assetId !== null && asked.toolClass !== 'always-ask') {
     deps.rules.allowAsset(chat.id, { vaultId: vault.id, assetId: asked.assetId, toolClass: asked.toolClass });
   }
-  deps.restart.carry(chat.id, { tool, input, vaultId: vault.id, kind }, answer);
+  deps.restart.carry(chat.id, { tool, input, vaultId: vault.id, kind, riskyText: call.riskyText }, answer);
   if (answer.choice === 'deny') return { question, result: 'denied', message: deniedMessage(tool, answer.note) };
   return { question, result: 'allowed', message: null };
 }
