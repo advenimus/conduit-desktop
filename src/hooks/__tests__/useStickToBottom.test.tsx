@@ -2,6 +2,9 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useStickToBottom, type ChatScroll } from "../useStickToBottom";
+import ErrorDetails from "../../components/chat/ErrorDetails";
+import ThinkingRow from "../../components/chat/ThinkingRow";
+import ToolRow from "../../components/chat/ToolRow";
 
 /** The browser's part, which jsdom lacks: a box over taller content, a position that can't pass the end, and size reports. */
 const page = { content: 1000, view: 400, top: 0 };
@@ -56,6 +59,9 @@ function Chat({ name = "a", part = "messages" }: { name?: string; part?: string 
         <button aria-expanded={false}>Show hidden part</button>
         <button aria-expanded={false} aria-haspopup="menu">Menu</button>
         <button aria-expanded>Hide it</button>
+        <ToolRow block={{ kind: "tool", id: "t1", name: "Read", input: { file: "a.log" }, status: "done", output: "line" } as never} />
+        <ThinkingRow block={{ kind: "thinking", text: "The disk is full." } as never} live={false} />
+        <ErrorDetails detail="socket closed" />
       </div>
     </div>
   );
@@ -166,6 +172,20 @@ describe("opening something in a chat at the bottom", () => {
     press("Show hidden part");
     change({ content: 1040 });
     expect(page.top).toBe(640);
+  });
+
+  it.each(["[data-cv-chat-tool]", "[data-cv-chat-thinking]", "[data-cv-chat-error-details]"])("keeps a folded row in view when it opens, and follows when it closes: %s", async (row) => {
+    open();
+    const summary = document.querySelector(`${row} > summary`)!;
+    fireEvent.click(summary.firstElementChild!);
+    expect(document.querySelector<HTMLDetailsElement>(row)!.open).toBe(true);
+    change({ content: 3000 });
+    expect(page.top).toBe(600);
+    moveTo(2600);
+    await twoFrames();
+    fireEvent.click(summary);
+    change({ content: 3100 });
+    expect(page.top).toBe(2700);
   });
 
   it.each(["Menu", "Hide it"])("goes on following after a press on %s", (name) => {
