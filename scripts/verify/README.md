@@ -478,9 +478,7 @@ its launcher gets `CV_REAL_PROVIDER_HOME`, and only starts of `claude` and `code
 `HOME`, so they find the sign-in in the keychain or `~/.codex`. A device cannot have both this and
 `CV_PROVIDER_STAND_INS`. Each start is recorded in `ctx.providerSpawns(d)` with `realHome: true`.
 The session files the programs write for the device's chat folders (in `~/.claude/projects` and
-`~/.codex/sessions`) are removed when the scenario ends. The real program is usually newer than the version the stand-ins were recorded
-with, so the chat's one-time "newer than the version Conduit was tested with" note is allowed; any
-other note fails the scenario. Rewind is not covered: it reads Claude Code's sessions from the main
+`~/.codex/sessions`) are removed when the scenario ends. Any note in the chat fails the scenario. Rewind is not covered: it reads Claude Code's sessions from the main
 process, which keeps the device's own home. Devices are `rp1` to `rp11`.
 
 `CONDUIT_VERIFY_CLAUDE=<path>` (or `CONDUIT_VERIFY_CODEX`) runs another copy of the program instead of
@@ -489,8 +487,8 @@ the installed one, for example an older or newer Claude Code installed in a scra
 `<folder>/node_modules/.bin/claude`). Its folder goes first on the device's PATH, so the app finds the
 same copy. `claude-version` checks the rule for whichever version runs, against the app's own
 `OLDEST_VERSIONS` and `TESTED_VERSIONS`: older than the oldest supported version, no chat starts, the
-chat names the version needed, the header shows no state and the chat is not kept; newer than the
-tested one, two chats run and only the first shows the not-tested note; in between, no note.
+chat names the version needed, the header shows no state and the chat is not kept; otherwise, two
+chats run with no note.
 `claude-crash-continue` and `claude-suspended-question` switch the chat to Haiku after a first short
 reply, since a Claude chat lists its models only once it has started.
 

@@ -7,11 +7,10 @@ import { execFileSync } from 'node:child_process';
 import { OLDEST_VERSIONS, TESTED_VERSIONS } from '../../../electron/services/ai/providers/provider-versions.ts';
 import { CheckError } from './context.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
-import { readDeviceSettings } from './settings-file.mjs';
 import { selectChatMode } from './ui-forms.mjs';
 import { chooseModel, modelState } from './chat-picker.mjs';
 import {
-  CHAT, QUESTION_CARD, VERSION_NOTE,
+  CHAT, QUESTION_CARD,
   chatState, checkNoErrorNotes, launchOnReal, openRealChat, realEnv, realProgram, replyAnsweringOnce, send,
 } from './real-provider-scenarios.mjs';
 
@@ -165,8 +164,7 @@ function compareVersions(a, b) {
 /**
  * The version rule, for whichever Claude Code runs (CONDUIT_VERIFY_CLAUDE picks another copy): older
  * than the oldest supported version, no chat starts and the chat says the version needed and how to
- * update; newer than the tested one, the chat runs and says once that this version was not tested, and
- * a second chat does not; in between, both chats run with no note.
+ * update; otherwise, newer than the tested one or not, two chats run with no note.
  */
 export async function realVersionRule(ctx, name) {
   const file = realProgram(ctx, 'claude');
@@ -204,9 +202,6 @@ export async function realVersionRule(ctx, name) {
   await replyAnsweringOnce(ctx, device, 1);
   const first = await chatState(device);
   checkNoErrorNotes(ctx, first);
-  const notes = first.notes.filter((n) => VERSION_NOTE.test(n));
-  ctx.checkEqual(notes.length, judgement === 'newer' ? 1 : 0, `the first chat on ${version} shows the not-tested note ${judgement === 'newer' ? 'once' : 'never'}: ${JSON.stringify(notes)}`);
-  if (judgement === 'newer') ctx.check(notes[0].startsWith(`Claude Code ${version} is newer than the version Conduit was tested with (${tested}).`), 'the note names both versions');
   await ctx.shot(device, `claude-real-${judgement}-first-chat`);
 
   await ctx.ui.clickSelector(device, `${CHAT} button[aria-label="New chat"]`);
@@ -214,12 +209,9 @@ export async function realVersionRule(ctx, name) {
   await send(ctx, device, 'Reply with only: ok');
   await replyAnsweringOnce(ctx, device, 1);
   const second = await chatState(device);
-  ctx.checkEqual(second.notes, [], 'the second chat on the same version shows no note');
-  if (judgement === 'newer') {
-    ctx.check((readDeviceSettings(device).provider_version_notes_shown ?? []).includes(`claude@${version}`), 'the note is remembered as shown for this version');
-  }
+  ctx.checkEqual(second.notes, [], 'the second chat shows no note');
   ctx.checkEqual(chatStarts(await spawns(ctx, device), file).length, 2, `both chats ran on ${file}`);
-  ctx.step(`Claude Code ${version} (${judgement}): two chats ran, ${notes.length} note in the first, none in the second`);
+  ctx.step(`Claude Code ${version} (${judgement}): two chats ran with no note`);
 }
 
 /**

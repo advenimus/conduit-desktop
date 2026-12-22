@@ -314,11 +314,11 @@ describe('a Codex chat', () => {
     await expect(chat.send('again')).rejects.toThrow(/ended/);
   });
 
-  it('tells the first chat on a newer, untested Codex so, once', async () => {
+  it('shows the install check note in the first chat only', async () => {
     const s = standIn(['two-chats-at-once']);
     const home = tempDir('cv-codex-home-');
     const env = { PATH: path.dirname(s.executable), HOME: home };
-    const note = 'Codex 0.174.0 is newer than the version Conduit was tested with (0.173.0).';
+    const note = 'Conduit could not read the Codex version';
     const host = new CodexChats({
       install: async () => ({ ...(await findInstall('codex', { env, home, systemFolders: [] })), note }),
       chatFolder: path.join(tempDir('cv-codex-data-'), 'codex-chat'),

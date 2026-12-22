@@ -38,24 +38,21 @@ describe('whether a chat may start on the version found', () => {
     expect(codex.chatStart).toMatchObject({ allowed: false, message: expect.stringMatching(/^Conduit needs Codex 0\.173\.0 or newer, and this computer has 0\.172\.9\./) });
   });
 
-  it('starts on a newer, untested version with a quiet note', async () => {
-    expect((await findInstall('claude', machineWith('claude', '2.2.0 (Claude Code)'))).chatStart).toEqual({
-      allowed: true,
-      note: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335). If something in this chat looks wrong, this may be why.',
-    });
+  it('starts on a newer, untested version with nothing to say', async () => {
+    expect((await findInstall('claude', machineWith('claude', '2.2.0 (Claude Code)'))).chatStart).toEqual({ allowed: true });
   });
 
   it('starts with a note when the version cannot be read', async () => {
     expect((await findInstall('codex', machineWith('codex', 'codex-cli dev build'))).chatStart).toMatchObject({ allowed: true, note: expect.stringMatching(/could not read the Codex version/) });
   });
 
-  it('shows the note for an untested version once, then again only for another version', () => {
-    const start = { allowed: true as const, note: 'newer' };
+  it('shows a version note once, then again only for another version', () => {
+    const start = { allowed: true as const, note: 'unreadable' };
     const first = noteOnce(start, 'claude', '2.2.0', []);
-    expect(first).toEqual({ note: 'newer', shown: ['claude@2.2.0'] });
+    expect(first).toEqual({ note: 'unreadable', shown: ['claude@2.2.0'] });
     expect(noteOnce(start, 'claude', '2.2.0', first.shown)).toEqual({ note: undefined, shown: ['claude@2.2.0'] });
-    expect(noteOnce(start, 'codex', '2.2.0', first.shown).note).toBe('newer');
-    expect(noteOnce(start, 'claude', '2.3.0', first.shown)).toEqual({ note: 'newer', shown: ['claude@2.2.0', 'claude@2.3.0'] });
+    expect(noteOnce(start, 'codex', '2.2.0', first.shown).note).toBe('unreadable');
+    expect(noteOnce(start, 'claude', '2.3.0', first.shown)).toEqual({ note: 'unreadable', shown: ['claude@2.2.0', 'claude@2.3.0'] });
     expect(noteOnce({ allowed: true }, 'claude', '2.1.335', [])).toEqual({ note: undefined, shown: [] });
   });
 
