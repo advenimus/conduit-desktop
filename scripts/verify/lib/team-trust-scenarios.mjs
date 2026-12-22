@@ -160,13 +160,14 @@ export async function adminBlocksTrustEnds(ctx) {
 }
 
 /**
- * A trusted team vault stays open with the window closed. When the team admin removes the member from
- * the team, the member's app reads the team rows again, finds the team vault gone, ends its trust and
- * locks it, as it would a vault never trusted. A read before the removal keeps the trust.
+ * A trusted team vault stays open with the window closed. When the server removes the member from the
+ * team, as it does for the website, the member's app reads the team rows again, finds the team vault
+ * gone, ends its trust and locks it, as it would a vault never trusted. A read before the removal keeps
+ * the trust.
  */
 export async function leavingTeamEndsTrust(ctx) {
   const { ui } = ctx;
-  const { admin, member, team, vault, a, m } = await teamVaultWorld(ctx, ['tr30a', 'tr30b']);
+  const { member, team, vault, a, m } = await teamVaultWorld(ctx, ['tr30a', 'tr30b']);
   await ui.invoke(a, 'team_agent_trust_set', { teamId: team.id, allowed: true });
   ctx.checkEqual(await ui.invoke(m, 'team_trust_allowed_vaults'), [vault.id], 'the admin allowed agent trust');
   await ui.invoke(m, 'vault_trust_grant', { vaultId: vault.id });
@@ -177,9 +178,8 @@ export async function leavingTeamEndsTrust(ctx) {
   ctx.checkEqual((await ui.invoke(m, 'open_vaults_list')).vaults.map((v) => v.id), [vault.id], 'the trusted team vault stays open with the window closed');
   ctx.step('trusted team vault, window closed: it stays open and a fresh read keeps its trust');
 
-  const asAdmin = await ctx.userDb(admin);
-  const removed = await asAdmin.from('team_members').delete().eq('team_id', team.id).eq('user_id', member.id);
-  ctx.check(!removed.error, `the admin removed the member from the team: ${JSON.stringify(removed.error)}`);
+  const removed = await ctx.db().from('team_members').delete().eq('team_id', team.id).eq('user_id', member.id);
+  ctx.check(!removed.error, `the server removed the member from the team: ${JSON.stringify(removed.error)}`);
   ctx.checkEqual(await ctx.rows('team_members', { team_id: team.id, user_id: member.id }), [], 'the server no longer lists the member in the team');
   ctx.checkEqual(await ui.invoke(m, 'team_trust_allowed_vaults'), [], "the member's app reads that it no longer reaches the team vault");
   await ui.waitFor(async () => (await ui.invoke(m, 'vault_trust_list')).length === 0, { label: 'trust ended on the member computer' });

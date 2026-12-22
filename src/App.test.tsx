@@ -31,6 +31,7 @@ type Modules = {
   App: typeof import("./App").default;
   useAuthStore: typeof import("./stores/authStore").useAuthStore;
   useVaultStore: typeof import("./stores/vaultStore").useVaultStore;
+  useTeamStore: typeof import("./stores/teamStore").useTeamStore;
 };
 let modules: Modules;
 
@@ -38,8 +39,8 @@ let modules: Modules;
 // whole module graph takes seconds on a busy machine, so it happens here and not inside a test.
 beforeAll(async () => {
   stubElectron(null);
-  const [app, auth, vault] = await Promise.all([import("./App"), import("./stores/authStore"), import("./stores/vaultStore")]);
-  modules = { App: app.default, useAuthStore: auth.useAuthStore, useVaultStore: vault.useVaultStore };
+  const [app, auth, vault, team] = await Promise.all([import("./App"), import("./stores/authStore"), import("./stores/vaultStore"), import("./stores/teamStore")]);
+  modules = { App: app.default, useAuthStore: auth.useAuthStore, useVaultStore: vault.useVaultStore, useTeamStore: team.useTeamStore };
   vi.unstubAllGlobals();
 }, 60_000);
 
@@ -136,6 +137,69 @@ describe("App main layout and banners", () => {
     const banner = text.closest("[data-cv-banner-text]")!.parentElement as HTMLElement;
     expect(banner.getAttribute("role")).toBeNull();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
+  });
+});
+
+describe("a new device that asks for the team key", () => {
+  const signedIn = (isTeamMember: boolean) => ({
+    user: { id: "u1", email: "me@example.com" }, profile: { is_team_member: isTeamMember }, isAuthenticated: true, emailConfirmed: true, authMode: "authenticated",
+  });
+  const called = (name: string) => invoke.mock.calls.some(([channel]) => channel === name);
+  async function start(isTeamMember: boolean, teamVaults: object[], more: Record<string, unknown> = {}): Promise<void> {
+    stubElectron("authenticated", {
+      replies: {
+        ...OPEN_VAULT, auth_initialize: signedIn(isTeamMember), team_vault_list: teamVaults,
+        device_auth_list_pending: [{ id: "r1", requesting_device_name: "New laptop", remaining_ms: 600_000 }], ...more,
+      },
+    });
+    renderApp();
+    await mainLayoutShown();
+    await waitFor(() => expect(called("team_vault_list")).toBe(true));
+  }
+
+  it("is shown to someone still in a team vault, on a team or not", async () => {
+    await start(false, [{ id: "tv1", name: "Kept", team_id: "t1", member_count: 1 }]);
+    expect(await screen.findByText(/New laptop/)).toBeInTheDocument();
+  });
+
+  it("stays closed once closed, and a new request still comes up", async () => {
+    const requests = [{ id: "r1", requesting_device_name: "New laptop", remaining_ms: 600_000 }];
+    await start(false, [{ id: "tv1", name: "Kept", team_id: "t1", member_count: 1 }], { device_auth_list_pending: requests });
+    await screen.findByText(/New laptop/);
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel, args) => (channel === "device_auth_deny" ? Promise.reject(new Error("Failed to deny request: offline")) : answer(channel, args)));
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    await screen.findByText("Failed to deny request: offline");
+    const polls = () => invoke.mock.calls.filter(([channel]) => channel === "device_auth_list_pending").length;
+    const before = polls();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(polls()).toBeGreaterThan(before));
+    await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+    expect(screen.queryByText(/New laptop/)).toBeNull();
+    requests.push({ id: "r2", requesting_device_name: "New phone", remaining_ms: 600_000 });
+    act(() => modules.useAuthStore.setState({ isAuthenticated: false }));
+    act(() => modules.useAuthStore.setState({ isAuthenticated: true }));
+    expect(await screen.findByText(/New phone/)).toBeInTheDocument();
+  });
+
+  it("goes when another account takes over, whose own team vaults are then loaded", async () => {
+    const replies: Record<string, unknown> = { device_auth_list_pending: [{ id: "r1", requesting_device_name: "New laptop", remaining_ms: 600_000 }] };
+    await start(true, [{ id: "tv1", name: "Vault of A", team_id: "t1", member_count: 1 }], replies);
+    await screen.findByText(/New laptop/);
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel, args) => {
+      if (channel === "team_vault_list") return Promise.resolve([{ id: "tv2", name: "Vault of B", team_id: "t2", member_count: 1 }]);
+      return channel === "device_auth_list_pending" ? Promise.resolve([]) : answer(channel, args);
+    });
+    act(() => modules.useAuthStore.getState().handleAuthStateChanged({ ...signedIn(true), user: { id: "u2", email: "b@example.com" } } as never));
+    await waitFor(() => expect(modules.useTeamStore.getState().teamVaults.map((v) => v.name)).toEqual(["Vault of B"]));
+    expect(screen.queryByText(/New laptop/)).toBeNull();
+  });
+
+  it("is not looked for without a team or a team vault", async () => {
+    await start(false, []);
+    await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+    expect(called("device_auth_list_pending")).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 /**
- * The team identity public key this computer has trusted for each person, per signed-in account, in
- * one file sealed by the OS key store (`identity-pins-<account hash>.sealed`). Where the key store
+ * The team identity public key this computer has trusted for each person, with the name and the email it
+ * was compared under, per signed-in account, in one file sealed by the OS key store (`identity-pins-<account hash>.sealed`). Where the key store
  * does not protect secrets (key-store-rule.ts) the pins are held for this run only, like the team key.
  * A pin file that does not open is an error, never an empty list: an empty list would trust anew.
  */
@@ -14,9 +14,22 @@ import { openSecret, sealSecret } from '../secure-store/secure-store.js';
 
 const FILE_VERSION = 1;
 
+/** A person as the app names them. Someone without a display name has the email as the name. */
+export interface Person {
+  readonly name: string;
+  readonly email: string;
+}
+
+export interface IdentityPin {
+  /** Base64 DER. */
+  readonly key: string;
+  /** Who the user compared the key with; null for your own key and for a pin saved without a name. */
+  readonly person: Person | null;
+}
+
 export interface IdentityPinStore {
-  get(account: string, userId: string): Promise<string | null>;
-  set(account: string, userId: string, publicKeyB64: string): Promise<void>;
+  get(account: string, userId: string): Promise<IdentityPin | null>;
+  set(account: string, userId: string, pin: IdentityPin): Promise<void>;
 }
 
 export interface IdentityPinStoreDeps {
@@ -24,18 +37,34 @@ export interface IdentityPinStoreDeps {
   dir(): string;
 }
 
-type Pins = Record<string, string>;
+type Pins = Record<string, IdentityPin>;
+
+function parsePerson(value: unknown): Person | null {
+  const { name, email } = (value ?? {}) as { name?: unknown; email?: unknown };
+  return typeof name === 'string' && typeof email === 'string' ? { name, email } : null;
+}
 
 function parsePins(text: string): Pins {
-  const parsed = JSON.parse(text) as { v?: unknown; pins?: unknown };
+  const parsed = JSON.parse(text) as { v?: unknown; pins?: unknown; people?: unknown };
   if (parsed.v !== FILE_VERSION || typeof parsed.pins !== 'object' || parsed.pins === null) {
     throw new Error('The saved identity keys of your teammates could not be read.');
   }
+  const people = (parsed.people ?? {}) as Record<string, unknown>;
   const pins: Pins = {};
   for (const [userId, key] of Object.entries(parsed.pins as Record<string, unknown>)) {
-    if (typeof key === 'string') pins[userId] = key;
+    if (typeof key === 'string') pins[userId] = { key, person: parsePerson(people[userId]) };
   }
   return pins;
+}
+
+/** The names stand beside the keys, so an app version that saves no names still reads the keys. */
+function formatPins(pins: Pins): string {
+  const entries = Object.entries(pins);
+  return JSON.stringify({
+    v: FILE_VERSION,
+    pins: Object.fromEntries(entries.map(([userId, pin]) => [userId, pin.key])),
+    people: Object.fromEntries(entries.flatMap(([userId, { person }]) => (person ? [[userId, person]] : []))),
+  });
 }
 
 export function createIdentityPinStore(deps: IdentityPinStoreDeps): IdentityPinStore {
@@ -62,7 +91,7 @@ export function createIdentityPinStore(deps: IdentityPinStoreDeps): IdentityPinS
       held.set(account, { ...pins });
       return;
     }
-    const sealed = await sealSecret(deps.source().store, JSON.stringify({ v: FILE_VERSION, pins }));
+    const sealed = await sealSecret(deps.source().store, formatPins(pins));
     const dir = deps.dir();
     fs.mkdirSync(dir, { recursive: true, mode: DIR_MODE });
     writeAtomic(fileOf(account), sealed);
@@ -74,8 +103,8 @@ export function createIdentityPinStore(deps: IdentityPinStoreDeps): IdentityPinS
       await queue;
       return (await read(account))[userId] ?? null;
     },
-    set(account, userId, publicKeyB64) {
-      const next = queue.then(async () => write(account, { ...(await read(account)), [userId]: publicKeyB64 }));
+    set(account, userId, pin) {
+      const next = queue.then(async () => write(account, { ...(await read(account)), [userId]: pin }));
       queue = next.catch(() => undefined);
       return next;
     },

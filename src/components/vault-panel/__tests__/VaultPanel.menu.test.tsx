@@ -127,6 +127,20 @@ afterEach(() => {
 });
 
 describe("the menu of a vault row in the Vaults panel", () => {
+  it("offers Rename for a team vault only to an admin of its team, as the server allows", async () => {
+    const front = { ...REPORT, activeId: "tv-north" };
+    await setup(front);
+    const renames = async (state: object) => {
+      act(() => useTeamStore.setState(state as never));
+      await rightClick("Northwind IT");
+      return menuIds().includes("rename");
+    };
+    expect(await renames({ myRole: "admin" })).toBe(true);
+    expect(await renames({ myRole: "member", myVaultRole: "admin" })).toBe(false);
+    expect(await renames({ myRole: null, myVaultRole: "admin" })).toBe(false);
+    expect(await renames({ team: { id: "t2" }, myRole: "admin", myVaultRole: "admin" })).toBe(false);
+  });
+
   it("opens on right-click with the items of that row", async () => {
     await setup();
     await rightClick("Clients");
@@ -307,5 +321,18 @@ describe("the menu of a vault row in the Vaults panel", () => {
     act(() => useVaultStore.setState({ hiddenTeamVaults: ["tv-birch", "tv-north"] }));
     expect(names().map(([n]) => n)).not.toContain("Birchwood Clinic");
     expect(names()).toContainEqual(["Northwind IT", "open"]);
+  });
+});
+
+describe("when the team vaults could not be read", () => {
+  it("says so once, with an open vault or with none, unless the startup vault's own error does", async () => {
+    await setup();
+    act(() => useTeamStore.setState({ teamVaults: [], teamVaultsFailed: true }));
+    expect(screen.getAllByText("Couldn't load your team vaults.")).toHaveLength(1);
+    act(() => useVaultStore.setState({ openVaults: [], activeVaultId: null }));
+    expect(screen.getAllByText("Couldn't load your team vaults.")).toHaveLength(1);
+    act(() => useVaultStore.setState({ autoConnectError: "Conduit couldn't reconnect to your team vault." }));
+    expect(screen.queryByText("Couldn't load your team vaults.")).toBeNull();
+    act(() => useTeamStore.setState({ teamVaultsFailed: false }));
   });
 });

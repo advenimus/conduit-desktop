@@ -17,6 +17,7 @@ import { createFolder, deleteFolder } from '../lib/copy-flows.mjs';
 import { scratchDir, vaultAt, waitShared } from '../lib/scenario-helpers.mjs';
 import { storedEntry } from '../lib/stored-secrets.mjs';
 import { db, stackEnv } from '../lib/backend.mjs';
+import { dispatchDocumentEvent } from '../lib/ui.mjs';
 
 const PW = 'verify-resilience-password-1';
 const EXPORT_PASS = 'verify-export-passphrase-1';
@@ -361,7 +362,9 @@ async function teamVaultSameAccountLive(ctx) {
   await ctx.shot(a, 'team-vault-live-same-account');
 }
 
-// A second member leaves a cache on disk while the admin rotates the team key.
+const TEAM_KEY_CHANGED = 'The key of this vault changed. Your saved copy is kept. Ask a vault admin before you go on.';
+
+// A second member has a saved copy on disk while the admin rotates the team key: the copy keeps its key.
 async function teamKeyRotation(ctx) {
   const { flows, ui } = ctx;
   const owner = await ctx.createUser('team');
@@ -371,8 +374,9 @@ async function teamKeyRotation(ctx) {
   await Promise.all([flows.signIn(a, owner), flows.signIn(b, editor)]);
   await ensureIdentityKey(b);
   const tv = await createTeamVault(a, team, `Rotation ${ctx.run.shortId}`);
+  await openTeamVaultInUi(a, tv);
   await addVaultMember(a, tv.id, editor.id, 'editor');
-  await Promise.all([openTeamVaultInUi(a, tv), openTeamVaultInUi(b, tv)]);
+  await openTeamVaultInUi(b, tv);
   const input = { entry_type: 'credential', name: 'Shared test login', password: 'example-before-rotation' };
   const entry = await flows.addEntry(b, input);
   const checkValue = (device, value) => ctx.waitFor(async () => (await storedEntry(device, entry.id))?.password === value, {
@@ -393,7 +397,15 @@ async function teamKeyRotation(ctx) {
   try {
     const { error } = await db().from('app_config').upsert({ key, value: true }, { onConflict: 'key' });
     if (error) throw new Error('Could not enable rotation locally: ' + error.message);
-    await ui.invoke(a, 'team_vault_rotate_key', { teamVaultId: tv.id }, { timeoutMs: CONVERGE_MS });
+    await a.page.evaluate(() => document.dispatchEvent(new CustomEvent('conduit:vault-settings', { detail: { tab: 'members' } })));
+    await ui.clickText(a, 'Rotate key', { selector: '[role="dialog"] button' });
+    await ui.waitForText(a, 'Give these 2 people the new vault key?');
+    const named = await a.page.evaluate(() => document.querySelector('[data-testid="new-key-members"]').textContent);
+    ctx.check([owner, editor].every((u) => named.includes(u.email)), `the question names everyone who gets the new key: ${named}`);
+    await ui.screenshot(a, 'rotate-names');
+    await ui.clickText(a, 'Give them the new key', { selector: '[role="dialog"] button' });
+    await ctx.waitFor(async () => (await ctx.rows('team_vaults', { id: tv.id }))[0].key_version === 2, { timeoutMs: CONVERGE_MS, intervalMs: 500, label: 'the new version is active' });
+    await ui.clickText(a, 'Done', { selector: '[data-cv-dialog-footer] button' });
   } finally {
     await restore();
   }
@@ -401,11 +413,21 @@ async function teamKeyRotation(ctx) {
   ctx.checkEqual(active.key_version, 2, 'the new version is active');
   const wraps = await ctx.rows('vault_key_wraps', { team_vault_id: tv.id, key_version: 2 });
   ctx.checkEqual(wraps.map((r) => r.user_id).sort(), [owner.id, editor.id].sort(), 'both members have the new key');
-  await openTeamVaultInUi(b, tv);
-  await checkValue(b, input.password);
-  await flows.updateEntry(b, entry.id, { password: 'example-after-rotation' });
+  await flows.updateEntry(a, entry.id, { password: 'example-after-rotation' });
   await checkValue(a, 'example-after-rotation');
-  ctx.step('the editor reopened its previous cache and sent a new credential value to the owner');
+  const sent = async () => (await ctx.rows('vault_entries', { vault_id: tv.id })).find((r) => r.id === entry.id);
+  await ctx.waitFor(async () => (await sent())?.updated_by === owner.id, { timeoutMs: TEAM_LIVE_MS, intervalMs: 500, label: 'the owner\'s edit under the new key on the server' });
+  ctx.step('the owner goes on in the vault under the new key');
+
+  const before = await sent();
+  const copy = fs.readFileSync(teamVaultFile(b, tv.id));
+  await dispatchDocumentEvent(b, 'conduit:team-vault-unlock', { id: tv.id, name: tv.name });
+  await ui.waitForText(b, TEAM_KEY_CHANGED, { timeoutMs: TEAM_LIVE_MS });
+  await ctx.shot(b, 'team-key-changed');
+  ctx.check((await activeVaultType(b)) !== 'team', 'the vault did not open for the editor');
+  ctx.check(copy.equals(fs.readFileSync(teamVaultFile(b, tv.id))), 'the editor\'s saved copy is unchanged');
+  ctx.checkEqual(await sent(), before, 'the editor sent nothing');
+  await ui.clickText(b, 'Cancel', { exact: true, selector: '[data-cv-dialog-footer] button' });
 }
 
 // ---------- R7: team vault with one device offline ----------
@@ -550,7 +572,7 @@ export default {
     { id: 'cached-pro-offline', title: 'Pro offline: the cached tier keeps multi-device use; an 8-day-old or future-dated cache falls back to limit 1', run: cachedProOffline },
     { id: 'team-vault-regression', title: 'Team vault syncs between two devices with no personal-sync state; personal sync still works', run: teamVaultRegression },
     { id: 'team-same-account-live', title: 'Team vault: edits, new rows and deletes from another device of the same account arrive live', run: teamVaultSameAccountLive },
-    { id: 'team-key-rotation', title: 'An editor reopens an older team cache and syncs after the owner rotates the key', run: teamKeyRotation },
+    { id: 'team-key-rotation', title: 'After the owner rotates the key, an editor\'s saved copy keeps its key and the vault says to ask an admin', run: teamKeyRotation },
     { id: 'team-offline', title: 'Team vault: linked credentials and folder deletes sync; edits and a delete made with the link cut reach the server after it returns, and after a quit; a delete made meanwhile on the other device arrives', run: teamVaultOffline },
     { id: 'import-export', title: 'Export, then import into another vault: entries arrive on both devices; an open conflict stays open', run: exportAndImport },
   ],

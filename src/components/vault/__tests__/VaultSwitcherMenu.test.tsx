@@ -29,7 +29,7 @@ beforeEach(() => {
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useVaultStore.setState({ isUnlocked: true, currentVaultPath: WORK, recentVaults: [WORK], vaultType: "personal", teamVaultId: null, isNetworkVault: false });
   useAuthStore.setState({ authMode: "authenticated", isTeamMember: true });
-  useTeamStore.setState({ teamVaults: [OPS], myRole: "member", team: { id: "team" } as never });
+  useTeamStore.setState({ teamVaults: [OPS], teamVaultsFailed: false, myRole: "member", team: { id: "team" } as never });
   useStartupVaultStore.setState({ status: status() });
 });
 
@@ -163,6 +163,26 @@ describe("VaultSwitcherMenu keyboard", () => {
   });
 });
 
+describe("VaultSwitcherMenu when the team vaults could not be read", () => {
+  it.each([true, false])("says so with Retry, not that there are none (on a team: %s)", (isTeamMember) => {
+    const loadTeamVaults = vi.fn(async () => undefined);
+    useAuthStore.setState({ isTeamMember });
+    useTeamStore.setState({ teamVaults: [], teamVaultsFailed: true, loadTeamVaults });
+    render(menu());
+    expect(screen.queryByText("A team admin can create team vaults")).toBeNull();
+    expect(screen.getByText("Couldn't load your team vaults.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(loadTeamVaults).toHaveBeenCalledOnce();
+  });
+
+  it("says nothing while the vaults known before are listed", () => {
+    useTeamStore.setState({ teamVaults: [OPS], teamVaultsFailed: true });
+    render(menu());
+    expect(screen.queryByText("Couldn't load your team vaults.")).toBeNull();
+    expect(screen.getByText("Ops")).toBeInTheDocument();
+  });
+});
+
 describe("VaultSwitcherMenu for someone not on the Team plan", () => {
   it("says shared vaults are part of Team, the plan's name, not Teams, with the plans link", () => {
     useAuthStore.setState({ authMode: "authenticated", isTeamMember: false });
@@ -170,5 +190,13 @@ describe("VaultSwitcherMenu for someone not on the Team plan", () => {
     expect(screen.getByText(/Shared team vaults are part of Team\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "See plans" })).toBeInTheDocument();
     expect(screen.queryByText(/Teams/)).toBeNull();
+  });
+
+  it("still lists the vaults kept from a team that ended, and offers no new one", () => {
+    useAuthStore.setState({ authMode: "authenticated", isTeamMember: false });
+    useTeamStore.setState({ myRole: null });
+    render(menu());
+    expect(screen.getByRole("menuitem", { name: /Ops/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Create team vault/)).toBeNull();
   });
 });

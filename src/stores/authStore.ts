@@ -102,19 +102,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
 
   signOut: async () => {
     try {
-      await invoke('auth_sign_out');
-      set({
-        user: null,
-        profile: null,
-        isAuthenticated: false,
-        emailConfirmed: false,
-        authMode: null,
-        mfaStatus: null,
-        mfaFactorId: null,
-        teamId: null,
-        isTeamMember: false,
-        error: null,
-      });
+      get().handleAuthStateChanged(await invoke<AuthState>('auth_sign_out'));
     } catch (err) {
       console.error('[auth] Failed to sign out:', err);
     }
@@ -123,6 +111,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
   loadProfile: async () => {
     try {
       const profile = await invoke<UserProfile>('auth_get_profile');
+      if (profile && profile.id !== get().user?.id) return;
       set((held) => newsIn(held, {
         profile,
         teamId: profile?.primary_team_id ?? null,
@@ -137,7 +126,7 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     try {
       const newProfile = await invoke<UserProfile>('auth_get_profile');
       // If fetch returned null (network error / no session), keep current profile
-      if (!newProfile) return;
+      if (!newProfile || newProfile.id !== get().user?.id) return;
       const currentProfile = get().profile;
       const tierChanged = currentProfile?.tier?.name !== newProfile?.tier?.name;
       set((held) => newsIn(held, {

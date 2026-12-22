@@ -17,15 +17,17 @@ vi.mock('electron', () => ({ safeStorage: new Proxy({}, { get: (_t, k) => (env.s
 vi.mock('../../env-config.js', () => ({ getDataDir: () => env.dir, getEnvConfig: () => env.config }));
 vi.mock('../vault.js', () => ({
   ConduitVault: class {
+    private key = Buffer.alloc(32);
     exists = () => true;
-    unlockWithKey = () => undefined;
-    initializeWithKey = () => undefined;
+    unlockWithKey = (key: Buffer) => void (this.key = Buffer.from(key));
+    initializeWithKey = (key: Buffer) => void (this.key = Buffer.from(key));
     setTeamVaultId = () => undefined;
     setOnMutation = () => undefined;
     lock = () => undefined;
     isUnlocked = () => true;
-    getEncryptionKey = () => Buffer.alloc(32);
-    rekey = () => void (env.rekeys += 1);
+    getEncryptionKey = () => this.key;
+    rekey = (key: Buffer) => void (this.key = Buffer.from(key), env.rekeys += 1);
+    getDatabase = () => ({ getMeta: () => undefined, setMeta: () => undefined });
   },
 }));
 vi.mock('../team-sync.js', () => ({
@@ -51,6 +53,9 @@ const BOB = 'user-bob';
 const me = generateIdentityKeyPair();
 const alice = generateIdentityKeyPair();
 const bob = generateIdentityKeyPair();
+const shown = (userId: string, name: string, der: Buffer) => ({ userId, name, email: `${name.toLowerCase()}@acme.test`, fingerprint: identityFingerprint(der) });
+const person = (userId: string, name: string) => ({ userId, name, email: `${name.toLowerCase()}@acme.test` });
+const row = (userId: string, name: string) => ({ user_id: userId, user_display_name: name, user_email: `${name.toLowerCase()}@acme.test` });
 const b64 = (der: Buffer) => der.toString('base64');
 
 let server: FakeKeysDb;
@@ -75,6 +80,18 @@ function setKey(userId: string, der: Buffer): void {
 
 function unwrapFor(row: Record<string, unknown>, who: { privateDer: Buffer; publicDer: Buffer }): Buffer {
   return unwrapVEK({ ephemeralPublicKeyB64: row.ephemeral_public_key_b64 as string, encryptedVekB64: row.encrypted_vek_b64 as string }, who.privateDer, who.publicDer);
+}
+
+const SHOWN: Record<string, ReturnType<typeof shown>> = { [ME]: shown(ME, 'Me', me.publicDer), [ALICE]: shown(ALICE, 'Alice', alice.publicDer), [BOB]: shown(BOB, 'Bob', bob.publicDer) };
+
+/** Rotates the key of the first vault, with everyone in it named to the user. */
+const rotate = () => mgr.rotateVEK('tv-1', server.rows('team_vault_members').filter((m) => m.team_vault_id === 'tv-1').map((m) => SHOWN[m.user_id as string]));
+
+/** Opens the vaults and lets their notices about waiting admins pass. */
+async function openVaults(...ids: string[]): Promise<void> {
+  for (const id of ids) await mgr.openTeamVault(id);
+  await vi.waitFor(() => expect(notices).toHaveLength(ids.length));
+  notices.length = 0;
 }
 
 beforeEach(async () => {
@@ -102,9 +119,9 @@ beforeEach(async () => {
     return { key_version };
   });
   server.rpcs.set('get_team_members_with_email', () => [
-    { user_id: ME, user_display_name: 'Me' },
-    { user_id: ALICE, user_display_name: 'Alice' },
-    { user_id: BOB, user_display_name: 'Bob' },
+    row(ME, 'Me'),
+    row(ALICE, 'Alice'),
+    row(BOB, 'Bob'),
   ]);
   server.add('team_members', { team_id: 'team-1', user_id: ME, role: 'admin' });
   server.add('team_members', { team_id: 'team-1', user_id: ALICE, role: 'admin' });
@@ -125,8 +142,15 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  mgr.closeAllTeamVaults();
   fs.rmSync(env.dir, { recursive: true, force: true });
+  mgr.closeAllTeamVaults();
+});
+
+it('says that the members could not be read, not that there are none', async () => {
+  server.failure = { code: 'NETWORK', message: 'fetch failed' };
+  await expect(mgr.listMembers('tv-1')).rejects.toThrow('The members of this vault could not be read.');
+  server.failure = null;
+  expect(await mgr.listMembers('tv-1')).not.toEqual([]);
 });
 
 describe('team vault administration on an older service', () => {
@@ -134,7 +158,7 @@ describe('team vault administration on an older service', () => {
     env.config = { environment: 'production', appwriteEndpoint: 'https://api.example.test/v1', appwriteProjectId: 'remote' };
   });
 
-  it('preserves the open vault and refuses all six admin actions before any mutation or key work', async () => {
+  it('preserves the open vault and refuses all five admin actions before any mutation or key work', async () => {
     server.add('team_vault_members', { team_vault_id: 'tv-1', user_id: ALICE, role: 'viewer' });
     const cache = await mgr.openTeamVault('tv-1');
     const add = vi.fn();
@@ -143,11 +167,10 @@ describe('team vault administration on an older service', () => {
     server.rpcs.set('rotate_team_vault_key', rotate);
     const paused = /temporarily unavailable/i;
     await expect(mgr.createTeamVault('New', 'team-1')).rejects.toThrow(paused);
-    await expect(mgr.addMember('tv-1', BOB, 'viewer')).rejects.toThrow(paused);
+    await expect(mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'viewer')).rejects.toThrow(paused);
     await expect(mgr.removeMember('tv-1', ALICE)).rejects.toThrow(paused);
     await expect(mgr.updateMemberRole('tv-1', ALICE, 'admin')).rejects.toThrow(paused);
-    await expect(mgr.enrollAdminInAllVaults('team-1', ALICE)).rejects.toThrow(paused);
-    await expect(mgr.rotateVEK('tv-1')).rejects.toThrow(paused);
+    await expect(mgr.rotateVEK('tv-1', [SHOWN[ME]])).rejects.toThrow(paused);
     expect(server.writes).toEqual([]);
     expect(add).not.toHaveBeenCalled();
     expect(rotate).not.toHaveBeenCalled();
@@ -197,10 +220,43 @@ describe('opening a team vault', () => {
   });
 });
 
+it('gives the email of each waiting team admin beside the name, and the email as the name of one without', async () => {
+  expect(await mgr.waitingAdmins('tv-1')).toEqual([{ user_id: ALICE, name: 'Alice', email: 'alice@acme.test' }]);
+  server.rpcs.set('get_team_members_with_email', () => [{ ...row(ALICE, 'Alice'), user_display_name: null }]);
+  expect(await mgr.waitingAdmins('tv-1')).toEqual([{ user_id: ALICE, name: 'alice@acme.test', email: 'alice@acme.test' }]);
+});
+
 describe('adding a member', () => {
+  beforeEach(() => openVaults('tv-1', 'tv-2'));
+
+  it('shares the key the vault is open with, whatever wrap the server has for you', async () => {
+    const other = wrapVEK(generateVEK(), me.publicDer);
+    Object.assign(server.rows('vault_key_wraps')[0], { ephemeral_public_key_b64: other.ephemeralPublicKeyB64, encrypted_vek_b64: other.encryptedVekB64 });
+    await mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor');
+    expect(unwrapFor(server.inserts('vault_key_wraps')[0], bob)).toEqual(veks.get('tv-1'));
+  });
+
+  it('needs the vault to be open, from start to end', async () => {
+    mgr.closeTeamVault('tv-2');
+    await expect(mgr.addMember('tv-2', shown(BOB, 'Bob', bob.publicDer), 'editor')).rejects.toThrow(/open the vault first/i);
+    const rows = server.rows.bind(server);
+    vi.spyOn(server, 'rows').mockImplementation((table) => {
+      if (table === 'user_public_keys') mgr.closeTeamVault('tv-1');
+      return rows(table);
+    });
+    await expect(mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor')).rejects.toThrow(/open the vault first/i);
+    expect(server.inserts('vault_key_wraps')).toEqual([]);
+  });
+
+  it('is refused when the vault has a newer key on the server than the one it is open with', async () => {
+    server.rows('team_vaults')[0].key_version = 2;
+    await expect(mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor')).rejects.toThrow(/reopen/i);
+    expect(server.inserts('vault_key_wraps')).toEqual([]);
+  });
+
   it('never falls back to separate writes if the server lacks the membership operation', async () => {
     server.rpcs.delete('add_team_vault_member');
-    await expect(mgr.addMember('tv-1', BOB, 'viewer', identityFingerprint(bob.publicDer))).rejects.toThrow(/membership/i);
+    await expect(mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'viewer')).rejects.toThrow(/membership/i);
     expect(server.inserts('vault_key_wraps')).toEqual([]);
     expect(server.inserts('team_vault_members')).toEqual([]);
   });
@@ -212,44 +268,38 @@ describe('adding a member', () => {
   });
 
   it('needs the safety number that was shown for a key seen for the first time', async () => {
-    await expect(mgr.addMember('tv-1', BOB, 'editor')).rejects.toBeInstanceOf(IdentityKeyRefusedError);
-    await expect(mgr.addMember('tv-1', BOB, 'editor', identityFingerprint(alice.publicDer))).rejects.toThrow("Compare Bob's safety number");
+    await expect(mgr.addMember('tv-1', shown(BOB, 'Bob', alice.publicDer), 'editor')).rejects.toThrow("Compare Bob's safety number");
     expect(server.inserts('vault_key_wraps')).toEqual([]);
 
-    await mgr.addMember('tv-1', BOB, 'editor', identityFingerprint(bob.publicDer));
+    await mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor');
     const [wrap] = server.inserts('vault_key_wraps');
     expect(wrap.user_id).toBe(BOB);
     expect(unwrapFor(wrap, bob)).toEqual(veks.get('tv-1'));
   });
 
   it('is refused, naming the person, when their key changed after it was trusted', async () => {
-    await mgr.addMember('tv-1', BOB, 'editor', identityFingerprint(bob.publicDer));
+    await mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor');
     const evil = generateIdentityKeyPair();
     setKey(BOB, evil.publicDer);
     const wrapsBefore = server.inserts('vault_key_wraps').length;
 
-    await expect(mgr.addMember('tv-2', BOB, 'editor', identityFingerprint(evil.publicDer))).rejects.toThrow("Bob's identity key changed");
+    await expect(mgr.addMember('tv-2', shown(BOB, 'Bob', evil.publicDer), 'editor')).rejects.toThrow("Bob's identity key changed");
     expect(server.inserts('vault_key_wraps')).toHaveLength(wrapsBefore);
     expect(notices.at(-1)).toEqual({ kind: 'refused', message: expect.stringContaining("Bob's identity key changed") });
   });
 
   it('uses the new key once the user compared it and trusted it', async () => {
-    await mgr.addMember('tv-1', BOB, 'editor', identityFingerprint(bob.publicDer));
+    await mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor');
     const fresh = generateIdentityKeyPair();
     setKey(BOB, fresh.publicDer);
-    expect(await mgr.identityKeyStatuses([BOB])).toEqual([{ userId: BOB, state: 'changed', fingerprint: identityFingerprint(fresh.publicDer) }]);
+    expect(await mgr.identityKeyStatuses([person(BOB, 'Bob')])).toEqual([
+      { userId: BOB, state: 'changed', fingerprint: identityFingerprint(fresh.publicDer), compared: { name: 'Bob', email: 'bob@acme.test' } },
+    ]);
 
-    await expect(mgr.trustIdentityKey('team-1', BOB, identityFingerprint(bob.publicDer))).rejects.toBeInstanceOf(IdentityKeyRefusedError);
-    await mgr.trustIdentityKey('team-1', BOB, identityFingerprint(fresh.publicDer));
-    await mgr.addMember('tv-2', BOB, 'viewer', identityFingerprint(fresh.publicDer));
+    await expect(mgr.trustIdentityKey(shown(BOB, 'Bob', bob.publicDer))).rejects.toBeInstanceOf(IdentityKeyRefusedError);
+    await mgr.trustIdentityKey(shown(BOB, 'Bob', fresh.publicDer));
+    await mgr.addMember('tv-2', shown(BOB, 'Bob', fresh.publicDer), 'viewer');
     expect(unwrapFor(server.inserts('vault_key_wraps').at(-1)!, fresh)).toEqual(veks.get('tv-2'));
-  });
-
-  it('enrolls a promoted admin in every vault only with the key that was shown', async () => {
-    await expect(mgr.enrollAdminInAllVaults('team-1', ALICE)).rejects.toBeInstanceOf(IdentityKeyRefusedError);
-    expect(server.inserts('vault_key_wraps')).toEqual([]);
-    await mgr.enrollAdminInAllVaults('team-1', ALICE, identityFingerprint(alice.publicDer));
-    expect(server.inserts('vault_key_wraps').map((w) => w.team_vault_id)).toEqual(['tv-1', 'tv-2']);
   });
 });
 
@@ -257,7 +307,7 @@ describe('rotating the vault key', () => {
   it('keeps the vault open when the server has no rotation operation', async () => {
     await mgr.openTeamVault('tv-1');
     server.rpcs.delete('rotate_team_vault_key');
-    await expect(mgr.rotateVEK('tv-1')).rejects.toThrow(/server.*update/i);
+    await expect(rotate()).rejects.toThrow(/server.*update/i);
     expect(env.rekeys).toBe(0);
     expect(server.rows('team_vaults')[0].key_version).toBe(1);
     expect(server.inserts('vault_key_wraps')).toEqual([]);
@@ -267,7 +317,7 @@ describe('rotating the vault key', () => {
   it('stops a vault admin without the team role needed to activate the rotation', async () => {
     await mgr.openTeamVault('tv-1');
     server.rows('team_members')[0].role = 'member';
-    await expect(mgr.rotateVEK('tv-1')).rejects.toThrow(/team admin/i);
+    await expect(rotate()).rejects.toThrow(/team admin/i);
     expect(server.inserts('vault_key_wraps')).toEqual([]);
     expect(env.rekeys).toBe(0);
   });
@@ -275,27 +325,78 @@ describe('rotating the vault key', () => {
   it('stops before saving keys when another computer already rotated the vault', async () => {
     await mgr.openTeamVault('tv-1');
     server.rows('team_vaults')[0].key_version = 2;
-    await expect(mgr.rotateVEK('tv-1')).rejects.toThrow(/reopen/i);
+    await expect(rotate()).rejects.toThrow(/reopen/i);
     expect(env.rekeys).toBe(0);
     expect(server.inserts('vault_key_wraps')).toEqual([]);
   });
 
   it('stops before re-encrypting anything when a member key changed after it was trusted', async () => {
-    await mgr.addMember('tv-1', BOB, 'editor', identityFingerprint(bob.publicDer));
     await mgr.openTeamVault('tv-1');
+    await mgr.addMember('tv-1', shown(BOB, 'Bob', bob.publicDer), 'editor');
     setKey(BOB, generateIdentityKeyPair().publicDer);
     const wrapsBefore = server.inserts('vault_key_wraps').length;
 
-    await expect(mgr.rotateVEK('tv-1')).rejects.toThrow("Bob's identity key changed");
+    await expect(rotate()).rejects.toThrow("Bob's identity key changed");
     expect(env.rekeys).toBe(0);
     expect(server.inserts('vault_key_wraps')).toHaveLength(wrapsBefore);
+  });
+
+  it('stops before sending anything, naming each member not yet compared, and goes on once they are trusted', async () => {
+    server.add('team_vault_members', { team_vault_id: 'tv-1', user_id: ALICE, role: 'admin' });
+    server.add('team_vault_members', { team_vault_id: 'tv-1', user_id: BOB, role: 'editor' });
+    await mgr.openTeamVault('tv-1');
+    const send = vi.fn(server.rpcs.get('rotate_team_vault_key')!);
+    server.rpcs.set('rotate_team_vault_key', send);
+
+    await expect(rotate()).rejects.toThrow('Compare safety numbers with Alice and Bob first');
+    expect(send).not.toHaveBeenCalled();
+    expect(env.rekeys).toBe(0);
+    expect(mgr.openVaultIds()).toEqual(['tv-1']);
+    expect((await mgr.identityKeyStatuses([person(ALICE, 'Alice'), person(BOB, 'Bob')])).map((s) => s.state)).toEqual(['new', 'new']);
+
+    await mgr.trustIdentityKey(shown(ALICE, 'Alice', alice.publicDer));
+    await mgr.trustIdentityKey(shown(BOB, 'Bob', bob.publicDer));
+    await rotate();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(env.rekeys).toBe(1);
+  });
+
+  it('stops before sending anything when someone gets the key whom the user was not shown, or the other way round', async () => {
+    server.add('team_vault_members', { team_vault_id: 'tv-1', user_id: BOB, role: 'editor' });
+    await mgr.openTeamVault('tv-1');
+    await mgr.trustIdentityKey(shown(BOB, 'Bob', bob.publicDer));
+    for (const ids of [[], [ME], [ME, ALICE], [ME, BOB, ALICE], [ME, ME]]) {
+      await expect(mgr.rotateVEK('tv-1', ids.map((id) => SHOWN[id]))).rejects.toThrow(/members of this vault changed/i);
+    }
+    expect(server.inserts('vault_key_wraps')).toEqual([]);
+    expect(mgr.openVaultIds()).toEqual(['tv-1']);
+    await mgr.rotateVEK('tv-1', [SHOWN[BOB], SHOWN[ME]]);
+    expect(server.inserts('vault_key_wraps').map((w) => w.user_id).sort()).toEqual([BOB, ME].sort());
+  });
+
+  it('stops before sending anything when the team lists a member under another name or email than the one compared', async () => {
+    server.add('team_vault_members', { team_vault_id: 'tv-1', user_id: BOB, role: 'editor' });
+    await mgr.openTeamVault('tv-1');
+    await mgr.trustIdentityKey(SHOWN[BOB]);
+    const list = server.rpcs.get('get_team_members_with_email')!;
+    for (const now of [{ ...row(BOB, 'Bob'), user_display_name: 'Rob' }, { ...row(BOB, 'Bob'), user_email: 'rob@acme.test' }, { ...row(BOB, 'Bob'), user_display_name: null }]) {
+      server.rpcs.set('get_team_members_with_email', () => [row(ME, 'Me'), now]);
+      await expect(rotate()).rejects.toThrow('compared as Bob, bob@acme.test');
+    }
+    server.rpcs.set('get_team_members_with_email', () => { throw new Error('offline'); });
+    await expect(rotate()).rejects.toThrow();
+    expect(server.inserts('vault_key_wraps')).toEqual([]);
+    expect(env.rekeys).toBe(0);
+    server.rpcs.set('get_team_members_with_email', list);
+    await rotate();
+    expect(env.rekeys).toBe(1);
   });
 
   it('wraps your own copy to your own identity key, whatever key the server lists for you', async () => {
     await mgr.openTeamVault('tv-1');
     setKey(ME, generateIdentityKeyPair().publicDer);
 
-    await mgr.rotateVEK('tv-1');
+    await rotate();
     expect(env.rekeys).toBe(1);
     const mine = server.inserts('vault_key_wraps').filter((w) => w.user_id === ME && w.key_version === 2);
     expect(mine).toHaveLength(1);

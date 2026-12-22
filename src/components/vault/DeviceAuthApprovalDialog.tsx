@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
 import { Button, Callout, Dialog, EmptyState, FormField, TextInput } from "../ui";
 import { errorText } from "../../lib/errorText";
@@ -6,6 +6,8 @@ import { errorText } from "../../lib/errorText";
 interface DeviceAuthApprovalDialogProps {
   requestId: string;
   deviceName: string;
+  /** Time left to answer when the window opens. */
+  remainingMs: number;
   onClose: () => void;
 }
 
@@ -16,15 +18,38 @@ interface DeviceAuthApprovalDialogProps {
 // A Conduit from before typed codes shows none, and only an update or the recovery passphrase gets it the keys.
 const NO_CODE_HINT = "No code on the new device? Update Conduit there, or sign in there with your recovery passphrase.";
 
+const SLOW_ANSWER_MS = 10_000;
+
 export default function DeviceAuthApprovalDialog({
   requestId,
   deviceName,
+  remainingMs,
   onClose,
 }: DeviceAuthApprovalDialogProps) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<"approved" | "denied" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_ANSWER_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [loading]);
+
+  const [timeUp, setTimeUp] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTimeUp(true), remainingMs);
+    return () => clearTimeout(timer);
+  }, [remainingMs]);
+  const ranOut = timeUp && !loading && result === null;
+
+  // It asks for an answer, but must not hold the app when no answer can be given.
+  const closable = error !== null || slow || ranOut;
 
   const handleApprove = async () => {
     if (!code.trim()) return;
@@ -55,8 +80,11 @@ export default function DeviceAuthApprovalDialog({
     }
   };
 
-  const footer = result ? undefined : (
+  const footer = result ? undefined : ranOut ? (
+    <Button onClick={onClose}>Close</Button>
+  ) : (
     <>
+      {closable && <Button onClick={onClose}>Close</Button>}
       <Button onClick={handleDeny} disabled={loading}>
         Deny
       </Button>
@@ -71,8 +99,8 @@ export default function DeviceAuthApprovalDialog({
       open
       title="Approve a new device"
       width={400}
-      hideClose
-      closeOnEscape={false}
+      hideClose={!closable}
+      closeOnEscape={closable}
       onClose={onClose}
       footer={footer}
     >
@@ -80,7 +108,9 @@ export default function DeviceAuthApprovalDialog({
 
       {result === "denied" && <EmptyState icon="close" title="Request denied" />}
 
-      {!result && (
+      {ranOut && <Callout tone="warning">This request ran out. Ask again on the new device.</Callout>}
+
+      {!result && !ranOut && (
         <>
           <p>
             <span className="text-ink">{deviceName}</span> is asking for your team vault keys. Approve only if you started this on that device.
@@ -100,6 +130,7 @@ export default function DeviceAuthApprovalDialog({
           </FormField>
 
           {error && <Callout tone="danger">{error}</Callout>}
+          {slow && <Callout tone="warning">No answer yet. You can close this window. Your choice may still go through.</Callout>}
         </>
       )}
     </Dialog>

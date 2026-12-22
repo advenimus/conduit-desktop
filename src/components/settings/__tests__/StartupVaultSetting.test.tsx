@@ -38,7 +38,8 @@ const select = () => screen.getByRole("combobox", { name: "Open at startup" }) a
 const options = () => [...select().querySelectorAll("option")].map((o) => o.textContent);
 
 describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
-  it("offers No vault and personal vaults to users who are not team members", async () => {
+  it("offers No vault and personal vaults to someone without team vaults", async () => {
+    useTeamStore.setState({ teamVaults: [] });
     render(<StartupVaultSetting />);
     await nextTask();
     expect(options()).toEqual(["No vault", "Work", "Home"]);
@@ -55,10 +56,19 @@ describe("Settings > General > Startup (docs/AUTO_UNLOCK.md 2.4)", () => {
     expect(document.body.textContent).not.toMatch(/reconnects to the team vault/);
   });
 
+  it("someone on no team who is still in a team vault gets the same choices", async () => {
+    current = status({ startupVaults: [{ kind: "team", teamVaultId: "t1" }] });
+    render(<StartupVaultSetting />);
+    await nextTask();
+    expect(options()).toEqual(["Last team vault used", "No vault", "Work", "Home", "Ops"]);
+    expect(select().value).toBe("t:t1");
+  });
+
   it("several startup vaults show as how many and which; choosing one asks before forgetting the others' saved unlocks", async () => {
     const work = { kind: "personal" as const, path: WORK, lineageId: "W" };
     const home = { kind: "personal" as const, path: HOME, lineageId: "H" };
     current = status({ startupVaults: [work, home], savedPaths: [WORK, HOME] });
+    useTeamStore.setState({ teamVaults: [] });
     render(<StartupVaultSetting />);
     await nextTask();
     expect(select().value).toBe("several");

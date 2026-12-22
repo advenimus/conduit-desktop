@@ -109,73 +109,54 @@ function groupByDate(entries: AuditLogEntry[]): Map<string, AuditLogEntry[]> {
 }
 
 export default function AuditLogViewer({ teamVaultId, embedded, onClose }: AuditLogViewerProps) {
-  const { auditLog, loadAuditLog, team } = useTeamStore();
+  const { loadAuditLog, team } = useTeamStore();
+  const teamId = team?.id;
 
   const [loading, setLoading] = useState(true);
   const [group, setGroup] = useState<GroupFilter>("all");
   const [hidden, setHidden] = useState<string[]>([]);
   const [typesOpen, setTypesOpen] = useState(false);
   const typesRef = useRef<HTMLButtonElement>(null);
-  const [offset, setOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [allEntries, setAllEntries] = useState<AuditLogEntry[]>([]);
 
   const actions = auditQueryActions(group, hidden);
   const actionsKey = actions?.join(",") ?? "";
 
-  const fetchLogs = useCallback(
-    async (append = false) => {
-      if (!team) return;
+  /** Only the answer to the last question counts: the vault or the filter may have changed meanwhile. */
+  const lastAsked = useRef(0);
+
+  const loadPage = useCallback(
+    async (offset: number) => {
+      if (!teamId) return;
+      const asked = ++lastAsked.current;
       setLoading(true);
-      try {
-        await loadAuditLog({
-          teamVaultId,
-          actions,
-          limit: PAGE_SIZE,
-          offset: append ? offset : 0,
-        });
-        if (!append) setOffset(0);
-      } finally {
-        setLoading(false);
+      setFailed(false);
+      const page = await loadAuditLog({ teamVaultId, actions, limit: PAGE_SIZE, offset });
+      if (asked !== lastAsked.current) return;
+      setLoading(false);
+      if (!page) {
+        setFailed(true);
+        return;
       }
+      setAllEntries((prev) => {
+        if (offset === 0) return page;
+        const known = new Set(prev.map((e) => e.id));
+        return [...prev, ...page.filter((e) => !known.has(e.id))];
+      });
+      setNextOffset(offset + PAGE_SIZE);
+      setHasMore(page.length >= PAGE_SIZE);
     },
     // actionsKey stands for actions, which is a new array each render.
-    [team, teamVaultId, actionsKey, offset, loadAuditLog]
+    [teamId, teamVaultId, actionsKey, loadAuditLog]
   );
 
   useEffect(() => {
     setAllEntries([]);
-    fetchLogs();
-  }, [actionsKey, teamVaultId]);
-
-  useEffect(() => {
-    if (auditLog.length === 0) return;
-    setAllEntries((prev) => {
-      if (offset === 0) {
-        return auditLog;
-      }
-      const existingIds = new Set(prev.map((e) => e.id));
-      const newEntries = auditLog.filter((e) => !existingIds.has(e.id));
-      return [...prev, ...newEntries];
-    });
-    setHasMore(auditLog.length >= PAGE_SIZE);
-  }, [auditLog]);
-
-  const handleLoadMore = async () => {
-    const newOffset = offset + PAGE_SIZE;
-    setOffset(newOffset);
-    setLoading(true);
-    try {
-      await loadAuditLog({
-        teamVaultId,
-        actions,
-        limit: PAGE_SIZE,
-        offset: newOffset,
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+    void loadPage(0);
+  }, [loadPage]);
 
   const toggleAction = (action: string) => {
     setHidden((prev) => (prev.includes(action) ? prev.filter((a) => a !== action) : [...prev, action]));
@@ -247,7 +228,17 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
         </div>
       )}
 
-      {!loading && allEntries.length === 0 && (
+      {!loading && allEntries.length === 0 && failed && (
+        <EmptyState
+          icon="history"
+          title="Couldn't load the audit log"
+          description="Check your connection and try again."
+          className="my-4"
+          action={<Button size="sm" onClick={() => void loadPage(0)}>Retry</Button>}
+        />
+      )}
+
+      {!loading && allEntries.length === 0 && !failed && (
         <EmptyState
           icon="history"
           title="No activity"
@@ -289,8 +280,9 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
       ))}
 
       {hasMore && allEntries.length > 0 && (
-        <div className="flex justify-center pb-4 pt-2">
-          <Button onClick={handleLoadMore} disabled={loading} loading={loading} loadingLabel="Loading...">
+        <div className="flex flex-col items-center gap-2 pb-4 pt-2">
+          {failed && <p className="text-meta text-ink-muted">Couldn't load more. Try again.</p>}
+          <Button onClick={() => void loadPage(nextOffset)} disabled={loading} loading={loading} loadingLabel="Loading...">
             Load more
           </Button>
         </div>
