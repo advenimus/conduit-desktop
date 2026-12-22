@@ -10,6 +10,7 @@ type Handler = (event: unknown, args?: unknown) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 const dataDir = vi.hoisted(() => ({ current: '' }));
 const opened = vi.hoisted(() => [] as { path: string; source: string }[]);
+const wireBackupServices = vi.hoisted(() => vi.fn());
 
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: Handler) => handlers.set(channel, fn) },
@@ -21,7 +22,7 @@ vi.mock('electron', () => ({
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
-vi.mock('../vault-wiring.js', () => ({ wireBackupServices: () => undefined }));
+vi.mock('../vault-wiring.js', () => ({ wireBackupServices }));
 vi.mock('../vault-unlock.js', () => ({
   openPersonalAndFinish: async (_state: unknown, req: { path: string; source: string }) => void opened.push({ path: req.path, source: req.source }),
   requireMasterPassword: () => '',
@@ -78,11 +79,12 @@ describe('renaming a vault', () => {
     expect(named()).toEqual({ recent_vaults: [fileOf('Home'), fileOf('Clinic')], last_vault_path: fileOf('Clinic') });
   });
 
-  it('kept in sync renames its shared file, stays open, and the settings name the new one', async () => {
+  it('kept in sync renames its shared file and stays open, and its backups and the settings name the new one', async () => {
     appSync.isEngineManaged.mockReturnValueOnce(true);
     expect(await rename('Clinic')).toBe(fileOf('Clinic'));
     expect(appSync.renameShared).toHaveBeenCalledWith('L1', 'Clinic.conduit');
     expect(vault.rebindSharedPath).toHaveBeenCalledWith(fileOf('Clinic'));
+    expect(wireBackupServices).toHaveBeenCalledWith(state, { lineageId: 'L1', path: fileOf('Clinic'), vault }, 'held for this test');
     expect(opened).toEqual([]);
     expect(named()).toEqual({ recent_vaults: [fileOf('Home'), fileOf('Clinic')], last_vault_path: fileOf('Clinic') });
   });

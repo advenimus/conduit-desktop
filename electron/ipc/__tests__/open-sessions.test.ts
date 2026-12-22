@@ -129,13 +129,13 @@ describe('Take over in the list', () => {
 });
 
 describe('what the window asks about open sessions', () => {
-  it('lists them, takes one over, hands it back and closes it, and is told of each change', async () => {
+  it('lists them, takes one over, hands it back and closes it, and is told of each change while it is there', async () => {
     const mcpConnections = new SessionRegistry();
     const send = vi.fn();
     const closeSessions = vi.fn(async () => undefined);
     const state = {
       mcpConnections, closeSessions, sessionDrivers: new SessionDrivers(mcpConnections), approvalQueue: new ApprovalQueue(),
-      getMainWindow: () => ({ isDestroyed: () => false, webContents: { send } }),
+      getMainWindow: (): unknown => ({ isDestroyed: () => false, webContents: { send } }),
     };
     const instance = vi.spyOn(AppState, 'getInstance').mockReturnValue(state as never);
     vi.mocked(ipcMain.handle).mockClear();
@@ -158,6 +158,13 @@ describe('what the window asks about open sessions', () => {
     expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, call('open_sessions_list'));
     call('session_hand_back', { sessionId: 's-1' });
     expect(call('open_sessions_list')).toEqual([expect.objectContaining({ sessionId: 's-1', takenOver: false })]);
+    send.mockClear();
+    for (const gone of [null, { isDestroyed: () => true, webContents: { send } }]) {
+      state.getMainWindow = () => gone;
+      call('session_take_over', { sessionId: 's-1' });
+      call('session_hand_back', { sessionId: 's-1' });
+    }
+    expect(send).not.toHaveBeenCalled();
     await call('open_session_close', { sessionId: 'gone' });
     expect(closeSessions).not.toHaveBeenCalled();
     await call('open_session_close', { sessionId: 's-1' });
