@@ -3,6 +3,7 @@
 
 import type { Question } from '../approval-queue.js';
 import type { ChatRef } from '../request-caller.js';
+import { isNewServer } from '../chats/question-words.js';
 import { askerOf, wantOf } from './question-text.js';
 
 export interface TrayInputs {
@@ -37,9 +38,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 function needsYouRow(question: Question): TrayRow {
   const want = wantOf(question);
+  const mark = isNewServer(question.detail) ? 'New server. ' : question.kind === 'always_ask' ? 'Always asks. ' : '';
   return {
     label: askerOf(question),
-    detail: question.kind === 'always_ask' ? `Always asks. ${want}` : want,
+    detail: `${mark}${want}`,
     open: question.chat ? { kind: 'chat', chatId: question.chat.id } : { kind: 'needs_you' },
   };
 }

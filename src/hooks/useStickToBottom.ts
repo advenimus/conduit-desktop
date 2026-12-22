@@ -6,6 +6,8 @@ export const NEAR_BOTTOM_PX = 48;
 const ROUNDING_PX = 1;
 /** How a user starts to scroll. */
 const USER_INPUT = ["wheel", "pointerdown", "keydown"] as const;
+/** A control that opens more of the chat below itself, still closed. */
+const OPENS_MORE = '[aria-expanded="false"]:not([aria-haspopup])';
 
 /** The scrolling a control does for the user, so a smooth scroll never reads as the user's own. */
 export interface ChatScroll {
@@ -40,6 +42,8 @@ function createFollower() {
   let following = true;
   let sinceJump: SinceJump | null = null;
   let seen = START;
+  /** The user just opened something in the chat, which is drawn within two frames. */
+  let opening = false;
 
   // Compared with where the chat was last seen, as text can arrive before the scroll is reported, and with
   // how far it can scroll now, as content that shrinks moves the chat by itself.
@@ -64,6 +68,8 @@ function createFollower() {
   const settle = () => {
     if (!scroller) return;
     look(scroller);
+    // What the user opened to read stays in view, when following it to its end would push it out.
+    if (following && opening && seen.room > NEAR_BOTTOM_PX) following = false;
     if (following) toEnd();
   };
   const sizes = new ResizeObserver(settle);
@@ -85,7 +91,11 @@ function createFollower() {
       const touched = () => {
         if (sinceJump !== null) sinceJump = "touched";
       };
-      const clicked = () => {
+      const clicked = ({ target }: MouseEvent) => {
+        if (target instanceof Element && target.closest(OPENS_MORE)) {
+          opening = true;
+          requestAnimationFrame(() => requestAnimationFrame(() => (opening = false)));
+        }
         if (sinceJump === null) return;
         sinceJump = "clicked";
         look(el);

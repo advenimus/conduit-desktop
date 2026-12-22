@@ -26,7 +26,8 @@ export interface DetailLookups {
 type Payload = Record<string, unknown>;
 
 const SESSION_FIELDS = ['session_id', 'connection_id'] as const;
-const ENTRY_FIELDS = ['entry_id', 'id', 'credential_id', 'secret_id', 'article_id'] as const;
+/** An article comes first: a request that names one acts on it, whatever asset it names beside it. */
+const ENTRY_FIELDS = ['article_id', 'entry_id', 'id', 'credential_id', 'secret_id'] as const;
 const TEXT_FIELDS = ['command', 'text', 'url', 'code', 'query', 'name'] as const;
 const KEY_BYTES = new Set(['TerminalSendKeys', 'TerminalWrite']);
 const KEY_PRESSES = new Set(['WebSessionSendKey', 'RdpSendKey', 'VncSendKey']);

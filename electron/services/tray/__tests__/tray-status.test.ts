@@ -47,11 +47,13 @@ describe('what the tray shows', () => {
       questions: [
         question({ kind: 'always_ask', choices: ['once', 'deny'], detail: { type: 'reveal', secret_kind: 'credential', target_id: 'e1', target_name: 'NAS admin', owner_name: null, purpose: 'log in' } }),
         question({ request_id: 'q2', chat: null, agent_name: 'Cursor', self_declared: true }),
+        question({ request_id: 'q3', kind: 'always_ask', detail: { type: 'tool_call', tool: 'connection_open_entry', tool_class: 'always-ask', target: 'web-01', summary: null, reason: 'new_server' } }),
       ],
     });
     expect(status.needsYou).toEqual([
       { label: 'Renew Birchwood certificate', detail: 'Always asks. See the credential NAS admin', open: { kind: 'chat', chatId: 'c1' } },
       { label: 'Cursor (self-declared)', detail: 'Terminal execute on bw-app01: certbot renew', open: { kind: 'needs_you' } },
+      { label: 'Renew Birchwood certificate', detail: 'New server. Connection open entry on web-01', open: { kind: 'chat', chatId: 'c1' } },
     ]);
   });
 

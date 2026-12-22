@@ -30,6 +30,8 @@ const MARKS = /[\0-\x05]+/g;
 const MARK = /[\0-\x05]/;
 const ANY_MOVED = /[\x03\x04]/;
 const TYPED = /[^\0-\x05]/;
+/** Any mark but the one between two requests. */
+const EDITED = /[\0\x02-\x05]/;
 
 /** The end of a line that goes on in the next one, in bash, cmd or PowerShell. A second backtick on the line would end a pair, not the line. */
 const GOES_ON_BELOW = /[\\^`](?:\r\n?|\n)(?<!`[^`\r\n]*`(?:\r\n?|\n))/g;
@@ -91,6 +93,11 @@ export function isHidden({ text }: TypedLine): boolean {
     const moved = typed.search(ANY_MOVED);
     return typed.includes(CHANGED) || (moved >= 0 && TYPED.test(typed.slice(moved)));
   });
+}
+
+/** Whether keys among the text may have put more into the line, as Tab does on a remote screen. */
+export function isEdited({ text }: TypedLine): boolean {
+  return EDITED.test(text);
 }
 
 /** The line as a question shows it. */

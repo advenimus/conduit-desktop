@@ -8,7 +8,7 @@ import { currentCaller, currentChat, currentSession, type Caller, type ChatRef }
 import { approvalNoter } from './action-log/action-context.js';
 import type { AnswerSource, AskedFacts } from './action-log/action-record.js';
 import type { ApprovalMode } from './ai/approval-mode.js';
-import type { RiskReason } from './ai/command-risk.js';
+import type { ToolCallReason } from './chats/question-words.js';
 import type { VaultReach } from './chats/vault-reach.js';
 import type { ChatEffort } from './chats/chat-effort.js';
 import type { ScheduleTiming } from './scheduled/schedule-timing.js';
@@ -82,8 +82,7 @@ export interface ToolCallDetail {
   readonly summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   readonly schedule?: ScheduleInQuestion;
-  /** Why the call always asks: a page holds a secret it may show or a script could still read, or its command is risky. */
-  readonly reason?: PageReason | RiskReason;
+  readonly reason?: ToolCallReason;
 }
 
 /** Why a call on a web page always asks (question-words.ts says it in words). */

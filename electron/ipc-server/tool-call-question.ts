@@ -18,6 +18,7 @@ import { anotherChatRefusal } from './chat-sessions.js';
 import type { VaultReach } from '../services/chats/vault-reach.js';
 import { takenOverRefusal, type TakenOverLookup } from './taken-over.js';
 import { sessionOf, typedLines, type TypedLinesState } from './typed-lines.js';
+import { namedFields } from './request-shapes.js';
 import { parseKeySequences } from '../services/chats/key-sequences.js';
 
 type Payload = Record<string, unknown>;
@@ -25,19 +26,38 @@ type Payload = Record<string, unknown>;
 /** Tools whose action goes out as a request listed under another tool. */
 const SENDS: Readonly<Record<string, string>> = Object.freeze({ entry_edit_notes: 'EntryUpdateNotes' });
 
-/** The request the MCP server sends for the call, with the payload fields it renames. */
+/** The tool's field that a request's `id` takes its value from: the first a request type starts with. */
+const ID_FIELDS: readonly (readonly [prefix: string, field: string])[] = [
+  ['Connection', 'connection_id'],
+  ['Credential', 'credential_id'],
+  ['Entry', 'entry_id'],
+  ['Document', 'entry_id'],
+];
+
+/** The payload fields the MCP server fills from a tool field of another name. */
+function renamedFields(type: string, input: Payload): Payload {
+  const idField = ID_FIELDS.find(([prefix]) => type.startsWith(prefix))?.[1];
+  return { session_id: input.connection_id, id: idField && input[idField] };
+}
+
+function requestTypeOf(tool: string, input: Payload): string {
+  if (tool === 'terminal_send_keys') return typeof input.wait_ms === 'number' && input.wait_ms > 0 ? 'TerminalSendKeys' : 'TerminalWrite';
+  if (tool === 'secret_reveal') return 'CredentialGet';
+  return Object.hasOwn(SENDS, tool) ? SENDS[tool] : (toolRequest(tool) ?? tool);
+}
+
+function filledFields(tool: string, input: Payload): Payload {
+  if (tool === 'terminal_send_keys') return { data: [...parseKeySequences(typeof input.keys === 'string' ? input.keys : '')] };
+  return tool === 'secret_reveal' ? { reveal: true } : {};
+}
+
+/**
+ * The request the MCP server sends for the call. It holds only the fields that request names: an
+ * extra one the agent adds goes nowhere, so the question must not show it as what the call does.
+ */
 export function requestOfCall(tool: string, input: Payload): { type: string; payload: Payload } {
-  // Tools name a session `connection_id`; most socket requests name it `session_id`.
-  const named = typeof input.connection_id === 'string' && input.session_id === undefined ? { ...input, session_id: input.connection_id } : input;
-  if (tool === 'terminal_send_keys') {
-    const waits = typeof input.wait_ms === 'number' && input.wait_ms > 0;
-    const keys = typeof input.keys === 'string' ? input.keys : '';
-    return { type: waits ? 'TerminalSendKeys' : 'TerminalWrite', payload: { ...named, data: [...parseKeySequences(keys)] } };
-  }
-  if (tool === 'connection_close') return { type: 'ConnectionClose', payload: { ...named, id: input.connection_id } };
-  if (tool === 'secret_reveal') return { type: 'CredentialGet', payload: { ...named, reveal: true } };
-  const type = Object.hasOwn(SENDS, tool) ? SENDS[tool] : (toolRequest(tool) ?? tool);
-  return { type, payload: named };
+  const type = requestTypeOf(tool, input);
+  return { type, payload: namedFields(type, { ...input, ...renamedFields(type, input), ...filledFields(tool, input) }) ?? input };
 }
 
 /** The call's handler asks the user itself before it acts (revealing a secret). */

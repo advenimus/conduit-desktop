@@ -414,7 +414,8 @@ No arguments. Result:
   is `always_ask` and carries the kind of risk as `reason`: `deletes_files`, `wipes_disk`, `restarts`,
   `stops_service`, `cuts_access`, `changes_users`, `deletes_data`, `runs_hidden_code`,
   `destroys_infrastructure`, `unreadable` (the text does not say what runs) or `not_checked` (the check
-  itself failed). Its `summary` is the whole command, with the line gathered so far for text typed in
+  itself failed). One that connects to a server the computer has not trusted yet carries `new_server`; allowing it
+  trusts that server from then on. The `summary` of a risky command is the whole command, with the line gathered so far for text typed in
   parts. The phone shows the host's `title` and
   `why`, which say this in the desktop's words; an unknown `reason` is ignored. `summary` is the whole command, text or address,
   never cut. `summary_cut` is true when it is longer than 300 characters (absent from older hosts:

@@ -235,7 +235,7 @@ export default function ChatMessages({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { messages, skip, hasEarlier, showEarlier } = useNewestPart({ messages: transcript.messages, waiting, transcript: box, scroller, place: scroll });
-  const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
+  const noticeTool = firstScreenshotTool(messages.flatMap((m, i) => (m.role === "agent" ? m.blocks.slice(i === 0 ? skip : 0) : [])));
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
   // A chat rewound or switched back (here or on a paired phone) shows its marker; the tip would only repeat it.
   const rewound = transcript.messages.some((m) => m.role === "part");

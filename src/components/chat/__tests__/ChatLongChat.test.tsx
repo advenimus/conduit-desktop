@@ -190,11 +190,11 @@ describe("where the drawn part of a long chat starts", () => {
 describe("what a long chat keeps", () => {
   const picture = (n: number) => tool(n, { images: [{ kind: "image", mediaType: "image/png", data: "aGk=" }] });
 
-  it("shows the note about screenshots on the chat's first one, once that is drawn", () => {
+  it("shows the note about screenshots on the first one drawn", () => {
     window.localStorage.clear();
     open(chat([reply("m1", [picture(0), ...calls(99, 1), picture(100)])]));
     expect(document.querySelectorAll("img")).toHaveLength(1);
-    expect(document.querySelector("[data-cv-chat-screenshots-notice]")).toBeNull();
+    expect(document.querySelectorAll("[data-cv-chat-screenshots-notice]")).toHaveLength(1);
     userScrollsTo(0);
     expect(document.querySelectorAll("img")).toHaveLength(2);
     expect(document.querySelectorAll("[data-cv-chat-screenshots-notice]")).toHaveLength(1);

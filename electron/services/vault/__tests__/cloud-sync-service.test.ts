@@ -223,6 +223,56 @@ describe('CloudSyncService', () => {
     expect(service.getState().status).toBe('synced');
   });
 
+  it('the newest copy stays when the vault locks and opens again while an older one is on its way', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, VAULT_FILE);
+    const beforeLock = new CloudSyncService(auth as never);
+    configure(beforeLock, async (t) => fs.writeFileSync(t, 'before the lock'));
+    const slow = beforeLock.syncNow();
+    await cloud.firstSending;
+    beforeLock.disable();
+    const afterUnlock = new CloudSyncService(auth as never);
+    configure(afterUnlock, async (t) => fs.writeFileSync(t, 'after the unlock'));
+    const later = afterUnlock.syncNow();
+    await Promise.race([later, aSecond()]);
+    cloud.finishFirst();
+    await Promise.all([slow, later]);
+    expect((await decryptFromCloud(cloud.kept()!, PASSWORD)).toString()).toBe('after the unlock');
+  });
+
+  it('a vault does not wait for the slow upload of another one', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, VAULT_FILE);
+    const slowVault = new CloudSyncService(auth as never);
+    configure(slowVault, async (t) => fs.writeFileSync(t, 'x'));
+    const slow = slowVault.syncNow();
+    await cloud.firstSending;
+    const other = new CloudSyncService(auth as never);
+    other.configure({ userId: 'u1', vaultId: 'v2', masterPassword: PASSWORD, vaultPath: '/vaults/Home.conduit', enabled: true, snapshot: async (t) => fs.writeFileSync(t, 'y') });
+    await other.syncNow();
+    expect(upload.mock.calls.map(([p]) => p)).toContain('u1/v2/vault.enc');
+    cloud.finishFirst();
+    await slow;
+  });
+
+  it.each(['/vaults/Work.conduit', 'C:\\Vaults\\Work.conduit'])('lists a vault under its own name when it locked while it was sent: %s', async (vaultPath) => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, VAULT_FILE);
+    const service = new CloudSyncService(auth as never);
+    service.configure({ userId: 'u1', vaultId: 'v1', masterPassword: PASSWORD, vaultPath, enabled: true, snapshot: async (t) => fs.writeFileSync(t, 'x') });
+    const slow = service.syncNow();
+    await cloud.firstSending;
+    service.disable();
+    cloud.finishFirst();
+    await slow;
+    const list = await vi.waitFor(() => {
+      const sent = upload.mock.calls.find(([p]) => p === 'u1/manifest.json');
+      expect(sent).toBeDefined();
+      return JSON.parse(sent![1].toString());
+    });
+    expect(list.vaults.v1.name).toBe('Work');
+  });
+
   it('the newest backup snapshot holds the newest copy, when the steps after the first upload are slow', async () => {
     const { auth, upload } = fakeAuth({ on: true });
     const cloud = slowFirst(upload, 'u1/manifest.json');

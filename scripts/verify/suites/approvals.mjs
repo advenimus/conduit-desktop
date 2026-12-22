@@ -150,12 +150,12 @@ async function serverTrust(ctx) {
   ctx.checkEqual(fresh.logins(), [], 'the untrusted server got no login');
   ctx.step('an agent opening an SSH asset on a new server asked first; Deny sent no password');
 
-  const allowed = await askAndAnswer(device, open(freshAsset), 'Allow once');
-  ctx.check(allowed.question !== null && !allowed.result.isError, `Allow once connects: ${allowed.result.text.slice(0, 200)}`);
+  const allowed = await askAndAnswer(device, open(freshAsset), 'Trust and connect');
+  ctx.check(allowed.question !== null && !allowed.result.isError, `the answer connects: ${allowed.result.text.slice(0, 200)}`);
   ctx.checkEqual(fresh.logins().map((l) => l.password === TRUST_PW), [true], 'the server got the login after the user allowed it');
   const again = await askAndAnswer(device, open(freshAsset), 'Deny');
   ctx.checkEqual(again.question, null, 'the allowed host key is trusted on this device: opening again asks nothing');
-  ctx.step('Allow once trusted the host key and connected; a second open asked nothing');
+  ctx.step('Trust and connect trusted the host key and opened the session; a second open asked nothing');
 
   const refused = await askAndAnswer(device, open(changedAsset), 'Allow once');
   ctx.checkEqual(refused.question, null, 'a changed host key is not asked about');

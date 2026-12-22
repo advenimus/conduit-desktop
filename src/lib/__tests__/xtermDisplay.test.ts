@@ -53,3 +53,29 @@ it("brings a hidden terminal back at the line the user had scrolled to, with the
   display.dispose();
   terminal.dispose();
 });
+
+it("sends nothing to the shell when a terminal the user only watches is scrolled, in a full-screen program too", async () => {
+  vi.spyOn(box, "getClientRects").mockReturnValue({ length: 1 } as DOMRectList);
+  const terminal = new Terminal({ rows: 5, convertEol: true });
+  const display = createXtermDisplay(terminal, new FitAddon(), box);
+  const sent = vi.fn();
+  terminal.onData(sent);
+  terminal.onBinary(sent);
+  display.refresh();
+  await written(terminal, Array.from({ length: 50 }, (_, i) => `row ${i}`).join("\n"));
+  const wheel = () => box.querySelector(".xterm-screen")!.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true, cancelable: true }));
+  const pageUp = () => box.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", keyCode: 33, shiftKey: true, bubbles: true, cancelable: true }));
+
+  terminal.options.disableStdin = true;
+  pageUp();
+  expect(terminal.buffer.active.viewportY).toBe(41);
+  await written(terminal, "\x1b[?1049h\x1b[?1000h\x1b[?1006h");
+  pageUp();
+  wheel();
+  expect(sent).not.toHaveBeenCalled();
+  terminal.options.disableStdin = false;
+  wheel();
+  expect(sent).toHaveBeenCalled();
+  display.dispose();
+  terminal.dispose();
+});

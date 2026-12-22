@@ -122,6 +122,18 @@ describe("a question from the chat's agent", () => {
     expect(shown.getByText(/Always asks, in every approval mode/)).toBeInTheDocument();
   });
 
+  it("asks to trust a new server, says it asks once, and sends the plain yes", async () => {
+    render(<ChatView />);
+    ask({ ...RUN, kind: "always_ask", choices: ["once", "deny"], detail: { ...RUN.detail, tool: "connection_open_entry", tool_class: "always-ask", target: "web-01", summary: "Trust the host key of web-01:22?", reason: "new_server" } });
+    const shown = within(screen.getByRole("group", { name: "Approval request, new server" }));
+    expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Deny", "Trust and connect"]);
+    expect(shown.getByText("Conduit asks once for each new server and remembers your yes.")).toBeInTheDocument();
+    expect(shown.getByText("Asks in every approval mode")).toBeInTheDocument();
+    expect(shown.queryByText(/Always asks/)).not.toBeInTheDocument();
+    fireEvent.click(shown.getByRole("button", { name: "Trust and connect" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: RUN.request_id, choice: "once" }));
+  });
+
   it("shows a scheduled chat the agent would set up: what it does, when, its vaults and its mode, with Allow once or Deny only", () => {
     render(<ChatView />);
     const schedule = {

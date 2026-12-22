@@ -3,6 +3,7 @@ export { APPROVAL_MODES, MODE_LABELS, MODE_HINTS, whyItAsked } from "../../elect
 export { ALLOW_FULL_AUTO_PLACE, modeUnderLock } from "../../electron/services/ai/full-auto-lock";
 import type { ApprovalMode } from "../../electron/services/ai/approval-mode-name";
 import { APPROVAL_MODES, MODE_LABELS } from "../../electron/services/chats/approval-mode-words";
+import { isNewServer } from "../../electron/services/chats/question-words";
 import { ALLOW_FULL_AUTO_PLACE, modeUnderLock } from "../../electron/services/ai/full-auto-lock";
 
 export const FULL_AUTO_NOTE = "Actions run without asking. Always-ask actions still ask.";
@@ -31,6 +32,10 @@ export function fullAutoLockedNote(current: ApprovalMode, place: string = ALLOW_
  * so the careful answer is the one under the user's hand.
  */
 export const ALLOW_ONCE_LABEL = "Allow once";
+/** The first answer to a question: a new server is trusted from then on, so "once" would be wrong there. */
+export function allowLabel(detail: { readonly type: string; readonly reason?: string }): string {
+  return isNewServer(detail) ? "Trust and connect" : ALLOW_ONCE_LABEL;
+}
 export const DENY_LABEL = "Deny";
 export function answerVariants(always: boolean): { allow: "primary" | "secondary"; deny: "primary" | "secondary" } {
   return always ? { allow: "secondary", deny: "primary" } : { allow: "primary", deny: "secondary" };

@@ -1,6 +1,6 @@
 /** The rules that make a command risky, as a table: a new rule is a new row. */
 
-import { SHELL_NAMES, UNIX_SHELLS } from './command-words.js';
+import { SHELL_NAMES, UNIX_SHELLS } from './command-wrappers.js';
 
 /** The kinds of risk, the one that does the most harm first: a text with several is named by the first. */
 export const RISK_KINDS = [

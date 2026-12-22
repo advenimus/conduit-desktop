@@ -7,7 +7,7 @@
 import { commandRisk, type RiskReason } from '../services/ai/command-risk.js';
 import { toolCallClass, type ToolClass } from '../services/ai/tool-classes.js';
 import type { CommandConfig } from '../services/command/executor.js';
-import { EMPTY_LINE, afterPager, isHidden, readingsOf, runOf, type TypedLine } from './typed-lines.js';
+import { EMPTY_LINE, afterPager, isEdited, isHidden, readingsOf, runOf, type TypedLine } from './typed-lines.js';
 
 const REQUEST_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   // Terminal
@@ -206,8 +206,8 @@ export function checked<T>(check: () => T, broken: T): T {
 }
 
 /** The command's risk. A check that breaks counts as a risk, so the call asks rather than runs. */
-export function riskReason(command: string, typed?: boolean): RiskReason | null {
-  return checked<RiskReason | null>(() => commandRisk(command, typed), 'not_checked');
+export function riskReason(command: string, typed?: boolean, edited?: boolean): RiskReason | null {
+  return checked<RiskReason | null>(() => commandRisk(command, typed, edited), 'not_checked');
 }
 
 /**
@@ -225,9 +225,10 @@ export function requestRisk(
   // The count is part of the text, so an approval ends when more is typed on a line too long to keep.
   if (run.over) return { reason: 'not_checked', text: `${run.text}${run.over}` };
   // The text keeps its refs, so an approval ends when a ref is swapped for another.
+  const edited = isEdited(run);
   for (const text of readingsOf(run)) {
     const rest = run.typed ? afterPager(text) : null;
-    const reason = riskReason(text, run.typed) ?? (rest === null ? null : riskReason(rest, run.typed));
+    const reason = riskReason(text, run.typed, edited) ?? (rest === null ? null : riskReason(rest, run.typed, edited));
     if (reason !== null) return { reason, text: run.text };
   }
   return isHidden(run) ? { reason: 'unreadable', text: run.text } : null;

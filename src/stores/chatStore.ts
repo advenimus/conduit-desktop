@@ -197,6 +197,15 @@ function parkShown(s: ChatState): Record<string, ChatSlot> {
   return { ...s.parked, [s.chatId]: { transcript: s.transcript, pending: s.pending, sendError: s.sendError } };
 }
 
+/** Names the unsent text of a chat that has not started. */
+export const NEW_CHAT_DRAFT = "new";
+
+/** Unsent text goes along when a chat gets its id, or loses it because it did not start. */
+function moveDraft(drafts: Record<string, string>, from: string, to: string): Record<string, string> {
+  const { [from]: text, ...others } = drafts;
+  return text === undefined ? drafts : { ...others, [to]: text };
+}
+
 function without(parked: Record<string, ChatSlot>, chatId: string): Record<string, ChatSlot> {
   const { [chatId]: _gone, ...rest } = parked;
   return rest;
@@ -260,7 +269,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       unstarted = newTranscript(provider, model, approvalMode, reach, effort, memoryOff);
       const slot: ChatSlot = { transcript: unstarted, pending: text, sendError: null };
       const started = chatId;
-      if (stillShown()) set({ chatId: started, ...slot });
+      if (stillShown()) set((s) => ({ chatId: started, ...slot, composerDrafts: moveDraft(s.composerDrafts, NEW_CHAT_DRAFT, started) }));
       else set((s) => ({ parked: { ...s.parked, [started]: slot } }));
     }
     const target = chatId;
@@ -692,7 +701,9 @@ function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
 function dropUnstarted(chatId: string, draft: ChatTranscript, sendError: string): void {
   invoke("chat_close", { chatId }).catch((err) => console.warn("[chat] could not close a chat that did not start:", err));
   useChatStore.setState((s) =>
-    s.chatId === chatId ? { chatId: null, transcript: draft, sendError, pending: null } : { parked: without(s.parked, chatId) },
+    s.chatId === chatId
+      ? { chatId: null, transcript: draft, sendError, pending: null, composerDrafts: moveDraft(s.composerDrafts, chatId, NEW_CHAT_DRAFT) }
+      : { parked: without(s.parked, chatId) },
   );
 }
 

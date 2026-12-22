@@ -4,7 +4,7 @@ import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, Status
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import { useStickToBottom } from "../../hooks/useStickToBottom";
-import { chatDrafts, chatPaneOnScreen, listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { NEW_CHAT_DRAFT, chatDrafts, chatPaneOnScreen, listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
@@ -376,7 +376,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
         />
       )}
       <ChatComposer
-        draftKey={chatId ?? "new"}
+        draftKey={chatId ?? NEW_CHAT_DRAFT}
         drafts={drafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}

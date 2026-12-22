@@ -177,6 +177,16 @@ describe("the Needs you view", () => {
     expect(within(itemFor("q-run")).getByText("This question was already answered")).toBeInTheDocument();
   });
 
+  it("says a question about a new server is that, not that it always asks", async () => {
+    pending = [{ ...REVEAL, detail: { type: "tool_call", tool: "connection_open_entry", tool_class: "always-ask", target: "web-01", summary: "Trust the host key of web-01:22?", reason: "new_server" } }];
+    await shown();
+    fireEvent.click(needsTab());
+    const item = within(itemFor("q-reveal"));
+    expect(item.getByText("New server")).toBeInTheDocument();
+    expect(item.queryByText("Always asks")).not.toBeInTheDocument();
+    expect(item.getAllByRole("button").map((b) => b.textContent)).toEqual(["Open to answer"]);
+  });
+
   it("offers only Open to answer for an always-ask question, which opens its chat", async () => {
     pending = [REVEAL];
     await shown();

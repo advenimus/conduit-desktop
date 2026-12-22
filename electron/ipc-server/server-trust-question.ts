@@ -6,7 +6,9 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Answer, QuestionInput, QuestionVault } from '../services/approval-queue.js';
+import { NEW_SERVER } from '../services/chats/question-words.js';
 import { identityNoun, identityPlace, type AgentTrustQuestion, type HostTrust, type IdentityCheck, type ServerIdentity } from '../services/host-trust/host-trust.js';
+import { summaryCut } from './request-detail.js';
 import type { GateConnection } from './external-agent-gate.js';
 
 export interface AgentTrustDeps {
@@ -21,16 +23,22 @@ export interface AgentTrustDeps {
   readonly connection?: GateConnection;
 }
 
+/** The longest name of its own a server gets to show. */
+const OWN_NAME_MAX = 120;
+
+/** What a certificate says about its server. The server writes it, so it comes last, on one line and cut short. */
+function ownName(subject: string): string {
+  return subject.length > OWN_NAME_MAX ? `${subject.slice(0, OWN_NAME_MAX)}...` : subject;
+}
+
 export function trustQuestionSummary(identity: ServerIdentity): string {
-  const shown =
-    identity.protocol === 'ssh'
-      ? `Key: ${identity.description} ${identity.fingerprint}`
-      : `Certificate: ${identity.description || '(no subject)'}\nSHA-256: ${identity.fingerprint}`;
-  return (
-    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has not trusted this server before.\n` +
-    `${shown}\n` +
-    `Allow only if this fingerprint is the one the server's admin gives you.`
-  );
+  const { protocol, fingerprint, description } = identity;
+  return [
+    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has not trusted this server before.`,
+    protocol === 'ssh' ? `Fingerprint: ${fingerprint} (${description})` : `Fingerprint (SHA-256): ${fingerprint}`,
+    `Say yes only if this fingerprint is the one the server's admin gives you.`,
+    ...(protocol === 'rdp' && description ? [`The server calls itself, unchecked: ${ownName(description)}`] : []),
+  ].join('\n');
 }
 
 /** Made while the agent's request is served, so the question names its chat and caller when the server answers later. */
@@ -43,6 +51,7 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
     if (vault === null) {
       return { allowed: false, message: `No vault is open, so Conduit could not ask the user about the ${noun} of ${place}. It did not connect.` };
     }
+    const summary = trustQuestionSummary(identity);
     deps.connection?.waiting?.();
     const signals = [stopped, deps.connection?.stopped].filter((s): s is AbortSignal => s !== undefined);
     const answer = await inRequest(() =>
@@ -51,7 +60,7 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
           kind: 'always_ask',
           vault,
           agent_name: deps.agentName,
-          detail: { type: 'tool_call', tool: deps.tool, tool_class: 'always-ask', target: deps.target, summary: trustQuestionSummary(identity) },
+          detail: { type: 'tool_call', tool: deps.tool, tool_class: 'always-ask', target: deps.target, summary, summary_cut: summaryCut(summary), reason: NEW_SERVER },
           chat_scope: false,
         },
         AbortSignal.any(signals),

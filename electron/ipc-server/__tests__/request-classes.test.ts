@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { handlerAsksItself, requestClass, requestTool, toolRequest } from '../request-classes.js';
+import { handlerAsksItself, requestClass, requestTool, toolRequest, requestRisk } from '../request-classes.js';
 import { TOOL_CLASSES } from '../../services/ai/tool-classes.js';
 import { SECRET_REQUEST_TYPES } from '../handlers/secrets.js';
 import { KNOWLEDGE_REQUEST_TYPES } from '../handlers/knowledge.js';
@@ -81,6 +81,18 @@ describe('the tool class of a request on the socket', () => {
 
   it('makes listing the scheduled chats a Look', () => {
     expect(requestClass({ type: 'ScheduledChatList', payload: {} }, notOwn)).toBe('look');
+  });
+});
+
+describe('rm of a temp file typed on a screen', () => {
+  const enter = { type: 'RdpSendKey', payload: { connection_id: 'c1', key: 'Enter' } };
+
+  it('asks nothing when its text was typed in one go', () => {
+    expect(requestRisk(enter, null, { text: 'rm -f /tmp/a', typed: true })).toBeNull();
+  });
+
+  it('asks when another key was pressed, which may have put in the name of a file', () => {
+    expect(requestRisk(enter, null, { text: 'rm -f /tmp/a\0', typed: true })).toMatchObject({ reason: 'deletes_files' });
   });
 });
 
@@ -191,7 +203,7 @@ describe('a command on a line that goes on, or with other blanks in it', () => {
     expect(classes(command)).toEqual(['act', 'act']);
   });
 
-  it.each(['a', '{{', 'a \\\n', 'a `\n', '`'])('reads the longest command in a time that does not grow with its square: %j', (piece) => {
+  it.each(['a', '{{', 'a \\\n', 'a `\n', '`'])('reads the longest command in a bounded time, not one that grows with its square: %j', (piece) => {
     const command = piece.repeat(Math.floor(256_000 / piece.length));
     const start = performance.now();
     classes(command);

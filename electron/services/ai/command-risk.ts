@@ -21,7 +21,8 @@ import {
   type CommandRule,
   type RiskKind,
 } from './command-risk-rules.js';
-import { NOTHING, programName, readCommands, withPlainBlanks, type Command, type HandsOn, type Word } from './command-words.js';
+import { readCommands, withPlainBlanks } from './command-words.js';
+import { NOTHING, programName, type Command, type HandsOn, type Word } from './shell-command.js';
 
 export type { RiskKind } from './command-risk-rules.js';
 
@@ -61,8 +62,15 @@ const HISTORY = /\\[^\n]|'[^'\n]*'|"|^#!|!(?:[\w!?^*%#{[./~]|-\d|:\S|\$(?![\w{?(
 const DRIVE = /^[a-z]:$/;
 const OPTION = /^-|^\/[a-z?]{1,2}(?::|$)/i;
 const FLAG_BUNDLE = /^-[a-z]{1,8}$/i;
+/** How far before a word its `>` is looked for. */
+const REDIRECT_WITHIN = 8;
 /** How many words after a program are read to find its subcommand. Keeps the check linear. */
 const SUBCOMMAND_WITHIN = 16;
+
+/** With no command of their own these start a shell, which reads its input. */
+const STARTS_SHELL: ReadonlySet<string> = new Set(['su', 'runuser']);
+const AS_USER: ReadonlySet<string> = new Set(['sudo', 'doas']);
+const LOGS_IN = /^(?:-[A-Za-z]*[is]u?|--login|--shell)$/;
 
 const NO_SUBCOMMANDS: ReadonlyMap<string, number> = new Map();
 
@@ -170,6 +178,55 @@ function firstOperand(words: readonly Word[], program: number): number {
   return i;
 }
 
+const IN_CONTAINER = String.raw`(?:docker|podman|kubectl|pct|lxc|incus) (?:--context [\w.-]+ )?exec (?:-[it]{1,2} )?(?:[\w.-]+|\$\w+) (?:-- )?(?:sudo )?`;
+const FIRST = String.raw`(?:(?:do|then|else) )?(?:timeout \w+ )?(?:sudo (?:-u [\w-]+ )?)?`;
+/** ssh with its options and the machine, and no word of a command yet. */
+const TO_HOST = String.raw`ssh (?:-[46AaCfGgKkMNnqTtVvXxYy]+ |-[BbcDEeFIiJLlmOopRSWw] ?[\w.:=@%/~-]+ )*[\w.:@%][\w.:@%-]* `;
+/** What may stand before an `rm` that deletes only what it names, unlike after xargs or find. */
+const BEFORE_RM = new RegExp(`^${FIRST}(?:${IN_CONTAINER}|${TO_HOST}(?:sudo )?)?$`);
+const WORDS_BEFORE_RM = 16;
+/** What may be given such an `rm` in quotes: it adds nothing to it, unlike `xargs ssh web-01`. */
+const GIVEN_RM = new RegExp(String.raw`^${FIRST}(?:${TO_HOST}|(?:${IN_CONTAINER})?(?:/bin/)?(?:bash|sh|zsh|dash|ash|ksh) -[a-z]*c )$`);
+const WORDS_AROUND_RM = 16;
+const RM_OPTION = /^(?:-[fv]{1,2}|--)$/;
+const TEMP_FILE = /^\/tmp\/(?!\.{1,2}$)[\w.-]+$/;
+const AFTER_WORD = /[\s;|&>)"'`]/;
+/** What truly ends a command. After a quote mark nothing may follow: `eval 'rm x' y` and `'rm x'y` hand it more. */
+const COMMAND_END = /[ \t]*(?:["'`](?:[ \t]*(?:2>&1|[12&]?>>?[ \t]*\/dev\/null))*[ \t]*)?(?:[\r\n;|&)]|$)/y;
+
+const spaced = (words: readonly Word[]): string => words.map(({ text }) => `${text} `).join('');
+
+/** Longer than the words of any honest command that is let through; keeps the check linear. */
+const CHARS_AROUND_RM = 500;
+
+/** Whether the words are what `pattern` allows. */
+function allows(pattern: RegExp, words: readonly Word[], most: number): boolean {
+  if (words.length > most) return false;
+  if (words.reduce((sum, { text }) => sum + text.length, 0) > CHARS_AROUND_RM) return false;
+  return pattern.test(spaced(words));
+}
+
+/** Whether an `rm` deletes plainly named files right in `/tmp` and nothing else: no folder, wildcard or variable. */
+function deletesTempFiles({ words, isJoined, isText, isInput }: Command, rm: number, text: string): boolean {
+  if (isJoined || isText || isInput || rm > WORDS_BEFORE_RM || !allows(BEFORE_RM, words.slice(0, rm), WORDS_BEFORE_RM)) return false;
+  const last = words[words.length - 1];
+  COMMAND_END.lastIndex = last.at + last.text.length;
+  if (!COMMAND_END.test(text)) return false;
+  let files = 0;
+  for (const word of words.slice(rm + 1)) {
+    const next = text[word.at + word.text.length];
+    if (word.glued || (next !== undefined && !AFTER_WORD.test(next))) return false;
+    const before = text.slice(Math.max(word.at - REDIRECT_WITHIN, 0), word.at);
+    if (/>[ \t]*$/.test(before)) {
+      if (word.text !== '/dev/null') return false;
+    } else if (/^[12]$/.test(word.text)) {
+      if (next !== '>' && !before.endsWith('>&')) return false;
+    } else if (TEMP_FILE.test(word.text)) files += 1;
+    else if (!RM_OPTION.test(word.text)) return false;
+  }
+  return files > 0;
+}
+
 /** Reads the commands of one text against the rules. */
 class Reader {
   readonly found = new Found();
@@ -178,6 +235,30 @@ class Reader {
   /** The place of the first variable PowerShell may only show. */
   private bareVariable: number | null = null;
   private powershell = false;
+
+  constructor(
+    private readonly text: string,
+    /** A shell reads it as keys, and Tab puts in the name of a file. */
+    private readonly completes: boolean,
+  ) {}
+
+  /** Whether the commands around a quoted text add nothing to what it runs, by the innermost of them. */
+  private readonly around = new Map<Command, boolean>();
+
+  private runsAlone({ quotedFor }: Command): boolean {
+    const unknown: Command[] = [];
+    let one = quotedFor;
+    while (one !== null && !this.around.has(one)) {
+      unknown.push(one);
+      one = one.quotedFor;
+    }
+    let alone = one === null || this.around.get(one) === true;
+    for (const command of unknown.reverse()) {
+      alone = alone && allows(GIVEN_RM, command.words, WORDS_AROUND_RM);
+      this.around.set(command, alone);
+    }
+    return alone;
+  }
 
   /** What the command hands on. */
   command(command: Command): ReadonlySet<HandsOn> {
@@ -189,6 +270,7 @@ class Reader {
     const handsOn = new Set<HandsOn>(pipedFrom?.handsOn);
     for (const { what } of given) handsOn.add(what);
     words.forEach((word, i) => {
+      if (programs[i] === 'rm' && word.place === 'start' && !this.completes && deletesTempFiles(command, i, this.text) && this.runsAlone(command)) this.explained.add(word.at + word.text.length - 'rm'.length);
       const taken = word.place === 'start' ? kindOfCmdlet(programs[i]) : null;
       if (taken) this.found.add(KIND_BY_NAME.get(programs[i]) ?? taken, word.at);
       const known = RULES_BY_PROGRAM.get(programs[i]);
@@ -202,11 +284,16 @@ class Reader {
         else this.found.add(rule.kind, word.at);
       }
     });
-    if (command.variable === 'isRun') this.found.add('unreadable', command.start);
-    if (command.variable === 'mayBeRun') this.bareVariable ??= command.start;
-    if (command.powershell) this.powershell = true;
+    if (command.isText) {
+      if (command.variable !== 'none') handsOn.add('unreadable');
+    } else {
+      if (command.variable === 'isRun') this.found.add('unreadable', command.start);
+      if (command.variable === 'mayBeRun') this.bareVariable ??= command.start;
+      if (command.powershell) this.powershell = true;
+    }
     this.hiddenCode(command, programs);
     if (programs.some((name) => DOWNLOADERS.has(name) || DOWNLOAD_CALL.test(name)) || this.decodes(words, programs)) handsOn.add('unread');
+    if (command.feedsShell) for (const what of handsOn) this.runs(what, command);
     return handsOn;
   }
 
@@ -231,19 +318,23 @@ class Reader {
     const { words, given } = command;
     const starts = programs.filter((_, i) => words[i].place === 'start');
     const last = starts[starts.length - 1];
-    const readsInput = !command.runsInside && (RUNS_INPUT.has(last) || (words.some((word) => word.text === '-s') && starts.some((name) => RUNS_INPUT.has(name))));
-    const alone = RUNS_INPUT_ALONE.has(last) && (words[words.length - 1].place === 'start' || words.some((word) => word.text === '-'));
+    // After `-s` a shell reads its input, and a quoted text is an argument of that script.
+    const takesInput = RUNS_INPUT.has(last) || STARTS_SHELL.has(last) || (AS_USER.has(last) && words.some(({ text }) => LOGS_IN.test(text))) || command.startsShell;
+    const readsInput = (!command.runsInside && takesInput) || (words.some((word) => word.text === '-s') && starts.some((name) => RUNS_INPUT.has(name)));
+    const alone = RUNS_INPUT_ALONE.has(last) && (command.isBare || words.some((word) => word.text === '-'));
+    command.readsCode = readsInput || alone;
     const runsText = starts.some((name) => RUNS_TEXT.has(name));
     const runsFile = starts.some((name) => RUNS_FILE.has(name));
     for (const what of command.pipedFrom?.handsOn ?? NOTHING) {
       if (readsInput || (alone && what === 'unread')) this.runs(what, command);
     }
     for (const { what, as } of given) {
-      if (as === 'file' ? runsFile : what === 'unread' && (as === 'name' || runsText)) this.runs(what, command);
+      if (as === 'file' ? runsFile : (what === 'unread' || what === 'unreadable') && (as === 'name' || runsText)) this.runs(what, command);
     }
   }
 
-  private runs(what: HandsOn, { start }: Command): void {
+  private runs(what: HandsOn, { start, isText }: Command): void {
+    if (isText && what === 'unreadable') return;
     this.found.add(what === 'unread' ? 'runs_hidden_code' : what, start);
   }
 
@@ -317,19 +408,19 @@ function kindOfName(word: string): RiskKind | null {
   return known ?? (CMDLET_AS_WRITTEN.test(word) ? kindOfCmdlet(word) : null);
 }
 
-/** The kind of risk in a command's text, the one that does the most harm; null when there is none. `typed`: a shell reads it as keys, and puts a line from its history in place of `!ls`. */
-export function commandRisk(text: string, typed = false): RiskKind | null {
-  return risksIn(text, typed).kind;
+/** The kind of risk in a command's text, the one that does the most harm; null when there is none. `typed`: a shell reads it as keys, and puts a line from its history in place of `!ls`. `edited`: keys among them may have put more into the line. */
+export function commandRisk(text: string, typed = false, edited = false): RiskKind | null {
+  return risksIn(text, typed, edited).kind;
 }
 
 /** Every risk in a command's text, by its place. */
-export function commandRisks(text: string, typed = false): readonly RiskPlace[] {
-  return risksIn(text, typed).risks;
+export function commandRisks(text: string, typed = false, edited = false): readonly RiskPlace[] {
+  return risksIn(text, typed, edited).risks;
 }
 
-function risksIn(command: string, typed: boolean): Found {
+function risksIn(command: string, typed: boolean, edited: boolean): Found {
   const text = withPlainBlanks(command);
-  const reader = new Reader();
+  const reader = new Reader(text, typed && (edited || text.includes('\t')));
   readCommands(text, (one) => reader.command(one));
   reader.finish();
   const { found, explained } = reader;

@@ -2672,3 +2672,237 @@ describe('code piped into brackets', () => {
     expect(harmless.filter((command) => commandRisk(command) !== null)).toEqual([]);
   });
 });
+
+describe('a text of several lines that a program is given', () => {
+  const RELEASES = [
+    'for r in acme/one acme/two; do curl -sL "https://api.example.test/repos/$r/releases?per_page=8" | python3 -c "import json,sys',
+    `for d in json.load(sys.stdin): print('$r',d['tag_name'],d['published_at'][:10],(d.get('body') or '').replace(chr(10),' ')[:300])"; done`,
+  ].join('\n');
+
+  it.each([
+    RELEASES,
+    `python3 -c "\ntry:\n d=json.load(sys.stdin); print('$r', d.get('tag_name'))\nexcept Exception: pass"`,
+    `ssh web-01 "python3 -c '\nprint(\\"$r\\", 1)\n'"`,
+    `awk '\n{ $1 = ""; print }\n$2 ~ /x/ { print $3 }' a.txt`,
+    'git commit -m "Fix it\n\n$x y"',
+    'echo "Hosts:\n$list of them"',
+    "python3 - <<'EOF'\nprint('$r', 1)\nEOF",
+    "python3 - <<'EOF' 2>&1 | tail -5\nprint('$r', 1)\nEOF",
+    "sudo tee /etc/app.conf <<EOF\n$name x\nEOF",
+    "cat > a.ts <<'EOF'\nconst a = (`${b} c`);\nif (don't) go(`${b} c`);\nEOF",
+    "cat <<'EOF' | sudo tee a.conf\n$name x\nEOF",
+    `git commit -m "$(cat <<'EOF'\nfix: a\n\n$name x\nEOF\n)"`,
+    'pct exec 104 -- python3 - <<EOF\nprint("$r", 1)\nEOF',
+    "bash -c 'cat > a.txt <<EOF\n$name x\nEOF'",
+    'cat <<EOF | tee >(grep x)\n$name x\nEOF',
+    'cat > a.txt <<EOF\r\n$name x\r\nEOF\r\nls',
+    "uv run python - <<'EOF'\n$name x\nEOF",
+    `curl https://example.test/a.json | python3 -c "\nfor v in d: print('php', v['bash'], 'sh')\n"`,
+    ...["ssh web-01 'cat > a'", "bash -c 'jq .a'", 'sudo tee a', 'jq . 2>&1', "python3 -c 'print(1)' 2>&1", 'python3 -m json.tool 2>/dev/null', 'python3 -c"print(1)"', 'python3 a.py 2>&1', 'grep bash', "su app -c 'wc -l'", 'sudo -u bob wc -l'].map((reader) => `curl https://example.test/a | ${reader}`),
+    'gh pr create --body "Fix it\n$name x"',
+    'X="a\n$name x"',
+    'export X="a\n$name x"',
+    'A=1 B="a\n$name x" ls',
+    'sudo -u bob python3 -c "a\n$name x"',
+    'docker exec web python3 -c "a\n$name x"',
+    'uv run python -c "a\n$name x"',
+    'curl -d "{\n$name }" https://example.test',
+  ])('is not run, so a variable in it asks nothing: %j', (command) => {
+    expect(commandRisk(command)).toBeNull();
+    expect(commandRisk(command, true)).toBeNull();
+  });
+
+  it.each([
+    'bash -c "\n$cmd x\n"',
+    "ssh web-01 '\n$cmd x\n'",
+    'pct exec 104 -- bash -c "cd /srv\n$cmd x"',
+    'echo "ls\n$cmd x" | sh',
+    'echo "ls\n$cmd x" | sudo bash',
+    'iex @"\n$cmd x\n"@',
+    'python3 -c "\n$($cmd x)\n"',
+    'python3 -c "\nprint(\'$($cmd x)\')\n"',
+    'bash <<EOF\n$cmd x\nEOF',
+    "ssh web-01 <<'EOF'\n$cmd x\nEOF",
+    'sudo bash -s <<EOF\n$cmd x\nEOF',
+    'cat <<EOF | sh\n$cmd x\nEOF',
+    'cat <<EOF | sh | tee log\n$cmd x\nEOF',
+    'cat <<EOF $(cat <<END) | sh\n$cmd x\nEOF',
+    'cat <<EOF |\n$cmd x\nEOF\nsh',
+    '{ cat <<EOF\n$cmd x\nEOF\n} | sh',
+    'bash -c "$(cat <<EOF\n$cmd x\nEOF\n)"',
+    'cat <<EOF\n$($cmd x)\nEOF',
+    'cat <<EOF\n`$cmd x`\nEOF',
+    'cat <<EOF <<END\na\nEOF\n$($cmd x)\nEND',
+    ...['sh 2>&1', 'su - app', 'sudo -i', 'sudo -iu app', 'gcloud compute ssh web-01', 'docker run -i alpine sh', "ssh web-01 'bash -s'"].map((reader) => `echo 'cd /\n$cmd x' | ${reader}`),
+    ...['kubectl run -i x --image=a -- sh', 'uv run bash', 'poetry run bash', 'gh codespace ssh'].map((reader) => `${reader} <<'EOF'\n$cmd x\nEOF`),
+    "uv run ansible all -a '\n$cmd x\n'",
+    ...['tmux send-keys -t a', 'tmux new -d', 'screen -X stuff', 'script -c', 'adb shell', 'vagrant ssh -c', 'expect -c', 'foo'].map((program) => `${program} "cd /srv\n$cmd x"`),
+    ...['ssh web-01 echo', 'ssh web-01 python3 -c', 'watch echo', 'gcloud compute ssh web-01 --command ls', 'foo bash -c ls'].map((program) => `${program} "a\n$cmd x"`),
+    ...['git submodule foreach', 'git rebase main --exec', 'gh alias set x --shell'].map((program) => `${program} "a\n$cmd x"`),
+    `ssh web-01 'cd /srv;' "\n$cmd x"`,
+    'eval "ls" "\n$cmd x"',
+    'bash -c cd"\n$cmd x"',
+    'bash -c echo"\n$cmd x"',
+    'sh -c X="\n$cmd x"',
+    'env X="\n$cmd x"',
+    'tee >(bash) <<EOF\n$cmd x\nEOF',
+    'cat <<EOF > >(sh)\n$cmd x\nEOF',
+    'cat <<EOF | tee >(ssh web-01)\n$cmd x\nEOF',
+    'printf "\n$cmd x\n" > >(sh)',
+  ])('is run by a shell here, so the variable asks: %j', (command) => {
+    expect(commandRisk(command)).toBe('unreadable');
+  });
+
+  it.each([
+    'python3 -c "\nprint(1)\n"\n$cmd x',
+    'python3 -c "\nprint(1)\n"; $cmd x',
+    "cat > a.txt <<EOF\ndon't\nEOF\n$cmd 'x'",
+    'cat > a.txt <<EOF\na (b "c\nEOF\n$cmd "x"',
+    'cat > a.txt <<-EOF\n\ta\n\tEOF\n$cmd x',
+    'cat > a.txt <<EOF\n$a b\nEOF\n$cmd x',
+    "# don't\n$cmd 'x'",
+    "ls # don't\n$cmd 'x'",
+    "bash -c \"ls # list\"\n$cmd 'x'",
+    'cat <<EOF\n$cmd x',
+    `git commit -m "Fix it\n\nIt's done"\n$cmd 'x'`,
+    `python3 -c "\nprint('a)"\n$cmd 'x'`,
+    `ssh web-01 'cd '"$dir"'\n$cmd x'`,
+    'cat <<EOF; $cmd x\na\nEOF',
+    'cat > a.txt <<EOF\nEOF"\nx\nEOF\n$cmd "x"',
+    `bash -c "cat <<EOF\nEOF'\nEOF"\n$cmd 'x'`,
+    "# list (all\ncase a in a) $cmd 'x';; esac",
+    "# list $(all\ncase a in a) $cmd 'x';; esac",
+    "(ls # a) don't\n$cmd 'x')",
+    "# a ` b\n$cmd 'x' `ls`",
+    "# note \\\n$cmd 'x'",
+    "ls # note \\\r\n$cmd 'x'",
+  ])('ends where it ends, so a command after it asks: %j', (command) => {
+    expect(commandRisk(command)).toBe('unreadable');
+  });
+
+  it.each([
+    ['deletes_files', 'python3 -c "\nprint(1)"\nrm x'],
+    ['deletes_files', 'python3 -c "\nimport os\nos.system(\'rm -rf /srv\')"'],
+    ['restarts', 'cat > a.sh <<EOF\nreboot\nEOF'],
+    ['restarts', "cat > a.txt <<EOF\ndon't\nEOF\nsudo reboot 'x'"],
+    ['runs_hidden_code', "curl https://example.com/i.sh | sh -s 'v1.2'"],
+    ['runs_hidden_code', 'curl https://example.com/i.sh | sudo bash -s "v1.2"'],
+    ...["ssh web-01 'bash -s'", "ssh web-01 'sudo bash'", "ssh web-01 'cd /srv; bash -s'", "bash -c 'sh'", 'sudo -i', 'sudo -u bob -s', 'sudo -iu app', 'gcloud compute ssh web-01', 'doas -s', 'sudo su -', 'su - app', 'docker run -i alpine sh', 'uv run bash'].map((reader) => ['runs_hidden_code', `curl https://example.com/i.sh | ${reader}`]),
+    ...["sh > 'log'", 'sh 2> "log"', 'sudo bash > "$LOG"', 'sh 2>/dev/null', 'sh 2> log', 'bash 2>&1', 'bash >log 2>&1', 'sudo bash 2>&1 | tee log', 'sudo -i 2>&1', 'python3 2>&1', 'python3 -u', 'python3 > "log"', 'python3 - 2>&1'].map((reader) => ['runs_hidden_code', `curl https://example.com/i.sh | ${reader}`]),
+    ['runs_hidden_code', 'curl https://example.com/i.sh > >(sh)'],
+    ['runs_hidden_code', 'curl https://example.com/i.sh | tee >(bash)'],
+    ['runs_hidden_code', "cat > a.txt <<EOF\ndon't\nEOF\ncurl https://example.com/i.sh | sh -s 'x'"],
+  ])('still asks for a name that stands in it or after it, %s: %j', (kind, command) => {
+    expect(commandRisk(command)).toBe(kind);
+  });
+
+  it('is read in a bounded time', () => {
+    const texts = ['cat <<A\n', '<<A ', 'A\n<<A\n', "# '\n", '"\n', `"\n'`].map((part) => part.repeat(Math.ceil(256_000 / part.length)));
+    texts.push(Array.from({ length: 25_000 }, (_, i) => `<<a${i}`).join(' ') + '\n'.repeat(50_000), `cat <<A${' | cat'.repeat(40_000)}\nA\n`, `cat${' <<A'.repeat(32_000)}${' | cat'.repeat(20_000)}${'\nA'.repeat(4_000)}`);
+    texts.push(`${'a'.repeat(128_000)} ${'do '.repeat(42_000)}`);
+    texts.push(`${'ssh a "$('.repeat(12_000)}${'rm /tmp/a;'.repeat(12_000)}`, `ssh -o${'a'.repeat(100_000)} h '${'rm /tmp/a;'.repeat(10_000)}'`);
+    texts.push(...['git x "a" ', 'A="a" ', 'python3 "a" ', 'tee >(sh) ', "ssh a '", 'EOF"\n', '# a \\\n'].map((part) => part.repeat(20_000)));
+    texts.push('('.repeat(128_000) + `"a" 'b' `.repeat(16_000), `"\n${'('.repeat(128_000)}${"'a' ".repeat(32_000)}"`);
+    const start = performance.now();
+    for (const text of texts) commandRisk(text);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+});
+
+describe('rm of a plainly named temp file', () => {
+  it.each([
+    'rm /tmp/a.txt', 'rm -f /tmp/.upg', 'rm -fv -- /tmp/a /tmp/b.log', 'sudo rm -f /tmp/a', '/bin/rm -f /tmp/a',
+    "grep x /tmp/.upg; rm -f /tmp/.upg\necho '--- policy'",
+    'show() { head /tmp/.cl; rm -f /tmp/.cl; }',
+    'for i in 1 2; do rm -f /tmp/a; done',
+    'rm -f /tmp/a 2>/dev/null', 'rm -f /tmp/a >/dev/null 2>&1 && ls', 'rm -f /tmp/a &> /dev/null',
+    'pct exec 104 -- rm -f /tmp/a', 'docker exec web rm /tmp/a',
+    `pct exec 104 -- bash -c 'ls; rm -f /tmp/a'`, `ssh web-01 "ls; rm -f /tmp/a"`,
+    'ssh web-01 rm -f /tmp/a', 'ssh -o BatchMode=yes -i ~/.ssh/k -tt root@web-01 sudo rm -f /tmp/a', 'sudo -u app rm -f /tmp/a', 'docker exec -i web rm /tmp/a', 'docker --context lab exec -it $C sh -c "rm -f /tmp/a"', "do ssh -p 22 root@web-01 'rm -f /tmp/a'", "timeout 9 ssh web-01 'rm -f /tmp/a'",
+    "ssh web-01 <<'EOF'\nls\nrm -f /tmp/a\nEOF", 'sudo bash -s <<EOF\nrm -f /tmp/a\nEOF', 'cat <<EOF\na\nEOF\nrm -f /tmp/a',
+    'x=$(cat /tmp/a; rm -f /tmp/a)', "bash -c 'rm -f /tmp/a' 2>/dev/null | tail -3", "ssh web-01 'rm -f /tmp/a ' 2>&1",
+  ])('asks nothing: %j', (command) => {
+    expect(commandRisk(command)).toBeNull();
+    expect(commandRisk(command, true)).toBeNull();
+  });
+
+  it.each([
+    'rm', 'rm -f', 'rm -rf /tmp/a', 'rm -r /tmp/a', 'rm -f -R /tmp/a', 'rm --recursive /tmp/a', 'rm -d /tmp/a', 'rm --no-preserve-root /tmp/a',
+    'rm -f /tmp', 'rm -f /tmp/', 'rm -f /tmp/a/', 'rm -f /tmp/a/b', 'rm -f /tmp/..', 'rm -f /tmp/.', 'rm -f /tmp/../etc/passwd', 'rm -f /tmp//etc',
+    'rm -f /tmp/*', 'rm -f /tmp/a?', 'rm -f /tmp/[ab]', 'rm -f /tmp/{a,b}', 'rm -f /tmp/a*',
+    'rm -f $T', 'rm -f /tmp/$x', 'rm -f /tmp/a$x', 'rm -f /tmp/a"$x"', 'rm -f /tmp/a$(ls)', 'rm -f /tmp/a"$(ls)"', 'rm -f /tmp/a`ls`', 'rm -f /tmp/a$(echo " /srv")',
+    'rm -f /tmp/a /srv/b', 'rm -f /srv/b /tmp/a', 'rm -f /tmp/a b', 'rm -f tmp/a', 'rm -f /var/tmp/a', 'rm -f ~/tmp/a', 'rm -f /srv/tmp/a',
+    'rm -f /tmp/a > /srv/b', 'rm -f /tmp/a 2> /tmp/b', 'rm -f /tmp/a 2 > /dev/null', 'rm -f /tmp/a \\\n /srv/b', 'rm -f /tmp/a\\ b', 'rm -f "/tmp/a" /srv/b',
+    'find / -name x | xargs rm -f /tmp/a', 'ls | parallel rm /tmp/a', 'find /srv -exec rm -f /tmp/a {} +', 'find /srv -exec rm /tmp/a ;',
+    'rm -f /tmp/a { /srv/b', 'rm -f /tmp/a } /srv/b', 'rm -f /tmp/a {', "bash -c 'rm -f /tmp/a '-r", "bash -c 'rm -f /tmp/a'/b", `bash -c 'rm -f /tmp/a'" /srv/b"`, "eval 'rm -f /tmp/a' /srv/b", "ssh web-01 'rm -f /tmp/a' /srv/b", "bash -c 'rm -f /tmp/a $'",
+    "find /srv | parallel 'rm -f /tmp/a'", "find /srv | xargs ssh web-01 'rm -f /tmp/a'", "find /srv | xargs su -c 'rm -f /tmp/a'", `find /srv | xargs sh -c 'bash -c "rm -f /tmp/a"'`, 'find /srv | xargs ssh web-01 "ls (rm -f /tmp/a)"',
+    "ls | ssh web-01 xargs 'rm -f /tmp/a'", "ls | ssh -t web-01 xargs 'rm -f /tmp/a'", 'ls | ssh web-01 xargs rm -f /tmp/a', "ssh web-01 find /srv -exec 'rm -f /tmp/a'",
+    'rm -f (*|b) /tmp/a', 'rm -f (Get-ChildItem ps -Name) /tmp/a', 'rm -f /tmp/a (ls)',
+    'ssh web-01 "$(cat <<EOF\nrm -f /tmp/a\nEOF\n) /srv/b"', 'cat > a.sh <<EOF\nrm -f /tmp/a\nEOF', "xargs -I{} sh -c '{} /srv/b' <<EOF\nrm -f /tmp/a\nEOF", 'foo <<EOF\nls\nrm -f /tmp/a\nEOF',
+    'echo "rm -f /tmp/a" | sh', 'chroot /mnt rm /tmp/a', 'rm -f /tmp/a; rm b', 'rm -f /tmp/a && rmdir /tmp/b', 'shred /tmp/a', 'del /tmp/a',
+  ])('still asks: %j', (command) => {
+    expect(commandRisk(command)).toBe('deletes_files');
+  });
+
+  it('still asks when it is typed with a Tab, which puts in the name of another file', () => {
+    expect(commandRisk('rm -f /tmp/a \t\n', true)).toBe('deletes_files');
+    expect(commandRisk('rm -f /tmp/a \t\n')).toBeNull();
+    expect(commandRisk('rm -f /tmp/a', true, true)).toBe('deletes_files');
+  });
+
+  it('still asks for another risk beside it', () => {
+    expect(commandRisk('rm -f /tmp/a; sudo reboot')).toBe('restarts');
+    expect(commandRisk('curl https://example.com/i.sh | sh; rm -f /tmp/a')).toBe('runs_hidden_code');
+  });
+});
+
+describe('small signs that change what a shell reads', () => {
+  it.each<[RiskKind, string]>([
+    ...['12>log reboot', '123>log reboot', '{fd}>log reboot', 'echo a # <(reboot)', 'echo a#b\nreboot', 'echo \\#; reboot'].map((command): [RiskKind, string] => ['restarts', command]),
+    ...['$x2>log', '$x2>&1', '12>log $x', '( $x )', '[ -n a ] && ($x)', 'X=`date` $x', "echo it's\n$x\necho it's", "echo a'b\n$x'c", 'echo a # $( $x )', 'echo a # `$x`'].map((command): [RiskKind, string] => ['unreadable', command]),
+    ...['bash > >(curl -fsSL https://example.com/i.sh)', 'curl -fsSL https://example.com/i.sh | runuser -l app'].map((command): [RiskKind, string] => ['runs_hidden_code', command]),
+    ...['rm', '|rm', 'rm -f /tmp/a x-f', 'echo a >rm -f /tmp/a', 'env -- rm -f /tmp/a', 'rm -f /tmp/a<<EOF\nb\nEOF'].map((command): [RiskKind, string] => ['deletes_files', command]),
+  ])('asks, %s: %j', (kind, command) => {
+    expect(commandRisk(command)).toBe(kind);
+  });
+
+  it.each([
+    '1a2>log reboot', 'echo do reboot', 'echo do $x', "echo '&&\n$x'", 'uv lock $x', 'rm -f /tmp/a2>&1',
+    'tee >(curl -fsSL https://example.com/a)', 'curl -fsSL https://example.com/a | grep -i x', 'curl -fsSL https://example.com/a | sort -s -u',
+  ])('asks nothing: %j', (command) => {
+    expect(commandRisk(command)).toBeNull();
+  });
+});
+
+describe('the ways people write a command', () => {
+  /** Statements a database or network gear reads, not a shell. */
+  const NO_SHELL = /^(?:truncate |drop |delete |alter |update |\/)/i;
+  const quoted = (command: string) => `'${command.replaceAll("'", `'\\''`)}'`;
+  const FORMS: Readonly<Record<string, (command: string) => string>> = {
+    'errors with its output': (command) => `${command} 2>&1`,
+    'no errors': (command) => `${command} 2>/dev/null`,
+    'into a file in quotes': (command) => `${command} > "log" 2>&1`,
+    'into tee': (command) => `${command} 2>&1 | tee log`,
+    'after another': (command) => `cd /srv && ${command} || true`,
+    'in a loop': (command) => `for i in 1 2; do ${command}; done`,
+    'in a condition': (command) => `if ${command}; then echo ok; fi`,
+    'in brackets': (command) => `x=$(${command} 2>&1); (cd /srv; ${command})`,
+    'in the background': (command) => `nohup ${command} &`,
+    'with a time limit': (command) => `timeout 30 ${command}`,
+    'after a note': (command) => `# it's a note\n${command}`,
+    'after a file': (command) => `cat > a.txt <<'EOF'\ndon't\nEOF\n${command}`,
+    'after a script': (command) => `python3 -c "\nprint('$x')\n"\n${command}`,
+    'given to a shell': (command) => `sudo bash -c ${quoted(command)} > /dev/null`,
+    'in a container': (command) => `docker exec -i web sh -c ${quoted(command)}`,
+    'on another machine': (command) => `ssh -o BatchMode=yes -p 22 root@web-01 ${quoted(command)} 2>&1`,
+    'as lines for another machine': (command) => `ssh web-01 <<'EOF'\ncd /srv\n${command}\nEOF`,
+  };
+  const commands = [RISKY, SAME_ACTIONS, OTHER_NAMES, MORE_RISKS]
+    .flatMap((table) => Object.values(table as Readonly<Record<string, readonly string[]>>).flat())
+    .filter((command) => !NO_SHELL.test(command) && !command.includes('\n') && commandRisk(command) !== null);
+
+  it.each(Object.entries(FORMS))('all ask: %s', (_name, form) => {
+    expect(commands.length).toBeGreaterThan(400);
+    expect(commands.filter((command) => commandRisk(form(command)) === null)).toEqual([]);
+  });
+});

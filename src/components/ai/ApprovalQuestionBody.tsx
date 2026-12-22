@@ -1,8 +1,7 @@
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
 import { ActionText } from "./ActionText";
 import { InlineCode, cx } from "../ui";
-import { reasonWhy } from "../../../electron/services/chats/question-words";
-import type { RiskReason } from "../../../electron/services/ai/command-risk";
+import { reasonWhy, type ToolCallReason } from "../../../electron/services/chats/question-words";
 import type { ShownReason } from "../../../electron/services/secrets/shown-reason";
 import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
@@ -56,8 +55,7 @@ export interface ToolCallDetail {
   summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   schedule?: ScheduleInQuestion;
-  /** Why the call always asks: a page holds a secret it may show or a script could still read, or its command is risky. */
-  reason?: "page_has_secret" | "page_given_secret" | RiskReason;
+  reason?: ToolCallReason;
 }
 
 /** A question from the main process's approval queue (electron/services/approval-queue.ts). */

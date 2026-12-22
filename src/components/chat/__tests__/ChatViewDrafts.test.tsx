@@ -76,6 +76,31 @@ describe("unsent text in the message box", () => {
     expect(box().value).toBe("");
   });
 
+  it.each([
+    ["starts", undefined],
+    ["does not start", new Error("no network")],
+  ])("stays in the box when typed while a new chat starts, also when that chat %s", async (_what, failure) => {
+    let started = (_chat: { chatId: string }) => {};
+    const reads = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel: string, args?: { chatId: string }) => {
+      if (channel === "chat_start") return new Promise((resolve) => (started = resolve));
+      if (channel === "chat_send" && failure) throw failure;
+      return reads(channel, args);
+    });
+    await showFirstChat();
+    act(() => useChatStore.setState({ chatId: null, transcript: initial.transcript, draft: 1 }));
+    let sending: Promise<boolean> = Promise.resolve(false);
+    act(() => void (sending = useChatStore.getState().send("Check the disks")));
+    type("and the backups");
+    await act(async () => {
+      started({ chatId: "chat-9" });
+      await sending;
+    });
+    expect(useChatStore.getState().chatId).toBe(failure ? null : "chat-9");
+    expect(box().value).toBe("and the backups");
+    expect(useChatStore.getState().composerDrafts).toEqual({ [failure ? "new" : "chat-9"]: "and the backups" });
+  });
+
   it("is kept as well when it was put back in the box, not typed", async () => {
     await showFirstChat();
     act(() => useChatStore.getState().fillDraft("Check the backups"));

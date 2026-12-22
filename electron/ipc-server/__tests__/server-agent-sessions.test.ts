@@ -218,7 +218,7 @@ describe('the server an agent connects to', () => {
     const verdict = checkIdentity(identity, new AbortController().signal);
     await vi.waitFor(() => expect(approvalQueue.listPending()).toHaveLength(1));
     const question = approvalQueue.listPending()[0];
-    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { type: 'tool_call', tool: 'connection_open_entry', target: 'Web server' } });
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { type: 'tool_call', tool: 'connection_open_entry', target: 'Web server', reason: 'new_server' } });
     expect((question.detail as { summary: string }).summary).toContain('SHA256:new');
     approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
     await expect(verdict).resolves.toMatchObject({ trusted: false, message: expect.stringMatching(/did not trust the host key of 10\.0\.0\.5:22/) });

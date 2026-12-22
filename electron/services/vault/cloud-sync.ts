@@ -61,6 +61,28 @@ export type { CloudManifest } from './cloud-manifest.js';
 
 export type CloudSyncNotify = (state: CloudSyncState) => void;
 
+interface CloudTurns {
+  /** Uploads read the vault and send it one at a time, so the newest copy is the one that stays, however slow the one before. */
+  readonly upload: ReturnType<typeof inTurn>;
+  /** What follows each upload (list, snapshot, pruning) keeps the uploads' order, and no upload waits for it. */
+  readonly follow: ReturnType<typeof inTurn>;
+}
+
+/** By user and vault: a vault that locks and opens again gets a new service, which still waits for an upload of the one before. */
+const turnsByVault = new Map<string, CloudTurns>();
+
+function turnsOf(userId: string, vaultId: string | null): CloudTurns {
+  const key = `${userId}/${vaultId ?? ''}`;
+  const turns = turnsByVault.get(key) ?? { upload: inTurn(), follow: inTurn() };
+  turnsByVault.set(key, turns);
+  return turns;
+}
+
+/** A vault's display name from its file: "/path/to/Work.conduit" is "Work". */
+function vaultNameOf(vaultPath: string | null): string {
+  return vaultPath?.split(/[\\/]/).pop()?.replace(/\.conduit$/, '') || 'Vault';
+}
+
 export class CloudSyncService {
   private authService: AuthService;
   private readonly notify: CloudSyncNotify;
@@ -72,10 +94,6 @@ export class CloudSyncService {
   private enabled = false;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private uploading = false;
-  /** Uploads read the vault and send it one at a time, so the newest copy is the one that stays, however slow the one before. */
-  private readonly uploadInTurn = inTurn();
-  /** What follows each upload (list, snapshot, pruning) keeps the uploads' order, and no upload waits for it. */
-  private readonly followInTurn = inTurn();
   private pendingMutation = false;
 
   private state: CloudSyncState = {
@@ -264,12 +282,14 @@ export class CloudSyncService {
   /**
    * Delete the cloud vault and all backup snapshots for the current vault.
    * Removes from per-vault path + legacy path, and updates the manifest.
+   * It keeps the vault it was called for, so the service may be turned off while it waits.
    */
   async deleteCloudVault(): Promise<void> {
     const { userId, vaultId } = this;
     if (!userId) throw new Error('No user ID for cloud vault deletion');
     // After an upload on its way and what follows it, which would otherwise put files back.
-    await this.uploadInTurn(() => this.followInTurn(() => this.removeCloudVault(userId, vaultId)));
+    const turns = turnsOf(userId, vaultId);
+    await turns.upload(() => turns.follow(() => this.removeCloudVault(userId, vaultId)));
   }
 
   private async removeCloudVault(userId: string, vaultId: string | null): Promise<void> {
@@ -355,7 +375,7 @@ export class CloudSyncService {
         created_at: f.created_at ?? f.updated_at ?? '',
         size: f.metadata?.size ?? 0,
         vaultId: vid ?? 'legacy',
-        vaultName: this.getCurrentVaultName(),
+        vaultName: vaultNameOf(this.vaultPath),
       }));
   }
 
@@ -459,7 +479,7 @@ export class CloudSyncService {
         created_at: f.created_at ?? f.updated_at ?? '',
         size: f.metadata?.size ?? 0,
         vaultId: 'legacy',
-        vaultName: this.getCurrentVaultName(),
+        vaultName: vaultNameOf(this.vaultPath),
       }));
   }
 
@@ -507,16 +527,6 @@ export class CloudSyncService {
   }
 
   // ── Private helpers ──────────────────────────────────────
-
-  /**
-   * Derive a display name for the currently configured vault from its file path.
-   * e.g. "/path/to/Work.conduit" → "Work", "/path/to/default.conduit" → "default"
-   */
-  private getCurrentVaultName(): string {
-    if (!this.vaultPath) return 'Vault';
-    const filename = this.vaultPath.split('/').pop() ?? this.vaultPath.split('\\').pop() ?? 'Vault';
-    return filename.replace(/\.conduit$/, '') || 'Vault';
-  }
 
   private readManifest(userId: string): Promise<CloudManifest | null> {
     return readCloudManifest(this.authService.getDb(), BUCKET, userId);
@@ -698,8 +708,9 @@ export class CloudSyncService {
     this.updateState({ status: 'disabled', enabled: false, error: CLOUD_BACKUP_PLAN_MESSAGE, notice: { kind: 'plan' } });
   }
 
-  private doUpload(): Promise<void> {
-    return this.uploadInTurn(() => this.uploadVault());
+  private async doUpload(): Promise<void> {
+    if (!this.userId) return;
+    await turnsOf(this.userId, this.vaultId).upload(() => this.uploadVault());
   }
 
   private async uploadVault(): Promise<void> {
@@ -751,8 +762,9 @@ export class CloudSyncService {
       this.updateState({ status: 'synced', lastSyncedAt: now, error: null, notice: keepFull });
       console.log('[cloud-sync] Upload complete at', now, `(vault: ${vaultId})`);
 
-      const vaultName = this.getCurrentVaultName();
-      this.followInTurn(() => this.afterUpload(userId, vaultId, vaultName, now, blob)).catch((err) => console.warn('[cloud-sync] Manifest/snapshot/prune failed:', err));
+      turnsOf(userId, vaultId)
+        .follow(() => this.afterUpload(userId, vaultId, vaultNameOf(vaultPath), now, blob))
+        .catch((err) => console.warn('[cloud-sync] Manifest/snapshot/prune failed:', err));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Upload failed';
       console.error('[cloud-sync] Upload error:', msg);

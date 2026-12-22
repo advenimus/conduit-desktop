@@ -52,7 +52,11 @@ function Chat({ name = "a", part = "messages" }: { name?: string; part?: string 
   scroll = useStickToBottom(scroller, name);
   return (
     <div data-scroller="" ref={(el) => { scroller.current = el; layOut(el); }}>
-      <div key={`${name} ${part}`} />
+      <div key={`${name} ${part}`}>
+        <button aria-expanded={false}>Show hidden part</button>
+        <button aria-expanded={false} aria-haspopup="menu">Menu</button>
+        <button aria-expanded>Hide it</button>
+      </div>
     </div>
   );
 }
@@ -138,6 +142,45 @@ describe("a chat at the bottom", () => {
     rerender(<Chat />);
     change({ content: 1500 });
     expect(page.top).toBe(1100);
+  });
+});
+
+describe("opening something in a chat at the bottom", () => {
+  const press = (name: string) => fireEvent.click([...document.querySelectorAll("button")].find((b) => b.textContent === name)!);
+  const twoFrames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+
+  it("keeps what was opened in view, until the user scrolls to the bottom", () => {
+    open();
+    press("Show hidden part");
+    change({ content: 3000 });
+    expect(page.top).toBe(600);
+    change({ content: 3020 });
+    expect(page.top).toBe(600);
+    moveTo(2620);
+    change({ content: 3040 });
+    expect(page.top).toBe(2640);
+  });
+
+  it("goes on following when little opened", () => {
+    open();
+    press("Show hidden part");
+    change({ content: 1040 });
+    expect(page.top).toBe(640);
+  });
+
+  it.each(["Menu", "Hide it"])("goes on following after a press on %s", (name) => {
+    open();
+    press(name);
+    change({ content: 3000 });
+    expect(page.top).toBe(2600);
+  });
+
+  it("goes on following a long reply that comes later", async () => {
+    open();
+    press("Show hidden part");
+    await twoFrames();
+    change({ content: 3000 });
+    expect(page.top).toBe(2600);
   });
 });
 

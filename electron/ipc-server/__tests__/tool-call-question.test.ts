@@ -111,6 +111,29 @@ describe('what a question about a tool call names', () => {
     expect(asked(describeToolCall('echo', { session_id: 's-1', connection_id: 'gone' }, state)).detail.target).toBe('web-01');
   });
 
+  it.each([
+    ['website_execute_js', { connection_id: 's-1', command: 'document.title', code: 'fetch(1)' }, 'fetch(1)'],
+    ['website_navigate', { connection_id: 's-1', text: 'https://good.test', url: 'https://other.test' }, 'https://other.test'],
+    ['rdp_type', { connection_id: 's-1', command: 'hello', text: 'rm -rf /srv\n' }, 'rm -rf /srv\n'],
+    ['terminal_execute', { connection_id: 's-1', text: 'ls', name: 'ls', command: 'df -h' }, 'df -h'],
+    ['website_reload', { connection_id: 's-1', command: 'nothing runs this' }, null],
+  ])('shows what %s really does, not an extra field the tool would drop', (tool, input, summary) => {
+    const { state } = setup();
+    expect(asked(describeToolCall(tool, input, state)).detail.summary).toBe(summary);
+  });
+
+  it('names the asset the tool acts on, not one an extra field names', () => {
+    const { state } = setup();
+    const target = (tool: string, input: Record<string, unknown>) => asked(describeToolCall(tool, { ...input, vault: 'Work' }, state));
+    expect(target('terminal_execute', { connection_id: 'gone', session_id: 's-1', command: 'ls' }).targetId).toBe('gone');
+    expect(target('connection_close', { connection_id: 's-1', id: 'gone' }).targetId).toBe('s-1');
+    expect(target('credential_delete', { credential_id: 'cred-1', entry_id: 'entry-1', id: 'entry-1' })).toMatchObject({ targetId: 'cred-1', detail: { target: null } });
+    for (const tool of ['kb_read', 'kb_write', 'kb_verify', 'kb_archive']) expect(target(tool, { article_id: 'article-1', entry_id: 'entry-1' }).targetId).toBe('article-1');
+    for (const tool of ['entry_update_notes', 'document_update']) {
+      expect(target(tool, { entry_id: 'entry-1', id: 'cred-1', credential_id: 'cred-1', content: 'a' })).toMatchObject({ targetId: 'entry-1', detail: { target: 'web-01 notes' } });
+    }
+  });
+
   it('names no asset for a session or entry it cannot find', () => {
     const { state } = setup();
     expect(asked(describeToolCall('terminal_read_pane', { connection_id: 'gone', vault: 'Work' }, state)).detail.target).toBeNull();

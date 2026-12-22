@@ -72,6 +72,17 @@ describe("ApprovalDialog", () => {
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
   });
 
+  it("names the answer for what it does when a server is new: it stays trusted", () => {
+    render(<ApprovalDialog />);
+    ask({
+      ...REVEAL,
+      request_id: "d3",
+      detail: { type: "tool_call", tool: "connection_open_entry", tool_class: "always-ask", target: "web-01", summary: "Trust the host key of web-01:22?", reason: "new_server" },
+    });
+    expect(screen.getByText("Conduit asks once for each new server and remembers your yes.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Trust and connect", "Deny"]);
+  });
+
   it.each(["future_reason", "toString"])("says a call always asks when its reason has no words here (%s)", (reason) => {
     render(<ApprovalDialog />);
     ask({

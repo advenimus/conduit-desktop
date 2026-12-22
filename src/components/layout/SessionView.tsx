@@ -24,12 +24,15 @@ import { useWatchOnly } from "../../lib/sessionDriving";
 /** Session kinds with one bar over their tab (who drives it, or Start a chat about a manual session's asset), the user's input held while an agent drives. */
 const DRIVABLE: ReadonlySet<string> = new Set(["local_shell", "ssh", "rdp", "vnc", "web"]);
 
-function DrivenSession({ sessionId, children }: { sessionId: string; children: ReactNode }) {
+/** Scrolling these moves the window's own copy of the output; the other kinds send the wheel to the remote screen. */
+const TERMINALS: ReadonlySet<string> = new Set(["local_shell", "ssh"]);
+
+function DrivenSession({ sessionId, mayScroll, children }: { sessionId: string; mayScroll: boolean; children: ReactNode }) {
   const watchOnly = useWatchOnly(sessionId);
   return (
     <div data-cv-driven-session={sessionId} className="flex h-full w-full min-w-0 flex-col">
       <SessionDriverBar sessionId={sessionId} />
-      <WatchOnlyGuard watchOnly={watchOnly}>{children}</WatchOnlyGuard>
+      <WatchOnlyGuard watchOnly={watchOnly} mayScroll={mayScroll}>{children}</WatchOnlyGuard>
     </div>
   );
 }
@@ -159,7 +162,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
 export default memo(function SessionView(props: SessionViewProps) {
   if (!DRIVABLE.has(props.session.type)) return <SessionBody {...props} />;
   return (
-    <DrivenSession sessionId={props.session.id}>
+    <DrivenSession sessionId={props.session.id} mayScroll={TERMINALS.has(props.session.type)}>
       <SessionBody {...props} />
     </DrivenSession>
   );

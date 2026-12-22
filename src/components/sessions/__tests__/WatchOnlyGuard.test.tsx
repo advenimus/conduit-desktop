@@ -6,11 +6,42 @@ import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import WatchOnlyGuard, { WATCHED_EVENTS, stopsUserEvent } from "../WatchOnlyGuard";
 
+const byUser = (type: string, target: EventTarget | null = null) => ({ isTrusted: true, type, target });
+
 describe("stopsUserEvent", () => {
   it("stops the user's own events while watching, and nothing otherwise", () => {
-    expect(stopsUserEvent({ isTrusted: true }, true)).toBe(true);
-    expect(stopsUserEvent({ isTrusted: false }, true)).toBe(false);
-    expect(stopsUserEvent({ isTrusted: true }, false)).toBe(false);
+    expect(stopsUserEvent(byUser("keydown"), true)).toBe(true);
+    expect(stopsUserEvent({ ...byUser("keydown"), isTrusted: false }, true)).toBe(false);
+    expect(stopsUserEvent(byUser("keydown"), false)).toBe(false);
+  });
+
+  it("stops the wheel where it would reach the remote screen, and lets it scroll a terminal", () => {
+    expect(stopsUserEvent(byUser("wheel"), true)).toBe(true);
+    expect(stopsUserEvent(byUser("wheel"), true, true)).toBe(false);
+  });
+
+  it("lets Shift with Page Up or Page Down scroll a terminal, and no other key", () => {
+    const key = (name: string, more = {}) => ({ ...byUser("keydown"), key: name, shiftKey: true, ...more });
+    expect(stopsUserEvent(key("PageUp"), true, true)).toBe(false);
+    expect(stopsUserEvent(key("PageDown"), true, true)).toBe(false);
+    expect(stopsUserEvent(key("PageUp"), true)).toBe(true);
+    for (const other of [key("PageUp", { shiftKey: false }), key("PageUp", { ctrlKey: true }), key("PageUp", { altKey: true }), key("PageUp", { metaKey: true }), key("ArrowUp")]) {
+      expect(stopsUserEvent(other, true, true)).toBe(true);
+    }
+  });
+
+  it("lets a terminal's scrollbar be dragged, and nothing else be pressed", () => {
+    const host = document.createElement("div");
+    host.innerHTML = '<div class="xterm"><div class="screen"></div><div class="scrollbar"><div class="slider"></div></div></div>';
+    const slider = host.querySelector(".slider");
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+      expect(stopsUserEvent(byUser(type, slider), true, true)).toBe(false);
+      expect(stopsUserEvent(byUser(type, slider), true)).toBe(true);
+      expect(stopsUserEvent(byUser(type, host.querySelector(".screen")), true, true)).toBe(true);
+    }
+    for (const type of ["keydown", "paste", "mousedown", "click", "drop"]) {
+      expect(stopsUserEvent(byUser(type, slider), true, true)).toBe(true);
+    }
   });
 
   it("covers keys, clicks, pointer, wheel, paste, drop and typing", () => {

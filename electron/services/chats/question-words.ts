@@ -46,13 +46,27 @@ const RISK_REASON_WHY: Readonly<Record<RiskReason, string>> = {
   not_checked: 'Conduit could not check this command, so it asks.',
 };
 
-const REASON_WHY: Readonly<Record<SecretReason | RiskReason, string>> = { ...SECRET_REASON_WHY, ...RISK_REASON_WHY };
+/** The reason of a question about a server this computer has not trusted yet. */
+export const NEW_SERVER = 'new_server';
+
+/** Why a tool call always asks: a page holds a secret it may show or a script could still read, its command is risky, or it connects to a server not trusted yet. */
+export type ToolCallReason = 'page_has_secret' | 'page_given_secret' | RiskReason | typeof NEW_SERVER;
+
+type Reason = SecretReason | ToolCallReason;
+
+export const isNewServer = (detail: { readonly type: string; readonly reason?: string }): boolean => detail.type === 'tool_call' && detail.reason === NEW_SERVER;
+
+const REASON_WHY: Readonly<Record<Reason, string>> = {
+  ...SECRET_REASON_WHY,
+  ...RISK_REASON_WHY,
+  [NEW_SERVER]: 'Conduit asks once for each new server and remembers your yes.',
+};
 
 const REASONS: ReadonlySet<string> = new Set(Object.keys(REASON_WHY));
 
 /** Why a question with this reason always asks; null for a reason that has no words here. */
 export function reasonWhy(reason: unknown): string | null {
-  return typeof reason === 'string' && REASONS.has(reason) ? REASON_WHY[reason as SecretReason | RiskReason] : null;
+  return typeof reason === 'string' && REASONS.has(reason) ? REASON_WHY[reason as Reason] : null;
 }
 
 export type ScheduleAction = 'create' | 'change' | 'pause' | 'resume' | 'delete';

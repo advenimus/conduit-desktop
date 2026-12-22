@@ -1,6 +1,7 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { IconSlot, cx } from "../ui";
 import type { Question } from "../ai/ApprovalQuestionBody";
+import { isNewServer } from "../../../electron/services/chats/question-words";
 import QuestionForm, { titleOf } from "./QuestionForm";
 
 /**
@@ -16,7 +17,7 @@ export default function ApprovalCard({ question, aside, className, ...rest }: {
   return (
     <div
       role="group"
-      aria-label={always ? "Approval request, always asks" : "Approval request"}
+      aria-label={isNewServer(question.detail) ? "Approval request, new server" : always ? "Approval request, always asks" : "Approval request"}
       data-cv-chat-question={question.request_id}
       className={cx("flex flex-col gap-3 rounded-lg border border-warning-border-strong bg-overlay p-4 text-body", className)}
       {...rest}

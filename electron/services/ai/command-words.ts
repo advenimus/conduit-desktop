@@ -4,156 +4,9 @@
  * arguments: a quoted text is an argument, unless it stands where a command's name does or a shell
  * is told to run it. One pass, so the time grows with the length of the text only.
  */
-import type { RiskKind } from './command-risk-rules.js';
+import { names } from './command-wrappers.js';
+import { Command, GIVES_COMMAND, NOTHING, type HandsOn, type Output, type Word } from './shell-command.js';
 
-export interface Word {
-  readonly text: string;
-  /** Where the word stands in the whole text. */
-  readonly at: number;
-  /** `quoted`: a command would start here if the quoted text around it were run. */
-  readonly place: 'start' | 'quoted' | 'argument';
-  /** It stands inside a quoted argument. */
-  readonly inQuotes: boolean;
-  /** It belongs to the word before it, as each part of `a"b c"d` does. */
-  readonly glued: boolean;
-}
-
-/** What a wrapper such as sudo takes before the command it runs. */
-interface Wrapper {
-  /** Options that take the next word as their value. Any other option is taken to stand alone. */
-  readonly valued: ReadonlySet<string>;
-  /** Words before the command that are not options, such as ssh's host. */
-  readonly operands: number;
-  /** Its options may start with `/`, and are read in lower case. */
-  readonly windows: boolean;
-  /** A quoted text may come first that is a title, not the command. */
-  readonly titled?: true;
-}
-
-const names = (list: string): string[] => list.split(' ').filter(Boolean);
-const wrapper = (valued = '', operands = 0): Wrapper => ({ valued: new Set(names(valued)), operands, windows: false });
-const windowsWrapper = (valued = '', operands = 0): Wrapper => ({ ...wrapper(valued, operands), windows: true });
-
-const SHELL = wrapper('-o -O --rcfile --init-file');
-const POWERSHELL = windowsWrapper(
-  '-executionpolicy -ex -exec -execu -ep -windowstyle -w -version -inputformat -outputformat -workingdirectory -wd -configurationname',
-);
-
-export const UNIX_SHELLS: readonly string[] = names('sh bash zsh ksh dash ash');
-
-/** Every shell the check knows, as it starts another command. */
-const SHELLS: ReadonlyMap<string, Wrapper> = new Map([
-  ...[...UNIX_SHELLS, 'fish'].map((name) => [name, SHELL] as const),
-  ...names('cmd %comspec%').map((name) => [name, windowsWrapper()] as const),
-  ['powershell', POWERSHELL],
-  ['pwsh', POWERSHELL],
-]);
-
-export const SHELL_NAMES: readonly string[] = [...SHELLS.keys()];
-
-/** Words that run what is held in the variable after them, in every shell. */
-const CALLS: ReadonlySet<string> = new Set(names('. source eval iex invoke-expression'));
-
-const SSH_VALUES = '-i -l -o -p -F -J -L -R -D -b -c -E -m -B -I -O -P -Q -S -W -w -e';
-
-const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map([
-  ...SHELLS,
-  ...[...CALLS, ...names('nohup busybox trap')].map((name) => [name, wrapper()] as const),
-  ['setsid', wrapper()],
-  ['call', windowsWrapper()],
-  ['start', { ...windowsWrapper('/d /node /affinity'), titled: true }],
-  ['start-process', windowsWrapper()],
-  ['sudo', wrapper('-u -g -p -h -C -D -R -T -U -r -t --user --group --chdir --prompt --host')],
-  ['doas', wrapper('-u -C')],
-  ['su', wrapper('-s -g -G -w', 1)],
-  ['runuser', wrapper('-s -g -G -w', 1)],
-  ['env', wrapper('-u -C --unset --chdir')],
-  // `command -v x` only looks x up, so x is read as a value.
-  ['command', wrapper('-v -V')],
-  ['exec', wrapper('-a')],
-  ['time', wrapper('-f -o --format --output')],
-  ['nice', wrapper('-n --adjustment')],
-  ['ionice', wrapper('-c -n --class --classdata')],
-  ['timeout', wrapper('-k -s --kill-after --signal', 1)],
-  ['watch', wrapper('-n --interval')],
-  ['xargs', wrapper('-I -n -P -L -d -s -a -E -J -R -S')],
-  ['chroot', wrapper('', 1)],
-  ['nsenter', wrapper('-t -S -G --target')],
-  ['stdbuf', wrapper('-i -o -e')],
-  ['sshpass', wrapper('-f -d -p -P')],
-  ['plink', wrapper('-i -l -P -pw -load -D -L -R -m', 1)],
-  ['winrs', windowsWrapper()],
-  ['runas', windowsWrapper()],
-  ['ssh', wrapper(SSH_VALUES, 1)],
-  [
-    'systemd-run',
-    wrapper('-u -p -H -M -E --on-active --on-boot --on-calendar --unit --property --uid --gid --setenv --slice --description --host --machine'),
-  ],
-  ['pkexec', wrapper('--user')],
-  ['flock', wrapper('-w -E --timeout --wait --conflict-exit-code', 1)],
-  ['parallel', wrapper('-a -I -j -L -N -n -S --jobs')],
-  ['strace', wrapper('-a -b -e -E -I -o -O -p -P -s -S -u -U -X')],
-  ['unshare', wrapper('-G -R -S -w')],
-  ['wsl', wrapper('-d -u --distribution --user --cd')],
-  ...names('psexec psexec64').map((name) => [name, windowsWrapper('-u -p -n -r -w -a')] as const),
-  ['forfiles', windowsWrapper('/p /m /d')],
-  ...names('exist defined errorlevel').map((name) => [name, wrapper('', 1)] as const),
-]);
-
-/** What takes a container and then a command after its `exec`. */
-const IN_CONTAINER: ReadonlySet<string> = new Set(names('docker docker-compose podman kubectl oc lxc incus pct'));
-const EXEC_IN_CONTAINER = wrapper('-c -e -f -n -u -w --container --env --env-file --index --namespace --user --workdir', 1);
-
-const GCLOUD_SSH = wrapper(
-  `${SSH_VALUES} --zone --project --region --network --dest-group --container --worker --output-directory --ssh-flag --ssh-key-file --ssh-key-expiration --ssh-key-expire-after --strict-host-key-checking --account --configuration --format --verbosity --impersonate-service-account --billing-project`,
-  1,
-);
-const FLY_VALUES = '-a -c -o -r -g -u -A -t --app --config --org --region --process-group --user --address --machine --container --timeout --access-token';
-const FLY = new Map([
-  ['ssh console', wrapper(FLY_VALUES)],
-  ...names('machine machines m').map((name) => [`${name} exec`, wrapper(FLY_VALUES, 1)] as const),
-]);
-/** A cloud's own tools that send a command to a machine, by the last two words before the machine's own. */
-const TO_MACHINE: ReadonlyMap<string, ReadonlyMap<string, Wrapper>> = new Map([
-  ['gcloud', new Map([['compute ssh', GCLOUD_SSH], ['tpu-vm ssh', GCLOUD_SSH]])],
-  ['fly', FLY],
-  ['flyctl', FLY],
-  ['az', new Map([['run-command invoke', wrapper('-g -n -o --resource-group --name --command-id --instance-id --ids --subscription --output --query --parameters')]])],
-  ['doctl', new Map([['compute ssh', wrapper('-c -o -t -u --config --output --access-token --api-url --context --ssh-user --ssh-port --ssh-key-path --ssh-retry-max', 1)]])],
-  ['hcloud', new Map([['server ssh', wrapper(`${SSH_VALUES} -u --user --port`, 1)]])],
-]);
-
-/** What cmd's `if` compares two values with; the command stands after the second one. */
-const COMPARES = /==|^(?:equ|neq|lss|leq|gtr|geq)$/i;
-const COMPARED_QUOTE = /[^"\n]{0,200}"[ \t]*(?:==|(?:equ|neq|lss|leq|gtr|geq)[ \t])/iy;
-const COMPARISON = wrapper();
-
-/** Words that stand before a command without being one. */
-const KEYWORDS: ReadonlySet<string> = new Set(names('! coproc if then elif else do while until'));
-
-const RUNS_NEXT_WORD = /^(?:-[a-z]*c|--(?:(?:ssh-)?command|scripts)=?|[-/]com[man]*d?|\/[ck])$/i;
-/** The same with the command right after its `=`. */
-const GIVES_COMMAND = /^--(?:(?:ssh-)?command|scripts)=/;
-const RUNS_NEXT_IN_FIND: ReadonlySet<string> = new Set(names('-exec -execdir -ok -okdir'));
-const ASSIGNMENT = /^[A-Za-z_]\w*\+?=/;
-const VARIABLE = /^(?:\$[\w@*]+|\$\{[^}]*\})+$/;
-const CMD_VARIABLE = /^(?:%\w+%|!\w+!)+$/;
-/** Prints the text after it, for a shell to run when one reads it. */
-const PRINTS: ReadonlySet<string> = new Set(names('echo printf write-output'));
-/** What stands before the command in a line of a crontab. */
-const CRON_TIME = /^(?:[\d*][\d*,/-]*|@[a-z]+)$/i;
-/** psexec's computer, not a program in a shared folder. */
-const COMPUTER = /^\\\\[^\\]+$/;
-/** After a variable, a word that shows PowerShell or arithmetic is reading it, not running it. */
-const READS_VARIABLE = /^(?:[-+*/%]?=.*|[-+*/%]|\+\+|--|in|-[ci]?(?:eq|ne|gt|lt|ge|le|like|notlike|match|notmatch|contains|notcontains|in|notin|is|isnot|as|split|join|replace|and|or|xor))$/i;
-/** PowerShell's `$x =`, on its own or glued to the command after it. */
-const ASSIGNS = /^\+?=$/;
-const ASSIGNED_WORD = /^(\$[\w:]+)(\+?=)(?=[a-z])/i;
-const CMDLET = /^(?:get|set|new|select|where|foreach|format|sort|out|convertto|convertfrom|measure|group|export|import|write|read|start|stop|restart|test|invoke|add|remove|clear|enable|disable|copy|move|join|split)-[a-z]+$/;
-/** Variables and short names only PowerShell has. */
-const POWERSHELL_OWN = /^(?:\$(?:ps[a-z]+|true|false|null|_|error|host|lastexitcode|profile|matches)|ft|fl|fw|gm|%|\?)$/i;
-const TESTS: ReadonlySet<string> = new Set(names('[ [[ test'));
-const CONDITION = /^(?:if|elseif|while|until|switch|foreach)$/i;
 /** PowerShell's own way to go through a list. */
 const FOREACH_IN = /\(\s*\$\w+\s+in\b/iy;
 /** What a Windows path starts with, up to its first backslash: a drive, a dot or a computer. */
@@ -169,261 +22,38 @@ const OTHER_BLANKS = /[^\S \t\r\n]|\u0085/g;
 /** The text with a space for every blank that is no space, tab or line break. */
 export const withPlainBlanks = (text: string): string => text.replace(OTHER_BLANKS, ' ');
 
-const withoutFolder = (text: string): string => text.slice(Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\')) + 1);
-
-/** A program's name without its folder, `.exe` or cmd's leading `@`, in lower case, as PowerShell and a Mac's disk match it. */
-export function programName(text: string): string {
-  const name = withoutFolder(text.startsWith('@') ? text.slice(1) : text).toLowerCase();
-  return name.endsWith('.exe') ? name.slice(0, -4) : name;
-}
-
-/** Whether an option of a wrapper takes the next word as its value. */
-function takesValue(option: string, { valued, windows }: Wrapper): boolean {
-  if (valued.has(option)) return true;
-  if (windows || option.startsWith('--')) return false;
-  const at = [...option].findIndex((letter) => valued.has(`-${letter}`));
-  return at > 0 && at === option.length - 1;
-}
-
-/** What a command hands on with its output: code nobody has read, or a risk in a text it prints. */
-export type HandsOn = 'unread' | RiskKind;
-export const NOTHING: ReadonlySet<never> = new Set();
-
-/** How a command takes what others inside it print: as its name, as a text or as a file to read. */
-type Output = 'name' | 'text' | 'file';
-interface Given {
-  readonly what: HandsOn;
-  readonly as: Output;
-}
-const NOTHING_GIVEN: readonly never[] = [];
-
-/** Where the words of a wrapper stand, until the command it runs. */
-interface Wrapping {
-  readonly by: Wrapper;
-  /** Operands still to come. */
-  operands: number;
-  /** The next word is an option's value. */
-  valueNext: boolean;
-  /** A quoted text here is a title. */
-  titleNext: boolean;
-}
-
-/** One command: its words up to the next `;`, `|`, `&`, bracket or line. */
-export class Command {
-  readonly words: Word[] = [];
-  /** Whether its name is a variable: every shell runs that one (`isRun`), or PowerShell would only show its value (`mayBeRun`). */
-  variable: 'none' | 'isRun' | 'mayBeRun' = 'none';
-  /** What it runs is a command of its own, such as the text after `sh -c`. */
-  runsInside = false;
-  /** Something here only PowerShell writes. */
-  powershell = false;
-  /** What the commands inside it, or in the group it ends, hand on to it. */
-  given: readonly Given[] = NOTHING_GIVEN;
-  handsOn: ReadonlySet<HandsOn> = NOTHING;
-  /** Brackets or a group such as `if ... fi` end here, so it stands for a command even without a word. */
-  endsGroup = false;
-  /** Where the last command in brackets here starts. */
-  startInside = 0;
-
-  private program = '';
-  /** The text it prints, read as a command: it runs if a shell reads it. */
-  private printed: Command | null = null;
-  /** Its name, or that of a command it runs, is still to come. */
-  private nameNext = true;
-  /** Set while that name comes after a wrapper's own words. */
-  private wrapping: Wrapping | null = null;
-  /** After an `if` that may be cmd's, until its command. */
-  private inIf = false;
-  /** After PowerShell's `$x =`: a word here is a command, and a quoted text only a value. */
-  private afterAssign = false;
-
-  /** `pipedFrom`: the command whose output it reads. `called`: it stands after a single `&`, which runs a variable in PowerShell. */
-  constructor(
-    readonly pipedFrom: Command | null = null,
-    public called = false,
-    /** It stands in a condition or a sum, which reads a variable and never runs it. */
-    private onlyReads = false,
-    /** It is what another command prints. */
-    private readonly isPrinted = false,
-  ) {}
-
-  /** The place of its first word, or of the first one in its brackets. */
-  get start(): number {
-    return this.words[0]?.at ?? this.startInside;
-  }
-
-  /** Whether brackets opened now hold a condition. */
-  get testsNext(): boolean {
-    return this.words.length > 0 && CONDITION.test(this.words[this.words.length - 1].text);
-  }
-
-  /** Whether the next word names what runs, so a quoted text here is run whole. */
-  get expectsName(): boolean {
-    return this.nameNext && !this.afterAssign && (this.wrapping === null || (!this.wrapping.valueNext && this.wrapping.operands === 0));
-  }
-
-  take(what: HandsOn, as: Output): void {
-    if (!this.given.some((one) => one.what === what && one.as === as)) this.given = [...this.given, { what, as }];
-  }
-
-  /** What runs was given inside quotes or brackets, which are read as commands of their own. */
-  givenInside(): void {
-    this.runsInside = true;
-    if (this.wrapping?.titleNext) this.wrapping.titleNext = false;
-    else this.hasName();
-  }
-
-  /** Whether the quoted text from `after` on is a value cmd's `if` compares, not a command. */
-  comparesQuote(text: string, after: number): boolean {
-    COMPARED_QUOTE.lastIndex = after;
-    return this.inIf && COMPARED_QUOTE.test(text);
-  }
-
-  /** `following`: the character after it. */
-  add(text: string, at: number, following = ''): void {
-    const assigned = this.words.length === 0 ? ASSIGNED_WORD.exec(text) : null;
-    if (assigned) {
-      this.add(assigned[1], at);
-      this.add(assigned[2], at + assigned[1].length);
-      return this.add(text.slice(assigned[0].length), at + assigned[0].length, following);
-    }
-    if (this.takeComparison(text, following)) return this.addPart(text, at, 'argument', false);
-    const given = this.wrapping ? GIVES_COMMAND.exec(text)?.[0] : undefined;
-    if (given && given !== text) {
-      this.add(given, at);
-      return this.add(text.slice(given.length), at + given.length, following);
-    }
-    // `$x = unlink($file)` calls a function of a program's code.
-    const start = this.takeWord(text) && !(this.afterAssign && following === '(' && /^\w+$/.test(text) && !CALLS.has(text.toLowerCase()));
-    this.words.push({ text, at, place: start ? 'start' : PRINTS.has(this.program) ? this.placePrinted(text, at) : 'argument', inQuotes: false, glued: false });
-    if (start) this.startsWith(text);
-    else if (!this.nameNext) this.takesArgument(text);
-  }
-
-  /** A word glued to the one before it, or after a `>`. */
-  addGlued(text: string, at: number, following: string, glued: boolean): void {
-    this.takeComparison(text, following);
-    this.addPart(text, at, 'argument', glued);
-  }
-
-  /** A word that cannot be the command's name. */
-  private addPart(text: string, at: number, place: 'quoted' | 'argument', glued: boolean, inQuotes = false): void {
-    this.words.push({ text, at, place, inQuotes, glued });
-  }
-
-  /** A word inside a quoted argument. `starts`: a command would start here if that text were run. */
-  addQuoted(text: string, at: number, starts: boolean): void {
-    if (starts) this.printed = new Command(null, false, false, true);
-    this.addPart(text, at, this.placePrinted(text, at), true, true);
-  }
-
-  private placePrinted(text: string, at: number): 'quoted' | 'argument' {
-    if (this.isPrinted) return 'argument';
-    this.printed ??= new Command(null, false, false, true);
-    if (this.printed.words.length === 0 && (text === '' || text.startsWith('-') || CRON_TIME.test(text))) return 'argument';
-    this.printed.add(text, at);
-    return this.printed.words[this.printed.words.length - 1].place === 'start' ? 'quoted' : 'argument';
-  }
-
-  /** Moves past a comparison of cmd's `if`, so the word after its second value is a command; false when `text` is none. */
-  private takeComparison(text: string, following: string): boolean {
-    if (!this.inIf || !COMPARES.test(text)) return false;
-    this.inIf = false;
-    this.variable = 'none';
-    this.wraps(COMPARISON).valueNext = !(/==./.test(text) || (text.endsWith('==') && (following === '"' || following === "'")));
-    return true;
-  }
-
-  /** Moves past one of the words that may stand before a name; true when `text` is the name. */
-  private takeWord(text: string): boolean {
-    if (!this.nameNext) return false;
-    const word = text.toLowerCase();
-    // Options come first in a text such as '-NoProfile -Command del x', which is given to a shell.
-    if (this.words.length === 0 && !this.wrapping && (RUNS_NEXT_WORD.test(text) || /^-[a-z]{2}/i.test(text))) this.wraps(POWERSHELL);
-    if (this.wrapping) {
-      const { by } = this.wrapping;
-      if (this.wrapping.valueNext) {
-        this.wrapping.valueNext = false;
-        return false;
-      }
-      const option = by.windows ? word : text;
-      if (RUNS_NEXT_WORD.test(text) && !by.valued.has(option)) {
-        this.wrapping = null;
-        return false;
-      }
-      if (text.startsWith('-') || (by.windows && (text.startsWith('/') || COMPUTER.test(text)))) {
-        this.wrapping.valueNext = takesValue(option, by);
-        return false;
-      }
-      if (this.wrapping.operands > 0) {
-        this.wrapping.operands -= 1;
-        return false;
-      }
-    }
-    if (word === 'if') this.inIf = true;
-    else if (TESTS.has(word)) this.inIf = false;
-    const beforeTest = this.inIf && (word === 'not' || word === '/i');
-    return !ASSIGNMENT.test(text) && !KEYWORDS.has(word) && !beforeTest;
-  }
-
-  private startsWith(text: string): void {
-    const name = programName(text);
-    this.program = name;
-    this.afterAssign = false;
-    const wraps = WRAPPERS.get(name);
-    if (wraps) this.wraps(wraps);
-    else this.hasName();
-    if (CALLS.has(name)) this.called = true;
-    if (CMD_VARIABLE.test(text) && !wraps) this.variable = 'isRun';
-    const own = withoutFolder(text);
-    if (CMDLET.test(name) || POWERSHELL_OWN.test(own)) this.powershell = true;
-    else if (own.startsWith('$') && !this.onlyReads) {
-      if (this.called) this.variable = 'isRun';
-      else if (VARIABLE.test(own)) this.variable = 'mayBeRun';
-      else this.powershell = true;
-    }
-  }
-
-  private takesArgument(text: string): void {
-    const before: Word | undefined = this.words[this.words.length - 2];
-    const afterName = before?.place === 'start';
-    if (afterName && before.text.startsWith('$') && ASSIGNS.test(text)) {
-      this.nameNext = true;
-      this.afterAssign = true;
-      this.onlyReads = true;
-    }
-    if (this.variable === 'mayBeRun' && afterName && READS_VARIABLE.test(text)) {
-      this.variable = 'none';
-      this.powershell = true;
-      return;
-    }
-    const shell = SHELLS.get(programName(text));
-    const toMachine = TO_MACHINE.get(this.program)?.get(`${before?.text} ${text}`);
-    if (shell) this.wraps(shell);
-    else if (text === 'exec' && IN_CONTAINER.has(this.program)) this.wraps(EXEC_IN_CONTAINER);
-    else if (toMachine) this.wraps(toMachine);
-    else if (RUNS_NEXT_IN_FIND.has(text) || (text.toLowerCase() === 'do' && this.words[0].text.toLowerCase() === 'for')) this.nameNext = true;
-  }
-
-  private hasName(): void {
-    this.nameNext = false;
-    this.wrapping = null;
-  }
-
-  private wraps(by: Wrapper): Wrapping {
-    this.nameNext = true;
-    this.wrapping = { by, operands: by.operands, valueNext: false, titleNext: by.titled === true };
-    return this.wrapping;
-  }
-}
-
 /** What a backslash does to a quote mark after it: `escapes` it, or nothing, as the `end` of a text in single quotes or in a Windows path (`folder`, or `variable` if it starts with one). */
 type Backslash = 'escapes' | 'end' | 'folder' | 'variable';
+
+/** What becomes of the text being read: a shell runs it, or a program is given it. In a text that `expands`, a shell still runs `$(...)`. */
+type Reading = 'runs' | 'expands' | 'literal';
+
+/** A text on the lines after its command, such as `cat <<EOF`. */
+interface HereText {
+  readonly mark: string;
+  readonly reading: Reading;
+  /** The command it is for, and those its output goes through on that line. */
+  readonly readers: Command[];
+  /** How many frames are around it. */
+  readonly depth: number;
+}
+
+/** The lines being read of one, and what holds again after them. */
+interface HereLines {
+  readonly end: number;
+  readonly depth: number;
+  readonly reading: Reading;
+  readonly groups: Groups | null;
+  /** No shell reads them. */
+  readonly isInput: boolean;
+}
 
 /** The quote around an argument. */
 interface Quote {
   readonly mark: string;
   readonly backslash: Backslash;
+  /** What it quotes is no command: it is not joined to a text that is run, nor an apostrophe that may quote nothing. */
+  readonly isText: boolean;
 }
 
 /** A quoted text that is run, or brackets: what comes after its end belongs to `outer` again. */
@@ -442,6 +72,15 @@ interface Frame {
   /** `input` and `groups` of the commands around it. */
   readonly input: Command | null;
   readonly groups: Groups | null;
+  /** `reading` and `inComment` of the text around it. */
+  readonly reading: Reading;
+  readonly inComment: boolean;
+  /** `inRunWord` of the text around it. */
+  readonly inRunWord: boolean;
+  /** It is `>(...)`: the commands in it read what the outer command writes. */
+  readonly isSink: boolean;
+  /** The place among the frames of the quoted text around it, -1 for none. A shell reads `$(...)` on its own, so none is around what is in there. */
+  readonly quotedIn: number;
 }
 
 /** Commands between two words, or between curly brackets. */
@@ -457,6 +96,44 @@ type Groups = Map<string, Group[]>;
 
 const GROUP_ENDS: ReadonlyMap<string, string> = new Map([['if', 'fi'], ['case', 'esac'], ...names('for while until select').map((name) => [name, 'done'] as const)]);
 
+const LETTER = /^\p{L}$/u;
+const HERE_TEXT = /<<-?[ \t]*(?:(['"]|'\\'')([\w.-]{1,64})\1|(\\?)([\w.-]{1,64}))/y;
+/** A line that may end such a text, and the quote or bracket right after it. */
+const HERE_END = /^\t*([\w.-]{1,64})(?:\r?$|(?=(['")`\\])))/gm;
+
+/** The first of these sorted places from `from` on. */
+function nextPlace(places: readonly number[], from: number): number {
+  let low = 0;
+  let high = places.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (places[middle] < from) low = middle + 1;
+    else high = middle;
+  }
+  return places[low] ?? Infinity;
+}
+
+/**
+ * Finds the next line after `from` that ends a text with this mark. `closer`: what ends the quotes or
+ * brackets around the whole command, which may close right after the mark. Reads the lines of the text once.
+ */
+function hereEnds(text: string): (mark: string, from: number, closer: string) => number | null {
+  let places: Map<string, number[]> | null = null;
+  return (mark, from, closer) => {
+    if (places === null) {
+      places = new Map();
+      for (const { 1: line, 2: after = '', index } of text.matchAll(HERE_END)) {
+        const known = places.get(line + after);
+        if (known) known.push(index);
+        else places.set(line + after, [index]);
+      }
+    }
+    const alone = nextPlace(places.get(mark) ?? [], from);
+    const end = closer === '' ? alone : Math.min(alone, nextPlace(places.get(mark + closer[0]) ?? [], from));
+    return end === Infinity ? null : end;
+  };
+}
+
 const ESCAPED_QUOTE = '\\"';
 /** A single quote inside a text in single quotes, and one inside a text in those. */
 const SECOND_SINGLE = "'\\''";
@@ -468,6 +145,8 @@ const INNER_SINGLES: readonly { readonly written: string; readonly mark: string 
   { written: SECOND_SINGLE, mark: SECOND_SINGLE },
 ];
 const QUOTES: ReadonlySet<string> = new Set([ESCAPED_QUOTE, SECOND_SINGLE, THIRD_SINGLE, '"', "'"]);
+/** What `2>&1` starts with: a number of a file, not a word of the command. */
+const FILE_NUMBER = /^\d+$/;
 const BREAKS_WORD = new Set([' ', '\t', '\r', '\n', ';', '|', '&', '(', ')', '{', '}', '<', '>', '`', '"', "'"]);
 
 /**
@@ -481,6 +160,11 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
   const closesLater = (mark: string, from: number) => (lastAt.get(mark) ?? -1) >= from;
 
   const innermost = () => (frames.length > 0 ? frames[frames.length - 1] : null);
+  /** The innermost quoted text being read that a quote mark can end. */
+  const quotedIn = () => {
+    const frame = innermost();
+    return frame !== null && QUOTES.has(frame.closer) ? frames.length - 1 : (frame?.quotedIn ?? -1);
+  };
   const inside = (closer: string) => innermost()?.closer === closer;
   const inSingles = () => innermost()?.inSingles === true;
 
@@ -499,13 +183,33 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
   let groups = null as Groups | null;
   /** How many commands have ended, and at which of them each thing was last handed on. */
   let count = 0;
+  /** The last of them that runs what it reads. */
+  let lastReadsCode = 0;
   const lastHandedOn = new Map<HandsOn, number>();
   /** The pipe a comment follows: a command on the next line reads it. */
   let beforeComment: Command | null = null;
+  let reading = 'runs' as Reading;
+  /** After a `#`, until the line ends: a quote mark there opens nothing. */
+  let inComment = false;
+  /** The word being read started with a quoted text that is run, so all of it is. */
+  let inRunWord = false;
+  /** Those this line announces, and the lines of others being read, the innermost one last. */
+  let announced: HereText[] = [];
+  const hereLines: HereLines[] = [];
+  const hereEnd = hereEnds(text);
 
+  const startCommand = (...given: ConstructorParameters<typeof Command>) => {
+    command = new Command(...given);
+    command.isText = reading !== 'runs';
+    command.isInput = hereLines.some((lines) => lines.isInput);
+    const frame = innermost();
+    command.quotedFor = frame !== null && QUOTES.has(frame.closer) ? frame.outer : (frame?.outer.quotedFor ?? null);
+    inRunWord = false;
+  };
   const endCommand = () => {
     count += 1;
     command.handsOn = ended(command);
+    if (command.readsCode) lastReadsCode = count;
     for (const what of command.handsOn) lastHandedOn.set(what, count);
   };
   /** Gives a command what those after the first `from` hand on. */
@@ -529,7 +233,7 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
     if (wordAt < 0) return;
     const piece = text.slice(wordAt, end);
     if (quote !== null) command.addQuoted(piece, wordAt, quotedStart);
-    else if (glued || afterRedirect) command.addGlued(piece, wordAt, text[end], glued);
+    else if (glued || afterRedirect || (FILE_NUMBER.test(piece) && (text[end] === '>' || text[end] === '<'))) command.addGlued(piece, wordAt, text[end], glued);
     else {
       const isFirst = command.expectsName;
       command.add(piece, wordAt, text[end]);
@@ -547,35 +251,41 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
   };
   const next = (from = input, called = false) => {
     endCommand();
-    command = new Command(from, called);
+    startCommand(from, called);
     glued = false;
     afterRedirect = false;
   };
   /** What a pipe brings into the innermost brackets. */
   const pipedIn = () => {
     const frame = innermost();
-    return frame === null || frame.isName ? null : frame.outer.pipedFrom;
+    // What `$(which jq)` gives back is a name, and the command of that name reads the pipe.
+    return frame === null || (frame.isName && !QUOTES.has(frame.closer)) ? null : frame.outer.pipedFrom;
   };
-  const open = (closer: string, output: Frame['output'], isName: boolean, onlyReads = false, backslash: Backslash = 'escapes') => {
-    frames.push({ closer, outer: command, quote, backslash, output, isName, inSingles: closer === "'" || inSingles(), from: count, input, groups });
+  const open = (closer: string, output: Frame['output'], isName: boolean, onlyReads = false, backslash: Backslash = 'escapes', kind: 'output' | 'sink' | null = null) => {
+    frames.push({ closer, outer: command, quote, backslash, output, isName, inSingles: closer === "'" || inSingles(), from: count, input, groups, reading, inComment, inRunWord, quotedIn: kind === 'output' ? -1 : quotedIn(), isSink: kind === 'sink' });
     input = pipedIn();
     groups = null;
-    command = new Command(input, isName && command.called, onlyReads);
+    startCommand(input, isName && command.called, onlyReads);
     quote = null;
     glued = false;
     afterRedirect = false;
   };
   const close = () => {
     const frame = frames.pop() as Frame;
+    while (announced.length > 0 && announced[announced.length - 1].depth > frames.length) announced.pop();
     endCommand();
     if (frame.closer === ')') {
       frame.outer.endsGroup = true;
       frame.outer.startInside = command.start;
     }
     command = frame.outer;
+    if (frame.isSink && lastReadsCode > frame.from) command.feedsShell = true;
     give(command, frame.from, frame.output);
     input = frame.input;
     groups = frame.groups;
+    reading = frame.reading;
+    inComment = frame.inComment;
+    inRunWord = frame.inRunWord || frame.isName;
     if (frame.isName) command.givenInside();
     quote = frame.quote;
     glued = true;
@@ -586,9 +296,14 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
   };
   const openOutput = (closer: string, at: number) => {
     const isName = quote === null && !glued && command.expectsName;
+    if (!isName) command.isJoined = true;
     // What the brackets give back may be the value or operand a wrapper waits for.
     if (quote === null && !glued && !isName) command.add('', at);
-    open(closer, isName ? 'name' : 'text', isName);
+    open(closer, isName ? 'name' : 'text', isName, false, 'escapes', 'output');
+    if (reading === 'expands') {
+      reading = 'runs';
+      command.isText = false;
+    }
   };
   const innerSingle = (at: number) =>
     text[at] === "'" && inSingles() && quote?.mark !== "'" ? INNER_SINGLES.find(({ written }) => text.startsWith(written, at)) : undefined;
@@ -597,9 +312,14 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
     beforeComment = null;
     // Text after a quote mark nobody closed on its line, such as an apostrophe, still starts a command on the next one.
     if (quote !== null) {
-      const { mark, backslash } = quote;
+      const { mark, backslash, isText } = quote;
       quote = null;
       open(mark, 'text', false, false, backslash);
+      if (reading === 'runs' && isText) reading = mark.endsWith('"') ? 'expands' : 'literal';
+      if (reading !== 'runs') {
+        input = null;
+        startCommand();
+      }
     } else if (command.words.length > 0 || command.endsGroup) {
       above = command;
       next(from);
@@ -608,33 +328,89 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
     else glued = false;
   };
 
+  /** The readers of the last text announced, if `last` is the last of them. */
+  const readersUpTo = (last: Command) => {
+    const readers = announced[announced.length - 1]?.readers;
+    return readers?.[readers.length - 1] === last ? readers : undefined;
+  };
+  const announceHereText = (at: number) => {
+    HERE_TEXT.lastIndex = at;
+    const [, quoted, inQuotes, escaped, plain] = HERE_TEXT.exec(text) ?? [];
+    const mark = inQuotes ?? plain;
+    if (mark !== undefined) announced.push({ mark, reading: quoted || escaped ? 'literal' : 'expands', readers: readersUpTo(command) ?? [command], depth: frames.length });
+  };
+  /** Starts the lines the last one announced: their quotes and groups are their own. */
+  const startHereLines = (from: number) => {
+    const texts = announced.filter(({ depth }) => depth === frames.length);
+    announced = [];
+    let end: number | null = from;
+    for (const { mark } of texts) if (end !== null) end = hereEnd(mark, end, innermost()?.closer ?? '');
+    if (texts.length === 0 || end === null) return;
+    const readers = [...new Set(texts.map((one) => one.readers))].flat();
+    hereLines.push({ end, depth: frames.length, reading, groups, isInput: !texts.every((one) => one.readers[0].isShell) });
+    groups = null;
+    startCommand(input);
+    if (reading !== 'runs' || !readers.every((reader) => reader.readsText)) return;
+    reading = texts.every((one) => one.reading === 'literal') ? 'literal' : 'expands';
+    command.isText = true;
+  };
+  const endHereLines = (at: number) => {
+    const { depth, reading: around, groups: open } = hereLines.pop() as HereLines;
+    // Brackets around the text closed inside it, so it was none.
+    if (frames.length < depth) return;
+    endPiece(at);
+    quote = null;
+    while (frames.length > depth) close();
+    quote = null;
+    reading = around;
+    groups = open;
+    inComment = false;
+    next();
+  };
+
   const openQuote = (mark: string, at: number, after: number) => {
-    if (!closesLater(mark, after)) return;
+    if (inComment || !closesLater(mark, after)) return;
     const startsLike = (folder: RegExp) => {
       folder.lastIndex = after;
       return folder.test(text);
     };
     const backslash = startsLike(WINDOWS_FOLDER) ? 'folder' : startsLike(VARIABLE_FOLDER) ? 'variable' : !mark.endsWith('"') && text[at - 1] !== '$' ? 'end' : 'escapes';
-    if (!glued && command.expectsName && !command.comparesQuote(text, after)) {
+    // The name of a file or the mark of a here-text names no command.
+    if (!glued && !afterRedirect && command.expectsName && !command.comparesQuote(text, after)) {
       open(mark, 'text', true, false, backslash);
       return;
     }
+    command.isJoined = true;
     // The quoted text is one argument: its first word may be the value or operand a wrapper waits for.
-    if (!glued) command.add('', after);
-    quote = { mark, backslash };
+    const isApostrophe = mark === "'" && LETTER.test(text[at - 1]) && LETTER.test(text[after]);
+    quote = { mark, backslash, isText: !inRunWord && !isApostrophe && command.takesQuoteAsText(glued) };
+    if (afterRedirect) command.addGlued('', after, '', false);
+    else if (!glued) command.add('', after);
+    afterRedirect = false;
     quotedStart = true;
     glued = true;
   };
+  /** How many frames stay open when this mark ends the quoted text around it; null when it ends none. */
+  const quotedBy = (mark: string): number | null => {
+    let i = quotedIn();
+    while (i >= 0 && frames[i].closer !== mark) i = frames[i].quotedIn;
+    return i >= 0 ? i : null;
+  };
   const meetQuote = (mark: string, at: number, after: number) => {
-    if (quote?.mark === mark) {
+    const around = quotedBy(mark);
+    if (around !== null) {
+      // It ends there whatever else is still open in it, such as the apostrophe of "it's".
+      while (frames.length > around) {
+        quote = null;
+        close();
+      }
+    } else if (quote?.mark === mark) {
       quote = null;
-    } else if (inside(mark)) {
-      quote = null;
-      close();
     } else if (quote === null) openQuote(mark, at, after);
   };
 
   for (let i = 0; i < text.length; i += 1) {
+    while (hereLines.length > 0 && i >= hereLines[hereLines.length - 1].end) endHereLines(i);
     const c = text[i];
     if (c === '\\') {
       const following = text[i + 1];
@@ -642,7 +418,10 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
       const inFolder = backslash === 'folder' || backslash === 'variable';
       // Only in an argument: a text that is run is the path of a program.
       const breaksAfterVariable = backslash === 'variable' && quote !== null && following === 'n';
-      if (following === '\n' || (following === '\r' && text[i + 2] === '\n')) {
+      const isBreak = following === '\n' || (following === '\r' && text[i + 2] === '\n');
+      // A comment ends with its line, whatever stands before the break.
+      if (isBreak && inComment) endPiece(i);
+      else if (isBreak) {
         endPiece(i);
         if (quote === null) glued = false;
         i += following === '\n' ? 1 : 2;
@@ -670,11 +449,13 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
       if (c === '$' && text[i + 1] === '(') {
         endPiece(i);
         if (quote?.mark === "'") continue;
-        openOutput(')', i);
+        if (inComment) next();
+        else openOutput(')', i);
         i += 1;
         continue;
       }
       if (c === '$' && wordAt < 0 && (text[i + 1] === "'" || text[i + 1] === '"')) continue;
+      if (c === '#' && wordAt < 0 && quote === null && !glued) inComment = true;
       if (wordAt < 0) wordAt = i;
       if (c === '$' && text[i + 1] === '{') i = endOfBraces(i);
       continue;
@@ -687,28 +468,39 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
     }
     endPiece(i);
     if (c === ' ' || c === '\t') {
-      if (quote === null) glued = false;
+      if (quote === null) {
+        glued = false;
+        inRunWord = false;
+      }
     } else if (c === '\n' || c === '\r') {
+      inComment = false;
       newLine();
+      if (announced.length > 0 && quote === null && c === '\n') startHereLines(i + 1);
     } else if (c === '"' || c === "'") {
       const { written, mark } = innerSingle(i) ?? { written: c, mark: c };
       meetQuote(mark, i, i + written.length);
       i += written.length - 1;
     } else if (c === '`') {
       if (quote?.mark === "'") continue;
-      if (inside('`')) close();
+      if (inComment) next();
+      else if (inside('`')) close();
       else if (closesLater('`', i + 1)) openOutput('`', i);
     } else if (quote !== null) {
       quotedStart = c === ';' || c === '|' || c === '&' || c === '(' || c === '{';
+    } else if (inComment && '(){}'.includes(c)) {
+      // Not every shell knows comments, so a command may still start here, but nothing opens or closes.
+      next();
     } else if (c === '(') {
+      if (command.words.length > 0) command.isJoined = true;
       const before = text[i - 1];
       FOREACH_IN.lastIndex = i;
       if (command.testsNext && FOREACH_IN.test(text)) command.powershell = true;
-      open(')', before === '<' || before === '>' ? 'file' : 'text', false, before === '(' || command.testsNext);
+      open(')', before === '<' || before === '>' ? 'file' : 'text', false, before === '(' || command.testsNext, 'escapes', before === '>' ? 'sink' : null);
     } else if (c === ')' && inside(')')) {
       close();
     } else if (c === '<' || c === '>') {
       glued = false;
+      if (reading === 'runs' && !inComment && text[i - 1] !== '<') announceHereText(i);
       // The word after `<<<` is a text, which a shell runs.
       afterRedirect = !text.startsWith('<<<', i - 2);
     } else if (c === '|') {
@@ -716,7 +508,9 @@ export function readCommands(text: string, ended: (command: Command) => Readonly
       const both = text[i + 1] === '&';
       const from: Command = command.words.length === 0 && !command.endsGroup && above !== null ? above : command;
       above = null;
+      const readers = or ? undefined : readersUpTo(from);
       next(or ? input : from);
+      readers?.push(command);
       if (or || both) i += 1;
     } else if (c === '&') {
       if (text[i - 1] === '>' || text[i + 1] === '>') continue;
