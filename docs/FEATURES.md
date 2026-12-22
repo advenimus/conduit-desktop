@@ -884,7 +884,7 @@ The website manages team subscriptions, seats and invitations. These account rol
 
 ### Window
 - Remember window size and position across launches (persisted in ui-state.json)
-- Remember the layout across launches: which side panes are open or collapsed, the Vaults pane's width and the view the single rail shows
+- Remember the layout across launches: which side panes are open or collapsed, the Vaults pane's width, the view the single rail shows, and which folders and entries are expanded in each vault
 - Maximized state restored on relaunch
 - Position validated against connected displays (falls back to centered if saved position is offscreen)
 - Every window and web session view runs in Chromium's sandbox. The app's own pages (main window, credential picker, toast overlay, menus) run only their bundled scripts under a Content-Security-Policy: no remote scripts, no eval, and no network but the published release notes. A web tab's icon is fetched by the app in the page's own session and shown as an image it already holds
