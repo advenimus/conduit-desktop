@@ -9,6 +9,7 @@ import { useScheduledChatsStore } from "../stores/scheduledChatsStore";
 import { useArticleTabsStore } from "../stores/articleTabsStore";
 import { useTerminalChatStore } from "../stores/terminalChatStore";
 import { useTeamStore } from "../stores/teamStore";
+import { useVaultStore } from "../stores/vaultStore";
 
 /** The account ended. Local mode, which never signed in, is no account; signing in from it ends nothing. */
 export function accountEnded(before: string | null, after: string | null): boolean {
@@ -36,5 +37,6 @@ export function followAccount(): () => void {
     useArticleTabsStore.getState().endAccount();
     useTerminalChatStore.getState().endAccount();
     useTeamStore.getState().reset();
+    useVaultStore.getState().setAutoConnectError(null);
   });
 }

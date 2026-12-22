@@ -69,6 +69,7 @@ import TrustEndedNotices from "./components/vault/TrustEndedNotices";
 import TeamIdentityNotices from "./components/vault/TeamIdentityNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
+import { useHiddenVaultsToasts } from "./hooks/useHiddenVaultsToasts";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner } from "./components/ui";
@@ -198,13 +199,6 @@ function App() {
   const autoConnectInProgress = useVaultStore((s) => s.autoConnectInProgress);
   const startupPending = useStartupVaultStore((s) => s.pending);
   const startupOpening = useStartupVaultStore((s) => s.opening);
-  const nothingOpen = useVaultStore((s) => s.openVaults.length === 0);
-  const startupSettled = !startupPending && !startupOpening;
-
-  // With no vault open, the Vaults pane is where to open one: it comes forward once each time that happens.
-  useEffect(() => {
-    if (nothingOpen && startupSettled) useShellStore.getState().showVaults();
-  }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
   // One by one: an account read again on a click back into the window must not draw the whole app again.
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -225,6 +219,7 @@ function App() {
   useMenuReport();
   useAppearance();
   useBackupStates();
+  useHiddenVaultsToasts();
 
   // Remove splash screen once React has mounted
   useEffect(() => {

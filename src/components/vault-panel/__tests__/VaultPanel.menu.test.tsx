@@ -201,13 +201,13 @@ describe("the menu of a vault row in the Vaults panel", () => {
     expect(names()).toContainEqual(["Home lab", "locked"]);
   });
 
-  it("shows the startup connect error in the no-vault block, and Retry connects the team vault again", async () => {
+  it("shows the startup connect error above the no-vault block, and Retry connects the team vault again", async () => {
     await setup({ activeId: null, vaults: [] });
     expect(document.querySelector("[data-cv-auto-connect-error]")).toBeNull();
     act(() => useVaultStore.setState({ autoConnectError: "Could not reach the server" }));
     const error = document.querySelector<HTMLElement>("[data-cv-auto-connect-error]")!;
     expect(within(error).getByText("Could not reach the server")).toBeTruthy();
-    expect(error.closest("[data-cv-no-vault]")).toBeTruthy();
+    expect(error.compareDocumentPosition(document.querySelector("[data-cv-no-vault]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => {
       fireEvent.click(within(error).getByRole("button", { name: "Retry" }));
     });

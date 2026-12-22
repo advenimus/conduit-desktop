@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { readStorage, writeStorage } from "../lib/uiStorage";
 
 export const CHATS_PANE_WIDTH = 272;
 export const VAULT_PANEL_MIN_WIDTH = 240;
@@ -60,22 +61,6 @@ export function selectSideWidths(s: ShellLayout): { left: number; right: number 
 
 function clampWidth(width: number, max = VAULT_PANEL_MAX_WIDTH): number {
   return Math.min(Math.max(width, VAULT_PANEL_MIN_WIDTH), Math.max(max, VAULT_PANEL_MIN_WIDTH));
-}
-
-function readStorage(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStorage(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Storage unavailable: the layout just won't survive a restart.
-  }
 }
 
 function loadWidth(): number {

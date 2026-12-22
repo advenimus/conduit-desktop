@@ -1,5 +1,7 @@
-import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within, act } from "@testing-library/react";
+
+import type { OverlayState, SerializedToast } from "./types/toast";
 
 type AuthMode = "authenticated" | "local" | "cached" | null;
 
@@ -32,6 +34,9 @@ type Modules = {
   useAuthStore: typeof import("./stores/authStore").useAuthStore;
   useVaultStore: typeof import("./stores/vaultStore").useVaultStore;
   useTeamStore: typeof import("./stores/teamStore").useTeamStore;
+  useShellStore: typeof import("./stores/shellStore").useShellStore;
+  useSyncStore: typeof import("./stores/syncStore").useSyncStore;
+  useStartupVaultStore: typeof import("./stores/startupVaultStore").useStartupVaultStore;
 };
 let modules: Modules;
 
@@ -39,16 +44,18 @@ let modules: Modules;
 // whole module graph takes seconds on a busy machine, so it happens here and not inside a test.
 beforeAll(async () => {
   stubElectron(null);
-  const [app, auth, vault, team] = await Promise.all([import("./App"), import("./stores/authStore"), import("./stores/vaultStore"), import("./stores/teamStore")]);
-  modules = { App: app.default, useAuthStore: auth.useAuthStore, useVaultStore: vault.useVaultStore, useTeamStore: team.useTeamStore };
+  const [app, auth, vault, team, shell, sync, startup] = await Promise.all([import("./App"), import("./stores/authStore"), import("./stores/vaultStore"), import("./stores/teamStore"), import("./stores/shellStore"), import("./stores/syncStore"), import("./stores/startupVaultStore")]);
+  modules = { App: app.default, useAuthStore: auth.useAuthStore, useVaultStore: vault.useVaultStore, useTeamStore: team.useTeamStore, useShellStore: shell.useShellStore, useSyncStore: sync.useSyncStore, useStartupVaultStore: startup.useStartupVaultStore };
   vi.unstubAllGlobals();
 }, 60_000);
 
 // The stores are module singletons, so each render starts from the state a fresh launch has.
 function renderApp(): void {
-  const { App, useAuthStore, useVaultStore } = modules;
+  const { App, useAuthStore, useVaultStore, useSyncStore, useStartupVaultStore } = modules;
+  useSyncStore.setState({ state: null });
+  useStartupVaultStore.setState({ pending: true, opening: null });
   useAuthStore.setState({ isInitializing: true, isAuthenticated: false, authMode: null, user: null, profile: null, error: null });
-  useVaultStore.setState({ autoConnectInProgress: false, isUnlocked: false, openVaults: [], activeVaultId: null });
+  useVaultStore.setState({ autoConnectInProgress: false, autoConnectError: null, isUnlocked: false, openVaults: [], activeVaultId: null });
   render(<App />);
 }
 
@@ -291,6 +298,190 @@ describe("App with no vault open", () => {
     await renderNoVault();
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     await waitFor(() => expect(document.querySelector("[data-cv-settings]")).not.toBeNull());
+  });
+});
+
+describe("the collapsed Vaults pane", () => {
+  const NO_VAULT = { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [] };
+  const savedVaultsOpen = () => localStorage.getItem("conduit:vault-panel-open");
+  const openView = (id: string) => ({ id, kind: "personal" as const, name: null, teamId: null, path: `/v/${id}.conduit`, displayName: id, unlocked: true, lockedReason: null });
+
+  // The store saves each change, so this is what a user who collapsed the pane last run has.
+  function collapseVaults(): void {
+    act(() => modules.useShellStore.setState({ vaultsOpen: false }));
+    expect(savedVaultsOpen()).toBe("false");
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    modules.useShellStore.setState({ chatsOpen: true, vaultsOpen: true, railView: "chats" });
+  });
+
+  it("stays collapsed when Conduit starts with no vault open", async () => {
+    collapseVaults();
+    stubElectron("local", { replies: NO_VAULT });
+    renderApp();
+    await mainLayoutShown();
+    expect(modules.useShellStore.getState().vaultsOpen).toBe(false);
+    expect(savedVaultsOpen()).toBe("false");
+  });
+
+  it("stays collapsed when the last open vault is closed or locked", async () => {
+    stubElectron("local", { replies: OPEN_VAULT });
+    renderApp();
+    await mainLayoutShown();
+    act(() => modules.useVaultStore.setState({ openVaults: [openView("Work")], activeVaultId: "Work" }));
+    collapseVaults();
+    act(() => modules.useVaultStore.setState({ openVaults: [], activeVaultId: null }));
+    expect(modules.useShellStore.getState().vaultsOpen).toBe(false);
+    expect(savedVaultsOpen()).toBe("false");
+  });
+});
+
+describe("a startup team vault that does not connect", () => {
+  const NO_VAULT = { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [] };
+
+  type Sent = { mock: { calls: unknown[][] } };
+
+  function errorToasts(): SerializedToast[] {
+    const pushes = (window.electron.send as unknown as Sent).mock.calls.filter(([channel]) => channel === "overlay:push-state");
+    return (pushes[pushes.length - 1]?.[1] as OverlayState).toasts.filter((t) => t.type === "error" && !t.exiting);
+  }
+
+  async function renderNoVault(shell: { vaultsOpen: boolean; railView: "chats" | "vaults" }): Promise<void> {
+    modules.useShellStore.setState({ chatsOpen: true, ...shell });
+    stubElectron("local", { replies: NO_VAULT });
+    renderApp();
+    await mainLayoutShown();
+  }
+
+  const connectFails = (error: string) => act(() => modules.useVaultStore.setState({ autoConnectError: error }));
+
+  it.each([
+    ["collapsed", { vaultsOpen: false, railView: "vaults" as const }],
+    ["behind the chats in a narrow window", { vaultsOpen: true, railView: "chats" as const }],
+  ])("says so with Retry when the Vaults pane is %s", async (_case, shell) => {
+    await renderNoVault(shell);
+    connectFails("Could not reach the server");
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    expect(errorToasts()[0]).toMatchObject({ title: "Couldn't open the team vault", message: "Could not reach the server", persistent: true });
+    expect(errorToasts()[0].actions?.map((a) => a.label)).toEqual(["Retry"]);
+  });
+
+  it("leaves it to the Vaults pane while the pane is visible", async () => {
+    await renderNoVault({ vaultsOpen: true, railView: "vaults" });
+    connectFails("Could not reach the server");
+    await waitFor(() => expect(document.querySelector("[data-cv-auto-connect-error]")).not.toBeNull());
+    expect(errorToasts()).toHaveLength(0);
+  });
+
+  it("takes the toast down once the error is cleared", async () => {
+    await renderNoVault({ vaultsOpen: false, railView: "vaults" });
+    connectFails("Could not reach the server");
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    act(() => modules.useVaultStore.setState({ autoConnectError: null }));
+    await waitFor(() => expect(errorToasts()).toHaveLength(0));
+  });
+
+  it("takes the toast down when the pane is shown, and does not raise it again on collapse", async () => {
+    await renderNoVault({ vaultsOpen: false, railView: "vaults" });
+    connectFails("Could not reach the server");
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    act(() => modules.useShellStore.getState().showVaults());
+    await waitFor(() => expect(errorToasts()).toHaveLength(0));
+    act(() => modules.useShellStore.getState().toggleVaults());
+    expect(errorToasts()).toHaveLength(0);
+  });
+
+  it("says so again when Retry fails the same way", async () => {
+    await renderNoVault({ vaultsOpen: false, railView: "vaults" });
+    connectFails("Could not reach the server");
+    await waitFor(() => expect(errorToasts()).toHaveLength(1));
+    const [first] = errorToasts();
+
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel, args) => {
+      if (channel === "settings_get") return Promise.resolve({ onboarding_completed: true, last_vault_type: "team", last_team_vault_id: "t1" });
+      if (channel === "team_vault_open") return Promise.reject(new Error("Could not reach the server"));
+      return answer(channel, args);
+    });
+    const overlay = (window.electron.on as unknown as Sent).mock.calls.filter(([channel]) => channel === "overlay:action-clicked");
+    const clickToastAction = overlay[overlay.length - 1][1] as (data: { actionId: string }) => void;
+    act(() => clickToastAction({ actionId: first.actions![0].id }));
+
+    await waitFor(() => {
+      expect(errorToasts()).toHaveLength(1);
+      expect(errorToasts()[0].id).not.toBe(first.id);
+    });
+    expect(invoke).toHaveBeenCalledWith("team_vault_open", { teamVaultId: "t1" });
+    expect(errorToasts()[0].message).toBe("Could not reach the server");
+  });
+});
+
+describe("changes that exist only on this device, with no vault open", () => {
+  type Sent = { mock: { calls: unknown[][] } };
+
+  const unsynced = (...names: string[]) => ({
+    enabled: false, killSwitch: false, vault: null, status: null, deviceLimit: null, sideFiles: [], notices: [], softLocked: false, ownership: null, deviceCap: null,
+    pendingVaults: names.map((name) => ({ lineageId: `lin-${name}`, sharedPath: null, fileName: `${name}.conduit` })),
+  });
+
+  function warningToasts(): SerializedToast[] {
+    const pushes = (window.electron.send as unknown as Sent).mock.calls.filter(([channel]) => channel === "overlay:push-state");
+    return (pushes[pushes.length - 1]?.[1] as OverlayState).toasts.filter((t) => t.type === "warning" && !t.exiting);
+  }
+
+  async function renderNoVault(vaultsOpen: boolean, sync: object): Promise<void> {
+    modules.useShellStore.setState({ chatsOpen: true, vaultsOpen, railView: "vaults" });
+    stubElectron("local", { replies: { vault_exists: false, settings_get: { onboarding_completed: true }, team_check_invitations: [], sync_get_state: sync } });
+    renderApp();
+    await mainLayoutShown();
+    await waitFor(() => expect(modules.useSyncStore.getState().state).not.toBeNull());
+  }
+
+  const clickAction = (actionId: string) => {
+    const listeners = (window.electron.on as unknown as Sent).mock.calls.filter(([channel]) => channel === "overlay:action-clicked");
+    act(() => (listeners[listeners.length - 1][1] as (data: { actionId: string }) => void)({ actionId }));
+  };
+
+  it("warns while the Vaults pane is collapsed, and Show vaults brings it forward", async () => {
+    await renderNoVault(false, unsynced("Work", "Home"));
+    await waitFor(() => expect(warningToasts()).toHaveLength(1));
+    const [warning] = warningToasts();
+    expect(warning).toMatchObject({ title: "Changes not yet synced", message: "Changes to 'Work' exist only on this device. Changes to 'Home' exist only on this device.", persistent: true });
+    expect(warning.actions?.map((a) => a.label)).toEqual(["Show vaults"]);
+    clickAction(warning.actions![0].id);
+    expect(modules.useShellStore.getState().vaultsOpen).toBe(true);
+    await waitFor(() => expect(warningToasts()).toHaveLength(0));
+  });
+
+  it("leaves it to the pane while the pane is visible, then and after a collapse", async () => {
+    await renderNoVault(true, unsynced("Work"));
+    await waitFor(() => expect(document.querySelector("[data-cv-no-vault]")?.textContent).toContain("Changes to 'Work' exist only on this device."));
+    act(() => modules.useShellStore.getState().toggleVaults());
+    expect(warningToasts()).toHaveLength(0);
+  });
+
+  it("says nothing while sync is on", async () => {
+    await renderNoVault(false, { ...unsynced("Work"), enabled: true });
+    expect(warningToasts()).toHaveLength(0);
+  });
+
+  it("waits for startup to finish and for no vault to be open", async () => {
+    await renderNoVault(false, { ...unsynced(), pendingVaults: [] });
+    act(() => {
+      modules.useStartupVaultStore.setState({ opening: { text: "Opening...", cancellable: false } });
+      modules.useSyncStore.setState({ state: unsynced("Work") as never });
+    });
+    expect(warningToasts()).toHaveLength(0);
+    const open = { id: "Home", kind: "personal" as const, name: null, teamId: null, path: "/v/Home.conduit", displayName: "Home", unlocked: true, lockedReason: null };
+    act(() => {
+      modules.useVaultStore.setState({ openVaults: [open], activeVaultId: "Home" });
+      modules.useStartupVaultStore.setState({ opening: null });
+    });
+    expect(warningToasts()).toHaveLength(0);
+    act(() => modules.useVaultStore.setState({ openVaults: [], activeVaultId: null }));
+    await waitFor(() => expect(warningToasts()).toHaveLength(1));
   });
 });
 
