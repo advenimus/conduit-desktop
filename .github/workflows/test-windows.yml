@@ -86,7 +86,7 @@ jobs:
         run: |
           if (Test-Path release) {
             Get-ChildItem release | ForEach-Object {
-              Write-Host "  $($_.Name) — $([math]::Round($_.Length / 1MB, 1)) MB"
+              Write-Host "  $($_.Name): $([math]::Round($_.Length / 1MB, 1)) MB"
             }
           } else {
             Write-Host "No release directory"
