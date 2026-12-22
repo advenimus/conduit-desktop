@@ -6,8 +6,8 @@ export const NEAR_BOTTOM_PX = 48;
 const ROUNDING_PX = 1;
 /** How a user starts to scroll. */
 const USER_INPUT = ["wheel", "pointerdown", "keydown"] as const;
-/** A control that opens more of the chat below itself, still closed. */
-const OPENS_MORE = '[aria-expanded="false"]:not([aria-haspopup])';
+/** A control or a folded row that opens more of the chat below itself, still closed. */
+const OPENS_MORE = '[aria-expanded="false"]:not([aria-haspopup]), details:not([open]) > summary';
 
 /** The scrolling a control does for the user, so a smooth scroll never reads as the user's own. */
 export interface ChatScroll {

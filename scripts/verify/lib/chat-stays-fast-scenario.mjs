@@ -39,8 +39,8 @@ const WORD_GAP_MS = 25;
 const WHEEL_SETTLES_MS = 300;
 const SLOW_STEPS = 12;
 const READ_UP_STEP = 400;
-/** Further than any chat here is long, so one turn of the wheel ends at the very top. */
-const TO_THE_TOP = 100_000;
+/** Further than any chat here is long, so one turn of the wheel ends at the very top or bottom. */
+const ALL_THE_WAY = 100_000;
 const SWITCHES = 3;
 
 const session = (id) => `[data-cv-chat-session="${id}"]`;
@@ -411,7 +411,7 @@ function firstBlockAt(device) {
 async function flicksToTheTop(chat) {
   const { ctx, device } = chat;
   const before = await firstBlockAt(device);
-  await wheel(chat, -TO_THE_TOP);
+  await wheel(chat, -ALL_THE_WAY);
   const after = await firstBlockAt(device);
   ctx.check(after.fromStart > before.fromStart, `older messages came above the first one drawn: ${JSON.stringify({ before, after })}`);
   ctx.check(samePlace(after.below, before.fromStart), `they did not move it: it was ${before.fromStart}px and is ${after.below}px below the top of the view`);
@@ -448,6 +448,31 @@ async function openRowStaysOpen(chat) {
   ctx.step('a tool row the user opened stayed open when the reply ended');
 }
 
+async function openedRowKeepsItsPlace(chat) {
+  const { ctx, device } = chat;
+  await sendEvents(chat, [
+    { type: 'tool_call', id: 'at-the-end', name: 'mcp__conduit__terminal_execute', input: { command: 'uptime' } },
+    { type: 'tool_result', id: 'at-the-end', output: 'load average: 0.10\n'.repeat(40), isError: false },
+  ]);
+  await ctx.ui.waitFor(() => device.page.evaluate((css) => [...document.querySelectorAll(css)].at(-1).innerText.includes('uptime'), TOOL_ROW), { label: 'the last tool row' });
+  await wheel(chat, ALL_THE_WAY);
+  checkAtEnd(chat, await placeOf(device), 'before a row opens');
+  const rowAtEnd = () => device.page.evaluate((css) => {
+    const row = [...document.querySelectorAll(css)].at(-1);
+    const { top, bottom } = row.querySelector('summary').getBoundingClientRect();
+    return { open: row.open, top: Math.round(top), middle: { x: row.getBoundingClientRect().x + 40, y: (top + bottom) / 2 } };
+  }, TOOL_ROW);
+  const before = await rowAtEnd();
+  await device.page.mouse.click(before.middle.x, before.middle.y);
+  await ctx.ui.sleep(WHEEL_SETTLES_MS);
+  const after = await rowAtEnd();
+  ctx.check(!before.open && after.open, 'the user opened the last tool row');
+  ctx.check(Math.abs(after.top - before.top) <= 1, `the row stayed where the user pressed it: ${before.top} px, then ${after.top} px`);
+  ctx.check((await placeOf(device)).left > 48, 'the rest of what opened is below');
+  await device.page.mouse.click(before.middle.x, before.middle.y);
+  ctx.step('a tool row opened at the end of the chat stayed in place');
+}
+
 export async function chatStaysFast(ctx, password) {
   const chat = await openChatWithAgent(ctx, 'ch16', password);
   const neverPicked = await openShell(chat);
@@ -468,6 +493,7 @@ export async function chatStaysFast(ctx, password) {
   await followsAfterAnAnswer(chat, neverSeen);
   await opensOnItsNewestPart(chat);
   await readsUpToTheFirstMessage(chat);
+  await openedRowKeepsItsPlace(chat);
   await openRowStaysOpen(chat);
   await ctx.shot(chat.device, 'long-chat-beside-its-shell');
 }
