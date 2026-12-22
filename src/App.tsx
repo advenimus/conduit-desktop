@@ -69,7 +69,7 @@ import TrustEndedNotices from "./components/vault/TrustEndedNotices";
 import TeamIdentityNotices from "./components/vault/TeamIdentityNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
-import { useStartupConnectErrorToast } from "./hooks/useStartupConnectErrorToast";
+import { useHiddenVaultsToasts } from "./hooks/useHiddenVaultsToasts";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner } from "./components/ui";
@@ -219,7 +219,7 @@ function App() {
   useMenuReport();
   useAppearance();
   useBackupStates();
-  useStartupConnectErrorToast();
+  useHiddenVaultsToasts();
 
   // Remove splash screen once React has mounted
   useEffect(() => {

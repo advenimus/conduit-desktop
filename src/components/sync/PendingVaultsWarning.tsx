@@ -5,12 +5,7 @@ import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { isPendingPath } from "../../stores/sync-reducers";
 import { toast } from "../common/Toast";
-import type { PendingVault } from "../../types/sync";
-import { baseName } from "./sync-copy";
-
-function nameOf(p: PendingVault): string {
-  return (p.fileName ?? (p.sharedPath ? baseName(p.sharedPath) : "a vault")).replace(/\.conduit$/i, "");
-}
+import { baseName, unsyncedText, unsyncedVaults } from "./sync-copy";
 
 /** Locked vault row badge in the Vaults pane: this vault has changes that exist only on this device. */
 export function PendingBadge({ vaultPath }: { vaultPath: string }) {
@@ -27,7 +22,8 @@ export function PendingBadge({ vaultPath }: { vaultPath: string }) {
 export default function PendingVaultsWarning() {
   const state = useSyncStore((s) => s.state);
   const [busy, setBusy] = useState(false);
-  if (!state || state.enabled || state.pendingVaults.length === 0) return null;
+  const pending = unsyncedVaults(state);
+  if (pending.length === 0) return null;
 
   const run = async (action: () => Promise<void>, failTitle: string) => {
     setBusy(true);
@@ -45,7 +41,7 @@ export default function PendingVaultsWarning() {
     toast.success("Multi-device sync is on", "The changes sync the next time you unlock the vault.");
   }, "Could not turn sync on");
   const exportThem = () => run(async () => {
-    for (const p of state.pendingVaults) {
+    for (const p of pending) {
       const { path } = await syncApi.exportUnsynced(p.lineageId);
       toast.info("Exported unsynced changes", baseName(path));
     }
@@ -55,8 +51,8 @@ export default function PendingVaultsWarning() {
     <div className="flex items-start gap-2 border-b border-warning-border bg-warning-fill px-5 py-3">
       <IconSlot icon="alertTriangle" className="mt-px shrink-0 text-warning" />
       <div className="flex-1 space-y-0.5 text-body text-ink-secondary">
-        {state.pendingVaults.map((p) => (
-          <p key={p.lineageId}>Changes to '{nameOf(p)}' exist only on this device.</p>
+        {pending.map((p) => (
+          <p key={p.lineageId}>{unsyncedText(p)}</p>
         ))}
       </div>
       <Button size="sm" variant="primary" disabled={busy} onClick={() => void turnOn()}>

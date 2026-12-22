@@ -873,7 +873,7 @@ export const useVaultStore = create<VaultState>()(derivingSingleVaultFields((set
       await invoke("team_vault_open", { teamVaultId });
       // Opening a team vault never closes another vault: tabs of open vaults' sessions stay.
       useEntryStore.getState().clearSelection();
-      set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false });
+      set({ ...openTeam(get(), teamVaultId), isLoading: false, isNetworkVault: false, autoConnectError: null });
       await get().refreshOpenVaults();
       await get().loadCredentials();
       // Refresh team vault list (member counts may have changed)

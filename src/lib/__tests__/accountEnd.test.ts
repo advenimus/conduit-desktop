@@ -13,6 +13,7 @@ const { useScheduledChatsStore } = await import("../../stores/scheduledChatsStor
 const { useArticleTabsStore } = await import("../../stores/articleTabsStore");
 const { useTerminalChatStore } = await import("../../stores/terminalChatStore");
 const { useTeamStore } = await import("../../stores/teamStore");
+const { useVaultStore } = await import("../../stores/vaultStore");
 const { newTranscript } = await import("../chatEvents");
 const { followAccount } = await import("../accountEnd");
 
@@ -29,6 +30,7 @@ const initial = {
   articles: useArticleTabsStore.getState(),
   terminal: useTerminalChatStore.getState(),
   team: useTeamStore.getState(),
+  vault: useVaultStore.getState(),
 };
 
 let stop = () => {};
@@ -41,6 +43,7 @@ beforeEach(() => {
   useArticleTabsStore.setState(initial.articles, true);
   useTerminalChatStore.setState(initial.terminal, true);
   useTeamStore.setState(initial.team, true);
+  useVaultStore.setState(initial.vault, true);
   stop = followAccount();
 });
 afterEach(() => stop());
@@ -74,6 +77,7 @@ function aAtWork() {
   useTeamStore.setState({ team: { id: "t-1", name: "Clinic" } as never, myRole: "admin", teamVaults: [{ id: "tv-1", name: "Clinic vault" } as never], members: [{ user_id: "a" } as never] });
   useTerminalChatStore.getState().start("claude");
   useTerminalChatStore.getState().attach(useTerminalChatStore.getState().openId!, "agent-term-1");
+  useVaultStore.setState({ autoConnectError: "Clinic team vault: not reachable" });
   return shelf;
 }
 
@@ -93,6 +97,7 @@ function expectNothingOfA() {
   expect(useArticleTabsStore.getState().byHost).toEqual({});
   expect(useTerminalChatStore.getState()).toMatchObject({ chats: [], openId: null });
   expect(useTeamStore.getState()).toMatchObject({ team: null, myRole: null, teamVaults: [], members: [] });
+  expect(useVaultStore.getState().autoConnectError).toBeNull();
 }
 
 describe("when the signed-in account ends", () => {

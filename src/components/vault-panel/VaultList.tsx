@@ -67,20 +67,22 @@ const newVault = () => document.dispatchEvent(new CustomEvent("conduit:new-vault
 /** The startup team vault that did not connect: why, and Retry. Without one, whether the team vaults could be read. */
 function AutoConnectError() {
   const error = useVaultStore((s) => s.autoConnectError);
-  if (!error) return <TeamVaultsFailed />;
+  if (!error) return <TeamVaultsFailed className="m-2" />;
   return (
-    <Callout
-      data-cv-auto-connect-error=""
-      tone="danger"
-      size="sm"
-      actions={
-        <Button size="sm" onClick={() => void retryStartupTeamVault()}>
-          Retry
-        </Button>
-      }
-    >
-      {error}
-    </Callout>
+    <div className="border-b border-divider px-2 py-2">
+      <Callout
+        data-cv-auto-connect-error=""
+        tone="danger"
+        size="sm"
+        actions={
+          <Button size="sm" onClick={() => void retryStartupTeamVault()}>
+            Retry
+          </Button>
+        }
+      >
+        {error}
+      </Callout>
+    </div>
   );
 }
 
@@ -101,7 +103,6 @@ function NothingOpen() {
           Open vault file
         </Button>
       </div>
-      <AutoConnectError />
     </div>
   );
 }
@@ -111,8 +112,17 @@ interface VaultListProps {
   showFavoritesOnly: boolean;
 }
 
+export default function VaultList(props: VaultListProps) {
+  return (
+    <>
+      <AutoConnectError />
+      <VaultListBody {...props} />
+    </>
+  );
+}
+
 /** The panel's body: one section per vault, or while searching, the hits of every open vault. */
-export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListProps) {
+function VaultListBody({ searchQuery, showFavoritesOnly }: VaultListProps) {
   const { sections, collapsed, toggle } = useVaultSections();
   const entriesOf = useEntriesOf();
   // The open personal vaults that unlock by themselves at start, each by its id.
@@ -159,7 +169,7 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
   const nothingOpen = sections.every((v) => v.state === "locked");
   return (
     <div data-cv-vault-sections="">
-      {nothingOpen ? <NothingOpen /> : <TeamVaultsFailed className="m-2" />}
+      {nothingOpen && <NothingOpen />}
       {menu.dialogs}
       {sections.map((vault) => {
         const trust = trustRecordOf(trusted, vault);

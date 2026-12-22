@@ -228,6 +228,20 @@ describe("a lock from the main process (window closed, screen locked, idle)", ()
 });
 
 describe("team vault open and close", () => {
+  it("opening the team vault takes down the startup connect error", async () => {
+    useVaultStore.setState({ autoConnectError: "Could not reach the server" });
+    reportOf([CLINIC], CLINIC.id);
+    await useVaultStore.getState().openTeamVault("tv-1");
+    expect(useVaultStore.getState().autoConnectError).toBeNull();
+  });
+
+  it("opening a personal vault leaves the team vault's connect error", async () => {
+    useVaultStore.setState({ autoConnectError: "Could not reach the server" });
+    reportOf([WORK], WORK.id);
+    await useVaultStore.getState().unlockVault("pw");
+    expect(useVaultStore.getState().autoConnectError).toBe("Could not reach the server");
+  });
+
   it("closing the team vault in front brings the open personal vault back to front, keeping its tabs", async () => {
     useSessionStore.setState({ sessions: [{ id: "ssh-1" } as never] });
     reportOf([WORK, CLINIC], CLINIC.id);
