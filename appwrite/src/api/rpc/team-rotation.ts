@@ -6,6 +6,7 @@ import type { Ctx } from '../context.ts';
 import type { Engine } from '../engine.ts';
 import { ApiError } from '../errors.ts';
 import type { Row } from '../filters.ts';
+import { type Effects, leaveVaults, syncVaultAccess } from '../triggers.ts';
 import { ENTRY_CIPHERS, HISTORY_CIPHERS, guardVault, staleKey, staleVault } from '../vault-version.ts';
 
 const VAULTS = tableSpec('team_vaults');
@@ -86,7 +87,7 @@ async function addWraps(engine: Engine, vault: Row, next: number, raw: unknown):
   if (members.length !== wraps.size || await ctx.uow.exists(WRAPS, [...scope, { column: 'key_version', op: 'eq', value: next }])) staleVault();
   for (const member of members) {
     const wrap = wraps.get(member.user_id as string);
-    if (!wrap || !(await ctx.isTeamMember(vault.team_id, member.user_id))) staleVault();
+    if (!wrap || !(await ctx.mayHoldVaults(vault.team_id, member.user_id))) staleVault();
     await engine.insertRow(WRAPS, {
       team_vault_id: vault.id, key_version: next, user_id: member.user_id,
       ephemeral_public_key_b64: ephemeralKey(wrap.ephemeral_public_key_b64),
@@ -129,13 +130,13 @@ async function membershipVault(ctx: Ctx, value: unknown): Promise<Row> {
   const vault = await ctx.teamVault(id);
   if (!vault) throw new ApiError('42501', 'Cannot change this vault membership.');
   await ctx.uow.guard(`team:${vault.team_id}`);
-  ctx.uow.requireSingleTransaction();
   return vault;
 }
 
 export async function addTeamVaultMember(ctx: Ctx, engine: Engine, args: Row): Promise<Row> {
   const uid = ctx.requireUid();
   const vault = await membershipVault(ctx, args.p_vault_id);
+  ctx.uow.requireSingleTransaction();
   const wrap = object(args.p_wrap, ['user_id', 'ephemeral_public_key_b64', 'encrypted_vek_b64']);
   const target = coerce(MEMBERS, 'user_id', wrap.user_id);
   const role = coerce(MEMBERS, 'role', args.p_role);
@@ -167,23 +168,15 @@ export async function createTeamVault(ctx: Ctx, engine: Engine, args: Row): Prom
   return vault;
 }
 
-export async function removeTeamVaultMember(ctx: Ctx, engine: Engine, args: Row): Promise<Row> {
+export async function removeTeamVaultMember(ctx: Ctx, fx: Effects, args: Row): Promise<Row> {
   const uid = ctx.requireUid();
   const vault = await membershipVault(ctx, args.p_vault_id);
   const target = coerce(MEMBERS, 'user_id', args.p_user_id);
-  if (typeof target !== 'string' || target === uid || !(await ctx.isVaultAdmin(vault.id, uid))) {
-    throw new ApiError('42501', 'Only a vault admin can remove another vault member.');
+  if (typeof target !== 'string' || target === uid || !(await ctx.managesVault(vault.id, uid))) {
+    throw new ApiError('42501', 'Only a vault admin on the team can remove another vault member.');
   }
-  const scope = (column: string) => [
-    { column, op: 'eq' as const, value: vault.id },
-    { column: 'user_id', op: 'eq' as const, value: target },
-  ];
-  const member = await ctx.uow.first(MEMBERS, scope('team_vault_id'));
-  if (!member) staleVault();
-  const grants = tableSpec('vault_folder_permissions');
-  for (const row of await ctx.uow.list(grants, scope('vault_id'))) await engine.deleteRow(grants, row);
-  for (const row of await ctx.uow.list(WRAPS, scope('team_vault_id'))) await engine.deleteRow(WRAPS, row);
-  await engine.deleteRow(MEMBERS, member);
-  await engine.updateRow(VAULTS, vault, { rotation_pending: true, updated_at: ctx.uow.nowIso() });
+  if ((await leaveVaults(new Set([vault.id]), target, ctx, fx)).size === 0) staleVault();
+  // Also for the last of several parts, which finds only folder limits.
+  syncVaultAccess(ctx, fx, vault.id as string);
   return { team_vault_id: vault.id, user_id: target, key_version: vault.key_version };
 }

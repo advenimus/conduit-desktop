@@ -19,6 +19,9 @@ const json = (nullable: boolean, def?: unknown, maxJsonBytes?: number): ColumnSp
 const oneOf = (values: readonly string[], def?: string, nullable = false): ColumnSpec => ({
   type: 'varchar', size: 32, nullable, oneOf: values, ...(def === undefined ? {} : { default: { kind: 'value', value: def } }),
 });
+/** How long a new device's request can be answered. The device drops its temporary key after the same time. */
+export const DEVICE_REQUEST_SECONDS = 10 * 60;
+
 const stamps = { created_at: now(), updated_at: now() } as const;
 
 const TEAM_ROLES = ['admin', 'member'] as const;
@@ -105,9 +108,9 @@ export const TABLES: readonly TableSpec[] = [
       // Nullable: teams made before the column read null, which means on, as does true.
       agent_memory_allowed: bool(true, true),
     },
-    unique: [['slug']],
-    indexes: [['owner_id'], ['stripe_subscription_id'], ['stripe_customer_id']],
-    foreignKeys: [{ column: 'owner_id', references: 'users', onDelete: 'restrict' }],
+    unique: [['slug'], ['stripe_subscription_id']],
+    indexes: [['owner_id'], ['stripe_customer_id']],
+    foreignKeys: [{ column: 'owner_id', references: 'users', onDelete: 'nobody' }],
   },
   {
     name: 'team_members',
@@ -407,7 +410,7 @@ export const TABLES: readonly TableSpec[] = [
       encrypted_private_key_b64: text(),
       ephemeral_public_key_b64: text(),
       created_at: now(),
-      expires_at: now(15 * 60),
+      expires_at: now(DEVICE_REQUEST_SECONDS),
     },
     indexes: [['user_id']],
     foreignKeys: [{ column: 'user_id', references: 'users', onDelete: 'cascade' }],

@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, expect, it } from 'vitest';
 import { Teams } from 'node-appwrite';
+import { PROJECT_ID } from '../../scripts/setup-local.ts';
 import { memberArgs } from '../team-member.ts';
 import { adminClient, cleanupUsers, ENV, makeUser, service } from './env.ts';
 
 afterAll(cleanupUsers);
 
 it('stops old writers before rekey, protects a current write and confirms access removal before dissolution', async () => {
-  expect(ENV.APPWRITE_PROJECT_ID).toBe('conduit-dev');
+  expect(ENV.APPWRITE_PROJECT_ID).toBe(PROJECT_ID);
   expect(['127.0.0.1', 'localhost']).toContain(new URL(ENV.APPWRITE_ENDPOINT!).hostname);
   const owner = await makeUser('upgrade-admin', 'team');
   const editor = await makeUser('upgrade-editor', 'team');
@@ -60,7 +61,8 @@ it('stops old writers before rekey, protects a current write and confirms access
     expect((await finish()).error?.code).toBe('40001');
     expect((await svc.rpc('remove_team_member', { ...await membership(owner.id), p_admin_id: null })).error).toBeNull();
     expect((await finish()).error).toBeNull();
-    expect((await teams.listMemberships({ teamId: vault })).memberships).toEqual([]);
+    expect((await teams.listMemberships({ teamId: vault })).memberships.map(m => m.userId)).toEqual([owner.id]);
+    expect((await owner.db.from('vault_entries').select('id').eq('id', id)).data).toEqual([{ id }]);
     expect((await svc.from('teams').select('stripe_subscription_id').eq('id', team).single()).data?.stripe_subscription_id).toBeNull();
   } finally {
     await svc.from('user_profiles').update({ primary_team_id: null }).eq('primary_team_id', team);
