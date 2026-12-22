@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { IconSlot, InlineNote, Popover, Tag } from "../ui";
 import { composerControl } from "./composerControl";
 import type { ApprovalMode } from "../../lib/chatEvents";
-import { FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
+import { FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS, modeUnderLock } from "../../lib/approvalModes";
+import { useSettingsStore } from "../../stores/settingsStore";
 import ChatModeMenu from "./ChatModeMenu";
 
 const ENDED = "This chat has ended, so its approval mode no longer changes.";
@@ -11,14 +12,16 @@ const ENDED = "This chat has ended, so its approval mode no longer changes.";
 const PLAIN_MODE: ApprovalMode = "ask_for_changes";
 
 /** The chat's approval mode, a quiet button in the message box that opens a menu. Full auto shows in the warning colour. */
-export default function ChatModeControl({ mode, disabled, onChoose }: {
+export default function ChatModeControl({ mode: set, disabled, onChoose }: {
   mode: ApprovalMode | null;
   disabled: boolean;
   onChoose: (mode: ApprovalMode) => void;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  if (mode === null) return null;
+  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
+  if (set === null) return null;
+  const mode = modeUnderLock(set, fullAutoAllowed);
   const fullAuto = mode === "full_auto";
   const shown = open && !disabled;
   return (
@@ -45,9 +48,14 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
       <Popover anchorRef={anchor} open={shown} onClose={() => setOpen(false)} padding={false}>
         <ChatModeMenu
           mode={mode}
+          fullAutoAllowed={fullAutoAllowed}
           onPick={(picked) => {
             setOpen(false);
-            if (picked !== mode) onChoose(picked);
+            if (picked !== set) onChoose(picked);
+          }}
+          onUnlock={() => {
+            setOpen(false);
+            document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "ai/agent" } }));
           }}
         />
       </Popover>
@@ -57,6 +65,8 @@ export default function ChatModeControl({ mode, disabled, onChoose }: {
 
 /** The line over the message box while a new chat is set to Full auto. */
 export function FullAutoNote() {
+  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
+  if (!fullAutoAllowed) return null;
   return (
     <InlineNote data-cv-chat-full-auto-note="" icon="alertTriangle" tone="warning" className="mb-1">
       {FULL_AUTO_NOTE}

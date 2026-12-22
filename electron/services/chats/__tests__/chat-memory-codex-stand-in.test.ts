@@ -12,7 +12,7 @@ import { findInstall } from '../../ai/providers/provider-check.js';
 import { CodexChats } from '../../ai/codex/codex-chats.js';
 import { ChatHost } from '../chat-host.js';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
-import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import type { BlockMemories } from '../../memory/memory-block.js';
 import { replyEnded } from '../../ai/codex/__tests__/codex-reply.js';
 import { createCodexStandIn, type CodexStandIn } from '../../ai/codex/__tests__/codex-stand-in.js';
@@ -60,7 +60,7 @@ function codexHost(tapes: string[], memories: () => BlockMemories) {
   );
   cleanups.push(() => chats.dispose());
   cleanups.push(() => host.closeAll());
-  const events = (): ChatEvent[] => published.map((p) => p.event);
+  const events = (): ChatEvent[] => published.map((p) => p.event).filter(isSavedEvent);
   return { s, host, events };
 }
 

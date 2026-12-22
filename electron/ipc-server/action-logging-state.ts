@@ -7,7 +7,7 @@ import { openedByAgent, type SessionRecord } from '../services/session-record.js
 import type { ActionLogging, LoggedRequest } from './action-logging.js';
 import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { parseAgentIdentity } from './agent-requests.js';
-import { requestClass } from './request-classes.js';
+import { requestClass, type RequestClassFacts } from './request-classes.js';
 import { requestTarget } from './request-detail.js';
 import { scrubberFor } from './secret-guard.js';
 import { entryNameIn, type RequestVault } from './request-vault.js';
@@ -30,11 +30,15 @@ function isOwnSession(state: ActionLoggingState, request: LoggedRequest, session
   return openedByAgent(state.mcpConnections.get(sessionId)?.origin.openedBy, agent);
 }
 
-/** `reached` is the vault the request reaches; null when the request was refused for the vault it named. */
+/**
+ * `reached` is the vault the request reaches; null when the request was refused for the vault it named.
+ * `checked` is what the gates check besides the request: the saved command it runs and the line typed before it.
+ */
 export function actionLoggingFor(
   state: ActionLoggingState,
   externalAgents: ExternalAgentsDeps,
   reached: RequestVault | null,
+  checked: Pick<RequestClassFacts, 'savedCommand' | 'typedBefore'> = {},
 ): ActionLogging {
   return {
     now: Date.now,
@@ -44,7 +48,7 @@ export function actionLoggingFor(
     admitted: (caller) => externalAgentsRefusal(caller, externalAgents) === null,
     userId: () => state.authService?.getAuthState().user?.id ?? null,
     vault: () => reached?.record() ?? null,
-    classOf: (request) => requestClass(request, { isOwnSession: (id) => isOwnSession(state, request, id) }),
+    classOf: (request) => requestClass(request, { isOwnSession: (id) => isOwnSession(state, request, id), ...checked }),
     asset: (request) => assetOf(state, reached, request),
     scrub: () => scrubberFor(reached?.reached().map((r) => r.vault) ?? []),
     write: writeAction,

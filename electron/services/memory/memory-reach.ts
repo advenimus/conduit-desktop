@@ -4,13 +4,14 @@
  */
 
 import type { SecretVault } from '../secrets/embedded-secrets.js';
+import type { ScrubVault } from '../secrets/secret-scrubber.js';
 import { ADD_TO_REACH, chooseVault, listedVaults, OUT_OF_REACH_CODE, type VaultOption } from '../../ipc-server/vault-choice.js';
 import type { MemoryAbout, MemoryEditor } from './memory-model.js';
 import type { VaultRole } from './memory-overview-model.js';
 import type { MemoryCipher } from './memory-seal.js';
 import type { MemoryUses } from './memory-uses.js';
 
-export type MemoryVault = SecretVault & MemoryCipher & { isUnlocked(): boolean };
+export type MemoryVault = SecretVault & MemoryCipher & Pick<ScrubVault, 'isUnlocked' | 'contentStamp'>;
 
 export interface MemoryVaultRef {
   readonly id: string;

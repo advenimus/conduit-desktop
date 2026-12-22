@@ -261,7 +261,7 @@ describe('the effort of a chat', () => {
 
 describe('the approval mode of a chat', () => {
   function withRules() {
-    const rules = new ChatApprovals();
+    const rules = new ChatApprovals(() => true);
     const published: ChatEventEnvelope[] = [];
     let n = 0;
     const h = new ChatHost(
@@ -312,7 +312,7 @@ describe('the approval mode of a chat', () => {
   });
 
   it('carries on a saved chat in the mode it recorded, with its This asset answers', async () => {
-    const rules = new ChatApprovals();
+    const rules = new ChatApprovals(() => true);
     const published: ChatEventEnvelope[] = [];
     const h = new ChatHost({}, (envelope) => published.push(envelope), undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, undefined, rules);
     const saved: ChatEvent[] = [
@@ -323,11 +323,11 @@ describe('the approval mode of a chat', () => {
     await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null }, saved);
     expect(rules.modeOf('saved-chat')).toBe('ask_for_changes');
     expect(rules.decide('saved-chat', { toolClass: 'act', vaultId: 'vault-a', assetId: 'entry:web-01' })).toBe('run');
-    expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'ask_for_changes' }]);
+    expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'ask_for_changes' }, { type: 'continued' }]);
   });
 
   it('carries on a saved chat from before chats had modes in Ask, and asks everything after a failed start', async () => {
-    const rules = new ChatApprovals();
+    const rules = new ChatApprovals(() => true);
     const h = new ChatHost({}, () => {}, undefined, undefined, { codex: async (chatId, emit) => new FakeChat(chatId, emit) }, undefined, rules);
     await h.resume('old-chat', 'codex', { conversationId: 'thread-1', model: null }, [{ type: 'user_message', text: 'hi' }]);
     expect(rules.modeOf('old-chat')).toBe('ask');
@@ -372,7 +372,10 @@ describe('continuing a saved chat', () => {
     expect(h.isOpen('saved-chat')).toBe(true);
     expect(h.providerOf('saved-chat')).toBe('codex');
     await h.send('saved-chat', 'carry on');
-    expect(published).toEqual([{ chatId: 'saved-chat', event: { type: 'user_message', text: 'carry on' } }]);
+    expect(published).toEqual([
+      { chatId: 'saved-chat', event: { type: 'continued' } },
+      { chatId: 'saved-chat', event: { type: 'user_message', text: 'carry on' } },
+    ]);
   });
 
   it('replaces a chat whose provider stopped, and refuses while a reply runs', async () => {

@@ -3,6 +3,8 @@ import { agentSessionTokens } from '../../services/agent-session-tokens.js';
 import { chatApprovals } from '../../services/chats/chat-approvals.js';
 import { toolCallPasses } from '../../services/chats/tool-call-passes.js';
 
+chatApprovals.followFullAutoSetting(() => true);
+
 let next = 0;
 
 /** A session token of one of Conduit's own chats, with its approvals in place as a running chat has them. */

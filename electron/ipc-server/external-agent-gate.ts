@@ -3,6 +3,7 @@
  * terminal chat. Chats Conduit runs itself pass through; their approvals are decided in the chat.
  */
 
+import { answerCovers } from '../services/ai/answered-risk.js';
 import { decideToolCall, type ApprovalMode } from '../services/ai/approval-mode.js';
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../services/approval-queue.js';
@@ -20,6 +21,10 @@ export interface ExternalAgentGateDeps {
   readonly openVault: () => QuestionVault | null;
   readonly lockedResponse: () => IpcResponse;
   readonly classOf: (request: GateRequest) => ToolClass;
+  /** The risky command the request runs, whole; null when it runs none. */
+  readonly riskyText: (request: GateRequest) => string | null;
+  /** What agents sent into the request's session so far, as a count. */
+  readonly inputs: (request: GateRequest) => number;
   readonly describe: (request: GateRequest, toolClass: ToolClass) => ToolCallDetail;
   /** The request's handler asks its own always-ask question (revealing a secret), so the gate does not ask twice. */
   readonly asksItself: (request: GateRequest) => boolean;
@@ -48,6 +53,7 @@ export async function gateExternalAgentCall(
 ): Promise<IpcResponse> {
   if (ctx.caller === 'conduit') return next();
   const toolClass = deps.classOf(request);
+  const checked = { riskyText: deps.riskyText(request), inputs: deps.inputs(request) };
   const vault = deps.openVault();
   const mode = deps.mode();
   const outcome = decideToolCall({ mode, toolClass, vaultOpen: vault !== null, covered: false });
@@ -73,6 +79,8 @@ export async function gateExternalAgentCall(
   if (answer.choice === 'deny') return deniedResponse(detail.tool, answer.note);
   // The user allowed it for the vault the question named; another vault may be open by now.
   if (deps.openVault()?.id !== (vault as QuestionVault).id) return deps.lockedResponse();
+  // The answer covers only the command the question showed, in the session as it was then.
+  if (!answerCovers(checked, { riskyText: deps.riskyText(request), inputs: deps.inputs(request) })) return gateExternalAgentCall(request, ctx, deps, next);
   return next();
 }
 

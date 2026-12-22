@@ -99,6 +99,15 @@ describe('what a paused chat says', () => {
     expect(paused?.questions.map((q) => q.id)).toEqual(['t2']);
   });
 
+  it.each([
+    ['chat_closed', ['t1']],
+    ['agent_stopped', []],
+    ['process_ended', []],
+  ] as const)('a question that went away because of %s is still open: %j', (reason, open) => {
+    const paused = pausedChat([said('hi'), call('t1'), asked('t1'), { type: 'question_taken_down', id: 't1', reason }]);
+    expect(paused?.questions.map((q) => q.id)).toEqual(open);
+  });
+
   it('has no question when the chat was working with none waiting', () => {
     expect(pausedChat([said('hi'), { type: 'text_delta', text: 'wor' }])).toEqual({ questions: [], sessions: [] });
   });

@@ -14,7 +14,7 @@ export const MODE_LABELS: Readonly<Record<ApprovalMode, string>> = {
 export const MODE_HINTS: Readonly<Record<ApprovalMode, string>> = {
   ask: 'Every action needs your OK, even looking.',
   ask_for_changes: 'Looking is free. Changing things needs your OK.',
-  full_auto: 'Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else.',
+  full_auto: 'Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else.',
 };
 
 export interface ModeOption {

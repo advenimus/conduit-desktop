@@ -2,6 +2,7 @@
 // card and the host's answers to a paired phone read the same words.
 
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
+import type { RiskReason } from '../ai/command-risk.js';
 import type { ShownReason } from '../secrets/shown-reason.js';
 import { whyItAsked } from './approval-mode-words.js';
 import { toolQuestionTitle } from './tool-actions.js';
@@ -30,10 +31,28 @@ export const SECRET_REASON_WHY: Readonly<Record<SecretReason, string>> = {
   page_given_secret: 'This page was given a secret, and a script could still read it, so this always asks.',
 };
 
-const SECRET_REASONS: ReadonlySet<string> = new Set(Object.keys(SECRET_REASON_WHY));
+/** Why a command always asks. */
+const RISK_REASON_WHY: Readonly<Record<RiskReason, string>> = {
+  wipes_disk: 'This can wipe a disk, so it always asks.',
+  deletes_data: 'This deletes data in a database, so it always asks.',
+  destroys_infrastructure: 'This destroys infrastructure or Git history, so it always asks.',
+  runs_hidden_code: 'This runs code it downloads or hides, so it always asks.',
+  deletes_files: 'This deletes files, so it always asks.',
+  cuts_access: 'This can cut off access to the machine, so it always asks.',
+  changes_users: 'This changes users or opens permissions, so it always asks.',
+  stops_service: 'This stops a service or removes containers, so it always asks.',
+  restarts: 'This restarts or shuts down the machine, so it always asks.',
+  unreadable: 'Conduit cannot tell what this command runs, so it always asks.',
+  not_checked: 'Conduit could not check this command, so it asks.',
+};
 
-function reasonWhy(reason: unknown): string | null {
-  return typeof reason === 'string' && SECRET_REASONS.has(reason) ? SECRET_REASON_WHY[reason as SecretReason] : null;
+const REASON_WHY: Readonly<Record<SecretReason | RiskReason, string>> = { ...SECRET_REASON_WHY, ...RISK_REASON_WHY };
+
+const REASONS: ReadonlySet<string> = new Set(Object.keys(REASON_WHY));
+
+/** Why a question with this reason always asks; null for a reason that has no words here. */
+export function reasonWhy(reason: unknown): string | null {
+  return typeof reason === 'string' && REASONS.has(reason) ? REASON_WHY[reason as SecretReason | RiskReason] : null;
 }
 
 export type ScheduleAction = 'create' | 'change' | 'pause' | 'resume' | 'delete';
@@ -72,9 +91,9 @@ export function questionTitle(detail: TitledDetail): string {
 export const ALWAYS_ASKS_WHY = 'This action always asks.';
 const ASKS_BEFORE = 'This chat asks before this action.';
 
-/** The card's Why row: a secret question says how the agent could see the secret, an always-ask action says it always asks, a normal one names the mode that asked. */
+/** The card's Why row: a secret question says how the agent could see the secret, a risky command what it does, an always-ask action says it always asks, a normal one names the mode that asked. */
 export function questionWhy(kind: 'normal' | 'always_ask', mode: ApprovalMode | null | undefined, detail?: { readonly reason?: unknown }): string {
-  const secret = kind === 'always_ask' ? reasonWhy(detail?.reason) : null;
-  if (secret !== null) return secret;
+  const why = kind === 'always_ask' ? reasonWhy(detail?.reason) : null;
+  if (why !== null) return why;
   return kind === 'always_ask' ? ALWAYS_ASKS_WHY : (whyItAsked(mode) ?? ASKS_BEFORE);
 }

@@ -115,6 +115,15 @@ describe('canonicalDump and digestState', () => {
     expect(canonicalDump(emptyState('a', 'b', 3))).toBe('{"devs":[],"epochs":[],"h":["a","b",3],"rows":[],"vv":[],"wraps":[]}');
   });
 
+  it('reads a state once, however often its digest is asked for', () => {
+    const s = build(BASE);
+    let reads = 0;
+    const rows = new Map(s.rows);
+    const counted: SyncState = { ...s, get rows() { reads += 1; return rows; } };
+    expect([digestState(counted), digestState(counted)]).toEqual([digestState(s), digestState(s)]);
+    expect(reads).toBe(1);
+  });
+
   it('does not depend on insertion order', () => {
     const reversed: StateSpec = {
       ...BASE,

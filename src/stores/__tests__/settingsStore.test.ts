@@ -26,3 +26,17 @@ describe("settingsStore terminal font", () => {
     expect((await loadStore({})).sessionDefaultsTerminal.fontFamily).toBe("");
   });
 });
+
+describe("settingsStore Full auto", () => {
+  it("is locked unless the saved setting is exactly true", async () => {
+    expect((await loadStore({ full_auto_allowed: true })).fullAutoAllowed).toBe(true);
+    expect((await loadStore({ full_auto_allowed: "true" })).fullAutoAllowed).toBe(false);
+    expect((await loadStore({})).fullAutoAllowed).toBe(false);
+  });
+
+  it("says external agents run as Ask for changes while they are set to a locked Full auto", async () => {
+    expect((await loadStore({ external_agent_mode: "full_auto" })).externalAgentMode).toBe("ask_for_changes");
+    expect((await loadStore({ external_agent_mode: "full_auto", full_auto_allowed: true })).externalAgentMode).toBe("full_auto");
+    expect((await loadStore({ external_agent_mode: "ask" })).externalAgentMode).toBe("ask");
+  });
+});

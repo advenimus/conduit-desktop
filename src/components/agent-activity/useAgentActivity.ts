@@ -32,8 +32,11 @@ export function mergeNewest(newest: readonly ActivityRecord[], shown: readonly A
   return [...newest, ...shown.filter((r) => !ids.has(r.id) && r.at <= oldest)];
 }
 
-/** One filtered view of the log: the newest page, older pages on request, and the newest again when agents act. */
-export function useAgentActivity(query: ActivityQuery): AgentActivityState {
+/**
+ * One filtered view of the log: the newest page, older pages on request, and the newest again when agents
+ * act. Main filters the whole log for each read, so while not `active` it waits and reads once on its way back.
+ */
+export function useAgentActivity(query: ActivityQuery, active: boolean): AgentActivityState {
   const [data, setData] = useState<AgentActivityResponse | null>(null);
   const [items, setItems] = useState<readonly ActivityRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +85,15 @@ export function useAgentActivity(query: ActivityQuery): AgentActivityState {
     reload();
   }, [reload, unlocked]);
 
-  useEffect(() => listenSync(ACTIVITY_CHANGED_EVENT, () => void fetchNewest((page) => setItems((shown) => mergeNewest(page, shown)))), [fetchNewest]);
+  const missed = useRef(false);
+  const update = useCallback(() => {
+    missed.current = !active;
+    if (active) void fetchNewest((page) => setItems((shown) => mergeNewest(page, shown)));
+  }, [active, fetchNewest]);
+  useEffect(() => listenSync(ACTIVITY_CHANGED_EVENT, update), [update]);
+  useEffect(() => {
+    if (missed.current) update();
+  }, [update]);
 
   const count = useRef(0);
   count.current = items.length;

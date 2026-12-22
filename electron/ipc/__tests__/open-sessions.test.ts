@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 
-const { listOpenSessions, pushOpenSessions, sessionsOpenedByUser, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
+const { listOpenSessions, pushOpenSessions, sessionsOpenedByUser, takeOverSession, OPEN_SESSIONS_CHANGED_EVENT } = await import('../open-sessions.js');
 const { MANUAL, SessionRegistry, externalAgent } = await import('../../services/session-record.js');
 const { SessionDrivers } = await import('../../services/session-drivers.js');
+const { ApprovalQueue } = await import('../../services/approval-queue.js');
+const { runInSession } = await import('../../services/request-caller.js');
 const { setChatTitleSource } = await import('../../services/chats/chat-title-now.js');
 import type { SessionOrigin, SessionRecord } from '../../services/session-record.js';
 
@@ -100,6 +102,27 @@ describe('Take over in the list', () => {
     drivers.handBack('s-1');
     expect(send).toHaveBeenLastCalledWith(OPEN_SESSIONS_CHANGED_EVENT, [expect.objectContaining({ sessionId: 's-1', takenOver: false })]);
     expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes down the questions that wait for that session, and none when it is not an agent\'s', async () => {
+    const mcpConnections = new SessionRegistry();
+    const state = { sessionDrivers: new SessionDrivers(mcpConnections), approvalQueue: new ApprovalQueue() };
+    mcpConnections.register(record('s-1', 'nas-01', 'ssh', { vault: personal, entryId: 'e-1', openedBy: agent }));
+    mcpConnections.register(record('mine', 'nas-02', 'ssh', { vault: personal, entryId: 'e-2', openedBy: MANUAL }));
+    const ask = (sessionId: string) => runInSession(sessionId, () => state.approvalQueue.ask({
+      kind: 'always_ask',
+      vault: { id: 'lineage-1', name: 'Work' },
+      agent_name: 'Claude Code',
+      detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'always-ask', target: sessionId, summary: 'reboot' },
+    }));
+    const asked = ask('s-1');
+    void ask('mine');
+
+    expect(takeOverSession(state, 'mine')).toBe(false);
+    expect(state.approvalQueue.listPending()).toHaveLength(2);
+    expect(takeOverSession(state, 's-1')).toBe(true);
+    expect(await asked).toEqual({ choice: 'deny', note: expect.stringContaining('took over this session') });
+    expect(state.approvalQueue.listPending().map((q) => (q.detail as { target?: string }).target)).toEqual(['mine']);
   });
 });
 

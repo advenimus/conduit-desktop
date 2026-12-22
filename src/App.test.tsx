@@ -124,6 +124,9 @@ describe("App main layout and banners", () => {
     const reconnect = screen.getByRole("button", { name: "Reconnect" });
     expect(banner.contains(reconnect)).toBe(true);
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(0);
+    const top = [...document.querySelector("[data-cv-top-banners]")!.children];
+    expect(top).toEqual([banner]);
+    expect(banner).toHaveAttribute("data-cv-top-banner");
   });
 
   it("shows the same offline banner with no vault open in cached mode", async () => {

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
 import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
 import { sessionCopyStep, type SavedCopy } from '../secure-store/key-store-rule.js';
+import { overwriteFileAtomic } from '../sync/paths.js';
 
 function removeFile(file: string): void {
   if (fs.existsSync(file)) fs.unlinkSync(file);
@@ -38,7 +39,7 @@ export async function writeSessionFile(
   const bytes = await sealSecret(store, text);
   if (!stillWanted()) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, bytes);
+  overwriteFileAtomic(file, bytes);
 }
 
 /** The saved text, or null when there is none or it was removed. Rejects when the file cannot be opened. */
@@ -50,5 +51,5 @@ export async function readSessionFile(store: KeyStoreSource, platform: NodeJS.Pl
     console.info('[auth] a saved session the key store does not protect was removed');
     return null;
   }
-  return openSecret(store, raw, (sealed) => fs.writeFileSync(file, sealed));
+  return openSecret(store, raw, (sealed) => overwriteFileAtomic(file, sealed));
 }

@@ -170,9 +170,17 @@ export interface QuestionToolDetail {
   summary: string | null;
 }
 
+/**
+ * What the window is told as it happens: the chat's events, and `continued`, a saved chat open here again.
+ * That one is never saved, so a paired phone, which is sent only saved events, never gets it.
+ */
+export type LiveChatEvent = ChatEvent | { type: 'continued' };
+
+export const isSavedEvent = (event: LiveChatEvent): event is ChatEvent => event.type !== 'continued';
+
 export interface ChatEventEnvelope {
   chatId: string;
-  event: ChatEvent;
+  event: LiveChatEvent;
   /** The event's number in its chat, counted over this run of the app, as the window is sent it. */
   seq?: number;
 }
@@ -327,14 +335,14 @@ function errorNote(text: string, detail: string | undefined): Omit<Extract<ChatM
 }
 
 /** The transcript after the event; once no reply runs, no call shows as running. */
-export function applyChatEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
-  const note = changeNote(t, event);
+export function applyChatEvent(t: ChatTranscript, event: LiveChatEvent): ChatTranscript {
+  const note = isSavedEvent(event) ? changeNote(t, event) : null;
   const folded = foldEvent(t, event);
   const next = note === null ? folded : withMessage(folded, { role: 'note', tone: 'info', text: note });
   return next.running ? next : cutOff(next);
 }
 
-function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
+function foldEvent(t: ChatTranscript, event: LiveChatEvent): ChatTranscript {
   switch (event.type) {
     case 'user_message':
       return {
@@ -373,6 +381,8 @@ function foldEvent(t: ChatTranscript, event: ChatEvent): ChatTranscript {
       const ended = { ...t, running: false, ended: true };
       return event.message ? withMessage(ended, errorNote(event.message, event.detail)) : ended;
     }
+    case 'continued':
+      return { ...t, ended: false };
     // The model the conversation runs on: a Codex chat never lists models, so this is how a saved one knows its own.
     case 'conversation':
       return { ...t, model: event.model, continuable: true };
@@ -449,6 +459,11 @@ export function withoutScreenshots(t: ChatTranscript): ChatTranscript {
   return { ...t, messages: t.messages.map(change) };
 }
 
-export function applyChatEvents(t: ChatTranscript, events: readonly ChatEvent[]): ChatTranscript {
+export function applyChatEvents(t: ChatTranscript, events: readonly LiveChatEvent[]): ChatTranscript {
   return events.reduce(applyChatEvent, t);
+}
+
+/** A saved chat's transcript, ended unless the chat is open here: Continue records nothing, so an old end stays in the record. */
+export function endedUnlessLive(t: ChatTranscript, live: boolean): ChatTranscript {
+  return live ? { ...t, ended: false } : applyChatEvent(t, { type: 'ended' });
 }

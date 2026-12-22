@@ -39,4 +39,16 @@ export function fakeSecureStore() {
   return s satisfies SecureStore & Record<string, unknown>;
 }
 
+/** The key store does not answer the next seals until the returned function is called. */
+export function keyStoreHangs(store: FakeSecureStore): () => void {
+  const seal = store.encryptStringAsync;
+  let answer = (): void => {};
+  const answered = new Promise<void>((resolve) => { answer = resolve; });
+  store.encryptStringAsync = async (plain) => {
+    await answered;
+    return seal(plain);
+  };
+  return () => answer();
+}
+
 export type FakeSecureStore = ReturnType<typeof fakeSecureStore>;

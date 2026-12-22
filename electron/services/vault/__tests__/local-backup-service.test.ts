@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SnapshotWriter } from '../backup-snapshot.js';
+import { snapshotOf } from './key-being-made.js';
 
 vi.mock('../../state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 
@@ -36,7 +38,7 @@ describe('LocalBackupService', () => {
     });
     await service.backupNow();
     const [backup] = service.listBackups();
-    expect(decryptFromLocalBackup(fs.readFileSync(backup.fullPath), 'pw').toString()).toBe('working copy');
+    expect((await decryptFromLocalBackup(fs.readFileSync(backup.fullPath), 'pw')).toString()).toBe('working copy');
     service.disable();
   });
 
@@ -48,8 +50,72 @@ describe('LocalBackupService', () => {
     service.configure({ masterPassword: 'pw', vaultPath, enabled: true, backupPath, retentionDays: 30 });
     await service.backupNow();
     const [backup] = service.listBackups();
-    expect(decryptFromLocalBackup(fs.readFileSync(backup.fullPath), 'pw').toString()).toBe('private file');
+    expect((await decryptFromLocalBackup(fs.readFileSync(backup.fullPath), 'pw')).toString()).toBe('private file');
     service.disable();
+  });
+});
+
+describe('a local backup while its key is being made', () => {
+  const backupPath = () => path.join(root, 'backups');
+  const configure = (service: InstanceType<typeof LocalBackupService>, masterPassword: string, snapshot: SnapshotWriter) =>
+    service.configure({ masterPassword, vaultPath: path.join(root, 'v.conduit'), enabled: true, backupPath: backupPath(), retentionDays: 30, snapshot });
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it('is not written when the vault locks, and backup stays off', async () => {
+    const service = new LocalBackupService();
+    const { snapshot, keyBeingMade } = snapshotOf('x');
+    configure(service, 'pw', snapshot);
+    const done = service.backupNow();
+    await keyBeingMade();
+    service.disable();
+    await done;
+    expect(fs.readdirSync(backupPath())).toEqual([]);
+    expect(service.getState()).toMatchObject({ enabled: false, status: 'disabled' });
+  });
+
+  it('is made again under the new password when it changes', async () => {
+    const service = new LocalBackupService();
+    const { snapshot, keyBeingMade } = snapshotOf('x');
+    configure(service, 'pw', snapshot);
+    const done = service.backupNow();
+    await keyBeingMade();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      configure(service, 'new-pw', snapshot);
+      await done;
+      expect(service.listBackups()).toEqual([]);
+      vi.advanceTimersByTime(6_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(service.listBackups()).toHaveLength(1));
+    const [backup] = service.listBackups();
+    expect((await decryptFromLocalBackup(fs.readFileSync(backup.fullPath), 'new-pw')).toString()).toBe('x');
+    service.disable();
+  });
+});
+
+describe('several backups of one vault at once', () => {
+  it('leave the newest one in the file they share', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const service = new LocalBackupService();
+      let reads = 0;
+      const snapshot: SnapshotWriter = async (t) => fs.writeFileSync(t, `read ${(reads += 1)}`);
+      service.configure({ masterPassword: 'pw', vaultPath: path.join(root, 'v.conduit'), enabled: true, backupPath: path.join(root, 'backups'), retentionDays: 30, snapshot });
+      for (let round = 0; round < 4; round += 1) {
+        await Promise.all([service.backupNow(), service.backupNow(), service.backupNow()]);
+        const [backup, ...others] = service.listBackups();
+        expect(others).toEqual([]);
+        expect((await decryptFromLocalBackup(fs.readFileSync(backup.fullPath), 'pw')).toString()).toBe(`read ${reads}`);
+      }
+      service.disable();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -71,8 +137,8 @@ describe('local backups of several open vaults in one folder', () => {
     const [ofA] = a.listBackups();
     const [ofB] = b.listBackups();
     expect(a.listBackups()).toHaveLength(1);
-    expect(decryptFromLocalBackup(fs.readFileSync(ofA.fullPath), 'pw-vault-a').toString()).toBe('vault A');
-    expect(decryptFromLocalBackup(fs.readFileSync(ofB.fullPath), 'pw-vault-b').toString()).toBe('vault B');
+    expect((await decryptFromLocalBackup(fs.readFileSync(ofA.fullPath), 'pw-vault-a')).toString()).toBe('vault A');
+    expect((await decryptFromLocalBackup(fs.readFileSync(ofB.fullPath), 'pw-vault-b')).toString()).toBe('vault B');
     a.disable();
     b.disable();
   });

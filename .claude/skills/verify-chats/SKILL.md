@@ -1,6 +1,6 @@
 ---
 name: verify-chats
-description: Run only the live chats suite (native Claude and Codex chats, always on the provider stand-ins, never the real Claude Code or Codex) against the real Conduit app. Use after changing chats, the Claude or Codex engines, the provider install and sign-in checks, chat saving, restart recovery, rewind, locking a vault a chat uses, or the provider stand-ins, or when asked to verify chats live. Fully isolated; takes about 2 minutes.
+description: Run only the live chats suite (native Claude and Codex chats, always on the provider stand-ins, never the real Claude Code or Codex) against the real Conduit app. Use after changing chats, the Claude or Codex engines, the provider install and sign-in checks, chat saving, restart recovery, rewind, locking a vault a chat uses, or the provider stand-ins, or when asked to verify chats live. Fully isolated; takes about 3 minutes.
 ---
 
 # /verify-chats: chats suite
@@ -42,6 +42,7 @@ is the `verify` skill.
 | `chat-sessions-in-chat-tab` | runs | A session a chat's own agent opens is a sub-tab of the Chat tab with a row under its chat, shown beside the chat or one at a time when narrow; Pop out makes it a pane tab and Back to chat puts it back. |
 | `thinking-inline` | runs | A Codex chat (`codex-thinking`) and a Claude chat (`thinking-text`) each start their reply with a folded Thinking row that opens to the thinking text, Markdown read; the reply text is the reply alone; after a restart the saved Claude chat holds the thinking text whole and shows the same row. |
 | `chats-named-after-first-message` | runs | With "Name chats automatically" on (the other scenarios run with it off), a Claude chat's reply comes while its name is still being made (held by the stand-in); the row and header then reveal the stand-in's name once (photographed at four points); a rename made while the second chat's name is being made wins and the made name is dropped; a Codex chat is named on a `codex app-server` of its own under a permission profile that denies every path, on one ephemeral thread on gpt-6-luna at low effort; after a restart the names stay and no chat is named again. |
+| `stays-fast-and-in-place` | runs | Beside a reply 200 tool calls long, the user allows a question in the chat and the agent prints 400 lines into a shell out of sight, one never shown, one that gave up its place on the graphics card and one that lost the card on screen, while the reply streams and the user types and scrolls: the window is never at work for more than 100 ms at a time. The chat then stays put 3px above its end and after a slow scroll of 1px at a time, keeps its place hidden and shown again, ends a jump at the latest words, stays at its end when a shell beside it makes it narrower and follows the reply again once the user answers a question they jumped to. Opened again after a new chat, it draws at most 60 blocks at its end, the window at work for no more than 100 ms at a time (the middle of three switches); one flick to the very top and then the wheel, while words arrive, reach the first message with older messages coming above and no row jumping, and a tool row the user opened stays open when the reply ends. |
 
 The chat checks of the `approvals` and `external-agents` suites (`verify-agents`) follow the same rule.
 
@@ -76,7 +77,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 2 minutes with setup (about 8 s of build and Vite, then 27 scenarios of a few seconds each).
+About 3 minutes with setup (about 8 s of build and Vite, then 28 scenarios of a few seconds each).
 
 ## When something fails
 

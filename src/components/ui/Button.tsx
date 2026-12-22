@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef } from "react";
-import { LoaderIcon } from "../../lib/icons";
 import { COLOR_TRANSITION, cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
+import { Spinner } from "./Spinner";
 
 export type ButtonVariant = "primary" | "secondary" | "neutral-strong" | "ghost" | "ghost-danger" | "danger" | "link";
 export type ButtonSize = "sm" | "md" | "lg";
@@ -61,7 +61,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const leading = loading ? (
-    <LoaderIcon size={16} className="shrink-0 animate-spin" />
+    <Spinner className="shrink-0" />
   ) : icon ? (
     <IconSlot icon={icon} size={16} className="shrink-0" />
   ) : null;

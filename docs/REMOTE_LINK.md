@@ -328,7 +328,9 @@ then offers no model or effort and the chat starts on the host's defaults.
 The rest is the desktop start view's words, so the two cannot drift (older hosts leave each out; the
 phone then keeps its own):
 
-- `modes`: the approval modes in menu order, each with its name and one-line hint.
+- `modes`: the approval modes in menu order, each with its name and one-line hint. While Full auto is
+  locked in the host's Settings it is not in the list, and `approvalMode` is never `full_auto`: offer
+  only the modes listed. Older hosts always list all three.
 - `examples`: the three things to ask; a tap fills the message box.
 - `blocked`: per provider, the title of the start view's warning when Claude Code or Codex is not
   installed, too old or not signed in (`"Claude Code is not installed"`, `"… needs an update"`,
@@ -402,11 +404,18 @@ No arguments. Result:
   `type_secret` has `secrets` (each with `target_name`, `owner_name` and `part`) and `destination`
   (`name`, `kind`, `connection_type`, `address`), and `reason` when every secret goes to its own
   asset but the agent could read it back there (`command`, `terminal`, `screen`, `field` or
-  `page_script`; absent: off its asset, and from older hosts). A `tool_call` that reads a page a
+  `page_script`; absent: off its asset, and from older hosts), and `summary` and `summary_cut`, read as
+  a `tool_call`'s: the text the secret is typed in, with the line gathered so far and the secret's ref
+  in place of its value (absent for a new connection and from older hosts). A `tool_call` that reads a page a
   secret was typed into, or sends it input that could copy its text out (copy keys, a drag), or sends
   input that could paste (paste keys, a right or middle click, a drag) to any tab of a web session
   while a page of it holds a secret, carries `reason` `page_has_secret`; a page script on a page given a
-  secret carries `page_given_secret`. The phone shows the host's `title` and
+  secret carries `page_given_secret`. A `tool_call` that runs a risky command, or types one into a session,
+  is `always_ask` and carries the kind of risk as `reason`: `deletes_files`, `wipes_disk`, `restarts`,
+  `stops_service`, `cuts_access`, `changes_users`, `deletes_data`, `runs_hidden_code`,
+  `destroys_infrastructure`, `unreadable` (the text does not say what runs) or `not_checked` (the check
+  itself failed). Its `summary` is the whole command, with the line gathered so far for text typed in
+  parts. The phone shows the host's `title` and
   `why`, which say this in the desktop's words; an unknown `reason` is ignored. `summary` is the whole command, text or address,
   never cut. `summary_cut` is true when it is longer than 300 characters (absent from older hosts:
   read it as false). A view that shows only part of `summary` (a list row, a notification) says the
@@ -484,7 +493,7 @@ in the background, fails on the phone and never goes.
 ### `chat.start`
 
 Arguments: `provider` (`claude` or `codex`), optional `approvalMode` (`ask`, `ask_for_changes`,
-`full_auto`; default `host.info`'s), optional `reach` (`"all"`, or a list of open vault ids from
+`full_auto`, which starts as `ask_for_changes` while the host has Full auto locked; default `host.info`'s), optional `reach` (`"all"`, or a list of open vault ids from
 `host.info`; default every open vault, including vaults opened later), optional `model` (a row's
 `value` from `host.info` `models`; `null` is the provider's Default), optional `effort` (a level the
 model takes, or `null` for the default), optional `memoryOff` (true: the chat neither reads nor saves memories, as the desktop's "Don't use
@@ -635,7 +644,8 @@ The header and banner part, read as the desktop's chat pane reads them (older ho
   (Settings, Memory turns memory off for every chat) or `on`. The header shows "Memory off" for
   either off value.
 - `title`: the chat list's title (the user's name for it, else the name a small model made from its first message, else the first line of its first message without its closing punctuation), or `Chat`. A first line longer than 80 UTF-16 units is cut on a word: at its last whitespace within the first 81 units (so a word that ends at 80 stays whole), or at 80 when one word runs past that (never inside a surrogate pair); closing punctuation and spaces left at the cut are dropped and "…" follows. The rule is `messageTitle` in `electron/services/chats/chat-name.ts`, with vectors shared with the phone in `electron/services/chats/__vectors__/chat-titles.json`.
-- `modes`: as `host.info`'s.
+- `modes`: as `host.info`'s, so without Full auto while the host has it locked. `approvalMode` then
+  reads `ask_for_changes` for a chat last in Full auto, which is how it runs.
 - `paused`: the paused banner's title and lines, built by the desktop banner's own word module
   (`electron/services/chats/paused-words.ts`), or null. `vault` names the vault a lock paused the chat
   for and whether it is open again; null when Conduit closing paused it. The phone shows "Unlock
@@ -655,7 +665,9 @@ Arguments: `chatId` and one of `model` (a row `value` of the chat's own group), 
 ids of the vaults to reach: open ones, and chosen ones the chat already reaches while they are not
 open). Each goes through the same code as the desktop's message box: the chat must run on the host
 (`failed`, "This chat is not open.", otherwise), the provider and model must take the change, and a mode
-becomes the one used last. Answers `{}`; the chat then records the change as an event (`model`,
+becomes the one used last. `full_auto` while the host has it locked is `failed`, "Full auto is locked.
+Allow it in Settings, Chats and agents.": only the host's own Settings window allows it. When the user
+locks it, an open chat in Full auto records an `approval_mode` event with `ask_for_changes`. Answers `{}`; the chat then records the change as an event (`model`,
 `effort`, `approval_mode`, `vault_reach`), so every screen shows it.
 
 ### `chat.continue`
@@ -717,7 +729,8 @@ No arguments. The signed-in account's scheduled chats, oldest first:
 run starts on and `effort` its effort (`low` to `max`); null for either is the provider's default,
 and older hosts may leave `effort` out: read it as null. The phone shows them as the desktop's
 Scheduled card does: the model's name, and the effort only when it is not the provider's default
-("Opus · High"). `timing` is as the desktop keeps it: `daily` (`hour`, `minute`), `weekly` (`weekday`
+("Opus · High"). `approvalMode` is the mode the scheduled chat is set to: one that reads `full_auto` while
+the host has Full auto locked runs as `ask_for_changes`. `timing` is as the desktop keeps it: `daily` (`hour`, `minute`), `weekly` (`weekday`
 0 to 6, `hour`, `minute`), `monthly` (`day` 1 to 31, `hour`, `minute`), or `hours` (`every` and
 `from`). `waiting` says what a due run waits for: `{"on":"vaults","vaults":[...]}`,
 `{"on":"any_vault"}`, `{"on":"previous_run","chatId":"…"}` or `{"on":"plan"}` (the plan does not run
@@ -852,7 +865,7 @@ only.
 
 ## Answering a question
 
-Normal questions take one tap on the phone. Always-ask questions (deleting an entry, revealing a
+Normal questions take one tap on the phone. Always-ask questions (running a risky command, deleting an entry, revealing a
 secret, typing a secret outside its own asset, creating or changing a scheduled chat) need Face ID or Touch ID, or
 the phone's passcode, each time.
 

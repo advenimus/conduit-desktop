@@ -14,14 +14,16 @@ import { isVaultOpenIn } from '../chats/app-vault-lock-pause.js';
 import { vaultNameOf } from '../vault-name.js';
 import { createScheduledChatsStore } from './scheduled-chats-store.js';
 import { SCHEDULED_CHANGED_EVENT } from './scheduled-view.js';
-import { Scheduler } from './scheduler.js';
+import { Scheduler, type ScheduledChatsStore } from './scheduler.js';
 import { appPlanCheck } from './app-plan-check.js';
 import type { ScheduledIpcDeps } from '../../ipc/scheduled.js';
+import { fullAutoAllowed } from '../../ipc/settings.js';
 import { outsideWindowUnlockWaits } from '../../ipc/tray.js';
 
 export const SCHEDULED_CHATS_DIR = path.join('chats', 'scheduled');
 const LOG = '[scheduled]';
 
+let store: ScheduledChatsStore | null = null;
 let scheduler: Scheduler | null = null;
 const changeListeners = new Set<() => void>();
 
@@ -31,16 +33,21 @@ export function onScheduledChanged(listener: () => void): () => void {
   return () => changeListeners.delete(listener);
 }
 
+export function appScheduledChatsStore(): ScheduledChatsStore {
+  store ??= createScheduledChatsStore({
+    secureStore: safeStorage,
+    // The same check the saved chats use: no OS keyring (or a weak one) means nothing is saved.
+    storeUsable: async () => (await getAutoUnlockStore().status()).usable,
+    dir: () => path.join(getDataDir(), SCHEDULED_CHATS_DIR),
+  });
+  return store;
+}
+
 export function appScheduler(): Scheduler {
   if (scheduler) return scheduler;
   const state = AppState.getInstance();
   scheduler = new Scheduler({
-    store: createScheduledChatsStore({
-      secureStore: safeStorage,
-      // The same check the saved chats use: no OS keyring (or a weak one) means nothing is saved.
-      storeUsable: async () => (await getAutoUnlockStore().status()).usable,
-      dir: () => path.join(getDataDir(), SCHEDULED_CHATS_DIR),
-    }),
+    store: appScheduledChatsStore(),
     host: state.chatHost,
     now: () => Date.now(),
     newId: randomUUID,
@@ -70,6 +77,7 @@ export function appScheduledDeps(): ScheduledIpcDeps {
       return open === null ? null : vaultNameOf(open);
     },
     now: () => Date.now(),
+    fullAutoAllowed,
   };
 }
 

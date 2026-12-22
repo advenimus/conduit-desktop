@@ -48,9 +48,10 @@ vi.mock('../team-trust-ipc.js', async () => {
 });
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
-const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
-const { registerVaultTrustHandlers, isVaultTrusted, VAULT_TRUST_CHANGED_EVENT, VAULT_TRUST_ENDED_EVENT } = await import('../vault-trust.js');
+const { agentRulesKeyFile, checkAgentRules, readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
+const { registerVaultTrustHandlers, isVaultTrusted, noteAgentUse, VAULT_TRUST_CHANGED_EVENT, VAULT_TRUST_ENDED_EVENT } = await import('../vault-trust.js');
 const { teamTrust } = await import('../team-trust-ipc.js');
+const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 registerSettingsHandlers();
 registerVaultTrustHandlers();
 
@@ -205,6 +206,27 @@ describe('a team vault', () => {
     expect(audit.logAudit).not.toHaveBeenCalled();
   });
 
+  it('is neither trusted nor saved as trusted before the server took the audit row', async () => {
+    team('tv-1');
+    let took = (): void => {};
+    audit.recordAudit.mockImplementationOnce(() => new Promise<undefined>((resolve) => { took = () => resolve(undefined); }));
+    const granting = call('vault_trust_grant', { vaultId: 'tv-1' });
+    await vi.waitFor(() => expect(audit.recordAudit).toHaveBeenCalled());
+    expect(isVaultTrusted('tv-1')).toBe(false);
+    expect(fs.readFileSync(path.join(dataDir.current, 'settings.json'), 'utf-8')).not.toContain('tv-1');
+    took();
+    await granting;
+    expect(isVaultTrusted('tv-1')).toBe(true);
+  });
+
+  it('is told to the team audit log as removed when it locked before the trust could be written', async () => {
+    team('tv-1');
+    audit.recordAudit.mockImplementationOnce(async () => { world.open.delete('tv-1'); return undefined; });
+    await expect(call('vault_trust_grant', { vaultId: 'tv-1' })).rejects.toThrow();
+    expect(isVaultTrusted('tv-1')).toBe(false);
+    expect(audit.logAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'vault_trust_removed', targetId: 'tv-1' }));
+  });
+
   it("is not trusted when the grant's audit row cannot reach the server", async () => {
     team('tv-1');
     audit.recordAudit.mockRejectedValueOnce(new Error('offline'));
@@ -265,5 +287,100 @@ describe('a team vault', () => {
   audit.recordAudit.mockResolvedValue(undefined);
     await call('vault_trust_remove', { vaultId: 'lin-1' });
     expect(audit.logAudit).not.toHaveBeenCalled();
+  });
+});
+
+describe('trust while the key of the agent settings does not open', () => {
+  const UNTIL_QUIT = { title: 'Agent settings last until Conduit quits' };
+  const SAVED = { vaultId: 'lin-9', kind: 'personal' as const, path: '/vaults/old.conduit', grantedAt: Date.now(), accountId: 'user-a', usedAt: null };
+  const takeNote = () => call('agent_rules_note_take');
+  const grant = (password = PASSWORD) => call('vault_trust_grant', { vaultId: 'lin-1', password });
+  const onDisk = () => fs.readFileSync(path.join(dataDir.current, 'settings.json'), 'utf-8');
+  let store: ReturnType<typeof fakeSecureStore>;
+
+  /** Conduit starts again: the agent settings are read from the file and checked. */
+  async function nextStart(): Promise<void> {
+    await checkAgentRules({ secureStore: store, storeUsable: async () => true, keyFile: agentRulesKeyFile, fullAutoInChats: async () => false });
+  }
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    store = fakeSecureStore();
+    await nextStart();
+    writeSettings({ ...readSettings(), trusted_vaults: [SAVED] });
+    store.decryptFails = true;
+    await nextStart();
+    await takeNote();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lasts across a restart, under a new key, and says nothing', async () => {
+    await grant();
+    expect(await takeNote()).toBeNull();
+    store.decryptFails = false;
+    await nextStart();
+    expect(readSettings().trusted_vaults.map((r) => r.vaultId)).toEqual(['lin-1']);
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('says that it lasts until Conduit quits when no new key can be made', async () => {
+    store.encryptFails = true;
+    await grant();
+    expect(isVaultTrusted('lin-1')).toBe(true);
+    expect(await takeNote()).toMatchObject(UNTIL_QUIT);
+  });
+
+  it('taken away holds at the next start too', async () => {
+    store.encryptFails = true;
+    await grant();
+    await takeNote();
+    store.encryptFails = false;
+    await call('vault_trust_remove', { vaultId: 'lin-1' });
+    expect(await takeNote()).toBeNull();
+    store.decryptFails = false;
+    await nextStart();
+    expect(readSettings().trusted_vaults).toEqual([]);
+  });
+
+  it('says so when taking it away does not hold at the next start', async () => {
+    store.encryptFails = true;
+    await grant();
+    await takeNote();
+    await call('vault_trust_remove', { vaultId: 'lin-1' });
+    expect(isVaultTrusted('lin-1')).toBe(false);
+    expect(await takeNote()).toMatchObject(UNTIL_QUIT);
+  });
+
+  it('a wrong password leaves the saved settings and their key as they were', async () => {
+    const before = snapshot();
+    await expect(grant('nope')).rejects.toThrow("That password didn't work.");
+    expect(snapshot()).toEqual(before);
+    expect(await takeNote()).toBeNull();
+  });
+
+  it('trusts nothing when the vault locks while the new key is made', async () => {
+    const seal = store.encryptStringAsync;
+    store.encryptStringAsync = async (plain) => {
+      world.open.clear();
+      return seal(plain);
+    };
+    await expect(grant()).rejects.toThrow();
+    expect(readSettings().trusted_vaults).toEqual([]);
+  });
+
+  it('an agent using a trusted vault makes no new key and shows no note', async () => {
+    store.encryptFails = true;
+    await grant();
+    await takeNote();
+    store.encryptFails = false;
+    const kept = JSON.parse(onDisk()).agent_rules_tag;
+    const seals = store.seals;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000);
+    noteAgentUse(['lin-1']);
+    expect(readSettings().trusted_vaults[0].usedAt).toBe(Date.now());
+    expect(store.seals).toBe(seals);
+    expect(JSON.parse(onDisk()).agent_rules_tag).toBe(kept);
+    expect(await takeNote()).toBeNull();
   });
 });

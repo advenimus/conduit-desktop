@@ -74,34 +74,37 @@ export interface ActivityPage {
 
 const agentKey = (r: ActionRecord) => r.agent.name ?? '';
 
+const chatOf = (r: ActionRecord, viewer: ActivityViewer) => (r.chat_id === null ? undefined : viewer.chats?.get(r.chat_id));
+
 function itemOf(r: ActionRecord, viewer: ActivityViewer): ActivityItem {
-  const chat = r.chat_id === null ? undefined : viewer.chats?.get(r.chat_id);
+  const chat = chatOf(r, viewer);
   return { ...r, kinds: kindsOf(r, chat?.scheduled ?? false), outcome: outcomeOf(r), was_asked: wasAsked(r), chat_title: chat?.title ?? null };
 }
 
-function matches(item: ActivityItem, filter: ActivityFilter): boolean {
-  if (filter.vaultId !== null && (item.vault?.id ?? NO_VAULT) !== filter.vaultId) return false;
-  if (filter.agent !== null && agentKey(item) !== filter.agent) return false;
-  if (filter.provider !== null && item.provider !== filter.provider) return false;
-  if (filter.outcome !== null && item.outcome !== filter.outcome) return false;
-  if (filter.asked && !item.was_asked) return false;
-  if (filter.kind !== null && !item.kinds.includes(filter.kind)) return false;
-  if (filter.chatId !== null && item.chat_id !== filter.chatId) return false;
-  if (filter.search === '') return true;
-  const text = searchText(item, item.chat_title);
-  return filter.search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+function matches(r: ActionRecord, filter: ActivityFilter, words: readonly string[], viewer: ActivityViewer): boolean {
+  if (filter.vaultId !== null && (r.vault?.id ?? NO_VAULT) !== filter.vaultId) return false;
+  if (filter.agent !== null && agentKey(r) !== filter.agent) return false;
+  if (filter.provider !== null && r.provider !== filter.provider) return false;
+  if (filter.outcome !== null && outcomeOf(r) !== filter.outcome) return false;
+  if (filter.asked && !wasAsked(r)) return false;
+  if (filter.kind !== null && !kindsOf(r, chatOf(r, viewer)?.scheduled ?? false).includes(filter.kind)) return false;
+  if (filter.chatId !== null && r.chat_id !== filter.chatId) return false;
+  if (words.length === 0) return true;
+  const text = searchText(r, chatOf(r, viewer)?.title ?? null);
+  return words.every((word) => text.includes(word));
 }
 
 export function pageOfActivity(records: readonly ActionRecord[], filter: ActivityFilter, viewer: ActivityViewer): ActivityPage {
   const own = records.filter((r) => r.user_id === viewer.userId);
   const visible = own.filter((r) => r.vault === null || viewer.openVaultIds.has(r.vault.id));
   const newestFirst = [...visible].sort((a, b) => b.at - a.at);
-  const shown = newestFirst.map((r) => itemOf(r, viewer)).filter((item) => matches(item, filter));
+  const words = filter.search === '' ? [] : filter.search.toLowerCase().split(/\s+/);
+  const shown = newestFirst.filter((r) => matches(r, filter, words, viewer));
   const vaults = new Map<string, string>();
   for (const r of newestFirst) if (r.vault && !vaults.has(r.vault.id)) vaults.set(r.vault.id, r.vault.name);
   const providers = new Set(newestFirst.map((r) => r.provider));
   return {
-    items: shown.slice(filter.offset, filter.offset + filter.limit),
+    items: shown.slice(filter.offset, filter.offset + filter.limit).map((r) => itemOf(r, viewer)),
     total: shown.length,
     hiddenLocked: own.length - visible.length,
     vaults: [...vaults].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),

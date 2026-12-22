@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Button, EmptyState, IconSlot, SearchInput, SectionHeader, cx } from "../ui";
 import { COLOR_TRANSITION } from "../ui/cx";
 import { useAuthStore } from "../../stores/authStore";
@@ -17,7 +17,7 @@ import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { sessionsByChat, type SessionsByChat } from "../../lib/chatSessions";
 import { ChatSessionRows, OpenSessionsGroup } from "./ChatSessionRows";
 import { sessionsMatching } from "./sessionSearch";
-import { useSessionStore } from "../../stores/sessionStore";
+import { useSessionStore, type Session } from "../../stores/sessionStore";
 import type { OpenSession } from "../../stores/openSessionsStore";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
 import { waitingChatIds } from "../../lib/needsYou";
@@ -28,6 +28,7 @@ import { listenForScheduledChanges, useScheduledChatsStore } from "../../stores/
 /** Waits for a pause in typing before searching, and for a burst of chat events to pass before listing. */
 const SEARCH_DELAY_MS = 200;
 const REFRESH_DELAY_MS = 250;
+const DAY_CHECK_MS = 60_000;
 
 function showChatTab(): void {
   ensurePinnedTabs();
@@ -53,11 +54,12 @@ function useActions(): ChatRowActions {
 }
 
 const NO_SESSIONS: readonly OpenSession[] = [];
+const NO_TABS: readonly Session[] = [];
 
-function Group({ group, openId, now, actions, query, sessions }: {
+function Group({ group, openId, today, actions, query, sessions }: {
   group: ChatGroup;
   openId: string | null;
-  now: number;
+  today: number;
   actions: ChatRowActions;
   query: string | null;
   sessions: SessionsByChat<OpenSession>["byChat"];
@@ -67,7 +69,7 @@ function Group({ group, openId, now, actions, query, sessions }: {
       <SectionHeader title={group.label} spacing="none" className="px-2 pt-3" />
       {group.chats.map((entry) => (
         <Fragment key={entry.id}>
-          <ChatRow entry={entry} open={entry.id === openId} now={now} actions={actions} query={query} />
+          <ChatRow entry={entry} open={entry.id === openId} today={today} actions={actions} query={query} />
           <ChatSessionRows chatId={entry.id} sessions={sessions.get(entry.id) ?? NO_SESSIONS} />
         </Fragment>
       ))}
@@ -153,6 +155,16 @@ function useSearchBox(): [string, (q: string) => void] {
   return [text, setText];
 }
 
+const startOfToday = () => new Date().setHours(0, 0, 0, 0);
+
+function followClock(look: () => void): () => void {
+  const timer = setInterval(look, DAY_CHECK_MS);
+  return () => clearInterval(timer);
+}
+
+/** When today began. The rows say Today and Yesterday, and nothing else draws the list again when the day changes. */
+const useToday = () => useSyncExternalStore(followClock, startOfToday);
+
 /** The chats pane: New chat, search, and the chats grouped Working now, Pinned, Today, Yesterday and Earlier, archived ones put away. */
 export default function ChatList() {
   useListRefresh();
@@ -179,15 +191,16 @@ export default function ChatList() {
 
   const searching = matches !== null && text.trim() !== "";
   const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions), new Map(scheduled.map((s) => [s.id, s.name])));
-  const now = Date.now();
-  const groups = groupChats(entries, now);
+  const today = useToday();
+  const groups = groupChats(entries, today);
   const archivedCount = items.filter((i) => i.archived).length;
   const shownGroups = searching || showArchived ? groups : groups.filter((g) => g.id !== "archived");
   const openId = shownTerminal ?? openChatId;
   const openSessions = useOpenSessionsStore((s) => s.sessions);
   const listed = view === "all" ? new Set(shownGroups.flatMap((g) => g.chats.filter((c) => c.kind === "native").map((c) => c.id))) : new Set<string>();
   const sessions = sessionsByChat(openSessions, listed);
-  const tabs = useSessionStore((s) => s.sessions);
+  // Only a search looks at the tabs' titles, which a busy terminal changes all the time.
+  const tabs = useSessionStore((s) => (searching ? s.sessions : NO_TABS));
   const otherSessions = searching ? sessionsMatching(sessions.others, query, (id) => tabs.find((t) => t.id === id)?.title) : sessions.others;
 
   return (
@@ -213,7 +226,7 @@ export default function ChatList() {
           <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
             <OpenSessionsGroup sessions={otherSessions} />
             {shownGroups.map((group) => (
-              <Group key={group.id} group={group} openId={openId} now={now} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
+              <Group key={group.id} group={group} openId={openId} today={today} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
             ))}
             {searching && entries.length === 0 && otherSessions.length === 0 && <EmptyState compact title="No chats or sessions match" className="pt-3" />}
             {!searching && entries.length === 0 && <EmptyState compact title="No chats yet" className="pt-3" />}

@@ -57,6 +57,7 @@ import LockVaultWarning from "./components/vault/LockVaultWarning";
 import TrustVaultDialog from "./components/vault/TrustVaultDialog";
 import StartUnlockDialog from "./components/vault/StartUnlockDialog";
 import { useTrustStore, watchTrust } from "./stores/trustStore";
+import { showAgentRulesNote } from "./lib/agentRulesNote";
 import { followSystemLock, LOCKED_BY_SYSTEM_EVENT } from "./stores/system-lock";
 import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
 import TrayShows from "./components/chat-list/TrayShows";
@@ -143,6 +144,7 @@ function OfflineBanner() {
       status={false}
       align="center"
       className="shrink-0"
+      data-cv-top-banner=""
       actions={[{ label: "Reconnect", onClick: () => void useAuthStore.getState().tryReauthenticate() }]}
     >
       Working offline. Using cached features.
@@ -195,7 +197,11 @@ function App() {
     if (nothingOpen && startupSettled) useShellStore.getState().showVaults();
   }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
-  const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
+  // One by one: an account read again on a click back into the window must not draw the whole app again.
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isInitializing = useAuthStore((s) => s.isInitializing);
+  const authMode = useAuthStore((s) => s.authMode);
+  const handleAuthStateChanged = useAuthStore((s) => s.handleAuthStateChanged);
   const accountId = useAuthStore((s) => s.user?.id ?? null);
   // Derive a stable key from profile tier/team status so the tier capabilities
   // effect re-runs when the profile loads (fixes race condition for team members).
@@ -228,11 +234,7 @@ function App() {
         if (note) toast.warning(note.title, { message: note.message, duration: KEY_STORE_NOTE_MS });
       })
       .catch((err) => console.warn("[key-store] could not read the note about how secrets are kept", err));
-    invoke<{ title: string; message: string } | null>("agent_rules_note_take")
-      .then((note) => {
-        if (note) toast.warning(note.title, { message: note.message, persistent: true });
-      })
-      .catch((err) => console.warn("[agent-rules] could not read the note about the agent rules", err));
+    void showAgentRulesNote();
   }, []);
   useEffect(preloadHomeSettings, []);
 

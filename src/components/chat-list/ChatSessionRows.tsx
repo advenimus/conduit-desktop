@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo } from "react";
 import { IconButton, IconSlot, ListRow, SectionHeader, cx } from "../ui";
 import { COLOR_TRANSITION } from "../ui/cx";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -14,6 +14,7 @@ import { openerLabel, sessionVaultLabel } from "../../lib/openSessionLabels";
 import { toast } from "../common/Toast";
 import SessionKindIcon from "../sessions/SessionKindIcon";
 import SessionStatusDot from "../sessions/SessionStatusDot";
+import { sameRow } from "./sameRow";
 
 const CONNECTED = { status: "connected" as const };
 
@@ -67,20 +68,24 @@ function SessionRow({ session, owner, selected = false, nested = false }: Sessio
   );
 }
 
-/** The sessions a chat opened, folded under the chat's row; a click shows one in the chat's tab. */
-export function ChatSessionRows({ chatId, sessions }: { chatId: string; sessions: readonly OpenSession[] }) {
+interface ChatSessionRowsProps {
+  chatId: string;
+  sessions: readonly OpenSession[];
+}
+
+/** The sessions a chat opened, folded under the chat's row; a click shows one in the chat's tab. A chat with none watches no store. */
+export const ChatSessionRows = memo(function ChatSessionRows(props: ChatSessionRowsProps) {
+  return props.sessions.length === 0 ? null : <SessionsOfChat {...props} />;
+}, sameRow);
+
+function SessionsOfChat({ chatId, sessions }: ChatSessionRowsProps) {
   const collapsed = useChatSessionTabsStore((s) => s.collapsed.has(chatId));
   const toggle = useChatSessionTabsStore((s) => s.toggleCollapsed);
   const chosen = useChatSessionTabsStore((s) => s.shownByChat[chatId]);
-  const views = useSessionStore((s) => s.sessions);
-  const openChatId = useChatStore((s) => s.chatId);
+  const chatOpen = useChatStore((s) => s.chatId === chatId);
   const terminalShown = useTerminalChatStore((s) => s.openId !== null);
   const wide = useChatSessionTabsStore((s) => s.wide);
-  const shown = useMemo(
-    () => (openChatId === chatId && !terminalShown ? shownChatSession(chatSessionsOf(views, chatId), chosen, wide) : null),
-    [openChatId, chatId, terminalShown, views, chosen, wide],
-  );
-  if (sessions.length === 0) return null;
+  const shown = useSessionStore((s) => (chatOpen && !terminalShown ? shownChatSession(chatSessionsOf(s.sessions, chatId), chosen, wide) : null));
   const count = sessions.length === 1 ? "1 open session" : `${sessions.length} open sessions`;
   return (
     <div data-cv-chat-sessions-of={chatId} role="group" aria-label="Open sessions of this chat">
@@ -131,7 +136,7 @@ function groupOf(session: OpenSession): GroupKind {
  * Sessions that belong to no chat in the list, at the top of the Chats list, in their own groups:
  * the user's, outside agents', and those of a chat the list does not show. Each shows only with sessions.
  */
-export function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession[] }) {
+export const OpenSessionsGroup = memo(function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession[] }) {
   if (sessions.length === 0) return null;
   return (
     <div data-cv-open-sessions="">
@@ -154,4 +159,4 @@ export function OpenSessionsGroup({ sessions }: { sessions: readonly OpenSession
       })}
     </div>
   );
-}
+}, sameRow);

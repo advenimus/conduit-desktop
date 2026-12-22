@@ -65,7 +65,7 @@ function app(standIn: CodexStandIn, data: { dir: string; secureStore: ReturnType
   );
   const ipc = new FakeIpc();
   registerChatHandlers(
-    { host, saved, viewerId: () => 'user-1', search: createChatSearch(saved), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: () => {}, now: () => Date.now(), lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
+    { host, saved, viewerId: () => 'user-1', search: createChatSearch(saved), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: () => {}, now: () => Date.now(), fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
     ipc,
   );
   const quit = async () => {

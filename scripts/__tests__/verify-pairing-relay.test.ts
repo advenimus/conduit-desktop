@@ -77,6 +77,7 @@ describe('the pairing suite', () => {
       ['rewind-from-the-remote', true],
       ['session-pictures-only-of-the-chat', true],
       ['scheduled-chats-from-the-remote', true],
+      ['full-auto-lock-from-the-remote', true],
       ['host-needs-unlock-after-restart', true],
       ['host-off-shows-last-seen', true],
       ['free-plan-cannot-pair', true],

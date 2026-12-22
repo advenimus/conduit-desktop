@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
@@ -148,6 +148,9 @@ describe("a folded row says who answered", () => {
 });
 
 describe("jump to latest", () => {
+  beforeEach(() => void vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600));
+  afterEach(() => void vi.restoreAllMocks());
+
   function observeWith(ratio: (target: Element) => number) {
     vi.stubGlobal(
       "IntersectionObserver",

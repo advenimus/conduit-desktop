@@ -33,7 +33,7 @@ describe("Button", () => {
     expect(button).toBeVisible();
     expect(button).toHaveAttribute("aria-busy", "true");
     expect(button).toBeDisabled();
-    expect(button.querySelector("svg")?.getAttribute("class")).toContain("animate-spin");
+    expect(button.querySelector("svg")?.closest(".animate-spin")).toBeInstanceOf(HTMLElement);
 
     view.rerender(<Button loading>Checking...</Button>);
     expect(screen.getByRole("button")).toHaveTextContent("Checking...");

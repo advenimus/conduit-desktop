@@ -25,6 +25,11 @@ describe('a page of agent activity', () => {
     expect(page.total).toBe(3);
   });
 
+  it('keeps actions of the same moment in the order they came', () => {
+    const records = [record('a', 5), record('b', 7), record('c', 5), record('d', 7), record('e', 6)];
+    expect(ids(pageOfActivity(records, all, viewer))).toEqual(['b', 'd', 'e', 'a', 'c']);
+  });
+
   it('pages a long log', () => {
     const records = Array.from({ length: 7 }, (_, i) => record(`r${i}`, i));
     expect(ids(pageOfActivity(records, { ...all, offset: 2, limit: 3 }, viewer))).toEqual(['r4', 'r3', 'r2']);

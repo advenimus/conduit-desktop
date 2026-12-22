@@ -23,4 +23,13 @@ describe('a secret value in an address', () => {
     expect(holdsAnyValue(`https://a.example/?q=${VALUE}`, [])).toBe(false);
     expect(holdsAnyValue('https://a.example/?q=Pa%2', ['Pa%2x'])).toBe(false);
   });
+
+  it('is found when the page dropped the blanks at its ends, or shows a key file with other line breaks', () => {
+    const line = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA';
+    const key = `-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----\n`;
+    expect(holdsAnyValue('Results for open sesame', [' open sesame\n'])).toBe(true);
+    expect(holdsAnyValue(`https://a.example/s?key=${encodeURIComponent(key.replaceAll('\n', '\r\n'))}`, [key])).toBe(true);
+    expect(holdsAnyValue(`Results for ${key.replaceAll('\n', ' ')}`, [key])).toBe(true);
+    expect(holdsAnyValue('Results for -----BEGIN PRIVATE KEY-----', [key])).toBe(false);
+  });
 });

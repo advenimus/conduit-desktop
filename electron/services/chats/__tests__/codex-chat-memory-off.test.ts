@@ -10,7 +10,7 @@ import { findInstall } from '../../ai/providers/provider-check.js';
 import { CodexChats } from '../../ai/codex/codex-chats.js';
 import { ChatHost } from '../chat-host.js';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
-import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import type { BlockMemories } from '../../memory/memory-block.js';
 import { MEMORY_OFF_LINE } from '../../memory/memory-off.js';
 import { createCodexStandIn, type CodexStandIn } from '../../ai/codex/__tests__/codex-stand-in.js';
@@ -55,7 +55,7 @@ function codexHost(s: CodexStandIn, loads: string[]) {
   );
   cleanups.push(() => chats.dispose());
   cleanups.push(() => host.closeAll());
-  return { host, events: (): ChatEvent[] => published.map((p) => p.event) };
+  return { host, events: (): ChatEvent[] => published.map((p) => p.event).filter(isSavedEvent) };
 }
 
 const turnTexts = (s: CodexStandIn) =>

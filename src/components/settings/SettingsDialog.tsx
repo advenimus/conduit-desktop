@@ -33,6 +33,7 @@ import type { ThemeChangeDetail } from "../../lib/appearance/useAppearance";
 import { mergeChangedSettings } from "./settings-merge";
 import { errorText } from "../../lib/errorText";
 import ConfirmDialog from "../common/ConfirmDialog";
+import { toast } from "../common/Toast";
 
 export type { SettingsTab } from "./SettingsHelpers";
 
@@ -62,7 +63,8 @@ function dispatchThemeChange(settings: Settings): void {
 
 async function saveChangedSettings(edited: Settings, original: Settings | null): Promise<void> {
   const fresh = await invoke<Settings>("settings_get");
-  await invoke("settings_save", { settings: mergeChangedSettings(fresh, original, edited) });
+  const note = await invoke<{ title: string; message: string } | null>("settings_save", { settings: mergeChangedSettings(fresh, original, edited) });
+  if (note) toast.warning(note.title, { message: note.message, persistent: true });
 }
 
 /** Pages of status and actions: everything on them acts at once, so there is nothing for Save to write. */
@@ -132,6 +134,19 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
     };
     loadSettings();
   }, []);
+
+  // Locking Full auto moves external agents out of it at once, in the saved settings and so in this form.
+  useEffect(
+    () =>
+      useSettingsStore.subscribe((now, before) => {
+        const original = originalSettingsRef.current;
+        if (now.fullAutoAllowed || !before.fullAutoAllowed || original === null) return;
+        const moved = (s: Settings): Settings => (s.external_agent_mode === "full_auto" ? { ...s, external_agent_mode: "ask_for_changes" } : s);
+        originalSettingsRef.current = moved(original);
+        setSettings(moved);
+      }),
+    [],
+  );
 
   const handleSave = async () => {
     setIsSaving(true);

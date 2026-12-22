@@ -120,6 +120,8 @@ describe("EntryTree rows", () => {
     expect(guides[0].className).toContain("group-focus-within/tree:opacity-100");
     expect(rowOf("Runbook").querySelector("[data-indent-guide]")).toBeNull();
     expect((container.firstElementChild as HTMLElement).className).toContain("group/tree");
+    // Hundreds of lines fading at once hold up the window as the pointer enters the tree.
+    for (const guide of guides) expect(guide.className).not.toMatch(/transition|duration|animate/);
   });
 
   it("marks the selected row with data-selected and the neutral selection", async () => {

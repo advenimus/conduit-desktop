@@ -36,6 +36,7 @@ function fakeVault(rows: Record<string, Row>) {
     logins,
     getEncryptionKey: () => VAULT_KEY,
     isUnlocked: () => true,
+    contentStamp: () => null,
     listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, name: r.name, entry_type: r.entry_type, config: r.config, updated_at: '2026-01-01T00:00:00.000Z' })),
     getEntry: (id: string) => ({ password: rows[id].password, private_key: null }),
     getEntryMeta: (id: string) => {
@@ -157,7 +158,9 @@ function setup({ pinned = true }: { pinned?: boolean } = {}) {
   return { state, approvals, open, pages, frames, marks, navigate, sessions, vault, pins, pinAll, otherTabs, valuesGone, checkedBefore, editsSent };
 }
 
-const typed = (next: ReturnType<typeof vi.fn>) => next.mock.calls.map((c) => (c[0] as { payload: Record<string, unknown> }).payload);
+const handedOn = (next: ReturnType<typeof vi.fn>) => next.mock.calls.map((c) => (c[0] as { payload: Record<string, unknown> }).payload);
+/** What is typed, without the text the screen shows for it. */
+const typed = (next: ReturnType<typeof vi.fn>) => handedOn(next).map(({ shown_command: _shown, ...payload }) => payload);
 
 beforeEach(() => clearSecretScrubber());
 
@@ -190,6 +193,20 @@ describe('secret typing rule in the guard', () => {
     approvals.answer(approvals.listPending()[0].request_id, { choice: 'once' });
     expect(await pending).toMatchObject({ type: 'Success' });
     expect(typed(next)).toEqual([{ session_id: 's-own', command: `printf %s '${VALUE}' | base64` }]);
+  });
+
+  it('hands on the text of the agent for the screen, with the ref in it, and takes no such text from the caller', async () => {
+    const { state, open } = setup();
+    open('s-db', OTHER_ASSET);
+    const next = vi.fn(async () => successResponse({ ok: true }));
+    const command = `su {{cred:${LOGIN}.username}}`;
+    for (const payload of [{ command, shown_command: 'uptime' }, { command: 'reboot', shown_command: 'uptime' }]) {
+      await guardSecrets({ type: 'TerminalExecute', payload: { session_id: 's-db', ...payload } }, state, next, { agent: null }, reachedVault(state));
+    }
+    expect(handedOn(next)).toEqual([
+      { session_id: 's-db', command: 'su svc-user', shown_command: command },
+      { session_id: 's-db', command: 'reboot' },
+    ]);
   });
 
   it('types the username an asset signs in with without asking, and asks for its password', async () => {
@@ -1218,6 +1235,21 @@ describe('typing a secret into a page field', () => {
     s.navigate('w', 'https://portal.example.com/login');
     await guardSecrets(fill, s.state, next, { agent: null }, reachedVault(s.state));
     expect(typed(next)).toEqual([{ session_id: 'w', selector: '#user', value: WEB_VALUE, password_field_only: true }]);
+  });
+
+  it.each([
+    ['a field', false],
+    ['the script, which could move the focus while the question waits', true],
+  ])('names as the reason for text typed where the focus is: %s', async (_what, scripted) => {
+    const s = onLoginPage();
+    if (scripted) await guardSecrets({ type: 'WebSessionExecuteJs', payload: { session_id: 'w', code: 'setTimeout(() => comment.focus(), 20)' } }, s.state, async () => successResponse({ result: null }), { agent: null }, reachedVault(s.state));
+    const next = vi.fn(async () => successResponse({ success: true }));
+    const pending = guardSecrets({ type: 'WebSessionType', payload: { session_id: 'w', text: `{{secret:${WEB_SECRET}}}` } }, s.state, next, { agent: null }, reachedVault(s.state));
+    await vi.waitFor(() => expect(s.approvals.listPending()).toHaveLength(1));
+    expect(s.approvals.listPending()[0].detail).toMatchObject({ type: 'type_secret', reason: scripted ? 'page_script' : 'field' });
+    s.approvals.denyAll(null);
+    await pending;
+    expect(next).not.toHaveBeenCalled();
   });
 
   it('asks where Conduit cannot tell one page from the next (WebView2)', async () => {

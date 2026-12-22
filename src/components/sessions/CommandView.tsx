@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { invoke, listen, type UnlistenFn } from "../../lib/electron";
+import { invoke } from "../../lib/electron";
+import { onSessionEvent } from "../../lib/sessionEvents";
 import { getTerminalTheme } from "../../lib/terminalTheme";
 import { useSessionStore, vaultOfTab } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -95,8 +96,6 @@ export default function CommandView({
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
 
-    term.open(termElement);
-
     const display = createXtermDisplay(term, fitAddon, termElement);
     display.refresh();
     displayRef.current = display;
@@ -131,44 +130,22 @@ export default function CommandView({
 
   // Listen for IPC events
   useEffect(() => {
-    const unlisteners: UnlistenFn[] = [];
-
-    listen<{ sessionId: string; data: string }>("command:data", (event) => {
-      if (event.payload.sessionId === sessionId) {
-        termRef.current?.write(event.payload.data);
-      }
-    }).then((u) => unlisteners.push(u));
-
-    listen<{ sessionId: string; exitCode: number; status: CommandStatus }>(
-      "command:exit",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          setExitCode(event.payload.exitCode);
-          setStatus(event.payload.status === "timeout" ? "timeout" : "exited");
-          useSessionStore
-            .getState()
-            .updateSessionStatus(sessionId, "disconnected");
-        }
-      },
-    ).then((u) => unlisteners.push(u));
-
-    listen<{ sessionId: string; error: string }>(
-      "command:error",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          setError(event.payload.error);
-          setStatus("error");
-          termRef.current?.write(`\r\n\x1b[31mError: ${event.payload.error}\x1b[0m\r\n`);
-          useSessionStore
-            .getState()
-            .updateSessionStatus(
-              sessionId,
-              "disconnected",
-              event.payload.error,
-            );
-        }
-      },
-    ).then((u) => unlisteners.push(u));
+    const unlisteners = [
+      onSessionEvent<{ sessionId: string; data: string }>("command:data", sessionId, ({ data }) => {
+        termRef.current?.write(data);
+      }),
+      onSessionEvent<{ sessionId: string; exitCode: number; status: CommandStatus }>("command:exit", sessionId, (exit) => {
+        setExitCode(exit.exitCode);
+        setStatus(exit.status === "timeout" ? "timeout" : "exited");
+        useSessionStore.getState().updateSessionStatus(sessionId, "disconnected");
+      }),
+      onSessionEvent<{ sessionId: string; error: string }>("command:error", sessionId, ({ error }) => {
+        setError(error);
+        setStatus("error");
+        termRef.current?.write(`\r\n\x1b[31mError: ${error}\x1b[0m\r\n`);
+        useSessionStore.getState().updateSessionStatus(sessionId, "disconnected", error);
+      }),
+    ];
 
     return () => {
       unlisteners.forEach((u) => u());

@@ -12,6 +12,7 @@ import { requireAccountId } from './account-id.js';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
 import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
 import { teamKeyCopyStep, type KeyStoreVerdict, type SavedCopy } from '../secure-store/key-store-rule.js';
+import { overwriteFileAtomic } from '../sync/paths.js';
 
 const PREFIX = 'conduit-identity-key-';
 const SUFFIX = '.enc';
@@ -64,7 +65,7 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
   };
 
   const open = async (file: string): Promise<Buffer> => {
-    const b64 = await openSecret(deps.source().store, fs.readFileSync(file), (sealed) => fs.writeFileSync(file, sealed));
+    const b64 = await openSecret(deps.source().store, fs.readFileSync(file), (sealed) => overwriteFileAtomic(file, sealed));
     return Buffer.from(b64, 'base64');
   };
 
@@ -77,7 +78,7 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       case 'open':
         return open(file);
       case 'reseal':
-        fs.writeFileSync(file, await sealSecret(deps.source().store, plain!.toString('base64')));
+        overwriteFileAtomic(file, await sealSecret(deps.source().store, plain!.toString('base64')));
         console.info(`${LOG} an unsealed team key was sealed by the key store`);
         return plain;
       case 'hold-and-remove':
@@ -103,7 +104,7 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       }
       const dir = deps.dataDir();
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(fileOf(userId), await sealSecret(deps.source().store, privateDer.toString('base64')));
+      overwriteFileAtomic(fileOf(userId), await sealSecret(deps.source().store, privateDer.toString('base64')));
       held.delete(userId);
     },
 

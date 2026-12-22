@@ -1,6 +1,6 @@
 import { AlertTriangleIcon, CloudOffIcon, DevicesIcon, LoaderIcon, WifiOffIcon } from "../../lib/icons";
 import type { IconComponent } from "../../lib/icons";
-import { Tag } from "../ui";
+import { Spinner, Tag } from "../ui";
 import { useSyncStore } from "../../stores/syncStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { activeStatus } from "../../stores/sync-reducers";
@@ -52,7 +52,7 @@ export default function PersonalSyncIndicator() {
         title={`${vaultName ? `${vaultName}: ` : ""}${detail ? `${label}. ${detail}` : label}`}
         aria-label={vaultName ? `Sync for ${vaultName}: ${label}` : `Sync: ${label}`}
       >
-        <Icon size={16} className={spinning ? "animate-spin" : undefined} />
+        {spinning ? <Spinner /> : <Icon size={16} />}
       </button>
       {review > 0 && (
         <button

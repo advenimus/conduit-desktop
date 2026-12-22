@@ -14,6 +14,7 @@ vi.mock("../../../lib/electron", () => ({
 
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
+import { useSettingsStore } from "../../../stores/settingsStore";
 import { newTranscript } from "../../../lib/chatEvents";
 
 const CHAT = { id: "chat-1", name: "Check the disks" };
@@ -43,6 +44,7 @@ beforeEach(() => {
   pending = [];
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) => (channel === "approval_list_pending" ? pending : true));
+  useSettingsStore.setState({ fullAutoAllowed: true });
   useChatStore.setState({ chatId: "chat-1", transcript: { ...newTranscript("claude"), running: true }, pending: null, sendError: null });
 });
 

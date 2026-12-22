@@ -24,6 +24,7 @@
  * script) holds up nothing; a look that runs out changes nothing, so the page keeps its mark.
  */
 
+import { partsToFind } from '../secrets/secret-variants.js';
 import { COPY_GUARD_WORLD, copyGuardScript } from './copy-guard.js';
 import { FILLS_GLOBAL } from './field-fill.js';
 
@@ -72,7 +73,7 @@ const PRESENCE = `(function (values) {
 
 /** The script that says whether the page still holds any of `values`. */
 export function presenceScript(values: readonly string[]): string {
-  return `${PRESENCE}(${JSON.stringify(values)});`;
+  return `${PRESENCE}(${JSON.stringify(values.flatMap(partsToFind))});`;
 }
 
 /**
@@ -80,7 +81,7 @@ export function presenceScript(values: readonly string[]): string {
  * noted fill of a value in `values` has left the page with no real edit, and no value is in the page.
  */
 export function endCheckScript(values: readonly string[], noted: readonly string[]): string {
-  return `(function (values, noted) {
+  return `(function (values, noted, parts) {
   var fills = (window.${FILLS_GLOBAL} || []).filter(function (f) { return values.indexOf(f.value) !== -1; });
   for (var i = 0; i < fills.length; i++) {
     var f = fills[i];
@@ -90,8 +91,8 @@ export function endCheckScript(values: readonly string[], noted: readonly string
   for (var n = 0; n < noted.length; n++) {
     if (!fills.some(function (f) { return f.value === noted[n]; })) return false;
   }
-  return !${PRESENCE}(values);
-})(${JSON.stringify(values)}, ${JSON.stringify(noted)});`;
+  return !${PRESENCE}(parts);
+})(${JSON.stringify(values)}, ${JSON.stringify(noted)}, ${JSON.stringify(values.flatMap(partsToFind))});`;
 }
 
 /** The browser's type of the load of the page now: 0 a new page, 1 a reload, 2 a return through history. */

@@ -25,7 +25,7 @@ let settings: Record<string, unknown>;
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   invoke.mockReset();
-  settings = { external_agent_mode: "ask_for_changes", allow_external_agents: false };
+  settings = { external_agent_mode: "ask_for_changes", full_auto_allowed: true, allow_external_agents: false };
   invoke.mockImplementation(async (channel: string) => {
     if (channel === "agent_terminal_create") return "pty-1";
     if (channel === "settings_get") return settings;

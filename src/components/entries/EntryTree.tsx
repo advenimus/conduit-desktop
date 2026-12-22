@@ -94,7 +94,7 @@ function IndentGuides({ depth }: { depth: number }) {
           key={k}
           data-indent-guide=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 w-px bg-(--c-indent-guide) opacity-0 transition-opacity duration-100 group-hover/tree:opacity-100 group-focus-within/tree:opacity-100"
+          className="pointer-events-none absolute inset-y-0 w-px bg-(--c-indent-guide) opacity-0 group-hover/tree:opacity-100 group-focus-within/tree:opacity-100"
           style={{ left: `${GUIDE_OFFSET_PX + k * TREE_INDENT_PX}px` }}
         />
       ))}

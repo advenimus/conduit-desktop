@@ -12,7 +12,7 @@ const SETUP = {
   provider: s('claude or codex'),
   model: s('Model, or null for the default'),
   effort: { type: ['string', 'null'], enum: [...EFFORT_LEVELS, null], description: 'Effort, or null for the default' },
-  approval_mode: s('ask, ask_for_changes or full_auto'),
+  approval_mode: s('ask, ask_for_changes or full_auto (only while the user allows Full auto in Settings)'),
   vaults: { description: '"all", or a list of open vaults\' ids or names' },
   timing: { type: 'object', description: 'kind daily, weekly, monthly or hours, with hour, minute, weekday, day or every' },
 };

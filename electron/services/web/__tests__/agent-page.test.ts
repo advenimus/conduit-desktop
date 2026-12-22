@@ -758,6 +758,29 @@ describe("what an agent's page script may leave in a site", () => {
   });
 });
 
+describe('the text of a button or link, cut for the list of elements', () => {
+  const textsOf = async (html: string) => {
+    const { manager, sessionId, page } = await openPage();
+    const { document, HTMLElement } = page.dom.window as unknown as { document: Document; HTMLElement: typeof globalThis.HTMLElement };
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { get: () => document.body });
+    document.body.innerHTML = html;
+    const found = (await manager.getInteractiveElements(sessionId, (text) => text.replaceAll(SECRET, '[hidden]'))) as { buttons: { text: string }[]; links: { text: string }[] };
+    return [...found.buttons, ...found.links].map(({ text }) => text);
+  };
+
+  it.each([95, 99, 100])('holds no part of a stored secret that begins at character %i', async (at) => {
+    const before = 'x'.repeat(at);
+    const shown = `${before}[hidden]`.slice(0, 100);
+    expect(await textsOf(`<button>${before}${SECRET} y</button><a href="/a">${before}${SECRET}</a>`)).toEqual([shown, shown]);
+  });
+
+  it('holds none either when many others were hidden before it', async () => {
+    const [text] = await textsOf(`<button>${SECRET.repeat(2_000)}</button>`);
+    expect(text.replaceAll('[hidden]', '')).not.toMatch(/[s3cret]{3}/);
+    expect(await textsOf(`<button>Copy ${SECRET}</button>`)).toEqual(['Copy [hidden]']);
+  });
+});
+
 describe('a request made while the tab loads the next page', () => {
   const OTHER = 'https://other.example.net/login';
   const field = (page: FakeWebContents) => page.dom.window.document.querySelector<HTMLInputElement>('#pw')!.value;

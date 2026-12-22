@@ -103,6 +103,8 @@ function seedSettings(dataDir, overrides) {
 async function setSealedRules(device, rules) {
   const held = await invoke(device, 'settings_get');
   if (Object.entries(rules).every(([key, value]) => JSON.stringify(held[key]) === JSON.stringify(value))) return;
+  // Full auto is locked until it is allowed, and no save sets a mode to it before that.
+  if (Object.values(rules).includes('full_auto')) await invoke(device, 'full_auto_allow_set', { allowed: true });
   await invoke(device, 'settings_save', { settings: { ...held, ...rules } });
 }
 

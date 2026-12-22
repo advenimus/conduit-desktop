@@ -10,11 +10,10 @@ import { ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppState } from '../services/state.js';
-import { readSettings, writeSettings } from './settings.js';
 import { resolveBiometricKeys, restoreBiometricAfterPasswordChange } from './biometric-lineage.js';
 import { wireBackupServices } from './vault-wiring.js';
 import { openPersonalAndFinish, requireMasterPassword, requireNewMasterPassword } from './vault-unlock.js';
-import { withVaultFileMoved } from './vault-file-moved.js';
+import { recordVaultFileMoved } from './vault-file-moved.js';
 import { endTrustBy } from './vault-trust.js';
 import { resealAfterPasswordChange, savedUnlockAt } from './auto-unlock-lifecycle.js';
 import { lifecycleDeps } from './startup-vault.js';
@@ -44,14 +43,10 @@ function requirePersonalUnlocked(state: AppState, args: unknown, what: 'rename' 
   }
 }
 
-function recordRenameInSettings(oldPath: string, newPath: string): void {
-  writeSettings({ ...withVaultFileMoved(readSettings(), oldPath, newPath), last_vault_path: newPath });
-}
-
 async function renameShared(state: AppState, target: PersonalTarget, fileName: string, masterPassword: string): Promise<string> {
   const newPath = await state.appSync.renameShared(target.lineageId, fileName);
   target.vault.rebindSharedPath(newPath);
-  recordRenameInSettings(target.path, newPath);
+  recordVaultFileMoved(target.path, newPath, { last_vault_path: newPath });
   wireBackupServices(state, { ...target, path: newPath }, masterPassword);
   console.info('[vault] renamed the shared vault file');
   return newPath;
@@ -67,7 +62,7 @@ async function renameInPlace(state: AppState, target: PersonalTarget, newPath: s
     const old = oldPath + suffix;
     if (fs.existsSync(old)) fs.renameSync(old, newPath + suffix);
   }
-  recordRenameInSettings(oldPath, newPath);
+  recordVaultFileMoved(oldPath, newPath, { last_vault_path: newPath });
   await openPersonalAndFinish(state, { path: newPath, password: masterPassword, source: 'vault_rename' });
   return newPath;
 }

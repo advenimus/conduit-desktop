@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Button, Callout, Checkbox, Dialog, FIELD_LABEL_CLASS, FormField, Select, TextInput, Textarea, cx } from "../ui";
 import ChatReachPicker from "../chat/ChatReachPicker";
-import { APPROVAL_MODES, FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS } from "../../lib/approvalModes";
+import { FULL_AUTO_NOTE, MODE_HINTS, fullAutoLockedNote, modeChoices } from "../../lib/approvalModes";
 import { WEEKDAYS } from "../../lib/scheduleLabels";
 import type { ApprovalMode, ChatProvider, VaultReach } from "../../lib/chatEvents";
 import { defaultEffort, defaultEffortFor, effortLabel, effortsFor, startingChoice, type ChatDefaults, type ChatEffort } from "../../lib/chatContext";
@@ -202,12 +202,18 @@ function AgentFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft
   );
 }
 
+function modeDescription(mode: ApprovalMode, fullAutoAllowed: boolean): string {
+  if (mode === "full_auto") return fullAutoAllowed ? FULL_AUTO_NOTE : fullAutoLockedNote(mode);
+  return fullAutoAllowed ? MODE_HINTS[mode] : `${MODE_HINTS[mode]} ${fullAutoLockedNote(mode)}`;
+}
+
 /** Creates a scheduled chat, or changes one: what it says, when it runs, its approval mode and its vaults. */
 export default function ScheduledChatDialog({ chat, onSave, onClose }: {
   chat: ScheduledChat | null;
   onSave: (form: ScheduledChatForm) => Promise<void>;
   onClose: () => void;
 }) {
+  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
   const [draft, setDraft] = useState(() => draftOf(chat, useSettingsStore.getState().chatDefaults));
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<Problems>({});
@@ -276,11 +282,11 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
         </FormField>
         <WhenFields draft={draft} set={set} />
         <AgentFields draft={draft} set={set} />
-        <FormField label="Approval mode" description={draft.approvalMode === "full_auto" ? FULL_AUTO_NOTE : MODE_HINTS[draft.approvalMode]}>
+        <FormField label="Approval mode" description={modeDescription(draft.approvalMode, fullAutoAllowed)}>
           <Select aria-label="Approval mode" value={draft.approvalMode} onChange={(e) => set({ approvalMode: e.target.value as ApprovalMode })}>
-            {APPROVAL_MODES.map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABELS[m]}
+            {modeChoices(draft.approvalMode, fullAutoAllowed).map((m) => (
+              <option key={m.value} value={m.value} disabled={m.disabled}>
+                {m.label}
               </option>
             ))}
           </Select>

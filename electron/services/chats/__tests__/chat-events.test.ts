@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyChatEvent, applyChatEvents, newTranscript, withoutScreenshots, type ChatEvent, type ChatMessage } from '../chat-events.js';
+import { applyChatEvent, applyChatEvents, endedUnlessLive, newTranscript, withoutScreenshots, type ChatEvent, type ChatMessage } from '../chat-events.js';
 
 describe('a chat transcript built from provider-neutral events', () => {
   it('shows the user message, then the reply streamed in order as one agent message', () => {
@@ -197,6 +197,34 @@ describe('a tool call that never got its result', () => {
     const finished = applyChatEvents(newTranscript('claude'), [{ type: 'user_message', text: 'hi' }, { type: 'text_delta', text: 'hello' }, { type: 'turn_ended', outcome: 'done' }]);
     for (const t of [live, cutOff, finished]) {
       for (const event of noChange) expect(applyChatEvent(t, event)).toBe(t);
+    }
+  });
+});
+
+describe('whether a saved chat is ended', () => {
+  const working: ChatEvent[] = [
+    { type: 'user_message', text: 'restart the agent' },
+    { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__terminal_execute', input: {} },
+  ];
+  const lock: ChatEvent = { type: 'paused', reason: 'vault_locked', vault: { id: 'v1', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] };
+  const read = (events: ChatEvent[], live: boolean) => endedUnlessLive(applyChatEvents(newTranscript('claude'), events), live);
+  const toolStatus = (t: ReturnType<typeof read>) => t.messages.flatMap((m) => (m.role === 'agent' ? m.blocks.flatMap((b) => (b.kind === 'tool' ? [b.status] : [])) : []));
+
+  it.each([
+    ['an end', { type: 'ended', message: 'Claude stopped.' } as ChatEvent],
+    ['a vault lock', lock],
+  ])('is open when it runs here again after %s, its cut off call still cut off and its note kept', (_what, end) => {
+    const t = read([...working, end], true);
+    expect(t).toMatchObject({ ended: false, running: false });
+    expect(toolStatus(t)).toEqual(['cut_off']);
+    expect(t.messages.at(-1)?.role).toBe('note');
+  });
+
+  it('is ended when it does not run here, whether or not its record says so', () => {
+    for (const events of [working, [...working, { type: 'ended' } as ChatEvent]]) {
+      const t = read(events, false);
+      expect(t).toMatchObject({ ended: true, running: false });
+      expect(toolStatus(t)).toEqual(['cut_off']);
     }
   });
 });

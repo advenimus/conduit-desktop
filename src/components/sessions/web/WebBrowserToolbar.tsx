@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback } from "react";
 import { invoke } from "../../../lib/electron";
 import {
-  ArrowLeftIcon, ArrowRightIcon, CheckIcon, CloseIcon, HomeIcon, KeyIcon, LoaderIcon, LockIcon, LockOpenIcon, PlusIcon, RefreshIcon, TargetIcon
+  ArrowLeftIcon, ArrowRightIcon, CheckIcon, CloseIcon, HomeIcon, KeyIcon, LockIcon, LockOpenIcon, PlusIcon, RefreshIcon, TargetIcon
 } from "../../../lib/icons";
-import { Button, IconButton } from "../../ui";
+import { Button, IconButton, Spinner } from "../../ui";
 
 type AutofillStatus = "idle" | "filling" | "success" | "error";
 
@@ -187,15 +187,17 @@ export default function WebBrowserToolbar({
   );
 }
 
+const FillingIcon = () => <Spinner />;
+
 function AutofillToggle({ status, onClick }: { status: AutofillStatus; onClick: () => void }) {
   if (status === "filling") {
     return (
       <IconButton
-        icon={LoaderIcon}
+        icon={FillingIcon}
         label="Autofill"
         tone="inherit"
         disabled
-        className="text-link cursor-wait [&_svg]:animate-spin motion-reduce:[&_svg]:animate-none"
+        className="text-link cursor-wait"
         onClick={onClick}
       />
     );

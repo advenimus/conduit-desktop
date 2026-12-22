@@ -72,6 +72,17 @@ describe('whether a page still holds a typed secret', () => {
     expect(stillHolds()).toBe(false);
   });
 
+  it('does while the page shows one line of a typed key file, and not for its header line alone', () => {
+    const line = 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA';
+    const key = `-----BEGIN PRIVATE KEY-----\n${line}\n-----END PRIVATE KEY-----\n`;
+    const shown = document.createElement('p');
+    document.body.append(shown);
+    shown.textContent = `Saved: ${line}`;
+    expect(stillHolds([key])).toBe(true);
+    shown.textContent = 'Saved: -----BEGIN PRIVATE KEY-----';
+    expect(stillHolds([key])).toBe(false);
+  });
+
   it('holds nothing when no value was typed, and ignores other text', () => {
     const p = document.createElement('p');
     p.textContent = 'Signed in as admin';
@@ -107,6 +118,15 @@ describe('whether a mark may end before a new page', () => {
     expect(mayEnd()).toBe(false);
     document.querySelector('#login')!.remove();
     expect(mayEnd()).toBe(true);
+  });
+
+  it('may not while the page shows the value without the line break stored at its end', () => {
+    const stored = `${SECRET}\n`;
+    run(fieldFillScript('#pw', stored, true));
+    document.body.innerHTML = `<p>Signed in with ${SECRET}</p>`;
+    expect(mayEnd([stored], [stored])).toBe(false);
+    document.body.innerHTML = '<p>Signed in</p>';
+    expect(mayEnd([stored], [stored])).toBe(true);
   });
 
   it('may not while the field is in the page, even emptied', () => {

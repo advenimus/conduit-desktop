@@ -1,4 +1,4 @@
-import { Fragment, memo, useRef, type ReactNode } from "react";
+import { memo, useRef, type ReactNode, type RefObject } from "react";
 import { Button, InlineNote, cx } from "../ui";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
@@ -11,10 +11,11 @@ import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } fr
 import MessageMenu, { type MessageMenuItem } from "./MessageMenu";
 import RewindTip from "./RewindTip";
 import { copyToClipboard } from "./copyToClipboard";
-import { useStickToBottom } from "../../hooks/useStickToBottom";
 import ToolRow from "./ToolRow";
 import ChatReceipt from "./ChatReceipt";
 import type { Question } from "../ai/ApprovalQuestionBody";
+import { useNewestPart } from "../../hooks/useNewestPart";
+import type { ChatPlace } from "../../hooks/useStickToBottom";
 import type { AgentBlock, ChatMessage, ChatTranscript } from "../../lib/chatEvents";
 
 const REWIND_WAIT = "Wait for the reply to finish";
@@ -40,33 +41,34 @@ const NO_QUESTIONS: RowQuestions = new Map();
 const ROW_GUTTER = "*:pr-7";
 const NESTED_ROW_GUTTER = "*:-mr-7 *:pr-7";
 
-// The message rows are memoized: a streamed part changes only the last message, and the rows before it keep their props.
-const AgentMessage = memo(function AgentMessage({ blocks, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
-  const body = (
-    <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
-      {blocks.map((block, i) => {
-        if (block.kind === "text") return <TextBlock key={i} content={block.text} />;
-        if (block.kind === "tool") {
-          return (
-            <Fragment key={i}>
-              <ToolRow block={block} question={waiting.get(block.id)} />
-              <ChatScreenshots block={block} withNotice={block.id === noticeTool} />
-              {cards && <OpenedSessionCard block={block} />}
-            </Fragment>
-          );
-        }
-        return <ThinkingRow key={i} block={block} live={working && i === blocks.length - 1} />;
-      })}
-    </div>
+/** One block of a reply. Memoized: an unchanged block stays the same object, so a streamed part draws only the block it changes. */
+const ReplyBlock = memo(function ReplyBlock({ block, live, cards, withNotice, question }: { block: AgentBlock; live: boolean; cards: boolean; withNotice: boolean; question?: Question }) {
+  if (block.kind === "text") return <TextBlock content={block.text} />;
+  if (block.kind === "thinking") return <ThinkingRow block={block} live={live} />;
+  return (
+    <>
+      <ToolRow block={block} question={question} />
+      <ChatScreenshots block={block} withNotice={withNotice} />
+      {cards && <OpenedSessionCard block={block} />}
+    </>
   );
-  const reply = blocks.flatMap((b) => (b.kind === "text" && b.text.trim() !== "" ? [b.text] : [])).join("\n\n");
-  if (working || reply === "") return body;
-  const items: MessageMenuItem[] = [
-    { id: "copy-reply", label: "Copy reply", icon: "copy", onSelect: () => void copyToClipboard(reply, "Reply copied", "Could not copy the reply") },
-  ];
+});
+
+// The message rows are memoized: a streamed part changes only the last message, and the rows before it keep their props.
+/** One reply; its first `skip` blocks are not drawn, and "Copy reply" copies them too. */
+const AgentMessage = memo(function AgentMessage({ blocks, skip, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; skip: number; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
+  const reply = working ? "" : blocks.flatMap((b) => (b.kind === "text" && b.text.trim() !== "" ? [b.text] : [])).join("\n\n");
+  const items: MessageMenuItem[] =
+    reply === "" ? [] : [{ id: "copy-reply", label: "Copy reply", icon: "copy", onSelect: () => void copyToClipboard(reply, "Reply copied", "Could not copy the reply") }];
   return (
     <MessageMenu label="Reply actions" items={items} align="start" className="flex flex-col gap-0.5">
-      {body}
+      <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
+        {blocks.slice(skip).map((block, drawn) => {
+          const i = skip + drawn;
+          const id = block.kind === "tool" ? block.id : null;
+          return <ReplyBlock key={i} block={block} live={block.kind === "thinking" && working && i === blocks.length - 1} cards={cards} withNotice={id !== null && id === noticeTool} question={id === null ? undefined : waiting.get(id)} />;
+        })}
+      </div>
     </MessageMenu>
   );
 });
@@ -148,6 +150,8 @@ const UserMessage = memo(function UserMessage({ text, context, messageId, action
 
 interface ListProps {
   messages: readonly ChatMessage[];
+  /** The blocks of the first message that are not drawn. */
+  skip?: number;
   running: boolean;
   actions?: ChatRewindActions;
   /** Session cards show after the calls that opened them; a hidden part lists its sessions at its marker instead. */
@@ -169,7 +173,7 @@ interface ListProps {
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue, continuing }: ListProps) {
+function MessageList({ messages, skip = 0, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue, continuing }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
@@ -192,18 +196,14 @@ function MessageList({ messages, running, actions, cards, noticeTool, onUndoMemo
             </ChatHiddenPart>
           );
         }
-        return <AgentMessage key={message.id} blocks={message.blocks} working={running && message === last} cards={cards} noticeTool={noticeTool} waiting={waiting} />;
+        return <AgentMessage key={message.id} blocks={message.blocks} skip={message === messages[0] ? skip : 0} working={running && message === last} cards={cards} noticeTool={noticeTool} waiting={waiting} />;
       })}
     </>
   );
 }
 
-/**
- * The conversation, newest at the bottom; follows the reply as it streams. `pending` is the user's
- * message on its way to the chat, shown until the chat takes it.
- */
+/** The conversation, newest at the bottom. `pending` is the user's message on its way to the chat, shown until the chat takes it. */
 export default function ChatMessages({
-  chatKey = "",
   transcript,
   pending,
   footer,
@@ -214,9 +214,9 @@ export default function ChatMessages({
   waiting,
   onContinue,
   continuing,
+  scroller,
+  scroll,
 }: {
-  /** Names the chat shown; a different one starts at the bottom again. */
-  chatKey?: string;
   transcript: ChatTranscript;
   pending: string | null;
   footer?: ReactNode;
@@ -229,21 +229,31 @@ export default function ChatMessages({
   onContinue?: () => void;
   /** The chat is being continued, so Continue waits. */
   continuing?: boolean;
+  /** The box the chat scrolls in, and what decides its place: near its top the chat draws older messages. */
+  scroller?: RefObject<HTMLElement | null>;
+  scroll?: ChatPlace;
 }) {
-  const end = useRef<HTMLDivElement>(null);
-  useStickToBottom(end, [transcript, pending, footer, waiting], chatKey);
+  const box = useRef<HTMLDivElement>(null);
+  const { messages, skip, hasEarlier, showEarlier } = useNewestPart({ messages: transcript.messages, waiting, transcript: box, scroller, place: scroll });
   const noticeTool = firstScreenshotTool(transcript.messages.flatMap((m) => (m.role === "agent" ? m.blocks : [])));
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
   // A chat rewound or switched back (here or on a paired phone) shows its marker; the tip would only repeat it.
   const rewound = transcript.messages.some((m) => m.role === "part");
 
   return (
-    <div data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 wrap-anywhere allow-select", ROW_GUTTER)}>
-      <MessageList messages={transcript.messages} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} continuing={continuing} />
+    <div ref={box} data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 outline-none wrap-anywhere allow-select", ROW_GUTTER)}>
+      {hasEarlier && (
+        // Older messages come below this button, so the browser must not keep the place by it.
+        <div data-cv-chat-earlier="" className="flex justify-center [overflow-anchor:none]">
+          <Button size="sm" variant="ghost" icon="arrowUp" onClick={showEarlier}>
+            Show earlier messages
+          </Button>
+        </div>
+      )}
+      <MessageList messages={messages} skip={skip} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} continuing={continuing} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}
       {canRewind && !rewound && <RewindTip />}
-      <div ref={end} />
     </div>
   );
 }

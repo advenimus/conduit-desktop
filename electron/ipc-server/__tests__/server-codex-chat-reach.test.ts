@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false, getDataDir: () => '/tmp', getEnvConfig: () => ({ environment: 'preview' }) }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: false, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: false, external_agent_mode: 'full_auto', full_auto_allowed: true }) }));
 
 const { handleRequest } = await import('../server.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
@@ -19,6 +19,7 @@ const { SessionRegistry } = await import('../../services/session-record.js');
 const { agentSessionTokens, AGENT_TOKEN_ENV } = await import('../../services/agent-session-tokens.js');
 const { chatReaches } = await import('../../services/chats/chat-reach.js');
 const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
+chatApprovals.followFullAutoSetting(() => true);
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 const { CodexChats } = await import('../../services/ai/codex/codex-chats.js');

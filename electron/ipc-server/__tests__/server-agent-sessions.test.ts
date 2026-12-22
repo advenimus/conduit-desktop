@@ -5,7 +5,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 // These calls come from external agents, so the switch is on.
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }), fullAutoAllowed: () => true }));
 vi.mock('../../services/ssh/resolve-auth.js', () => ({ resolveSshAuth: vi.fn(() => ({})), resolveSshAuthSystem: vi.fn(() => ({})) }));
 vi.mock('../open-session.js', () => ({
   openSshSession: vi.fn(async () => ({ session_id: 'ssh-new', connection_type: 'ssh', host: '10.0.0.5', port: 22, status: 'connected' })),
@@ -38,6 +38,7 @@ const getEntry = (id: string) => {
 const SELECTED = {
   isUnlocked: (): boolean => true,
   getFilePath: () => '/vaults/mine.conduit',
+  contentStamp: () => null,
   listEntries: () => ENTRIES,
   getEntry,
   getEntryMeta: getEntry,
@@ -67,7 +68,7 @@ function fakeState() {
       listSessions: () => [...terminals],
       isAgentTerminal: () => false,
       isConnected: (id: string) => terminals.has(id),
-      write: vi.fn(),
+      sendKeys: vi.fn(async () => ({ bytes_sent: 2 })),
       readBuffer: () => 'screen',
     },
     rdpManager: { get: (id: string) => rdp.get(id) },
@@ -163,11 +164,11 @@ describe('a session the user took over', () => {
       expect(refused).toMatchObject({ type: 'Error', payload: { code: 'SESSION_TAKEN_OVER', reason: 'user' } });
       expect((refused.payload as { message: string }).message).toContain('The user took over this session (Web server)');
     }
-    expect(state.terminalManager.write).not.toHaveBeenCalled();
+    expect(state.terminalManager.sendKeys).not.toHaveBeenCalled();
 
     state.takenOver.delete('ssh-1');
     expect(await write(A)).toEqual({ type: 'Success', payload: { success: true } });
-    expect(state.terminalManager.write).toHaveBeenCalledOnce();
+    expect(state.terminalManager.sendKeys).toHaveBeenCalledOnce();
   });
 
   it('still lets agents read it', async () => {

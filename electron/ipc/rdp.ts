@@ -340,7 +340,21 @@ export function registerRdpHandlers(): void {
     const session = rdpManager.get(args.sessionId);
     if (!session || !session.isConnected()) return; // Silently ignore if not available
 
-    session.sendFullFrame();
+    session.fillEmptyCanvas();
+  });
+
+  // ── rdp_set_on_screen ─────────────────────────────────────────────
+
+  /** Whether the session's tab can be seen; out of sight, it is sent no pictures. */
+  ipcMain.handle('rdp_set_on_screen', async (_e, args: { sessionId: string; onScreen: boolean }) => {
+    rdpManager.get(args.sessionId)?.setOnScreen(args.onScreen === true);
+  });
+
+  // ── rdp_card_picture ──────────────────────────────────────────────
+
+  /** For a session card in view: true when the screen changed and its new picture was sent. */
+  ipcMain.handle('rdp_card_picture', async (_e, args: { sessionId: string }) => {
+    return rdpManager.get(args.sessionId)?.sendMissedPicture() ?? false;
   });
 
   // ── rdp_engine_info ──────────────────────────────────────────────

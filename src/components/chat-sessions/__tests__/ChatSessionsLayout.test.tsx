@@ -17,22 +17,34 @@ import { useChatSessionTabsStore } from "../../../stores/chatSessionTabsStore";
 
 const sub = (id: string, chatId: string, title = id): Session => ({ id, type: "ssh", title, status: "connected", chatId });
 
-let width = 0;
+const WIDE = 1200;
+const NARROW = 600;
+/** What the browser gives a box behind another tab. */
+const HIDDEN = 0;
+let width = WIDE;
 const realGetRect = HTMLElement.prototype.getBoundingClientRect;
+const boxWatchers = new Set<() => void>();
 
 beforeEach(() => {
   invoke.mockClear();
-  width = 0;
+  width = WIDE;
+  boxWatchers.clear();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly report: () => void) {}
+    observe() { boxWatchers.add(this.report); }
+    disconnect() { boxWatchers.delete(this.report); }
+  });
   HTMLElement.prototype.getBoundingClientRect = function () {
     return { width, height: 600, left: 0, top: 0, right: width, bottom: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
   };
   useSessionStore.getState().clearAll();
   useLayoutStore.getState().resetLayout();
-  useChatSessionTabsStore.setState({ shownByChat: {}, collapsed: new Set(), chatShare: 0.42 });
+  useChatSessionTabsStore.setState({ ...useChatSessionTabsStore.getInitialState(), shownByChat: {}, collapsed: new Set(), chatShare: 0.42 });
 });
 
 afterEach(() => {
   HTMLElement.prototype.getBoundingClientRect = realGetRect;
+  vi.unstubAllGlobals();
 });
 
 function addSubTabs(...sessions: Session[]) {
@@ -48,13 +60,17 @@ const drawn = (id: string) => document.querySelector<HTMLElement>(`[data-cv-chat
 const chatColumn = () => document.querySelector<HTMLElement>("[data-cv-chat-column]")!;
 const sessionColumn = () => document.querySelector<HTMLElement>("[data-cv-chat-sessions]")!;
 
-function renderTab(chatId: string | null, visible = true) {
-  return render(
-    <ChatSessionsLayout chatId={chatId} visible={visible}>
-      <div data-stub-chat="" />
-    </ChatSessionsLayout>,
-  );
+function resizeTo(next: number) {
+  width = next;
+  act(() => boxWatchers.forEach((report) => report()));
 }
+
+const tab = (chatId: string | null, visible = true) => (
+  <ChatSessionsLayout chatId={chatId} visible={visible}>
+    <div data-stub-chat="" />
+  </ChatSessionsLayout>
+);
+const renderTab = (chatId: string | null, visible = true) => render(tab(chatId, visible));
 
 describe("a chat with no sessions", () => {
   it("fills the tab, with no strip", () => {
@@ -141,7 +157,7 @@ describe("a chat with sessions, side by side", () => {
 
 describe("a narrow chat tab", () => {
   it("takes turns: the strip leads with the chat, a new session never moves the user off it", () => {
-    width = 600;
+    width = NARROW;
     addSubTabs(sub("s-1", "chat-1", "web-01"));
     renderTab("chat-1");
     expect(layoutKind()).toBe("one-at-a-time");
@@ -158,6 +174,78 @@ describe("a narrow chat tab", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Chat/ }));
     expect(chatColumn().hidden).toBe(false);
+    expect(live()).toEqual([]);
+  });
+});
+
+describe("a chat tab behind another tab", () => {
+  const isDrawn = (id: string) => drawn(id)!.style.display !== "none";
+  const saysWide = () => useChatSessionTabsStore.getState().wide;
+
+  it("draws no session nobody picked when it was narrow before, nor when it comes back", () => {
+    width = NARROW;
+    addSubTabs(sub("s-1", "chat-1"));
+    const { rerender } = renderTab("chat-1");
+    rerender(tab("chat-1", false));
+    resizeTo(HIDDEN);
+    expect(isDrawn("s-1")).toBe(false);
+    expect(saysWide()).toBe(false);
+    width = NARROW;
+    rerender(tab("chat-1"));
+    expect(live()).toEqual([]);
+    resizeTo(NARROW);
+    expect(isDrawn("s-1")).toBe(false);
+  });
+
+  it("keeps the session the user picked in a narrow tab", () => {
+    width = NARROW;
+    addSubTabs(sub("s-1", "chat-1", "web-01"));
+    renderTab("chat-1");
+    fireEvent.click(screen.getByText("web-01"));
+    resizeTo(HIDDEN);
+    resizeTo(NARROW);
+    expect(live()).toEqual(["s-1"]);
+  });
+
+  it("stays side by side when it was wide before", () => {
+    addSubTabs(sub("s-1", "chat-1"));
+    renderTab("chat-1");
+    resizeTo(HIDDEN);
+    expect(layoutKind()).toBe("side-by-side");
+    expect(isDrawn("s-1")).toBe(true);
+    expect(saysWide()).toBe(true);
+  });
+
+  it("picks no session before it was ever on screen", () => {
+    width = HIDDEN;
+    addSubTabs(sub("s-1", "chat-1"));
+    renderTab("chat-1", false);
+    expect(isDrawn("s-1")).toBe(false);
+    expect(saysWide()).toBe(false);
+  });
+
+  it.each([
+    ["narrow", NARROW, "one-at-a-time", []],
+    ["wide", WIDE, "side-by-side", ["s-1"]],
+  ])("lays itself out as it comes on screen for the first time, %s", (_kind, shownAt, kind, shown) => {
+    width = HIDDEN;
+    addSubTabs(sub("s-1", "chat-1"));
+    const { rerender } = renderTab("chat-1", false);
+    width = shownAt;
+    rerender(tab("chat-1"));
+    expect(layoutKind()).toBe(kind);
+    expect(live()).toEqual(shown);
+    expect(chatColumn().hidden).toBe(false);
+  });
+
+  it("draws no session when the window got narrow meanwhile, before the browser reports the new size", () => {
+    addSubTabs(sub("s-1", "chat-1"));
+    const { rerender } = renderTab("chat-1");
+    rerender(tab("chat-1", false));
+    resizeTo(HIDDEN);
+    width = NARROW;
+    rerender(tab("chat-1"));
+    expect(layoutKind()).toBe("one-at-a-time");
     expect(live()).toEqual([]);
   });
 });

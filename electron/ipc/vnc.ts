@@ -71,9 +71,19 @@ export function registerVncHandlers(): void {
     vncManager().disconnect(args.sessionId);
   });
 
-  /** The whole current picture, for a tab that opens or comes back into view. */
+  /** The whole current picture, for a tab whose canvas is empty. */
   ipcMain.handle('vnc_request_frame', async (_e, args: { sessionId: string }) => {
-    vncManager().get(args.sessionId)?.sendFullFrame();
+    vncManager().get(args.sessionId)?.fillEmptyCanvas();
+  });
+
+  /** Whether the session's tab can be seen; out of sight, it is sent no pictures. */
+  ipcMain.handle('vnc_set_on_screen', async (_e, args: { sessionId: string; onScreen: boolean }) => {
+    vncManager().get(args.sessionId)?.setOnScreen(args.onScreen === true);
+  });
+
+  /** For a session card in view: true when the screen changed and its new picture was sent. */
+  ipcMain.handle('vnc_card_picture', async (_e, args: { sessionId: string }) => {
+    return vncManager().get(args.sessionId)?.sendMissedPicture() ?? false;
   });
 
   // ── The window's own input, sent on the main-process connection ──

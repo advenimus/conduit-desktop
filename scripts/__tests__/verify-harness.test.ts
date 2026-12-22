@@ -444,6 +444,7 @@ describe('the chats suite', () => {
       ['chat-sessions-in-chat-tab', false],
       ['thinking-inline', false],
       ['chats-named-after-first-message', false],
+      ['stays-fast-and-in-place', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

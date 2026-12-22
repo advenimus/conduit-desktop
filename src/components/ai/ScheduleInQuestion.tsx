@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import type { ScheduleTiming } from "../../../electron/services/scheduled/schedule-timing";
 import { timingLabel } from "../../lib/scheduleLabels";
-import { MODE_LABELS } from "../../lib/approvalModes";
+import { modeLabel } from "../../lib/approvalModes";
+import { useSettingsStore } from "../../stores/settingsStore";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import ProviderName from "./ProviderName";
 import { Tag } from "../ui";
@@ -47,6 +48,7 @@ function Row({ label, changed, children }: { label: string; changed: boolean; ch
 
 /** The scheduled chat's rows for a question's list of details, with what a change changes marked. */
 export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
+  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
   const changed = (...fields: ScheduleField[]) => fields.some((f) => schedule.changes.includes(f));
   const vaults = schedule.vaults.kind === "all" ? "Every open vault" : schedule.vaults.vaults.map((v) => v.name).join(", ");
   const showState = schedule.paused || changed("paused");
@@ -60,10 +62,10 @@ export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
       <Row label="When" changed={changed("timing")}>{timingLabel(schedule.timing)}</Row>
       <Row label="Vaults" changed={changed("vaults")}>{vaults}</Row>
       <Row label="Mode" changed={changed("approval_mode")}>
-        {schedule.approval_mode === "full_auto" ? (
+        {schedule.approval_mode === "full_auto" && fullAutoAllowed ? (
           <span className="text-warning">Full auto: runs act without asking</span>
         ) : (
-          MODE_LABELS[schedule.approval_mode]
+          modeLabel(schedule.approval_mode, fullAutoAllowed)
         )}
       </Row>
       <Row label="Agent" changed={changed("provider", "model", "effort")}>

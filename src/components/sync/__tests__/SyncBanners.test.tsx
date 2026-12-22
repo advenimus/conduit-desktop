@@ -5,7 +5,7 @@ import { heldChangesText } from "../PromptBanner";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import type { OpenVaultView } from "../../../stores/open-vault-list";
-import type { SyncPrompt, SyncStateResponse } from "../../../types/sync";
+import type { CopyInfo, FileHint, SyncPrompt, SyncStateResponse, VaultOwnership, VaultOwnershipRow } from "../../../types/sync";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 
@@ -73,6 +73,60 @@ describe("SyncBanners", () => {
     render(<SyncBanners />);
     fireEvent.click(screen.getByText("Enter password"));
     expect(useSyncStore.getState().deferredPrompts.has("epoch-1")).toBe(false);
+  });
+});
+
+describe("every banner at the top", () => {
+  type Kind = SyncPrompt["kind"];
+  type Sample<K extends Kind> = Omit<Extract<SyncPrompt, { kind: K }>, "kind" | "id">;
+  const copy: CopyInfo = { path: "/cloud/Vault 2.conduit", name: "Vault 2.conduit", sha256: "a", cls: "needs-review", changes: 2, deletions: 1 };
+  const file: FileHint = { file_id: "f", location: "iCloud Drive", file_name: "Vault.conduit" };
+  // By kind, so a new prompt does not compile until it is here too.
+  const SAMPLES: { readonly [K in Kind]: Sample<K> } = {
+    "file-missing": { path: "/cloud/Vault.conduit" },
+    "foreign-other-vault": { path: "/cloud/Vault.conduit" },
+    "foreign-newer-format": { path: "/cloud/Vault.conduit", syncFormat: 9 },
+    "side-files": { upgradeWording: false, walNonEmpty: false },
+    "epoch-newer": { changedByDeviceName: "iPhone", changedMs: 1 },
+    "epoch-legacy": {},
+    "epoch-concurrent": { epochIds: ["a", "b"] },
+    "held-legacy": { deletes: 1, reverts: 1 },
+    "copy-review": { copy },
+    "same-device-copy": { copy },
+    "different-copies": { deviceUuid: "d", deviceName: "iPhone", theirs: file, ours: file },
+    candidate: { candidateId: "c", label: "iPhone" },
+  };
+
+  it("carries the mark the title bar rules name, without which it would block clicks on a dialog over it", async () => {
+    const untilMs = Date.now() + 86_400_000;
+    const open = (id: string, displayName: string): OpenVaultView => ({ ...lockedVault(id, displayName), unlocked: true, lockedReason: null });
+    const row = (lineageId: string, ownership: VaultOwnership): VaultOwnershipRow => ({ lineageId, fileName: `${lineageId}.conduit`, path: `/cloud/${lineageId}.conduit`, engine: true, ownership });
+    const rows = [row("L", { kind: "grace", untilMs }), row("M", { kind: "owner", releaseAfterMs: null, sharedUntilMs: untilMs })];
+    invoke.mockImplementation(async (channel) => (channel === "sync_ownership_list" ? rows : null));
+    useVaultStore.setState({
+      openVaults: [
+        open("L", "Lab"),
+        open("M", "Home"),
+        lockedVault("A", "Away"),
+        { ...lockedVault("B", "Borrowed"), lockedReason: "not_owner" },
+        { ...lockedVault("C", "Newer"), lockedReason: "update_required" },
+      ],
+      activeVaultId: "L",
+      isUnlocked: true,
+      vaultType: "personal",
+      lockedReason: null,
+    });
+    const prompts = Object.entries(SAMPLES).map(([kind, sample]) => ({ kind, id: kind, ...sample }) as SyncPrompt);
+    const state = stateWith(prompts);
+    useSyncStore.setState({
+      state: { ...state, ownerCheckSkipped: true, status: { ...state.status!, conflictCount: 1 } },
+      deferredPrompts: new Set(["epoch-newer"]),
+      openWaiting: { purpose: "stale-file", devices: [{ deviceId: "d", deviceName: "iPhone", savedAtMs: 1 }], blocking: false, stopOffered: false, sinceMs: 1 },
+    });
+    const { container } = render(<SyncBanners />);
+    await screen.findByText(/Another Conduit account is using Home until/);
+    expect(container.children).toHaveLength(17);
+    expect([...container.children].filter((banner) => !banner.hasAttribute("data-cv-top-banner")).map((banner) => banner.textContent)).toEqual([]);
   });
 });
 

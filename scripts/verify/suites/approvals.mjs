@@ -8,6 +8,8 @@ import { trustServer } from '../lib/known-hosts.mjs';
 import { vaultAt } from '../lib/scenario-helpers.mjs';
 import { onProviderStandIns } from '../lib/chat-guard.mjs';
 import { chatModes, codexChatModes } from '../lib/chat-modes-scenario.mjs';
+import { fullAutoLock } from '../lib/full-auto-lock-scenario.mjs';
+import { riskyCommandsAsk } from '../lib/risky-commands-scenario.mjs';
 import { answerFromNeedsYou } from '../lib/needs-you-scenario.mjs';
 import { answerFromNotification } from '../lib/tray-chat-scenario.mjs';
 import { agentActivity } from '../lib/agent-activity.mjs';
@@ -645,6 +647,8 @@ export default {
     { id: 'edited-login', title: 'An agent that fills a password with no question and then edits it with keys that ask nothing still gets a question for a page script, and Deny hands nothing back', needsBackend: false, run: editedLogin },
     // Chat scenarios wrap their run in onProviderStandIns (lib/chat-guard.mjs).
     { id: 'chat-modes', title: 'Inside a chat, Ask, Ask for changes and Full auto each ask for exactly the right actions, and the first answer wins', needsBackend: false, run: onProviderStandIns(chatModes) },
+    { id: 'full-auto-lock', title: 'Full auto starts locked: requests for it are refused, the warning needs its box ticked, and turning it off moves an open chat and external agents to Ask for changes', needsBackend: false, run: onProviderStandIns(fullAutoLock) },
+    { id: 'risky-commands', title: 'In Full auto a command that deletes files waits for the user, names the risk and shows the whole command, also when it is typed in parts', needsBackend: false, run: onProviderStandIns(riskyCommandsAsk) },
     { id: 'answer-from-needs-you', title: 'A question answered from "Needs you" resolves the card in its chat; the first answer wins between the card and the view', needsBackend: false, run: onProviderStandIns(answerFromNeedsYou) },
     { id: 'answer-from-notification', title: 'With no window open, a question is answered from a desktop notification; an always-ask one only opens its chat', needsBackend: false, run: onProviderStandIns(answerFromNotification) },
     { id: 'codex-chat-approvals', title: 'Inside a Codex chat, each mode asks for exactly the right actions as in a Claude chat, and Codex gets accept or decline only', needsBackend: false, run: onProviderStandIns(codexChatModes) },

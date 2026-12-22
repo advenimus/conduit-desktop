@@ -9,6 +9,7 @@
  */
 
 import { decideToolCall, savedMode, type ApprovalMode, type ToolCallOutcome } from '../ai/approval-mode.js';
+import { FULL_AUTO_LOCKED, modeUnderLock } from '../ai/full-auto-lock.js';
 import type { ToolClass } from '../ai/tool-classes.js';
 import type { ChatEvent } from './chat-events.js';
 
@@ -81,23 +82,38 @@ const NOT_OPEN = 'This chat is not open.';
 export class ChatApprovals {
   private readonly chats = new Map<string, ChatRules>();
 
+  /** `fullAutoAllowed`: whether the user allowed Full auto in Settings; locked until something says so. */
+  constructor(private fullAutoAllowed: () => boolean = () => false) {}
+
+  /** The checked settings say from now on whether Full auto is allowed. */
+  followFullAutoSetting(allowed: () => boolean): void {
+    this.fullAutoAllowed = allowed;
+  }
+
   /** `passes`: the answers a saved chat recorded, when it carries on. */
-  begin(chatId: string, mode: ApprovalMode, record: (event: ChatEvent) => void, passes: readonly AssetPass[] = []): void {
+  begin(chatId: string, wanted: ApprovalMode, record: (event: ChatEvent) => void, passes: readonly AssetPass[] = []): void {
+    const mode = modeUnderLock(wanted, this.fullAutoAllowed());
     this.chats.set(chatId, { mode, passes: [...passes], record });
     record({ type: 'approval_mode', mode });
   }
 
   /** The chat's mode; Ask, the mode that asks most, for a chat not open here. */
   modeOf(chatId: string): ApprovalMode {
-    return this.chats.get(chatId)?.mode ?? 'ask';
+    return modeUnderLock(this.chats.get(chatId)?.mode ?? 'ask', this.fullAutoAllowed());
   }
 
   /** Questions already waiting stay waiting: a new mode decides only the calls after it. */
   setMode(chatId: string, mode: ApprovalMode): void {
     const chat = this.open(chatId);
+    if (mode === 'full_auto' && !this.fullAutoAllowed()) throw new Error(FULL_AUTO_LOCKED);
     if (chat.mode === mode) return;
     chat.mode = mode;
     chat.record({ type: 'approval_mode', mode });
+  }
+
+  /** The user locked Full auto: every chat open in it asks for changes from now on, also once it is allowed again. */
+  leaveFullAuto(): void {
+    for (const chatId of this.chats.keys()) if (this.chats.get(chatId)?.mode === 'full_auto') this.setMode(chatId, 'ask_for_changes');
   }
 
   allowAsset(chatId: string, pass: AssetPass): void {

@@ -119,6 +119,8 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = Object.freeze({
 export interface ToolCallFacts {
   /** The session or tab the call closes was opened by the same chat or agent. */
   readonly targetIsOwn?: boolean;
+  /** The command the call runs is risky. The main process reads its text; the MCP process never knows. */
+  readonly risky?: boolean;
 }
 
 const CLOSE_TOOLS: ReadonlySet<string> = new Set(['connection_close', 'website_close_tab']);
@@ -129,7 +131,7 @@ export function toolCallClass(
   args: Readonly<Record<string, unknown>>,
   facts: ToolCallFacts = {},
 ): ToolClass {
-  if (!Object.hasOwn(TOOL_CLASSES, tool)) return 'always-ask';
+  if (!Object.hasOwn(TOOL_CLASSES, tool) || facts.risky === true) return 'always-ask';
   if (CLOSE_TOOLS.has(tool)) return facts.targetIsOwn === true ? 'look' : 'act';
   if (tool === 'credential_read' && args.reveal === true) return 'always-ask';
   return TOOL_CLASSES[tool];

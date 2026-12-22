@@ -209,3 +209,43 @@ describe("the Agent activity view when a vault locks", () => {
     expect(screen.queryByText("df -h")).toBeNull();
   });
 });
+
+describe("while its tab is behind another", () => {
+  const reads = () => ipc.invoke.mock.calls.filter((c) => c[0] === "agent_activity_list").length;
+  const agentActs = () => act(async () => ipc.listeners.get("agent_activity_changed")?.());
+
+  it("reads nothing as agents work, and reads once when it is back in front", async () => {
+    ipc.invoke.mockResolvedValue(response());
+    const { rerender } = render(<AgentActivityView active={false} />);
+    await screen.findByText("Ran a command");
+    expect(reads()).toBe(1);
+    ipc.invoke.mockResolvedValue(response([rec({ id: "r2", summary: "uptime" }), rec()]));
+    await agentActs();
+    await agentActs();
+    expect(reads()).toBe(1);
+    await act(async () => rerender(<AgentActivityView active />));
+    expect(reads()).toBe(2);
+    expect(screen.getByText("uptime")).toBeInTheDocument();
+    await agentActs();
+    expect(reads()).toBe(3);
+  });
+
+  it("reads nothing on its way back when no agent acted", async () => {
+    ipc.invoke.mockResolvedValue(response());
+    const { rerender } = render(<AgentActivityView active />);
+    await screen.findByText("Ran a command");
+    await act(async () => rerender(<AgentActivityView active={false} />));
+    await act(async () => rerender(<AgentActivityView active />));
+    expect(reads()).toBe(1);
+  });
+
+  it("hides a vault's actions the moment it locks", async () => {
+    ipc.invoke.mockResolvedValue(response());
+    useVaultStore.setState({ openVaults: [{ id: "/v/work.conduit", unlocked: true }] as never });
+    render(<AgentActivityView active={false} />);
+    await screen.findByText("Ran a command");
+    ipc.invoke.mockResolvedValue(response([]));
+    await act(async () => useVaultStore.setState({ openVaults: [] }));
+    expect(screen.queryByText("Ran a command")).toBeNull();
+  });
+});

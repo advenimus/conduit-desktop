@@ -20,6 +20,7 @@ type RemoteChatsDeps = import('../remote-chats.js').RemoteChatsDeps;
 const { createSavedChats } = await import('../../services/chats/saved-chats.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 const { createChatSearch } = await import('../../services/chats/chat-search.js');
+const { chatRecorder } = await import('../../services/chats/chat-recorder.js');
 const { savedEventTap } = await import('../../services/chats/saved-event-tap.js');
 const { RemoteChatNotFound, RemoteNeedsUnlock } = await import('../../services/remote/remote-chats.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
@@ -81,6 +82,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     };
   };
   const lastMode = { value: 'full_auto' as unknown };
+  const fullAuto = { allowed: true };
   const defaults = { value: NO_CHAT_DEFAULTS as ChatDefaults };
   const pending: Question[] = [];
   const answered: unknown[][] = [];
@@ -95,6 +97,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     scrub: () => scrub.fn,
     removeWorkFolder: vi.fn(),
     now: () => 5000,
+    fullAutoAllowed: () => fullAuto.allowed,
     lastApprovalMode: () => lastMode.value,
     rememberApprovalMode: (mode: string) => {
       lastMode.value = mode;
@@ -122,7 +125,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     hostState: () => hostState.value,
     ...opts.extra,
   });
-  return { host, saved: tap.store, remote, lastMode, defaults, pending, answered, scrub, listening, sessionPictures, hostState };
+  return { host, saved: tap.store, remote, lastMode, fullAuto, defaults, pending, answered, scrub, listening, sessionPictures, hostState };
 }
 
 async function savedChat(saved: ReturnType<typeof setup>['saved'], chatId: string, events: ChatEvent[], ownerId = 'user-1') {
@@ -464,6 +467,20 @@ describe('the chats a paired phone reaches', () => {
     expect(got).toHaveLength(3);
   });
 
+  it('never sends a phone that a chat was continued, saved or live, and the next event keeps its index', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('a'), { type: 'ended' }]);
+    const recorder = chatRecorder({ store: () => s.saved, ownerId: () => 'user-1', scrub: () => null, now: () => 1 });
+    const watch = await s.remote.watch(MINE);
+    const got: [number, unknown][] = [];
+    watch.listen((i, e) => got.push([i, e]));
+    expect(recorder.record({ chatId: MINE, event: { type: 'continued' } })).toBe(1);
+    expect(recorder.record({ chatId: MINE, event: said('b') })).toBe(2);
+    expect((await s.remote.read(MINE, null, 10)).events).toEqual([said('a'), { type: 'ended' }, said('b')]);
+    expect(got).toEqual([[2, said('b')]]);
+    watch.stop();
+  });
+
   it('sends every memory event to a watching phone, saved and live, as the memory contract vectors list them', async () => {
     const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, '../../services/memory/__vectors__/events.json'), 'utf-8')) as { cases: { event: ChatEvent }[] };
     const events = vectors.cases.map((c) => c.event);
@@ -630,6 +647,50 @@ describe('the pictures of a chat on a paired phone', () => {
     expect(await s.remote.picture(MINE, 1, 1)).toEqual({ kind: 'removed', reason: 'gone' });
   });
 
+  it('asks who a chat belongs to without reading the chat, for each request that needs no more of it', async () => {
+    const memory = { undo: vi.fn(async () => {}), keep: vi.fn(async () => {}), declineOffer: vi.fn() };
+    const s = setup({ extra: { memory } });
+    await savedChat(s.saved, RUNNING, [said('running chat'), replied]);
+    const r = s.remote;
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    try {
+      await r.send(RUNNING, 'hi');
+      await r.stop(RUNNING);
+      await r.mark(RUNNING, { pinned: true });
+      await r.switchBack(RUNNING, 'part-1');
+      await r.change(RUNNING, { kind: 'approval_mode', mode: 'ask' });
+      await r.memoryUndo(RUNNING, 'n1');
+      await r.memoryKeep(RUNNING, 'n2');
+      await r.declineMemoryOffer(RUNNING, 'o1');
+      await r.sessions(RUNNING);
+      await r.rewind(RUNNING, 'm1', false);
+      await expect(r.rewindPlan(RUNNING, 'm1')).rejects.toThrow();
+      await expect(r.continue(RUNNING)).rejects.toThrow('already running');
+      expect(readFile.mock.calls.filter(([file]) => String(file).endsWith('.chat'))).toEqual([]);
+    } finally {
+      readFile.mockRestore();
+    }
+  });
+
+  it('opens no picture to show a chat, and only the one asked for', async () => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('look'), toolResult([shot('AAAA'), shot('BBBB', 'image/jpeg')]), toolResult([shot('CCCC')])]);
+    const readFile = vi.spyOn(fs, 'readFileSync');
+    const opened = () => readFile.mock.calls.filter(([file]) => String(file).endsWith('.shot')).length;
+    try {
+      const names = [{ kind: 'image', mediaType: 'image/png' }, { kind: 'image', mediaType: 'image/jpeg' }];
+      expect((await s.remote.read(MINE, null, 5)).events[1]).toMatchObject({ images: names });
+      const watch = await s.remote.watch(MINE);
+      expect(watch.events[1]).toMatchObject({ images: names });
+      watch.stop();
+      expect(opened()).toBe(0);
+      expect(await s.remote.picture(MINE, 1, 1)).toEqual(shot('BBBB', 'image/jpeg'));
+      expect(opened()).toBe(1);
+    } finally {
+      readFile.mockRestore();
+    }
+  });
+
   it('says a picture that is not in the chat is not there', async () => {
     const s = setup();
     await savedChat(s.saved, MINE, [said('look'), toolResult([shot('AAAA')])]);
@@ -743,7 +804,7 @@ describe('what New chat on a paired phone is told', () => {
     const s = setup({ extra: { providerBlocks, useMemory: () => false } });
     const { newChat } = await s.remote.info(true);
     expect(newChat.modes.map((m) => [m.value, m.label])).toEqual([['ask', 'Ask'], ['ask_for_changes', 'Ask for changes'], ['full_auto', 'Full auto']]);
-    expect(newChat.modes[2].hint).toBe('Acts freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else.');
+    expect(newChat.modes[2].hint).toBe('Acts freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else.');
     expect(newChat.examples).toEqual(['List my SSH hosts', 'Open a host and check its disk space', 'Find the login for my router']);
     expect(newChat.blocked).toEqual({ claude: null, codex: { title: 'Codex is not signed in' } });
     expect(newChat.memory).toBe('off_settings');
@@ -763,6 +824,30 @@ describe('what New chat on a paired phone is told', () => {
   });
 });
 
+describe('Full auto on a paired phone while it is locked', () => {
+  it('is not offered, and a new chat or a chat set to it shows Ask for changes', async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [{ type: 'approval_mode', mode: 'full_auto' }, said('hi')]);
+    await savedChat(s.saved, MINE, [said('hi from before chats had modes')]);
+    s.fullAuto.allowed = false;
+    const { newChat } = await s.remote.info();
+    expect([newChat.modes.map((m) => m.value), newChat.approvalMode]).toEqual([['ask', 'ask_for_changes'], 'ask_for_changes']);
+    const settings = await s.remote.settings(RUNNING);
+    expect([settings.modes.map((m) => m.value), settings.approvalMode]).toEqual([['ask', 'ask_for_changes'], 'ask_for_changes']);
+    expect((await s.remote.settings(MINE)).approvalMode).toBeNull();
+  });
+
+  it('is refused for a chat, saying where to allow it, and stays out of the mode used last', async () => {
+    const s = setup();
+    await savedChat(s.saved, RUNNING, [said('hi')]);
+    s.fullAuto.allowed = false;
+    s.lastMode.value = 'ask';
+    await expect(s.remote.change(RUNNING, { kind: 'approval_mode', mode: 'full_auto' })).rejects.toThrow('Full auto is locked. Allow it in Settings, Chats and agents.');
+    expect(s.host.setApprovalMode).not.toHaveBeenCalled();
+    expect(s.lastMode.value).toBe('ask');
+  });
+});
+
 describe("a chat's header and paused banner on a paired phone", () => {
   const conversation: ChatEvent = { type: 'conversation', id: 'thread-1', model: null };
 
@@ -779,6 +864,19 @@ describe("a chat's header and paused banner on a paired phone", () => {
     s.host.isRunning.mockReturnValue(false);
     expect(await s.remote.settings(RUNNING)).toMatchObject({ status: 'ready' });
     expect((await s.remote.settings(MINE)).modes.map((m) => m.value)).toEqual(['ask', 'ask_for_changes', 'full_auto']);
+  });
+
+  it.each([
+    ['archived', { type: 'ended' } as ChatEvent],
+    ['stopped with an error', { type: 'ended', message: 'Codex stopped.' } as ChatEvent],
+    ['paused by a vault lock', { type: 'paused', reason: 'vault_locked', vault: { id: 'lin-work', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] } as ChatEvent],
+  ])('reads Ready once a chat that was %s is continued', async (_what, end) => {
+    const s = setup();
+    await savedChat(s.saved, MINE, [said('done chat'), conversation, replied, end]);
+    s.host.isRunning.mockReturnValue(false);
+    expect((await s.remote.settings(MINE)).status).not.toBe('ready');
+    s.host.isOpen.mockReturnValue(true);
+    expect(await s.remote.settings(MINE)).toMatchObject({ status: 'ready', ended: false, continuable: false, paused: null });
   });
 
   it('gives a chat Conduit closed under the paused banner, in the desktop banner’s words', async () => {

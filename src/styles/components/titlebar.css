@@ -3,16 +3,17 @@
 :root { --cv-window-controls-w: 0px; --cv-window-lead: 0px; }
 :root[data-titlebar="inset"] { --cv-window-controls-w: 86px; --cv-window-lead: var(--cv-window-controls-w); }
 :root[data-titlebar="inset"][data-fullscreen] { --cv-window-controls-w: 0px; }
-/* A banner row above the bars takes the window buttons instead. */
-:root[data-titlebar="inset"]:has([data-cv-top-banners] > *) { --cv-window-lead: 0px; }
+/* A banner row above the bars takes the window buttons instead. The rules name each banner by its mark:
+   with "any element in the banner area" the whole window is restyled when a dialog opens or a tab is dragged. */
+:root[data-titlebar="inset"]:has([data-cv-top-banner]) { --cv-window-lead: 0px; }
 
 /* Unlayered, so these beat the elements' own utility classes. */
-[data-titlebar="inset"] :is([data-cv-titlebar], [data-cv-top-banners] > *) { -webkit-app-region: drag; app-region: drag; }
-[data-titlebar="inset"] :is([data-cv-titlebar], [data-cv-top-banners] > *)
+[data-titlebar="inset"] :is([data-cv-titlebar], [data-cv-top-banner]) { -webkit-app-region: drag; app-region: drag; }
+[data-titlebar="inset"] :is([data-cv-titlebar], [data-cv-top-banner])
   :is(button, a, input, select, textarea, [role="button"], [role="menu"], [draggable="true"], .cv-tab) { -webkit-app-region: no-drag; app-region: no-drag; }
 /* Drag regions ignore stacking, so they step aside for anything laid over the bars and for tab drags. */
-:root[data-titlebar="inset"]:is(:has([data-dialog-content]), [data-cv-tab-dragging])
-  :is([data-cv-titlebar], [data-cv-top-banners] > *) {
+:root[data-titlebar="inset"]:is([data-cv-dialog-open], [data-cv-tab-dragging])
+  :is([data-cv-titlebar], [data-cv-top-banner]) {
   -webkit-app-region: no-drag; app-region: no-drag; }
 /* A side pane's resize handle comes after its header in the page, so it cuts its own hole in the bar. */
 [data-titlebar="inset"] [data-cv-pane-resize] { -webkit-app-region: no-drag; app-region: no-drag; }
@@ -21,7 +22,7 @@
 /* Tabs shrink to fill their row, so each bar keeps a gap at its end that always moves the window. */
 [data-titlebar="inset"] .cv-tabstrip[data-cv-titlebar] .cv-tabs { padding-right: 28px; }
 [data-titlebar="inset"] [data-cv-pane-header][data-cv-window-lead] { padding-left: max(4px, var(--cv-window-lead)); }
-[data-titlebar="inset"] [data-cv-top-banners] > :first-child { min-height: var(--c-tabstrip-h); padding-left: max(12px, var(--cv-window-controls-w)); }
+[data-titlebar="inset"] [data-cv-top-banner]:first-child { min-height: var(--c-tabstrip-h); padding-left: max(12px, var(--cv-window-controls-w)); }
 
 /* Screens without bars (sign-in, onboarding, the startup spinner) still need somewhere to move the window from. */
 .cv-window-drag-strip { display: none; }

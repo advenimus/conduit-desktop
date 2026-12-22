@@ -1,6 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { snapshotOf } from './key-being-made.js';
 
 vi.mock('../../state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({}) }));
@@ -34,11 +35,36 @@ function fakeAuth(server: { on: boolean }) {
     }),
     getDb: () => ({ storage: { from: () => bucket } }),
   };
-  return { auth, upload };
+  return { auth, upload, bucket };
 }
 
 function configure(service: InstanceType<typeof CloudSyncService>, snapshot?: (t: string) => Promise<void>) {
   service.configure({ userId: 'u1', vaultId: 'v1', masterPassword: PASSWORD, vaultPath: '/nonexistent/shared.conduit', enabled: true, snapshot });
+}
+
+const VAULT_FILE = 'u1/v1/vault.enc';
+
+const aSecond = () => new Promise<void>((resolve) => setTimeout(resolve, 1_000));
+
+/** A cloud whose first upload to `file` ends only when told to, and which keeps what arrives last. */
+function slowFirst(upload: ReturnType<typeof fakeAuth>['upload'], file: string) {
+  let kept: Buffer | null = null;
+  let sending = () => {};
+  let finishFirst = () => {};
+  const firstSending = new Promise<void>((resolve) => (sending = resolve));
+  const finished = new Promise<void>((resolve) => (finishFirst = resolve));
+  let first = true;
+  upload.mockImplementation(async (storagePath, blob) => {
+    if (storagePath !== file) return { error: null };
+    if (first) {
+      first = false;
+      sending();
+      await finished;
+    }
+    kept = blob;
+    return { error: null };
+  });
+  return { firstSending, finishFirst: () => finishFirst(), kept: () => kept };
 }
 
 beforeEach(() => {
@@ -64,7 +90,7 @@ describe('CloudSyncService', () => {
     expect(snapshot).toHaveBeenCalledTimes(1);
     const blob = upload.mock.calls[0][1];
     expect(blob[0]).toBe(CLOUD_BLOB_V1);
-    expect(decryptFromCloud(blob, PASSWORD).toString()).toBe('working copy');
+    expect((await decryptFromCloud(blob, PASSWORD)).toString()).toBe('working copy');
     expect(service.getState().status).toBe('synced');
   });
 
@@ -147,6 +173,122 @@ describe('CloudSyncService', () => {
     expect(service.getState()).toMatchObject({ enabled: false, status: 'disabled', error: null });
   });
 
+  it('uploads nothing when the vault locks while the key is being made', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const service = new CloudSyncService(auth as never);
+    const { snapshot, keyBeingMade } = snapshotOf('x');
+    configure(service, snapshot);
+    const done = service.syncNow();
+    await keyBeingMade();
+    service.disable();
+    await done;
+    expect(upload).not.toHaveBeenCalled();
+    expect(service.getState()).toMatchObject({ enabled: false, status: 'disabled', error: null });
+  });
+
+  it('backs up again under the new password when it changes while the key is being made', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const service = new CloudSyncService(auth as never);
+    const { snapshot, keyBeingMade } = snapshotOf('x');
+    configure(service, snapshot);
+    const done = service.syncNow();
+    await keyBeingMade();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      service.configure({ userId: 'u1', vaultId: 'v1', masterPassword: 'new-pw', vaultPath: '/nonexistent/shared.conduit', enabled: true, snapshot });
+      await done;
+      expect(upload).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(6_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(upload).toHaveBeenCalled());
+    expect((await decryptFromCloud(upload.mock.calls[0][1], 'new-pw')).toString()).toBe('x');
+  });
+
+  it('the newest of several uploads at once is the one that stays, when the first is slow', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, VAULT_FILE);
+    const service = new CloudSyncService(auth as never);
+    let content = 'before the edit';
+    configure(service, async (t) => fs.writeFileSync(t, content));
+    const first = service.syncNow();
+    await cloud.firstSending;
+    content = 'after the edit';
+    const later = Promise.all([service.syncNow(), service.syncNow()]);
+    await Promise.race([later, aSecond()]);
+    cloud.finishFirst();
+    await Promise.all([first, later]);
+    expect((await decryptFromCloud(cloud.kept()!, PASSWORD)).toString()).toBe('after the edit');
+    expect(service.getState().status).toBe('synced');
+  });
+
+  it('the newest backup snapshot holds the newest copy, when the steps after the first upload are slow', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, 'u1/manifest.json');
+    const service = new CloudSyncService(auth as never);
+    let content = 'before the edit';
+    configure(service, async (t) => fs.writeFileSync(t, content));
+    const snapshots = () => upload.mock.calls.filter(([p]) => p.startsWith('u1/v1/backups/')).map(([, blob]) => blob);
+    await service.syncNow();
+    await cloud.firstSending;
+    content = 'after the edit';
+    await service.syncNow();
+    await Promise.race([vi.waitFor(() => expect(snapshots()).toHaveLength(1)), aSecond()]).catch(() => {});
+    cloud.finishFirst();
+    await vi.waitFor(() => expect(snapshots()).toHaveLength(2));
+    expect((await decryptFromCloud(snapshots()[1], PASSWORD)).toString()).toBe('after the edit');
+  });
+
+  it('deleting the cloud copy waits for an upload on its way, so nothing is left behind', async () => {
+    const { auth, upload, bucket } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, VAULT_FILE);
+    const service = new CloudSyncService(auth as never);
+    configure(service, async (t) => fs.writeFileSync(t, 'x'));
+    const uploading = service.syncNow();
+    await cloud.firstSending;
+    const deleting = service.deleteCloudVault().then(() => service.disable());
+    await Promise.race([deleting, aSecond()]);
+    cloud.finishFirst();
+    await Promise.all([uploading, deleting]);
+    const deletedAt = bucket.remove.mock.invocationCallOrder[0];
+    expect(bucket.remove).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls.map(([p]) => p).some((p) => p.startsWith('u1/v1/backups/'))).toBe(true);
+    expect(Math.max(...upload.mock.invocationCallOrder)).toBeLessThan(deletedAt);
+  });
+
+  it('reads nothing for an upload whose vault locks while it waits for the one before', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const cloud = slowFirst(upload, VAULT_FILE);
+    const service = new CloudSyncService(auth as never);
+    const snapshot = vi.fn(async (t: string) => fs.writeFileSync(t, 'x'));
+    configure(service, snapshot);
+    const both = [service.syncNow()];
+    await cloud.firstSending;
+    both.push(service.syncNow());
+    await new Promise((resolve) => setImmediate(resolve));
+    service.disable();
+    cloud.finishFirst();
+    await Promise.all(both);
+    expect(snapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays off when the vault locks while the plan is read before an upload', async () => {
+    const { auth, upload } = fakeAuth({ on: true });
+    const service = new CloudSyncService(auth as never);
+    configure(service, async (t) => fs.writeFileSync(t, 'x'));
+    const read = auth.reloadProfile.getMockImplementation()!;
+    const done = service.syncNow();
+    // The button's own check has begun; the next one is the upload's.
+    auth.reloadProfile.mockImplementationOnce(async () => {
+      service.disable();
+      return read();
+    });
+    await done;
+    expect(upload).not.toHaveBeenCalled();
+    expect(service.getState()).toMatchObject({ enabled: false, status: 'disabled' });
+  });
+
   it('never encrypts with a password that was replaced while the backup was being read', async () => {
     const { auth, upload } = fakeAuth({ on: true });
     const service = new CloudSyncService(auth as never);
@@ -156,7 +298,7 @@ describe('CloudSyncService', () => {
     });
     await service.syncNow();
     for (const [, blob] of upload.mock.calls) {
-      expect(() => decryptFromCloud(blob, 'new-pw')).not.toThrow();
+      await expect(decryptFromCloud(blob, 'new-pw')).resolves.toBeDefined();
     }
   });
 });

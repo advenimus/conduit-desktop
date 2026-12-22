@@ -110,7 +110,8 @@ describe("copying your own message", () => {
   });
 
   it("offers Copy in a chat that ended, where Rewind shows off", async () => {
-    await openChat([{ type: "user_message", id: "u1", text: "Patch hd-dc01." }, { type: "turn_ended", outcome: "done" }, { type: "ended" }]);
+    await openChat([{ type: "user_message", id: "u1", text: "Patch hd-dc01." }, { type: "turn_ended", outcome: "done" }]);
+    emit({ type: "ended" });
     openMessageMenu(0);
     expect(screen.getByRole("menuitem", { name: "Rewind to here" })).toBeDisabled();
     expect(screen.getByRole("menuitem", { name: "Copy" })).toBeEnabled();

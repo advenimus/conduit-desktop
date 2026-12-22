@@ -269,6 +269,7 @@ export class ChatHost {
       }
       this.providers.set(chatId, provider);
       this.chats.set(chatId, chat);
+      if (!quiet) this.publish({ chatId, event: { type: 'continued' } });
       if (quiet?.context) this.contexts.set(chatId, quiet.context);
       if (quiet?.first) this.firstMessages.set(chatId, { ...quiet.first, sent: null });
       paused = pausedChat(saved);
@@ -457,11 +458,13 @@ export class ChatHost {
   private emitter(chatId: string, transcript: ChatTranscript, lines: ChatLines): (event: ChatEvent) => void {
     this.transcripts.set(chatId, transcript);
     this.lines.set(chatId, lines);
+    let ended = false;
     const emit = (event: ChatEvent) => {
       if (this.detached.has(emit)) return;
-      // An ordinary shutdown still awaits Claude's final exit, but a replaced process
-      // cannot end the chat that has since opened under the same id.
-      if (this.emitters.get(chatId) !== emit && (event.type !== 'ended' || this.emitters.has(chatId))) return;
+      // An ordinary shutdown still awaits Claude's final exit and the end of a waiting question, but a
+      // replaced process cannot end the chat that has since opened under the same id.
+      const closing = event.type === 'ended' || (event.type === 'question_taken_down' && !ended);
+      if (this.emitters.get(chatId) !== emit && (!closing || this.emitters.has(chatId))) return;
       const held = this.held.get(chatId);
       if (held) {
         held.push(event);
@@ -482,6 +485,7 @@ export class ChatHost {
       if (event.type === 'user_message') this.stillBusy(chatId);
       if (event.type === 'turn_ended') this.idleFrom(chatId);
       this.publish({ chatId, event: shown });
+      ended ||= event.type === 'ended';
       // A provider that ended takes no more messages: the chat closes here, so Continue opens it again.
       if (event.type === 'ended' && this.emitters.get(chatId) === emit && this.chats.has(chatId)) this.close(chatId);
     };
@@ -507,7 +511,8 @@ export class ChatHost {
 
   /** The chat takes messages here: running, waiting for one, or quiet and opened again by its next one. */
   isOpen(chatId: string): boolean {
-    return this.chats.has(chatId) || this.quiet.has(chatId) || this.waking.has(chatId);
+    // One closed while it opens again is in `waking` until its provider answers, but takes no more messages.
+    return this.chats.has(chatId) || this.quiet.has(chatId) || (this.waking.has(chatId) && this.resuming.get(chatId)?.closed === false);
   }
 
   /** A reply is in flight in this chat. */
@@ -532,7 +537,7 @@ export class ChatHost {
 
   /** The chats open here, quiet ones included. */
   openChats(): string[] {
-    return [...new Set([...this.chats.keys(), ...this.quiet.keys(), ...this.waking.keys()])];
+    return [...new Set([...this.chats.keys(), ...this.quiet.keys(), ...this.waking.keys()])].filter((chatId) => this.isOpen(chatId));
   }
 
   /**

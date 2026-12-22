@@ -4,7 +4,10 @@
  * that sends several requests (a read, then the change) gets its own class from the strictest one.
  */
 
+import { commandRisk, type RiskReason } from '../services/ai/command-risk.js';
 import { toolCallClass, type ToolClass } from '../services/ai/tool-classes.js';
+import type { CommandConfig } from '../services/command/executor.js';
+import { EMPTY_LINE, afterPager, isHidden, readingsOf, runOf, type TypedLine } from './typed-lines.js';
 
 const REQUEST_TOOLS: Readonly<Record<string, string>> = Object.freeze({
   // Terminal
@@ -130,6 +133,10 @@ const CLOSED_SESSION_FIELD: Readonly<Record<string, string>> = Object.freeze({
 export interface RequestClassFacts {
   /** The session was opened by the same agent that sends the request. */
   isOwnSession(sessionId: string): boolean;
+  /** The text of the saved command the request runs (savedCommandOf). Absent: it is classed without its text. */
+  readonly savedCommand?: string | null;
+  /** What was typed into its session and not sent yet (typed-lines.ts). Absent: nothing. */
+  readonly typedBefore?: TypedLine;
 }
 
 /** The MCP tool a request belongs to; null for a request no tool sends. */
@@ -156,6 +163,76 @@ function closesOwnSession(type: string, payload: Record<string, unknown>, facts:
   return typeof sessionId === 'string' && sessionId.length > 0 && facts.isOwnSession(sessionId);
 }
 
+/** What a command entry runs: its command with its arguments, joined as the executor joins them. */
+export function savedCommandText({ command, args }: Partial<Pick<CommandConfig, 'command' | 'args'>>): string | null {
+  if (!command) return null;
+  return args ? `${command} ${args}` : String(command);
+}
+
+interface EntryReader {
+  getEntry(id: string): { readonly entry_type: string; readonly config?: Partial<CommandConfig> | null } | null;
+}
+
+/**
+ * The text of the saved command a request runs, read from its entry in `vault`, the vault the request
+ * reaches (null when it is locked). Null for any other request, and for an entry that cannot be read
+ * or holds no command: the run says so itself.
+ */
+export function savedCommandOf(request: { type: string; payload?: Record<string, unknown> }, vault: unknown): string | null {
+  const id = request.type === 'CommandExecute' ? request.payload?.entry_id : undefined;
+  if (typeof id !== 'string') return null;
+  try {
+    const entry = (vault as EntryReader | null)?.getEntry(id);
+    return entry?.entry_type === 'command' ? savedCommandText(entry.config ?? {}) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why the command a request runs always asks, and its whole text: an approval covers that text only. */
+export interface RequestRisk {
+  readonly reason: RiskReason;
+  readonly text: string;
+}
+
+/** The result of a check, or `broken` when it breaks. */
+export function checked<T>(check: () => T, broken: T): T {
+  try {
+    return check();
+  } catch (err) {
+    console.error('[command-risk] could not check a command, so it asks', { name: err instanceof Error ? err.name : 'Error' });
+    return broken;
+  }
+}
+
+/** The command's risk. A check that breaks counts as a risk, so the call asks rather than runs. */
+export function riskReason(command: string, typed?: boolean): RiskReason | null {
+  return checked<RiskReason | null>(() => commandRisk(command, typed), 'not_checked');
+}
+
+/**
+ * The risk in the command a request runs; null for a request that runs none, or a harmless one.
+ * `savedCommand` is the text of the saved command it runs (savedCommandOf), `typedBefore` what was
+ * typed into its session and not sent yet.
+ */
+export function requestRisk(
+  request: { type: string; payload?: Record<string, unknown> },
+  savedCommand: string | null,
+  typedBefore: TypedLine = EMPTY_LINE,
+): RequestRisk | null {
+  const run: TypedLine | null = savedCommand === null ? runOf(request, typedBefore) : { text: savedCommand, refsAsTyped: true };
+  if (run === null) return null;
+  // The count is part of the text, so an approval ends when more is typed on a line too long to keep.
+  if (run.over) return { reason: 'not_checked', text: `${run.text}${run.over}` };
+  // The text keeps its refs, so an approval ends when a ref is swapped for another.
+  for (const text of readingsOf(run)) {
+    const rest = run.typed ? afterPager(text) : null;
+    const reason = riskReason(text, run.typed) ?? (rest === null ? null : riskReason(rest, run.typed));
+    if (reason !== null) return { reason, text: run.text };
+  }
+  return isHidden(run) ? { reason: 'unreadable', text: run.text } : null;
+}
+
 /** The class of one request. A request no tool sends is always-ask, like an unknown tool. */
 export function requestClass(
   request: { type: string; payload?: Record<string, unknown> },
@@ -164,7 +241,10 @@ export function requestClass(
   const tool = requestTool(request.type);
   if (tool === null) return 'always-ask';
   const payload = request.payload ?? {};
-  return toolCallClass(tool, { reveal: payload.reveal }, { targetIsOwn: closesOwnSession(request.type, payload, facts) });
+  return toolCallClass(tool, { reveal: payload.reveal }, {
+    targetIsOwn: closesOwnSession(request.type, payload, facts),
+    risky: requestRisk(request, facts.savedCommand ?? null, facts.typedBefore) !== null,
+  });
 }
 
 /** The request's handler asks the user itself before it acts: a credential read that reveals the value. */

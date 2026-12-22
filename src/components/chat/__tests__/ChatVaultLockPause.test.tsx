@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatEvent } from "../../../lib/chatEvents";
+import type { ChatEvent, LiveChatEvent } from "../../../lib/chatEvents";
 
 const invoke = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
@@ -29,7 +29,7 @@ const banner = () => document.querySelector<HTMLElement>("[data-cv-chat-paused]"
 const bannerText = () => banner()?.textContent ?? "";
 const status = () => document.querySelector("[data-cv-chat-status]")?.getAttribute("data-cv-chat-status");
 
-function emit(chatId: string, event: ChatEvent) {
+function emit(chatId: string, event: LiveChatEvent) {
   act(() => listeners.get("chat:event")!({ payload: { chatId, event } }));
 }
 
@@ -121,7 +121,27 @@ describe("a chat a vault lock paused", () => {
     expect(screen.queryByRole("button", { name: "Unlock Work" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_continue", { chatId: "chat-1" }));
-    await waitFor(() => expect(banner()).toBeNull());
+    emit("chat-1", { type: "continued" });
+    expect(banner()).toBeNull();
+  });
+
+  it("stays paused when the vault locks again before the app has answered Continue", async () => {
+    await runningChat();
+    emit("chat-1", PAUSED);
+    act(() => workOpen(true));
+    let answer!: () => void;
+    invoke.mockImplementation(async (channel: string) => (channel === "chat_continue" ? new Promise<void>((resolve) => (answer = resolve)) : undefined));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_continue", { chatId: "chat-1" }));
+    emit("chat-1", { type: "continued" });
+    expect(banner()).toBeNull();
+    act(() => workOpen(false));
+    emit("chat-1", PAUSED);
+    emit("chat-1", { type: "ended" });
+    await act(async () => answer());
+    expect(status()).toBe("paused");
+    expect(bannerText()).toContain("Paused because Work is locked");
+    expect(useChatStore.getState().transcript.ended).toBe(true);
   });
 
   it("carries on with a message typed while the vault is still locked", async () => {
@@ -162,5 +182,34 @@ describe("the paused banner for a vault that locked elsewhere", () => {
     render(<ChatPausedBanner paused={paused} busy={false} vaultOpen={false} onContinue={() => {}} onUnlock={() => {}} onTrust={trust} />);
     fireEvent.click(screen.getByRole("button", { name: "Trust it instead" }));
     expect(trust).toHaveBeenCalled();
+  });
+});
+
+describe("a chat in view that a paired phone continues", () => {
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+
+  it("paused: the banner goes and the text not sent yet stays", async () => {
+    await runningChat();
+    emit("chat-1", PAUSED);
+    fireEvent.change(box(), { target: { value: "Do the other servers first." } });
+    emit("chat-1", { type: "continued" });
+    expect(banner()).toBeNull();
+    expect(status()).toBe("ready");
+    expect(box().value).toBe("Do the other servers first.");
+    expect(box()).toBeEnabled();
+  });
+
+  it("ended: Continue goes, the box takes messages, and the text typed before it ended stays", async () => {
+    await runningChat();
+    emit("chat-1", { type: "turn_ended", outcome: "done" });
+    fireEvent.change(box(), { target: { value: "And the logs" } });
+    emit("chat-1", { type: "ended" });
+    expect(status()).toBe("ended");
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    emit("chat-1", { type: "continued" });
+    expect(status()).toBe("ready");
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    expect(box().value).toBe("And the logs");
+    expect(box()).toBeEnabled();
   });
 });

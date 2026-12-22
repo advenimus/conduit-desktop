@@ -78,6 +78,7 @@ function setup() {
       scrub: () => null,
       removeWorkFolder: () => {},
       now: () => 5000,
+      fullAutoAllowed: () => true,
       lastApprovalMode: () => 'ask',
       rememberApprovalMode: () => {},
       chatDefaults: () => NO_CHAT_DEFAULTS,
