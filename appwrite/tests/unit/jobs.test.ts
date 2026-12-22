@@ -9,9 +9,9 @@ describe('user events and nightly job', () => {
     const w = await World.create();
     w.users.set(u('n1'), 'first.last@x.test');
     w.users.set(u('n2'), 'a@x.test');
-    await userCreated(deps(w), { $id: u('n1'), email: 'first.last@x.test', name: '' });
-    await userCreated(deps(w), { $id: u('n2'), email: 'a@x.test', name: 'Named', prefs: { display_name: 'From prefs' } });
-    await userCreated(deps(w), { $id: u('n2'), email: 'a@x.test', name: 'again' });
+    await userCreated(deps(w), { $id: u('n1'), $createdAt: w.nowIso, email: 'first.last@x.test', name: '' });
+    await userCreated(deps(w), { $id: u('n2'), $createdAt: w.nowIso, email: 'a@x.test', name: 'Named', prefs: { display_name: 'From prefs' } });
+    await userCreated(deps(w), { $id: u('n2'), $createdAt: w.nowIso, email: 'a@x.test', name: 'again' });
     const free = (await w.rows('tiers', [{ column: 'name', op: 'eq', value: 'free' }]))[0]!;
     expect(await w.row('user_profiles', { id: u('n1') })).toMatchObject({ display_name: 'first.last', tier_id: free.id });
     expect(await w.row('user_profiles', { id: u('n2') })).toMatchObject({ display_name: 'From prefs' });
@@ -45,7 +45,7 @@ describe('user events and nightly job', () => {
     await w.live('a', 'V1', 'd1', 60);
     await w.update('personal_vault_sessions', { heartbeat_at: w.ago(31 * 86_400) }, [{ column: 'user_id', op: 'eq', value: u('a') }]);
     await w.live('a', 'V2', 'd2', 60);
-    expect(await nightly(deps(w))).toEqual({ vault_audit_log: 1, personal_vault_sessions: 1, rate_limits: 0, pairings: 0 });
+    expect(await nightly(deps(w))).toEqual({ vault_audit_log: 1, personal_vault_sessions: 1, rate_limits: 0, device_auth_requests: 0, pairings: 0, is_team_member: 0, accounts_blocked: 0, accounts_not_blocked: 0, profiles_made: 0, profiles_not_made: 0, accounts: 0, accounts_held: 0, live_access: 0 });
     expect(await w.rows('vault_audit_log')).toHaveLength(1);
     expect((await w.rows('personal_vault_sessions')).map((s) => s.vault_key)).toEqual([u('V2')]);
   });

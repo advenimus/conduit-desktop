@@ -1,4 +1,4 @@
-import { AppwriteException, type Client, Query, Storage, Teams, Users } from 'node-appwrite';
+import { AppwriteException, type Client, type Models, Query, Storage, Teams, Users } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import type { Directory } from '../api/context.ts';
 import { type FileStore, STAGING_BUCKET } from '../api/storage.ts';
@@ -84,40 +84,125 @@ export class AppwriteDirectory implements Directory {
     }
     return out;
   }
-}
 
-/** Each team vault has an Appwrite team with the same ID, so Realtime only reaches its members. */
-export async function syncVaultTeam(client: Client, vaultId: string, userId: string, role: string | null): Promise<void> {
-  const teams = new Teams(client);
-  const memberships = async () =>
-    (await teams.listMemberships({ teamId: vaultId, queries: [Query.equal('userId', [userId])] })).memberships;
-  let current: Awaited<ReturnType<typeof memberships>>;
-  try {
-    current = await memberships();
-  } catch (e) {
-    if (!(e instanceof AppwriteException && e.code === 404)) throw e;
-    if (role === null) return;
-    await teams.create({ teamId: vaultId, name: `vault ${vaultId}`, roles: ['admin', 'editor', 'viewer'] });
-    current = [];
+  async isGone(userId: string): Promise<boolean> {
+    try {
+      await this.users.get({ userId });
+      return false;
+    } catch (e) {
+      if (e instanceof AppwriteException && e.type === 'user_not_found') return true;
+      throw e;
+    }
   }
-  if (role === null) {
-    for (const m of current) await teams.deleteMembership({ teamId: vaultId, membershipId: m.$id });
-    return;
-  }
-  if (current.length === 0) {
-    await teams.createMembership({ teamId: vaultId, roles: [role], userId });
-  } else if (current[0]!.roles.join(',') !== role) {
-    await teams.updateMembership({ teamId: vaultId, membershipId: current[0]!.$id, roles: [role] });
+
+  openSince(time: string): Promise<Models.User[]> {
+    return openAccountsSince(this.users, time);
   }
 }
 
-/** A deleted Realtime team has no members. Fail closed on other service errors. */
-export async function hasVaultMemberships(client: Client, vaultId: string): Promise<boolean> {
+const ACCOUNT_PAGE = 100;
+
+export async function openAccountsSince(users: Pick<Users, 'list'>, time: string): Promise<Models.User[]> {
+  const all: Models.User[] = [];
+  for (;;) {
+    const last = all.at(-1);
+    const page = await users.list({
+      queries: [Query.greaterThanEqual('$createdAt', time), Query.equal('status', [true]), Query.limit(ACCOUNT_PAGE), ...(last ? [Query.cursorAfter(last.$id)] : [])],
+      total: false,
+    });
+    all.push(...page.users);
+    if (page.users.length < ACCOUNT_PAGE) return all;
+  }
+}
+
+/** Blocked first, so it cannot sign in again while its sessions go. */
+export async function blockAccount(users: Pick<Users, 'updateStatus' | 'deleteSessions'>, userId: string): Promise<void> {
+  await users.updateStatus({ userId, status: false });
+  await users.deleteSessions({ userId });
+}
+
+/** Every Appwrite team that holds this account. None for an account that is gone. */
+export async function teamsOfUser(users: Pick<Users, 'listMemberships'>, userId: string): Promise<string[]> {
+  const all: string[] = [];
   try {
-    const page = await new Teams(client).listMemberships({ teamId: vaultId, queries: [Query.limit(1)] });
-    return page.memberships.length > 0;
+    for (;;) {
+      // This list knows no cursor. The large page keeps it to one read, so a change meanwhile moves no row past it.
+      const { memberships } = await users.listMemberships({ userId, queries: [Query.limit(ACCOUNT_TEAMS_PAGE), Query.offset(all.length)], total: false });
+      all.push(...memberships.map((m) => m.teamId));
+      if (memberships.length < ACCOUNT_TEAMS_PAGE) return all;
+    }
   } catch (e) {
-    if (e instanceof AppwriteException && e.code === 404 && e.type === 'team_not_found') return false;
+    if (e instanceof AppwriteException && e.type === 'user_not_found') return [];
     throw e;
   }
+}
+
+export type VaultTeams = Pick<Teams, 'create' | 'listMemberships' | 'createMembership' | 'updateMembership' | 'deleteMembership'>;
+
+const MEMBERSHIP_PAGE = 100;
+const ACCOUNT_TEAMS_PAGE = 5000;
+const MAX_SYNC_PASSES = 5;
+
+/** Another request may change the same team, so a 404 or 409 means look again. Returns its type. */
+async function outrun(change: Promise<unknown>): Promise<string | null> {
+  try {
+    await change;
+    return null;
+  } catch (e) {
+    if (e instanceof AppwriteException && (e.code === 404 || e.code === 409)) return e.type;
+    throw e;
+  }
+}
+
+export async function vaultTeamMemberships(teams: VaultTeams, teamId: string): Promise<Models.Membership[]> {
+  const all: Models.Membership[] = [];
+  for (;;) {
+    const last = all.at(-1);
+    const { memberships } = await teams.listMemberships({ teamId, queries: [Query.limit(MEMBERSHIP_PAGE), ...(last ? [Query.cursorAfter(last.$id)] : [])] });
+    all.push(...memberships);
+    if (memberships.length < MEMBERSHIP_PAGE) return all;
+  }
+}
+
+/** What stands between an Appwrite team and the members it should hold (user ID to role). */
+export function vaultTeamChanges(current: readonly Models.Membership[], wanted: ReadonlyMap<string, string>) {
+  const kept = current.filter((m) => m.confirm && wanted.has(m.userId));
+  return {
+    others: current.filter((m) => !kept.includes(m)),
+    changed: kept.filter((m) => m.roles.join(',') !== wanted.get(m.userId)),
+    missing: [...wanted].filter(([userId]) => !kept.some((m) => m.userId === userId)),
+  };
+}
+
+/**
+ * Each team vault has an Appwrite team with the same ID, so Realtime only reaches its members.
+ * The whole team is compared with the vault's members, so it holds nobody else, whoever made it.
+ * Says whether it had to change anything.
+ */
+export async function syncVaultTeam(teams: VaultTeams, teamId: string, members: () => Promise<ReadonlyMap<string, string>>): Promise<boolean> {
+  let changedAny = false;
+  const deleted = new Set<string>();
+  const settle = async (userId: string, run: Promise<unknown>) => {
+    const outcome = await outrun(run);
+    if (outcome === 'user_not_found') deleted.add(userId);
+    if (outcome === null) changedAny = true;
+  };
+  for (let pass = 0; pass < MAX_SYNC_PASSES; pass++) {
+    let current: Models.Membership[];
+    try {
+      current = await vaultTeamMemberships(teams, teamId);
+    } catch (e) {
+      if (!(e instanceof AppwriteException && e.type === 'team_not_found')) throw e;
+      await outrun(teams.create({ teamId, name: `vault ${teamId}`, roles: ['admin', 'editor', 'viewer'] }));
+      continue;
+    }
+    // Read after the list, so a member another request has just added is not taken for a stranger.
+    const wanted = new Map([...(await members())].filter(([userId]) => !deleted.has(userId)));
+    const { others, changed, missing } = vaultTeamChanges(current.filter((m) => !deleted.has(m.userId)), wanted);
+    if (others.length + changed.length + missing.length === 0) return changedAny;
+    for (const m of others) await settle(m.userId, teams.deleteMembership({ teamId, membershipId: m.$id }));
+    for (const m of changed) await settle(m.userId, teams.updateMembership({ teamId, membershipId: m.$id, roles: [wanted.get(m.userId)!] }));
+    for (const [userId, role] of missing) await settle(userId, teams.createMembership({ teamId, userId, roles: [role] }));
+  }
+  throw new Error('The vault team kept changing during its sync.');
 }

@@ -1,7 +1,7 @@
 import type { KeyObject } from 'node:crypto';
 import { type Caller, Ctx, type Directory } from './context.ts';
 import { Engine, type QueryRequest } from './engine.ts';
-import { ApiError, ConflictError } from './errors.ts';
+import { ApiError, ConflictError, PartDone } from './errors.ts';
 import { Sessions } from './rpc/sessions.ts';
 import { rateLimitHit } from './rpc/rate-limit.ts';
 import { submitFingerprint } from './rpc/fingerprint.ts';
@@ -44,6 +44,8 @@ export interface Deps {
 }
 
 const MAX_ATTEMPTS = 8;
+/** Appwrite ends the function after 30 seconds, so a long operation answers before that. */
+const NEW_PART_UNTIL_MS = 20_000;
 
 type Rpc = (ctx: Ctx, args: Record<string, unknown>, fx: Effects, deps: Deps) => Promise<unknown>;
 
@@ -59,11 +61,11 @@ const RPCS: Record<string, Rpc> = {
   upsert_vault_entry_versioned: (ctx, a, fx) => upsertVaultEntryVersioned(ctx, new Engine(ctx.definer(), fx), a),
   remove_team_member: (ctx, a, fx) => removeTeamMember(ctx, new Engine(ctx, fx), a),
   reconcile_vault_membership: (ctx, a, fx) => reconcileVaultMembership(ctx, fx, a),
-  finish_team_dissolution: (ctx, a, fx) => finishTeamDissolution(ctx, new Engine(ctx, fx), fx, a),
+  finish_team_dissolution: (ctx, a, fx) => finishTeamDissolution(ctx, new Engine(ctx, fx), a),
   rotate_team_vault_key: (ctx, a, fx) => rotateTeamVaultKey(ctx, new Engine(ctx.definer(), fx), a),
   add_team_vault_member: (ctx, a, fx) => addTeamVaultMember(ctx, new Engine(ctx, fx), a),
   create_team_vault: (ctx, a, fx) => createTeamVault(ctx, new Engine(ctx, fx), a),
-  remove_team_vault_member: (ctx, a, fx) => removeTeamVaultMember(ctx, new Engine(ctx.definer(), fx), a),
+  remove_team_vault_member: (ctx, a, fx) => removeTeamVaultMember(ctx, fx, a),
   get_team_members_with_email: (ctx, a) => teamMembersWithEmail(ctx, a),
   set_team_agent_trust: (ctx, a, fx) => setTeamAgentTrust(ctx, new Engine(ctx.definer(), fx), a),
   set_team_agent_memory: (ctx, a, fx) => setTeamAgentMemory(ctx, new Engine(ctx.definer(), fx), a),
@@ -105,6 +107,8 @@ export async function handle(req: ApiRequest, caller: Caller, deps: Deps): Promi
   // A rotation is bound to the client's snapshot, including the members it wrapped for.
   // After any concurrent write the client must reread that vault before trying again.
   const attempts = req.kind === 'rpc' && req.fn === 'rotate_team_vault_key' ? 1 : MAX_ATTEMPTS;
+  const clock = deps.now ?? Date.now;
+  const started = clock();
   for (let attempt = 1; ; attempt++) {
     let committed = false;
     try {
@@ -113,6 +117,13 @@ export async function handle(req: ApiRequest, caller: Caller, deps: Deps): Promi
       const data = result instanceof PendingPush ? await result.deliver() : result;
       return { status: 200, body: { data, count, error: null } };
     } catch (e) {
+      if (e instanceof PartDone) {
+        if (clock() - started < NEW_PART_UNTIL_MS) {
+          attempt = 0;
+          continue;
+        }
+        e = new ApiError('57014', 'This takes longer than one request may. Part of it is done. Send the same request again to go on.', 503, null, 'part_done');
+      }
       if (!committed && e instanceof ConflictError && attempt < attempts) {
         await new Promise((r) => setTimeout(r, Math.random() * 25 * attempt));
         continue;

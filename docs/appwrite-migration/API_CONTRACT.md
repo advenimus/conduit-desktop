@@ -105,6 +105,16 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 - Writes that state who acted take the caller instead of the request: `vault_audit_log.actor_email`,
   `vault_locks.user_email`, `feedback_submissions.user_email` (empty or null without a verified
   address) and `vault_password_history.changed_by` (set on insert, never changed after).
+- `team_members` is read only for signed-in callers. An insert or upsert answers `42501`; an update or
+  delete matches no rows. Members and roles change through the website's server.
+- The owner of a team without a plan still reads the team and the vaults they have a member row in, and
+  writes entries there by their vault role. Everything that needs a team member or team admin refuses them.
+- A `team_vaults` delete matches only a vault the caller created, on a team they still administer, with no
+  row in `vault_entries` or `vault_folders`.
+- Columns only the service writes answer `42501` when a signed-in caller changes them: plan, billing,
+  trial and abuse columns of `user_profiles` (`stripe_customer_id` included), its `primary_team_id` and `created_at`,
+  owner, seat and billing columns of `teams`, and `team_id`, `created_by`, `key_version` and `rotation_pending` of `team_vaults`,
+  and `created_at` and `added_by` of `team_vault_members`.
 - Team vault links stay inside one vault: an entry's `folder_id`, `parent_entry_id` and
   `credential_id`, a folder's `parent_id`, a folder grant's `folder_id` and a password history
   row's `entry_id` name a row of the same `vault_id`, else `23503`.
@@ -114,12 +124,18 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
   `vault_delete`, `invitation_sent` and the `agent_*` switch rows are the server's (`42501`). A row's
   `team_vault_id`, when set, is a vault of its `team_id`.
   A `vault_trust_granted` row is taken only while its team has `agent_trust_allowed` true (`42501`
-  otherwise; null counts as off); `vault_trust_removed` is always taken.
+  otherwise; null counts as off); `vault_trust_removed` is always taken. The server sets `created_at`.
 - A `vault_locks` row is written only by a member of the vault, as itself; `expires_at` is cut to
   at most 5 minutes from the server's clock.
+- The server sets `status` (`pending`), `created_at` and `expires_at` (ten minutes later) of a new
+  `device_auth_requests` row, whatever the app sends. A pending row is updated once, to `approved` or
+  `denied` with the two key columns; any other update answers `42501`. A pending row past `expires_at`
+  is not shown and not updated.
 - `feedback_submissions.log_file_path` and `screenshot_paths` name files under the caller's own
   `<user id>/` folder of `feedback-logs`, else `42501`.
-- Invitation emails are stored in lower case.
+- Invitation emails are stored in lower case. The invited person may only set a pending invitation to
+  `declined` (with `responded_at`), any other change of theirs answers `42501`. A team admin's update
+  affects 0 rows. The service writes everything else.
 
 ### RPCs
 
@@ -136,12 +152,12 @@ in `appwrite/src/client/appwrite-transport.ts`. Native clients build the same JS
 | `vault_session_abandon` | `p_vault_key`, `p_device_id`, `p_target_device_id` | null |
 | `vault_owner_release` | `p_vault_key` | object |
 | `upsert_vault_entry_versioned` | The entry fields, optional `p_credential_id` (omitting it preserves the link) and required `p_key_version` | `[{ success, current_version }]`. Stale vault keys return `40001` with hint `vault_key_stale`. |
-| `create_team_vault` | `p_team_id`, `p_name`, optional `p_description`, `p_wrap` for the caller | The new vault row. The creator's admin membership and first key wrap commit together with it. |
-| `add_team_vault_member` | `p_vault_id`, `p_expected_version`, `p_role`, `p_wrap` | `{ team_vault_id, user_id, key_version }` after one guarded membership and wrap transaction. |
-| `remove_team_vault_member` | `p_vault_id`, `p_user_id` | `{ team_vault_id, user_id, key_version }` after removing the member's grants and all key wraps, removing the membership and setting `rotation_pending`. |
-| `remove_team_member` (service only) | `p_team_id`, `p_member_id`, `p_user_id`, `p_subscription_id`, `p_admin_id` | `{ team_id, user_id, id }`. Requires the exact subscription, membership and current admin for manual removal. Explicit null actor is reserved for verified subscription dissolution. |
-| `reconcile_vault_membership` (service only) | `p_vault_id`, `p_user_id` | `{ team_vault_id, user_id, role }`. Reapplies the stored role to Realtime or revokes access when the role is null. |
-| `finish_team_dissolution` (service only) | `p_team_id`, `p_subscription_id` | `{ team_id, stripe_subscription_id: null }`. Requires an exact subscription match, zero team members and empty vault and Realtime memberships. Expires pending invitations in the same transaction. |
+| `create_team_vault` | `p_team_id`, `p_name`, optional `p_description`, `p_wrap` for the caller | The new vault row. The creator's admin membership and first key wrap commit together with it. `58000` with hint `vault_team_unavailable` means no vault was made. |
+| `add_team_vault_member` | `p_vault_id`, `p_expected_version`, `p_role`, `p_wrap` | `{ team_vault_id, user_id, key_version }` after one guarded membership and wrap transaction. The caller is a vault admin on the team, or the creator of a vault with no members and nothing in it (`42501` otherwise). |
+| `remove_team_vault_member` | `p_vault_id`, `p_user_id` | `{ team_vault_id, user_id, key_version }` after removing the member's grants and all key wraps, removing the membership and setting `rotation_pending`. Every other way out of a vault sets `rotation_pending` too. The caller is another vault admin, on the team (`42501` otherwise). |
+| `remove_team_member` (service only) | `p_team_id`, `p_member_id`, `p_user_id`, `p_subscription_id`, `p_admin_id` | `{ team_id, user_id, id }`. Requires the exact subscription, membership and current admin for manual removal. Explicit null actor is reserved for verified subscription dissolution. The person moves to Free once they are on no other team and have no subscription of their own; `primary_team_id` has no say. When it names this team it moves to another team the person is on. With no other team it names a team they own, the one it names already or else their newest, and is cleared when they own none. The profile of this team's owner stays as it is, and they keep their vault rows. |
+| `reconcile_vault_membership` (service only) | `p_vault_id`, `p_user_id` | `{ team_vault_id, user_id, role }`. Makes the vault's Realtime team match its stored members, for everyone and not only this user, and returns this user's role or null. |
+| `finish_team_dissolution` (service only) | `p_team_id`, `p_subscription_id` | `{ team_id, stripe_subscription_id: null }`. Requires an exact subscription match, zero team members and no vault members other than the team's owner. The owner becomes `admin` of the vaults they keep. Refused with `58000` when the vaults' Realtime teams cannot be settled, see below. Expires pending invitations in the same transaction. |
 | `rotate_team_vault_key` | `p_vault_id`, `p_expected_version`, `p_wraps`, `p_entries`, `p_history` | `{ key_version }` with the next version. See [Team vault key rotation](#team-vault-key-rotation). |
 | `get_team_members_with_email` | `p_team_id` | rows with `user_email`, `user_display_name` |
 | `set_team_agent_trust` | `p_team_id`, `p_allowed` (true or false) | `{ team_id, agent_trust_allowed }`. Team admins only (`42501` otherwise); a change writes `agent_trust_allowed` or `agent_trust_blocked` to `vault_audit_log` |
@@ -165,7 +181,7 @@ session gives `28000`; `vault_session_peek` without a session returns `null`.
 ### Team vault rollout and recovery
 
 Desktop checks the Team tier's `features.coordinated_vault_admin` before creating a team vault,
-adding or removing vault members, changing roles, enrolling an admin across vaults or rotating keys.
+adding or removing vault members, changing roles or rotating keys.
 Only a fresh, authenticated read of the JSON boolean `true` enables these actions on hosted projects.
 Absent, malformed or unreadable flags leave existing vault access and sync available. The loopback
 `conduit-dev` preview stack may exercise the coordinated API without changing shared tier data.
@@ -174,6 +190,9 @@ This flag is a compatibility check. The API must still authorize every operation
 Leave the flag absent on the compatibility API. Set it using a trusted service only after the
 coordinated cutover and checks below. To pause administration, clear it and let in-flight requests
 settle before changing the server. Rotation also requires the separate server flag below.
+
+Both flags stay off on the hosted service until a wrapped key proves who made it. That proof must also
+name the vault, the key version and the recipient, so it counts for exactly one wrap.
 
 The coordinated API cuts off legacy encrypted writes, including on vaults that have never
 rotated. Upgrade all participating clients, including offline devices, before switching to
@@ -197,14 +216,33 @@ snapshot before reverting a release. After any rotation keep the version checks 
 in place, even while paused. Recover with a compatible forward fix. A rollback to unguarded
 writers could corrupt data. Reopen clients with an ambiguous reply to determine the active version.
 
-Vault and team membership changes share guards with rotation. Large removals that cannot fit
-in one transaction return `54000` before changing access. Escalate for a reviewed migration,
-preserve the account and subscription, and leave the operation incomplete. Never split the
-protected writes or report access removed on this response.
+Vault and team membership changes share guards with rotation. Clients never split these writes: they send
+one request, and the backend splits it in a safe order when one transaction cannot hold it. Taking someone
+off a team works for any number of vaults and always takes at least two parts when they are in one: the vaults
+with their live access, then the seat. The vaults go first, each one whole (membership, key wraps, folder
+grants and `rotation_pending` together), and the seat and the profile go last. A person with more folder
+grants in one vault than a transaction holds loses the membership and the key first; the grants that are left
+give no access and go before the seat does. Every part checks the whole request again, under the same guards.
+An error on the way means that the person is still on the team, perhaps with fewer vaults. Send the same
+request again: it goes on where the last one stopped. Two answers name this case:
 
-Realtime membership delivery follows the database commit. An HTTP 503 with `58000` and hint
+- HTTP 503 with `57014` and hint `part_done`: the request took longer than 20 seconds.
+- HTTP 503 with `58000`, hint `vault_membership_sync_failed` and "They are still on the team": live access to a
+  vault they left could not be settled, so the seat stays.
+
+Taking a vault member out with `remove_team_vault_member` and ending a plan work the same way.
+`54000` still means that nothing was changed. It answers a rotation, a role change with too many folder grants
+to prune, and one request that takes too many seats or a whole team at once: remove members one by one.
+
+Setting `teams.stripe_subscription_id` to null, by `finish_team_dissolution` or by an update, is refused before
+the commit when a vault's Realtime team cannot be settled: the plan stays on the team, and the answer is an
+HTTP 503 with `58000`, hint `vault_membership_sync_failed` and "The plan stays on the team". Send it again.
+An update is refused the same way with hint `team_has_members` while anyone is still in `team_members` of that
+team: take the members out first (`finish_team_dissolution` answers `40001` for this).
+
+For a changed membership, Realtime membership delivery follows the database commit. An HTTP 503 with `58000` and hint
 `vault_membership_sync_failed` requires a separate access check. Reread the authoritative membership,
-run the service reconciliation RPC for each affected vault and user, and verify the Realtime grant
+run the service reconciliation RPC for each affected vault, and verify the Realtime grant
 was removed before continuing. The RPC accepts no caller-supplied role. If the user was re-added,
 inspect the new membership first. Never retry a destructive request against a replacement row
 or subscription. For a manual removal the target must differ from the admin and team owner.
