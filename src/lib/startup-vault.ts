@@ -172,8 +172,7 @@ const severalRunner: StepRunner = {
 
 /** Whether this device can open a team vault now; "failed" when the check itself failed (logged). */
 async function teamReady(): Promise<"ready" | "not_ready" | "failed"> {
-  const { isTeamMember, authMode } = useAuthStore.getState();
-  if (!isTeamMember || authMode !== "authenticated") return "not_ready";
+  if (useAuthStore.getState().authMode !== "authenticated") return "not_ready";
   try {
     return (await invoke<boolean>("identity_key_exists")) ? "ready" : "not_ready";
   } catch (err) {
@@ -182,13 +181,22 @@ async function teamReady(): Promise<"ready" | "not_ready" | "failed"> {
   }
 }
 
+/** Someone who left the team may have used one of its vaults last; that is no error to show at every start. */
+async function stillInTeamVault(teamVaultId: string): Promise<boolean | "failed"> {
+  if (useAuthStore.getState().isTeamMember) return true;
+  await useTeamStore.getState().loadTeamVaults();
+  const { teamVaults, teamVaultsFailed } = useTeamStore.getState();
+  return teamVaultsFailed ? "failed" : teamVaults.some((v) => v.id === teamVaultId);
+}
+
 /** Today's rule: reconnect to the last team vault used, with the full-screen spinner. */
 async function connectLastTeamVault(settings: StartupSettings): Promise<void> {
   const vault = useVaultStore.getState();
   if (settings.last_vault_type !== "team" || !settings.last_team_vault_id) return;
   const ready = await teamReady();
-  if (ready === "failed") vault.setAutoConnectError("Conduit couldn't reconnect to your team vault.");
-  if (ready !== "ready") return;
+  const isIn = ready === "ready" && (await stillInTeamVault(settings.last_team_vault_id));
+  if (ready === "failed" || isIn === "failed") vault.setAutoConnectError("Conduit couldn't reconnect to your team vault.");
+  if (isIn !== true) return;
   vault.setAutoConnectInProgress(true);
   try {
     await vault.openTeamVault(settings.last_team_vault_id);

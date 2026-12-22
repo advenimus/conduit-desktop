@@ -11,6 +11,7 @@ import { isUnreportedId } from "../../stores/open-vault-list";
 import { autoUnlockOnFor, opensAtStartup, useStartupVaultStore } from "../../stores/startupVaultStore";
 import type { EntryMeta } from "../../types/entry";
 import type { PanelVault } from "./panel-vaults";
+import TeamVaultsFailed from "../vault/TeamVaultsFailed";
 import VaultSection from "./VaultSection";
 import { heldId } from "./vault-actions";
 import { useVaultMenu } from "./useVaultMenu";
@@ -63,10 +64,10 @@ function useEntriesOf(): (vaultId: string) => readonly EntryMeta[] {
 const openVaultFile = () => document.dispatchEvent(new CustomEvent("conduit:open-vault"));
 const newVault = () => document.dispatchEvent(new CustomEvent("conduit:new-vault"));
 
-/** The startup team vault that did not connect: why, and Retry. */
+/** The startup team vault that did not connect: why, and Retry. Without one, whether the team vaults could be read. */
 function AutoConnectError() {
   const error = useVaultStore((s) => s.autoConnectError);
-  if (!error) return null;
+  if (!error) return <TeamVaultsFailed />;
   return (
     <Callout
       data-cv-auto-connect-error=""
@@ -155,9 +156,10 @@ export default function VaultList({ searchQuery, showFavoritesOnly }: VaultListP
 
   if (sections.length === 0) return <NothingOpen />;
 
+  const nothingOpen = sections.every((v) => v.state === "locked");
   return (
     <div data-cv-vault-sections="">
-      {sections.every((v) => v.state === "locked") && <NothingOpen />}
+      {nothingOpen ? <NothingOpen /> : <TeamVaultsFailed className="m-2" />}
       {menu.dialogs}
       {sections.map((vault) => {
         const trust = trustRecordOf(trusted, vault);

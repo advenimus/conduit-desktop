@@ -397,6 +397,7 @@ describe('the trust suite', () => {
       ['ends-on-password-change', undefined],
       ['ends-on-lost-rights', undefined],
       ['ends-on-leaving-team', undefined],
+      ['owner-keeps-vaults-when-team-ends', undefined],
       ['ends-after-30-days-unused', false],
       ['sleep-gap-counted', false],
       ['close-to-tray-keeps-trusted-open', false],

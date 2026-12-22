@@ -216,10 +216,10 @@ Today the tab says only "No general settings available." (`src/components/settin
 ```
 
 Select options, in order:
-1. "Last team vault used" (value `null`; team members only). Hint when selected: "Conduit reconnects to the team vault you used last, like today. Otherwise it shows the Vault Hub." (Renamed from "Automatic" so it is never confused with automatic unlock.)
-2. "Vault Hub" (value `{kind:'hub'}`; for users who are not team members this option also stands for `null`).
+1. "Last team vault used" (value `null`; for team members, and anyone still in a team vault). Hint when selected: "Conduit reconnects to the team vault you used last, like today. Otherwise it shows the Vault Hub." (Renamed from "Automatic" so it is never confused with automatic unlock.)
+2. "Vault Hub" (value `{kind:'hub'}`; for users without team vaults this option also stands for `null`).
 3. Group "Personal vaults": each recent vault as "{name}". When two share a name: "{name} ({parent folder})".
-4. Group "Team vaults" (signed in team members only): each team vault as "{name}".
+4. Group "Team vaults" (signed in users who are in one): each team vault as "{name}".
 
 Behavior:
 - The Select acts at once through `startup_vault_set` (like the Quick Unlock switch, `src/components/settings/tabs/SecurityTab.tsx:28-42`) [V]. It is not part of Save. The dialog's Save merges only changed keys (`SettingsDialog.tsx` via `mergeChangedSettings`) [V per fact sheet], so Save never overwrites it.
@@ -512,8 +512,8 @@ main vault_startup_plan
 renderer acts on the plan
   none/hub      -> Hub (+ toast when skipped or missing)
   automatic     -> today's team auto-connect block, else Hub (App.tsx:465-507)
-  team          -> same block with plan.teamVaultId; needs authenticated,
-                   team member, identity key (App.tsx:479-484); else Hub + the
+  team          -> same block with plan.teamVaultId; needs authenticated
+                   and the identity key; else Hub + the
                    existing autoConnectError banner with Retry (VaultHub.tsx:146-154)
   personal auto -> "Opening {name}..." screen, invoke('vault_auto_unlock')
   personal      -> openVault(path) + unlock dialog (Touch ID auto-starts when on,
@@ -600,7 +600,7 @@ The skip is shown with the toast "Startup vault skipped". The setting does not c
 ### 4.7 Team startup vault
 
 - A team vault opens with no password: the identity key comes from `safeStorage` with a plain-text fallback (`electron/services/vault/team-crypto.ts:98-122`) [V per fact sheet]. Picking one as the startup vault adds no new secret, so there is no warning. The Settings hint says: "Team vaults open without a password on this computer."
-- The conditions stay those of today's auto-connect: `authenticated`, team member, identity key present (`App.tsx:479-484`) [V].
+- The conditions: `authenticated` and the identity key present. A team is not asked for, because the owner of a team that ended keeps its vaults. "Last team vault used" skips a vault the user is no longer in, and shows the connect error with Retry when that cannot be read.
 - Offline (`cached`), not a member any more, or the vault is gone: Hub with the existing `autoConnectError` banner and Retry (`VaultHub.tsx:95-118, 146-154`) [V]. `handleRetryAutoConnect` reads the startup choice first, then falls back to `last_team_vault_id`.
 - Choosing "Last team vault used" keeps today's behavior exactly.
 
@@ -747,7 +747,7 @@ New section after "Quick Unlock (Biometric)" (`docs/FEATURES.md:196-213`) [V]:
 
 ```markdown
 ### Startup Vault and Automatic Unlock
-- **Open at startup** (Settings > General): show the Vault Hub, one personal vault or one team vault when Conduit starts. "Last team vault used" (team members) keeps the old rule: reconnect to the last team vault used
+- **Open at startup** (Settings > General): show the Vault Hub, one personal vault or one team vault when Conduit starts. "Last team vault used" (anyone in a team vault) keeps the old rule: reconnect to the last team vault used
 - A personal startup vault goes straight to its unlock prompt; Touch ID starts by itself when Quick Unlock is on
 - **Unlock automatically at startup** (checkbox in the unlock dialog, or Settings > Security): the startup vault opens with no password
   - Turning it on needs the master password or Touch ID at that moment and shows a warning first

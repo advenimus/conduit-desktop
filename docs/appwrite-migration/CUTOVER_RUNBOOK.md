@@ -25,7 +25,7 @@ Also on the server:
   which slows every API call. Check `docker stats`; if it is busy, mount the same
   `clickhouse-quiet.xml` the local stack uses (`appwrite/scripts/setup-local.ts`) into
   `/etc/clickhouse-server/config.d/` and restart it.
-- Nightly backup: `/root/docker/appwrite/backup.sh` from `/etc/cron.d/appwrite-backup` at 03:30, 14 days kept in `/root/backups/nightly` (set up 2026-10-15). **Not done:** a copy off the server. A restore needs `--ulimit nofile=262144:262144` on the MongoDB container, or WiredTiger runs out of files.
+- Nightly backup: `/root/docker/appwrite/backup.sh` from `/etc/cron.d/appwrite-backup` at 03:30, 14 days kept in `/root/backups/nightly` (set up 2026-10-15). **Not done:** a copy off the server. A restore needs `--ulimit nofile=262144:262144` on the MongoDB container, or WiredTiger runs out of files. Before a restore, write down the schedule of the `api` function and clear it in the function's settings; the database backup holds that setting too, so clear it again as soon as the database is back. Set it again once accounts, tables and files are all restored. Its nightly job deletes and blocks up to 5 accounts a night by comparing accounts with tables, and must not do that halfway.
 - Uptime alert on `https://appwrite.cloudwise.ca/v1/health/version`, a disk space alert, and TLS renewal confirmed.
 
 ## 2. Production project setup

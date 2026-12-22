@@ -79,11 +79,14 @@ export async function createTeamVault(device, team, name, { description } = {}) 
   return vault;
 }
 
-/** Adds a vault member the way the vault's Members does: with the safety number it shows for them. */
+/** Adds a vault member the way the vault's Members does: with the safety number it shows for them. The vault must be open on the device. */
 export async function addVaultMember(device, teamVaultId, userId, role) {
-  const [status] = await invoke(device, 'team_identity_key_statuses', { userIds: [userId] });
+  const listed = (await invoke(device, 'team_get_members')).find((m) => m.user_id === userId);
+  if (!listed) throw new Error(`${device.name}: ${userId} is not on the team`);
+  const person = { userId, name: listed.user_display_name || listed.user_email, email: listed.user_email };
+  const [status] = await invoke(device, 'team_identity_key_statuses', { people: [person] });
   if (!status?.fingerprint) throw new Error(`${device.name}: no usable identity key for ${userId} (${status?.state ?? 'unknown'})`);
-  await invoke(device, 'team_vault_add_member', { teamVaultId, userId, role, fingerprint: status.fingerprint }, { timeoutMs: 60_000 });
+  await invoke(device, 'team_vault_add_member', { teamVaultId, ...person, role, fingerprint: status.fingerprint }, { timeoutMs: 60_000 });
 }
 
 /**

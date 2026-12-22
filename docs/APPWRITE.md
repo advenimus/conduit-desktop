@@ -551,15 +551,34 @@ Unique on `(user_id, device_id)`.
 
 The server only stores these keys; the desktop decides which key a vault key is wrapped to. It wraps
 your own copy to your own identity key, never to a key the server lists for you. Another person's key
-is pinned on the computer the first time it is used (sealed by the OS key store, per signed-in
-account, `identity-pins-<account hash>.sealed`), and a wrap to any other key for that person is
-refused with a notice naming them, until the user compares the new safety number with them and
-trusts it. Adding someone to a vault (or enrolling a promoted admin) uses a key seen for the first time
-only when its safety number is the one the user was shown. A person who lists several active keys and has none
-pinned gets the first one the server lists, the key apps before pinning wrap to. The safety number is
+is pinned on the computer once the user compared its safety number (sealed by the OS key store, per
+signed-in account, `identity-pins-<account hash>.sealed`): by adding the person to a vault, or with
+Trust key in the vault's Members. Adding someone uses a key seen for the first time only when its
+safety number is the one the user was shown. A wrap to any other key for
+that person is refused with a notice naming them, until the user compares the new safety number with
+them and trusts it. The name and the email on screen during the comparison are pinned with the key. When
+the server lists the person under another name or email, the app shows both and uses the key again only
+after a new comparison; a pin saved without a name asks once. The names stand beside the keys in the pin
+file (`people`), so older files still load. A rotation wraps only to pinned keys, for the names, emails
+and safety numbers the user was shown and said yes to: it stops before anything is sent when the members
+or what is pinned for them are no longer those, and names every member not compared yet. A person who lists several active keys and has none pinned gets the
+newest one, and its safety number is the one shown. The safety number is
 `SHA-256("conduit-identity-fingerprint-v1" || public key DER)`, first 100 bits in Crockford base32,
 shown as five groups of four. Opening a vault wraps it to nobody: team admins not yet in it are added
-by a vault admin from the vault's Members.
+by a vault admin from the vault's Members. The person added gets the key the vault is open with on the
+admin's computer, so the vault must be open there, at the server's key version.
+
+A computer's saved copy of a team vault (`team-vaults/<id>.conduit`) keeps the key it has. It is opened
+with the vault's current key. When the vault moved to another key, or no key opens the copy, opening stops
+with "The key of this vault changed. Your saved copy is kept. Ask a vault admin before you go on." When only
+the earlier keys cannot be read, it stops with "The earlier keys of this vault couldn't be read. Your saved
+copy is kept. Try again." Both times the copy stays locked and as it is, sync does not start and nothing is
+uploaded. No server setting changes this. Keep the file: it is what the vault's key is checked against.
+The computer that rotates a key moves its own copy. Before it sends the rotation it notes the account,
+the present key and the new key (as fingerprints) inside the copy, sealed with the present key; without
+that note nothing is sent. After a lost reply the copy moves only for that account, from exactly that
+key to exactly that new key. Several tries from the same key are all kept until one is used. A refused
+try is taken off again, and a confirmed rotation clears them all.
 
 #### `user_key_backups`
 | Column | Type | Notes |
@@ -579,14 +598,28 @@ by a vault admin from the vault's Members.
 | `requesting_public_key_b64` | text | Temporary X25519 public key |
 | `status` | text | `pending`, `approved`, `denied` or `expired` |
 | `encrypted_private_key_b64`, `ephemeral_public_key_b64` | text | Nullable, set on approval |
-| `created_at` | datetime | |
-| `expires_at` | datetime | Default 15 minutes |
+| `created_at` | datetime | Set by the server |
+| `expires_at` | datetime | Set by the server, ten minutes after `created_at` |
+
+A new request is `pending`, whatever status or times the app sends. It is answered once: an update goes only from
+`pending` to `approved` or `denied` and changes nothing but the two key columns beside it (`42501` otherwise). The
+nightly job deletes requests older than a day.
 
 Both devices show a code for the request:
 `SHA-256("conduit-device-auth-code-v1\n" || request id || "\n" || requesting_public_key_b64)`, first
-60 bits in Crockford base32, shown as three groups of four. The new device computes it from the key it
-made; the approving device computes it from the row it read and sends the identity key only when the
-user types the same code (case, spaces and dashes ignored; O, I and L read as 0, 1 and 1).
+60 bits in Crockford base32, shown as three groups of four. The new device names its own request: it
+makes the id, computes the code from that id and the key it made, and stops when the server answers with
+another id. The approving device computes the code from the row it read and sends the identity key only
+when the user types the same code (case, spaces and dashes ignored; O, I and L read as 0, 1 and 1).
+
+A request lasts ten minutes. The new device drops its temporary key then, and the approving device
+counts from the moment it first saw the request, by its own clock. Both say that the request ran out. The
+server shows a pending request, and takes an answer to it, only until `expires_at` by its own clock, so the
+apps compare that time with no clock of their own.
+
+The new device keeps the identity key it receives in memory and shows its safety number, for the user to
+compare with Settings > Team on the other device. Only after a yes does it register its public key and
+store the identity key. A no, or ten minutes without an answer, throws the key away.
 
 #### `team_vaults`
 | Column | Type | Notes |
@@ -595,10 +628,14 @@ user types the same code (case, spaces and dashes ignored; O, I and L read as 0,
 | `team_id` | UUID | Points to `teams.id` (cascade delete) |
 | `name` | text | Vault display name |
 | `description` | text | Nullable |
-| `created_by` | UUID | |
+| `created_by` | UUID | Set once, by the server. A vault with no members and nothing in it can only be entered by its creator |
 | `key_version` | integer | Current VEK version, default 1 |
-| `rotation_pending` | boolean | True when a member was removed and the VEK needs rotation |
+| `rotation_pending` | boolean | True when someone who was in the vault left it, whichever way, and the VEK needs rotation |
 | `created_at`, `updated_at` | datetime | |
+
+Team admins create and rename vaults. Only the vault's creator may delete one, while they are still a team
+admin and it has no entries, folders or password history (soft-deleted rows count). Desktop 0.18 does this when creating a
+vault fails halfway. A vault is shown to everyone on its team and to anyone with a role in it.
 
 #### `vault_key_wraps`
 | Column | Type | Notes |
@@ -848,6 +885,52 @@ activating. Repair a partially created table before retrying. Verify the complet
 previous active ID again before a separately authorized activation. Roll back to the recorded
 compatible deployment if acceptance fails, preserving queued requests. After rotation, maintain the
 new version checks and fix forward.
+
+The website version that ends a team one member at a time goes live before this API, because the API refuses
+a request that takes more seats than one transaction holds.
+
+Once after activating an API that compares whole vault teams, run `reconcile_vault_membership` for every
+vault: an existing vault is otherwise only repaired at its next member change. The script reports what is
+wrong and changes nothing until `--apply` names the project:
+
+```bash
+node appwrite/scripts/reconcile-vault-teams.ts
+node appwrite/scripts/reconcile-vault-teams.ts --apply "$REVIEWED_PROJECT"
+```
+
+The nightly job finishes the clean-up of deleted accounts, but of none when there are more than 5. The script does
+it for any number. It reads and writes the tables itself, so it needs no new API: look at its report before
+activating, because the first night after it cleans up a backlog of 5 or less. It also finds accounts the nightly job
+does not, because it looks at every table with rows an account leaves. The report gives an ID and what our records
+hold of it, with the ended teams that go too, then the rows by table, and changes nothing until `--apply` names the
+project. A report after it must say 0. Rows that only say who did something stay and are not counted. Take a
+backup first, because the rows and files cannot be brought back otherwise:
+
+```bash
+node appwrite/scripts/finish-deleted-accounts.ts
+node appwrite/scripts/finish-deleted-accounts.ts --apply "$REVIEWED_PROJECT"
+```
+
+The same report lists the new accounts that the nightly job would block, by ID with the teams and vaults of the older
+records, and says so when they are too many for one night. Look at each one before activating (see
+[Blocked accounts](#blocked-accounts)). The script blocks nobody, with `--apply` neither: only the nightly job does.
+
+On lines of their own it lists the new accounts that have a profile of their own and older records too. The nightly job
+leaves them alone, so check each one once: do these teams and vaults really belong to this person? An account that
+support gave an older team shows up here too, and is fine. If the records are somebody else's, block the account in
+Appwrite, end its sessions and go on as under [Blocked accounts](#blocked-accounts).
+
+A plan belongs to one team. The API checks this when a team gets a plan, so a deploy changes no index and
+does not stop on teams that already share one. Those teams can still be edited, and either can lose the plan.
+Look for them before activating, and once more after it, because the previous API did not check:
+
+```bash
+node appwrite/scripts/check-team-plans.ts
+```
+
+It only reads, prints plan and team IDs, and exits 1 if it finds any. Decide by hand which team keeps the
+plan, then end it on the other one. Look at who is on that other team first: taking the plan off also settles
+its vaults, which can end people's access.
 
 ### Push and monitoring
 

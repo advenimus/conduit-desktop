@@ -78,6 +78,9 @@ export interface AuditLogEntry {
 
 // ---------- Service ----------
 
+/** An empty answer means there is nothing; a read that failed must not look like one. */
+const readFailed = (what: string, error: { message: string }): Error => new Error(`Failed to read ${what}: ${error.message}`);
+
 export class TeamService {
   private authService: AuthService;
   private readonly fetchImpl: typeof fetch;
@@ -101,60 +104,33 @@ export class TeamService {
 
   // ---------- Team queries ----------
 
-  /** Get the user's team (from primary_team_id on profile). */
+  /** The user's team: the one their profile names, else the first they are on. Null only when there is none. */
   async getTeam(): Promise<Team | null> {
     const userId = this.getUserId();
     const db = this.getDb();
 
-    // Get primary team ID from profile
     const { data: profile, error: profileError } = await db
       .from('user_profiles')
       .select('primary_team_id')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
+    if (profileError) throw readFailed('your profile', profileError);
 
-    if (profileError) {
-      console.error('[team-service] Failed to fetch profile:', profileError.message, profileError.code);
-    }
-
-    if (!profile?.primary_team_id) {
-      // Fallback: find first team via membership
+    let teamId = profile?.primary_team_id;
+    if (!teamId) {
       const { data: membership, error: memberError } = await db
         .from('team_members')
         .select('team_id')
         .eq('user_id', userId)
         .limit(1)
         .maybeSingle();
-
-      if (memberError) {
-        console.error('[team-service] Failed to fetch membership:', memberError.message, memberError.code);
-      }
-
+      if (memberError) throw readFailed('your team', memberError);
       if (!membership) return null;
-
-      const { data: team, error: teamError } = await db
-        .from('teams')
-        .select('*')
-        .eq('id', membership.team_id)
-        .single();
-
-      if (teamError) {
-        console.error('[team-service] Failed to fetch team (fallback):', teamError.message, teamError.code);
-      }
-
-      return team ?? null;
+      teamId = membership.team_id;
     }
 
-    const { data: team, error: teamError } = await db
-      .from('teams')
-      .select('*')
-      .eq('id', profile.primary_team_id)
-      .single();
-
-    if (teamError) {
-      console.error('[team-service] Failed to fetch team:', teamError.message, teamError.code);
-    }
-
+    const { data: team, error: teamError } = await db.from('teams').select('*').eq('id', teamId).maybeSingle();
+    if (teamError) throw readFailed('your team', teamError);
     return team ?? null;
   }
 
@@ -167,13 +143,9 @@ export class TeamService {
     const { data: members, error } = await db
       .rpc('get_team_members_with_email', { p_team_id: team.id });
 
-    if (error) {
-      console.error('[team-service] Failed to fetch members:', error.message, error.code);
-      return [];
-    }
-    if (!members) return [];
+    if (error) throw readFailed('the team members', error);
 
-    return (members as Record<string, unknown>[]).map((m) => ({
+    return ((members ?? []) as Record<string, unknown>[]).map((m) => ({
       id: m.id as string,
       team_id: m.team_id as string,
       user_id: m.user_id as string,
@@ -192,12 +164,13 @@ export class TeamService {
     const userId = this.getUserId();
     const db = this.getDb();
 
-    const { data } = await db
+    const { data, error } = await db
       .from('team_members')
       .select('role')
       .eq('team_id', team.id)
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
+    if (error) throw readFailed('your role on the team', error);
 
     return (data?.role as 'admin' | 'member') ?? null;
   }
@@ -220,9 +193,9 @@ export class TeamService {
       .eq('status', 'pending')
       .gt('expires_at', new Date().toISOString());
 
-    if (error || !data) return [];
+    if (error) throw readFailed('the invitations', error);
 
-    return data.map((inv: Record<string, unknown>) => ({
+    return (data ?? []).map((inv: Record<string, unknown>) => ({
       ...inv,
       team_name: (inv.team as Record<string, unknown> | null)?.name as string | undefined,
     })) as TeamInvitation[];
@@ -272,43 +245,39 @@ export class TeamService {
   async declineInvitation(invitationId: string): Promise<void> {
     const db = this.getDb();
 
-    await db
+    const { data, error } = await db
       .from('team_invitations')
       .update({
         status: 'declined',
         responded_at: new Date().toISOString(),
       })
-      .eq('id', invitationId);
+      .eq('id', invitationId)
+      .select('id')
+      .maybeSingle();
+    if (error) throw new Error(`Failed to decline the invitation: ${error.message}`);
+    if (!data) throw new Error('This invitation is no longer open.');
   }
 
   // ---------- Team vaults ----------
 
-  /** List all team vaults the user has access to. */
+  /** The vaults of the user's team, and every other team vault they are in: an owner keeps those of a team that ended. */
   async listTeamVaults(): Promise<TeamVaultSummary[]> {
-    const team = await this.getTeam();
-    if (!team) return [];
-
     const db = this.getDb();
-    const { data, error } = await db
-      .from('team_vaults')
-      .select('*')
-      .eq('team_id', team.id)
-      .order('name');
-
-    if (error || !data) return [];
+    const [ofTeam, own] = await Promise.all([this.vaultsOfTeam(db), this.ownVaults(db)]);
+    const byId = new Map([...ofTeam, ...own].map((v) => [v.id as string, v]));
+    const data = [...byId.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
     // Fetch member counts for all vaults in one query
     const vaultIds = data.map((v: Record<string, unknown>) => v.id as string);
     const memberCounts = new Map<string, number>();
     if (vaultIds.length > 0) {
-      const { data: members } = await db
+      const { data: members, error } = await db
         .from('team_vault_members')
         .select('team_vault_id')
         .in('team_vault_id', vaultIds);
-      if (members) {
-        for (const m of members as { team_vault_id: string }[]) {
-          memberCounts.set(m.team_vault_id, (memberCounts.get(m.team_vault_id) ?? 0) + 1);
-        }
+      if (error) throw readFailed('the vault members', error);
+      for (const m of (members ?? []) as { team_vault_id: string }[]) {
+        memberCounts.set(m.team_vault_id, (memberCounts.get(m.team_vault_id) ?? 0) + 1);
       }
     }
 
@@ -322,6 +291,20 @@ export class TeamService {
       created_at: v.created_at as string,
       updated_at: v.updated_at as string,
     }));
+  }
+
+  private async vaultsOfTeam(db: ConduitDb): Promise<Record<string, unknown>[]> {
+    const team = await this.getTeam();
+    if (!team) return [];
+    const { data, error } = await db.from('team_vaults').select('*').eq('team_id', team.id);
+    if (error) throw readFailed('the team vaults', error);
+    return data ?? [];
+  }
+
+  private async ownVaults(db: ConduitDb): Promise<Record<string, unknown>[]> {
+    const { data, error } = await db.from('team_vault_members').select('team_vault_id, team_vaults(*)').eq('user_id', this.getUserId());
+    if (error) throw readFailed('your team vaults', error);
+    return ((data ?? []) as { team_vaults: Record<string, unknown> | null }[]).flatMap((m) => (m.team_vaults ? [m.team_vaults] : []));
   }
 
   // ---------- Audit ----------
@@ -382,9 +365,9 @@ export class TeamService {
     }
 
     const { data, error } = await query;
-    if (error || !data) return [];
+    if (error) throw readFailed('the audit log', error);
 
-    const entries = data as AuditLogEntry[];
+    const entries = (data ?? []) as AuditLogEntry[];
 
     // Enrich entries with display names via team RPC (direct user_profiles blocked by RLS)
     const { data: teamMembers } = await db

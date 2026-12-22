@@ -9,6 +9,7 @@ import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
 import { showTeamVault, updateLastVaultContext } from './settings.js';
+import type { ListedPerson, ShownKey } from '../services/vault/identity-keys.js';
 import { teamTrust } from './team-trust-ipc.js';
 import { lockTeamVault } from './vault-locks.js';
 
@@ -23,6 +24,28 @@ function requiredString(value: unknown, what: string): string {
   if (typeof value !== 'string' || value === '') throw new Error(`Missing ${what}.`);
   return value;
 }
+
+function listOf(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter((v) => typeof v === 'object' && v !== null) : [];
+}
+
+const listedPerson = (value: Record<string, unknown>): ListedPerson => ({
+  userId: requiredString(value.userId, 'teammate'),
+  name: optionalString(value.name) ?? '',
+  email: optionalString(value.email) ?? '',
+});
+
+const shownKey = (value: Record<string, unknown>): ShownKey => ({
+  ...listedPerson(value),
+  fingerprint: requiredString(value.fingerprint, 'safety number'),
+});
+
+/** Someone to trust: a key is saved only with the name and email it was compared under. */
+const shownPerson = (value: Record<string, unknown>): ShownKey => ({
+  ...shownKey(value),
+  name: requiredString(value.name, 'name'),
+  email: requiredString(value.email, 'email'),
+});
 
 function requireTeamVaultId(args: unknown): string {
   const id = (args as { teamVaultId?: unknown } | null | undefined)?.teamVaultId;
@@ -96,10 +119,12 @@ export function registerTeamVaultHandlers(): void {
   ipcMain.handle('team_vault_add_member', async (_e, args: {
     teamVaultId: string;
     userId: string;
+    name: string;
+    email: string;
+    fingerprint: string;
     role?: 'admin' | 'editor' | 'viewer';
-    fingerprint?: string;
   }) => {
-    await mgr.addMember(args.teamVaultId, args.userId, args.role, optionalString(args.fingerprint));
+    await mgr.addMember(args.teamVaultId, shownPerson({ ...args }), args.role);
 
     logAudit(state, {
       action: 'member_add', targetType: 'user', targetId: args.userId,
@@ -138,24 +163,14 @@ export function registerTeamVaultHandlers(): void {
     return { success: true };
   });
 
-  ipcMain.handle('team_vault_enroll_admin_all_vaults', async (_e, args: {
-    teamId: string;
-    userId: string;
-    fingerprint?: string;
-  }) => {
-    await mgr.enrollAdminInAllVaults(args.teamId, args.userId, optionalString(args.fingerprint));
-    return { success: true };
-  });
-
   // ---------- Teammates' identity keys ----------
 
-  ipcMain.handle('team_identity_key_statuses', async (_e, args: { userIds?: unknown }) => {
-    const ids = Array.isArray(args?.userIds) ? args.userIds.filter((id): id is string => typeof id === 'string' && id !== '') : [];
-    return mgr.identityKeyStatuses(ids);
+  ipcMain.handle('team_identity_key_statuses', async (_e, args: { people?: unknown }) => {
+    return mgr.identityKeyStatuses(listOf(args?.people).map(listedPerson));
   });
 
-  ipcMain.handle('team_identity_trust_key', async (_e, args: { teamId?: unknown; userId?: unknown; fingerprint?: unknown }) => {
-    await mgr.trustIdentityKey(optionalString(args?.teamId) ?? null, requiredString(args?.userId, 'teammate'), requiredString(args?.fingerprint, 'safety number'));
+  ipcMain.handle('team_identity_trust_key', async (_e, args: Record<string, unknown>) => {
+    await mgr.trustIdentityKey(shownPerson(args));
     return { success: true };
   });
 
@@ -169,8 +184,8 @@ export function registerTeamVaultHandlers(): void {
 
   // ---------- Key rotation ----------
 
-  ipcMain.handle('team_vault_rotate_key', async (_e, args: { teamVaultId: string }) => {
-    await mgr.rotateVEK(args.teamVaultId);
+  ipcMain.handle('team_vault_rotate_key', async (_e, args: { teamVaultId: string; members?: unknown }) => {
+    await mgr.rotateVEK(args.teamVaultId, listOf(args.members).map(shownKey));
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault', targetId: args.teamVaultId,
@@ -292,14 +307,17 @@ export function registerTeamVaultHandlers(): void {
   }) => {
     const db = state.authService.getDb();
 
-    const { error } = await db
+    const { data, error } = await db
       .from('vault_folder_permissions')
       .delete()
       .eq('vault_id', args.vaultId)
       .eq('folder_id', args.folderId)
-      .eq('user_id', args.userId);
+      .eq('user_id', args.userId)
+      .select('id')
+      .maybeSingle();
 
     if (error) throw new Error(`Failed to remove permission: ${error.message}`);
+    if (!data) throw new Error('No permission was removed.');
 
     logAudit(state, {
       action: 'permission_revoke', targetType: 'folder', targetId: args.folderId,

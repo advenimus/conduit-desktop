@@ -16,6 +16,7 @@ const { useVaultStore } = await import("../../stores/vaultStore");
 const { useStartupVaultStore } = await import("../../stores/startupVaultStore");
 const { useSyncStore } = await import("../../stores/syncStore");
 const { useAuthStore } = await import("../../stores/authStore");
+const { useTeamStore } = await import("../../stores/teamStore");
 const { useStartUnlockStore } = await import("../../stores/startUnlockStore");
 const { default: FullScreenSpinner } = await import("../../components/common/FullScreenSpinner");
 
@@ -202,6 +203,54 @@ describe("runStartupVault (docs/AUTO_UNLOCK.md 4.2)", () => {
     await runStartupVault();
     expect(calls).not.toContain("team_vault_open");
     expect(useVaultStore.getState().autoConnectError).toBe("Conduit couldn't reconnect to your team vault.");
+  });
+
+  describe("for someone on no team", () => {
+    const LAST_TEAM = { onboarding_completed: true, last_vault_type: "team", last_team_vault_id: "t1" };
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      useAuthStore.setState({ isTeamMember: false, authMode: "authenticated" });
+      useTeamStore.setState({ teamVaults: [] });
+      replies.identity_key_exists = () => true;
+      replies.settings_get = () => LAST_TEAM;
+      replies.team_vault_list = () => [{ id: "t1", name: "Kept" }];
+    });
+
+    it.each([{ kind: "team", teamVaultId: "t1" }, { kind: "automatic" }])("opens a team vault they are still in ($kind)", async (plan) => {
+      replies.vault_startup_plan = () => plan;
+      await runStartupVault();
+      expect(calls).toContain("team_vault_open");
+      expect(useVaultStore.getState().autoConnectError).toBeNull();
+    });
+
+    it("does not try the last team vault they used once they are no longer in it", async () => {
+      replies.vault_startup_plan = () => ({ kind: "automatic" });
+      replies.team_vault_list = () => [];
+      await runStartupVault();
+      expect(calls).not.toContain("team_vault_open");
+      expect(useVaultStore.getState().autoConnectError).toBeNull();
+    });
+
+    it("says so when the vaults they are in cannot be read", async () => {
+      replies.vault_startup_plan = () => ({ kind: "automatic" });
+      replies.team_vault_list = () => Promise.reject(new Error("offline"));
+      await runStartupVault();
+      expect(calls).not.toContain("team_vault_open");
+      expect(useVaultStore.getState().autoConnectError).toBe("Conduit couldn't reconnect to your team vault.");
+    });
+
+    it("opens no team vault signed out, or without a key on this device", async () => {
+      for (const without of ["session", "key"] as const) {
+        calls.length = 0;
+        useStartupVaultStore.setState({ pending: true });
+        useAuthStore.setState({ authMode: without === "session" ? "local" : "authenticated" });
+        replies.identity_key_exists = () => without !== "key";
+        replies.vault_startup_plan = () => ({ kind: "team", teamVaultId: "t1" });
+        await runStartupVault();
+        expect([without, calls.includes("team_vault_open")]).toEqual([without, false]);
+        expect(useVaultStore.getState().autoConnectError).toBe("Conduit couldn't open the team vault chosen for startup.");
+      }
+    });
   });
 
   it("says so when the vault file Conduit was opened with could not be read", async () => {

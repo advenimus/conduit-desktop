@@ -275,6 +275,8 @@ The service refuses malformed snapshots (`22023`), insufficient rights (`42501`)
 or concurrent writes (`40001`). On a conflict, read the vault again before retrying. A changed
 key version has the additional hint `vault_key_stale`. Older clients can read their previous wraps
 but cannot activate a new key by updating the vault row or stage wraps for a future version.
+The desktop never moves a saved copy to a key made on another computer: it keeps the copy, stops
+and tells the user to ask a vault admin. Plan for that before the rotation flag is set.
 
 ### Storage
 

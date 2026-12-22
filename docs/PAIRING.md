@@ -106,7 +106,8 @@ reconnect: "conduit-link-v1" (15 ASCII bytes) || link id (16 bytes)
 1. The host asks the server for a pending pairing (`pairing_start`), makes a fresh static key pair
    and a fresh pairing secret, joins the relay as host, and shows the QR code.
 2. The phone scans it, checks the prefix, the length and the expiry, joins the relay as remote, and
-   sends handshake message 1 with the payload `{"device":"<phone name>"}` (UTF-8 JSON).
+   sends handshake message 1 with the payload `{"device":"<phone name>"}` (UTF-8 JSON). Scan only the
+   code on the screen of your own computer.
 3. The host answers only the first phone that proves the pairing secret. A wrong secret, a bad frame
    or an expired code gets no answer at all. Any later message 1 for the same code is ignored.
 4. The host sends handshake message 2 with the payload `{"host":"<computer name>"}`.

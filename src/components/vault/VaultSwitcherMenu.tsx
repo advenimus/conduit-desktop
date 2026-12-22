@@ -9,6 +9,7 @@ import {
 import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
 import { vaultFileName } from "../vault-panel/panel-vaults";
+import TeamVaultsFailed, { useTeamVaultsFailed } from "./TeamVaultsFailed";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
 import { openVaultFile } from "./open-vault-file";
 import { openTeamVault } from "./open-team-vault";
@@ -71,6 +72,7 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
   const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault, openVaults, activeVaultId } =
     useVaultStore();
   const { teamVaults, myRole, team } = useTeamStore();
+  const teamVaultsFailed = useTeamVaultsFailed();
   const { isTeamMember, authMode } = useAuthStore();
   const personalId = useVaultStore(personalInFront);
   const autoUnlockOn = useStartupVaultStore((s) => autoUnlockOnFor(s.status, personalId));
@@ -189,37 +191,39 @@ function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
           <MenuSeparator />
           <MenuHeader>Team vaults</MenuHeader>
 
+          {teamVaults.map((vault) => {
+            const isActive =
+              vaultType === "team" && teamVaultId === vault.id;
+            return (
+              <VaultMenuRow
+                key={vault.id}
+                lead={isActive ? currentMark : null}
+                onContextMenu={(e) => void openTeamVaultMenu(e, vault)}
+                onClick={() => {
+                  if (isActive) {
+                    onClose();
+                  } else {
+                    handleTeamVault(vault);
+                  }
+                }}
+                title={vault.description ?? vault.name}
+              >
+                <span className={cx("min-w-0 flex-1 truncate", isActive && "text-ink")}>
+                  {vault.name}
+                </span>
+                {openTeamIds.has(vault.id) && openMark}
+                <span className="flex-shrink-0 text-meta text-ink-muted tabular-nums">
+                  {memberCountText(vault.member_count)}
+                </span>
+              </VaultMenuRow>
+            );
+          })}
+
+          <TeamVaultsFailed className="mx-3 my-1" />
+
           {isTeamMember && team ? (
             <>
-              {teamVaults.length > 0 ? (
-                teamVaults.map((vault) => {
-                  const isActive =
-                    vaultType === "team" && teamVaultId === vault.id;
-                  return (
-                    <VaultMenuRow
-                      key={vault.id}
-                      lead={isActive ? currentMark : null}
-                      onContextMenu={(e) => void openTeamVaultMenu(e, vault)}
-                      onClick={() => {
-                        if (isActive) {
-                          onClose();
-                        } else {
-                          handleTeamVault(vault);
-                        }
-                      }}
-                      title={vault.description ?? vault.name}
-                    >
-                      <span className={cx("min-w-0 flex-1 truncate", isActive && "text-ink")}>
-                        {vault.name}
-                      </span>
-                      {openTeamIds.has(vault.id) && openMark}
-                      <span className="flex-shrink-0 text-meta text-ink-muted tabular-nums">
-                        {memberCountText(vault.member_count)}
-                      </span>
-                    </VaultMenuRow>
-                  );
-                })
-              ) : (
+              {teamVaults.length === 0 && !teamVaultsFailed && (
                 <p className="flex min-h-7 items-center px-3 text-meta text-ink-muted">
                   {myRole === "admin" ? "No team vaults yet" : "A team admin can create team vaults"}
                 </p>

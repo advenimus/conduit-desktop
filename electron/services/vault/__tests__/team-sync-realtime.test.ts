@@ -22,6 +22,7 @@ vi.mock('../../backend/realtime.js', async (importOriginal) => {
 });
 
 const { TeamSyncService } = await import('../team-sync.js');
+const { KEY_CHANGED } = await import('../team-key-check.js');
 const { ConduitVault } = await import('../vault.js');
 const { encrypt } = await import('../crypto.js');
 
@@ -134,7 +135,7 @@ describe('team sync Realtime rows from the same account', () => {
     await settle();
     expect(vault.getEntry(entry.id).host).toBe('keep');
     expect(db.from.mock.calls.filter(([table]) => table === 'team_vault_members')).toHaveLength(1);
-    expect(sync.getState().error).toMatch(/reopen/i);
+    expect(sync.getState().error).toBe(KEY_CHANGED);
   });
 
   it('applies an edit from another device on the same account without waiting for the reconcile', async () => {

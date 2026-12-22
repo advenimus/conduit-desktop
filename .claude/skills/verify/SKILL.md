@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 209 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 210 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -142,7 +142,7 @@ suite's own skill, or its file in `scripts/verify/suites/`, has every scenario.
 - `cached-pro-offline`: a Pro user signs in once online on two devices, which then relaunch with the backend cut (cached auth mode). While a signed-out device holds the owner claim, the device with an 8-day-old cached tier and the one with a cache dated a day ahead get the one-device take-over dialog (limit 1, source `default`); the device with the normal cache opens with no prompt (limit -1, source `tier-cache`) and its edit reaches the online device, the only one with a server lease.
 - `team-vault-regression`: a Team user creates a team vault on A (identity key, `team_vault_create`), adds entries that reach `vault_entries`, and B (identity key recovered with the passphrase) opens it and gets them by team sync. No personal-sync lineage folder, sync lineage in the team vault file, running personal sync or `personal_vault_sessions` row appears for it; after "Lock Current Vault" both devices reopen the personal vault and its edits sync both ways.
 - `team-same-account-live`: a Team user has one team vault open on two devices of the same account. A's edit, B's new entry and folder, and B's delete each reach the other device in a few seconds, well under team sync's 5-minute reconcile (30 s limit; about 2.5 s each live). A's own edit coming back from the server leaves A's entry unchanged (same host and `updated_at`).
-- `team-key-rotation` checks that an editor can reopen a cached team credential after the owner rotates the key and send an updated password back to the owner.
+- `team-key-rotation`: the owner rotates the key while an editor has a saved copy under the earlier one. The owner goes on under the new key; the editor's vault stays closed and says that the key changed and to ask a vault admin, its saved copy is unchanged, and it sends nothing.
 - `team-offline`: a Team user has one team vault open on r7a (behind a cut-able proxy) and r7b. r7b's entry with a linked credential reaches r7a with the link. r7a deletes a folder: its entry is deleted on the server and gone on r7b. With r7a's link cut, r7a edits two entries and deletes one while r7b deletes another; team sync on r7a shows offline and the server has none of r7a's changes. Once the link returns, r7a's edits and delete reach the server and r7b, and r7b's delete reaches r7a (its reconcile, as Realtime missed it). With the link cut again, r7a edits an entry and quits; relaunched with the link back, it reopens the team vault and the edit reaches the server and r7b.
 - `import-export`: on Pro, `export_execute` writes a folder, a credential, an SSH entry using it and a web entry; the preview reads it and a wrong passphrase cannot. Imported into another vault that has an open same-field conflict on both devices, the entries arrive with new ids, the folder, the remapped credential and their secrets, sync to the other device, and the conflict stays open with both values.
 
@@ -182,7 +182,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-There are 209 scenarios. The last full run (2026-12-11, suite by suite, 198 of them then) took about
+There are 210 scenarios. The last full run (2026-12-11, suite by suite, 198 of them then) took about
 38 minutes: 2190 s of scenario times plus about 9 s of setup per suite. Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own

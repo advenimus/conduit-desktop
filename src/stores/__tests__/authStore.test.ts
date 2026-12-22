@@ -55,3 +55,42 @@ describe("auth changes after start", () => {
     expect(useAuthStore.getState()).toMatchObject({ authMode: null, isAuthenticated: false, user: null, error: "Your session ended." });
   });
 });
+
+describe.each(["loadProfile", "refreshProfile"] as const)("%s", (read) => {
+  const profile = (id: string) => ({ id, display_name: id, tier_id: `tier-${id}`, is_team_member: true, primary_team_id: `team-${id}`, created_at: "c", updated_at: "u" });
+  const signedInAs = (id: string) =>
+    useAuthStore.getState().handleAuthStateChanged({ ...SIGNED_OUT, user: { ...USER, id }, profile: { ...profile(id), is_team_member: false } as never, isAuthenticated: true, emailConfirmed: true });
+
+  it("takes the profile of the signed-in user", async () => {
+    signedInAs("u1");
+    invoke.mockResolvedValueOnce(profile("u1"));
+    await useAuthStore.getState()[read]();
+    expect(useAuthStore.getState()).toMatchObject({ profile: { id: "u1" }, isTeamMember: true, teamId: "team-u1" });
+  });
+
+  it("drops a profile that arrives after another account signed in", async () => {
+    signedInAs("u1");
+    let answer!: (value: unknown) => void;
+    invoke.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const reading = useAuthStore.getState()[read]();
+    signedInAs("u2");
+    const tierChanged = vi.fn();
+    document.addEventListener("conduit:tier-changed", tierChanged);
+    answer(profile("u1"));
+    await reading;
+    document.removeEventListener("conduit:tier-changed", tierChanged);
+    expect(useAuthStore.getState()).toMatchObject({ profile: { id: "u2" }, isTeamMember: false });
+    expect(tierChanged).not.toHaveBeenCalled();
+  });
+
+  it("drops a profile that arrives after the sign-out", async () => {
+    signedInAs("u1");
+    let answer!: (value: unknown) => void;
+    invoke.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const reading = useAuthStore.getState()[read]();
+    useAuthStore.getState().handleAuthStateChanged(SIGNED_OUT);
+    answer(profile("u1"));
+    await reading;
+    expect(useAuthStore.getState()).toMatchObject({ profile: null, isTeamMember: false, teamId: null });
+  });
+});
