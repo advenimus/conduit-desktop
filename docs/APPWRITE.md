@@ -109,8 +109,8 @@ its last change.
 Every writer of a guarded scope must take the guard, or the rule can be broken. Scopes in use include
 `vault-acct:<uid>` and `vault-owner:<vault_key>` (leases and ownership), `team:<team_id>` (seats),
 `vault:<vault_id>` (versioned entry writes), `files:<bucket>:<uid>` (backup caps) and `uq:...` (unique
-columns Appwrite cannot index). The nightly job deletes guard rows older than a day that are not the
-latest of their scope.
+columns Appwrite cannot index). Of the guard rows older than a day, the nightly job keeps only the
+newest of each scope, and none older than 30 days.
 
 ### Realtime and vault teams
 
@@ -194,7 +194,7 @@ restore (same runbook):
   get it is named in the log and counted as `profiles_not_made`.
 - Finishes the clean-up of accounts that are gone, found by a profile, an owned team, a seat or a deletion request
   with their ID. An account is gone only when Appwrite answers `user_not_found` for that ID; when the read fails,
-  nothing of it is touched. No new account is started after 12 seconds; the rest follows the next night.
+  nothing of it is touched. No new account is started after 14 seconds; the rest follows the next night.
   With more than 5 such accounts in one night, or when Appwrite lists no account at all, it touches none of them:
   the log names the IDs and the result counts them as `accounts_held`. An account it could not ask about counts too.
   `finish-deleted-accounts.ts` (see [Hosted preparation](#hosted-preparation)) does the rest after somebody looked.
@@ -202,10 +202,21 @@ restore (same runbook):
 - Compares the Realtime team of every vault with the vault's members and corrects the team, never a row
   (`live_access` in the result). It begins no vault after 20 seconds and takes them in another order every night.
 - Logs every team that has a plan and no owner (`owner_id` is `_deleted_account`).
-- When one of the jobs on accounts, seats or live access cannot be done, the log says which and the others go on (`jobs_failed` in the result).
-- Prunes old guard revisions.
-- Deletes bucket files with no `cloud_files` row that are older than an hour (an upload that lost a
-  race or crashed between its two steps).
+- Before all of these, deletes old guard revisions (see [Guard revisions](#guard-revisions-concurrency)): all that are
+  older than 30 days, and of the rest that is older than a day all but the newest of each scope (`guards` in the
+  result). An open vault writes one every 30 seconds, so there are thousands a day. The queries go by date, because
+  the server's MongoDB does not use the index on `scope`. Its 10 seconds are enough for about 30,000
+  rows.
+- After them, deletes stored files that are older than an hour and have no `cloud_files` row (an upload that lost a
+  race or crashed between its two steps; `orphan_files` in the result).
+- When one of these jobs cannot be done, the log says which and the others go on (`jobs_failed` in the result).
+
+The function has 30 seconds for all of it, counted from its start. The guards stop after 10 seconds and the files after
+24, whatever is left; `guards_done` and `orphan_files_done` are 0 then and the next night goes on. A run that takes
+longer is cut off by Appwrite and shows as failed in the function's executions.
+
+The result is the line `"event":"nightly"` in the log of the execution. Lines the jobs write with `console` can be
+missing there, because the runtime gives them to whichever request started last. They are in the log of the container.
 
 ## Key Files
 
