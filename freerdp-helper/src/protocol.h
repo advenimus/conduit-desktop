@@ -24,6 +24,7 @@ typedef enum {
     CMD_CLIPBOARD_SET,
     CMD_CLIPBOARD_SET_FILES,
     CMD_CLIPBOARD_REQUEST_FILES,
+    CMD_CERT_RESPONSE,
     CMD_UNKNOWN
 } CommandType;
 
@@ -68,6 +69,8 @@ typedef struct {
     int desktop_scale_factor;
     int device_scale_factor;
     bool enable_clipboard;
+    /* FreeRDP's config folder, chosen by Electron; FreeRDP's certificate store there is never written. */
+    char *config_dir;
     bool has_gateway;
     GatewayConfig gateway;
 } ConnectConfig;
@@ -85,6 +88,7 @@ typedef struct {
         struct { char *text; int length; } clipboard_set;
         struct { char *json; } clipboard_set_files;
         struct { char *temp_dir; } clipboard_request_files;
+        struct { int id; bool accept; } cert_response;
     } data;
 } Command;
 

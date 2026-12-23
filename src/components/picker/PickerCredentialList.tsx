@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import type { CredentialMeta } from "../../types/credential";
+import type { PickerCredential } from "./pickerCredential";
 import { loginCredentials, resolveCredentialType, CREDENTIAL_TYPES } from "../../types/credential";
 import { SearchIcon } from "../../lib/icons";
-import { Badge, ListRow, TextInput } from "../ui";
+import { Tag, ListRow, TextInput } from "../ui";
 
 interface PickerCredentialListProps {
-  credentials: CredentialMeta[];
-  onSelect: (id: string) => void;
+  credentials: PickerCredential[];
+  onSelect: (id: string, vaultId: string) => void;
 }
 
 const MAX_TAGS = 3;
@@ -31,7 +31,8 @@ export default function PickerCredentialList({ credentials, onSelect }: PickerCr
         c.name.toLowerCase().includes(q) ||
         (c.username && c.username.toLowerCase().includes(q)) ||
         (c.domain && c.domain.toLowerCase().includes(q)) ||
-        c.tags.some((t) => t.toLowerCase().includes(q))
+        c.tags.some((t) => t.toLowerCase().includes(q)) ||
+        c.vaultName.toLowerCase().includes(q)
     );
   }, [credentials, search]);
 
@@ -57,7 +58,7 @@ export default function PickerCredentialList({ credentials, onSelect }: PickerCr
       setSelectedIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter" && filtered[selectedIndex]) {
       e.preventDefault();
-      onSelect(filtered[selectedIndex].id);
+      onSelect(filtered[selectedIndex].id, filtered[selectedIndex].vaultId);
     }
   };
 
@@ -83,10 +84,10 @@ export default function PickerCredentialList({ credentials, onSelect }: PickerCr
         <div ref={listRef} className="flex-1 overflow-y-auto p-1">
           {filtered.map((cred, i) => (
             <CredentialRow
-              key={cred.id}
+              key={`${cred.vaultId}:${cred.id}`}
               credential={cred}
               selected={i === selectedIndex}
-              onClick={() => onSelect(cred.id)}
+              onClick={() => onSelect(cred.id, cred.vaultId)}
               onMouseEnter={() => setSelectedIndex(i)}
             />
           ))}
@@ -97,7 +98,7 @@ export default function PickerCredentialList({ credentials, onSelect }: PickerCr
 }
 
 interface CredentialRowProps {
-  credential: CredentialMeta;
+  credential: PickerCredential;
   selected: boolean;
   onClick: () => void;
   onMouseEnter: () => void;
@@ -113,7 +114,14 @@ function CredentialRow({ credential, selected, onClick, onMouseEnter }: Credenti
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       selected={selected}
-      meta={type !== "generic" ? <Badge>{CREDENTIAL_TYPES[type].label}</Badge> : undefined}
+      meta={
+        <>
+          {type !== "generic" && <Tag>{CREDENTIAL_TYPES[type].label}</Tag>}
+          <span data-cv-picker-vault="" className="max-w-32 truncate text-ink-muted" title={`In ${credential.vaultName}`}>
+            {credential.vaultName}
+          </span>
+        </>
+      }
       description={hasAccount ? <AccountLine credential={credential} /> : undefined}
       detail={tags.length > 0 ? <TagLine tags={tags} /> : undefined}
     >
@@ -122,11 +130,11 @@ function CredentialRow({ credential, selected, onClick, onMouseEnter }: Credenti
   );
 }
 
-function AccountLine({ credential }: { credential: CredentialMeta }) {
+function AccountLine({ credential }: { credential: PickerCredential }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {credential.username && <span className="truncate">{credential.username}</span>}
-      {credential.username && credential.domain && <span className="text-ink-faint">·</span>}
+      {credential.username && credential.domain && <span className="text-ink-muted">·</span>}
       {credential.domain && <span className="truncate">{credential.domain}</span>}
     </span>
   );
@@ -136,9 +144,9 @@ function TagLine({ tags }: { tags: string[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {tags.map((tag) => (
-        <Badge key={tag} className="rounded-full">
+        <Tag key={tag}>
           #{tag}
-        </Badge>
+        </Tag>
       ))}
     </span>
   );

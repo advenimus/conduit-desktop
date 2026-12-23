@@ -1,3 +1,4 @@
+import { quickUnlockCopy } from "../../lib/biometric-copy";
 import { Button, Dialog } from "../ui";
 
 interface BiometricSetupPromptProps {
@@ -5,28 +6,25 @@ interface BiometricSetupPromptProps {
   onAccept: () => void;
 }
 
-/** Offered after the first password unlock of a vault. Escape dismisses it like Not Now. */
+/** Offered after the first password unlock of a vault. Escape dismisses it like Not now. */
 export default function BiometricSetupPrompt({ onDismiss, onAccept }: BiometricSetupPromptProps) {
   return (
     <Dialog
       open
-      title="Enable Quick Unlock"
-      icon="fingerprint"
+      title="Turn on Quick Unlock"
       width={384}
       hideClose
       onClose={onDismiss}
       footer={
         <>
-          <Button onClick={onDismiss}>Not Now</Button>
+          <Button onClick={onDismiss}>Not now</Button>
           <Button variant="primary" onClick={onAccept}>
-            Enable
+            Turn on
           </Button>
         </>
       }
     >
-      <p className="text-ink-muted">
-        Unlock this vault faster next time with Touch ID, Apple Watch, or your system password.
-      </p>
+      <p>{(quickUnlockCopy() ?? quickUnlockCopy("darwin"))?.setupOffer}</p>
     </Dialog>
   );
 }

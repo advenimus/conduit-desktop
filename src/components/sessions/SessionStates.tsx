@@ -27,8 +27,8 @@ export function SessionConnecting({ text, detail, className = "h-full w-full" }:
   return (
     <SessionStatePanel className={className}>
       <Spinner size={24} className="mb-4 text-ink-muted" />
-      <div className="text-body font-medium">{text}</div>
-      {detail && <div className="mt-2 text-label text-ink-faint">{detail}</div>}
+      <div className="text-body text-ink-secondary">{text}</div>
+      {detail && <div className="mt-2 text-meta text-ink-muted">{detail}</div>}
     </SessionStatePanel>
   );
 }
@@ -44,7 +44,7 @@ interface SessionErrorProps {
 }
 
 export function SessionError({
-  title = "Connection Error",
+  title = "Connection error",
   message,
   raw,
   actions,
@@ -54,8 +54,8 @@ export function SessionError({
   return (
     <SessionStatePanel className={className} surface={surface}>
       <div className="mb-2 text-heading font-semibold text-danger">{title}</div>
-      <div className="max-w-md text-center text-body">{message}</div>
-      {raw && <div className="mt-2 max-w-md break-all text-center font-mono text-label text-ink-faint">{raw}</div>}
+      <div className="max-w-md text-center text-body text-ink-secondary">{message}</div>
+      {raw && <div className="mt-2 max-w-md break-all text-center font-mono text-meta text-ink-muted">{raw}</div>}
       {actions && <div className="mt-4 flex gap-2">{actions}</div>}
     </SessionStatePanel>
   );

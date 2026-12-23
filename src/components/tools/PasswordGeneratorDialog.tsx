@@ -8,9 +8,10 @@ import {
   type GeneratorSettings,
   type StrengthResult,
 } from "../../utils/passwordGenerator";
-import { Button, Checkbox, Dialog, FormField, IconButton, SegmentedControl, Slider, TextInput, cx } from "../ui";
+import { Button, Checkbox, Dialog, FIELD_LABEL_CLASS, FormField, IconButton, SegmentedControl, Slider, TextInput, cx } from "../ui";
 import { FULL_WIDTH_SEGMENTS } from "./segments";
 import { strengthTone } from "./strengthTone";
+import { copySecret } from "../../lib/copySecret";
 
 interface PasswordGeneratorDialogProps {
   onClose: () => void;
@@ -27,7 +28,7 @@ function RangeField({ label, value, min, max, onChange }: { label: string; value
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <label className="text-label font-semibold text-ink-secondary">{label}</label>
+        <label className={FIELD_LABEL_CLASS}>{label}</label>
         <span className="text-body tabular-nums text-ink-muted">{value}</span>
       </div>
       <Slider min={min} max={max} value={value} onChange={(e) => onChange(parseInt(e.target.value))} />
@@ -48,7 +49,7 @@ export default function PasswordGeneratorDialog({
   const [password, setPassword] = useState("");
   const [strength, setStrength] = useState<StrengthResult>({
     score: 0,
-    label: "Very Weak",
+    label: "Very weak",
     color: "red-500",
     percent: 10,
   });
@@ -65,9 +66,21 @@ export default function PasswordGeneratorDialog({
     regenerate();
   }, [regenerate]);
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(password);
+  /** True when the password was copied; the user is told either way. */
+  const copied = async (): Promise<boolean> => {
+    try {
+      await copySecret(password);
+    } catch (err) {
+      console.error("[password-generator] could not copy the password", err);
+      toast.error("Could not copy the password");
+      return false;
+    }
     toast.success("Password copied to clipboard");
+    return true;
+  };
+
+  const handleCopy = async () => {
+    await copied();
   };
 
   const handleUse = () => {
@@ -78,9 +91,7 @@ export default function PasswordGeneratorDialog({
   };
 
   const handleCopyAndClose = async () => {
-    await navigator.clipboard.writeText(password);
-    toast.success("Password copied to clipboard");
-    onClose();
+    if (await copied()) onClose();
   };
 
   const updateDefault = (patch: Partial<GeneratorSettings["default"]>) => {
@@ -102,18 +113,18 @@ export default function PasswordGeneratorDialog({
   return (
     <Dialog
       open
-      title="Password Generator"
+      title="Password generator"
       onClose={onClose}
       width={512}
       footer={
         <>
           {onUsePassword && (
             <Button variant="primary" onClick={handleUse}>
-              Use Password
+              Use password
             </Button>
           )}
           <Button variant="secondary" onClick={handleCopyAndClose}>
-            Copy & Close
+            Copy and close
           </Button>
         </>
       }
@@ -125,7 +136,7 @@ export default function PasswordGeneratorDialog({
         className={FULL_WIDTH_SEGMENTS}
       />
 
-      <FormField label="Generated Password">
+      <FormField label="Generated password">
         <span className="relative block">
           <TextInput type={showPassword ? "text" : "password"} value={password} readOnly className="pr-20 font-mono" />
           <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
@@ -137,12 +148,12 @@ export default function PasswordGeneratorDialog({
       </FormField>
 
       <div>
-        <div className="mb-1 flex items-center justify-between text-label">
+        <div className="mb-1 flex items-center justify-between text-meta">
           <span className="text-ink-muted">Strength</span>
-          <span className={cx("font-medium", tone.text)}>{strength.label}</span>
+          <span className={tone.text}>{strength.label}</span>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-well">
-          <div className={cx("h-full rounded-full transition-all duration-300", tone.bar)} style={{ width: `${strength.percent}%` }} />
+          <div className={cx("h-full rounded-full", tone.bar)} style={{ width: `${strength.percent}%` }} />
         </div>
       </div>
 
@@ -165,7 +176,7 @@ export default function PasswordGeneratorDialog({
             </Checkbox>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-divider pt-2">
+          <div className="flex flex-col gap-2 border-t border-divider pt-3">
             <Checkbox checked={settings.default.excludeSimilar} onChange={(excludeSimilar) => updateDefault({ excludeSimilar })}>
               Exclude similar (i, l, 1, o, 0, O)
             </Checkbox>

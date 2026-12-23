@@ -3,8 +3,8 @@
 
 import { openDialogs, refreshEntries, waitForUnlockOutcome, listEntries } from './flows.mjs';
 import { bodyText, clickSelector, clickText, exists, invoke, readSyncState, typeInto, waitFor, waitForText, withTimeout } from './ui.mjs';
-import { SYNC_DIALOG, evaluateIn } from './selectors.mjs';
-import { setSidebar } from './restyle-data.mjs';
+import { SELECTORS, SYNC_DIALOG, evaluateIn } from './selectors.mjs';
+import { expandFolderInPage, setSidebar } from './restyle-data.mjs';
 
 export const TAKEOVER_TITLE = 'Vault open on another device';
 export const WAITING_TITLE = 'Getting the latest changes';
@@ -127,11 +127,22 @@ export function waitForEntry(device, id, pred, { timeoutMs = 30_000, label = 'en
   }, { timeoutMs, intervalMs: 500, label: `${device.name}: ${label}` }).then((r) => r.entry);
 }
 
-/** The entry's name in the renderer's tree (the store reloads on vault:entry-changed). */
-export async function waitForEntryInUi(device, name, { timeoutMs = 15_000 } = {}) {
+/**
+ * The entry's name in the renderer's tree (the store reloads on vault:entry-changed). Folders start
+ * closed, so an entry inside `folder` shows once that folder is opened.
+ */
+export async function waitForEntryInUi(device, name, { timeoutMs = 15_000, folder = null } = {}) {
   await refreshEntries(device);
   // Home no longer lists entries and test windows start with the side bar hidden, so the tree is where the name shows.
   await setSidebar(device, 'docked');
+  if (folder) {
+    await waitFor(async () => {
+      const res = await withTimeout(device.page.evaluate(expandFolderInPage, { folder, child: name, twistie: SELECTORS.treeTwistie.hook }), 10_000, `${device.name}: open ${folder}`);
+      if (res === 'expanded') return true;
+      if (res !== 'clicked' && !res.startsWith('no toggle')) throw new Error(res);
+      return false;
+    }, { timeoutMs, intervalMs: 300, label: `${device.name}: folder ${folder} open with "${name}"` });
+  }
   return waitForText(device, name, { timeoutMs });
 }
 

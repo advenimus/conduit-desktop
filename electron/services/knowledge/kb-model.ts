@@ -3,6 +3,8 @@
  * The renderer keeps a copy in src/lib/kb-model.ts; both run the same contract vectors.
  */
 
+import { MEMORY_META_KEY } from '../memory/memory-model.js';
+
 export const KB_KINDS = ['overview', 'facts', 'procedure', 'troubleshooting', 'contact', 'playbook', 'changelog'] as const;
 export type KbKind = (typeof KB_KINDS)[number];
 export type KbScope = 'asset' | 'folder' | 'vault';
@@ -54,9 +56,10 @@ function parseConfig(config: unknown): Record<string, unknown> | null {
   return isPlainObject(config) ? config : null;
 }
 
+/** KB contract 1.3: `kb` or `embedded` holds an object; apps with memory also hide `memory`. */
 export function isHiddenConfig(config: unknown): boolean {
   const c = parseConfig(config);
-  return !!c && (isPlainObject(c.kb) || isPlainObject(c.embedded));
+  return !!c && (isPlainObject(c.kb) || isPlainObject(c.embedded) || isPlainObject(c[MEMORY_META_KEY]));
 }
 
 export function isHiddenEntry(entry: { config: unknown }): boolean {

@@ -3,10 +3,9 @@ import { SOUND_OPTIONS } from "../../../lib/sessionOptions";
 import { invoke } from "../../../lib/electron";
 import DefaultableSelect from "../DefaultableSelect";
 import DefaultableCheckbox from "../DefaultableCheckbox";
-import Field, { FIELD_LABEL_TEXT } from "../Field";
 import { toast } from "../../common/Toast";
 import { FolderIcon } from "../../../lib/icons";
-import { Button, IconButton, TextInput } from "../../ui";
+import { Button, IconButton, SettingsRow, TextInput } from "../../ui";
 
 interface ResourcesTabProps {
   config: Partial<RdpEntryConfig>;
@@ -46,37 +45,41 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
   };
 
   return (
-    <div className="space-y-4">
-      {/* Sound */}
-      <Field label="Sound">
-        <DefaultableSelect<string>
-          value={config.sound}
-          defaultLabel={SOUND_OPTIONS.find((o) => o.value === globalDefaults.sound)?.label ?? "Play locally"}
-          options={SOUND_OPTIONS}
-          onChange={(v) => update({ sound: v as "local" | "remote" | "none" })}
-        />
-      </Field>
+    <div>
+      <SettingsRow
+        title="Sound"
+        htmlFor="entry-rdp-sound"
+        control={
+          <DefaultableSelect<string>
+            id="entry-rdp-sound"
+            width="md"
+            value={config.sound}
+            defaultLabel={SOUND_OPTIONS.find((o) => o.value === globalDefaults.sound)?.label ?? "Play locally"}
+            options={SOUND_OPTIONS}
+            onChange={(v) => update({ sound: v as "local" | "remote" | "none" })}
+          />
+        }
+      />
 
-      {/* Clipboard */}
       <DefaultableCheckbox
         value={config.clipboard}
         defaultValue={globalDefaults.clipboard}
-        label="Clipboard Sharing"
+        label="Clipboard sharing"
         onChange={(v) => update({ clipboard: v })}
       />
 
-      {/* Shared Folders: per-entry only, no "Default" option */}
-      <div className="mt-3 border-t border-divider pt-3">
-        <div className="mb-2 flex items-center justify-between">
-          <label className={FIELD_LABEL_TEXT}>Shared Folders</label>
-          <Button variant="link" size="sm" icon="plus" onClick={addSharedFolder}>
-            Add Folder
+      {/* Per-entry only, so no "Default" option. */}
+      <SettingsRow
+        title="Shared folders"
+        description={sharedFolders.length === 0 ? "Add a local folder to open it in the remote session." : undefined}
+        control={
+          <Button size="sm" icon="plus" onClick={addSharedFolder}>
+            Add folder
           </Button>
-        </div>
-
-        {sharedFolders.length === 0 ? (
-          <p className="text-meta text-ink-muted">No shared folders. Add a local folder to make it accessible in the remote session.</p>
-        ) : (
+        }
+        wide
+      >
+        {sharedFolders.length > 0 && (
           <div className="space-y-2">
             {sharedFolders.map((folder, i) => (
               <div key={i} className="flex items-center gap-2">
@@ -86,25 +89,26 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
                     value={folder.name}
                     onChange={(e) => updateSharedFolder(i, { name: e.target.value })}
                     placeholder="Share name"
+                    aria-label="Share name"
                   />
                 </div>
-                <span className="flex-1 truncate text-meta text-ink-muted" title={folder.path}>
+                <span className="flex-1 truncate font-mono text-meta text-ink-muted" title={folder.path}>
                   {folder.path}
                 </span>
                 <IconButton
                   size="sm"
                   tone="inherit"
                   icon={folder.readOnly ? "lock" : "lockOpen"}
-                  label={folder.readOnly ? "Read-only (click to allow writes)" : "Read/Write (click to make read-only)"}
+                  label={folder.readOnly ? "Read-only (click to allow writes)" : "Read and write (click to make read-only)"}
                   onClick={() => updateSharedFolder(i, { readOnly: !folder.readOnly })}
-                  className={folder.readOnly ? "text-warning" : "text-success"}
+                  className="text-ink-muted"
                 />
                 <IconButton size="sm" tone="danger" icon="trash" label="Remove shared folder" onClick={() => removeSharedFolder(i)} />
               </div>
             ))}
           </div>
         )}
-      </div>
+      </SettingsRow>
     </div>
   );
 }

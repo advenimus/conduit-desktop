@@ -4,6 +4,7 @@ import { useSessionStore } from "../../../stores/sessionStore";
 import type { WebTabInfo } from "../../../stores/webTabStore";
 import { CloseIcon, GlobeIcon, PlusIcon } from "../../../lib/icons";
 import { IconButton, cx } from "../../ui";
+import { COLOR_TRANSITION } from "../../ui/cx";
 
 interface WebSubTabBarProps {
   sessionId: string;
@@ -105,7 +106,7 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
             data-drop-target={isDropTarget ? "" : undefined}
             data-dragging={isDragging ? "" : undefined}
             className={cx(
-              "group flex items-center gap-1.5 h-6 px-2 rounded text-label cursor-pointer min-w-0 max-w-[200px] transition-colors",
+              "group flex h-7 min-w-0 max-w-48 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 text-meta", COLOR_TRANSITION,
               isActive ? "bg-selected text-ink" : "text-ink-muted hover:bg-hover",
               isDragging && "opacity-50",
               // An inset bar marks the drop position without shifting the row.
@@ -113,21 +114,21 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
             )}
           >
             {/* Favicon */}
-            {tab.favicon ? (
+            {tab.faviconImage ? (
               <img
-                src={tab.favicon}
+                src={tab.faviconImage}
                 alt=""
-                className="w-4 h-4 flex-shrink-0"
+                className="size-4 shrink-0"
                 onError={(e) => {
                   (e.target as HTMLImageElement).style.display = "none";
                 }}
               />
             ) : (
-              <GlobeIcon size={16} className="flex-shrink-0 text-ink-faint" />
+              <GlobeIcon size={16} className="shrink-0 text-ink-muted" />
             )}
 
             {/* Title */}
-            <span className="truncate flex-1">
+            <span className="min-w-0 flex-1 truncate">
               {tab.title || safeHostname(tab.url)}
             </span>
 
@@ -144,7 +145,7 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
       })}
 
       {/* New tab button */}
-      <IconButton icon={PlusIcon} label="New Tab" onClick={handleNewTab} />
+      <IconButton icon={PlusIcon} label="New tab" onClick={handleNewTab} />
     </div>
   );
 }

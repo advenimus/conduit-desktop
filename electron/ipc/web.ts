@@ -6,18 +6,46 @@
  * invoke() calls work without modification.
  */
 
-import { ipcMain, dialog, shell } from 'electron';
+import { BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import { AppState } from '../services/state.js';
+import { handleUserInput } from './user-input.js';
+import { webSessionRecord } from '../services/session-record.js';
+import { VAULT_NOT_OPEN_MESSAGE, openingManualSession, vaultOfSession } from './manual-session.js';
 import { saveAutofillSelectors } from './web-autofill.js';
+import { openingWebUrl } from '../services/session-login.js';
+import { openDownloadedFile } from '../services/open-target.js';
+import { usableLoginPattern } from '../services/web/login-pattern.js';
+import { appLoginPatternMatcher } from '../services/web/login-pattern-match.js';
+
+/** Session cards show a page no wider than this. */
+const PREVIEW_MAX_WIDTH = 640;
+
+/** The question before the Autofill button fills a page an agent ran a script in. */
+async function confirmScriptedFill(win: BrowserWindow | null): Promise<boolean> {
+  const options = {
+    type: 'warning' as const,
+    message: 'Fill your login into this page?',
+    detail: 'An agent ran a script in this page, or on this site while the page was open. The script could send what is typed here somewhere else. Fill it only if you trust what the agent did, or open the page again once the agent is done with the site.',
+    buttons: ['Fill', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  };
+  const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return response === 0;
+}
 
 export function registerWebHandlers(): void {
   const state = AppState.getInstance();
 
   // ── Auto-autofill on page load ───────────────────────────────
-  state.webManager.onPageLoaded = async (sessionId: string, entryId: string) => {
+  state.webManager.onPageLoaded = async (sessionId: string, entryId: string, tabId: string) => {
     try {
-      // Resolve credentials for the entry
-      const cred = state.getActiveVault().resolveCredential(entryId);
+      const vault = vaultOfSession(state, sessionId);
+      if (!vault) {
+        console.log(`[autofill] auto-autofill skipped for session ${sessionId.slice(0, 8)} — its vault is not open`);
+        return;
+      }
+      const cred = vault.resolveCredential(entryId);
       if (!cred || (!cred.username && !cred.password)) {
         console.log(`[autofill] auto-autofill skipped for session ${sessionId.slice(0, 8)} — no credentials`);
         return;
@@ -27,9 +55,13 @@ export function registerWebHandlers(): void {
 
       // Read autofill config (custom selectors) if available — but don't require autofill.enabled
       let autofillConfig: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } = {};
+      let site: string | null = null;
+      let loginUrlPattern: string | null = null;
       try {
-        const entry = state.getActiveVault().getEntry(entryId);
-        const config = (entry.config ?? {}) as { autofill?: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean } };
+        const entry = vault.getEntry(entryId);
+        site = entry.host ?? null;
+        const config = (entry.config ?? {}) as { autofill?: { usernameSelector?: string; passwordSelector?: string; submitSelector?: string; multiStepLogin?: boolean; loginUrlPattern?: string } };
+        loginUrlPattern = config.autofill?.loginUrlPattern ?? null;
         if (config.autofill) {
           autofillConfig = {
             usernameSelector: config.autofill.usernameSelector,
@@ -42,7 +74,7 @@ export function registerWebHandlers(): void {
         // Entry not found — proceed with discovery-only
       }
 
-      const result = await state.webManager.executeAutofill(sessionId, cred.username, cred.password, autofillConfig);
+      const result = await state.webManager.autofillTab(sessionId, tabId, cred.username, cred.password, autofillConfig, { site, loginUrlPattern });
       console.log(`[autofill] auto-autofill result: success=${result.success} phase=${result.phase} filled=${JSON.stringify(result.fieldsFilled)}${result.error ? ' error=' + result.error : ''}`);
 
       // Notify the renderer so the toolbar can show feedback
@@ -60,22 +92,14 @@ export function registerWebHandlers(): void {
     }
   };
 
+  // From an entry, only ids cross IPC: the address is the entry's own, read from its vault here.
   ipcMain.handle('web_session_create', async (_e, args) => {
-    const { url, userAgent, ignoreCertErrors, entryId, engine } = args ?? {};
+    const { userAgent, ignoreCertErrors, vaultId, entryId, engine } = args ?? {};
+    const opening = openingManualSession(state, { vaultId, entryId });
+    const url = openingWebUrl(opening, args?.url);
     const sessionId = state.webManager.createSession(url, userAgent, ignoreCertErrors, entryId, engine);
 
-    // Register in MCP connection registry so AI/MCP tools can see UI-opened sessions
-    let hostname = url;
-    try { hostname = new URL(url).hostname; } catch { /* use raw url */ }
-    state.mcpConnections.set(sessionId, {
-      session_id: sessionId,
-      name: `Web ${hostname}`,
-      connection_type: 'web',
-      host: url,
-      port: null,
-      status: 'connected',
-      created_at: Date.now(),
-    });
+    state.mcpConnections.register(webSessionRecord(sessionId, url, opening.origin, Date.now(), opening.entryName));
 
     return sessionId;
   });
@@ -87,7 +111,6 @@ export function registerWebHandlers(): void {
 
   ipcMain.handle('web_session_close', async (_e, args) => {
     const { sessionId } = args ?? {};
-    state.mcpConnections.delete(sessionId);
     state.webManager.closeSession(sessionId);
   });
 
@@ -105,6 +128,11 @@ export function registerWebHandlers(): void {
     return state.webManager.capturePage(sessionId);
   });
 
+  ipcMain.handle('web_session_preview', async (_e, args) => {
+    const { sessionId, width } = args ?? {};
+    return state.webManager.capturePreview(sessionId, typeof width === 'number' && width > 0 ? Math.min(width, PREVIEW_MAX_WIDTH) : PREVIEW_MAX_WIDTH);
+  });
+
   ipcMain.handle('web_session_capture_and_hide', async (_e, args) => {
     const { sessionId } = args ?? {};
     return state.webManager.captureAndHide(sessionId);
@@ -120,7 +148,7 @@ export function registerWebHandlers(): void {
     state.webManager.acceptCert(sessionId);
   });
 
-  ipcMain.handle('web_session_navigate', async (_e, args) => {
+  handleUserInput('web_session_navigate', async (_e, args) => {
     const { sessionId, url } = args ?? {};
     await state.webManager.navigate(sessionId, url);
   });
@@ -155,14 +183,15 @@ export function registerWebHandlers(): void {
     return state.webManager.listSessions();
   });
 
-  ipcMain.handle('web_session_autofill', async (_e, args) => {
+  handleUserInput('web_session_autofill', async (e, args) => {
     const { sessionId, entryId } = args ?? {};
     console.log(`[autofill] IPC web_session_autofill: sessionId=${sessionId?.slice(0, 8)} entryId=${entryId?.slice(0, 8)}`);
 
-    // Get entry to read config and resolve credentials
+    const vault = vaultOfSession(state, sessionId);
     let entry;
     try {
-      entry = state.getActiveVault().getEntry(entryId);
+      if (!vault) throw new Error('the vault this session was opened from is not open');
+      entry = vault.getEntry(entryId);
     } catch (err) {
       console.error(`[autofill] entry lookup failed: ${err instanceof Error ? err.message : String(err)}`);
       return { success: false, phase: 'config', fieldsFilled: [], error: 'Entry not found or vault locked' };
@@ -175,22 +204,19 @@ export function registerWebHandlers(): void {
     }
 
     // Check URL pattern match
-    if (config.autofill.loginUrlPattern) {
-      try {
-        const currentUrl = state.webManager.getUrl(sessionId);
-        const pattern = new RegExp(config.autofill.loginUrlPattern);
-        const matches = pattern.test(currentUrl);
-        console.log(`[autofill] URL pattern check: pattern=${config.autofill.loginUrlPattern} url=${currentUrl} matches=${matches}`);
-        if (!matches) {
-          return { success: false, phase: 'url_match', fieldsFilled: [], error: 'Current URL does not match login URL pattern' };
-        }
-      } catch {
-        console.log(`[autofill] invalid loginUrlPattern regex, skipping check`);
+    const loginPattern = usableLoginPattern(config.autofill.loginUrlPattern);
+    if (loginPattern) {
+      const currentUrl = state.webManager.getUrl(sessionId);
+      const matches = await appLoginPatternMatcher().matches(loginPattern, currentUrl);
+      console.log(`[autofill] URL pattern check: pattern=${config.autofill.loginUrlPattern} url=${currentUrl} matches=${matches}`);
+      if (!matches) {
+        return { success: false, phase: 'url_match', fieldsFilled: [], error: 'Current URL does not match login URL pattern' };
       }
+    } else if (config.autofill.loginUrlPattern) {
+      console.log(`[autofill] loginUrlPattern is not a usable expression, skipping check`);
     }
 
-    // Resolve credentials
-    const cred = state.getActiveVault().resolveCredential(entryId);
+    const cred = vault.resolveCredential(entryId);
     if (!cred || (!cred.username && !cred.password)) {
       console.error(`[autofill] no credentials resolved for entry ${entryId?.slice(0, 8)}`);
       return { success: false, phase: 'credentials', fieldsFilled: [], error: 'No credentials configured for this entry' };
@@ -202,16 +228,16 @@ export function registerWebHandlers(): void {
       passwordSelector: config.autofill.passwordSelector,
       submitSelector: config.autofill.submitSelector,
       multiStepLogin: config.autofill.multiStepLogin,
-    });
+    }, entry.host ?? null, () => confirmScriptedFill(BrowserWindow.fromWebContents(e.sender) ?? state.getMainWindow()));
     console.log(`[autofill] executeAutofill result: success=${result.success} phase=${result.phase} filled=${JSON.stringify(result.fieldsFilled)}${result.error ? ' error=' + result.error : ''}`);
     return result;
   });
 
-  ipcMain.handle('web_session_type', async (_e, args: { sessionId: string; text: string }) => {
+  handleUserInput('web_session_type', async (_e, args: { sessionId: string; text: string }) => {
     await state.webManager.typeText(args.sessionId, args.text);
   });
 
-  ipcMain.handle('web_session_send_key', async (_e, args: {
+  handleUserInput('web_session_send_key', async (_e, args: {
     sessionId: string;
     key: string;
     modifiers?: string[];
@@ -221,7 +247,7 @@ export function registerWebHandlers(): void {
   });
 
   // ── Selector picker ───────────────────────────────────────────
-  ipcMain.handle('web_session_start_picker', async (_e, args) => {
+  handleUserInput('web_session_start_picker', async (_e, args) => {
     const { sessionId } = args ?? {};
     return state.webManager.startSelectorPicker(sessionId);
   });
@@ -232,14 +258,18 @@ export function registerWebHandlers(): void {
   });
 
   ipcMain.handle('web_session_save_autofill_selectors', async (_e, args) => {
-    const { entryId, selectors } = args ?? {};
-    return saveAutofillSelectors(state.getActiveVault(), entryId, selectors);
+    const { sessionId, entryId, selectors } = args ?? {};
+    const vault = vaultOfSession(state, sessionId);
+    if (!vault) throw new Error(VAULT_NOT_OPEN_MESSAGE);
+    return saveAutofillSelectors(vault, entryId, selectors);
   });
 
   ipcMain.handle('web_session_get_autofill_config', async (_e, args) => {
-    const { entryId } = args ?? {};
+    const { sessionId, entryId } = args ?? {};
     try {
-      const entry = state.getActiveVault().getEntryMeta(entryId);
+      const vault = vaultOfSession(state, sessionId);
+      if (!vault) return null;
+      const entry = vault.getEntryMeta(entryId);
       const config = (entry.config ?? {}) as { autofill?: { enabled?: boolean; loginUrlPattern?: string } };
       return config.autofill ?? null;
     } catch {
@@ -249,38 +279,38 @@ export function registerWebHandlers(): void {
 
   // ── Tab management ────────────────────────────────────────────
 
-  ipcMain.handle('web_session_create_tab', async (_e, args) => {
+  handleUserInput('web_session_create_tab', async (_e, args) => {
     const { sessionId, url } = args ?? {};
     const tabId = state.webManager.createTab(sessionId, url);
     return { tabId };
   });
 
-  ipcMain.handle('web_session_close_tab', async (_e, args) => {
+  handleUserInput('web_session_close_tab', async (_e, args) => {
     const { sessionId, tabId } = args ?? {};
     return state.webManager.closeTab(sessionId, tabId);
   });
 
-  ipcMain.handle('web_session_switch_tab', async (_e, args) => {
+  handleUserInput('web_session_switch_tab', async (_e, args) => {
     const { sessionId, tabId } = args ?? {};
     state.webManager.switchTab(sessionId, tabId);
   });
 
-  ipcMain.handle('web_session_go_back', async (_e, args) => {
+  handleUserInput('web_session_go_back', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.goBack(sessionId);
   });
 
-  ipcMain.handle('web_session_go_forward', async (_e, args) => {
+  handleUserInput('web_session_go_forward', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.goForward(sessionId);
   });
 
-  ipcMain.handle('web_session_reload', async (_e, args) => {
+  handleUserInput('web_session_reload', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.reload(sessionId);
   });
 
-  ipcMain.handle('web_session_stop', async (_e, args) => {
+  handleUserInput('web_session_stop', async (_e, args) => {
     const { sessionId } = args ?? {};
     state.webManager.stopLoading(sessionId);
   });
@@ -323,7 +353,7 @@ export function registerWebHandlers(): void {
       if (!win) return;
 
       const result = await dialog.showSaveDialog(win, {
-        title: 'Save File',
+        title: 'Save file',
         defaultPath: pending.filename,
       });
 
@@ -338,7 +368,7 @@ export function registerWebHandlers(): void {
 
   ipcMain.handle('web_download_open_file', async (_e, args) => {
     const { filePath } = args as { filePath: string };
-    const errMsg = await shell.openPath(filePath);
-    if (errMsg) throw new Error(errMsg);
+    if (typeof filePath !== 'string') throw new Error('web_download_open_file: filePath must be a string');
+    await openDownloadedFile(filePath, shell);
   });
 }

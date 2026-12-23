@@ -49,57 +49,56 @@ const BACKUPS: CloudBackupEntry[] = [
 ];
 
 describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", () => {
-  it("Change Password: no Escape, no scrim close, no close button", () => {
+  it("Change password: no Escape, no scrim close, no close button", () => {
     const onClose = vi.fn();
-    render(<ChangePasswordDialog onClose={onClose} />);
-    expect(screen.getByRole("heading", { level: 2, name: "Change Password" })).toBeInTheDocument();
+    render(<ChangePasswordDialog vaultId="lin-acme" onClose={onClose} />);
+    expect(screen.getByRole("heading", { level: 2, name: "Change password" })).toBeInTheDocument();
     expectUndismissable([onClose]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("Rename Vault: no Escape, no scrim close, no close button; keeps its placeholder", () => {
-    useVaultStore.setState({ currentVaultPath: "/v/Acme.conduit", vaultType: "personal", teamVaultId: null });
+  it("Rename vault: no Escape, no scrim close, no close button; keeps its placeholder", () => {
     const onClose = vi.fn();
-    render(<RenameVaultDialog onClose={onClose} />);
+    render(<RenameVaultDialog vault={{ kind: "personal" as const, vaultId: "lin-acme", teamVaultId: null, name: "Acme", front: true }} onClose={onClose} />);
     expect(screen.getByPlaceholderText("Enter new vault name")).toHaveValue("Acme");
-    expect(screen.getByText("Change the display name of this vault")).toBeInTheDocument();
     expectUndismissable([onClose]);
     expect(panel().querySelector("form button[type=submit]")).toHaveTextContent("Rename");
   });
 
-  it("Welcome Back: no Escape, no scrim close, no close button", () => {
+  it("Restore your vault: no Escape, no scrim close, no close button", () => {
     const onRestore = vi.fn();
     const onCreateNew = vi.fn();
     render(<CloudRestoreDialog onRestore={onRestore} onCreateNew={onCreateNew} />);
-    expect(screen.getByRole("heading", { level: 2, name: "Welcome Back" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Restore your vault" })).toBeInTheDocument();
     expectUndismissable([onRestore, onCreateNew]);
   });
 
-  it("Save Your Recovery Passphrase: cannot be dismissed before it is saved", () => {
+  it("Save your recovery passphrase: cannot be dismissed before it is saved", () => {
     const onConfirm = vi.fn();
     render(<RecoveryPassphraseDialog passphrase="alpha bravo charlie delta echo foxtrot" onConfirm={onConfirm} />);
     expectUndismissable([onConfirm]);
-    const saved = screen.getByRole("button", { name: "I've Saved It" });
+    const saved = screen.getByRole("button", { name: "I've saved it" });
     expect(saved).toBeDisabled();
-    fireEvent.click(screen.getByLabelText("I have saved my recovery passphrase in a secure location"));
+    fireEvent.click(screen.getByLabelText("I saved my recovery passphrase somewhere safe"));
     fireEvent.click(saved);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("Team Vault In Use: no Escape, no scrim close, no close button", () => {
+  it("Team vault in use: no Escape, no scrim close, no close button", () => {
     const onCancel = vi.fn();
-    render(<ProVaultLockDialog lockedByEmail="a@b.c" lockedAt={new Date().toISOString()} onRetry={vi.fn()} onUpgrade={vi.fn()} onCancel={onCancel} />);
-    expect(screen.getByRole("heading", { level: 2, name: "Team Vault In Use" })).toBeInTheDocument();
+    render(<ProVaultLockDialog lockedByEmail="a@b.c" lockedAt={new Date().toISOString()} onRetry={vi.fn()} onCancel={onCancel} />);
+    expect(screen.getByRole("heading", { level: 2, name: "Team vault in use" })).toBeInTheDocument();
     expectUndismissable([onCancel]);
-    expect(["Cancel", "Try Again", "Upgrade to Teams"].map((name) => screen.getByRole("button", { name }).textContent)).toEqual([
+    expect(screen.getAllByRole("button", { name: "See plans" })).toHaveLength(1);
+    expect(["Cancel", "Try again", "See plans"].map((name) => screen.getByRole("button", { name }).textContent)).toEqual([
       "Cancel",
-      "Try Again",
-      "Upgrade to Teams",
+      "Try again",
+      "See plans",
     ]);
   });
 
-  describe("Backup Manager (B25, B42)", () => {
+  describe("Cloud backups (B25, B42)", () => {
     beforeEach(() => {
       useVaultStore.setState({
         cloudBackups: BACKUPS,
@@ -123,7 +122,7 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
       expect(onClose).toHaveBeenCalledTimes(2);
     });
 
-    it("keeps Restore, the Master password field, Confirm and Close", () => {
+    it("keeps Restore, the Master password field, Confirm and Done", () => {
       const onClose = vi.fn();
       render(<BackupManagerDialog onClose={onClose} />);
       const root = panel();
@@ -132,7 +131,7 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
       fireEvent.click(restore[0]);
       expect(root.querySelector('input[placeholder="Master password"]')).not.toBeNull();
       expect([...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Confirm")).toBe(true);
-      const close = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close") as HTMLButtonElement;
+      const close = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Done") as HTMLButtonElement;
       fireEvent.click(close);
       expect(onClose).toHaveBeenCalledTimes(1);
     });
@@ -154,6 +153,7 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
         if (channel === "export_execute") return new Promise(() => {});
         return undefined;
       });
+      useVaultStore.setState({ openVaults: [{ id: "lin-acme", kind: "personal", name: null, teamId: null, path: "/v/Acme.conduit", unlocked: true, lockedReason: null }], activeVaultId: "lin-acme" });
       const onClose = vi.fn();
       render(<ExportDialog onClose={onClose} />);
       fireEvent.change(screen.getByPlaceholderText("Enter a passphrase to encrypt the export"), { target: { value: "long-passphrase" } });
@@ -202,7 +202,7 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
         fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       });
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Import 3 Entries" }));
+        fireEvent.click(screen.getByRole("button", { name: "Import 3 entries" }));
       });
       expect(screen.getByText("Importing entries and folders...")).toBeInTheDocument();
       expectUndismissable([onClose]);

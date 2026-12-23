@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   appearanceRequest,
   canUseVersion,
+  conflictItemKey,
   cycleText,
   displayValue,
   editDeleteText,
@@ -178,5 +179,24 @@ describe("structural texts", () => {
     expect(cycleText({ kind: "cycle", tbl: 2, rowIds: ["x", "y"], movedToRoot: "x" }, ["X", "Y"])).toBe(
       "Folders 'X' and 'Y' were moved into each other on different devices.",
     );
+  });
+});
+
+describe("conflictItemKey", () => {
+  it("names each item by what it decides, not by where it sits", () => {
+    const notes = field([version("a")]);
+    const host = field([version("a")], { key: { tbl: 1, rowId: "e1", reg: "host" } });
+    const items: ConflictItem[] = [
+      { kind: "field", field: notes },
+      { kind: "field", field: host },
+      { kind: "undecryptable", field: notes },
+      { kind: "appearance", row: { tbl: 1, rowId: "e1" }, fields: [], newest: {}, snoozeKey: "s1" },
+      { kind: "edit-delete", row: { tbl: 1, rowId: "e1" }, deleted: [], edited: [], snoozeKey: "s1" },
+      { kind: "cycle", tbl: 2, rowIds: ["f1", "f2"], movedToRoot: "f1" },
+      { kind: "epoch", versions: [] },
+    ];
+    const keys = items.map(conflictItemKey);
+    expect(new Set(keys).size).toBe(items.length);
+    expect(conflictItemKey({ kind: "field", field: { ...notes, versions: [version("b")] } })).toBe(keys[0]);
   });
 });

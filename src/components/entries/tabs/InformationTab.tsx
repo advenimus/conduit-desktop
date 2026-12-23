@@ -18,11 +18,15 @@ export default function InformationTab({ tags, setTags, notes, setNotes, entryId
         <TextInput value={tags} onChange={(e) => setTags(e.target.value)} placeholder="production, linux (comma-separated)" />
       </Field>
 
-      <Field label="Notes" group>
+      <Field
+        label="Notes"
+        group
+        description="Markdown works. Text between !!double exclamation marks!! is stored encrypted when you save."
+      >
         <MarkdownEditor
           value={notes}
           onChange={setNotes}
-          placeholder="Optional notes... (supports Markdown; !!secret!! is stored encrypted when you save)"
+          placeholder="Optional notes"
           minRows={8}
           ownerId={entryId}
         />

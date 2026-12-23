@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Client, Functions, Users, Account } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';

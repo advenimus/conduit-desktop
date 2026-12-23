@@ -1,17 +1,17 @@
 /**
- * The recent-vault and team-vault context menus of the Vault Hub and the vault menu (docs/AUTO_UNLOCK.md
- * 2.6), so both stay the same. A change that would forget a saved unlock asks first through the
+ * The recent-vault and team-vault context menus of the vault menu (docs/AUTO_UNLOCK.md 2.6), and the
+ * startup changes the Vaults panel's row menu shares with them. A change that would forget a saved unlock asks first through the
  * store's confirm slot, which StartupConfirmHost renders.
  */
 
 import type React from "react";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
-import { useStartupVaultStore, type StartupChoice, type StartupStatus } from "../../stores/startupVaultStore";
+import { opensAtStartup, savedPathsOf, useStartupVaultStore, type StartupStatus, type StartupVaultChoice } from "../../stores/startupVaultStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import type { TeamVaultSummary } from "../../stores/teamStore";
 import { errorText } from "../../lib/errorText";
 import { turnOffAutoUnlock } from "../../lib/startup-vault";
-import { toastAutoUnlockOff, toastStartupCleared, toastStartupSet, vaultName } from "../../lib/startup-vault-copy";
+import { toastStartupCleared, toastStartupSet, vaultName } from "../../lib/startup-vault-copy";
 import { toast } from "../common/Toast";
 
 const SEPARATOR: PopupMenuItem = { id: "sep", label: "", type: "separator" };
@@ -20,55 +20,44 @@ async function currentStatus(): Promise<StartupStatus | null> {
   return useStartupVaultStore.getState().status ?? (await useStartupVaultStore.getState().refresh());
 }
 
-async function setStartup(choice: StartupChoice, name: string, previousSaved: string | null): Promise<void> {
+/** "Open at startup": this vault opens at start too; the others keep opening, each with its own saved unlock. */
+export async function addStartup(choice: StartupVaultChoice, name: string): Promise<void> {
   try {
-    const { forgot } = await useStartupVaultStore.getState().setStartup(choice);
-    if (choice.kind === "hub") {
-      toastStartupCleared(name, forgot);
-      return;
-    }
-    if (forgot && previousSaved) toastAutoUnlockOff(vaultName(previousSaved));
+    await useStartupVaultStore.getState().addStartup(choice);
     toastStartupSet(name);
   } catch (err) {
-    toast.error("Couldn't change the startup vault", errorText(err, "Try again in Settings > General."));
+    toast.error("Couldn't change the startup vaults", errorText(err, "Try again in Settings > General."));
   }
 }
 
-/** "Open at Startup", after the confirm when another vault unlocks automatically (spec 2.4). */
-function openAtStartup(status: StartupStatus | null, choice: StartupChoice, name: string): void {
-  const saved = status?.savedPath ?? null;
-  const same = choice.kind === "personal" && choice.path === saved;
-  if (saved === null || same) {
-    void setStartup(choice, name, saved);
-    return;
+/** "Stop opening at startup": only this vault, and its saved unlock with it. */
+export async function removeStartup(choice: StartupVaultChoice, name: string): Promise<void> {
+  try {
+    const { forgot } = await useStartupVaultStore.getState().removeStartup(choice);
+    toastStartupCleared(name, forgot);
+  } catch (err) {
+    toast.error("Couldn't change the startup vaults", errorText(err, "Try again in Settings > General."));
   }
-  useStartupVaultStore.getState().askConfirm({
-    title: "Turn off automatic unlock?",
-    message: `${vaultName(saved)} unlocks automatically at startup. Choosing another startup vault turns that off and forgets the saved password.`,
-    confirmLabel: "Continue",
-    run: () => setStartup(choice, name, saved),
-  });
 }
 
 export async function openRecentVaultMenu(e: React.MouseEvent, vaultPath: string): Promise<void> {
   e.preventDefault();
   e.stopPropagation();
   const status = await currentStatus();
-  const sv = status?.startupVault;
-  const isStartup = sv?.kind === "personal" && sv.path === vaultPath;
-  const saved = status?.savedPath === vaultPath;
+  const isStartup = opensAtStartup(status, { path: vaultPath });
+  const saved = savedPathsOf(status).includes(vaultPath);
   const name = vaultName(vaultPath);
   const selected = await showContextMenu(e.clientX, e.clientY, [
-    isStartup ? { id: "stop", label: "Stop Opening at Startup", icon: "ban" } : { id: "start", label: "Open at Startup", icon: "rocket" },
-    ...(saved ? [{ id: "off", label: "Turn Off Automatic Unlock", icon: "lock" } as PopupMenuItem] : []),
+    isStartup ? { id: "stop", label: "Stop opening at startup", icon: "ban" } : { id: "start", label: "Open at startup", icon: "playerPlay" },
+    ...(saved ? [{ id: "off", label: "Turn off automatic unlock", icon: "lock" } as PopupMenuItem] : []),
     SEPARATOR,
-    { id: "remove", label: "Remove from Recents", icon: "close" },
+    { id: "remove", label: "Remove from recents", icon: "close" },
     { ...SEPARATOR, id: "sep2" },
-    { id: "copy", label: "Copy Path", icon: "copy" },
+    { id: "copy", label: "Copy path", icon: "copy" },
   ]);
-  if (selected === "start") openAtStartup(status, { kind: "personal", path: vaultPath }, name);
-  else if (selected === "stop") await setStartup({ kind: "hub" }, name, null);
-  else if (selected === "off") await turnOffAutoUnlock(name);
+  if (selected === "start") await addStartup({ kind: "personal", path: vaultPath }, name);
+  else if (selected === "stop") await removeStartup({ kind: "personal", path: vaultPath }, name);
+  else if (selected === "off") await turnOffAutoUnlock(name, vaultPath);
   else if (selected === "remove") {
     await useVaultStore.getState().removeRecentVault(vaultPath);
     await useStartupVaultStore.getState().refresh();
@@ -82,34 +71,10 @@ export async function openTeamVaultMenu(e: React.MouseEvent, vault: TeamVaultSum
   e.preventDefault();
   e.stopPropagation();
   const status = await currentStatus();
-  const sv = status?.startupVault;
-  const isStartup = sv?.kind === "team" && sv.teamVaultId === vault.id;
+  const isStartup = opensAtStartup(status, { teamVaultId: vault.id });
   const selected = await showContextMenu(e.clientX, e.clientY, [
-    isStartup ? { id: "stop", label: "Stop Opening at Startup", icon: "ban" } : { id: "start", label: "Open at Startup", icon: "rocket" },
+    isStartup ? { id: "stop", label: "Stop opening at startup", icon: "ban" } : { id: "start", label: "Open at startup", icon: "playerPlay" },
   ]);
-  if (selected === "start") openAtStartup(status, { kind: "team", teamVaultId: vault.id }, vault.name);
-  else if (selected === "stop") await setStartup({ kind: "hub" }, vault.name, null);
-}
-
-/** Hub "Clear All": asks first only when it would forget a saved unlock (spec 2.6). */
-export async function clearRecentVaultsWithConfirm(): Promise<void> {
-  const status = await currentStatus();
-  const sv = status?.startupVault;
-  const startupName = sv?.kind === "personal" ? vaultName(sv.path) : null;
-  const saved = status?.savedPath ?? null;
-  const clear = async () => {
-    await useVaultStore.getState().clearRecentVaults();
-    await useStartupVaultStore.getState().refresh();
-    if (startupName) toastStartupCleared(startupName, saved !== null);
-  };
-  if (saved === null) {
-    await clear();
-    return;
-  }
-  useStartupVaultStore.getState().askConfirm({
-    title: "Clear recent vaults?",
-    message: `${vaultName(saved)} unlocks automatically at startup. Clearing the list turns that off.`,
-    confirmLabel: "Clear All",
-    run: clear,
-  });
+  if (selected === "start") await addStartup({ kind: "team", teamVaultId: vault.id }, vault.name);
+  else if (selected === "stop") await removeStartup({ kind: "team", teamVaultId: vault.id }, vault.name);
 }

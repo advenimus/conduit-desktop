@@ -13,12 +13,13 @@ SAN="-fsanitize=address,undefined"
 
 mkdir -p "$OUT_DIR"
 # Vendored cJSON is built quietly so warnings point at our own code.
-"$CC" -std=c11 -g $SAN -w -c "$PROJECT_DIR/src/cjson/cJSON.c" -o "$OUT_DIR/cJSON.o"
-"$CC" -std=c11 -Wall -Wextra -Werror -g $SAN \
+"$CC" -std=c11 -D_POSIX_C_SOURCE=200809L -g $SAN -w -c "$PROJECT_DIR/src/cjson/cJSON.c" -o "$OUT_DIR/cJSON.o"
+"$CC" -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -g $SAN \
     -I "$PROJECT_DIR/src" \
     "$SCRIPT_DIR/test_helper.c" \
     "$PROJECT_DIR/src/json_out.c" \
     "$PROJECT_DIR/src/protocol.c" \
+    "$PROJECT_DIR/src/security_layers.c" \
     "$OUT_DIR/cJSON.o" \
     -o "$OUT_DIR/test_helper"
 

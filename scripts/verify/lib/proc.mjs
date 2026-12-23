@@ -108,6 +108,13 @@ export async function stopProcessGroup(child, { graceMs = 5_000 } = {}) {
   return 'killed';
 }
 
+/** The parent PID of `pid`, or null when it is gone. */
+export async function parentPid(pid) {
+  const { stdout } = await runCommand('ps', ['-o', 'ppid=', '-p', String(pid)], { label: 'ps', allowFailure: true });
+  const ppid = Number(stdout.trim());
+  return Number.isInteger(ppid) && ppid > 0 ? ppid : null;
+}
+
 /** PIDs whose command line mentions `needle` (other than this process). */
 export async function pidsMentioning(needle) {
   if (process.platform === 'win32') return [];

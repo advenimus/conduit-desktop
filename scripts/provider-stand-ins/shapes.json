@@ -1,0 +1,686 @@
+{
+  "claude assistant": [
+    "error",
+    "message",
+    "parent_tool_use_id",
+    "request_id",
+    "session_id",
+    "thinking_display",
+    "thinking_duration_ms",
+    "timestamp",
+    "tool_use_meta",
+    "type",
+    "user_message_uuid",
+    "user_message_uuids",
+    "uuid",
+    "wire_tool_inputs"
+  ],
+  "claude assistant block text": [
+    "text",
+    "type"
+  ],
+  "claude assistant block thinking": [
+    "signature",
+    "thinking",
+    "type"
+  ],
+  "claude assistant block tool_use": [
+    "caller",
+    "id",
+    "input",
+    "name",
+    "type"
+  ],
+  "claude assistant message": [
+    "container",
+    "content",
+    "context_management",
+    "diagnostics",
+    "id",
+    "input_transformations",
+    "model",
+    "role",
+    "stop_details",
+    "stop_reason",
+    "stop_sequence",
+    "type",
+    "usage"
+  ],
+  "claude attachment": [
+    "attachment",
+    "parent_tool_use_id",
+    "session_id",
+    "timestamp",
+    "type",
+    "uuid"
+  ],
+  "claude canUseTool": [
+    "displayName",
+    "input",
+    "mcpServer",
+    "mode",
+    "policy",
+    "requestId",
+    "suggestions",
+    "toolName",
+    "toolUseID"
+  ],
+  "claude canUseToolAnswer": [
+    "aborted",
+    "behavior",
+    "by",
+    "message",
+    "updatedInput"
+  ],
+  "claude command_lifecycle": [
+    "command_uuid",
+    "idle",
+    "session_id",
+    "state",
+    "type",
+    "uuid",
+    "written_at"
+  ],
+  "claude hook": [
+    "decision",
+    "note",
+    "tool",
+    "tool_use_id"
+  ],
+  "claude kill": [
+    "signal"
+  ],
+  "claude rate_limit_event": [
+    "rate_limit_info",
+    "session_id",
+    "type",
+    "uuid",
+    "written_at"
+  ],
+  "claude result/error_during_execution": [
+    "duration_api_ms",
+    "duration_ms",
+    "errors",
+    "is_error",
+    "modelUsage",
+    "num_turns",
+    "permission_denials",
+    "result_index",
+    "session_id",
+    "stop_reason",
+    "subtype",
+    "total_cost_usd",
+    "type",
+    "usage",
+    "uuid"
+  ],
+  "claude result/success": [
+    "api_error_status",
+    "begun_message_ids",
+    "credential_expires_at",
+    "deferred_tool_use",
+    "duration_api_ms",
+    "duration_ms",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "first_content_frame_ms",
+    "first_request_cache_read_input_tokens",
+    "first_request_input_tokens",
+    "is_error",
+    "modelUsage",
+    "model_usage_since_last_result",
+    "num_turns",
+    "permission_denials",
+    "queued_turn_count",
+    "request_sent_wall_ms",
+    "result",
+    "result_index",
+    "safety_stops",
+    "session_id",
+    "stop_reason",
+    "subagent_stats",
+    "subtype",
+    "terminal_reason",
+    "time_to_request_ms",
+    "total_cost_usd",
+    "ttft_ms",
+    "ttft_stream_ms",
+    "type",
+    "usage",
+    "user_message_uuid",
+    "user_message_uuids",
+    "uuid",
+    "written_at"
+  ],
+  "claude stream_event": [
+    "api_message_id",
+    "event",
+    "parent_tool_use_id",
+    "session_id",
+    "thinking_display",
+    "ttft_ms",
+    "type",
+    "uuid"
+  ],
+  "claude stream_event content_block_delta": [
+    "delta",
+    "index",
+    "type"
+  ],
+  "claude stream_event content_block_start": [
+    "content_block",
+    "index",
+    "type"
+  ],
+  "claude stream_event content_block_stop": [
+    "index",
+    "type"
+  ],
+  "claude stream_event delta input_json_delta": [
+    "partial_json",
+    "type"
+  ],
+  "claude stream_event delta message_delta": [
+    "container",
+    "stop_details",
+    "stop_reason",
+    "stop_sequence"
+  ],
+  "claude stream_event delta text_delta": [
+    "text",
+    "type"
+  ],
+  "claude stream_event delta thinking_delta": [
+    "estimated_tokens",
+    "thinking",
+    "type"
+  ],
+  "claude stream_event message_delta": [
+    "context_management",
+    "delta",
+    "type",
+    "usage"
+  ],
+  "claude stream_event message_start": [
+    "message",
+    "type"
+  ],
+  "claude stream_event message_stop": [
+    "type"
+  ],
+  "claude system/init": [
+    "additional_directories",
+    "agents",
+    "analytics_disabled",
+    "apiKeySource",
+    "capabilities",
+    "claude_code_version",
+    "cwd",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "mcp_servers",
+    "memory_paths",
+    "messaging_socket_path",
+    "model",
+    "original_cwd",
+    "output_style",
+    "per_turn_effort_active",
+    "permissionMode",
+    "plugins",
+    "product_feedback_disabled",
+    "sandbox_enabled",
+    "served_by_anthropic",
+    "session_id",
+    "skills",
+    "slash_commands",
+    "subtype",
+    "terminal_slash_commands",
+    "tools",
+    "type",
+    "ultrathink_available",
+    "ultrathink_typed_raises",
+    "user_message_uuids",
+    "uuid",
+    "view_mode",
+    "written_at"
+  ],
+  "claude system/session_title_changed": [
+    "session_id",
+    "subtype",
+    "title",
+    "type",
+    "uuid",
+    "written_at"
+  ],
+  "claude system/status": [
+    "session_id",
+    "status",
+    "subtype",
+    "type",
+    "user_message_uuids",
+    "uuid",
+    "written_at"
+  ],
+  "claude system/thinking_tokens": [
+    "estimated_tokens",
+    "estimated_tokens_delta",
+    "session_id",
+    "subtype",
+    "type",
+    "uuid"
+  ],
+  "claude user": [
+    "message",
+    "parent_tool_use_id",
+    "session_id",
+    "timestamp",
+    "tool_result_meta",
+    "tool_use_result",
+    "type",
+    "uuid"
+  ],
+  "claude user block tool_result": [
+    "content",
+    "is_error",
+    "tool_use_id",
+    "type"
+  ],
+  "claude user message": [
+    "content",
+    "role"
+  ],
+  "codex in error thread/delete": [
+    "code",
+    "message"
+  ],
+  "codex in notification account/rateLimits/updated": [
+    "rateLimits"
+  ],
+  "codex in notification deprecationNotice": [
+    "details",
+    "summary"
+  ],
+  "codex in notification error": [
+    "error",
+    "threadId",
+    "turnId",
+    "willRetry"
+  ],
+  "codex in notification item/agentMessage/delta": [
+    "delta",
+    "itemId",
+    "threadId",
+    "turnId"
+  ],
+  "codex in notification item/completed": [
+    "completedAtMs",
+    "contentTokenCount",
+    "item",
+    "threadId",
+    "turnId"
+  ],
+  "codex in notification item/reasoning/summaryPartAdded": [
+    "itemId",
+    "summaryIndex",
+    "threadId",
+    "turnId"
+  ],
+  "codex in notification item/reasoning/summaryTextDelta": [
+    "delta",
+    "itemId",
+    "summaryIndex",
+    "threadId",
+    "turnId"
+  ],
+  "codex in notification item/started": [
+    "item",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+  ],
+  "codex in notification mcpServer/startupStatus/updated": [
+    "environmentId",
+    "error",
+    "failureReason",
+    "name",
+    "status",
+    "threadId"
+  ],
+  "codex in notification remoteControl/status/changed": [
+    "environmentId",
+    "installationId",
+    "serverName",
+    "status"
+  ],
+  "codex in notification serverRequest/resolved": [
+    "requestId",
+    "threadId"
+  ],
+  "codex in notification thread/deleted": [
+    "threadId"
+  ],
+  "codex in notification thread/goal/cleared": [
+    "threadId"
+  ],
+  "codex in notification thread/readState/changed": [
+    "readState",
+    "threadId"
+  ],
+  "codex in notification thread/settings/updated": [
+    "threadId",
+    "threadSettings"
+  ],
+  "codex in notification thread/started": [
+    "thread"
+  ],
+  "codex in notification thread/status/changed": [
+    "status",
+    "threadId"
+  ],
+  "codex in notification thread/tokenUsage/updated": [
+    "threadId",
+    "tokenUsage",
+    "turnId"
+  ],
+  "codex in notification turn/completed": [
+    "threadId",
+    "turn"
+  ],
+  "codex in notification turn/started": [
+    "threadId",
+    "turn"
+  ],
+  "codex in request item/commandExecution/requestApproval": [
+    "approvalId",
+    "availableDecisions",
+    "command",
+    "commandActions",
+    "cwd",
+    "environmentId",
+    "itemId",
+    "kind",
+    "reason",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+  ],
+  "codex in request item/fileChange/requestApproval": [
+    "grantRoot",
+    "itemId",
+    "reason",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+  ],
+  "codex in request item/permissions/requestApproval": [
+    "cwd",
+    "environmentId",
+    "itemId",
+    "permissions",
+    "reason",
+    "startedAtMs",
+    "threadId",
+    "turnId"
+  ],
+  "codex in request item/tool/requestUserInput": [
+    "itemId",
+    "questions",
+    "threadId",
+    "turnId"
+  ],
+  "codex in request mcpServer/elicitation/request": [
+    "_meta",
+    "environmentId",
+    "message",
+    "mode",
+    "requestedSchema",
+    "serverName",
+    "threadId",
+    "turnId"
+  ],
+  "codex in result account/read": [
+    "account",
+    "requiresOpenaiAuth",
+    "userId",
+    "workspaceRouting"
+  ],
+  "codex in result initialize": [
+    "codexHome",
+    "platformFamily",
+    "platformOs",
+    "userAgent"
+  ],
+  "codex in result thread/delete": [],
+  "codex in result thread/fork": [
+    "activePermissionProfile",
+    "approvalPolicy",
+    "approvalsReviewer",
+    "cwd",
+    "disabledPluginIds",
+    "instructionSources",
+    "model",
+    "modelProvider",
+    "multiAgentMode",
+    "reasoningEffort",
+    "runtimeWorkspaceRoots",
+    "sandbox",
+    "serviceTier",
+    "thread"
+  ],
+  "codex in result thread/resume": [
+    "activePermissionProfile",
+    "approvalPolicy",
+    "approvalsReviewer",
+    "collaborationMode",
+    "cwd",
+    "disabledPluginIds",
+    "initialTurnsPage",
+    "instructionSources",
+    "itemsBackwardsCursor",
+    "model",
+    "modelProvider",
+    "multiAgentMode",
+    "reasoningEffort",
+    "runtimeWorkspaceRoots",
+    "sandbox",
+    "serviceTier",
+    "thread",
+    "turnsBackwardsCursor"
+  ],
+  "codex in result thread/start": [
+    "activePermissionProfile",
+    "approvalPolicy",
+    "approvalsReviewer",
+    "cwd",
+    "disabledPluginIds",
+    "instructionSources",
+    "model",
+    "modelProvider",
+    "multiAgentMode",
+    "reasoningEffort",
+    "runtimeWorkspaceRoots",
+    "sandbox",
+    "serviceTier",
+    "thread"
+  ],
+  "codex in result thread/turns/list": [
+    "backwardsCursor",
+    "data",
+    "nextCursor"
+  ],
+  "codex in result turn/interrupt": [],
+  "codex in result turn/start": [
+    "turn"
+  ],
+  "codex item agentMessage": [
+    "completedAtMs",
+    "delivery",
+    "id",
+    "memoryCitation",
+    "moderation",
+    "phase",
+    "questions",
+    "startedAtMs",
+    "text",
+    "type"
+  ],
+  "codex item fileChange": [
+    "changes",
+    "completedAtMs",
+    "id",
+    "startedAtMs",
+    "status",
+    "type"
+  ],
+  "codex item mcpToolCall": [
+    "appContext",
+    "arguments",
+    "completedAtMs",
+    "durationMs",
+    "environmentId",
+    "error",
+    "id",
+    "mcpAppUi",
+    "pluginId",
+    "readOnlyHint",
+    "result",
+    "server",
+    "startedAtMs",
+    "status",
+    "tool",
+    "type"
+  ],
+  "codex item reasoning": [
+    "content",
+    "id",
+    "summary",
+    "type"
+  ],
+  "codex item userMessage": [
+    "clientId",
+    "completedAtMs",
+    "content",
+    "id",
+    "startedAtMs",
+    "type"
+  ],
+  "codex out error item/tool/requestUserInput": [
+    "code",
+    "message"
+  ],
+  "codex out notification initialized": [],
+  "codex out request account/read": [
+    "refreshToken"
+  ],
+  "codex out request initialize": [
+    "capabilities",
+    "clientInfo"
+  ],
+  "codex out request thread/delete": [
+    "threadId"
+  ],
+  "codex out request thread/fork": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "config",
+    "cwd",
+    "excludeTurns",
+    "lastTurnId",
+    "model",
+    "sandbox",
+    "threadId"
+  ],
+  "codex out request thread/resume": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "config",
+    "cwd",
+    "excludeTurns",
+    "model",
+    "sandbox",
+    "threadId"
+  ],
+  "codex out request thread/start": [
+    "approvalPolicy",
+    "approvalsReviewer",
+    "config",
+    "cwd",
+    "ephemeral",
+    "model",
+    "sandbox"
+  ],
+  "codex out request thread/turns/list": [
+    "threadId"
+  ],
+  "codex out request turn/interrupt": [
+    "threadId",
+    "turnId"
+  ],
+  "codex out request turn/start": [
+    "effort",
+    "input",
+    "threadId"
+  ],
+  "codex out result item/commandExecution/requestApproval": [
+    "decision"
+  ],
+  "codex out result item/fileChange/requestApproval": [
+    "decision"
+  ],
+  "codex out result item/permissions/requestApproval": [
+    "permissions",
+    "scope"
+  ],
+  "codex out result mcpServer/elicitation/request": [
+    "_meta",
+    "action",
+    "content"
+  ],
+  "codex thread": [
+    "agentNickname",
+    "agentRole",
+    "attachedToThreadId",
+    "canAcceptDirectInput",
+    "cliVersion",
+    "createdAt",
+    "cwd",
+    "daybreakEnabled",
+    "daybreakProgramPropagationEnrolled",
+    "environments",
+    "ephemeral",
+    "extra",
+    "forkedFromId",
+    "gitInfo",
+    "historyMode",
+    "id",
+    "model",
+    "modelProvider",
+    "name",
+    "originator",
+    "parentThreadId",
+    "path",
+    "preview",
+    "projectId",
+    "reasoningEffort",
+    "recencyAt",
+    "section",
+    "sectionEnteredAt",
+    "sessionId",
+    "source",
+    "status",
+    "threadSource",
+    "turns",
+    "updatedAt"
+  ],
+  "codex turn": [
+    "completedAt",
+    "durationMs",
+    "error",
+    "id",
+    "items",
+    "itemsView",
+    "rootTurnId",
+    "startedAt",
+    "status"
+  ]
+}

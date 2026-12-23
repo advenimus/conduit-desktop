@@ -8,32 +8,42 @@
 
 import net from 'node:net';
 import path from 'node:path';
-import fs from 'node:fs';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { mayAskBeforeTyping } from './secret-typing-wait.js';
+import { vaultArg } from './tools/vault-param.js';
+import { readAgentLink } from './agent-link/read-link.js';
+import { helloLine, helperProof, newChallenge, readAnswer } from './agent-link/link-proof.js';
+import { LineReader } from './agent-link/line-reader.js';
+
+/** How long a request waits for the app's answer, unless the app says the user is being asked. */
+export const REQUEST_TIMEOUT_MS = 30_000;
 
 // ---------- IPC Protocol Types ----------
 
 export type IpcRequest =
-  | { type: 'TerminalWrite'; payload: { session_id: string; data: number[] } }
+  | { type: 'TerminalWrite'; payload: { session_id: string; data: number[] } & VaultField }
   | { type: 'TerminalReadBuffer'; payload: { session_id: string; lines: number } }
-  | { type: 'TerminalExecute'; payload: { session_id: string; command: string; timeout_ms: number; shell: string } }
-  | { type: 'TerminalSendKeys'; payload: { session_id: string; data: number[]; wait_ms: number; idle_ms?: number } }
+  | { type: 'TerminalExecute'; payload: { session_id: string; command: string; timeout_ms: number; shell: string } & VaultField }
+  | { type: 'TerminalSendKeys'; payload: { session_id: string; data: number[]; wait_ms: number; idle_ms?: number } & VaultField }
   | { type: 'TerminalReadScreen'; payload: { session_id: string; lines: number } }
   | { type: 'LocalShellCreate'; payload: { shell_type: string | null; working_directory: string | null } }
-  | { type: 'CredentialList'; payload: Record<string, never> }
-  | { type: 'CredentialGet'; payload: { id: string; reveal?: boolean; purpose?: string } }
-  | { type: 'CredentialCreate'; payload: { name: string; username: string | null; password: string | null; domain: string | null; private_key: string | null; tags: string[]; credential_type?: string | null; public_key?: string | null; fingerprint?: string | null; totp_secret?: string | null; totp_issuer?: string | null; totp_label?: string | null } }
-  | { type: 'CredentialDelete'; payload: { id: string } }
+  | { type: 'CredentialList'; payload: VaultField }
+  | { type: 'CredentialGet'; payload: { id: string; reveal?: boolean; purpose?: string } & VaultField }
+  | { type: 'CredentialCreate'; payload: { name: string; username: string | null; password: string | null; domain: string | null; private_key: string | null; tags: string[]; credential_type?: string | null; public_key?: string | null; fingerprint?: string | null; totp_secret?: string | null; totp_issuer?: string | null; totp_label?: string | null } & VaultField }
+  | { type: 'CredentialDelete'; payload: { id: string } & VaultField }
   | { type: SecretRequestType; payload: Record<string, unknown> }
   | { type: KbRequestType; payload: Record<string, unknown> }
-  | { type: 'ConnectionList'; payload: Record<string, never> }
-  | { type: 'ConnectionOpen'; payload: { connection_type: string; host: string; port: number; credential_id: string | null; username: string | null; password: string | null; ssh_auth_method?: string | null } }
-  | { type: 'ConnectionOpenEntry'; payload: { entry_id: string; ssh_auth_method: string | null } }
+  | { type: MemoryRequestType; payload: Record<string, unknown> }
+  | { type: ScheduledRequestType; payload: Record<string, unknown> }
+  | { type: 'ConnectionList'; payload: VaultField }
+  | { type: 'ConnectionOpen'; payload: { connection_type: string; host: string; port: number; credential_id: string | null; username: string | null; password: string | null; ssh_auth_method?: string | null } & VaultField }
+  | { type: 'ConnectionOpenEntry'; payload: { entry_id: string; ssh_auth_method: string | null } & VaultField }
   | { type: 'ConnectionClose'; payload: { id: string } }
   | { type: 'RdpScreenshot'; payload: { connection_id: string; format: string; quality: number; region: [number, number, number, number] | null; max_width: number | null } }
   | { type: 'RdpClick'; payload: { connection_id: string; x: number; y: number; button: string; double_click: boolean } }
-  | { type: 'RdpType'; payload: { connection_id: string; text: string; delay_ms: number } }
+  | { type: 'RdpType'; payload: { connection_id: string; text: string; delay_ms: number } & VaultField }
   | { type: 'RdpSendKey'; payload: { connection_id: string; key: string; modifiers: string[]; action: string } }
   | { type: 'RdpMouseMove'; payload: { connection_id: string; x: number; y: number } }
   | { type: 'RdpMouseDrag'; payload: { connection_id: string; from_x: number; from_y: number; to_x: number; to_y: number; button: string } }
@@ -42,7 +52,7 @@ export type IpcRequest =
   | { type: 'RdpResize'; payload: { connection_id: string; width: number; height: number } }
   | { type: 'VncScreenshot'; payload: { connection_id: string; format: string; quality: number; max_width: number | null } }
   | { type: 'VncClick'; payload: { connection_id: string; x: number; y: number; button: string; double_click: boolean } }
-  | { type: 'VncType'; payload: { connection_id: string; text: string } }
+  | { type: 'VncType'; payload: { connection_id: string; text: string } & VaultField }
   | { type: 'VncSendKey'; payload: { connection_id: string; key: string; modifiers: string[]; action: string } }
   | { type: 'VncMouseMove'; payload: { connection_id: string; x: number; y: number } }
   | { type: 'VncGetDimensions'; payload: { connection_id: string } }
@@ -56,14 +66,14 @@ export type IpcRequest =
   | { type: 'WebSessionScreenshot'; payload: { session_id: string; full_page: boolean; format: string | null; quality: number | null; max_width: number | null } }
   | { type: 'WebSessionReadContent'; payload: { session_id: string; selector: string | null; format: string } }
   | { type: 'WebSessionClick'; payload: { session_id: string; x: number; y: number; button: string; double_click: boolean } }
-  | { type: 'WebSessionType'; payload: { session_id: string; text: string } }
+  | { type: 'WebSessionType'; payload: { session_id: string; text: string } & VaultField }
   | { type: 'WebSessionSendKey'; payload: { session_id: string; key: string; modifiers: string[]; action: string } }
   | { type: 'WebSessionMouseMove'; payload: { session_id: string; x: number; y: number } }
   | { type: 'WebSessionMouseDrag'; payload: { session_id: string; from_x: number; from_y: number; to_x: number; to_y: number; button: string } }
   | { type: 'WebSessionMouseScroll'; payload: { session_id: string; x: number; y: number; delta_x: number; delta_y: number } }
   | { type: 'WebSessionGetDimensions'; payload: { session_id: string } }
   | { type: 'WebSessionClickElement'; payload: { session_id: string; selector: string } }
-  | { type: 'WebSessionFillInput'; payload: { session_id: string; selector: string; value: string } }
+  | { type: 'WebSessionFillInput'; payload: { session_id: string; selector: string; value: string } & VaultField }
   | { type: 'WebSessionGetElements'; payload: { session_id: string } }
   | { type: 'WebSessionExecuteJs'; payload: { session_id: string; code: string } }
   | { type: 'WebSessionCreateTab'; payload: { session_id: string; url?: string } }
@@ -73,16 +83,25 @@ export type IpcRequest =
   | { type: 'WebSessionGoBack'; payload: { session_id: string } }
   | { type: 'WebSessionGoForward'; payload: { session_id: string } }
   | { type: 'WebSessionReload'; payload: { session_id: string } }
-  | { type: 'CommandExecute'; payload: { entry_id: string; timeout_ms: number } }
-  | { type: 'EntryGetInfo'; payload: { id: string; include_notes: boolean } }
-  | { type: 'EntryGetDocument'; payload: { id: string } }
-  | { type: 'EntryUpdateNotes'; payload: { id: string; notes: string } }
-  | { type: 'DocumentCreate'; payload: { name: string; content: string; folder_id: string | null; tags: string[] } }
-  | { type: 'DocumentUpdate'; payload: { id: string; content: string; name: string | null } }
-  | { type: 'EntryList'; payload: { entry_type: string | null; folder_id: string | null; tags: string[] | null; limit: number | null } }
-  | { type: 'EntrySearch'; payload: { query: string; entry_type: string | null; limit: number | null } }
-  | { type: 'SshKeyGenerate'; payload: { name: string; type: 'ed25519' | 'rsa' | 'ecdsa'; bits: number | null; curve: string | null; comment: string | null; tags: string[] } }
+  | { type: 'CommandExecute'; payload: { entry_id: string; timeout_ms: number } & VaultField }
+  | { type: 'EntryGetInfo'; payload: { id: string; include_notes: boolean } & VaultField }
+  | { type: 'EntryGetDocument'; payload: { id: string; vault?: unknown } }
+  | { type: 'EntryUpdateNotes'; payload: { id: string; notes: string } & VaultField }
+  | { type: 'DocumentCreate'; payload: { name: string; content: string; folder_id: string | null; tags: string[]; vault?: unknown } }
+  | { type: 'DocumentUpdate'; payload: { id: string; content: string; name: string | null; vault?: unknown } }
+  | { type: 'EntryList'; payload: { entry_type: string | null; folder_id: string | null; tags: string[] | null; limit: number | null } & VaultField }
+  | { type: 'EntrySearch'; payload: { query: string; entry_type: string | null; limit: number | null } & VaultField }
+  | { type: 'SshKeyGenerate'; payload: { name: string; type: 'ed25519' | 'rsa' | 'ecdsa'; bits: number | null; curve: string | null; comment: string | null; tags: string[] } & VaultField }
   | { type: 'GetTierInfo'; payload: Record<string, never> };
+
+/** The open vault a request acts in, by id or name, when the agent named one. */
+type VaultField = { vault?: unknown };
+
+/** Entries of a list or search, and the open vaults it skipped: locked, or outside the chat's reach. */
+export interface ListedEntries {
+  entries: Record<string, unknown>[];
+  skipped_vaults: unknown[];
+}
 
 /**
  * Sent with every request so the app can tell agents apart: each CLI agent runs its own MCP
@@ -115,11 +134,30 @@ export class IpcRequestError extends Error {
   }
 }
 
+const TOOL_CALL_CANCELLED = 'The tool call was cancelled';
+
+const callSignal = new AsyncLocalStorage<AbortSignal>();
+
+/** Runs one MCP tool call: every app request it sends is dropped when `signal` fires (the agent cancelled). */
+export function runWithCallSignal<T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
+  return callSignal.run(signal, fn);
+}
+
+/** The app's line before the response when the call waits for the user's answer. */
+const WAITING_LINE = JSON.stringify({ type: 'Waiting' });
+
 // Extra time on top of an operation's own timeout for the app to reply.
 const IPC_REPLY_MARGIN_MS = 15_000;
 
+// The app answers the link check at once; a call that waits for the user waits only after it.
+const LINK_ANSWER_TIMEOUT_MS = 10_000;
+
+const NOT_THIS_USERS_APP =
+  "The agent helper only talks to this user's Conduit app, and the program at the Conduit address could not prove it is that app";
+
 // ---------- Socket path resolution ----------
 
+/** The configured Conduit address; on Windows only a name that leads to the app's current pipe. */
 function getSocketPath(): string {
   // Allow explicit override (e.g. when Electron passes the resolved path)
   if (process.env.CONDUIT_SOCKET_PATH) {
@@ -155,20 +193,23 @@ function getSocketPath(): string {
 
 // ---------- IPC Client ----------
 
-// Longer than the app's 60s reveal dialog timeout, so its Deny arrives before ours.
-const REVEAL_WAIT_MS = 75_000;
-
 export type KbRequestType =
   | 'KbContext' | 'KbSearch' | 'KbRead' | 'KbWrite' | 'KbLog' | 'KbVerify' | 'KbArchive' | 'KbImportNotes' | 'KbDismissMigration';
 
 export type SecretRequestType = 'SecretCreate' | 'SecretRotate' | 'SecretCommit' | 'SecretDiscard' | 'SecretCapture';
 
-export class ConduitClient {
-  private socketPath: string;
-  private agent: AgentIdentity = { id: randomUUID(), pid: process.pid, client: null };
+export type MemoryRequestType = 'MemorySave' | 'MemoryForget' | 'MemoryList' | 'MemoryTidy';
 
-  private constructor(socketPath: string) {
-    this.socketPath = socketPath;
+export type ScheduledRequestType = 'ScheduledChatList' | 'ScheduledChatCreate' | 'ScheduledChatUpdate' | 'ScheduledChatDelete';
+
+export class ConduitClient {
+  private readonly address: string;
+  private agent: AgentIdentity = { id: randomUUID(), pid: process.pid, client: null };
+  // Set only when Conduit started this agent; without it the app counts the caller as an external agent.
+  private readonly sessionToken = process.env.CONDUIT_AGENT_TOKEN || null;
+
+  private constructor(address: string) {
+    this.address = address;
   }
 
   /** Names this agent after its MCP client (from the initialize handshake) in the app's messages. */
@@ -181,37 +222,66 @@ export class ConduitClient {
   }
 
   static async connect(): Promise<ConduitClient> {
-    const socketPath = getSocketPath();
-    // Named pipes (Windows) aren't filesystem entries — skip existsSync check
-    const isNamedPipe = socketPath.startsWith('\\\\.\\pipe\\');
-    if (!isNamedPipe && !fs.existsSync(socketPath)) {
-      throw new Error('Conduit app is not running (socket not found)');
-    }
-    return new ConduitClient(socketPath);
+    const address = getSocketPath();
+    readAgentLink(address);
+    return new ConduitClient(address);
   }
 
   private sendRequest(request: IpcRequest): Promise<Record<string, unknown>> {
-    return this.sendRequestWithTimeout(request, 30_000);
+    return this.sendRequestWithTimeout(request, REQUEST_TIMEOUT_MS);
   }
 
-  private sendRequestWithTimeout(request: IpcRequest, timeoutMs: number): Promise<Record<string, unknown>> {
+  /** A null timeout waits as long as the app takes, for answers only the user can give. */
+  private sendRequestWithTimeout(request: IpcRequest, requestedTimeoutMs: number | null): Promise<Record<string, unknown>> {
+    const timeoutMs = mayAskBeforeTyping(request) ? null : requestedTimeoutMs;
+    const cancelled = callSignal.getStore();
+    if (cancelled?.aborted) return Promise.reject(new Error(TOOL_CALL_CANCELLED));
     return new Promise((resolve, reject) => {
-      const socket = net.createConnection(this.socketPath);
+      // Read on every call: the app writes a new link each time it starts.
+      const link = readAgentLink(this.address);
+      const challenge = newChallenge();
+      let linked = false;
+      const socket = net.createConnection(link.address);
+      // Closing the call's connection is how the app learns the agent stopped waiting: it takes any
+      // question this call raised out of the dialog and runs nothing.
+      const onCancel = () => {
+        socket.destroy();
+        reject(new Error(TOOL_CALL_CANCELLED));
+      };
+      cancelled?.addEventListener('abort', onCancel, { once: true });
+      socket.on('close', () => cancelled?.removeEventListener('abort', onCancel));
       // Decode as a stream so multi-byte characters split across chunks stay intact.
       socket.setEncoding('utf8');
-      let responseData = '';
+      const reader = new LineReader();
 
-      socket.on('connect', () => {
-        // Apps without session ownership ignore the extra field.
-        const requestJson = JSON.stringify({ ...request, agent: this.agent }) + '\n';
-        socket.write(requestJson);
-      });
+      // Nothing but the challenge goes out until the app proves it holds this user's link key.
+      socket.on('connect', () => socket.write(helloLine(challenge)));
+
+      const sendLinkedRequest = (appChallenge: string) => {
+        const token = this.sessionToken ? { token: this.sessionToken } : {};
+        const proof = { link: helperProof(link.key, appChallenge) };
+        socket.write(JSON.stringify({ ...request, agent: this.agent, ...token, ...proof }) + '\n');
+        socket.setTimeout(timeoutMs ?? 0);
+      };
 
       socket.on('data', (chunk) => {
-        responseData += chunk.toString();
-        const newlineIdx = responseData.indexOf('\n');
-        if (newlineIdx !== -1) {
-          const line = responseData.slice(0, newlineIdx);
+        for (const line of reader.push(chunk.toString())) {
+          if (!linked) {
+            const appChallenge = readAnswer(link.key, challenge, line);
+            if (appChallenge === null) {
+              socket.destroy();
+              reject(new Error(NOT_THIS_USERS_APP));
+              return;
+            }
+            linked = true;
+            sendLinkedRequest(appChallenge);
+            continue;
+          }
+          if (line === WAITING_LINE) {
+            // The user is being asked; nothing is ever decided by time passing.
+            socket.setTimeout(0);
+            continue;
+          }
           socket.end();
           try {
             const response: IpcResponse = JSON.parse(line);
@@ -224,6 +294,7 @@ export class ConduitClient {
           } catch (e) {
             reject(new Error(`Failed to parse IPC response: ${e}`));
           }
+          return;
         }
       });
 
@@ -231,20 +302,21 @@ export class ConduitClient {
         reject(new Error(`IPC connection error: ${err.message}`));
       });
 
-      socket.setTimeout(timeoutMs, () => {
+      socket.setTimeout(LINK_ANSWER_TIMEOUT_MS);
+      socket.on('timeout', () => {
         socket.destroy();
-        reject(new Error('IPC request timed out'));
+        reject(new Error(linked ? 'IPC request timed out' : 'The Conduit app did not answer the agent link check'));
       });
     });
   }
 
   // ---------- Terminal operations ----------
 
-  async terminalWrite(sessionId: string, data: Buffer | number[]): Promise<void> {
+  async terminalWrite(sessionId: string, data: Buffer | number[], vault?: unknown): Promise<void> {
     const dataArray = Array.isArray(data) ? data : Array.from(data);
     await this.sendRequest({
       type: 'TerminalWrite',
-      payload: { session_id: sessionId, data: dataArray },
+      payload: { session_id: sessionId, data: dataArray, ...vaultArg({ vault }) },
     });
   }
 
@@ -261,11 +333,12 @@ export class ConduitClient {
     command: string,
     timeoutMs: number,
     shell: string,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequestWithTimeout(
       {
         type: 'TerminalExecute',
-        payload: { session_id: sessionId, command, timeout_ms: timeoutMs, shell },
+        payload: { session_id: sessionId, command, timeout_ms: timeoutMs, shell, ...vaultArg({ vault }) },
       },
       timeoutMs + IPC_REPLY_MARGIN_MS,
     );
@@ -276,11 +349,12 @@ export class ConduitClient {
     data: Buffer,
     waitMs: number,
     idleMs?: number,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequestWithTimeout(
       {
         type: 'TerminalSendKeys',
-        payload: { session_id: sessionId, data: Array.from(data), wait_ms: waitMs, idle_ms: idleMs },
+        payload: { session_id: sessionId, data: Array.from(data), wait_ms: waitMs, idle_ms: idleMs, ...vaultArg({ vault }) },
       },
       waitMs + IPC_REPLY_MARGIN_MS,
     );
@@ -303,16 +377,25 @@ export class ConduitClient {
 
   // ---------- Credential operations ----------
 
-  async credentialList(): Promise<Record<string, unknown>[]> {
+  /** Older apps answer with the bare array; newer ones add the open vaults they skipped. */
+  async credentialList(vault?: unknown): Promise<{ credentials: Record<string, unknown>[]; skipped_vaults: unknown[] }> {
     const response = await this.sendRequest({
       type: 'CredentialList',
-      payload: {},
+      payload: vaultArg({ vault }),
     });
-    // Response is the array directly
-    return response as unknown as Record<string, unknown>[];
+    if (Array.isArray(response)) return { credentials: response as Record<string, unknown>[], skipped_vaults: [] };
+    return {
+      credentials: (response.credentials as Record<string, unknown>[]) ?? [],
+      skipped_vaults: (response.skipped_vaults as unknown[]) ?? [],
+    };
   }
 
   async kbRequest(type: KbRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.sendRequest({ type, payload } as IpcRequest);
+  }
+
+  /** Memory save, forget, list and tidy; the payload is passed through as the tool gave it. */
+  async memoryRequest(type: MemoryRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.sendRequest({ type, payload } as IpcRequest);
   }
 
@@ -321,10 +404,15 @@ export class ConduitClient {
     return this.sendRequest({ type, payload } as IpcRequest);
   }
 
-  /** With reveal, the app shows the user a dialog and answers only after Allow, Deny or its timeout. */
-  async credentialGet(id: string, reveal?: { purpose: string }): Promise<Record<string, unknown>> {
-    if (!reveal) return this.sendRequest({ type: 'CredentialGet', payload: { id } });
-    return this.sendRequestWithTimeout({ type: 'CredentialGet', payload: { id, reveal: true, purpose: reveal.purpose } }, REVEAL_WAIT_MS);
+  /** Scheduled chat list, create, change and delete; the payload is passed through as the tool gave it. */
+  async scheduledRequest(type: ScheduledRequestType, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.sendRequest({ type, payload } as IpcRequest);
+  }
+
+  /** With reveal, the app asks the user and answers only once they do, however long that takes. */
+  async credentialGet(id: string, reveal?: { purpose: string }, vault?: unknown): Promise<Record<string, unknown>> {
+    if (!reveal) return this.sendRequest({ type: 'CredentialGet', payload: { id, ...vaultArg({ vault }) } });
+    return this.sendRequestWithTimeout({ type: 'CredentialGet', payload: { id, reveal: true, purpose: reveal.purpose, ...vaultArg({ vault }) } }, null);
   }
 
   async credentialCreate(
@@ -340,6 +428,7 @@ export class ConduitClient {
     totpSecret: string | null = null,
     totpIssuer: string | null = null,
     totpLabel: string | null = null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'CredentialCreate',
@@ -356,14 +445,15 @@ export class ConduitClient {
         totp_secret: totpSecret,
         totp_issuer: totpIssuer,
         totp_label: totpLabel,
+        ...vaultArg({ vault }),
       },
     });
   }
 
-  async credentialDelete(id: string): Promise<void> {
-    await this.sendRequest({
+  async credentialDelete(id: string, vault?: unknown): Promise<Record<string, unknown>> {
+    return this.sendRequest({
       type: 'CredentialDelete',
-      payload: { id },
+      payload: { id, ...vaultArg({ vault }) },
     });
   }
 
@@ -383,12 +473,16 @@ export class ConduitClient {
 
   // ---------- Connection operations ----------
 
-  async connectionList(): Promise<Record<string, unknown>[]> {
+  async connectionList(vault?: unknown): Promise<{ connections: Record<string, unknown>[]; skipped_vaults: unknown[] }> {
     const response = await this.sendRequest({
       type: 'ConnectionList',
-      payload: {},
+      payload: vaultArg({ vault }),
     });
-    return response as unknown as Record<string, unknown>[];
+    if (Array.isArray(response)) return { connections: response as Record<string, unknown>[], skipped_vaults: [] };
+    return {
+      connections: (response.connections as Record<string, unknown>[]) ?? [],
+      skipped_vaults: (response.skipped_vaults as unknown[]) ?? [],
+    };
   }
 
   async connectionOpen(
@@ -399,20 +493,22 @@ export class ConduitClient {
     username: string | null = null,
     password: string | null = null,
     sshAuthMethod: string | null = null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'ConnectionOpen',
-      payload: { connection_type: connectionType, host, port, credential_id: credentialId, username, password, ssh_auth_method: sshAuthMethod },
+      payload: { connection_type: connectionType, host, port, credential_id: credentialId, username, password, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
     });
   }
 
   async connectionOpenEntry(
     entryId: string,
     sshAuthMethod: string | null = null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'ConnectionOpenEntry',
-      payload: { entry_id: entryId, ssh_auth_method: sshAuthMethod },
+      payload: { entry_id: entryId, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
     });
   }
 
@@ -458,10 +554,10 @@ export class ConduitClient {
     });
   }
 
-  async rdpType(connectionId: string, text: string, delayMs: number): Promise<void> {
+  async rdpType(connectionId: string, text: string, delayMs: number, vault?: unknown): Promise<void> {
     await this.sendRequest({
       type: 'RdpType',
-      payload: { connection_id: connectionId, text, delay_ms: delayMs },
+      payload: { connection_id: connectionId, text, delay_ms: delayMs, ...vaultArg({ vault }) },
     });
   }
 
@@ -534,13 +630,15 @@ export class ConduitClient {
     format: string,
     quality: number,
     maxWidth: number | null = null,
-  ): Promise<{ image: string; nativeWidth: number; nativeHeight: number }> {
+  ): Promise<{ image: string; imageWidth?: number; imageHeight?: number; nativeWidth: number; nativeHeight: number }> {
     const response = await this.sendRequest({
       type: 'VncScreenshot',
       payload: { connection_id: connectionId, format, quality, max_width: maxWidth },
     });
     return {
       image: response.image as string,
+      imageWidth: response.image_width as number | undefined,
+      imageHeight: response.image_height as number | undefined,
       nativeWidth: (response.native_width as number) ?? 0,
       nativeHeight: (response.native_height as number) ?? 0,
     };
@@ -559,10 +657,10 @@ export class ConduitClient {
     });
   }
 
-  async vncType(connectionId: string, text: string): Promise<void> {
+  async vncType(connectionId: string, text: string, vault?: unknown): Promise<void> {
     await this.sendRequest({
       type: 'VncType',
-      payload: { connection_id: connectionId, text },
+      payload: { connection_id: connectionId, text, ...vaultArg({ vault }) },
     });
   }
 
@@ -694,10 +792,10 @@ export class ConduitClient {
     });
   }
 
-  async webType(connectionId: string, text: string): Promise<void> {
+  async webType(connectionId: string, text: string, vault?: unknown): Promise<void> {
     await this.sendRequest({
       type: 'WebSessionType',
-      payload: { session_id: connectionId, text },
+      payload: { session_id: connectionId, text, ...vaultArg({ vault }) },
     });
   }
 
@@ -763,10 +861,10 @@ export class ConduitClient {
     return response.clicked as boolean;
   }
 
-  async webFillInput(connectionId: string, selector: string, value: string): Promise<boolean> {
+  async webFillInput(connectionId: string, selector: string, value: string, vault?: unknown): Promise<boolean> {
     const response = await this.sendRequest({
       type: 'WebSessionFillInput',
-      payload: { session_id: connectionId, selector, value },
+      payload: { session_id: connectionId, selector, value, ...vaultArg({ vault }) },
     });
     return response.filled as boolean;
   }
@@ -846,33 +944,33 @@ export class ConduitClient {
 
   // ---------- Command operations ----------
 
-  async commandExecute(entryId: string, timeoutMs: number): Promise<Record<string, unknown>> {
+  async commandExecute(entryId: string, timeoutMs: number, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'CommandExecute',
-      payload: { entry_id: entryId, timeout_ms: timeoutMs },
+      payload: { entry_id: entryId, timeout_ms: timeoutMs, ...vaultArg({ vault }) },
     });
   }
 
   // ---------- Entry operations ----------
 
-  async entryGetInfo(id: string, includeNotes?: boolean): Promise<Record<string, unknown>> {
+  async entryGetInfo(id: string, includeNotes?: boolean, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'EntryGetInfo',
-      payload: { id, include_notes: includeNotes ?? false },
+      payload: { id, include_notes: includeNotes ?? false, ...vaultArg({ vault }) },
     });
   }
 
-  async entryGetDocument(id: string): Promise<Record<string, unknown>> {
+  async entryGetDocument(id: string, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'EntryGetDocument',
-      payload: { id },
+      payload: { id, ...vaultArg({ vault }) },
     });
   }
 
-  async entryUpdateNotes(id: string, notes: string): Promise<Record<string, unknown>> {
+  async entryUpdateNotes(id: string, notes: string, vault?: unknown): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'EntryUpdateNotes',
-      payload: { id, notes },
+      payload: { id, notes, ...vaultArg({ vault }) },
     });
   }
 
@@ -881,10 +979,11 @@ export class ConduitClient {
     content: string,
     folderId: string | null,
     tags: string[],
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'DocumentCreate',
-      payload: { name, content, folder_id: folderId, tags },
+      payload: { name, content, folder_id: folderId, tags, ...vaultArg({ vault }) },
     });
   }
 
@@ -892,10 +991,11 @@ export class ConduitClient {
     id: string,
     content: string,
     name: string | null,
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'DocumentUpdate',
-      payload: { id, content, name },
+      payload: { id, content, name, ...vaultArg({ vault }) },
     });
   }
 
@@ -904,24 +1004,26 @@ export class ConduitClient {
     folderId: string | null = null,
     tags: string[] | null = null,
     limit: number | null = null,
-  ): Promise<Record<string, unknown>[]> {
+    vault?: unknown,
+  ): Promise<ListedEntries> {
     const response = await this.sendRequest({
       type: 'EntryList',
-      payload: { entry_type: entryType, folder_id: folderId, tags, limit },
+      payload: { entry_type: entryType, folder_id: folderId, tags, limit, ...vaultArg({ vault }) },
     });
-    return (response.entries as Record<string, unknown>[]) ?? [];
+    return listedEntries(response);
   }
 
   async entrySearch(
     query: string,
     entryType: string | null = null,
     limit: number | null = null,
-  ): Promise<Record<string, unknown>[]> {
+    vault?: unknown,
+  ): Promise<ListedEntries> {
     const response = await this.sendRequest({
       type: 'EntrySearch',
-      payload: { query, entry_type: entryType, limit },
+      payload: { query, entry_type: entryType, limit, ...vaultArg({ vault }) },
     });
-    return (response.entries as Record<string, unknown>[]) ?? [];
+    return listedEntries(response);
   }
 
   async sshKeyGenerate(
@@ -931,10 +1033,18 @@ export class ConduitClient {
     curve: string | null = null,
     comment: string | null = null,
     tags: string[] = [],
+    vault?: unknown,
   ): Promise<Record<string, unknown>> {
     return this.sendRequest({
       type: 'SshKeyGenerate',
-      payload: { name, type, bits, curve, comment, tags },
+      payload: { name, type, bits, curve, comment, tags, ...vaultArg({ vault }) },
     });
   }
+}
+
+function listedEntries(response: Record<string, unknown>): ListedEntries {
+  return {
+    entries: (response.entries as Record<string, unknown>[]) ?? [],
+    skipped_vaults: (response.skipped_vaults as unknown[]) ?? [],
+  };
 }

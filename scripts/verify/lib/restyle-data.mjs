@@ -3,11 +3,11 @@
 // the sessions of the reference screens (Terminal, Runbook, web-01, Intranet Status split right).
 
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { createVault, refreshEntries, waitForScreen, waitForUnlockOutcome } from './flows.mjs';
 import { clickSelector, clickText, invoke, sleep, stubFileDialogs, typeInto, waitFor, waitForText, withTimeout } from './ui.mjs';
 import { SELECTORS } from './selectors.mjs';
+import { htmlPage, startPageServer } from './page-server.mjs';
 
 export const VAULT_PASSWORD = 'restyle-reference-pw-1';
 export const ACME = 'Acme Infrastructure';
@@ -25,16 +25,8 @@ main{padding:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 
 /** Serves the "Intranet Status (test page)" on 127.0.0.1; closed at run cleanup. Returns {url, close}. */
 export async function startTestSite(run) {
-  const server = http.createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(TEST_PAGE);
-  });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const close = run.onCleanup('stop the restyle test page', () => new Promise((resolve) => server.close(() => resolve())));
-  return { url: `http://127.0.0.1:${server.address().port}/`, close };
+  const site = await startPageServer(run, 'stop the restyle test page', htmlPage(TEST_PAGE, 'text/html; charset=utf-8'));
+  return { url: `${site.url}/`, close: site.stop };
 }
 
 /** The device's own vault folder (a run-wide folder would clash between the dark and light devices). */
@@ -91,14 +83,14 @@ const CONFIRM_INPUT = 'input[placeholder="Confirm master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 
 /**
- * Hub "New Vault" for `file` with both passwords typed; `onDialog()` runs while the filled Create
+ * Hub "New vault" for `file` with both passwords typed; `onDialog()` runs while the filled Create
  * Vault dialog is open, then the form is submitted and the vault opens.
  */
 export async function createVaultShowing(device, file, { onDialog } = {}) {
   if (fs.existsSync(file)) throw new Error(`${file} already exists`);
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, file);
-  await clickText(device, 'New Vault', { exact: true, selector: 'button' });
+  await clickText(device, 'New vault', { exact: true, selector: 'button' });
   await waitForText(device, 'Set a master password');
   await typeInto(device, PASSWORD_INPUT, VAULT_PASSWORD);
   await typeInto(device, CONFIRM_INPUT, VAULT_PASSWORD);
@@ -141,9 +133,9 @@ export function withStores(device, fn, arg, { timeoutMs = 30_000, label = 'store
   const source = `(async () => {
     const [session, layout, entry, sidebar, vault] = await Promise.all([
       import('/src/stores/sessionStore.ts'), import('/src/stores/layoutStore.ts'),
-      import('/src/stores/entryStore.ts'), import('/src/stores/sidebarStore.ts'), import('/src/stores/vaultStore.ts'),
+      import('/src/stores/entryStore.ts'), import('/src/stores/shellStore.ts'), import('/src/stores/vaultStore.ts'),
     ]);
-    const stores = { session: session.useSessionStore, layout: layout.useLayoutStore, entry: entry.useEntryStore, sidebar: sidebar.useSidebarStore, vault: vault.useVaultStore };
+    const stores = { session: session.useSessionStore, layout: layout.useLayoutStore, entry: entry.useEntryStore, sidebar: sidebar.useShellStore, vault: vault.useVaultStore };
     return (${fn})(${JSON.stringify(arg ?? null)}, stores);
   })()`;
   return withTimeout(device.page.evaluate(source), timeoutMs, `${device.name}: ${label}`);
@@ -170,7 +162,7 @@ export async function openEntry(device, id) {
   }, id), { timeoutMs: 20_000, label: `${device.name}: tab of entry ${id}` });
 }
 
-/** Moves session `sessionId` into a new pane to the right of its pane ("Split Right"). */
+/** Moves session `sessionId` into a new pane to the right of its pane ("Split right"). */
 export function splitRight(device, sessionId) {
   return withStores(device, (sid, s) => {
     const layout = s.layout.getState();
@@ -217,32 +209,31 @@ async function waitForWebStatus(device, sessionId) {
   });
 }
 
-/** Side bar state through its store: 'hidden', 'floating' or 'docked' (pinned and open). */
+/**
+ * The vault panel through the shell store: 'hidden', or 'docked' (shown; in the narrow window's rail it
+ * is brought forward). The panel no longer floats, so 'floating' shows it the same way as 'docked'.
+ */
 export async function setSidebar(device, mode) {
   await withStores(device, (m, s) => {
-    const sb = s.sidebar.getState();
-    if (m === 'docked') {
-      sb.setPinned(true);
-      sb.expand();
+    const shell = s.sidebar.getState();
+    if (m === 'hidden') {
+      if (shell.vaultsOpen) shell.toggleVaults();
     } else {
-      sb.setPinned(false);
-      if (m === 'floating') sb.expand();
-      else sb.collapse();
+      shell.showVaults();
     }
     return true;
-  }, mode, { label: `side bar ${mode}` });
-  const want = { hidden: 'none', floating: 'floating', docked: 'docked' }[mode];
-  await waitFor(async () => (await sidebarMode(device)) === want, { timeoutMs: 10_000, label: `${device.name}: side bar ${mode}` });
+  }, mode, { label: `vault panel ${mode}` });
+  const want = mode === 'hidden' ? 'none' : 'docked';
+  await waitFor(async () => (await sidebarMode(device)) === want, { timeoutMs: 10_000, label: `${device.name}: vault panel ${mode}` });
   await sleep(350);
 }
 
-/** 'none', 'floating' or 'docked' from the DOM. */
+/** 'none' or 'docked' (on screen) from the DOM. */
 export function sidebarMode(device) {
   return withTimeout(device.page.evaluate(() => {
     const panel = document.querySelector('[data-sidebar-panel]');
-    if (!panel || panel.getClientRects().length === 0) return 'none';
-    return panel.hasAttribute('data-docked') ? 'docked' : 'floating';
-  }), 10_000, `${device.name}: side bar mode`);
+    return panel && panel.getClientRects().length > 0 ? 'docked' : 'none';
+  }), 10_000, `${device.name}: vault panel mode`);
 }
 
 /** Closes every session and waits until no tab is left. */
@@ -277,9 +268,9 @@ export function clearConnectionHistory(device) {
   return withTimeout(device.page.evaluate(source), 30_000, `${device.name}: clear connection history`);
 }
 
-/** Clicks the side bar footer's Home button (the Home dashboard tab). */
+/** Clicks the pinned Home tab (the Home dashboard). */
 export function openHome(device) {
-  return clickSelector(device, '[data-sidebar-panel] button[title="Home"]');
+  return clickSelector(device, `[data-cv-tab="${HOME_SESSION_ID}"]`);
 }
 
 /** In-page: clicks the twistie (B48, SELECTORS.treeTwistie) of `folder` unless `child` already shows. */

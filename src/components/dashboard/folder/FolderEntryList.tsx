@@ -1,12 +1,12 @@
 import { useEntryStore } from "../../../stores/entryStore";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { getEntryColor, getEntryIcon } from "../../entries/entryIcons";
-import { Badge, IconButton, ListRow } from "../../ui";
+import { EmptyState, Tag, IconButton, ListRow } from "../../ui";
 import { formatRelativeTime } from "../relativeTime";
 import { reachabilityText } from "../reachability/reachabilityCopy";
 import { isCheckable } from "../reachability/reachabilityTarget";
 import type { UseReachability } from "../reachability/useReachability";
-import { rowDescription, type FolderListItem } from "./folderList";
+import { rowDescriptionParts, type FolderListItem } from "./folderList";
 
 interface FolderEntryListProps {
   items: readonly FolderListItem[];
@@ -19,6 +19,17 @@ function openItem({ entry }: FolderListItem) {
   else void useEntryStore.getState().openEntry(entry.id);
 }
 
+/** The host in monospace, as every machine name is, then the subfolder path. */
+function RowDescription({ host, where }: { host: string | null; where: string | null }) {
+  return (
+    <>
+      {host && <span className="font-mono">{host}</span>}
+      {host && where && " · "}
+      {where}
+    </>
+  );
+}
+
 function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderListItem } & Omit<FolderEntryListProps, "items">) {
   const { entry } = item;
   const Icon = getEntryIcon(entry.entry_type, false, entry.icon);
@@ -26,22 +37,21 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
   const result = reachability.results[entry.id];
   const last = lastConnected.get(entry.id);
   const badge = result ? reachabilityText(result) : null;
-  const description = rowDescription(item);
+  const parts = rowDescriptionParts(item);
 
   return (
     <ListRow
       data-cv-folder-row={entry.id}
       onClick={() => openItem(item)}
       leading={<Icon size={16} stroke={1.5} className={color.className} style={color.style} />}
-      description={description ?? undefined}
-      // One-line rows take the two-line inset so every icon lines up in the mixed list.
-      className={description ? undefined : "gap-3! px-3!"}
+      description={parts.host || parts.where ? <RowDescription {...parts} /> : undefined}
+      wideInset
       meta={
         <>
           {badge && (
-            <Badge tone={badge.tone} title={badge.detail}>
+            <Tag tone={badge.tone} title={badge.detail}>
               {badge.badge}
-            </Badge>
+            </Tag>
           )}
           {/* A fixed-width time slot keeps the badges in one column. */}
           <span className="min-w-16 text-right">{last ? formatRelativeTime(last) : ""}</span>
@@ -73,7 +83,7 @@ function FolderEntryRow({ item, lastConnected, reachability }: { item: FolderLis
 /** The folder view's recursive entry list (docs/DASHBOARD.md 5). */
 export default function FolderEntryList({ items, lastConnected, reachability }: FolderEntryListProps) {
   if (items.length === 0) {
-    return <p className="py-6 text-center text-label text-ink-faint">No entries match your search</p>;
+    return <EmptyState compact title="No entries match your search" />;
   }
   return (
     <div className="space-y-px" data-cv-folder-list="">

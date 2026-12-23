@@ -16,7 +16,7 @@ import type { AcquireResult } from './session-client.js';
 import { Rollback } from './open-async.js';
 import type { OpenContext } from './open-deps.js';
 import { fileProblemError, VAULT_EXISTS_MESSAGE } from './open-errors.js';
-import { acquireLease, earlyInUseCheck, type CopySource } from './open-gate.js';
+import { acquireLease, earlyInUseCheck, refuseOpenHere, type CopySource } from './open-gate.js';
 import type { VaultLocation } from './open-location.js';
 import { verifyPrivatePassword } from './open-password.js';
 import type { OpenedPersonalVault } from './open-personal-vault.js';
@@ -52,6 +52,7 @@ function privateCopySource(ctx: OpenContext, salt: string | null): CopySource {
 /** Private vault: early check, password (PBKDF2 + verification token), acquire, then the existing in-place unlock. */
 export async function openPrivateVault(ctx: OpenContext, loc: VaultLocation): Promise<OpenedPersonalVault> {
   const file = await readPrivateLineage(ctx);
+  refuseOpenHere(ctx.deps, file.lineageId);
   await earlyInUseCheck(ctx, loc, { lineageId: file.lineageId, shared: false, claimState: null, local: null });
   verifyPrivatePassword(ctx, file.meta);
   const rollback = new Rollback(ctx.host.logger);

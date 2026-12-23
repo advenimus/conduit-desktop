@@ -22,10 +22,9 @@ import { showContextMenu, type PopupMenuItem } from "../contextMenu";
 const TOKENS: Record<string, string> = {
   "--c-overlay": "rgb(32, 33, 34)",
   "--c-overlay-border": "rgb(42, 43, 44)",
-  "--c-ink-secondary": "rgb(191, 191, 191)",
-  "--c-ink-muted": "rgb(157, 157, 157)",
-  "--c-menu-selection-bg": "rgba(14, 165, 233, 0.15)",
-  "--c-menu-selection-border": "color(srgb 0.054902 0.647059 0.913725)",
+  "--c-ink-secondary": "rgb(180, 180, 180)",
+  "--c-ink-muted": "rgb(140, 140, 140)",
+  "--c-menu-hover-bg": "rgba(255, 255, 255, 0.08)",
   "--c-danger": "rgb(244, 135, 113)",
   "--c-menu-danger-hover-bg": "color(srgb 0.956863 0.529412 0.443137 / 0.1)",
   "--c-divider": "rgb(42, 43, 44)",
@@ -122,10 +121,9 @@ describe("showContextMenu", () => {
     expect(lastPayload().colors).toEqual({
       overlay: "#202122",
       overlayBorder: "#2a2b2c",
-      inkSecondary: "#bfbfbf",
-      inkMuted: "#9d9d9d",
-      selectionBg: "#1d3540",
-      selectionBorder: "#0ea5e9",
+      inkSecondary: "#b4b4b4",
+      inkMuted: "#8c8c8c",
+      hoverBg: "#323334",
       danger: "#f48771",
       dangerHover: "#352b2a",
       divider: "#2a2b2c",
@@ -139,7 +137,7 @@ describe("showContextMenu", () => {
     await showContextMenu(0, 0, [{ id: "a", label: "A" }]);
     const colors = lastPayload().colors;
     expect(colors).not.toHaveProperty("dangerHover");
-    expect(colors.inkSecondary).toBe("#bfbfbf");
+    expect(colors.inkSecondary).toBe("#b4b4b4");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("--c-menu-danger-hover-bg"), expect.any(Error));
   });
 

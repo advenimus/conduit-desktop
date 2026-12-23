@@ -36,7 +36,7 @@ describe("MarkdownEditor (restyle)", () => {
     for (const title of titles) {
       const button = screen.getByTitle(title);
       expect(button).toHaveAttribute("aria-label", title);
-      expect(button).toHaveClass("size-5");
+      expect(button).toHaveClass("size-6");
     }
     expect(container.querySelector(".bg-well, .bg-raised\\/50, .border-conduit-500")).toBeNull();
   });

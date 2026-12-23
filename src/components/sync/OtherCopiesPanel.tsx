@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { IconSlot, Spinner } from "../ui";
+import { EmptyState, IconSlot, Spinner } from "../ui";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -50,7 +50,7 @@ function CopyRow({ copy, onDone }: { copy: CopyInfo; onDone: () => void }) {
       <IconSlot icon="file" className="mt-px shrink-0 text-ink-muted" />
       <div className="min-w-0 flex-1">
         <p data-cv-row-title="" className="truncate text-body text-ink" title={copy.path}>{copy.name}</p>
-        <p data-cv-row-detail="" className="text-label text-ink-muted">{spec.text(copy)}</p>
+        <p data-cv-row-detail="" className="text-meta text-ink-muted">{spec.text(copy)}</p>
       </div>
       <div className="flex shrink-0 gap-2">
         {spec.actions.map((a) => (
@@ -105,7 +105,7 @@ export default function OtherCopiesPanel() {
       ) : loadFailed ? (
         <LoadFailed what="the copies" onRetry={() => void load(true)} />
       ) : copies.length === 0 ? (
-        <p>No other copies in this vault's folder.</p>
+        <EmptyState compact flush title="No other copies in this vault's folder" />
       ) : (
         <div>{copies.map((c) => <CopyRow key={c.path} copy={c} onDone={() => void load(false)} />)}</div>
       )}

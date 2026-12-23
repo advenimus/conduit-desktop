@@ -14,9 +14,9 @@ export const MENU_METRICS = {
   /** Panels are as wide as their longest label needs, within these bounds; longer labels ellipsize. */
   minWidth: 220,
   maxWidth: 320,
-  row: 24,
-  separator: 11,
-  header: 24,
+  row: 28,
+  separator: 9,
+  header: 28,
   padding: 4,
   border: 1,
   /** Transparent space around the visible menu that its shadow draws into. */
@@ -41,8 +41,7 @@ export interface MenuColors {
   overlayBorder: string;
   inkSecondary: string;
   inkMuted: string;
-  selectionBg: string;
-  selectionBorder: string;
+  hoverBg: string;
   danger: string;
   dangerHover: string;
   divider: string;
@@ -53,10 +52,9 @@ export const MODERN_MENU_COLORS: Readonly<Record<'dark' | 'light', Readonly<Menu
   dark: {
     overlay: '#202122',
     overlayBorder: '#2a2b2c',
-    inkSecondary: '#bfbfbf',
-    inkMuted: '#9d9d9d',
-    selectionBg: '#1d3540',
-    selectionBorder: '#0ea5e9',
+    inkSecondary: '#b4b4b4',
+    inkMuted: '#8c8c8c',
+    hoverBg: '#323334',
     danger: '#f48771',
     dangerHover: '#352b2a',
     divider: '#2a2b2c',
@@ -64,10 +62,9 @@ export const MODERN_MENU_COLORS: Readonly<Record<'dark' | 'light', Readonly<Menu
   light: {
     overlay: '#fafafd',
     overlayBorder: '#e4e5e6',
-    inkSecondary: '#202020',
-    inkMuted: '#606060',
-    selectionBg: '#e2f2fb',
-    selectionBorder: '#0ea5e9',
+    inkSecondary: '#4a4a4a',
+    inkMuted: '#6b6b6b',
+    hoverBg: '#e6e6e9',
     danger: '#ad0707',
     dangerHover: '#f2e2e4',
     divider: '#f0f1f2',
@@ -125,8 +122,7 @@ export function menuColors(colors: unknown, theme: unknown): MenuColors {
     overlayBorder: pick('overlayBorder'),
     inkSecondary: pick('inkSecondary'),
     inkMuted: pick('inkMuted'),
-    selectionBg: pick('selectionBg'),
-    selectionBorder: pick('selectionBorder'),
+    hoverBg: pick('hoverBg'),
     danger: pick('danger'),
     dangerHover: pick('dangerHover'),
     divider: pick('divider'),
@@ -221,7 +217,7 @@ export function estimateTextWidth(text: string, fontPx: number): number {
 
 function rowWidth(row: MenuRow, reserveIcon: boolean): number {
   if (row.kind === 'separator') return 0;
-  if (row.kind === 'header') return HEADER_CHROME + estimateTextWidth(row.label, 11);
+  if (row.kind === 'header') return HEADER_CHROME + estimateTextWidth(row.label, 12);
   return ITEM_CHROME + (reserveIcon ? SLOT : 0) + estimateTextWidth(row.label, 13) + (row.kind === 'submenu' ? SLOT : 0);
 }
 
@@ -305,10 +301,9 @@ function menuCss(c: MenuColors, platform: NodeJS.Platform): string {
     `*{margin:0;padding:0;box-sizing:border-box${smoothing}}`,
     'html,body{width:100%;height:100%;background:transparent;overflow:hidden}',
     `body{position:relative;font-family:${FONT_STACK};cursor:default;user-select:none;-webkit-user-select:none}`,
-    `.m,.sm{position:absolute;padding:${MENU_METRICS.padding}px 0;background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:8px;box-shadow:0 0 12px rgba(0,0,0,.14)}`,
-    `.i{display:flex;align-items:center;height:24px;margin:0 4px;padding:0 8px;border-radius:6px;gap:8px;font-size:13px;line-height:24px;color:${c.inkSecondary};white-space:nowrap}`,
-    `.i.o{background:${c.selectionBg}}`,
-    `.i.a{background:${c.selectionBg};outline:1px solid ${c.selectionBorder};outline-offset:-1px}`,
+    `.m,.sm{position:absolute;padding:${MENU_METRICS.padding}px 0;background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:10px;box-shadow:0 0 12px rgba(0,0,0,.14)}`,
+    `.i{display:flex;align-items:center;height:28px;margin:0 4px;padding:0 8px;border-radius:6px;gap:8px;font-size:13px;line-height:28px;color:${c.inkSecondary};white-space:nowrap}`,
+    `.i.o,.i.a{background:${c.hoverBg}}`,
     `.i.d{color:${c.danger}}`,
     `.i.d.a{background:${c.dangerHover}}`,
     '.l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}',
@@ -316,8 +311,8 @@ function menuCss(c: MenuColors, platform: NodeJS.Platform): string {
     `.i.d .ic{color:${c.danger}}`,
     `.ch{display:flex;flex-shrink:0;width:16px;height:16px;align-items:center;justify-content:center;color:${c.inkMuted}}`,
     '.ch:empty::after{content:"";width:5px;height:5px;margin-left:-3px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg)}',
-    `.hd{height:24px;padding:0 12px;font-size:11px;font-weight:600;line-height:24px;color:${c.inkMuted};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
-    `.sep{height:1px;margin:5px 0;background:${c.divider}}`,
+    `.hd{height:28px;padding:0 12px;font-size:12px;font-weight:600;line-height:28px;color:${c.inkMuted};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
+    `.sep{height:1px;margin:4px 0;background:${c.divider}}`,
   ].join('\n');
 }
 

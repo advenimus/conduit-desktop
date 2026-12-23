@@ -15,7 +15,7 @@ Major dependency upgrades to resolve remaining moderate vulnerabilities and mode
 | 4 | react, react-dom, @types/react* | 18.x | 19.x | Done |
 | 5 | eslint, typescript-eslint | 8.x / 7.x | 10.0.2 / 8.56.1 | Done |
 | 6 | electron | 34.x | 35.7.5 | Done |
-| 7 | electron, better-sqlite3, nan (override) | 41.10.4 / 12.8.0 / 2.26.2 | 44.4.5 / 13.0.3 / 2.29.0 | Done |
+| 7 | electron, better-sqlite3, nan (override) | 41.10.4 / 12.8.0 / 2.26.2 | 44.13.3 / 13.0.3 / 2.29.0 | Done |
 
 ## Verification Gate (after each phase)
 
@@ -74,9 +74,9 @@ Electron 41 reached end of life on 2026-08-25. 44 is supported until 2027-03-02.
 - Linux: `roundedCorners: false` on the frameless transparent windows, since Electron 43 rounds frameless windows by default.
 - CI and CONTRIBUTING move to Node 22 (Electron and better-sqlite3 13 require it).
 - Linux native builds need GCC 13+ (or a Clang with `std::source_location`): the Electron 42+ V8 headers use an attribute placement GCC 12 rejects, which breaks nan addons such as `cpu-features` (electron/electron#53284). `ubuntu-latest` (24.04, GCC 13) is fine. On an older toolchain, set `CXXFLAGS=-UV8_DEPRECATION_WARNINGS` for that job.
-- Accepted behavior changes: macOS 13+ is required (44); file dialogs without `defaultPath` open in Downloads (43).
+- Accepted behavior changes: macOS 13+ is required (44), and the app asks for 13.5 or later because the agent helper's Node does (`mac.minimumSystemVersion` in `electron-builder.yml`); file dialogs without `defaultPath` open in Downloads (43).
 - Follow-ups in the same pass: `sharp` 0.35.4 (fixes GHSA-rgj7-g3m4-5g8c) and `electron-builder` 26.16.1 (fixes `CSC_LINK` keychain signing on macOS 27, #10066; npm's `latest` tag still points at 26.15.x, so the range is pinned to `^26.16.1`). `scripts/afterPack.cjs` now drops other platforms' prebuilt native binaries (`scripts/prune-native-prebuilds.cjs`), which more than offsets Electron 44's larger framework.
-- Next: `safeStorage` sync methods are deprecated in 45 and removed in 46. The async API exists from 42.
+- `safeStorage` sync methods are deprecated in 45 and removed in 46. Every caller now goes through `electron/services/secure-store/secure-store.ts` on the async API (`encryptStringAsync`, `decryptStringAsync`, `isAsyncEncryptionAvailable`), and `no-sync-secure-store.test.ts` fails if a sync call comes back. Checked on macOS with Electron 44.4.5: both APIs write the same `v10` format under the same Keychain key, each reads the other's bytes, so files saved by older builds open unchanged and nothing is migrated. When `decryptStringAsync` reports `shouldReEncrypt` (the OS store moved to a new key), the caller writes the newly sealed bytes back. `getSelectedStorageBackend` is not deprecated and is still used for the Linux keyring check.
 
 ## Rollback
 

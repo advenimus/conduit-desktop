@@ -8,7 +8,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { encryptForLocalBackup, decryptFromLocalBackup } from './local-backup-crypto.js';
-import { readBackupBytes, type SnapshotWriter } from './backup-snapshot.js';
+import { readBackupBytes, type BackupSource, type SnapshotWriter } from './backup-snapshot.js';
+import { inTurn } from '../in-turn.js';
 import { AppState } from '../state.js';
 
 /** Debounce delay after last mutation before writing backup (ms). */
@@ -29,6 +30,25 @@ const LEGACY_CHAT_PREFIX = 'conduit-chat-';
 /** Encrypted file extension. */
 const ENC_EXT = '.enc';
 
+/** A backup named before each vault's backups carried its vault id: listed for every vault. */
+const UNNAMED_VAULT_BACKUP_RE = /^conduit-vault-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.enc$/;
+const MAX_FILE_VAULT_ID_LENGTH = 64;
+
+/** The vault id as it goes in a file name (vault_meta is file content, so never trusted as a path). */
+function fileVaultId(vaultId: string): string {
+  return vaultId.replace(/[^A-Za-z0-9-]/g, '_').slice(0, MAX_FILE_VAULT_ID_LENGTH);
+}
+
+/** Whether `folder` already holds backups named for this vault id (the unnamed ones of older builds do not count). */
+export function folderHasBackupsOf(folder: string, vaultId: string): boolean {
+  const prefix = `${VAULT_PREFIX}${fileVaultId(vaultId)}-`;
+  try {
+    return fs.readdirSync(folder).some((name) => name.startsWith(prefix) && name.endsWith(ENC_EXT));
+  } catch {
+    return false;
+  }
+}
+
 export type LocalBackupStatus = 'idle' | 'backing-up' | 'backed-up' | 'error' | 'disabled';
 
 export interface LocalBackupState {
@@ -48,9 +68,19 @@ export interface LocalBackupEntry {
   type: 'vault';
 }
 
+export type LocalBackupNotify = (state: LocalBackupState) => void;
+
+export const LOCAL_BACKUP_STATE_EVENT = 'local-backup:state-changed';
+
+function sendToMainWindow(state: LocalBackupState): void {
+  AppState.getInstance().getMainWindow()?.webContents.send(LOCAL_BACKUP_STATE_EVENT, state);
+}
+
 export class LocalBackupService {
   private masterPasswordBuf: Buffer | null = null;
   private vaultPath: string | null = null;
+  /** Names this vault's backup files, so vaults sharing a folder never replace each other's. */
+  private filePrefix = VAULT_PREFIX;
   private snapshot: SnapshotWriter | null = null;
   private enabled = false;
   private backupPath: string | null = null;
@@ -59,6 +89,8 @@ export class LocalBackupService {
   private pruneTimer: ReturnType<typeof setInterval> | null = null;
   private backingUp = false;
   private pendingMutation = false;
+  /** Of two backups at once, the one that read the vault last is also written last. */
+  private readonly encryptInTurn = inTurn();
 
   private state: LocalBackupState = {
     status: 'disabled',
@@ -69,12 +101,16 @@ export class LocalBackupService {
     retentionDays: 30,
   };
 
+  /** `notify` tells the window about state changes (default: always the main window). */
+  constructor(private readonly notify: LocalBackupNotify = sendToMainWindow) {}
+
   /**
    * Configure the local backup service after vault unlock. `snapshot` (vaults the sync engine
    * manages) backs up a snapshot of the working copy instead of reading `vaultPath`.
    */
   configure(opts: {
     masterPassword: string;
+    vaultId?: string | null;
     vaultPath: string;
     enabled: boolean;
     backupPath: string | null;
@@ -84,6 +120,7 @@ export class LocalBackupService {
     if (this.masterPasswordBuf) this.masterPasswordBuf.fill(0);
     this.masterPasswordBuf = Buffer.from(opts.masterPassword, 'utf-8');
     this.vaultPath = opts.vaultPath;
+    this.filePrefix = opts.vaultId ? `${VAULT_PREFIX}${fileVaultId(opts.vaultId)}-` : VAULT_PREFIX;
     this.snapshot = opts.snapshot ?? null;
     this.enabled = opts.enabled;
     this.backupPath = opts.backupPath;
@@ -177,9 +214,7 @@ export class LocalBackupService {
     await this.doBackup();
   }
 
-  /**
-   * List all backup files in the backup directory.
-   */
+  /** This vault's backup files in the backup directory, and those named before vaults were. */
   listBackups(): LocalBackupEntry[] {
     if (!this.backupPath) return [];
 
@@ -190,8 +225,7 @@ export class LocalBackupService {
       const entries: LocalBackupEntry[] = [];
 
       for (const name of files) {
-        if (!name.endsWith(ENC_EXT)) continue;
-        if (!name.startsWith(VAULT_PREFIX)) continue;
+        if (!this.isOwnBackup(name)) continue;
 
         const fullPath = path.join(this.backupPath, name);
         try {
@@ -236,7 +270,7 @@ export class LocalBackupService {
    * Restore vault from a local backup file.
    * Returns the decrypted raw vault bytes.
    */
-  restoreFromLocalBackup(backupFilePath: string, masterPassword: string): Buffer {
+  async restoreFromLocalBackup(backupFilePath: string, masterPassword: string): Promise<Buffer> {
     const blob = fs.readFileSync(backupFilePath);
     return decryptFromLocalBackup(blob, masterPassword);
   }
@@ -270,11 +304,10 @@ export class LocalBackupService {
 
       const now = new Date();
       const ts = this.formatTimestamp(now);
-      const masterPassword = masterPasswordBuf.toString('utf-8');
 
-      const vaultBuffer = await readBackupBytes({ vaultPath, snapshot });
-      const encryptedVault = encryptForLocalBackup(vaultBuffer, masterPassword);
-      const vaultFilename = `${VAULT_PREFIX}${ts}${ENC_EXT}`;
+      const encryptedVault = await this.encryptInTurn(() => this.encryptVault({ vaultPath, snapshot }, masterPasswordBuf));
+      if (encryptedVault === null) return;
+      const vaultFilename = `${this.filePrefix}${ts}${ENC_EXT}`;
       this.atomicWrite(path.join(backupDir, vaultFilename), encryptedVault);
 
       const nowStr = now.toISOString();
@@ -303,6 +336,22 @@ export class LocalBackupService {
         }, DEBOUNCE_MS);
       }
     }
+  }
+
+  /** The vault as its backup file; null when the vault locked, or its password changed, meanwhile. */
+  private async encryptVault(source: BackupSource, masterPasswordBuf: Buffer): Promise<Buffer | null> {
+    const vaultBuffer = await readBackupBytes(source);
+    if (this.passwordReplaced(masterPasswordBuf)) return null;
+    const encrypted = await encryptForLocalBackup(vaultBuffer, masterPasswordBuf.toString('utf-8'));
+    return this.passwordReplaced(masterPasswordBuf) ? null : encrypted;
+  }
+
+  /** Whether the vault locked, or its password changed, since a backup took `masterPasswordBuf`; an open vault is then backed up again. */
+  private passwordReplaced(masterPasswordBuf: Buffer): boolean {
+    if (this.masterPasswordBuf === masterPasswordBuf) return false;
+    console.warn('[local-backup] Backup skipped: the vault locked or its password changed');
+    this.pendingMutation = true;
+    return true;
   }
 
   private async pruneOldBackups(): Promise<void> {
@@ -357,6 +406,11 @@ export class LocalBackupService {
     }
   }
 
+  private isOwnBackup(name: string): boolean {
+    if (!name.endsWith(ENC_EXT)) return false;
+    return name.startsWith(this.filePrefix) || UNNAMED_VAULT_BACKUP_RE.test(name);
+  }
+
   private atomicWrite(filePath: string, data: Buffer): void {
     const tmpPath = filePath + '.tmp';
     fs.writeFileSync(tmpPath, data);
@@ -385,10 +439,7 @@ export class LocalBackupService {
   }
 
   private notifyRenderer(): void {
-    const win = AppState.getInstance().getMainWindow();
-    if (win) {
-      win.webContents.send('local-backup:state-changed', this.state);
-    }
+    this.notify(this.state);
   }
 
   private clearDebounce(): void {

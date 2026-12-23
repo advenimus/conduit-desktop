@@ -3,14 +3,22 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { REPO } from './run-context.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const LAUNCHER_MAIN = `import fs from 'node:fs';
 import cp from 'node:child_process';
 import os from 'node:os';
-import { syncBuiltinESMExports } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { BrowserWindow, View, app, globalShortcut, ipcMain } from 'electron';
+import { BrowserWindow, Notification, Tray, View, app, globalShortcut, ipcMain, powerMonitor } from 'electron';
+import { clockFromLaunchEnv } from './movable-clock.mjs';
+import { installProviderRedirect } from './provider-redirect.mjs';
+import { installRealProviderHome } from './real-provider-home.mjs';
+import { installFakeTouchId } from './fake-touch-id.mjs';
+import { installFixedIdle } from './fixed-idle.mjs';
 
 const appData = process.env.CV_APPDATA;
 const mainJs = process.env.CV_MAIN_JS;
@@ -62,9 +70,26 @@ if (process.env.CV_HOSTNAME) {
   cp.execFileSync = (file, args, options) =>
     String(file).endsWith('scutil') && Array.isArray(args) && args.includes('ComputerName') ? \`\${fixed}\\n\` : execFileSync(file, args, options);
 }
+// The system idle time starts at 0 instead of the real machine's, so an idle lock or an inactive
+// lease never depends on whether someone is at the Mac; the harness sets it with stubSystemIdle.
+globalThis.__cvIdle = installFixedIdle(powerMonitor);
 const execSync = cp.execSync;
 cp.execSync = (command, options) =>
   typeof command === 'string' && command.startsWith('ps -axww') ? '' : execSync(command, options);
+// CV_PROVIDER_STAND_INS=<bin folder>: every start of claude or codex runs the stand-in there instead.
+globalThis.__cvProviderSpawns = [];
+// Code the harness runs in the main process cannot import() by itself (it is evaluated, not loaded).
+globalThis.__cvImport = (specifier) => import(specifier);
+// node-pty is loaded here, before the app imports it, so the app's terminal chats get the patched spawn.
+const pty = process.env.CV_PROVIDER_STAND_INS ? createRequire(mainJs)('node-pty') : null;
+if (installProviderRedirect(cp, process.env.CV_PROVIDER_STAND_INS, globalThis.__cvProviderSpawns, pty)) {
+  process.env.PATH = \`\${process.env.CV_PROVIDER_STAND_INS}:\${process.env.PATH ?? ''}\`;
+}
+// CV_REAL_PROVIDER_HOME=<home> (opt-in real-providers suite only): the installed claude and codex start with that HOME.
+if (process.env.CV_REAL_PROVIDER_HOME && process.env.CV_PROVIDER_STAND_INS) throw new Error('CV_REAL_PROVIDER_HOME and CV_PROVIDER_STAND_INS cannot both be set');
+installRealProviderHome(cp, process.env.CV_REAL_PROVIDER_HOME, globalThis.__cvProviderSpawns);
+// CV_FAKE_TOUCH_ID=success|cancelled: Touch ID answers so with no OS prompt; __cvTouchId.prompts lists each one.
+globalThis.__cvTouchId = installFakeTouchId(cp, process.env.CV_FAKE_TOUCH_ID);
 syncBuiltinESMExports();
 
 // Toast recorder for the harness: the renderer pushes every toast list to the overlay window over
@@ -79,6 +104,52 @@ ipcMain.on('overlay:push-state', (_event, state) => {
     rec.log.push({ id: t.id, type: t.type, title: t.title, message: t.message ?? null, actions: (t.actions ?? []).map((a) => a.label), at: Date.now() });
   }
 });
+
+// CV_HOLD_IPC=<channel>[,<channel>] holds those invoke channels until __cvReleaseIpc(channel), so a
+// screen that lasts only while a call runs (an opening screen) stays up for the harness to see.
+const heldChannels = new Map((process.env.CV_HOLD_IPC ?? '').split(',').filter(Boolean).map((c) => {
+  let release = () => {};
+  const gate = new Promise((resolve) => (release = resolve));
+  return [c, { gate, release }];
+}));
+if (heldChannels.size > 0) {
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, listener) => {
+    const held = heldChannels.get(channel);
+    return handle(channel, held ? async (...args) => { await held.gate; return listener(...args); } : listener);
+  };
+}
+globalThis.__cvReleaseIpc = (channel) => heldChannels.get(channel)?.release();
+
+// CV_CLOCK=<offset ms> gives the main process a wall clock the harness moves with __cvClock.advance(ms).
+// Without it Date is left alone. This file is the harness's own app, never part of a packaged build.
+globalThis.__cvClock = clockFromLaunchEnv(globalThis, process.env);
+
+// The tray the app made, its menu and tooltip, so the harness can read it and click its items.
+globalThis.__cvTray = { tray: null, menu: null, toolTip: null, title: null };
+for (const [method, key] of [['setContextMenu', 'menu'], ['popUpContextMenu', 'menu'], ['setToolTip', 'toolTip'], ['setTitle', 'title']]) {
+  const original = Tray.prototype[method];
+  Tray.prototype[method] = function recordTray(value, ...rest) {
+    globalThis.__cvTray.tray = this;
+    if (value !== undefined) globalThis.__cvTray[key] = value;
+    return original.call(this, value, ...rest);
+  };
+}
+
+// Desktop notifications the app shows, so the harness reads them and clicks their buttons. They reach
+// the screen only with CV_SHOW_NOTIFICATIONS=1, so test devices do not fill Notification Center.
+globalThis.__cvNotifications = [];
+const showNotification = Notification.prototype.show;
+const closeNotification = Notification.prototype.close;
+Notification.prototype.show = function recordNotification(...rest) {
+  globalThis.__cvNotifications.push({ notice: this, title: this.title, body: this.body, actions: (this.actions ?? []).map((a) => a.text), closed: false });
+  if (process.env.CV_SHOW_NOTIFICATIONS === '1') return showNotification.call(this, ...rest);
+};
+Notification.prototype.close = function recordClose(...rest) {
+  const rec = globalThis.__cvNotifications.find((r) => r.notice === this);
+  if (rec) rec.closed = true;
+  return closeNotification.call(this, ...rest);
+};
 
 // Popup menus and the picker close when they lose focus, and a test device is rarely the active app,
 // so a device launched with CV_KEEP_POPUPS=1 keeps them open until the harness closes them.
@@ -162,6 +233,11 @@ export function writeLauncher(root, { version }) {
   const pkg = { name: 'conduit', version, private: true, type: 'module', main: 'main.mjs' };
   fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
   fs.writeFileSync(path.join(dir, 'main.mjs'), LAUNCHER_MAIN);
+  fs.copyFileSync(path.join(HERE, 'movable-clock.mjs'), path.join(dir, 'movable-clock.mjs'));
+  fs.copyFileSync(path.join(HERE, 'provider-redirect.mjs'), path.join(dir, 'provider-redirect.mjs'));
+  fs.copyFileSync(path.join(HERE, 'real-provider-home.mjs'), path.join(dir, 'real-provider-home.mjs'));
+  fs.copyFileSync(path.join(HERE, 'fake-touch-id.mjs'), path.join(dir, 'fake-touch-id.mjs'));
+  fs.copyFileSync(path.join(HERE, 'fixed-idle.mjs'), path.join(dir, 'fixed-idle.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));
   // The RDP engine looks for its helper under <appPath>/freerdp-helper/bundle.

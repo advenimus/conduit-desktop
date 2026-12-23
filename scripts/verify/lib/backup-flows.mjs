@@ -1,5 +1,5 @@
-// Settings > Backup: local backup (enable with a folder, Backup Now, list), the local restore (IPC
-// only: the app has no screen for it), cloud backup (Pro: enable, Back Up Now) and the Backup
+// Settings > Backup: local backup (enable with a folder, Back up now, list), the local restore (IPC
+// only: the app has no screen for it), cloud backup (Pro: enable, Upload now) and the Backup
 // Manager restore, which shows the "Restore from backup" preview for a synced vault
 // (sync-panels.mjs rollBackFromPreview / restoreAsNewVaultFromPreview).
 
@@ -48,7 +48,7 @@ export async function enableLocalBackup(device, folder, { timeoutMs = 60_000 } =
   if (before?.enabled && before.backupPath === folder) return before;
   if (before?.enabled) throw new Error(`${device.name}: local backup is already on in another folder (${before.backupPath})`);
   await stubDialogs(device, { open: folder });
-  await clickToggle(device, 'Local Backup');
+  await clickToggle(device, 'Local backup');
   return waitFor(async () => {
     const s = await localBackupState(device);
     const files = s?.enabled && s.backupPath === folder ? await listLocalBackups(device) : [];
@@ -57,13 +57,13 @@ export async function enableLocalBackup(device, folder, { timeoutMs = 60_000 } =
 }
 
 /**
- * Settings > Backup > [Backup Now]; resolves with the backup list once a newer backup finished.
+ * Settings > Backup > [Back up now]; resolves with the backup list once a newer backup finished.
  * Files are named to the second, so a backup in the same second replaces the previous file.
  */
 export async function localBackupNow(device, { timeoutMs = 60_000 } = {}) {
   await backupTab(device);
   const before = (await localBackupState(device))?.lastBackedUpAt ?? null;
-  await clickText(device, 'Backup Now', { exact: true, selector: `${SETTINGS_ROOT} button` });
+  await clickText(device, 'Back up now', { exact: true, selector: `${SETTINGS_ROOT} button` });
   await waitFor(async () => {
     const s = await localBackupState(device);
     if (s?.status === 'error') throw new Error(`local backup failed: ${s.error}`);
@@ -79,7 +79,7 @@ function readBackupRowsInPage(root, cv) {
   return cv.pickAll(list, S.backupRow).map((r) => ({ name: read(r, S.backupName), meta: read(r, S.backupMeta) }));
 }
 
-/** The "Backup Files (N)" list as the Backup tab shows it: [{name, meta}]. */
+/** The backup files list as the Backup tab shows it: [{name, meta}]. */
 export async function localBackupRows(device) {
   await backupTab(device);
   return evaluateIn(device, readBackupRowsInPage, SETTINGS_ROOT, { label: 'read backup rows' });
@@ -115,7 +115,7 @@ export async function openLocalRestorePreview(device, backupFilePath, masterPass
 function readCloudSectionInPage(root, cv) {
   const { S } = cv;
   const scope = document.querySelector(root);
-  const label = [...(scope?.querySelectorAll('label') ?? [])].find((l) => l.innerText.trim() === 'Cloud Backup');
+  const label = [...(scope?.querySelectorAll('label') ?? [])].find((l) => l.innerText.trim() === 'Cloud backup');
   const section = label ? cv.pickClosest(label, scope, S.cloudBackupSection) : null;
   if (!section) return null;
   const toggle = cv.pickOne(cv.pickClosest(label, scope, S.toggleRow), S.toggle);
@@ -138,14 +138,14 @@ export async function cloudBackupSection(device) {
 /** Clicks the Cloud Backup toggle once, whatever its state; returns 'clicked', 'disabled', 'no label' or 'no toggle'. */
 export async function pressCloudBackupToggle(device) {
   await backupTab(device);
-  return evaluateIn(device, clickToggleInPage, { root: SETTINGS_ROOT, label: 'Cloud Backup' }, { label: 'press Cloud Backup' });
+  return evaluateIn(device, clickToggleInPage, { root: SETTINGS_ROOT, label: 'Cloud backup' }, { label: 'press Cloud Backup' });
 }
 
 /** Settings > Backup > Cloud Backup toggle off (when on); waits until cloud backup is off. */
 export async function disableCloudBackup(device, { timeoutMs = 30_000 } = {}) {
   await backupTab(device);
   if (!(await cloudBackupState(device))?.enabled) return cloudBackupState(device);
-  await clickToggle(device, 'Cloud Backup');
+  await clickToggle(device, 'Cloud backup');
   return waitFor(async () => {
     const s = await cloudBackupState(device);
     return s && !s.enabled ? s : null;
@@ -163,18 +163,18 @@ export async function enableCloudBackup(device, { timeoutMs = 60_000 } = {}) {
   await backupTab(device);
   const before = await cloudBackupState(device);
   if (before?.enabled) return before;
-  await clickToggle(device, 'Cloud Backup');
+  await clickToggle(device, 'Cloud backup');
   return waitFor(async () => {
     const s = await cloudBackupState(device);
     return s?.enabled ? s : null;
   }, { timeoutMs, intervalMs: 500, label: `${device.name}: cloud backup on` });
 }
 
-/** Settings > Backup > [Back Up Now]; waits for a newer upload (status synced, later lastSyncedAt). */
+/** Settings > Backup > [Upload now]; waits for a newer upload (status synced, later lastSyncedAt). */
 export async function cloudBackupNow(device, { timeoutMs = 90_000 } = {}) {
   await backupTab(device);
   const before = (await cloudBackupState(device))?.lastSyncedAt ?? null;
-  await clickText(device, 'Back Up Now', { exact: true, selector: `${SETTINGS_ROOT} button` });
+  await clickText(device, 'Upload now', { exact: true, selector: `${SETTINGS_ROOT} button` });
   return waitFor(async () => {
     const s = await cloudBackupState(device);
     const newer = s?.lastSyncedAt && s.lastSyncedAt !== before;
@@ -185,10 +185,10 @@ export async function cloudBackupNow(device, { timeoutMs = 90_000 } = {}) {
 /** cloud_backup_list_all: [{path, vaultId, vaultName, created_at, size}]. */
 export const listCloudBackups = (device) => invoke(device, 'cloud_backup_list_all');
 
-/** Settings > Backup > [Manage Backups...] (shown once a cloud backup exists). */
+/** Settings > Backup > [Manage backups...] (shown once a cloud backup exists). */
 export async function openBackupManager(device) {
   await backupTab(device);
-  await clickText(device, 'Manage Backups...', { exact: true, selector: `${SETTINGS_ROOT} button` });
+  await clickText(device, 'Manage backups...', { exact: true, selector: `${SETTINGS_ROOT} button` });
   // B25: the Backup Manager panel carries data-cv-backup-manager.
   await waitFor(() => withTimeout(device.page.evaluate((css) => document.querySelector(css) !== null, MANAGER_ROOT), 10_000, 'find Backup Manager'), { timeoutMs: 15_000, label: `${device.name}: Backup Manager` });
 }
@@ -204,5 +204,5 @@ export async function restoreFromBackupManager(device, masterPassword, { index =
 }
 
 export async function closeBackupManager(device) {
-  await clickText(device, 'Close', { exact: true, selector: `${MANAGER_ROOT} button` });
+  await clickText(device, 'Done', { exact: true, selector: `${MANAGER_ROOT} button` });
 }

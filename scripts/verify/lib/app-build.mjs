@@ -23,8 +23,8 @@ function removeCompiledTests(dir) {
 }
 
 /**
- * Compiles electron/ into .verify/<runId>/dist-electron (inside the repo so node_modules resolve)
- * and mcp/ into mcp/dist, the path the MCP client and the app use. Returns the main.js path.
+ * Compiles electron/ into .verify/<runId>/dist-electron (inside the repo so node_modules resolve),
+ * mcp/ into mcp/dist, and the agent helper the MCP client and the app use. Returns the main.js path.
  */
 export async function buildForRun(run) {
   const outDir = path.join(run.runDir, 'dist-electron');
@@ -42,6 +42,13 @@ export async function buildForRun(run) {
   // tsc emits the unit tests too; vitest must never pick up copies from a run directory.
   removeCompiledTests(outDir);
   await runCommand('npx', ['tsc'], { cwd: path.join(REPO, 'mcp'), env: buildEnv(), logFile, timeoutMs: 5 * 60_000, label: 'tsc mcp' });
+  await runCommand(process.execPath, [path.join(REPO, 'scripts', 'agent-helper', 'build.mjs')], {
+    cwd: REPO,
+    env: buildEnv(),
+    logFile,
+    timeoutMs: 5 * 60_000,
+    label: 'agent helper',
+  });
   // Dev builds read tray icons and window icons from <dist-electron>/../resources and ../build.
   for (const dir of ['resources', 'build']) {
     const link = path.join(run.runDir, dir);
@@ -52,19 +59,25 @@ export async function buildForRun(run) {
   return mainJs;
 }
 
+// A reload of the page drops the app's state (an open dialog, say), so nothing may cause one mid-run.
 // The dependency scan runs on every run (optimizeDeps.force): a kept cache skips it, so an import added
-// since the last run is first met mid-scenario, and Vite then reloads the page and drops the app's state.
-function writeViteConfig(run, port) {
+// since the last run is first met mid-scenario, and Vite then reloads the page. Nothing is watched
+// (watch null; mergeConfig skips nulls, so it is set after the merge): a change to the checkout during
+// a run, such as a merge, would reload the page too. The renderer stays as the run started, like the
+// main process compiled for it.
+export function writeViteConfig(run, port) {
   const file = path.join(run.runDir, 'vite.config.mjs');
   const cacheDir = path.join(VERIFY_DIR, 'vite-cache');
   fs.writeFileSync(file, `import { mergeConfig } from 'vite';
 import base from ${JSON.stringify(path.join(REPO, 'vite.config.ts'))};
 
-export default mergeConfig(base, {
+const config = mergeConfig(base, {
   cacheDir: ${JSON.stringify(cacheDir)},
   optimizeDeps: { force: true },
-  server: { port: ${port}, strictPort: true, watch: { ignored: ['**/.verify/**'] } },
+  server: { port: ${port}, strictPort: true },
 });
+config.server.watch = null;
+export default config;
 `);
   return file;
 }

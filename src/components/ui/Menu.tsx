@@ -3,6 +3,7 @@ import { cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 import { useMergedRef } from "./refs";
 import { enabledItems, rovingIndex } from "./roving";
+import { SECTION_LABEL_CLASS } from "./Text";
 
 interface MenuContextValue {
   close: () => void;
@@ -10,19 +11,19 @@ interface MenuContextValue {
 
 const MenuContext = createContext<MenuContextValue | null>(null);
 
-const ITEM_SELECTOR = "[role=menuitem]";
+const ITEM_SELECTOR = "[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]";
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const TYPEAHEAD_RESET_MS = 500;
 
 export interface MenuProps extends ComponentPropsWithRef<"div"> {
   /** Called after an item is chosen (unless the item keeps the menu open). */
   onClose?: () => void;
-  /** Focus the first item when the menu mounts (default). */
+  /** Focus the checked item when the menu mounts, else the first (default). */
   autoFocus?: boolean;
 }
 
 /**
- * DOM menu (spec 4.10), rendered inside a Popover (padding={false}). Up, Down, Home, End and typeahead
+ * DOM menu (spec 4.10): 28px items with a 6px radius and the neutral hover, rendered inside a Popover (padding={false}). Up, Down, Home, End and typeahead
  * move between items; Enter and Space are the buttons' own; Escape belongs to the Popover's layer.
  */
 export function Menu({ onClose, autoFocus = true, className, children, onKeyDown, ref, ...rest }: MenuProps) {
@@ -31,8 +32,10 @@ export function Menu({ onClose, autoFocus = true, className, children, onKeyDown
   const typeahead = useRef({ text: "", at: 0 });
 
   useLayoutEffect(() => {
-    if (autoFocus) enabledItems(menuRef.current, ITEM_SELECTOR)[0]?.focus();
-    // Only on mount: later renders must not pull focus back to the first item.
+    if (!autoFocus) return;
+    const items = enabledItems(menuRef.current, ITEM_SELECTOR);
+    (items.find((item) => item.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
+    // Only on mount: later renders must not pull focus back.
   }, []);
 
   const moveByTypeahead = (key: string, items: HTMLElement[], current: number) => {
@@ -79,17 +82,21 @@ export interface MenuItemProps extends Omit<ComponentPropsWithRef<"button">, "on
   danger?: boolean;
   /** Keep the menu open after this item runs (toggles). */
   keepOpen?: boolean;
-  /** Content after the label, right-aligned (a check mark, a shortcut). */
+  /** Content after the label, right-aligned (a shortcut). */
   end?: ReactNode;
+  /** Makes the item a menuitemcheckbox (or, with role="menuitemradio", one of a set) with a neutral check glyph on its right. */
+  checked?: boolean;
 }
 
 /** A <button role="menuitem">: the harness clicks menu items with selector `button` (B43). */
-export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end, className, children, onMouseEnter, ...rest }: MenuItemProps) {
+export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end, checked, className, children, onMouseEnter, ...rest }: MenuItemProps) {
   const menu = useContext(MenuContext);
+  const checkable = checked !== undefined;
   return (
     <button
       type="button"
-      role="menuitem"
+      role={checkable ? "menuitemcheckbox" : "menuitem"}
+      aria-checked={checkable ? checked : undefined}
       tabIndex={-1}
       onClick={() => {
         onSelect();
@@ -100,27 +107,29 @@ export function MenuItem({ onSelect, icon, danger = false, keepOpen = false, end
         if (!e.currentTarget.disabled) e.currentTarget.focus();
       }}
       className={cx(
-        "mx-1 flex h-6 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body disabled:opacity-40",
-        "focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
-        danger ? "text-danger focus:bg-(--c-menu-danger-hover-bg)" : "text-ink-secondary focus:bg-(--c-menu-selection-bg)",
+        "group/item mx-1 flex h-7 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body disabled:opacity-40",
+        danger ? "text-danger focus:bg-(--c-menu-danger-hover-bg)" : "text-ink-secondary focus:bg-(--c-menu-hover-bg) focus:text-ink",
         className,
       )}
       {...rest}
     >
       {icon && <IconSlot icon={icon} className={cx("shrink-0", danger ? "text-danger" : "text-ink-muted")} />}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {end != null && end !== false && <span className="ml-4 flex shrink-0 items-center text-meta text-ink-faint">{end}</span>}
+      {end != null && end !== false && (
+        <span className="ml-4 flex shrink-0 items-center text-meta text-ink-muted group-focus/item:text-ink-secondary">{end}</span>
+      )}
+      {checkable && <span className="flex w-4 shrink-0 justify-center text-ink">{checked && <IconSlot icon="check" />}</span>}
     </button>
   );
 }
 
 export function MenuSeparator({ className }: { className?: string }) {
-  return <div role="separator" className={cx("my-[5px] h-px bg-divider", className)} />;
+  return <div role="separator" className={cx("my-1 h-px bg-divider", className)} />;
 }
 
 export function MenuHeader({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div role="presentation" className={cx("flex h-6 items-center px-3 text-meta font-semibold text-ink-muted", className)}>
+    <div role="presentation" className={cx("flex h-7 items-center px-3", SECTION_LABEL_CLASS, className)}>
       {children}
     </div>
   );

@@ -1,11 +1,13 @@
 import { useId, type ReactNode } from "react";
-import { FormField } from "../ui";
+import { FIELD_LABEL_CLASS as LABEL_TEXT, FormField, RequiredMark } from "../ui";
 
 interface FieldProps {
   label: string;
   required?: boolean;
   className?: string;
   description?: ReactNode;
+  /** Why the value is not accepted; shown under a single-control field. */
+  error?: ReactNode;
   /**
    * For composite content (a field with its own buttons, an editor, a picker button): the label sits
    * above the content instead of wrapping it, so a click on the label text never presses a button.
@@ -16,28 +18,15 @@ interface FieldProps {
   children: ReactNode;
 }
 
-export const FIELD_LABEL_TEXT = "block text-label font-semibold text-ink-secondary";
+export const FIELD_LABEL_TEXT = LABEL_TEXT;
 const FIELD_LABEL_CLASS = `mb-1 ${FIELD_LABEL_TEXT}`;
 
-function LabelText({ label, required }: Pick<FieldProps, "label" | "required">) {
-  return (
-    <>
-      {label}
-      {required && (
-        <span aria-hidden="true" className="ml-1 text-danger">
-          *
-        </span>
-      )}
-    </>
-  );
-}
-
 /** A labeled entry field: FormField for a single control, a labeled group otherwise. */
-export default function Field({ label, required, className, description, group, htmlFor, children }: FieldProps) {
+export default function Field({ label, required, className, description, error, group, htmlFor, children }: FieldProps) {
   const id = useId();
   if (!group) {
     return (
-      <FormField label={<LabelText label={label} required={required} />} description={description} className={className}>
+      <FormField label={label} required={required} description={description} error={error} className={className}>
         {children}
       </FormField>
     );
@@ -45,7 +34,8 @@ export default function Field({ label, required, className, description, group, 
   return (
     <div role="group" aria-labelledby={id} className={className}>
       <label id={id} htmlFor={htmlFor} className={FIELD_LABEL_CLASS}>
-        <LabelText label={label} required={required} />
+        {label}
+        {required && <RequiredMark />}
       </label>
       {children}
       {description && <span className="mt-1 block text-meta text-ink-muted">{description}</span>}

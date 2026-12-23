@@ -10,7 +10,9 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { COORDINATE, ID, IMAGE_FORMATS, IMAGE_QUALITY, KEY, KEY_ACTIONS, MODIFIERS, MOUSE_BUTTONS, PIXELS } from './limits.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
+import { TYPING_VAULT_PARAM } from './vault-param.js';
 
 // Per-connection scale factors from last screenshot
 const scaleMap = new Map<string, { scaleX: number; scaleY: number }>();
@@ -39,19 +41,22 @@ export function rdpScreenshotDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
         format: {
           type: 'string',
+          enum: [...IMAGE_FORMATS],
           description: 'Image format: "png" or "jpeg" (default: "jpeg")',
           default: 'jpeg',
         },
         quality: {
-          type: 'number',
+          ...IMAGE_QUALITY,
           description: 'JPEG quality 1-100 (default: 40). Lower values produce smaller images.',
           default: 40,
         },
         max_width: {
-          type: 'number',
+          type: 'integer',
+          minimum: 0,
+          maximum: PIXELS.maximum,
           description: 'Maximum image width in pixels. Images wider than this are downscaled preserving aspect ratio. Default: 1024. Set to 0 to disable resizing.',
           default: 1024,
         },
@@ -59,11 +64,12 @@ export function rdpScreenshotDefinition() {
           type: 'object',
           description: 'Optional capture region (coordinates in screenshot image space)',
           properties: {
-            x: { type: 'number' },
-            y: { type: 'number' },
-            width: { type: 'number' },
-            height: { type: 'number' },
+            x: { type: 'number', ...COORDINATE },
+            y: { type: 'number', ...COORDINATE },
+            width: { type: 'number', ...COORDINATE },
+            height: { type: 'number', ...COORDINATE },
           },
+          required: ['x', 'y', 'width', 'height'],
         },
       },
       required: ['connection_id'],
@@ -126,11 +132,12 @@ export function rdpClickDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
-        x: { type: 'number', description: 'X coordinate in screenshot image space' },
-        y: { type: 'number', description: 'Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
+        x: { type: 'number', ...COORDINATE, description: 'X coordinate in screenshot image space' },
+        y: { type: 'number', ...COORDINATE, description: 'Y coordinate in screenshot image space' },
         button: {
           type: 'string',
+          enum: [...MOUSE_BUTTONS],
           description: 'Mouse button: "left", "right", or "middle" (default: "left")',
           default: 'left',
         },
@@ -165,10 +172,13 @@ export function rdpTypeDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
         text: { type: 'string', description: `Text to type. ${SECRET_REF_INPUT_HELP}` },
+        vault: TYPING_VAULT_PARAM,
         delay_ms: {
           type: 'number',
+          minimum: 0,
+          maximum: 60_000,
           description: 'Delay between keystrokes in ms (default: 0)',
           default: 0,
         },
@@ -180,10 +190,10 @@ export function rdpTypeDefinition() {
 
 export async function rdpType(
   client: ConduitClient,
-  args: { connection_id: string; text: string; delay_ms?: number },
+  args: { connection_id: string; text: string; delay_ms?: number; vault?: unknown },
 ): Promise<unknown> {
   const delayMs = args.delay_ms ?? 0;
-  await client.rdpType(args.connection_id, args.text, delayMs);
+  await client.rdpType(args.connection_id, args.text, delayMs, args.vault);
   return { success: true, characters_typed: args.text.length };
 }
 
@@ -196,16 +206,16 @@ export function rdpSendKeyDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
-        key: { type: 'string', description: 'Key name (e.g., "Enter", "Tab", "F1", "a")' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
+        key: { type: 'string', ...KEY, description: 'Key name (e.g., "Enter", "Tab", "F1", "a")' },
         modifiers: {
-          type: 'array',
-          items: { type: 'string' },
+          ...MODIFIERS,
           description: 'Modifiers: "ctrl", "alt", "shift", "meta"',
           default: [],
         },
         action: {
           type: 'string',
+          enum: [...KEY_ACTIONS],
           description: 'Action: "press", "down", or "up" (default: "press")',
           default: 'press',
         },
@@ -234,9 +244,9 @@ export function rdpMouseMoveDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
-        x: { type: 'number', description: 'Target X coordinate in screenshot image space' },
-        y: { type: 'number', description: 'Target Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
+        x: { type: 'number', ...COORDINATE, description: 'Target X coordinate in screenshot image space' },
+        y: { type: 'number', ...COORDINATE, description: 'Target Y coordinate in screenshot image space' },
       },
       required: ['connection_id', 'x', 'y'],
     },
@@ -261,13 +271,14 @@ export function rdpMouseDragDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
-        from_x: { type: 'number', description: 'Starting X coordinate in screenshot image space' },
-        from_y: { type: 'number', description: 'Starting Y coordinate in screenshot image space' },
-        to_x: { type: 'number', description: 'Ending X coordinate in screenshot image space' },
-        to_y: { type: 'number', description: 'Ending Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
+        from_x: { type: 'number', ...COORDINATE, description: 'Starting X coordinate in screenshot image space' },
+        from_y: { type: 'number', ...COORDINATE, description: 'Starting Y coordinate in screenshot image space' },
+        to_x: { type: 'number', ...COORDINATE, description: 'Ending X coordinate in screenshot image space' },
+        to_y: { type: 'number', ...COORDINATE, description: 'Ending Y coordinate in screenshot image space' },
         button: {
           type: 'string',
+          enum: [...MOUSE_BUTTONS],
           description: 'Mouse button (default: "left")',
           default: 'left',
         },
@@ -317,11 +328,12 @@ export function rdpMouseScrollDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
-        x: { type: 'number', description: 'X coordinate in screenshot image space' },
-        y: { type: 'number', description: 'Y coordinate in screenshot image space' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
+        x: { type: 'number', ...COORDINATE, description: 'X coordinate in screenshot image space' },
+        y: { type: 'number', ...COORDINATE, description: 'Y coordinate in screenshot image space' },
         delta: {
           type: 'number',
+          ...COORDINATE,
           description: 'Scroll amount. Positive = scroll up, negative = scroll down.',
         },
         vertical: {
@@ -354,9 +366,9 @@ export function rdpResizeDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
-        width: { type: 'number', description: 'Desired display width in pixels' },
-        height: { type: 'number', description: 'Desired display height in pixels' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
+        width: { type: 'integer', ...PIXELS, description: 'Desired display width in pixels' },
+        height: { type: 'integer', ...PIXELS, description: 'Desired display height in pixels' },
       },
       required: ['connection_id', 'width', 'height'],
     },
@@ -382,7 +394,7 @@ export function rdpGetDimensionsDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the RDP session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the RDP session' },
       },
       required: ['connection_id'],
     },

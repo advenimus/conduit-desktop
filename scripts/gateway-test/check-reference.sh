@@ -10,6 +10,9 @@ set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
+# Docker runs on OrbStack, never Docker Desktop, when this machine has the orbstack context.
+if docker context ls --format '{{.Name}}' 2>/dev/null | grep -qx orbstack; then export DOCKER_CONTEXT=orbstack; fi
+
 GW_PORT="${GW_PORT:-18443}"
 GW="127.0.0.1:$GW_PORT"
 GW_USER=gwuser

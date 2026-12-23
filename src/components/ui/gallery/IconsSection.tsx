@@ -21,7 +21,7 @@ function IconCell({ name, pack }: { name: SemanticIconName; pack: IconPackId }) 
 export function IconsSection() {
   return (
     <GallerySection id="icons" title="Icon packs">
-      <Demo label="Every pack at 16px: the Appearance preview strip, then the layout names (splitHorizontal = Split Right, side-by-side panes; splitVertical = Split Down)" className="block">
+      <Demo label="Every pack at 16px: the Appearance preview strip, then the layout names (splitHorizontal = Split right, side-by-side panes; splitVertical = Split down)" className="block">
         <table className="border-separate border-spacing-x-1 border-spacing-y-1 text-left">
           <thead>
             <tr className="h-24 text-meta text-ink-muted">
@@ -36,7 +36,7 @@ export function IconsSection() {
           <tbody>
             {ICON_PACKS.map((pack) => (
               <tr key={pack.id} data-gallery-pack={pack.id}>
-                <td className="whitespace-nowrap pr-3 text-label font-semibold text-ink">{pack.label}</td>
+                <td className="whitespace-nowrap pr-3 text-meta font-semibold text-ink">{pack.label}</td>
                 {[...PREVIEW, ...LAYOUT].map((name) => (
                   <td key={name}>
                     <IconCell name={name} pack={pack.id} />
@@ -52,7 +52,7 @@ export function IconsSection() {
           <span key={label} className={`flex items-center gap-1 ${color}`} title={label}>
             <Icon name="circleFilled" size={12} compact />
             <Icon name="circleFilled" size={16} />
-            <span className="text-label text-ink-secondary">{label}</span>
+            <span className="text-meta text-ink-secondary">{label}</span>
           </span>
         ))}
       </Demo>

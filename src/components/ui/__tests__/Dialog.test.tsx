@@ -15,6 +15,24 @@ function panel(): HTMLElement {
   return el;
 }
 
+describe("Dialog close button", () => {
+  it("sits on the title line when the header has a description, and stays centred without one", () => {
+    const { unmount } = render(
+      <Dialog open onClose={() => {}} title="New scheduled chat" description="It runs by itself on a timer.">
+        <p>Body</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole("button", { name: "Close" }).className).toContain("self-start");
+    unmount();
+    render(
+      <Dialog open onClose={() => {}} title="Rename vault">
+        <p>Body</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole("button", { name: "Close" }).className).not.toContain("self-start");
+  });
+});
+
 describe("Dialog markup (harness contract)", () => {
   it("renders a labelled role=dialog panel with an h2 title and the footer as its last child", () => {
     render(
@@ -74,6 +92,27 @@ describe("Dialog markup (harness contract)", () => {
     render(<Dialog open={false} onClose={() => {}} title="Closed" />);
     expect(document.querySelector("[data-dialog-content]")).toBeNull();
     expect(isFrozen()).toBe(false);
+  });
+});
+
+describe("Dialog and the page root", () => {
+  it("marks the page root while any dialog is open, until the last one closes", () => {
+    const root = document.documentElement;
+    const dialogs = (first: boolean, second: boolean) => (
+      <>
+        <Dialog open={first} onClose={() => {}} title="Settings" />
+        <Dialog open={second} onClose={() => {}} title="Discard changes?" layer="stacked" />
+      </>
+    );
+    const { rerender } = render(dialogs(false, false));
+    expect(root).not.toHaveAttribute("data-cv-dialog-open");
+    rerender(dialogs(true, false));
+    expect(root).toHaveAttribute("data-cv-dialog-open");
+    rerender(dialogs(true, true));
+    rerender(dialogs(false, true));
+    expect(root).toHaveAttribute("data-cv-dialog-open");
+    rerender(dialogs(false, false));
+    expect(root).not.toHaveAttribute("data-cv-dialog-open");
   });
 });
 

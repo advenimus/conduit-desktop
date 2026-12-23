@@ -48,6 +48,19 @@ export function hasRefs(text: string): boolean {
   return anyRefRegex().test(text);
 }
 
+/** The text with the result of `swap` in place of each ref. */
+export function replaceRefs(text: string, swap: (ref: string) => string): string {
+  return text.replace(anyRefRegex(), swap);
+}
+
+/** Longer than any ref. */
+const REF_WITHIN = 200;
+
+export function endsInRef(text: string): boolean {
+  const end = text.slice(-REF_WITHIN);
+  return end.endsWith('}}') && parseRefs(end).some((ref) => ref.end === end.length);
+}
+
 /** Ids of every {{secret:...}} ref in the text (lower-case, no duplicates). */
 export function referencedSecretIds(text: string): Set<string> {
   return new Set(parseRefs(text).filter((r) => r.kind === 'secret').map((r) => r.id));

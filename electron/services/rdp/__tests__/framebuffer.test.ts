@@ -181,6 +181,14 @@ describe('FrameBuffer', () => {
     expect(regionPng.length).toBeGreaterThan(8);
   });
 
+  it('cuts out a part in memory of its own size, as a window is sent all the memory under it', () => {
+    const fb = new FrameBuffer(10, 10);
+    fb.updateRegionRgba(3, 4, 1, 1, Buffer.from([1, 2, 3, 255]), 4);
+    const part = fb.extractRegionRaw(3, 4, 2, 1);
+    expect([...part]).toEqual([1, 2, 3, 255, 0, 0, 0, 0]);
+    expect(part.buffer.byteLength).toBe(8);
+  });
+
   it('resizes the buffer', () => {
     const fb = new FrameBuffer(100, 100);
     expect(fb.getDimensions()).toEqual({ width: 100, height: 100 });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "../common/Toast";
 import { Button, Checkbox, Dialog } from "../ui";
+import { copySecret } from "../../lib/copySecret";
 
 interface RecoveryPassphraseDialogProps {
   passphrase: string;
@@ -9,7 +10,7 @@ interface RecoveryPassphraseDialogProps {
 
 /**
  * Modal shown after identity key generation.
- * Displays the 6-word recovery passphrase for the user to save; it cannot be dismissed before that.
+ * Displays the recovery passphrase, a code in groups of four, for the user to save; it cannot be dismissed before that.
  */
 export default function RecoveryPassphraseDialog({
   passphrase,
@@ -18,11 +19,11 @@ export default function RecoveryPassphraseDialog({
   const [copied, setCopied] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
-  const words = passphrase.split(" ");
+  const groups = passphrase.split("-");
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(passphrase);
+      await copySecret(passphrase);
     } catch (err) {
       console.error("[vault] Failed to copy the recovery passphrase:", err);
       toast.error("Could not copy the passphrase", "Write it down instead.");
@@ -36,7 +37,7 @@ export default function RecoveryPassphraseDialog({
   return (
     <Dialog
       open
-      title="Save Your Recovery Passphrase"
+      title="Save your recovery passphrase"
       icon="key"
       tone="warn"
       width={440}
@@ -45,34 +46,24 @@ export default function RecoveryPassphraseDialog({
       footer={
         <>
           <Button icon={copied ? "check" : "copy"} onClick={() => void handleCopy()}>
-            {copied ? "Copied" : "Copy to Clipboard"}
+            {copied ? "Copied" : "Copy"}
           </Button>
           <Button variant="primary" onClick={onConfirm} disabled={!confirmed}>
-            I've Saved It
+            I've saved it
           </Button>
         </>
       }
     >
-      <div className="p-4 rounded-md bg-well border border-card-border">
-        <div className="flex flex-wrap justify-center gap-2">
-          {words.map((word, i) => (
-            <span
-              key={i}
-              className="px-3 py-1.5 rounded-md bg-overlay border border-card-border text-heading font-mono text-ink"
-            >
-              {word}
-            </span>
-          ))}
-        </div>
+      <p>You need it to open team vaults on a new device, and it cannot be recovered if lost.</p>
+
+      <div className="flex select-all flex-wrap justify-center gap-x-3 gap-y-2 rounded-md bg-code p-4 font-mono text-heading text-ink">
+        {groups.map((group, i) => (
+          <span key={i}>{group}</span>
+        ))}
       </div>
 
-      <p>
-        Write this down and store it safely. You'll need it to access team
-        vaults from new devices. This passphrase cannot be recovered if lost.
-      </p>
-
       <Checkbox checked={confirmed} onChange={setConfirmed}>
-        I have saved my recovery passphrase in a secure location
+        I saved my recovery passphrase somewhere safe
       </Checkbox>
     </Dialog>
   );

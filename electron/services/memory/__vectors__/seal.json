@@ -1,0 +1,233 @@
+{
+  "format": 1,
+  "module": "seal",
+  "notes": [
+    "Spec M4.1 and the memory contract section 3. Keys are 32-byte AES-256 keys given as hex; these test keys are public and protect nothing.",
+    "fn 'key': the memory text key is HKDF-SHA256 with the vault key as input key material, an empty salt, info 'conduit-memory-text-v1' (UTF-8) and 32 bytes of output.",
+    "fn 'open': the sealed value is 'm1:' then base64 of nonce(12) + ciphertext + tag(16): AES-256-GCM under the memory text key of `key` over the UTF-8 text, with the associated data 'conduit-memory-text-v1:' + `entry_id` (UTF-8, the entry id exactly as stored). Opens with `key`, then with each key of `ring` in order. A value without the prefix, shorter than 28 bytes after it, or that no key opens for this entry id, is the error 'unreadable', never an empty text.",
+    "fn 'seal': sealing with a fresh random 12-byte nonce each time; the result starts with 'm1:', its bytes after the prefix are nonce + ciphertext + tag, it opens with the key for that entry id, and two seals of one text differ. Cases with `nonce` were sealed with that nonce so the file is fixed.",
+    "fn 'teamRow': a team vault's row keeps `config_encrypted` = base64 of nonce + ciphertext + tag under the vault's encryption key itself, with no associated data and no prefix, over the JSON of the entry's config; inside it `memory_text` and every revision text are sealed as in 'open' with that key and the row's entry id. An app opens the row config first, then the texts."
+  ],
+  "cases": [
+    {
+      "name": "the memory text key is HKDF-SHA256 of the vault key",
+      "fn": "key",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "expect": {
+        "memory_key": "5fc3c1a9dbe866fc8214d6646d261dc0c6a9207005954a621c09f1a5dcbeb3fa"
+      }
+    },
+    {
+      "name": "plain text opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "nonce": "101112131415161718191a1b",
+        "sealed": "m1:EBESExQVFhcYGRobn4ezf8mLHDSjQ02/YCJJi/DnsZhjhcJ0/AStVOsUon0UGThtyrEt636UALaVDKhjilTX"
+      },
+      "expect": {
+        "text": "Prefers short answers and no emoji."
+      }
+    },
+    {
+      "name": "non-ASCII text opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "nonce": "202122232425262728292a2b",
+        "sealed": "m1:ICEiIyQlJicoKSor//7bI1N7hs249dsfBmEXF7Xny+AMlMEW0859E0Gj3voHjQOCYGeslOVB93uqu+I6DvIKXdO+P9wq"
+      },
+      "expect": {
+        "text": "Café Zoë 東京 deploys on Fridays 🚀"
+      }
+    },
+    {
+      "name": "text with a secret ref opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "nonce": "303132333435363738393a3b",
+        "sealed": "m1:MDEyMzQ1Njc4OTo74nm23z/vzEJNB9Sv4MNwyBdxae4gyL8x7JXZ7S0GTVrM8csd5FFnuOrnfGOkIsenIJeHqWa5DsCB0O9n/OJB9TwzX5zdC7ybl6it6wkcIJ8STnSzKw9AE+g="
+      },
+      "expect": {
+        "text": "Staging uses {{secret:3f2b8c1e-5d4a-4e6b-9c7d-0a1b2c3d4e5f|Deploy token}}"
+      }
+    },
+    {
+      "name": "300 characters opens with the vault key",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "nonce": "404142434445464748494a4b",
+        "sealed": "m1:QEFCQ0RFRkdISUpL6BiexSdXR9uOuj2pc98OppggC47VCCeCJ+XRYoJL8xyg+HXYEEjwzabSXA11uu3133b7FeiNbPJ+zTHseWVIeynbluPOFyxIaulfhYceVSWnbgTueSw8+9yhr5RrwGo3dsfbIoYUc0nP19XruCXsLe3LPhygy0YOZgYDz2YVhMrqKIWvOnVPkS42NZeTEkU14SVM3c5frIvqOv7bvcwtjlDnqClVXZk3OXOXANPDpzYozdxD7N/Ur4rEW9p/lbfXnrLsyO/Vn3MFhgx+qxaB16ItBpRcpXsz0Dc6EYSesjbvUWRMYJLQyRwiIp7YJoh0tNPcraxBIu8aDu/chwelQKLeSIWHeV5N0ut7Cs6W41kxkNrw44LpP0n/uiYmulNAlr5n0YnFF0ZWZZFwU1eqZOal6WFn3EP8d8f5PozAL+bbd+IJiRBUBsUo2DajWwyzaOLOVRvMXDcsrTwqm7ux1t+wQpbRjZZEwdqFweUIzuEtIzJBwKqZ1df56N14RuO4R/zDAVPBQfLHlynyr/rUIina8mcxDOeHavCGfipOYHwjxeVxfY0QThGul47vqxOqckNWD7O/4ZSwuBtpJYQv22n2D/mCcbiDW0YjcVtCaw0ml4HLQK3zuBxocA8OgvqOKpJHKryYsmQ5YciZkRk7FfmtUrlu4NM0p9kDQQOLhljRPJaXYkhnJ3OxoUiGxS754F3xCQOiB4PKkXkjX+B37Up13Q4n0oY0E+DtNCnC/NhJ5W/DgSK/3varQa9SqjzabciylewCNxqRSOucy03T2ufpIWrTlOD0IRrRfRJvOb+KCZNUcA5+jBjbUrvQbAJZYp/LvtGBtt51aKguPBqmThgM2Rqa0+EmG6odo4AAPVtzXyqlAQr1aUn4I3TPbXAvNssBUnN30+LbHqyUfJ1iY21Cxtkh3huTOGJSv7N4cYzNFyteGCRLGatYYFrJPHSNqk57o9GW9hQlrys4CkHKoP90v1YKSJHsbA2r1xuo4zrArJtgCTvFUjP/HMq2V5aHrs3Q1F8+85fSh8xMZfZB+cUVBgzQZxrTQDbhdOhkMk32piIuF5809goKbBYjVJR6zgo0y47EVpHmjCNs/xJxmODrEdfg4VuHPDOXjmv3+F3h9hJyJO6yNNqA0WeIE9PB66/5JpVYEpXsj4WkLekBvpaCzxaZkq/r5aR/2UANTuu5hlusgyn+GfckKOp5xTePcdIcgteX+fNcuJaFqGNA4gQU9QfK4SBzW09+MAD7fZZZzH1U7LUvbD1QHARHMzkkyJuBQ0dKKOArvAWsuhfCpZvBxEiGogj9JkEOMZoLt7qIj4/gwj6LPe4N7o18Q05nyYQd5SgJvYPPBdNLZV22kNyP+83wn9iKM+quQQ7T09sQXdzJdW7DjqrXjSp7OLcXBuutxBueywgflqKZtAMX/z9pRnRy0R+P7o9ejFWezmej7AcqBQQt2bOI+q8hYru9+/FEcDXCz5brrxl1J5CSmZY9ZqvMskaqJjBKfOScOqO+oIOLTPr1A4V6WYoOb7D8GFDDLUughz/Xn2VR0LdeZYOACirh4+L03lwiCkj2smw39iBzmImdTCS7sC4sIIesGESuuHipkjNM9mZ93ptvMQ=="
+      },
+      "expect": {
+        "text": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    {
+      "name": "a text sealed with an older key opens through the key ring",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "ring": [
+          "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0"
+        ],
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:UFFSU1RVVldYWVpbOhuoRE71UWyHHQreNTXQn+GoasG085VdD5QlZ+HeUQlGeG/9ihU="
+      },
+      "expect": {
+        "text": "Uses tabs, not spaces."
+      }
+    },
+    {
+      "name": "a text sealed with a key outside the ring does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "ring": [
+          "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0"
+        ],
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:YGFiY2RlZmdoaWprHwi3BZKAZSrCnqt8SwE2i5u2SdUDwzvQnLQ="
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a text sealed with another key does not open",
+      "fn": "open",
+      "input": {
+        "key": "030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dc",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:EBESExQVFhcYGRobn4ezf8mLHDSjQ02/YCJJi/DnsZhjhcJ0/AStVOsUon0UGThtyrEt636UALaVDKhjilTX"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a text sealed for another memory does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e70",
+        "sealed": "m1:EBESExQVFhcYGRobn4ezf8mLHDSjQ02/YCJJi/DnsZhjhcJ0/AStVOsUon0UGThtyrEt636UALaVDKhjilTX"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a value sealed with the vault key itself, as a password is, does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "cHFyc3R1dnd4eXp7f/LUU9a7rgZpWFmnpSXDv/DNj5DyqTUb/lwmoGQzug=="
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "that value with the prefix put before it does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:cHFyc3R1dnd4eXp7f/LUU9a7rgZpWFmnpSXDv/DNj5DyqTUb/lwmoGQzug=="
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a sealed text without its prefix does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "EBESExQVFhcYGRobn4ezf8mLHDSjQ02/YCJJi/DnsZhjhcJ0/AStVOsUon0UGThtyrEt636UALaVDKhjilTX"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a changed last byte does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:EBESExQVFhcYGRobn4ezf8mLHDSjQ02/YCJJi/DnsZhjhcJ0/AStVOsUon0UGThtyrEt636UALaVDKhjilTW"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a changed ciphertext byte does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:EBESExQVFhcYGRobn4eyf8mLHDSjQ02/YCJJi/DnsZhjhcJ0/AStVOsUon0UGThtyrEt636UALaVDKhjilTX"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "a value shorter than a nonce and a tag does not open",
+      "fn": "open",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "sealed": "m1:EBESExQVFhcYGRobn4ezf8mLHDSjQ02/YCJJ"
+      },
+      "expect": {
+        "error": "unreadable"
+      }
+    },
+    {
+      "name": "sealing gives the prefix, then nonce, ciphertext and tag, and the same text seals to different values",
+      "fn": "seal",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "6f1d2c3b-4a59-4e6d-8c7b-1a2b3c4d5e6f",
+        "text": "Prefers short answers and no emoji."
+      },
+      "expect": {
+        "prefix": true,
+        "bytes": 63,
+        "opens": true,
+        "distinct": true
+      }
+    },
+    {
+      "name": "a team row holds the memory text sealed inside the row config sealed with the same key",
+      "fn": "teamRow",
+      "input": {
+        "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "entry_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "nonce": "808182838485868788898a8b",
+        "config_encrypted": "gIGCg4SFhoeIiYqLG4cDfix9k+i8sW4SMFGQFIt81J1lxXkoF9/2qcOQSdYFr/VixNHGUKc83W80B5/xjtvGJQnkEa2abbaFidX+DRg8uWLxYM5chxjVa+wcqkzwTLCQU/bbKPrPutpbAPM1nASuKAHbipvj56VgrQT4Wr/e0TQINgxbqa4NwoqOb3Iop+ka2CCZWliAIqwmxHanfZUoBVn5j0ZwcJK2Og+O7xY/KwYJ8KXBNdaxSO3v3LB76jmQ1QOPuIIhDf5q5C/5YmYvrbNSd0ES7qSH4YH3xwJAUTeGYPaoYrfGOY6KVUzKNnpfYRNetDrunSAufVyGjv/RaKSInUEoH7lcnz2siRVQUb78ZF4zDS4eD6LoljvbUajPC6CRCMZGiqoa9argLG9L3H4P/TNCCER0gxkQSCK2/qORivRYoR/+2l4ymn9PPpz3cCwai86R/jeh14Q2KaP619mjhDbuem3eAOjut4DSNZmZClnZ0XRO4bV6xMcHIJAmF85ek8MHbRDpvd5IGRm7TQ1MbJ5XHCqMQAAq/BEyDNEgzBD/o0QAAzLBmbmcZQgVxgh5SzHpPsk6u3ML0tszFWOUSbPR0w3sIRT1W/Y6GzYwojyLVjfnYTykB29KX3RBh8i7cdDaDUT7V2q1TnTH1qrbk+Ths6Ac1mKqvAwP1uKeHfg9k4hCOvo7OnApZQNnFM78VaNUifboGEnAD4Cf9lrUGCyeraiCSDGkpvCcRFtQBbimtEO/4krNpPYSdF333089HE/wZrVu+vW23d2BLn9BLLEdzw8vOD8t8v45CA=="
+      },
+      "expect": {
+        "text": "The staging deploy needs a change ticket.",
+        "history_texts": [
+          "The staging deploy needs a change ticket."
+        ],
+        "hidden": true
+      }
+    }
+  ]
+}

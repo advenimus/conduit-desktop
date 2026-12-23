@@ -2,8 +2,8 @@ import type { ITheme } from "@xterm/xterm";
 import { resolveCssColor, type ColorToken } from "./appearance/resolveCssColor";
 
 const FALLBACKS = {
-  dark: { "--c-editor": "#121314", "--c-ink": "#ededed", "--c-ink-muted": "#9d9d9d" },
-  light: { "--c-editor": "#ffffff", "--c-ink": "#202020", "--c-ink-muted": "#606060" },
+  dark: { "--c-editor": "#121314", "--c-ink": "#ededed", "--c-ink-muted": "#8c8c8c" },
+  light: { "--c-editor": "#ffffff", "--c-ink": "#1f1f1f", "--c-ink-muted": "#6b6b6b" },
 } as const;
 
 type TerminalToken = keyof (typeof FALLBACKS)["dark"];

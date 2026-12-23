@@ -1,0 +1,268 @@
+diff --git a/node_modules/node-pty/lib/conpty_console_list_agent.js b/node_modules/node-pty/lib/conpty_console_list_agent.js
+index 8c4fca9..41e153c 100644
+--- a/node_modules/node-pty/lib/conpty_console_list_agent.js
++++ b/node_modules/node-pty/lib/conpty_console_list_agent.js
+@@ -11,6 +11,12 @@ var utils_1 = require("./utils");
+ var getConsoleProcessList = utils_1.loadNativeModule('conpty_console_list').module.getConsoleProcessList;
+ var shellPid = parseInt(process.argv[2], 10);
+ var consoleProcessList = getConsoleProcessList(shellPid);
+-process.send({ consoleProcessList: consoleProcessList });
+-process.exit(0);
++if (process.parentPort) {
++    // An Electron utility process: the parent stops it once the list arrives.
++    process.parentPort.postMessage({ consoleProcessList: consoleProcessList });
++}
++else {
++    process.send({ consoleProcessList: consoleProcessList });
++    process.exit(0);
++}
+ //# sourceMappingURL=conpty_console_list_agent.js.map
+\ No newline at end of file
+diff --git a/node_modules/node-pty/lib/conpty_console_list_start.js b/node_modules/node-pty/lib/conpty_console_list_start.js
+new file mode 100644
+index 0000000..705ad06
+--- /dev/null
++++ b/node_modules/node-pty/lib/conpty_console_list_start.js
+@@ -0,0 +1,31 @@
++"use strict";
++/**
++ * Conduit: starts the console list agent. In Electron's main process child_process.fork would start
++ * the app's own program as Node, which Conduit's build does not allow (its runAsNode fuse is off), so
++ * there the agent runs as an Electron utility process instead.
++ */
++Object.defineProperty(exports, "__esModule", { value: true });
++exports.electronMain = exports.startConsoleListAgent = void 0;
++var child_process_1 = require("child_process");
++function startConsoleListAgent(agentPath, args, electron) {
++    if (electron && electron.utilityProcess) {
++        var child_1 = electron.utilityProcess.fork(agentPath, args, { serviceName: 'Terminal console list' });
++        return {
++            onMessage: function (cb) { child_1.on('message', cb); },
++            kill: function () { child_1.kill(); }
++        };
++    }
++    var agent = (0, child_process_1.fork)(agentPath, args);
++    return {
++        onMessage: function (cb) { agent.on('message', cb); },
++        kill: function () { agent.kill(); }
++    };
++}
++exports.startConsoleListAgent = startConsoleListAgent;
++function electronMain() {
++    if (!process.versions.electron || process.type !== 'browser') {
++        return null;
++    }
++    return require('electron');
++}
++exports.electronMain = electronMain;
+diff --git a/node_modules/node-pty/lib/windowsConoutConnection.js b/node_modules/node-pty/lib/windowsConoutConnection.js
+index 1be15ca..9e2c8e3 100644
+--- a/node_modules/node-pty/lib/windowsConoutConnection.js
++++ b/node_modules/node-pty/lib/windowsConoutConnection.js
+@@ -40,6 +40,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
+ };
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.ConoutConnection = void 0;
++var crypto_1 = require("crypto");
+ var worker_threads_1 = require("worker_threads");
+ var conout_1 = require("./shared/conout");
+ var path_1 = require("path");
+@@ -69,8 +70,10 @@ var ConoutConnection = /** @class */ (function () {
+         this._useConptyDll = _useConptyDll;
+         this._isDisposed = false;
+         this._onReady = new eventEmitter2_1.EventEmitter2();
++        this._readerKey = crypto_1.randomBytes(32);
+         var workerData = {
+-            conoutPipeName: _conoutPipeName
++            conoutPipeName: _conoutPipeName,
++            readerKey: this._readerKey.toString('hex')
+         };
+         var scriptPath = __dirname.replace('node_modules.asar', 'node_modules.asar.unpacked');
+         this._worker = new worker_threads_1.Worker(path_1.join(scriptPath, 'worker/conoutSocketWorker.js'), { workerData: workerData });
+@@ -98,7 +101,10 @@ var ConoutConnection = /** @class */ (function () {
+         this._drainDataAndClose();
+     };
+     ConoutConnection.prototype.connectSocket = function (socket) {
+-        socket.connect(conout_1.getWorkerPipeName(this._conoutPipeName));
++        var readerKey = this._readerKey;
++        socket.connect(conout_1.getWorkerPipeName(this._conoutPipeName), function () {
++            socket.write(readerKey);
++        });
+     };
+     ConoutConnection.prototype._drainDataAndClose = function () {
+         var _this = this;
+diff --git a/node_modules/node-pty/lib/windowsPtyAgent.js b/node_modules/node-pty/lib/windowsPtyAgent.js
+index a358ffb..5832f06 100644
+--- a/node_modules/node-pty/lib/windowsPtyAgent.js
++++ b/node_modules/node-pty/lib/windowsPtyAgent.js
+@@ -6,10 +6,11 @@
+  */
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.argsToCommandLine = exports.WindowsPtyAgent = void 0;
++var crypto = require("crypto");
+ var fs = require("fs");
+ var os = require("os");
+ var path = require("path");
+-var child_process_1 = require("child_process");
++var conpty_console_list_start_1 = require("./conpty_console_list_start");
+ var net_1 = require("net");
+ var windowsConoutConnection_1 = require("./windowsConoutConnection");
+ var utils_1 = require("./utils");
+@@ -181,9 +182,17 @@ var WindowsPtyAgent = /** @class */ (function () {
+     WindowsPtyAgent.prototype._getConsoleProcessList = function () {
+         var _this = this;
+         return new Promise(function (resolve) {
+-            var agent = child_process_1.fork(path.join(__dirname, 'conpty_console_list_agent'), [_this._innerPid.toString()]);
+-            agent.on('message', function (message) {
++            var agent;
++            try {
++                agent = (0, conpty_console_list_start_1.startConsoleListAgent)(path.join(__dirname, 'conpty_console_list_agent.js'), [_this._innerPid.toString()], (0, conpty_console_list_start_1.electronMain)());
++            }
++            catch (e) {
++                resolve([_this._innerPid]);
++                return;
++            }
++            agent.onMessage(function (message) {
+                 clearTimeout(timeout);
++                agent.kill();
+                 resolve(message.consoleProcessList);
+             });
+             var timeout = setTimeout(function () {
+@@ -213,7 +222,7 @@ var WindowsPtyAgent = /** @class */ (function () {
+         return buildNumber;
+     };
+     WindowsPtyAgent.prototype._generatePipeName = function () {
+-        return "conpty-" + Math.random() * 10000000;
++        return "conpty-" + crypto.randomBytes(16).toString('hex');
+     };
+     /**
+      * Triggered from the native side when a contpy process exits.
+diff --git a/node_modules/node-pty/lib/worker/conoutSocketWorker.js b/node_modules/node-pty/lib/worker/conoutSocketWorker.js
+index 0451e2c..26a8c0e 100644
+--- a/node_modules/node-pty/lib/worker/conoutSocketWorker.js
++++ b/node_modules/node-pty/lib/worker/conoutSocketWorker.js
+@@ -3,20 +3,41 @@
+  * Copyright (c) 2020, Microsoft Corporation (MIT License).
+  */
+ Object.defineProperty(exports, "__esModule", { value: true });
++var crypto_1 = require("crypto");
+ var worker_threads_1 = require("worker_threads");
+ var net_1 = require("net");
+ var conout_1 = require("../shared/conout");
+ var conoutPipeName = worker_threads_1.workerData.conoutPipeName;
++var readerKey = Buffer.from(worker_threads_1.workerData.readerKey, 'hex');
+ var conoutSocket = new net_1.Socket();
+ conoutSocket.setEncoding('utf8');
+ conoutSocket.connect(conoutPipeName, function () {
++    // Conduit: the output goes only to the reader that sends this terminal's key, and to no one after it.
+     var server = net_1.createServer(function (workerSocket) {
+-        conoutSocket.pipe(workerSocket);
++        var received = Buffer.alloc(0);
++        var onError = function () { workerSocket.destroy(); };
++        var onData = function (chunk) {
++            received = Buffer.concat([received, chunk]);
++            if (received.length < readerKey.length) {
++                return;
++            }
++            workerSocket.removeListener('data', onData);
++            if (received.length !== readerKey.length || !crypto_1.timingSafeEqual(received, readerKey)) {
++                workerSocket.destroy();
++                return;
++            }
++            workerSocket.removeListener('error', onError);
++            server.close();
++            conoutSocket.pipe(workerSocket);
++        };
++        workerSocket.on('error', onError);
++        workerSocket.on('data', onData);
++    });
++    server.listen(conout_1.getWorkerPipeName(conoutPipeName), function () {
++        if (!worker_threads_1.parentPort) {
++            throw new Error('worker_threads parentPort is null');
++        }
++        worker_threads_1.parentPort.postMessage(1 /* READY */);
+     });
+-    server.listen(conout_1.getWorkerPipeName(conoutPipeName));
+-    if (!worker_threads_1.parentPort) {
+-        throw new Error('worker_threads parentPort is null');
+-    }
+-    worker_threads_1.parentPort.postMessage(1 /* READY */);
+ });
+ //# sourceMappingURL=conoutSocketWorker.js.map
+\ No newline at end of file
+diff --git a/node_modules/node-pty/src/win/conpty.cc b/node_modules/node-pty/src/win/conpty.cc
+index 7b286d3..7308fa3 100644
+--- a/node_modules/node-pty/src/win/conpty.cc
++++ b/node_modules/node-pty/src/win/conpty.cc
+@@ -20,6 +20,7 @@
+ #include <thread>
+ #include <vector>
+ #include <Windows.h>
++#include <sddl.h>
+ #include <strsafe.h>
+ #include "path_util.h"
+ #include "conpty.h"
+@@ -132,6 +133,35 @@ Napi::Error errorWithCode(const Napi::CallbackInfo& info, const char* text) {
+   return Napi::Error::New(info.Env(), errorText.str());
+ }
+ 
++// Conduit: terminal pipes admit only the user this process runs as. Free the result with LocalFree.
++static PSECURITY_DESCRIPTOR createUserOnlySecurityDescriptor() {
++  HANDLE token = nullptr;
++  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
++    return nullptr;
++  }
++  DWORD size = 0;
++  GetTokenInformation(token, TokenUser, nullptr, 0, &size);
++  std::vector<BYTE> user(size);
++  LPWSTR userSid = nullptr;
++  PSECURITY_DESCRIPTOR descriptor = nullptr;
++  DWORD error = ERROR_SUCCESS;
++  if (size > 0 &&
++      GetTokenInformation(token, TokenUser, user.data(), size, &size) &&
++      ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid, &userSid)) {
++    const std::wstring sddl = L"D:P(A;;GA;;;" + std::wstring(userSid) + L")";
++    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
++            sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) {
++      error = GetLastError();
++    }
++    LocalFree(userSid);
++  } else {
++    error = GetLastError();
++  }
++  CloseHandle(token);
++  SetLastError(error);
++  return descriptor;
++}
++
+ // Returns a new server named pipe.  It has not yet been connected.
+ bool createDataServerPipe(bool write,
+                           std::wstring kind,
+@@ -145,18 +175,26 @@ bool createDataServerPipe(bool write,
+ 
+   const DWORD winOpenMode =  PIPE_ACCESS_INBOUND | PIPE_ACCESS_OUTBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE/*  | FILE_FLAG_OVERLAPPED */;
+ 
++  PSECURITY_DESCRIPTOR userOnly = createUserOnlySecurityDescriptor();
++  if (userOnly == nullptr) {
++    return false;
++  }
+   SECURITY_ATTRIBUTES sa = {};
+   sa.nLength = sizeof(sa);
++  sa.lpSecurityDescriptor = userOnly;
+ 
+   *hServer = CreateNamedPipeW(
+       name.c_str(),
+       /*dwOpenMode=*/winOpenMode,
+-      /*dwPipeMode=*/PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
++      /*dwPipeMode=*/PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+       /*nMaxInstances=*/1,
+       /*nOutBufferSize=*/128 * 1024,
+       /*nInBufferSize=*/128 * 1024,
+       /*nDefaultTimeOut=*/30000,
+       &sa);
++  const DWORD createError = GetLastError();
++  LocalFree(userOnly);
++  SetLastError(createError);
+ 
+   return *hServer != INVALID_HANDLE_VALUE;
+ }

@@ -32,18 +32,18 @@ export function mayBeLocalNetworkBlock(raw: string): boolean {
 }
 
 const patterns: [RegExp, string][] = [
-  [/All configured authentication methods failed/i, "Authentication failed — check your username, password, or SSH key"],
-  [/getaddrinfo ENOTFOUND/i, "Host not found — check the hostname or IP address"],
-  [/connect ECONNREFUSED/i, "Connection refused — the service may not be running on this port"],
-  [/connect ETIMEDOUT|Timed out/i, "Connection timed out — check hostname and network connectivity"],
-  [/EHOSTUNREACH/i, "Host unreachable — check network connectivity"],
-  [/VNC authentication failed/i, "VNC authentication failed — check your password"],
+  [/All configured authentication methods failed/i, "Authentication failed. Check your username, password, or SSH key."],
+  [/getaddrinfo ENOTFOUND/i, "Host not found. Check the hostname or IP address."],
+  [/connect ECONNREFUSED/i, "Connection refused. The service may not be running on this port."],
+  [/connect ETIMEDOUT|Timed out/i, "Connection timed out. Check the hostname and network connectivity."],
+  [/EHOSTUNREACH/i, "Host unreachable. Check network connectivity."],
+  [/VNC authentication failed/i, "VNC authentication failed. Check your password."],
   [/ECONNRESET/i, "Connection was reset by the remote host"],
-  [/EPIPE|Broken pipe/i, "Connection lost — the remote host closed the connection"],
-  [/ERR_ADDRESS_UNREACHABLE/i, "Host unreachable — check the IP address and network connectivity"],
-  [/ERR_CONNECTION_TIMED_OUT/i, "Connection timed out — check hostname and network connectivity"],
-  [/ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED/i, "Could not reach the host — check the URL and network connectivity"],
-  [/ERR_INTERNET_DISCONNECTED/i, "No internet connection — check your network"],
+  [/EPIPE|Broken pipe/i, "Connection lost. The remote host closed the connection."],
+  [/ERR_ADDRESS_UNREACHABLE/i, "Host unreachable. Check the IP address and network connectivity."],
+  [/ERR_CONNECTION_TIMED_OUT/i, "Connection timed out. Check the hostname and network connectivity."],
+  [/ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED/i, "Could not reach the host. Check the URL and network connectivity."],
+  [/ERR_INTERNET_DISCONNECTED/i, "No internet connection. Check your network."],
 ];
 
 /**
@@ -72,10 +72,15 @@ const rdpPatterns: [RegExp, string][] = [
     /authentication failure|ERRCONNECT_AUTHENTICATION_FAILED|logon failure|STATUS_LOGON_FAILURE|^Access denied\.?$|ERRCONNECT_ACCESS_DENIED/i,
     "The server rejected the sign in. Check the username and password. If this is a domain server, set the Domain field and connect using the server's full hostname instead of an IP address. Some domains block NTLM and require Kerberos, which only works when you connect by hostname.",
   ],
-  // Security negotiation failed (server likely requires NLA, or no common protocol).
   [
-    /security negotiation|SECURITY_NEGO|negotiation has failed/i,
-    "The server refused the security negotiation. It may require Network Level Authentication (NLA). Try enabling NLA in this connection's security settings.",
+    /requires Network Level Authentication|HYBRID_REQUIRED_BY_SERVER/i,
+    "The server requires Network Level Authentication. Turn it on under Security for this entry.",
+  ],
+  // TLS is always offered and legacy RDP security never is, so a server that allows only legacy security
+  // fails here. FreeRDP's text says "connection failed", which the transport row below would misread.
+  [
+    /negotiating security settings|SECURITY_NEGO_CONNECT_FAILED/i,
+    "The server and Conduit could not agree on a secure connection. The server may allow only legacy RDP security, which Conduit does not use because it cannot check the server's certificate. Set the server's Remote Desktop security layer to TLS (SSL) or Negotiate, then reconnect.",
   ],
   // TLS handshake / certificate problems.
   [

@@ -3,6 +3,7 @@ import { SegmentedControl, Select } from "..";
 import { ICON_PACKS, isIconPackId } from "../../../lib/icons";
 import { COLOR_SCHEMES, isSchemeId } from "../../../lib/schemes";
 import { ButtonsSection } from "./ButtonsSection";
+import { ContentSection } from "./ContentSection";
 import { DisplaySection } from "./DisplaySection";
 import { FieldsSection } from "./FieldsSection";
 import { FocusSection } from "./FocusSection";
@@ -68,6 +69,7 @@ export function GalleryApp() {
     ["overlays", <OverlaysSection key="overlays" />],
     ["rows", <RowsSection key="rows" />],
     ["display", <DisplaySection key="display" />],
+    ["content", <ContentSection key="content" />],
     ["icons", <IconsSection key="icons" />],
   ];
 

@@ -45,7 +45,7 @@ export function ToastCard({ type, toastId = "", title, message, actions, progres
   return (
     <div
       data-toast={toastId}
-      className={cx("flex w-full max-w-[450px] items-start gap-2 rounded-lg border border-overlay-border bg-overlay px-3 py-2.5 shadow-overlay", className)}
+      className={cx("flex w-full max-w-[450px] items-start gap-2 rounded-lg border border-overlay-border bg-overlay p-3 shadow-overlay ring-1 ring-black/10", className)}
       {...rest}
     >
       <IconSlot icon={style.glyph} className={cx("mt-0.5 shrink-0", style.color)} />

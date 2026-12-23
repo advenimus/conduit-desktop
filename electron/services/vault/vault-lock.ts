@@ -40,7 +40,8 @@ export interface AcquireLockResult {
 
 export class VaultLockService {
   private authService: AuthService;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  /** One heartbeat per held vault: a second team vault must not let the first one's lock expire. */
+  private readonly heartbeats = new Map<string, ReturnType<typeof setInterval>>();
   private lockedVaultId: string | null = null;
 
   constructor(authService: AuthService) {
@@ -170,7 +171,7 @@ export class VaultLockService {
     const id = vaultId ?? this.lockedVaultId;
     if (!id) return;
 
-    this.stopHeartbeat();
+    this.stopHeartbeat(id);
 
     try {
       const db = this.authService.getDb();
@@ -185,7 +186,12 @@ export class VaultLockService {
       console.warn('[vault-lock] Failed to release lock:', err);
     }
 
-    this.lockedVaultId = null;
+    if (this.lockedVaultId === id) this.lockedVaultId = null;
+  }
+
+  /** This app holds (and keeps renewing) the cloud lock on `vaultId`. */
+  holds(vaultId: string): boolean {
+    return this.heartbeats.has(vaultId);
   }
 
   /**
@@ -243,16 +249,16 @@ export class VaultLockService {
 
   /** Stop heartbeat and clean up (for app quit). */
   cleanup(): void {
-    this.stopHeartbeat();
+    for (const id of [...this.heartbeats.keys()]) this.stopHeartbeat(id);
     this.lockedVaultId = null;
   }
 
   // ---------- Internal ----------
 
   private startHeartbeat(db: ConduitDb, vaultId: string, userId: string): void {
-    this.stopHeartbeat();
+    this.stopHeartbeat(vaultId);
 
-    this.heartbeatTimer = setInterval(async () => {
+    const timer = setInterval(async () => {
       try {
         const newExpiry = new Date(Date.now() + LOCK_TTL_MS).toISOString();
         await db
@@ -265,16 +271,15 @@ export class VaultLockService {
       }
     }, HEARTBEAT_INTERVAL_MS);
 
-    if (this.heartbeatTimer.unref) {
-      this.heartbeatTimer.unref();
-    }
+    timer.unref?.();
+    this.heartbeats.set(vaultId, timer);
   }
 
-  private stopHeartbeat(): void {
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
+  private stopHeartbeat(vaultId: string): void {
+    const timer = this.heartbeats.get(vaultId);
+    if (timer === undefined) return;
+    clearInterval(timer);
+    this.heartbeats.delete(vaultId);
   }
 
   private requireUserId(): string {

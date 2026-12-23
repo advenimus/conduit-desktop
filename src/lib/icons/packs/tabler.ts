@@ -15,6 +15,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
+  IconCircleDashed,
   IconCircleX,
   IconClock,
   IconCloud,
@@ -56,6 +57,8 @@ import {
   IconKeyboard,
   IconLayoutColumns,
   IconLayoutRows,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconLink,
   IconList,
   IconListNumbers,
@@ -74,8 +77,14 @@ import {
   IconPencil,
   IconPhoto,
   IconPin,
+  IconArchive,
   IconPinFilled,
   IconPlayerPlay,
+  IconPlayerPause,
+  IconArrowBackUp,
+  IconEdit,
+  IconPackageExport,
+  IconHandStop,
   IconPlayerSkipForward,
   IconPlayerStop,
   IconPlayerStopFilled,
@@ -87,7 +96,6 @@ import {
   IconRefresh,
   IconRefreshDot,
   IconRestore,
-  IconRobot,
   IconRocket,
   IconSearch,
   IconSend,
@@ -97,7 +105,7 @@ import {
   IconShield,
   IconShieldCheck,
   IconShieldLock,
-  IconSparkles,
+  IconBookmark,
   IconStack2,
   IconStar,
   IconStarFilled,
@@ -157,6 +165,9 @@ export const mapping: IconMapping = {
   login: wrap(IconLogin),
   logout: wrap(IconLogout),
   restore: wrap(IconRestore),
+  rewind: wrap(IconHistory),
+  undo: wrap(IconArrowBackUp),
+  compose: wrap(IconEdit),
   settings: wrap(IconSettings),
   eye: wrap(IconEye),
   eyeOff: wrap(IconEyeOff),
@@ -177,7 +188,9 @@ export const mapping: IconMapping = {
   infoCircle: wrap(IconInfoCircle),
   circleCheck: wrap(IconCircleCheck),
   circleX: wrap(IconCircleX),
+  circleStop: wrap(IconCircleDashed),
   ban: wrap(IconBan),
+  hand: wrap(IconHandStop),
   loader: wrap(IconLoader2),
   wifiOff: wrap(IconWifiOff),
 
@@ -225,6 +238,8 @@ export const mapping: IconMapping = {
   starFilled: wrap(IconStarFilled),
   pin: wrap(IconPin),
   pinFilled: wrap(IconPinFilled),
+  archive: wrap(IconArchive),
+  archiveRestore: wrap(IconPackageExport),
 
   // ── Data ──
   database: wrap(IconDatabase),
@@ -233,6 +248,7 @@ export const mapping: IconMapping = {
   clock: wrap(IconClock),
   tag: wrap(IconTag),
   notes: wrap(IconNotes),
+  bookmark: wrap(IconBookmark),
 
   // ── Communication ──
   mail: wrap(IconMail),
@@ -246,8 +262,6 @@ export const mapping: IconMapping = {
   cloudSync: wrap(IconRefreshDot),
 
   // ── AI / Automation ──
-  robot: wrap(IconRobot),
-  sparkles: wrap(IconSparkles),
   tool: wrap(IconTool),
   stack: wrap(IconStack2),
   bolt: wrap(IconBolt),
@@ -255,6 +269,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrap(IconPlayerPlay),
+  pauseCircle: wrap(IconPlayerPause),
   playerStop: wrap(IconPlayerStop),
   playerStopFilled: wrap(IconPlayerStopFilled),
   playerSkipForward: wrap(IconPlayerSkipForward),
@@ -291,6 +306,8 @@ export const mapping: IconMapping = {
   menu: wrap(IconMenu2),
   splitHorizontal: wrap(IconLayoutColumns),
   splitVertical: wrap(IconLayoutRows),
+  sidebarShow: wrap(IconLayoutSidebarLeftExpand),
+  sidebarHide: wrap(IconLayoutSidebarLeftCollapse),
   ellipsis: wrap(IconDots),
   circleFilled: createStateDotIcon("Tabler"),
 

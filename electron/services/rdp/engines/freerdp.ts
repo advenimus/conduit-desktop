@@ -13,6 +13,8 @@
  *     0x02 BITMAP_UPDATE → [x:u16-LE][y:u16-LE][w:u16-LE][h:u16-LE][rgba_data...]
  *     0x03 DISCONNECTED → JSON {"error":null|"..."}
  *     0x04 RESIZED      → JSON {"width":N,"height":N}
+ *     0x0E CERT_VERIFY  → JSON {"id":N,"host","port","hop","changed","pem",...}; answered with
+ *                         {"type":"cert_response","id":N,"accept":bool} on stdin
  *     0xFF ERROR        → JSON {"message":"...","code"?:N,"phase"?:"gateway"|"target"}
  */
 
@@ -38,8 +40,12 @@ import type {
   OnCursorDefaultCallback,
 } from '../engine.js';
 import { getFreeRdpBinaryPath } from './factory.js';
+import { HelperMessageReader } from './helper-message-reader.js';
 import { buildHelperConnectConfig, parseHelperError, parseHelperJson } from './helper-protocol.js';
 import { formatRdpConnectError } from '../connect-error.js';
+import { answerHelperCertificate } from './cert-answer.js';
+import { getDataDir } from '../../env-config.js';
+import type { IdentityCheck } from '../../host-trust/host-trust.js';
 
 /* Binary protocol message types */
 const MSG_CONNECTED = 0x01;
@@ -55,13 +61,8 @@ const MSG_CLIPBOARD_NATIVE = 0x0A;
 const MSG_CURSOR_SET = 0x0B;
 const MSG_CURSOR_NULL = 0x0C;
 const MSG_CURSOR_DEFAULT = 0x0D;
+const MSG_CERT_VERIFY = 0x0E;
 const MSG_ERROR = 0xFF;
-
-/* Parse state machine for reassembling binary frames from stdout */
-const enum ParseState {
-  HEADER,  // Reading 8-byte header
-  PAYLOAD, // Reading N-byte payload
-}
 
 export class FreeRdpEngine implements RdpEngine {
   readonly engineType = 'freerdp' as const;
@@ -84,17 +85,20 @@ export class FreeRdpEngine implements RdpEngine {
   private onCursorNull: OnCursorNullCallback | null = null;
   private onCursorDefault: OnCursorDefaultCallback | null = null;
 
-  /* Binary protocol parser state — uses chunk list to avoid O(n²) concat */
-  private parseState: ParseState = ParseState.HEADER;
-  private parseBuffer: Buffer = Buffer.alloc(0);
-  private pendingChunks: Buffer[] = [];
-  private pendingTotalBytes = 0;
-  private msgType = 0;
-  private msgLength = 0;
+  private readonly messages = new HelperMessageReader(
+    (type, payload) => this.handleMessage(type, payload),
+    (type, length) => this.endUnreadable(type, length),
+  );
 
   /* Connect promise resolution */
   private connectResolve: ((dims: DesktopDimensions) => void) | null = null;
   private connectReject: ((err: Error) => void) | null = null;
+
+  private checkIdentity: IdentityCheck | undefined;
+  /** Ends an open certificate question when the connection closes. */
+  private certAbort = new AbortController();
+  /** Why the last certificate was not trusted; replaces the helper's TLS error. */
+  private certRefusal: string | null = null;
 
   get connected(): boolean {
     return this._connected;
@@ -129,6 +133,9 @@ export class FreeRdpEngine implements RdpEngine {
     this.onCursor = onCursor ?? null;
     this.onCursorNull = onCursorNull ?? null;
     this.onCursorDefault = onCursorDefault ?? null;
+    this.checkIdentity = config.checkIdentity;
+    this.certAbort = new AbortController();
+    this.certRefusal = null;
 
     const binaryPath = getFreeRdpBinaryPath();
     const binaryDir = dirname(binaryPath);
@@ -161,7 +168,7 @@ export class FreeRdpEngine implements RdpEngine {
 
     /* Parse binary protocol from stdout */
     this.process.stdout?.on('data', (data: Buffer) => {
-      this.feedData(data);
+      this.messages.read(data);
     });
 
     /* Handle process exit */
@@ -169,6 +176,7 @@ export class FreeRdpEngine implements RdpEngine {
       console.log(`[FreeRDP] Process exited: code=${code}, signal=${signal}`);
       this._connected = false;
       this.process = null;
+      this.certAbort.abort();
 
       if (this.connectReject) {
         this.connectReject(new Error(`FreeRDP process exited unexpectedly (code=${code})`));
@@ -176,9 +184,7 @@ export class FreeRdpEngine implements RdpEngine {
         this.connectReject = null;
       }
 
-      if (this.onClose) {
-        this.onClose(code !== 0 ? `Process exited with code ${code}` : null);
-      }
+      this.reportClose(code !== 0 ? `Process exited with code ${code}` : null);
     });
 
     this.process.on('error', (err) => {
@@ -194,7 +200,7 @@ export class FreeRdpEngine implements RdpEngine {
      * to FreeRDP (not the resolved IP) so TLS certificate CN matching works.
      * FreeRDP's own getaddrinfo() works now that we call WSAStartup() early.
      * Behind a gateway the target is often an internal name only the gateway resolves. */
-    const helperConfig = buildHelperConnectConfig(config);
+    const helperConfig = buildHelperConnectConfig(config, join(getDataDir(), 'freerdp'));
     if (!config.gateway) {
       await resolveHostname(helperConfig.host); // diagnostic logging only
     }
@@ -266,14 +272,13 @@ export class FreeRdpEngine implements RdpEngine {
   }
 
   async close(): Promise<void> {
+    this.certAbort.abort();
     if (this.process) {
       this.sendCommand(JSON.stringify({ type: 'disconnect' }));
 
       await new Promise<void>((resolve) => {
         const timeout = setTimeout(() => {
-          if (this.process) {
-            this.process.kill();
-          }
+          this.stopHelper();
           resolve();
         }, 3000);
 
@@ -301,48 +306,26 @@ export class FreeRdpEngine implements RdpEngine {
     }
   }
 
-  /**
-   * Feed raw data from stdout into the binary protocol parser.
-   *
-   * Uses a chunk list to avoid O(n²) Buffer.concat on every data event.
-   * Chunks are accumulated in an array and only consolidated (concat'd)
-   * when enough data is available to parse a complete message.
-   */
-  private feedData(data: Buffer): void {
-    this.pendingChunks.push(data);
-    this.pendingTotalBytes += data.length;
+  /** SIGKILL, as on SIGTERM the helper only makes a note and goes on waiting for its next command. */
+  private stopHelper(): void {
+    this.process?.kill('SIGKILL');
+  }
 
-    while (true) {
-      const needed = this.parseState === ParseState.HEADER ? 8 : this.msgLength;
-      if (this.pendingTotalBytes < needed) break;
+  /** The session hears once why it ended, from the first who knows; the helper's exit comes after that. */
+  private reportClose(error: string | null): void {
+    const onClose = this.onClose;
+    this.onClose = null;
+    onClose?.(error);
+  }
 
-      /* Consolidate pending chunks into parseBuffer */
-      if (this.pendingChunks.length > 0) {
-        const parts = this.parseBuffer.length > 0
-          ? [this.parseBuffer, ...this.pendingChunks]
-          : this.pendingChunks;
-        this.parseBuffer = Buffer.concat(parts);
-        this.pendingChunks = [];
-        this.pendingTotalBytes = this.parseBuffer.length;
-      }
-
-      if (this.parseState === ParseState.HEADER) {
-        this.msgType = this.parseBuffer.readUInt32LE(0);
-        this.msgLength = this.parseBuffer.readUInt32LE(4);
-        this.parseBuffer = this.parseBuffer.subarray(8);
-        this.pendingTotalBytes -= 8;
-        this.parseState = ParseState.PAYLOAD;
-        continue; /* Check payload availability immediately */
-      }
-
-      /* ParseState.PAYLOAD */
-      const payload = this.parseBuffer.subarray(0, this.msgLength);
-      this.parseBuffer = this.parseBuffer.subarray(this.msgLength);
-      this.pendingTotalBytes -= this.msgLength;
-      this.parseState = ParseState.HEADER;
-
-      this.handleMessage(this.msgType, payload);
-    }
+  /** Ends the connecting, if it still goes on, and with it the helper. */
+  private failConnect(reason: Error): void {
+    if (!this.connectReject) return;
+    this.connectReject(reason);
+    this.connectResolve = null;
+    this.connectReject = null;
+    this.onClose = null;
+    this.stopHelper();
   }
 
   /** A malformed helper frame is logged, never thrown out of the stdout handler. */
@@ -351,12 +334,17 @@ export class FreeRdpEngine implements RdpEngine {
       this.dispatchMessage(type, payload);
     } catch (e) {
       console.error(`[FreeRDP] Could not handle message 0x${type.toString(16)}:`, e);
-      if (type === MSG_CONNECTED && this.connectReject) {
-        this.connectReject(new Error('The RDP helper sent an unreadable connect reply.'));
-        this.connectResolve = null;
-        this.connectReject = null;
-      }
+      if (type === MSG_CONNECTED) this.failConnect(new Error('The RDP helper sent an unreadable connect reply.'));
     }
+  }
+
+  private endUnreadable(type: number, length: number): void {
+    console.error(`[FreeRDP] Message 0x${type.toString(16)} of ${length} bytes is longer than the helper ever sends; stopping it`);
+    const reason = 'The remote desktop helper sent something Conduit could not read.';
+    this.failConnect(new Error(reason));
+    this.reportClose(reason);
+    this._connected = false;
+    this.stopHelper();
   }
 
   private dispatchMessage(type: number, payload: Buffer): void {
@@ -382,11 +370,10 @@ export class FreeRdpEngine implements RdpEngine {
         const y = payload.readUInt16LE(2);
         const w = payload.readUInt16LE(4);
         const h = payload.readUInt16LE(6);
-        const rgbaData = payload.subarray(8);
 
         const update: RdpBitmapUpdate = {
           x, y, width: w, height: h,
-          data: Buffer.from(rgbaData), // Copy to decouple from parser buffer
+          data: payload.subarray(8),
         };
 
         if (this.onBitmap) {
@@ -399,15 +386,11 @@ export class FreeRdpEngine implements RdpEngine {
         const json = parseHelperJson(payload);
         this._connected = false;
 
-        if (this.onClose) {
-          const error = json ? json.error : payload.toString().trim();
-          this.onClose(typeof error === 'string' && error ? error : null);
-        }
+        const error = json ? json.error : payload.toString().trim();
+        this.reportClose(typeof error === 'string' && error ? error : null);
 
-        // Kill the zombie process — event loop has exited but command_loop is still alive
-        if (this.process) {
-          this.process.kill();
-        }
+        // The event loop has exited but command_loop is still alive
+        this.stopHelper();
         break;
       }
 
@@ -496,7 +479,6 @@ export class FreeRdpEngine implements RdpEngine {
         const ch = payload.readUInt16LE(6);
         const expectedBytes = cw * ch * 4;
         if (payload.length < 8 + expectedBytes) break; // malformed frame
-        const rgbaData = payload.subarray(8, 8 + expectedBytes);
 
         if (this.onCursor) {
           this.onCursor({
@@ -504,7 +486,7 @@ export class FreeRdpEngine implements RdpEngine {
             hotspotY,
             width: cw,
             height: ch,
-            data: Buffer.from(rgbaData),
+            data: payload.subarray(8, 8 + expectedBytes),
           });
         }
         break;
@@ -524,21 +506,34 @@ export class FreeRdpEngine implements RdpEngine {
         break;
       }
 
+      case MSG_CERT_VERIFY: {
+        void this.answerCertificate(payload);
+        break;
+      }
+
       case MSG_ERROR: {
         const info = parseHelperError(payload);
-        const message = formatRdpConnectError(info);
+        const message = this.certRefusal ?? formatRdpConnectError(info);
         console.error(`[FreeRDP] Error: ${message}`);
-
-        if (this.connectReject) {
-          this.connectReject(new Error(message));
-          this.connectResolve = null;
-          this.connectReject = null;
-        }
+        this.failConnect(new Error(message));
         break;
       }
 
       default:
         console.warn(`[FreeRDP] Unknown message type: 0x${type.toString(16)}`);
     }
+  }
+
+  /** The helper waits on stdin until it gets an answer, so every request with an id gets one. */
+  private async answerCertificate(payload: Buffer): Promise<void> {
+    const answer = await answerHelperCertificate(payload, this.checkIdentity, this.certAbort.signal);
+    this.certRefusal = answer.refusal;
+    if (answer.id === null) {
+      console.error('[FreeRDP] Certificate question without an id; stopping the helper');
+      this.stopHelper();
+      return;
+    }
+    console.log(`[FreeRDP] Certificate question ${answer.id}: ${answer.accept ? 'trusted' : 'not trusted'}`);
+    this.sendCommand(JSON.stringify({ type: 'cert_response', id: answer.id, accept: answer.accept }));
   }
 }

@@ -25,10 +25,10 @@ afterEach(async () => {
 });
 
 describe("custom icon twins (spec 5.11)", () => {
-  it("lists 65 curated names, 30 of them with a semantic twin", () => {
+  it("lists 65 curated names, 32 of them with a semantic twin", () => {
     expect(curatedNames).toHaveLength(65);
     expect(new Set(curatedNames).size).toBe(65);
-    expect(Object.keys(CUSTOM_ICON_TWINS)).toHaveLength(30);
+    expect(Object.keys(CUSTOM_ICON_TWINS)).toHaveLength(32);
   });
 
   it("every twin is a curated name", () => {
@@ -45,7 +45,7 @@ describe("custom icon twins (spec 5.11)", () => {
   it("no curated name outside the table has a twin in the Tabler pack", () => {
     const packBodies = new Set(Object.values(tablerMapping).map((Icon) => svgBody(Icon)));
     const others = curatedNames.filter((name) => !(name in CUSTOM_ICON_TWINS));
-    expect(others).toHaveLength(35);
+    expect(others).toHaveLength(33);
     for (const name of others) expect(packBodies.has(svgBody(ICON_MAP.get(name)!, TABLER_PACK_STROKE)), name).toBe(false);
   });
 

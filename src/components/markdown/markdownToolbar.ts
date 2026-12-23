@@ -116,12 +116,12 @@ export const toolbarActions: ToolbarAction[] = [
   },
   {
     icon: ListIcon,
-    title: "Bullet List",
+    title: "Bullet list",
     action: (ta, v) => prefixLine(ta, v, "- "),
   },
   {
     icon: ListNumbersIcon,
-    title: "Numbered List",
+    title: "Numbered list",
     action: (ta, v) => prefixLine(ta, v, "1. "),
   },
   {

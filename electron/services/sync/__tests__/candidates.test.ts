@@ -57,6 +57,7 @@ import {
   seal,
   snapshot,
 } from './genesis-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const E = TBL.entries;
 const implicit = makeImplicitProvider(K0.kSync);
@@ -251,7 +252,7 @@ describe('synthetic candidates', () => {
     const cand = buildSyntheticFromRows(m, content, rows, COPY, ctx, implicit);
     const elapsed = performance.now() - t;
     expect(cand.state.rows.size).toBe(0);
-    expect(elapsed).toBeLessThan(900);
+    expectWithinBudget(elapsed, 900);
   });
 });
 

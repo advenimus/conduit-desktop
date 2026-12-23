@@ -43,7 +43,7 @@ describe("ListRow", () => {
     expect(wrapper.className.split(" ")).not.toContain("pr-1");
     expect(wrapper.className.split(" ")).toContain("relative");
     const slot = screen.getByRole("button", { name: "Copy password" }).parentElement as HTMLElement;
-    expect(slot.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "right-0", "bg-well", "opacity-0"]));
+    expect(slot.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "right-0", "bg-(--row-surface,var(--c-overlay))", "opacity-0"]));
     const meta = screen.getByText("5m ago");
     expect(meta.className).toMatch(/group-hover\/row:opacity-0/);
     expect(meta.className).toMatch(/group-focus-within\/row:opacity-0/);
@@ -129,7 +129,7 @@ describe("ListRow meta and leading (spec 4.14, L-23)", () => {
     const badge = screen.getByTestId("badge");
     expect(button.contains(badge)).toBe(true);
     const slot = badge.parentElement as HTMLElement;
-    expect(slot.className.split(" ")).toEqual(expect.arrayContaining(["shrink-0", "text-meta", "text-ink-faint"]));
+    expect(slot.className.split(" ")).toEqual(expect.arrayContaining(["shrink-0", "text-meta", "text-ink-muted"]));
     expect(slot.className).not.toMatch(/opacity-0|group-hover/);
     const label = screen.getByText("Work");
     expect(label.compareDocumentPosition(badge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -138,7 +138,7 @@ describe("ListRow meta and leading (spec 4.14, L-23)", () => {
 
   it("renders no meta slot without meta", () => {
     render(<ListRow onClick={() => {}}>Plain</ListRow>);
-    expect(document.querySelector(".text-ink-faint")).toBeNull();
+    expect(document.querySelector(".text-ink-muted")).toBeNull();
   });
 
   it("draws an icon source in a 16px box and lets an element size itself", () => {

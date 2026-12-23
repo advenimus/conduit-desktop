@@ -115,6 +115,8 @@ import {
   type IconComponent,
   type IconProps,
   type SemanticIconName,
+  ArchiveIcon,
+  BookmarkIcon,
 } from "../../lib/icons";
 
 export interface IconCategory {
@@ -281,6 +283,8 @@ export const CUSTOM_ICON_TWINS: Readonly<Record<string, SemanticIconName>> = Obj
   IconRocket: "rocket",
   IconCrown: "crown",
   IconPlayerPlay: "playerPlay",
+  IconArchive: "archive",
+  IconBookmark: "bookmark",
 });
 
 const THEMED_TWINS: Readonly<Partial<Record<SemanticIconName, IconComponent>>> = {
@@ -314,6 +318,8 @@ const THEMED_TWINS: Readonly<Partial<Record<SemanticIconName, IconComponent>>> =
   rocket: RocketIcon,
   crown: CrownIcon,
   playerPlay: PlayerPlayIcon,
+  archive: ArchiveIcon,
+  bookmark: BookmarkIcon,
 };
 
 /** A Tabler glyph behind the IconProps API; `compact` is a pack option a raw SVG must not receive. */

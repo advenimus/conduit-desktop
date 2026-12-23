@@ -4,11 +4,13 @@
  * Port of crates/conduit-ssh/src/client.rs and auth.rs
  */
 
-import { Client, ClientChannel } from 'ssh2';
+import { Client, ClientChannel, type AlgorithmList, type KexAlgorithm } from 'ssh2';
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { resolveHostname } from '../dns-resolver.js';
 import { withLocalNetworkHint } from '../local-network.js';
+import { refuseUnchecked, type IdentityCheck } from '../host-trust/host-trust.js';
+import { sshHostKeyIdentity } from '../host-trust/server-identity.js';
 
 // ── Config & Auth types ──────────────────────────────────────────────
 
@@ -36,7 +38,31 @@ export interface SshConfig {
   auth: SshAuth;
   timeoutMs?: number;   // default 30 000
   keepaliveMs?: number; // default 60 000
+  /** Decides whether the server's host key is trusted; without one, every server is refused. */
+  checkIdentity?: IdentityCheck;
 }
+
+const FIXED_GROUPS_FIRST: KexAlgorithm[] = [
+  'diffie-hellman-group16-sha512',
+  'diffie-hellman-group18-sha512',
+  'diffie-hellman-group17-sha512',
+  'diffie-hellman-group15-sha512',
+];
+const GROUP_EXCHANGE: KexAlgorithm = 'diffie-hellman-group-exchange-sha256';
+const GROUP14: KexAlgorithm = 'diffie-hellman-group14-sha256';
+
+/**
+ * ssh2's key exchanges, curves first, then the finite-field ones strongest first as OpenSSH orders
+ * them (4096 bits ahead of 8192: ample, and cheaper). Group exchange follows the fixed groups of
+ * 3072 bits and more, because a group the server picks has to be proven a safe prime first
+ * (seconds for 8192 bits, off the main thread); it stays ahead of the 2048-bit group14, since it
+ * asks for at least 2048 bits and a size matched to the cipher.
+ */
+export const SSH_KEX_ORDER: AlgorithmList<KexAlgorithm> = {
+  remove: [...FIXED_GROUPS_FIRST, GROUP_EXCHANGE, GROUP14],
+  append: [...FIXED_GROUPS_FIRST, GROUP_EXCHANGE, GROUP14],
+  prepend: [],
+};
 
 // ── SshSession ───────────────────────────────────────────────────────
 
@@ -52,6 +78,8 @@ export class SshSession extends EventEmitter {
   private client: Client;
   private channel: ClientChannel | null = null;
   private _connected = false;
+  /** The host key this connection trusted; a re-key must show the same one. */
+  private trustedFingerprint: string | null = null;
 
   constructor(private config: SshConfig) {
     super();
@@ -72,6 +100,23 @@ export class SshSession extends EventEmitter {
     const resolvedHost = await resolveHostname(cfg.host);
 
     return new Promise<void>((resolve, reject) => {
+      // Ends the host key question when the attempt ends; the handshake time limit leaves out the user's answer.
+      const attempt = new AbortController();
+      let refusal: string | null = null;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const stopTimer = () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+      };
+      const startTimer = () => {
+        stopTimer();
+        if (timeoutMs <= 0 || attempt.signal.aborted) return;
+        timer = setTimeout(() => {
+          onError(Object.assign(new Error('Timed out while waiting for handshake'), { level: 'client-timeout' }));
+          this.client.end();
+        }, timeoutMs);
+      };
+
       const onReady = () => {
         cleanup();
         this.openShell().then(resolve).catch(reject);
@@ -79,12 +124,18 @@ export class SshSession extends EventEmitter {
 
       const onError = (err: Error) => {
         cleanup();
+        if (refusal) {
+          reject(new Error(refusal));
+          return;
+        }
         withLocalNetworkHint(err, resolvedHost)
           .then(reject)
           .catch(() => reject(err));
       };
 
       const cleanup = () => {
+        stopTimer();
+        attempt.abort();
         this.client.removeListener('ready', onReady);
         this.client.removeListener('error', onError);
       };
@@ -106,8 +157,18 @@ export class SshSession extends EventEmitter {
       const connectOpts: Record<string, unknown> = {
         host: resolvedHost,
         port,
-        readyTimeout: timeoutMs,
+        readyTimeout: 0,
         keepaliveInterval: keepaliveMs,
+        algorithms: { kex: SSH_KEX_ORDER },
+        hostVerifier: (key: Buffer, verify: (trusted: boolean) => void) => {
+          this.verifyHostKey(cfg.checkIdentity ?? refuseUnchecked, port, key, attempt.signal, {
+            asking: stopTimer,
+            answered: (message) => {
+              refusal = message;
+              if (message === null) startTimer();
+            },
+          }).then(verify);
+        },
       };
 
       if (cfg.auth.type === 'password') {
@@ -146,11 +207,33 @@ export class SshSession extends EventEmitter {
         }
       }
 
-      // Accept all host keys (mirrors Rust impl TODO for host key verification)
-      connectOpts.hostVerifier = () => true;
-
+      startTimer();
       this.client.connect(connectOpts as Parameters<Client['connect']>[0]);
     });
+  }
+
+  /** True to go on with the handshake. A re-key must show the key the connection already trusted. */
+  private async verifyHostKey(
+    check: IdentityCheck,
+    port: number,
+    key: Buffer,
+    stopped: AbortSignal,
+    on: { asking(): void; answered(refusal: string | null): void },
+  ): Promise<boolean> {
+    const identity = sshHostKeyIdentity(this.config.host, port, key);
+    if (this.trustedFingerprint !== null) return identity.fingerprint === this.trustedFingerprint;
+    on.asking();
+    let refusal: string | null;
+    try {
+      const verdict = await check(identity, stopped);
+      refusal = verdict.trusted ? null : verdict.message;
+    } catch (e) {
+      console.error('[ssh] Host key check failed:', e);
+      refusal = `Conduit could not check the host key of ${this.config.host}:${port}, so it did not connect.`;
+    }
+    if (refusal === null) this.trustedFingerprint = identity.fingerprint;
+    on.answered(refusal);
+    return refusal === null;
   }
 
   /** Request a PTY + interactive shell on the SSH channel. */

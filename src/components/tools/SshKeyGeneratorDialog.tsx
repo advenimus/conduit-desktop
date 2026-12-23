@@ -10,10 +10,11 @@ import {
   type SshKeyGenSettings,
   type SshKeyGenResult,
 } from "../../utils/sshKeyTypes";
-import { Button, Callout, Dialog, FormField, SegmentedControl, TextInput, cx } from "../ui";
+import { Button, Callout, Dialog, FIELD_LABEL_CLASS, FormField, SegmentedControl, TextInput, cx } from "../ui";
 import { FULL_WIDTH_SEGMENTS } from "./segments";
 import SshKeyOutput from "./SshKeyOutput";
 import { errorText } from "../../lib/errorText";
+import { copySecret } from "../../lib/copySecret";
 
 interface SshKeyGeneratorDialogProps {
   onClose: () => void;
@@ -25,7 +26,7 @@ const keyTypes: { value: SshKeyType; label: ReactNode }[] = [
     value: "ed25519",
     label: (
       <>
-        Ed25519<span className="ml-1 text-badge opacity-60">recommended</span>
+        Ed25519<span className="ml-1 text-meta opacity-60">recommended</span>
       </>
     ),
   },
@@ -44,7 +45,7 @@ const ecdsaCurveOptions: { value: EcdsaCurve; label: string }[] = [
   { value: "P-521", label: "P-521" },
 ];
 
-const OPTIONAL = <span className="font-normal text-ink-faint">(optional)</span>;
+const OPTIONAL = <span className="font-normal text-ink-muted">(optional)</span>;
 
 export default function SshKeyGeneratorDialog({
   onClose,
@@ -103,7 +104,13 @@ export default function SshKeyGeneratorDialog({
 
   const handleCopyPrivate = async () => {
     if (!result) return;
-    await navigator.clipboard.writeText(result.privateKey);
+    try {
+      await copySecret(result.privateKey);
+    } catch (err) {
+      console.error("[ssh-keygen] could not copy the private key", err);
+      toast.error("Could not copy the private key");
+      return;
+    }
     toast.success("Private key copied to clipboard");
   };
 
@@ -153,6 +160,25 @@ export default function SshKeyGeneratorDialog({
     passConfirm.length > 0 &&
     settings.passphrase !== passConfirm;
 
+  const generateButton = (
+    <Button
+      variant={result ? "secondary" : "primary"}
+      onClick={generate}
+      disabled={passphraseMismatch}
+      loading={generating}
+      loadingLabel="Generating..."
+    >
+      {result ? "Regenerate" : "Generate key pair"}
+    </Button>
+  );
+
+  const formFooter = (
+    <>
+      <Button onClick={onClose}>Cancel</Button>
+      {generateButton}
+    </>
+  );
+
   const resultFooter = (
     <div className="w-full space-y-3">
       {showSaveForm && (
@@ -161,14 +187,14 @@ export default function SshKeyGeneratorDialog({
             <TextInput
               value={credentialName}
               onChange={(e) => setCredentialName(e.target.value)}
-              placeholder="Credential name..."
+              placeholder="Credential name"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSaveToVault();
               }}
             />
           </div>
-          <Button variant="primary" icon="floppy" loading={saving} onClick={handleSaveToVault} disabled={!credentialName.trim()}>
+          <Button variant="primary" loading={saving} onClick={handleSaveToVault} disabled={!credentialName.trim()}>
             Save
           </Button>
           <Button variant="ghost" onClick={() => setShowSaveForm(false)}>
@@ -179,23 +205,16 @@ export default function SshKeyGeneratorDialog({
 
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Button
-            icon="terminalAlt"
-            onClick={handleCopyInstallCommand}
-            title="Copy a shell command that adds this public key to a server's authorized_keys"
-          >
-            Copy Install Command
+          {generateButton}
+          <Button onClick={handleCopyInstallCommand} title="Copy a shell command that adds this public key to a server's authorized_keys">
+            Copy install command
           </Button>
-          {isUnlocked && !showSaveForm && (
-            <Button icon="floppy" onClick={() => setShowSaveForm(true)}>
-              Save to Vault
-            </Button>
-          )}
+          {isUnlocked && !showSaveForm && <Button onClick={() => setShowSaveForm(true)}>Save to vault</Button>}
         </div>
         <div className="flex items-center gap-2">
           {onUseKey && (
             <Button variant="primary" onClick={handleUseKey}>
-              Use Private Key
+              Use private key
             </Button>
           )}
           <Button
@@ -204,7 +223,7 @@ export default function SshKeyGeneratorDialog({
               onClose();
             }}
           >
-            Copy Public Key & Close
+            Copy public key and close
           </Button>
         </div>
       </div>
@@ -214,16 +233,16 @@ export default function SshKeyGeneratorDialog({
   return (
     <Dialog
       open
-      title="SSH Key Generator"
+      title="SSH key generator"
       onClose={onClose}
       width={result ? 768 : 512}
-      footer={result ? resultFooter : <Button onClick={onClose}>Close</Button>}
+      footer={result ? resultFooter : formFooter}
     >
       {/* Side by side once a key exists */}
       <div className={cx(result && "flex gap-4")}>
         <div className={cx("space-y-4", result && "w-1/2 shrink-0")}>
           <div>
-            <label className="mb-1 block text-label font-semibold text-ink-secondary">Key Type</label>
+            <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Key type</label>
             <SegmentedControl
               options={keyTypes}
               value={settings.type}
@@ -234,7 +253,7 @@ export default function SshKeyGeneratorDialog({
 
           {settings.type === "rsa" && (
             <div>
-              <label className="mb-1 block text-label font-semibold text-ink-secondary">Key Size</label>
+              <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Key size</label>
               <SegmentedControl
                 options={rsaBitsOptions}
                 value={`${settings.rsaBits}`}
@@ -246,7 +265,7 @@ export default function SshKeyGeneratorDialog({
 
           {settings.type === "ecdsa" && (
             <div>
-              <label className="mb-1 block text-label font-semibold text-ink-secondary">Curve</label>
+              <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Curve</label>
               <SegmentedControl
                 options={ecdsaCurveOptions}
                 value={settings.ecdsaCurve}
@@ -290,17 +309,6 @@ export default function SshKeyGeneratorDialog({
               placeholder="user@hostname"
             />
           </FormField>
-
-          <Button
-            variant="primary"
-            fullWidth
-            onClick={generate}
-            disabled={passphraseMismatch}
-            loading={generating}
-            loadingLabel="Generating..."
-          >
-            {result ? "Regenerate Key Pair" : "Generate Key Pair"}
-          </Button>
 
           {error && <Callout tone="danger">{error}</Callout>}
         </div>

@@ -28,6 +28,7 @@ import {
   type DeviceOptions,
   type TestDevice,
 } from './replica-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 let fixtureDir: string;
 let legacy: LegacyFixture;
@@ -383,6 +384,6 @@ describe('performance (13.3)', () => {
     }
     const best = Math.min(...times);
     expect(provisionalOf(r.state(), 'big-42', 'name')?.value).toBe('renamed 5');
-    expect(best).toBeLessThan(50);
+    expectWithinBudget(best, 50);
   }, 60_000);
 });

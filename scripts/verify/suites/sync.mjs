@@ -331,6 +331,72 @@ async function legacyWriter(ctx) {
   await ctx.shot(a, 'legacy-edit-absorbed');
 }
 
+// ---------- S9: one device holds two personal vaults ----------
+
+/** The personal vaults the device holds open: path to { id, lockReason }. */
+async function openPersonalVaults(ctx, device) {
+  const report = await ctx.ui.invoke(device, 'open_vaults_list');
+  return new Map(report.vaults.filter((v) => v.kind === 'personal').map((v) => [v.path, { id: v.id, lockReason: v.lockReason }]));
+}
+
+/** Rows of one device, by vault key. */
+async function rowsOf(ctx, email, deviceId) {
+  return new Map((await ctx.leaseRows(email)).filter((r) => r.device_id === deviceId).map((r) => [r.vault_key, r]));
+}
+
+async function twoVaultsOneDevice(ctx) {
+  const { flows, ui } = ctx;
+  const { user, a, b } = await signedInPair(ctx, 'free', 's9');
+  const [first, second] = [vaultFor(ctx, 's9'), vaultFor(ctx, 's9b')];
+  await flows.createVault(a, first, PW);
+  const entry = await flows.addEntry(a, { name: 's9 server', host: '10.9.0.1', port: 22 });
+  await waitShared(ctx, first, (rows) => rows.some((r) => r.id === entry.id), 'A published the entry of the first vault');
+  await ui.invoke(a, 'vault_create', { filePath: second, masterPassword: PW });
+  const open = await openPersonalVaults(ctx, a);
+  ctx.checkEqual([...open.keys()].sort(), [first, second].sort(), 'A holds both personal vaults open: creating the second closed nothing');
+  const [k1, k2] = [open.get(first).id, open.get(second).id];
+  const ua = deviceUuid(a);
+  await ctx.waitFor(async () => {
+    const rows = await rowsOf(ctx, user.email, ua);
+    return rows.get(k1)?.status === 'active' && rows.get(k2)?.status === 'active';
+  }, { timeoutMs: 10_000, label: 'A holds one active lease per vault' });
+  ctx.step('one device holds an active lease on each of its two vaults');
+  const other = await flows.addEntry(a, { name: 's9b server', host: '10.9.0.2', port: 22 });
+  await waitShared(ctx, second, (rows) => rows.some((r) => r.id === other.id), 'the second vault publishes its own entry');
+  ctx.check(!sharedEntries(first, scratch(ctx)).some((r) => r.id === other.id), 'each vault syncs on its own: the first vault\'s file does not get the second vault\'s entry');
+
+  const twice = await ui.invokeResult(a, 'vault_unlock', { masterPassword: PW });
+  ctx.check(!twice.ok && twice.error.includes('This vault is already open.'), `the open vault is refused a second time: ${twice.error ?? 'opened'}`);
+
+  await ui.invoke(a, 'vault_lock_one', { vaultId: k2 });
+  await ctx.waitFor(async () => (await rowsOf(ctx, user.email, ua)).get(k2)?.status === 'released', { timeoutMs: 10_000, label: 'the second vault\'s lease released' });
+  await ctx.sleep(35_000);
+  const afterRelease = await rowsOf(ctx, user.email, ua);
+  ctx.checkEqual(afterRelease.get(k1)?.status, 'active', 'releasing the second vault leaves the first vault\'s lease active through a heartbeat');
+  ctx.check(Date.parse(afterRelease.get(k1).heartbeat_at) > Date.now() - 34_000, 'the first vault kept its heartbeat after the other released');
+
+  await ui.invoke(a, 'vault_open', { filePath: second });
+  await ui.invoke(a, 'vault_unlock', { masterPassword: PW });
+  await ctx.waitFor(async () => (await rowsOf(ctx, user.email, ua)).get(k2)?.status === 'active', { timeoutMs: 10_000, label: 'the second vault open again' });
+
+  const res = await flows.openVault(b, first, PW);
+  ctx.checkEqual(res.dialogs, [TAKEOVER_TITLE], 'Free: B is offered a take-over of the first vault');
+  await useHereFromTakeover(b);
+  const ub = deviceUuid(b);
+  await ctx.waitFor(async () => {
+    const rows = await leaseByDevice(ctx, user.email);
+    const mine = await rowsOf(ctx, user.email, ua);
+    return mine.get(k1)?.status === 'displaced' && mine.get(k2)?.status === 'active' && [...rows.values()].some((r) => r.device_id === ub) ? true : null;
+  }, { timeoutMs: TAKEOVER_DISPLACED_MS, label: 'A displaced from the first vault only' });
+  await ctx.waitFor(async () => (await openPersonalVaults(ctx, a)).get(first)?.lockReason === 'open_elsewhere', { timeoutMs: 20_000, label: 'A shows the first vault locked' });
+  const now = await openPersonalVaults(ctx, a);
+  ctx.checkEqual(now.get(second)?.lockReason, null, 'on Free, another device taking the first vault leaves the second open on A');
+  ctx.check(!(await displacedShown(a)), 'A shows no blocking notice for a vault behind the one in front');
+  await ctx.sleep(35_000);
+  ctx.checkEqual((await rowsOf(ctx, user.email, ua)).get(k2)?.status, 'active', 'the second vault keeps its lease through a heartbeat');
+  await ctx.shot(a, 'second-vault-still-open');
+}
+
 // ---------- S7: file safety across the suite ----------
 
 async function fileSafety(ctx) {
@@ -375,6 +441,7 @@ export default {
     { id: 'signout-releases-lease', title: 'Signing out releases the lease at once', run: signOutReleases },
     { id: 'signed-out-claims', title: 'Signed out: the in-file owner claim drives the take-over and displaces A', run: signedOutClaims },
     { id: 'legacy-writer', title: 'A desktop 0.17 in-place edit of the shared file is absorbed without a conflict', run: legacyWriter },
+    { id: 'two-vaults-one-device', title: 'One device holds two personal vaults: a lease each, releasing one keeps the other, a Free take-over of one leaves the other open', run: twoVaultsOneDevice },
     { id: 'file-safety', title: 'No SQLite side files in the cloud folder; published files have a WAL header and open like iOS 1.0.5', run: fileSafety },
   ],
 };

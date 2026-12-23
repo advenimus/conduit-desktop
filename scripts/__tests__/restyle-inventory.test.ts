@@ -29,7 +29,7 @@ const ref = (await import('../verify/lib/restyle-reference.mjs' as string)) as {
 };
 const geo = (await import('../verify/lib/geometry.mjs' as string)) as {
   summarizeRules(entries: { screen: string; results: RuleResult[] }[], opts?: { strict?: boolean }): { failed: number; pending: number; lines: string[] };
-  domRulesSource(arg?: { cloneSelectors: string[]; stripHeight: number; aiPanelDefault: number }): string;
+  domRulesSource(arg?: { cloneSelectors: string[]; stripHeight: number }): string;
   twelveTabsInPage(arg: { minWidth: number }): { status: string; detail: string };
 };
 const { CLONE_SELECTORS } = (await import('../verify/lib/clone-selectors.mjs' as string)) as { CLONE_SELECTORS: string[] };
@@ -468,6 +468,10 @@ describe('expanding a tree folder', () => {
   });
 });
 
+// The agent panel is gone from the app, so its shots and screens are no longer taken; the frozen reference keeps them.
+const RETIRED_SCREENS = new Set(['ai-panel', 'ai-panel-engine-menu-open', 'main-tabbars-split-ai-open']);
+const RETIRED_SHOTS = new Set(['18-ai-panel-open', '19-ai-panel-engine-menu']);
+
 describe('the committed reference', () => {
   const manifest = ref.loadManifest();
   const before = ref.loadBeforeInventory();
@@ -484,7 +488,7 @@ describe('the committed reference', () => {
 
   it('has a reference inventory for every screen of every scenario, and nothing else', () => {
     const wanted = Object.values(screens.SCENARIOS).flatMap((s) => s.screens).sort();
-    expect(Object.keys(before.screens).sort()).toEqual([...new Set(wanted)].sort());
+    expect(Object.keys(before.screens).filter((name) => !RETIRED_SCREENS.has(name)).sort()).toEqual([...new Set(wanted)].sort());
     for (const name of screens.MENU_SCREENS) expect(before.screens[name].kind).toBe('menu');
     for (const name of Object.keys(screens.SCREENS)) expect(before.screens[name].kind).toBe('controls');
   });
@@ -495,7 +499,7 @@ describe('the committed reference', () => {
       for (const shot of scenario.shots) expect(shots.has(shot), `${id}: ${shot}`).toBe(true);
     }
     const covered = new Set(Object.values(screens.SCENARIOS).flatMap((s) => s.shots));
-    expect([...shots].filter((s) => !covered.has(s))).toEqual([]);
+    expect([...shots].filter((s) => !covered.has(s) && !RETIRED_SHOTS.has(s))).toEqual([]);
   });
 
   it('holds normalized screens only', () => {
@@ -510,7 +514,7 @@ describe('geometry rules', () => {
   const r = (rule: string, status: string): RuleResult => ({ rule, status, detail: '' });
 
   it('counts a pending rule as a failure only with --strict', () => {
-    const entries = [{ screen: 'dark 07', results: [r('G1', 'pass'), r('G5', 'pending'), r('G8', 'n/a')] }];
+    const entries = [{ screen: 'dark 07', results: [r('G1', 'pass'), r('G5', 'pending'), r('G9', 'n/a')] }];
     expect(geo.summarizeRules(entries)).toMatchObject({ failed: 0, pending: 1 });
     const strict = geo.summarizeRules(entries, { strict: true });
     expect(strict).toMatchObject({ failed: 1, pending: 1 });
@@ -545,12 +549,17 @@ describe('geometry rules', () => {
   it("reports pending on today's markup, passes G4 and fails a clone part", () => {
     document.body.innerHTML = TODAY;
     const statuses = Object.fromEntries(Object.entries(run()).map(([k, v]) => [k, v.status]));
-    expect(statuses).toEqual({ G2: 'pass', G3: 'pending', G4: 'pass', G5: 'pending', G6: 'pending', G7: 'pending', G8: 'n/a', G10: 'pending' });
+    expect(statuses).toEqual({ G2: 'pass', G3: 'pass', G4: 'pass', G5: 'pending', G6: 'pending', G7: 'pending', G10: 'pending' });
     const clone = CLONE_SELECTORS.find((css) => /^\[data-cv-[a-z-]+\]$/.test(css))!;
     const clonePart = document.createElement('div');
     clonePart.setAttribute(clone.slice(1, -1), '');
     document.body.appendChild(clonePart);
     expect(run().G2).toEqual({ rule: 'G2', status: 'fail', detail: `found ${clone}` });
+  });
+
+  it('fails G3 while any accent line is drawn', () => {
+    document.body.innerHTML = '<div data-cv-accent-line data-r="0,0,1280,2"></div>';
+    expect(run().G3).toEqual({ rule: 'G3', status: 'fail', detail: '1 [data-cv-accent-line] drawn' });
   });
 
   it('checks the docked width against the stored width and the floating side bar at 0, 0', () => {
@@ -589,9 +598,9 @@ describe('geometry rules', () => {
     expect(run().G7.status).toBe('fail');
   });
 
-  it('does not count the floating side bar\'s accent line and resize handle as rows above the header', () => {
+  it('does not count the floating side bar\'s resize handle as a row above the header', () => {
     const floating = (handle: string) => `<div data-sidebar-panel style="position: fixed" data-r="0,0,250,768">
-      <div data-cv-accent-line data-r="0,0,250,2"></div><div data-cv-sidebar-header data-r="0,2,250,33"></div>
+      <div data-cv-sidebar-header data-r="0,2,250,33"></div>
       <div data-cv-sidebar-search data-r="0,35,250,40"></div><div data-cv-sidebar-footer data-r="0,700,250,68"></div>
       <div ${handle} data-r="244,0,12,768"><div data-r="244,0,4,768"></div></div></div>`;
     document.body.innerHTML = floating('data-cv-sidebar-resize');
@@ -609,15 +618,6 @@ describe('geometry rules', () => {
     expect(run().G7.status).toBe('pass');
     document.body.innerHTML = docked('visible');
     expect(run().G7).toMatchObject({ status: 'fail', detail: expect.stringContaining('(div.row at -40px)') });
-  });
-
-  it('checks the AI divider and panel close their row', () => {
-    document.body.innerHTML = `<div><div data-r="0,0,876,768"></div><div data-cv-ai-divider data-r="876,0,4,768"></div><div data-cv-ai-panel data-r="880,0,400,768"><button title="New conversation"></button></div></div>`;
-    expect(run().G8.status).toBe('pass');
-    document.body.innerHTML = `<div><div data-cv-ai-divider data-r="876,0,4,768"></div><div data-cv-ai-panel data-r="880,0,400,768"><button title="New conversation"></button></div><div data-r="0,0,1,1"></div></div>`;
-    expect(run().G8.status).toBe('fail');
-    document.body.innerHTML = '<div><button title="New conversation"></button></div>';
-    expect(run().G8.status).toBe('pending');
   });
 
   it('reports the twelve-tab check pending without data-cv-tab', () => {

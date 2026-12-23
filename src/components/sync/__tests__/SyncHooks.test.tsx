@@ -7,7 +7,6 @@ import OtherCopiesPanel from "../OtherCopiesPanel";
 import MassChangeNotice from "../MassChangeNotice";
 import SyncDevicesList from "../SyncDevicesList";
 import SyncNoticeList from "../SyncNoticeList";
-import IdleLockSetting from "../IdleLockSetting";
 import EpochPromptDialog from "../EpochPromptDialog";
 import TakeoverDialog from "../TakeoverDialog";
 import CandidateMergeDialog from "../CandidateMergeDialog";
@@ -173,13 +172,6 @@ describe("devices and notices (B5, B6, B38)", () => {
   });
 });
 
-describe("idle lock (B28)", () => {
-  it("keeps the select's accessible name", () => {
-    render(<IdleLockSetting minutes={0} onChange={vi.fn()} />);
-    expect(document.querySelector('select[aria-label="Lock the vault when idle"]')).not.toBeNull();
-  });
-});
-
 describe("busy texts, errors and radios (B8, B35, B46)", () => {
   it("[Use here instead] reads Opening... while busy", () => {
     render(
@@ -226,7 +218,7 @@ describe("busy texts, errors and radios (B8, B35, B46)", () => {
 });
 
 describe("leftovers", () => {
-  it("the hub's pending badge is a warning Badge with its title", () => {
+  it("the hub's pending badge is a warning Tag with its title", () => {
     useSyncStore.setState({ state: { pendingVaults: [{ lineageId: "L", sharedPath: "/v/Vault.conduit", fileName: "Vault.conduit" }] } as unknown as SyncStateResponse });
     render(<PendingBadge vaultPath="/v/Vault.conduit" />);
     const badge = screen.getByText("Changes not yet synced");

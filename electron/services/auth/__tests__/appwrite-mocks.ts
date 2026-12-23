@@ -9,6 +9,14 @@ export const account = {
   deleteSession: vi.fn(async () => ({})),
 };
 
+/** The api function; answers a server error unless a test sets it. */
+export const functions = {
+  createExecution: vi.fn(async (_req: unknown): Promise<{ responseStatusCode: number; responseBody: string }> => ({
+    responseStatusCode: 500,
+    responseBody: '{"data":null,"error":{"code":"XX000","message":"no server in unit tests","details":null,"hint":null}}',
+  })),
+};
+
 export class AppwriteException extends Error {
   constructor(message: string, readonly code: number, readonly type: string) {
     super(message);
@@ -33,8 +41,8 @@ export const nodeAppwrite = () => ({
     }
   },
   Functions: class {
-    async createExecution() {
-      return { responseStatusCode: 500, responseBody: '{"data":null,"error":{"code":"XX000","message":"no server in unit tests","details":null,"hint":null}}' };
+    constructor() {
+      return functions;
     }
   },
   ExecutionMethod: { POST: 'POST' },

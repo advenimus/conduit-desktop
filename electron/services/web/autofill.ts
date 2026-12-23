@@ -18,6 +18,8 @@ export interface DiscoveryResult {
 
 export interface FillResult {
   fieldsFilled: string[];
+  /** The password went into a password field, and Conduit's world noted it (field-fill.ts); Chromium only. */
+  passwordField?: boolean;
   error?: string;
 }
 

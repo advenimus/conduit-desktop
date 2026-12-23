@@ -30,11 +30,9 @@ for tool in cmake ninja patchelf; do
     fi
 done
 
-# Build all deps from source if not already built
-if [ ! -d "$DEPS_PREFIX/lib" ]; then
-    echo "Dependencies not found at $DEPS_PREFIX, building from source..."
-    bash "$PROJECT_DIR/build-freerdp.sh"
-fi
+# A no-op when the deps match the pinned versions. Otherwise it rebuilds them
+# and re-points deps/ at the right cache folder.
+bash "$PROJECT_DIR/build-freerdp.sh"
 
 # Detect architecture
 ARCH=$(uname -m)
@@ -79,6 +77,13 @@ mkdir -p "$BUNDLE_DIR"
 
 # Copy binary
 cp "$BINARY" "$BUNDLE_DIR/"
+
+# The dev app compares this stamp with build-freerdp.sh --print-stamp
+if [ ! -f "$DEPS_PREFIX/.conduit-deps-version" ]; then
+    echo "Error: $DEPS_PREFIX/.conduit-deps-version not found. Run build-freerdp.sh first."
+    exit 1
+fi
+cp "$DEPS_PREFIX/.conduit-deps-version" "$BUNDLE_DIR/.conduit-deps-version"
 
 # ── Recursively discover all non-system .so dependencies ──────────────
 

@@ -28,18 +28,20 @@ export default function ReviewChangesDialog({ entry, kb, onClose }: { entry: Ent
     <Dialog
       open
       title={`Review changes by ${editorLabel(kb)}`}
-      icon="robot"
       size="lg"
       onClose={onClose}
       footer={
         <>
+          <Button onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
           {baseline ? (
-            <Button onClick={() => void act("kb_undo")} disabled={busy}>
+            <Button variant="ghost" onClick={() => void act("kb_undo")} disabled={busy}>
               Undo changes
             </Button>
           ) : (
-            <Button variant="danger" onClick={() => void act("archive")} disabled={busy}>
-              Archive article
+            <Button variant="ghost-danger" onClick={() => void act("archive")} disabled={busy}>
+              Archive
             </Button>
           )}
           <Button variant="primary" onClick={() => void act("kb_keep")} loading={busy}>
@@ -52,7 +54,7 @@ export default function ReviewChangesDialog({ entry, kb, onClose }: { entry: Ent
         <DiffView before={baseline.content} after={contentOf(entry)} />
       ) : (
         <>
-          <p className="mb-2 text-body text-ink-muted">An agent created this article and nobody has reviewed it yet.</p>
+          <p className="mb-2 text-body text-ink-muted">An agent wrote this and nobody has checked it yet</p>
           <DiffView before="" after={contentOf(entry)} />
         </>
       )}

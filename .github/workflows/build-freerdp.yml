@@ -19,15 +19,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             platform: darwin
             arch: arm64
             artifact: conduit-freerdp-darwin-arm64
-          - os: macos-13
-            platform: darwin
-            arch: x86_64
-            artifact: conduit-freerdp-darwin-x86_64
-          - os: windows-latest
+          # Same image as release.yml: windows-latest ships only Visual Studio 18.
+          - os: windows-2022
             platform: win32
             arch: x64
             artifact: conduit-freerdp-win32-x64
@@ -40,7 +37,7 @@ jobs:
     name: Build (${{ matrix.platform }}-${{ matrix.arch }})
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # ── macOS setup ─────────────────────────────────────────────────
       - name: Install build tools (macOS)
@@ -55,7 +52,7 @@ jobs:
       # ── Windows setup ───────────────────────────────────────────────
       - name: Set up MSVC (Windows)
         if: matrix.platform == 'win32'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
 
       # ── Linux setup ─────────────────────────────────────────────────
       - name: Install build tools (Linux)
@@ -63,26 +60,27 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build patchelf pkg-config \
-            build-essential nasm libkrb5-dev libicu-dev
+            build-essential nasm libkrb5-dev libicu-dev \
+            zlib1g-dev libasound2-dev libpulse-dev libssl-dev
 
       # ── Cache dependencies ──────────────────────────────────────────
       - name: Cache FreeRDP deps
         if: matrix.platform != 'win32'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/deps/install
-          key: freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/build-freerdp.sh') }}
+          key: freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-${{ hashFiles('freerdp-helper/build-freerdp.sh', 'freerdp-helper/scripts/macos-min-version.sh') }}
           restore-keys: |
             freerdp-deps-${{ matrix.platform }}-${{ matrix.arch }}-
 
       - name: Cache FreeRDP deps (Windows)
         if: matrix.platform == 'win32'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: freerdp-helper/deps/install
-          key: freerdp-deps-win32-x64-${{ hashFiles('freerdp-helper/scripts/build-windows.ps1') }}
+          key: freerdp-deps-win32-x64-vs2022-${{ hashFiles('freerdp-helper/scripts/build-windows.ps1') }}
           restore-keys: |
-            freerdp-deps-win32-x64-
+            freerdp-deps-win32-x64-vs2022-
 
       # ── Build ───────────────────────────────────────────────────────
       - name: Build (macOS)
@@ -128,7 +126,7 @@ jobs:
 
       # ── Upload artifact ─────────────────────────────────────────────
       - name: Upload bundle artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -145,7 +143,7 @@ jobs:
 
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
 
@@ -157,7 +155,7 @@ jobs:
           done
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: artifacts/conduit-freerdp-*.tar.gz
           generate_release_notes: true

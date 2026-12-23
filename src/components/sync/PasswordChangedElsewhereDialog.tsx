@@ -71,11 +71,11 @@ export default function PasswordChangedElsewhereDialog({
       <PasswordField label="New master password" value={password} onChange={setPassword} autoFocus />
       {needsPrevious && <PasswordField label="Previous master password" value={previous} onChange={setPrevious} />}
       {payload.deleteBiometric && (
-        <p className="text-label text-ink-muted">Quick Unlock was turned off for this vault. Turn it on again in Settings.</p>
+        <p className="text-meta text-ink-muted">Quick Unlock was turned off for this vault. Turn it on again in Settings.</p>
       )}
       {fromSavedUnlock && (
         <Checkbox checked={keep} onChange={setKeep} description="Saves the password you enter now.">
-          <span className="font-medium text-ink">Keep unlocking automatically at startup</span>
+          <span className="text-ink">Keep unlocking automatically at startup</span>
         </Checkbox>
       )}
       <InlineError message={error} />

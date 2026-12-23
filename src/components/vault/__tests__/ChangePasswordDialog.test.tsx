@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
 import ChangePasswordDialog from "../ChangePasswordDialog";
 import { useSyncStore } from "../../../stores/syncStore";
+import { useVaultStore } from "../../../stores/vaultStore";
+import { toast } from "../../common/Toast";
 import type { SyncStateResponse } from "../../../types/sync";
 
 vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -33,13 +35,17 @@ function fill(current: string, next: string) {
 
 async function submit() {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Change Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
   });
 }
 
 beforeEach(() => {
   invoke.mockResolvedValue(undefined);
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
+  useVaultStore.setState({
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
 });
 
 afterEach(() => {
@@ -52,13 +58,14 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
   it("offers the option on a synced vault and sends it when ticked", async () => {
     useSyncStore.setState({ state: syncState(true) });
     const onClose = vi.fn();
-    render(<ChangePasswordDialog onClose={onClose} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={onClose} />);
     fill("old-password-1", "new-password-1");
     const box = screen.getByLabelText(ERASE_LABEL) as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);
     await submit();
     expect(invoke).toHaveBeenCalledWith("vault_change_password", {
+      vaultId: "L",
       currentPassword: "old-password-1",
       newPassword: "new-password-1",
       eraseRecentlyDeleted: true,
@@ -68,19 +75,36 @@ describe("ChangePasswordDialog: erase Recently deleted (spec 4.7)", () => {
 
   it("leaves Recently deleted alone unless the option is ticked", async () => {
     useSyncStore.setState({ state: syncState(true) });
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
-    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ eraseRecentlyDeleted: false }));
+    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "L", eraseRecentlyDeleted: false }));
   });
 
   it("hides the option when the vault is not synced", async () => {
     useSyncStore.setState({ state: syncState(false) });
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     expect(screen.queryByLabelText(ERASE_LABEL)).toBeNull();
     fill("old-password-1", "new-password-1");
     await submit();
-    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ eraseRecentlyDeleted: false }));
+    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "L", eraseRecentlyDeleted: false }));
+  });
+});
+
+describe("ChangePasswordDialog: names its vault", () => {
+  it("says the master password of the vault it changed, by that vault's name", async () => {
+    useVaultStore.setState({
+      openVaults: [
+        { id: "L", kind: "personal", name: null, teamId: null, path: "/cloud/Vault.conduit", displayName: "Lab", unlocked: true, lockedReason: null },
+        { id: "M", kind: "personal", name: null, teamId: null, path: "/cloud/Home.conduit", displayName: "Home", unlocked: true, lockedReason: null },
+      ],
+      activeVaultId: "L",
+    });
+    render(<ChangePasswordDialog vaultId="M" onClose={vi.fn()} />);
+    fill("old-password-1", "new-password-1");
+    await submit();
+    expect(invoke).toHaveBeenCalledWith("vault_change_password", expect.objectContaining({ vaultId: "M" }));
+    expect(toast.success).toHaveBeenCalledWith("Master password of Home changed");
   });
 });
 
@@ -89,7 +113,7 @@ describe("ChangePasswordDialog: errors (B8, B31)", () => {
 
   it("shows the reason the main process gives in a data-cv-error line inside the form dialog", async () => {
     invoke.mockRejectedValue(new Error("Current password is incorrect"));
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
     expect(panel().querySelector("form [data-cv-error]")).toHaveTextContent("Current password is incorrect");
@@ -97,7 +121,7 @@ describe("ChangePasswordDialog: errors (B8, B31)", () => {
 
   it("falls back to a generic message when the error has no text", async () => {
     invoke.mockRejectedValue(new Error(""));
-    render(<ChangePasswordDialog onClose={vi.fn()} />);
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
     fill("old-password-1", "new-password-1");
     await submit();
     expect(panel().querySelector("form [data-cv-error]")).toHaveTextContent("Failed to change password");

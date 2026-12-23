@@ -5,6 +5,7 @@ import { useSessionStore } from './sessionStore';
 import { canAccessFeature, getFeatureLimit, getTrialDaysRemaining } from '../lib/tier';
 import { toast } from '../components/common/Toast';
 import type { UserProfile } from '../types/auth';
+import type { EntryMeta } from '../types/entry';
 
 /** Free, signed-out and local mode: one device at a time (spec 6.1). */
 const DEFAULT_MAX_OPEN_DEVICES = 1;
@@ -28,7 +29,6 @@ interface TierStoreState {
   maxConnections: number; // -1 = unlimited
 
   // Feature flags
-  cliAgentsEnabled: boolean;
   mcpEnabled: boolean;
   /** Whole-file cloud backup (tier key cloud_sync_enabled). */
   cloudSyncEnabled: boolean;
@@ -52,6 +52,18 @@ interface TierStoreState {
   canCreateEntry: () => boolean;
 }
 
+function connectionsOldestFirst(entries: readonly EntryMeta[]): EntryMeta[] {
+  return entries
+    .filter((e) => e.entry_type !== 'credential' && e.entry_type !== 'document')
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+/** A vault's connections past the plan's limit (-1: none), newest first to lock. */
+export function lockedConnectionIds(entries: readonly EntryMeta[], maxConnections: number): Set<string> {
+  if (maxConnections === -1) return new Set();
+  return new Set(connectionsOldestFirst(entries).slice(maxConnections).map((e) => e.id));
+}
+
 // Track previous locked set for session cleanup diffing
 let previousLockedIds = new Set<string>();
 let subscriptionsInitialized = false;
@@ -61,7 +73,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
   lockedEntryIds: new Set<string>(),
   maxConnections: -1,
 
-  cliAgentsEnabled: true, // free tier runs Claude Code / Codex under the user's own subscription
   mcpEnabled: true,
   cloudSyncEnabled: false,
   sharedVaults: false,
@@ -88,7 +99,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
         accessibleEntryIds: allIds,
         lockedEntryIds: new Set<string>(),
         maxConnections: -1,
-        cliAgentsEnabled: true,
         mcpEnabled: true,
         cloudSyncEnabled: false,
         sharedVaults: false,
@@ -104,32 +114,10 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
     }
 
     const maxConnections = getFeatureLimit(profile, 'max_connections');
-
-    // Filter to non-credential entries and sort by created_at ascending (oldest first)
-    const connectionEntries = entries
-      .filter((e) => e.entry_type !== 'credential' && e.entry_type !== 'document')
-      .sort((a, b) => a.created_at.localeCompare(b.created_at));
-
-    const accessibleEntryIds = new Set<string>();
-    const lockedEntryIds = new Set<string>();
-
-    if (maxConnections === -1) {
-      // Unlimited
-      for (const e of connectionEntries) {
-        accessibleEntryIds.add(e.id);
-      }
-    } else {
-      for (let i = 0; i < connectionEntries.length; i++) {
-        if (i < maxConnections) {
-          accessibleEntryIds.add(connectionEntries[i].id);
-        } else {
-          lockedEntryIds.add(connectionEntries[i].id);
-        }
-      }
-    }
+    const lockedEntryIds = lockedConnectionIds(entries, maxConnections);
+    const accessibleEntryIds = new Set(connectionsOldestFirst(entries).map((e) => e.id).filter((id) => !lockedEntryIds.has(id)));
 
     // Derive feature flags
-    const cliAgentsEnabled = canAccessFeature(profile, 'cli_agents_enabled');
     const mcpEnabled = canAccessFeature(profile, 'mcp_enabled');
     const cloudSyncEnabled = canAccessFeature(profile, 'cloud_sync_enabled');
     const sharedVaults = canAccessFeature(profile, 'shared_vaults');
@@ -169,7 +157,7 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
           sessionStore.closeSession(session.id).catch((err) => {
             console.error(`[tier] Failed to close session ${session.id}:`, err);
           });
-          toast.warning(`Session "${session.title}" disconnected due to plan change.`, {
+          toast.warning(`Session "${session.title}" disconnected due to plan change`, {
             actions: [{ label: 'Relaunch', onClick: () => window.electron?.invoke('app_relaunch') }],
           });
         }
@@ -182,7 +170,6 @@ export const useTierStore = create<TierStoreState>((set, get) => ({
       accessibleEntryIds,
       lockedEntryIds,
       maxConnections,
-      cliAgentsEnabled,
       mcpEnabled,
       accountMaxActiveDevices,
       cloudSyncEnabled,

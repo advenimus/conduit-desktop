@@ -17,16 +17,16 @@ function anchor() {
 const pickerPanel = () => document.querySelector("[data-popover]") as HTMLElement;
 
 describe("IconPicker (spec 3.16)", () => {
-  it("keeps its 300px card, header, search, Use Default and 6-column grids of 36px cells in the overlay look", () => {
+  it("keeps its 300px card, header, search, Use default and 6-column grids of 36px cells in the overlay look", () => {
     render(<IconPicker value={null} onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
     const panel = pickerPanel();
-    expect(panel.className).toContain("w-[300px]");
+    expect(panel.className).toContain("w-75");
     expect(panel.className).toContain("bg-overlay");
     expect(panel.className).toContain("border-overlay-border");
     expect(panel.className).toContain("shadow-overlay");
     expect(screen.getByText("Icon")).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByPlaceholderText("Search icons..."));
-    expect(screen.getByRole("button", { name: "Use Default" }).hasAttribute("data-selected")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("Search icons"));
+    expect(screen.getByRole("button", { name: "Use default" }).hasAttribute("data-selected")).toBe(true);
     const grids = panel.querySelectorAll(".grid-cols-6");
     expect(grids).toHaveLength(ICON_CATEGORIES.length);
     const cell = screen.getByTitle("Server");
@@ -40,14 +40,14 @@ describe("IconPicker (spec 3.16)", () => {
     const cell = screen.getByTitle("Server");
     expect(cell.hasAttribute("data-selected")).toBe(true);
     expect(cell.className).toContain("bg-selected");
-    expect(screen.getByRole("button", { name: "Use Default" }).hasAttribute("data-selected")).toBe(false);
+    expect(screen.getByRole("button", { name: "Use default" }).hasAttribute("data-selected")).toBe(false);
   });
 
   it("filters by name and picks an icon", () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
     render(<IconPicker value={null} onSelect={onSelect} onClose={onClose} anchorRef={anchor()} />);
-    fireEvent.change(screen.getByPlaceholderText("Search icons..."), { target: { value: "docker" } });
+    fireEvent.change(screen.getByPlaceholderText("Search icons"), { target: { value: "docker" } });
     expect(pickerPanel().querySelectorAll(".grid-cols-6 button")).toHaveLength(1);
     fireEvent.click(screen.getByTitle("BrandDocker"));
     expect(onSelect).toHaveBeenCalledWith("IconBrandDocker");
@@ -56,19 +56,27 @@ describe("IconPicker (spec 3.16)", () => {
 });
 
 describe("ColorPicker (spec 3.16)", () => {
-  it("keeps its 220px card, Use Default and 8-column grid of 16 swatches; the selected swatch has the accent ring", () => {
+  it("keeps its 280px card, Use default and one row of 8 plain swatches; the selected swatch has the accent ring", () => {
     const onSelect = vi.fn();
     render(<ColorPicker value="#22c55e" onSelect={onSelect} onClose={vi.fn()} anchorRef={anchor()} />);
     const panel = pickerPanel();
-    expect(panel.className).toContain("w-[220px]");
+    expect(panel.className).toContain("w-70");
     expect(panel.className).toContain("bg-overlay");
-    const swatches = panel.querySelectorAll(".grid-cols-8 button");
-    expect(swatches).toHaveLength(16);
+    const swatches = panel.querySelectorAll("button[title^='#']");
+    expect(swatches).toHaveLength(8);
+    for (const swatch of swatches) expect(swatch.className).not.toMatch(/scale/);
     const selected = screen.getByTitle("#22c55e");
     expect(selected.className).toContain("ring-(--c-accent)");
     expect(selected.className).toContain("ring-offset-(--c-overlay)");
-    fireEvent.click(screen.getByRole("button", { name: "Use Default" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use default" }));
     expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it("still shows and selects a colour saved from the older, longer list", () => {
+    render(<ColorPicker value="#6366f1" onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
+    const saved = screen.getByTitle("#6366f1");
+    expect(saved.hasAttribute("data-selected")).toBe(true);
+    expect(pickerPanel().querySelectorAll("button[title^='#']")).toHaveLength(9);
   });
 });
 
@@ -107,12 +115,12 @@ describe("entry field helpers", () => {
     expect(onChange).toHaveBeenCalledWith(undefined);
   });
 
-  it("DefaultableCheckbox keeps its text beside a named Default / On / Off select", () => {
+  it("DefaultableCheckbox is a settings row whose title names its Default / On / Off select", () => {
     const onChange = vi.fn();
-    render(<DefaultableCheckbox value={undefined} defaultValue={false} label="High DPI (Retina)" onChange={onChange} />);
+    render(<DefaultableCheckbox value={undefined} defaultValue={false} label="High DPI (Retina)" description="One line." onChange={onChange} />);
     const select = screen.getByRole("combobox", { name: "High DPI (Retina)" }) as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Default (Off)", "On", "Off"]);
-    expect(document.querySelector("label")).toBeNull();
+    expect(screen.getByText("One line.")).toBeTruthy();
     fireEvent.change(select, { target: { value: "on" } });
     expect(onChange).toHaveBeenCalledWith(true);
   });

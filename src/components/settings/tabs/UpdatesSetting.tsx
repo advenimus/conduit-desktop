@@ -4,7 +4,9 @@ import { errorText } from "../../../lib/errorText";
 import { updateCheckToast, type UpdateChannelInfo, type UpdateCheckResult } from "../../../lib/updateChannel";
 import { toast } from "../../common/Toast";
 import BetaPill from "../../common/BetaPill";
-import { Button, SectionHeader, SettingsRow, Switch } from "../../ui";
+import { HINT } from "../settings-styles";
+import { Button, SettingsRow, Switch } from "../../ui";
+import { SettingsSection } from "../SettingsSection";
 
 function showCheckResult(result: UpdateCheckResult | null, version: string): void {
   const { title, message } = updateCheckToast(result, version);
@@ -58,24 +60,24 @@ export default function UpdatesSetting() {
   };
 
   return (
-    <div>
-      <SectionHeader title="Updates" />
+    <SettingsSection title="Updates">
       <SettingsRow
         title="Version"
+        control={
+          <Button size="sm" onClick={() => void checkNow()} loading={checking} loadingLabel="Checking...">
+            Check for updates
+          </Button>
+        }
         description={
           <span className="flex items-center gap-2">
-            <span>{info?.version ?? ""}</span>
+            <span className="tabular-nums">{info?.version ?? ""}</span>
             {info && <BetaPill version={info.version} />}
           </span>
         }
-      >
-        <Button size="sm" onClick={() => void checkNow()} loading={checking} loadingLabel="Checking...">
-          Check for updates
-        </Button>
-      </SettingsRow>
+      />
       <SettingsRow
         title="Get beta updates"
-        description="Try new features early. Beta builds use your normal account and data."
+        description="Try new features early, with your normal account and data."
         toggle={
           <Switch
             checked={info?.betaUpdates ?? false}
@@ -85,9 +87,9 @@ export default function UpdatesSetting() {
         }
       >
         {info?.isPrerelease && !info.betaUpdates && (
-          <p className="text-label text-ink-muted">You'll move to the next regular release when it comes out.</p>
+          <p className={HINT}>You'll move to the next regular release when it comes out.</p>
         )}
       </SettingsRow>
-    </div>
+    </SettingsSection>
   );
 }

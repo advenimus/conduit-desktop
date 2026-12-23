@@ -29,6 +29,7 @@ import {
   vrefSecret,
 } from '../hashing.js';
 import { TBL, ZERO_PID, type EntryRow, type FolderRow, type HistoryRow, type RegKey, type Sibling } from '../types.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const KEY32 = Buffer.from([...Array(32).keys()]);
 const LINEAGE = '6f1c1a52-3f0e-5a55-8e2b-0c1d2e3f4a5b';
@@ -230,7 +231,7 @@ describe('rawHash', () => {
     );
     const t0 = performance.now();
     for (const row of rows) rawHash(TBL.entries, row);
-    expect(performance.now() - t0).toBeLessThan(100);
+    expectWithinBudget(performance.now() - t0, 100);
   });
 });
 
@@ -300,6 +301,6 @@ describe('makeImplicitProvider', () => {
     const regs = fixedRegisters(TBL.entries).filter((d) => !d.secret).map((d) => d.reg);
     const t0 = performance.now();
     for (let i = 0; i < 50_000; i++) implicit(regKey(TBL.entries, `row-${i}`, regs[i % regs.length]));
-    expect(performance.now() - t0).toBeLessThan(300);
+    expectWithinBudget(performance.now() - t0, 300);
   });
 });

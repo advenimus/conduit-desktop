@@ -52,7 +52,7 @@ describe("ConnectionHistorySection", () => {
     const { container } = await setup();
     expect(historyForEntry).toHaveBeenCalledWith({ entryId: "e1", limit: 20 });
     expect(screen.getByRole("heading", { level: 3, name: "Recent connections" })).toBeInTheDocument();
-    expect(screen.getByText("Connections from this device only.")).toBeInTheDocument();
+    expect(screen.getByText("From this device only")).toBeInTheDocument();
     const rows = [...container.querySelectorAll<HTMLElement>(".group\\/row")];
     expect(rows.every((row) => row.tagName === "DIV")).toBe(true);
     expect(rows.map(rowParts)).toEqual([
@@ -69,14 +69,14 @@ describe("ConnectionHistorySection", () => {
   it("says when there is no history", async () => {
     historyForEntry.mockResolvedValue([]);
     await setup();
-    expect(screen.getByText("No connections from this device yet.")).toHaveClass("text-label", "text-ink-faint");
+    expect(screen.getByText("No connections from this device yet")).toHaveClass("text-body", "text-ink-muted");
   });
 
   it("shows the empty line and logs when the load fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     historyForEntry.mockRejectedValue(new Error("boom"));
     await setup();
-    expect(screen.getByText("No connections from this device yet.")).toBeInTheDocument();
+    expect(screen.getByText("No connections from this device yet")).toBeInTheDocument();
     expect(warn).toHaveBeenCalledWith("connection_history_for_entry failed", expect.any(Error));
   });
 

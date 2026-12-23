@@ -78,6 +78,9 @@ const PUBLISH_RAND_RE = /^[A-Za-z0-9]+$/;
 const CASE_INSENSITIVE_PLATFORMS: ReadonlySet<NodeJS.Platform> = new Set(['win32', 'darwin']);
 /** Directory fsync is unsupported on Windows and on some network file systems. */
 const DIR_FSYNC_UNSUPPORTED = new Set(['EISDIR', 'EINVAL', 'ENOTSUP', 'EPERM', 'EACCES']);
+/** Windows refuses to rename over a file another program has open. */
+const SWAP_REFUSED: ReadonlySet<string> = new Set(['EPERM', 'EBUSY']);
+const NEW_FILE_MODE = 0o666;
 
 // ---------- Roots ----------
 
@@ -283,21 +286,49 @@ export function realpathOfNearest(p: string): string {
 
 // ---------- Atomic writes ----------
 
+interface FileRights {
+  readonly mode: number;
+  /** The mode is another file's, so the umask must not narrow it. */
+  readonly exact?: boolean;
+}
+
 /**
  * Writes `data` to `filePath` atomically: a temp file in the same folder, fsync, rename, then
  * a best-effort fsync of the folder so the rename itself survives a crash.
  */
-export function writeFileAtomic(filePath: string, data: string | Uint8Array): void {
+export function writeFileAtomic(filePath: string, data: string | Uint8Array, rights: FileRights = { mode: SYNC_FILE_MODE }): void {
   const dir = path.dirname(filePath);
   const tmp = path.join(dir, `.${path.basename(filePath)}.${randomBytes(TMP_SUFFIX_BYTES).toString('hex')}.tmp`);
   try {
-    writeAndSync(tmp, data);
+    writeAndSync(tmp, data, rights);
     fs.renameSync(tmp, filePath);
   } catch (err) {
     removeTempAfterFailure(tmp);
     throw err;
   }
   fsyncDir(dir);
+}
+
+/**
+ * Writes over a file as writing into it does (a link stays a link, the file keeps its rights, a
+ * write-protected one is refused), but atomically. While another program on Windows has the file
+ * open, it is written in place.
+ */
+export function overwriteFileAtomic(filePath: string, data: string | Uint8Array): void {
+  const target = realpathOfNearest(filePath);
+  try {
+    writeFileAtomic(target, data, rightsOver(target));
+  } catch (err) {
+    if (!SWAP_REFUSED.has(errnoCode(err) ?? '')) throw err;
+    fs.writeFileSync(target, data);
+  }
+}
+
+/** The rights of the file being replaced; throws when it is write-protected, which a rename would not notice. */
+function rightsOver(target: string): FileRights {
+  if (!fs.existsSync(target)) return { mode: NEW_FILE_MODE };
+  fs.accessSync(target, fs.constants.W_OK);
+  return { mode: fs.statSync(target).mode & 0o777, exact: true };
 }
 
 function removeTempAfterFailure(tmp: string): void {
@@ -308,9 +339,10 @@ function removeTempAfterFailure(tmp: string): void {
   }
 }
 
-function writeAndSync(file: string, data: string | Uint8Array): void {
-  const fd = fs.openSync(file, 'w', SYNC_FILE_MODE);
+function writeAndSync(file: string, data: string | Uint8Array, rights: FileRights): void {
+  const fd = fs.openSync(file, 'w', rights.mode);
   try {
+    if (rights.exact) fs.fchmodSync(fd, rights.mode);
     fs.writeFileSync(fd, data);
     fs.fsyncSync(fd);
   } finally {

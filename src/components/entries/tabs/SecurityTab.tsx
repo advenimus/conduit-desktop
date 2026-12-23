@@ -2,10 +2,9 @@ import type { EntryType, RdpEntryConfig, WebEntryConfig, WebEngineType, RdpGloba
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
 import DefaultableCheckbox from "../DefaultableCheckbox";
 import DefaultableSelect from "../DefaultableSelect";
-import Field from "../Field";
-import { Callout, TextInput } from "../../ui";
+import { InlineNote, SettingsRow, TextInput } from "../../ui";
 
-const CODE = "rounded bg-code px-1 py-0.5 font-mono text-ink-secondary";
+const IPV4 = /^\d+\.\d+\.\d+\.\d+$/;
 
 interface SecurityTabProps {
   entryType: EntryType;
@@ -33,44 +32,40 @@ export default function SecurityTab({
       onRdpConfigChange({ ...rdpConfig, ...partial });
     };
 
+    const nlaOn = rdpConfig.enableNla ?? rdpGlobalDefaults.enableNla;
+    const slowIpSignIn = nlaOn && IPV4.test(host) && !rdpConfig.hostname;
+
     return (
-      <div className="space-y-4">
-        {/* NLA */}
+      <div>
         <DefaultableCheckbox
           value={rdpConfig.enableNla}
           defaultValue={rdpGlobalDefaults.enableNla}
-          label="NLA (Network Level Auth)"
+          label="Network Level Authentication"
+          description="Signs you in before the desktop opens."
           onChange={(v) => update({ enableNla: v })}
         />
 
-        {/* Hostname — per-entry only */}
-        <Field
-          label="Hostname (optional)"
-          description={
-            <>
-              To avoid 6-second connection delays with NLA, add this IP to <code className={CODE}>/etc/hosts</code> with a hostname.
-              <br />
-              Example: <code className={CODE}>{host || "192.0.2.10"} windows-server.local</code>
-            </>
+        {/* Per-entry only, so no "Default" option. */}
+        <SettingsRow
+          title="Hostname"
+          htmlFor="entry-rdp-hostname"
+          description="Connects by this name instead of the IP"
+          control={
+            <TextInput
+              id="entry-rdp-hostname"
+              className="w-52"
+              value={rdpConfig.hostname || ""}
+              onChange={(e) => update({ hostname: e.target.value })}
+              placeholder="Optional"
+            />
           }
         >
-          <TextInput
-            value={rdpConfig.hostname || ""}
-            onChange={(e) => update({ hostname: e.target.value })}
-            placeholder="e.g., windows-server.local"
-          />
-        </Field>
-
-        {/* Warning: IP + NLA without hostname */}
-        {(rdpConfig.enableNla ?? rdpGlobalDefaults.enableNla) &&
-          host &&
-          /^\d+\.\d+\.\d+\.\d+$/.test(host) &&
-          !rdpConfig.hostname && (
-          <Callout tone="warning" title="NLA with IP address causes 6-second delays">
-            <strong>To fix:</strong> Add <code className={CODE}>{host} my-server.local</code> to{" "}
-            <code className={CODE}>/etc/hosts</code> and enter the hostname above.
-          </Callout>
-        )}
+          {slowIpSignIn && (
+            <InlineNote data-cv-rdp-ip-nla-note="" icon="alertTriangle" tone="warning" size="sm">
+              Signing in by IP can take 6 seconds. Add a hostname to skip the wait.
+            </InlineNote>
+          )}
+        </SettingsRow>
       </div>
     );
   }
@@ -78,32 +73,31 @@ export default function SecurityTab({
   if (entryType === "web") {
     const isWindows = navigator.userAgent.includes("Windows");
     return (
-      <div className="space-y-4">
-        <div className="space-y-1">
-          <DefaultableCheckbox
-            value={webConfig.ignoreCertErrors}
-            defaultValue={webGlobalDefaults.ignoreCertErrors}
-            label="Ignore certificate errors"
-            onChange={(v) => onWebConfigChange({ ...webConfig, ignoreCertErrors: v })}
-          />
-          <p className="text-meta text-ink-muted">
-            Trust self-signed or expired SSL certificates. Use for internal services on trusted networks.
-          </p>
-        </div>
+      <div>
+        <DefaultableCheckbox
+          value={webConfig.ignoreCertErrors}
+          defaultValue={webGlobalDefaults.ignoreCertErrors}
+          label="Ignore certificate errors"
+          description="Trusts self-signed or expired certificates; use it only for internal services."
+          onChange={(v) => onWebConfigChange({ ...webConfig, ignoreCertErrors: v })}
+        />
 
-        {/* Browser Engine — Windows only */}
         {isWindows && (
-          <Field
-            label="Browser Engine"
-            description="Edge engine enables Windows integrated authentication for Microsoft 365 and domain SSO."
-          >
-            <DefaultableSelect<string>
-              value={webConfig.engine}
-              defaultLabel={WEB_ENGINE_OPTIONS.find((o) => o.value === webGlobalDefaults.engine)?.label ?? "Auto"}
-              options={WEB_ENGINE_OPTIONS}
-              onChange={(v) => onWebConfigChange({ ...webConfig, engine: v as WebEngineType })}
-            />
-          </Field>
+          <SettingsRow
+            title="Browser engine"
+            htmlFor="entry-web-engine"
+            description="Edge signs you in to Microsoft 365 and your domain with your Windows account."
+            control={
+              <DefaultableSelect<string>
+                id="entry-web-engine"
+                width="md"
+                value={webConfig.engine}
+                defaultLabel={WEB_ENGINE_OPTIONS.find((o) => o.value === webGlobalDefaults.engine)?.label ?? "Auto"}
+                options={WEB_ENGINE_OPTIONS}
+                onChange={(v) => onWebConfigChange({ ...webConfig, engine: v as WebEngineType })}
+              />
+            }
+          />
         )}
       </div>
     );

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import SecurityTab from "../tabs/SecurityTab";
+import AutoUnlockSetting from "../tabs/AutoUnlockSetting";
 import { useVaultStore } from "../../../stores/vaultStore";
 import type { StartupStatus } from "../../../stores/startupVaultStore";
-import type { Settings } from "../SettingsHelpers";
+import type { SettingsVault } from "../vaults/settingsVault";
 
 const WORK = "/v/Work.conduit";
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -11,11 +11,13 @@ const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 let current: StartupStatus;
 
 function status(over: Partial<StartupStatus> = {}): StartupStatus {
-  return { platform: "linux", store: { usable: true, reason: "ok", storeName: "system keyring" }, startupVault: null, savedPath: null, currentOn: false, ...over };
+  return { platform: "linux", store: { usable: true, reason: "ok", storeName: "system keyring" }, startupVaults: null, savedPaths: [], onVaultIds: [], ...over };
 }
 
-function renderTab() {
-  return render(<SecurityTab settings={{ vault_idle_lock_minutes: 0 } as Settings} setSettings={vi.fn()} onClose={vi.fn()} />);
+const WORK_VAULT: SettingsVault = { id: "L", kind: "personal", name: "Work", path: WORK, unlocked: true };
+
+function renderTab(vault: SettingsVault = WORK_VAULT) {
+  return render(<AutoUnlockSetting vault={vault} />);
 }
 
 beforeEach(() => {
@@ -24,8 +26,13 @@ beforeEach(() => {
     if (channel === "auto_unlock_status" || channel === "auto_unlock_disable") return current;
     return false;
   });
+  // The warning dialog follows the vault in front, which Settings brings forward when a vault is picked.
+  useVaultStore.setState({
+    currentVaultPath: WORK,
+    openVaults: [{ id: "L", kind: "personal", name: null, teamId: null, path: WORK, unlocked: true, lockedReason: null }],
+    activeVaultId: "L",
+  });
   window.electron = { platform: "linux", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
-  useVaultStore.setState({ vaultType: "personal", currentVaultPath: WORK, isUnlocked: true });
 });
 
 afterEach(() => {
@@ -36,11 +43,11 @@ afterEach(() => {
 const autoSwitch = () => screen.queryByRole("switch", { name: "Unlock automatically at startup" });
 
 describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () => {
-  it("sits between Quick Unlock and Auto-lock, off, with the hint", async () => {
+  it("is off for the picked vault, with the hint naming it", async () => {
     renderTab();
     await nextTask();
-    const headings = [...document.querySelectorAll("h2, h3")].map((h) => h.textContent);
-    expect(headings.indexOf("Automatic Unlock")).toBeLessThan(headings.indexOf("Auto-lock"));
+    expect([...document.querySelectorAll("h2, h3")]).toEqual([]);
+    expect(screen.getByText("Unlock automatically at startup")).toBeInTheDocument();
     expect(autoSwitch()).toHaveAttribute("aria-checked", "false");
     expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
   });
@@ -55,21 +62,30 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
   });
 
   it("on: the short warning and the store line; switching off acts at once", async () => {
-    current = status({ startupVault: { kind: "personal", path: WORK, lineageId: "L" }, savedPath: WORK, currentOn: true });
+    current = status({ startupVaults: [{ kind: "personal", path: WORK, lineageId: "L" }], savedPaths: [WORK], onVaultIds: ["L"] });
     renderTab();
     await nextTask();
     expect(screen.getByText(/Locking still asks for the password/)).toBeInTheDocument();
     expect(screen.getByText("Your master password is kept in the system keyring on this computer.")).toBeInTheDocument();
     fireEvent.click(autoSwitch() as HTMLElement);
     await nextTask();
-    expect(invoke).toHaveBeenCalledWith("auto_unlock_disable", undefined);
+    expect(invoke).toHaveBeenCalledWith("auto_unlock_disable", { vaultPath: WORK });
   });
 
-  it("names another vault that has it on", async () => {
-    current = status({ savedPath: "/v/Home.conduit" });
+  it("another vault that has it on keeps it: turning it on here moves nothing", async () => {
+    current = status({ savedPaths: ["/v/Home.conduit"] });
     renderTab();
     await nextTask();
-    expect(screen.getByText("Home unlocks automatically now. Turning this on moves it to Work.")).toBeInTheDocument();
+    expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
+    expect(screen.queryByText(/Turning this on moves it/)).toBeNull();
+  });
+
+  it("turns on for the vault picked, not the one in front: the vault named is Home when Home is picked", async () => {
+    current = status({ startupVaults: [{ kind: "personal", path: WORK, lineageId: "L" }], savedPaths: [WORK], onVaultIds: ["L"] });
+    renderTab({ id: "H", kind: "personal", name: "Home", path: "/v/Home.conduit", unlocked: true });
+    await nextTask();
+    expect(autoSwitch()).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Open Home without the master password when Conduit starts")).toBeInTheDocument();
   });
 
   it("a weak Linux keyring gets the notice with the open-lock icon, and no switch", async () => {
@@ -80,13 +96,12 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     expect(autoSwitch()).toBeNull();
   });
 
-  it("a team vault gets the personal-vaults notice and a Turn Off link when a personal vault has it", async () => {
-    useVaultStore.setState({ vaultType: "team" });
-    current = status({ savedPath: "/v/Home.conduit" });
-    renderTab();
+  it("a team vault gets the personal-vaults notice and a Turn off link when a personal vault has it", async () => {
+    current = status({ savedPaths: ["/v/Home.conduit"] });
+    renderTab({ id: "tv-1", kind: "team", name: "Clinic", path: null, unlocked: true });
     await nextTask();
     expect(screen.getByText(/Automatic unlock is for personal vaults/)).toBeInTheDocument();
     expect(screen.getByText(/Home unlocks automatically on this computer/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Turn Off" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeInTheDocument();
   });
 });

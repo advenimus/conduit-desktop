@@ -37,7 +37,7 @@ import { SYNC_LOG_PREFIX } from './host.js';
 import type { AppDot, SyncState } from './types.js';
 
 export class EngineRunner {
-  readonly memory: CycleMemory = { lastShared: null, missingProbed: null, unsyncedOps: 0, lastPublishMs: null };
+  readonly memory: CycleMemory = { lastShared: null, loadedShared: null, missingProbed: null, unsyncedOps: 0, lastPublishMs: null };
   readonly openedAtMs: number;
   private readonly lane = new Lane();
   private readonly gate: CycleGate;
@@ -147,6 +147,7 @@ export class EngineRunner {
   private markStopped(): void {
     this.stopped = true;
     this.closing = true;
+    this.memory.loadedShared = null;
     this.timers.cancelAll();
     this.guard('watcher stop', () => this.watcher.close());
     this.watchPort = null;

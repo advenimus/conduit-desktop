@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { Button, FormField, TextInput } from "../../ui";
+import { Button, SettingsRow, TextInput } from "../../ui";
 import { HINT } from "../settings-styles";
 import {
   TERMINAL_FONT_FALLBACK,
@@ -9,8 +9,9 @@ import {
   sanitizeFontFamily,
 } from "../../../lib/terminalFont";
 
-// Plain text, then Powerline, Git, folder and Linux icons from the Nerd Font private use area.
-const PREVIEW_TEXT = "~/conduit $ ls -la  0O 1lI {} =>      ";
+const PREVIEW_TEXT = "~/conduit $ ls -la  0O 1lI {} =>";
+// Powerline, Git, folder and Linux icons from the Nerd Font private use area. The built-in fonts lack them, so only a chosen font shows them.
+const PREVIEW_ICONS = "      ";
 
 const BROWSE_MESSAGES = {
   unsupported: "Conduit can't list fonts here. Type the font name instead.",
@@ -38,6 +39,8 @@ interface TerminalFontFieldProps {
 
 export default function TerminalFontField({ value, onChange }: TerminalFontFieldProps) {
   const listId = useId();
+  const inputId = useId();
+  const errorId = useId();
   const [installed, setInstalled] = useState<string[] | null>(null);
   const [browseMessage, setBrowseMessage] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
@@ -66,43 +69,52 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
     }
   };
 
+  const error = fieldError(value, safe, found);
   return (
-    <div className="space-y-2">
-      <FormField
-        label="Font Family"
-        description="Any installed font, such as a Nerd Font. Leave empty for the built-in fonts, which are also used for anything the font lacks."
-        error={fieldError(value, safe, found)}
-      >
+    <SettingsRow
+      title="Font family"
+      htmlFor={inputId}
+      description="Any installed font, such as a Nerd Font; the built-in fonts fill in anything it lacks."
+    >
+      <div className="space-y-2">
         <TextInput
+          id={inputId}
           value={value}
           placeholder={TERMINAL_FONT_FALLBACK}
           list={installed ? listId : undefined}
           spellCheck={false}
           autoComplete="off"
+          invalid={error !== undefined}
+          aria-describedby={error ? errorId : undefined}
           onChange={(e) => onChange(e.target.value)}
         />
-      </FormField>
-      {installed && (
-        <datalist id={listId}>
-          {installed.map((family) => (
-            <option key={family} value={family} />
-          ))}
-        </datalist>
-      )}
-      <div className="flex items-center gap-3">
-        <Button size="sm" onClick={browse} loading={browsing} loadingLabel="Listing Fonts...">
-          Browse Installed Fonts
-        </Button>
-        {browseMessage && <span className={HINT}>{browseMessage}</span>}
+        {error && (
+          <p id={errorId} data-cv-error="" className="text-meta text-danger">
+            {error}
+          </p>
+        )}
+        {installed && (
+          <datalist id={listId}>
+            {installed.map((family) => (
+              <option key={family} value={family} />
+            ))}
+          </datalist>
+        )}
+        <div className="flex items-center gap-3">
+          <Button size="sm" onClick={browse} loading={browsing} loadingLabel="Listing fonts...">
+            Browse installed fonts
+          </Button>
+          {browseMessage && <span className={HINT}>{browseMessage}</span>}
+        </div>
+        <div
+          data-cv-terminal-font-preview=""
+          aria-label="Font preview"
+          className="overflow-hidden whitespace-pre rounded-md bg-well px-3 py-2 text-body text-ink"
+          style={{ fontFamily: buildTerminalFontStack(safe) }}
+        >
+          {safe ? PREVIEW_TEXT + PREVIEW_ICONS : PREVIEW_TEXT}
+        </div>
       </div>
-      <div
-        data-cv-terminal-font-preview=""
-        aria-label="Font preview"
-        className="overflow-hidden whitespace-pre rounded-md border border-card-border bg-well px-3 py-2 text-body text-ink"
-        style={{ fontFamily: buildTerminalFontStack(safe) }}
-      >
-        {PREVIEW_TEXT}
-      </div>
-    </div>
+    </SettingsRow>
   );
 }

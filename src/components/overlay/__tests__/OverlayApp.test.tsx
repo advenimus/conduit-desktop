@@ -29,7 +29,7 @@ const FOUR: OverlayState = {
   update: null,
   toasts: [
     { id: "a", type: "success", title: "Username copied" },
-    { id: "b", type: "info", title: "Sidebar pinned." },
+    { id: "b", type: "info", title: "Sidebar pinned" },
     { id: "c", type: "warning", title: "Sync paused", actions: [{ id: "c:0", label: "Retry" }] },
     { id: "d", type: "error", title: "No password available" },
   ],
@@ -58,7 +58,7 @@ describe("OverlayApp", () => {
     const dismiss = document.querySelector('[data-toast="d"]')?.querySelector('button[aria-label="Dismiss"]') as HTMLElement;
     fireEvent.click(dismiss);
     expect(send).toHaveBeenCalledWith("overlay:dismiss-toast", { toastId: "d" });
-    fireEvent.click(screen.getByRole("button", { name: "Download from Website" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download from the website" }));
     expect(send).toHaveBeenCalledWith("overlay:update-action", { action: "website" });
   });
 

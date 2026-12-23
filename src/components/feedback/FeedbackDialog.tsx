@@ -2,7 +2,7 @@ import { useState, useEffect, type KeyboardEvent } from "react";
 import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
-import { Button, Callout, Checkbox, Dialog, FormField, TextInput, Textarea } from "../ui";
+import { Button, Callout, Checkbox, CodeBlock, Dialog, FIELD_LABEL_CLASS, FormField, TextInput, Textarea } from "../ui";
 import ScreenshotPicker, { type ScreenshotEntry } from "./ScreenshotPicker";
 import { errorText } from "../../lib/errorText";
 
@@ -39,7 +39,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
   const signedIn = isAuthenticated && authMode === "authenticated";
 
   const isBug = type === "bug";
-  const headerTitle = isBug ? "Submit a Bug" : "Submit Feedback";
+  const headerTitle = isBug ? "Submit a bug" : "Submit feedback";
 
   useEffect(() => {
     if (isBug) {
@@ -80,7 +80,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
         setScreenshots((prev) => [...prev, ...newEntries].slice(0, MAX_SCREENSHOTS));
       }
     } catch (err) {
-      toast.error(errorText(err, "Failed to pick screenshots."));
+      toast.error(errorText(err, "Couldn't add the screenshots"));
     }
   };
 
@@ -105,13 +105,13 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
       );
 
       if (result.success) {
-        toast.success("Thanks! Your feedback has been submitted.");
+        toast.success("Feedback submitted", "Thank you.");
         onClose();
       } else {
-        toast.error(result.error ?? "Failed to submit feedback.");
+        toast.error(result.error ?? "Couldn't submit your feedback");
       }
     } catch (err) {
-      toast.error(errorText(err, "Failed to submit feedback."));
+      toast.error(errorText(err, "Couldn't submit your feedback"));
     } finally {
       setSubmitting(false);
     }
@@ -127,7 +127,6 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
     <Dialog
       open
       title={headerTitle}
-      icon={isBug ? "bug" : "message"}
       onClose={onClose}
       closeOnScrim
       width={512}
@@ -149,7 +148,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
     >
       <div className="flex flex-col gap-4">
         {!signedIn && (
-          <Callout tone="warning">Sign in to submit feedback. You can sign in from the account menu.</Callout>
+          <Callout tone="warning">Sign in from the account menu to submit feedback.</Callout>
         )}
 
         <FormField label="Title">
@@ -179,14 +178,16 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
 
         {isBug && systemInfo && (
           <div>
-            <label className="mb-1 block text-label font-semibold text-ink-secondary">System Information</label>
-            <div className="rounded border border-input-border bg-code px-2 py-1.5 font-mono text-meta leading-relaxed text-ink-muted">
-              <div>Conduit v{systemInfo.appVersion}</div>
-              <div>Platform: {systemInfo.platform} ({systemInfo.arch})</div>
-              <div>OS: {systemInfo.osVersion}</div>
-              <div>Electron: {systemInfo.electronVersion}</div>
-              <div>Node: {systemInfo.nodeVersion}</div>
-            </div>
+            <p className={`mb-1 ${FIELD_LABEL_CLASS}`}>System information</p>
+            <CodeBlock wrap>
+              {[
+                `Conduit v${systemInfo.appVersion}`,
+                `Platform: ${systemInfo.platform} (${systemInfo.arch})`,
+                `OS: ${systemInfo.osVersion}`,
+                `Electron: ${systemInfo.electronVersion}`,
+                `Node: ${systemInfo.nodeVersion}`,
+              ].join("\n")}
+            </CodeBlock>
           </div>
         )}
 

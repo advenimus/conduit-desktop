@@ -1,6 +1,9 @@
 import { useState, useCallback } from "react";
 import { invoke } from "../../lib/electron";
 import { Button, Dialog, Spinner } from "../ui";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import ImportTargetField from "./ImportTargetField";
+import { useImportTarget } from "./importTarget";
 import {
   PreviewStep,
   ResultsStep,
@@ -25,6 +28,7 @@ export default function ImportDialog({ onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState(false);
+  const target = useImportTarget();
 
   const canClose = step !== "importing";
 
@@ -37,9 +41,7 @@ export default function ImportDialog({ onClose }: Props) {
       setError(null);
       setLoading(true);
 
-      const entries = await invoke<ImportPreviewEntry[]>("import_parse_rdm", {
-        filePath: path,
-      });
+      const entries = await vaultInvoke<ImportPreviewEntry[]>("import_parse_rdm", { filePath: path }, target.vaultId);
 
       setPreviewEntries(entries);
       setStep("preview");
@@ -48,7 +50,7 @@ export default function ImportDialog({ onClose }: Props) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [target.vaultId]);
 
   // ── Step 2: Execute import ──────────────────────────────────────
   const handleImportClick = useCallback(() => {
@@ -67,17 +69,14 @@ export default function ImportDialog({ onClose }: Props) {
     setError(null);
 
     try {
-      const importResult = await invoke<ImportResult>("import_execute_rdm", {
-        filePath,
-        duplicateStrategy: strategy,
-      });
+      const importResult = await vaultInvoke<ImportResult>("import_execute_rdm", { filePath, duplicateStrategy: strategy }, target.vaultId);
       setResult(importResult);
       setStep("results");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setStep("preview");
     }
-  }, [filePath]);
+  }, [filePath, target.vaultId]);
 
   // ── Step 3: Save log ────────────────────────────────────────────
   const handleSaveLog = useCallback(async () => {
@@ -110,16 +109,14 @@ export default function ImportDialog({ onClose }: Props) {
           Back
         </Button>
         <Button variant="primary" onClick={handleImportClick} disabled={importCount === 0}>
-          Import {importCount} {importCount === 1 ? "Entry" : "Entries"}
+          Import {importCount} {importCount === 1 ? "entry" : "entries"}
         </Button>
       </>
     ) : step === "results" ? (
       <>
-        <Button icon="download" onClick={handleSaveLog}>
-          Save Log
-        </Button>
+        <Button onClick={handleSaveLog}>Save log</Button>
         <Button variant="primary" onClick={onClose}>
-          Close
+          Done
         </Button>
       </>
     ) : null;
@@ -128,7 +125,6 @@ export default function ImportDialog({ onClose }: Props) {
     <Dialog
       open
       title="Import from Remote Desktop Manager"
-      icon="fileImport"
       onClose={onClose}
       closeOnEscape={canClose}
       closeOnScrim={canClose}
@@ -137,12 +133,16 @@ export default function ImportDialog({ onClose }: Props) {
       footer={footer}
     >
       {step === "select" && (
-        <SelectStep
-          filePath={filePath}
-          onPickFile={handlePickFile}
-          loading={loading}
-          error={error}
-        />
+        <div className="space-y-4">
+          <ImportTargetField target={target} disabled={loading} />
+          <SelectStep
+            filePath={filePath}
+            onPickFile={handlePickFile}
+            loading={loading}
+            error={error}
+            disabled={target.vaultId === null}
+          />
+        </div>
       )}
 
       {step === "preview" && (
@@ -161,7 +161,7 @@ export default function ImportDialog({ onClose }: Props) {
 
       {step === "importing" && (
         <div className="flex flex-col items-center gap-3 py-12">
-          <Spinner size={24} className="text-link" />
+          <Spinner size={24} className="text-ink-muted" />
           <p className="text-ink-muted">Importing entries...</p>
         </div>
       )}

@@ -1,31 +1,20 @@
 import type { ReactNode } from "react";
+import { cx } from "../ui";
 
-/** A field label of the entry dashboard: title case, no CSS uppercase (spec 4.16). */
+/** A field label of the entry page, over its value. */
 export function DetailLabel({ children }: { children: ReactNode }) {
-  return <span className="block text-meta font-semibold text-ink-muted">{children}</span>;
+  return <span className="block text-meta text-ink-muted">{children}</span>;
 }
 
-export function DetailRow({
-  label,
-  value,
-  icon,
-  actions,
-  last,
-}: {
-  label: string;
-  value: ReactNode;
-  icon?: ReactNode;
-  actions?: ReactNode;
-  last?: boolean;
-}) {
+/** One label over its value on the entry page; `mono` for machine values (hosts, usernames, codes). Actions sit on the right. */
+export function DetailRow({ label, value, actions, mono = false }: { label: string; value: ReactNode; actions?: ReactNode; mono?: boolean }) {
   return (
-    <div className={`py-3 flex items-center gap-3 ${last ? "" : "border-b border-divider"}`}>
-      {icon && <div className="flex-shrink-0 text-ink-faint mt-0.5">{icon}</div>}
-      <div className="flex-1 min-w-0">
+    <div className="flex items-center gap-3 py-2" data-cv-detail-row="">
+      <div className="min-w-0 flex-1">
         <DetailLabel>{label}</DetailLabel>
-        <div className="text-body text-ink mt-0.5 allow-select">{value}</div>
+        <div className={cx("break-words text-body text-ink allow-select", mono && "font-mono")}>{value}</div>
       </div>
-      {actions && <div className="flex-shrink-0">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
     </div>
   );
 }
@@ -52,7 +41,7 @@ export function TotpCountdown({ remaining, period }: { remaining: number; period
         strokeDasharray={circumference}
         strokeDashoffset={dashOffset}
         strokeLinecap="round"
-        className={`transition-all duration-1000 linear ${isLow ? "text-danger" : "text-link"}`}
+        className={`transition-[stroke-dashoffset] duration-1000 ease-linear ${isLow ? "text-danger" : "text-ink-secondary"}`}
         stroke="currentColor"
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />

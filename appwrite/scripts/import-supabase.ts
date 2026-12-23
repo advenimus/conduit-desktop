@@ -3,14 +3,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
-import { AppwriteException, Client, Query, Storage, TablesDB, Users } from 'node-appwrite';
+import { AppwriteException, Client, Query, Storage, TablesDB, Teams, Users } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import { coerce, rowIdFor } from '../src/api/codec.ts';
 import { realtimePermissions } from '../src/api/engine.ts';
+import { Ctx } from '../src/api/context.ts';
 import type { Row } from '../src/api/filters.ts';
 import { ConflictError } from '../src/api/errors.ts';
 import { AppwriteStore, type Write } from '../src/api/store.ts';
-import { syncVaultTeam } from '../src/runtime/services.ts';
+import { UnitOfWork } from '../src/api/uow.ts';
+import { AppwriteDirectory, syncVaultTeam } from '../src/runtime/services.ts';
 import { DATABASE_ID, tableSpec } from '../src/schema/tables.ts';
 
 // Copies a Supabase project into an Appwrite project: accounts (same UUIDs, bcrypt hashes, email
@@ -245,8 +247,10 @@ async function copyFiles(): Promise<{ files: number; bytes: number; skipped: num
 }
 
 async function syncVaultTeams(): Promise<number> {
-  const { rows } = await db.query('select team_vault_id, user_id, role from public.team_vault_members');
-  if (!dry) for (const m of rows) await syncVaultTeam(client, m.team_vault_id, m.user_id, m.role);
+  const { rows } = await db.query('select id from public.team_vaults');
+  const teams = new Teams(client);
+  const members = (id: string) => new Ctx({ role: 'service', uid: null, email: null }, new UnitOfWork(store), new AppwriteDirectory(client)).vaultMembers(id);
+  if (!dry) for (const vault of rows) await syncVaultTeam(teams, vault.id, () => members(vault.id));
   return rows.length;
 }
 
@@ -286,7 +290,7 @@ if (process.argv[1]?.endsWith('import-supabase.ts')) {
     log(`users: ${u.total} (created ${u.created}, re-created ${u.recreated}, password changed and left as is ${u.stale}, email-code MFA bridge ${u.mfaBridge})`);
     if (!dry) await waitForSignupEvents();
     for (const table of IMPORT_TABLES) log(`${table}: ${await copyTable(table)} rows`);
-    log(`vault team memberships: ${await syncVaultTeams()}`);
+    log(`vault teams: ${await syncVaultTeams()}`);
     if (!flags['skip-files']) {
       const f = await copyFiles();
       log(`files: ${f.files} (${(f.bytes / 1_048_576).toFixed(1)} MB), skipped ${f.skipped}`);

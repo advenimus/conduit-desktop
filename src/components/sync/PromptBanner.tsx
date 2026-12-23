@@ -60,7 +60,7 @@ function bannerSpec(prompt: SyncPrompt, fileName: string): BannerSpec | null {
         text: `The file at ${prompt.path} is now a different vault.`,
         actions: [
           { label: "Locate this vault's file...", primary: true, onClick: () => void locateVaultFile() },
-          { label: "Open the other vault instead", onClick: () => void openOtherVault(prompt.path) },
+          { label: "Open the other vault instead", onClick: () => void openOtherVault(prompt.path, useSyncStore.getState().state?.vault?.lineageId ?? null) },
           keepWorking,
         ],
       };

@@ -1,0 +1,23 @@
+{
+  "name": "conduit-relay",
+  "private": true,
+  "type": "module",
+  "description": "Forwards end-to-end encrypted frames between a user's paired remote and host",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -6,8 +6,10 @@ import { ApiError } from '../errors.ts';
 
 const LIMITS = tableSpec('rate_limits');
 
+type Hit = { allowed: boolean; remaining: number; retry_after: number };
+
 /** Service only: counts one attempt against `p_key` in a fixed window and says whether it is allowed. */
-export async function rateLimitHit(ctx: Ctx, engine: Engine, args: Record<string, unknown>): Promise<{ allowed: boolean; remaining: number; retry_after: number }> {
+export async function rateLimitHit(ctx: Ctx, engine: Engine, args: Record<string, unknown>): Promise<Hit> {
   if (!ctx.isService) throw new ApiError('42501', 'permission denied for function rate_limit_hit');
   const raw = args.p_key;
   const limit = Number(args.p_limit);
@@ -16,6 +18,11 @@ export async function rateLimitHit(ctx: Ctx, engine: Engine, args: Record<string
   if (!Number.isInteger(limit) || limit < 1 || !Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > 86_400) {
     throw new ApiError('22023', 'p_limit and p_window_seconds must be positive integers (window at most a day)');
   }
+  return countHit(ctx, engine, raw, limit, windowSeconds);
+}
+
+/** Counts one attempt against `raw` in a fixed window of `windowSeconds`, allowing `limit` in each. */
+export async function countHit(ctx: Ctx, engine: Engine, raw: string, limit: number, windowSeconds: number): Promise<Hit> {
   const key = createHash('sha256').update(raw).digest('hex').slice(0, 32);
   await ctx.uow.guard(`rl:${key}`);
   const now = ctx.uow.now;

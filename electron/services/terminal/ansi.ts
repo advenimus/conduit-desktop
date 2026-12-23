@@ -72,9 +72,13 @@ function renderLine(line: string): string {
   return text.replace(CONTROL_CHARS_RE, '');
 }
 
+/** One line feed per line end, whatever carriage returns came before it; other runs of carriage returns become one. */
+export function withPlainLineEnds(text: string): string {
+  return text.replace(/\r{2,}/g, '\r').replace(/\r\n/g, '\n');
+}
+
 export function toPlainText(text: string): string {
-  return stripAnsi(text)
-    .replace(/\r+\n/g, '\n')
+  return withPlainLineEnds(stripAnsi(text))
     .split('\n')
     .map(renderLine)
     .join('\n');

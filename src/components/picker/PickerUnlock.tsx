@@ -49,7 +49,7 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
     setError(null);
     setLoading(true);
     try {
-      await invoke("vault_unlock", { masterPassword: password });
+      await invoke("vault_unlock", { filePath: await invoke<string>("vault_get_path"), masterPassword: password });
       onUnlocked();
     } catch (err) {
       setError(errorText(err, "Wrong password"));
@@ -60,7 +60,7 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
   if (!vaultExists) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-        <LockIcon size={48} className="text-ink-muted" />
+        <LockIcon size={24} className="text-ink-muted" />
         <p className="text-body text-ink-secondary">No vault configured</p>
         <Button variant="link" size="lg" onClick={onShowMain}>
           Open Conduit to set up a vault
@@ -75,12 +75,12 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
         {loading && !error ? (
           <>
-            <Spinner size={24} className="text-link" />
+            <Spinner size={24} className="text-ink-muted" />
             <p className="text-body text-ink-secondary">Unlocking team vault...</p>
           </>
         ) : error ? (
           <>
-            <AlertCircleIcon size={48} className="text-danger" />
+            <AlertCircleIcon size={24} className="text-danger" />
             <p data-cv-error="" className="text-body text-danger">{error}</p>
             <Button variant="link" size="lg" onClick={onShowMain}>
               Open Conduit
@@ -94,9 +94,9 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
   // Personal vault: password prompt
   return (
     <div className="flex h-full flex-col items-center justify-center px-6">
-      <LockIcon size={48} className="mb-3 text-ink-muted" />
+      <LockIcon size={24} className="mb-3 text-ink-muted" />
       <p className="mb-4 text-body text-ink-secondary">Vault is locked</p>
-      <form onSubmit={handleSubmit} className="flex w-full max-w-[260px] flex-col gap-3">
+      <form onSubmit={handleSubmit} className="flex w-full max-w-64 flex-col gap-3">
         <TextInput
           ref={inputRef}
           type="password"

@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Client, TablesDB, Query, ID } from 'node-appwrite';
 const KEY = process.env.APPWRITE_SPIKE_KEY;

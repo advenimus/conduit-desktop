@@ -182,8 +182,8 @@ async function screens(ctx, d, rec) {
   await expandProduction(d);
 
   await openMenu(d, () => rightClick(d, '[data-sidebar-panel]', 'Production', { x: TREE_MENU_X }));
-  await rec.shot('folder-menu-view-info', 'Side bar folder menu (Production) with View Info first');
-  await clickMenuItem(d, 'View Info');
+  await rec.shot('folder-menu-view-info', 'Side bar folder menu (Production) with View info first');
+  await clickMenuItem(d, 'View info');
   await closeMenus(d).catch(() => {});
   await waitFor(() => withTimeout(d.page.evaluate(() => !!document.querySelector('[data-cv-folder-list]')), 5_000, 'folder list'), { timeoutMs: 15_000, label: 'folder view open' });
   await sleep(800);
@@ -208,13 +208,13 @@ async function screens(ctx, d, rec) {
 
   await setSort(d, 'status');
   await rec.shot('folder-sort-status', 'Folder view sorted by Status');
-  await typeInto(d, 'input[placeholder="Search this folder..."]', 'web');
+  await typeInto(d, 'input[placeholder="Search this folder"]', 'web');
   await rec.shot('folder-search-sorted', 'Folder view: search "web", sorted by Status');
   await setSort(d, 'last-connected');
-  await typeInto(d, 'input[placeholder="Search this folder..."]', 'zzz');
+  await typeInto(d, 'input[placeholder="Search this folder"]', 'zzz');
   await waitForText(d, 'No entries match your search');
   await rec.shot('folder-no-match', 'Folder view: no match');
-  await typeInto(d, 'input[placeholder="Search this folder..."]', '');
+  await typeInto(d, 'input[placeholder="Search this folder"]', '');
   await rec.shot('folder-sort-last-connected', 'Folder view sorted by Last connected');
 
   await hoverRow(d, ids.web01);

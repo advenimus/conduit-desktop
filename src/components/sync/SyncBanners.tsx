@@ -9,25 +9,45 @@ import SyncBanner from "./SyncBanner";
 import PromptBanner, { MODAL_PROMPT_KINDS } from "./PromptBanner";
 import { waitingText } from "./WaitingForDriveDialog";
 import { deviceNameOr, plural } from "./sync-copy";
-import { DevOwnerCheckBanner, NotOwnerLockBanner, OwnershipBanner, UpdateRequiredLockBanner } from "./OwnershipBanners";
+import { DevOwnerCheckBanner, NotOwnerLockBanner, OwnershipBanners, UpdateRequiredLockBanner, closeVault, type HeldVault } from "./OwnershipBanners";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
 
 const EPOCH_PROMPT_KINDS: ReadonlySet<SyncPrompt["kind"]> = new Set(["epoch-newer", "epoch-legacy", "epoch-concurrent"]);
 
-function useHere(): void {
+/** "Use here instead": the take-over unlocks the vault in front, so this vault comes to front first. */
+async function useHere(vaultId: string): Promise<void> {
+  if (useVaultStore.getState().activeVaultId !== vaultId) await useVaultStore.getState().activateVault(vaultId);
   useSyncStore.getState().setTakeoverMode(true);
   document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
 }
 
-function SoftLockBanner() {
+function SoftLockBanner({ vault }: { vault: HeldVault }) {
   return (
     <SyncBanner
       tone="lock"
-      text="This vault is open on another device. Your open connections keep running."
+      text={`${vault.name} is open on another device. Your open connections keep running.`}
       actions={[
-        { label: "Use here instead", primary: true, onClick: useHere },
-        { label: "Close vault", onClick: () => document.dispatchEvent(new CustomEvent("conduit:lock-vault")) },
+        { label: "Use here instead", primary: true, onClick: () => void useHere(vault.id) },
+        { label: "Close vault", onClick: () => closeVault(vault) },
       ]}
     />
+  );
+}
+
+/** One banner for each open vault that is soft-locked, naming it. */
+function SoftLockBanners() {
+  const openVaults = useVaultStore((s) => s.openVaults);
+  const named = namedOpenVaults(openVaults);
+  return (
+    <>
+      {openVaults.map((v) => {
+        const vault = named.find((n) => n.id === v.id);
+        if (!vault || v.lockedReason === null) return null;
+        if (v.lockedReason === "not_owner") return <NotOwnerLockBanner key={v.id} vault={vault} />;
+        if (v.lockedReason === "update_required") return <UpdateRequiredLockBanner key={v.id} vault={vault} />;
+        return <SoftLockBanner key={v.id} vault={vault} />;
+      })}
+    </>
   );
 }
 
@@ -80,7 +100,10 @@ function ReviewBanner({ count }: { count: number }) {
   );
 }
 
-/** Status strips above the main area: soft lock, ownership, stale-file wait, prompts, "N to review". */
+/**
+ * Status strips above the main area: each soft-locked vault and each vault with an ownership notice,
+ * named; then the sync prompts, stale-file wait and "N to review" of the vault the sync screens follow.
+ */
 export default function SyncBanners() {
   const lockedReason = useVaultStore((s) => s.lockedReason);
   const state = useSyncStore((s) => s.state);
@@ -88,18 +111,15 @@ export default function SyncBanners() {
   const deferred = useSyncStore((s) => s.deferredPrompts);
   const closedFor = useSyncStore((s) => s.reviewBannerClosedFor);
 
-  if (lockedReason === "open_elsewhere") return <SoftLockBanner />;
-  if (lockedReason === "not_owner") return <NotOwnerLockBanner />;
-  if (lockedReason === "update_required") return <UpdateRequiredLockBanner />;
-  const status = activeStatus(state);
-  if (status === null) {
-    return (
-      <>
-        <DevOwnerCheckBanner />
-        <OwnershipBanner />
-      </>
-    );
-  }
+  const status = lockedReason === null ? activeStatus(state) : null;
+  const shared = (
+    <>
+      <SoftLockBanners />
+      <DevOwnerCheckBanner />
+      <OwnershipBanners />
+    </>
+  );
+  if (status === null) return shared;
   const waiting = currentWaiting(openWaiting, state);
   const prompts = visiblePrompts(state, deferred).filter((p) => !MODAL_PROMPT_KINDS.has(p.kind));
   const deferredPassword = (status.prompts ?? []).find((p) => EPOCH_PROMPT_KINDS.has(p.kind) && deferred.has(p.id)) ?? null;
@@ -107,8 +127,7 @@ export default function SyncBanners() {
   const fileName = state?.vault?.fileName ?? status.fileName ?? "this vault";
   return (
     <>
-      <DevOwnerCheckBanner />
-      <OwnershipBanner />
+      {shared}
       {waiting && !waiting.blocking && <WaitingBanner waiting={waiting} />}
       {deferredPassword && <DeferredPasswordBanner promptId={deferredPassword.id} />}
       {prompts.map((p) => <PromptBanner key={p.id} prompt={p} fileName={fileName} />)}

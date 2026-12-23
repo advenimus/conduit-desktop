@@ -1,6 +1,6 @@
+import { withShortcut } from "../../lib/shortcutLabel";
 import { useState, useRef, useEffect } from "react";
 import {
-  CircleFilledIcon,
   TerminalIcon,
   DesktopIcon,
   GlobeIcon,
@@ -9,26 +9,33 @@ import {
   InfoCircleIcon,
   HomeIcon,
   NotesIcon,
-  MenuIcon,
+  HistoryIcon,
+  MessageIcon,
+  PlugIcon,
 } from "../../lib/icons";
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { useSidebarStore, selectIsDockedOpen } from "../../stores/sidebarStore";
+import { useChatTitles } from "../../stores/chatListStore";
+import { useShellStore, selectLeftPane } from "../../stores/shellStore";
+import WaitingCount, { useWaitingCount } from "../chat-list/WaitingCount";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
-import { connectionErrorText } from "../../lib/errorMessages";
-import { useTierStore } from "../../stores/tierStore";
 import { useDragContext } from "./DragContext";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry } from "../../lib/openDashboard";
-import { dashboardViewOf, isHomeSession } from "../../lib/dashboardSessions";
-import { AI_HARNESSES } from "../../lib/ai-harnesses";
+import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboardSessions";
+import { useOpenSessionsStore } from "../../stores/openSessionsStore";
+import { openerLabel } from "../../lib/openSessionLabels";
 import { IconButton, cx } from "../ui";
-import BetaPill from "../common/BetaPill";
 import type { EntryMeta } from "../../types/entry";
+import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
+import SessionStatusDot from "../sessions/SessionStatusDot";
+import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
+import { useOverflowFade } from "./useOverflowFade";
+import { peekingAtStart, revealOffset } from "./tabReveal";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -39,10 +46,10 @@ const typeIcons: Record<SessionType, React.ReactNode> = {
   document: <FileTextIcon size={16} />,
   command: <PlayerPlayIcon size={16} />,
   dashboard: <InfoCircleIcon size={16} />,
+  chat: <MessageIcon size={16} />,
 };
 
-const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
-const HOME_TAB_TOOLTIP = IS_MAC ? "Home (Cmd+Shift+H)" : "Home (Ctrl+Shift+H)";
+const HOME_TAB_TOOLTIP = withShortcut("Home", { key: "h", shift: true });
 
 // Chromium reports line-based wheel deltas for some mice; a line is about one row of text.
 const WHEEL_LINE_PX = 16;
@@ -54,27 +61,20 @@ interface PaneTabBarProps {
   edges?: PaneEdges;
 }
 
-const NO_EDGES: PaneEdges = { top: false, left: false };
+const NO_EDGES: PaneEdges = { top: false, left: false, right: false };
 
-function newTabMenuItems(cliAgentsEnabled: boolean): PopupMenuItem[] {
+function newTabMenuItems(): PopupMenuItem[] {
   return [
     { id: "quick_connect", label: "Quick Connect", icon: "link" },
     { id: "sep0", label: "", type: "separator" },
-    { id: "shell_header", label: "Local Shell", type: "header" },
-    { id: "home", label: "Home Directory", icon: "home" },
-    ...(cliAgentsEnabled
-      ? [
-          { id: "sep1", label: "", type: "separator" as const },
-          { id: "agent_header", label: "Agent Directory", type: "header" as const },
-          ...AI_HARNESSES.map((h) => ({ id: `agent_${h.id}`, label: h.name, icon: "terminal" as const })),
-        ]
-      : []),
+    { id: "shell_header", label: "Local shell", type: "header" },
+    { id: "home", label: "Home directory", icon: "home" },
     { id: "sep2", label: "", type: "separator" },
     { id: "browse", label: "Browse...", icon: "folder" },
   ];
 }
 
-function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined): PopupMenuItem[] {
+function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined, backToChat: boolean): PopupMenuItem[] {
   const entryId = session?.entryId;
   const items: PopupMenuItem[] = [{ id: "rename", label: "Rename", icon: "textCursor" }];
   if (entryId && session?.type !== "dashboard" && session?.type !== "document") {
@@ -82,7 +82,7 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
     items.push({ id: "reconnect", label: isReconnecting ? "Reconnecting..." : "Reconnect", icon: "refresh" });
   }
   if (entryId && session?.type !== "dashboard") {
-    items.push({ id: "view_info", label: "View Info", icon: "infoCircle" });
+    items.push({ id: "view_info", label: "View info", icon: "infoCircle" });
   }
   if (session?.type === "rdp" && session?.status === "connected") {
     items.push({ id: "send_cad", label: "Send Ctrl+Alt+Delete", icon: "keyboard" });
@@ -91,30 +91,30 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
     items.push({ id: "sep1", label: "", type: "separator" });
   }
   if (entry?.username || entry?.credential_id) {
-    items.push({ id: "copy_username", label: "Copy Username", icon: "user" });
+    items.push({ id: "copy_username", label: "Copy username", icon: "user" });
   }
   if (entryId) {
-    items.push({ id: "copy_password", label: "Copy Password", icon: "key" });
+    items.push({ id: "copy_password", label: "Copy password", icon: "key" });
   }
+  items.push({ id: "sep2", label: "", type: "separator" });
+  if (backToChat) items.push({ id: "back_to_chat", label: "Move back to chat", icon: "message" });
   items.push(
-    { id: "sep2", label: "", type: "separator" },
-    { id: "split_right", label: "Split Right", icon: "splitHorizontal" },
-    { id: "split_down", label: "Split Down", icon: "splitVertical" },
+    { id: "split_right", label: "Split right", icon: "splitHorizontal" },
+    { id: "split_down", label: "Split down", icon: "splitVertical" },
     { id: "sep3", label: "", type: "separator" },
-    { id: "close", label: "Close Session", variant: "danger", icon: "close" },
+    { id: "close", label: "Close session", variant: "danger", icon: "close" },
   );
   return items;
 }
 
-async function copyCredentialField(entryId: string, field: "username" | "password"): Promise<void> {
-  const cred = await useEntryStore.getState().resolveCredential(entryId);
-  const value = cred?.[field];
-  if (!value) {
-    toast.error(field === "username" ? "No username available" : "No password available");
+async function copyUsername(entryId: string, vaultId: string | undefined): Promise<void> {
+  const username = (await useEntryStore.getState().resolveCredential(entryId, vaultId))?.username;
+  if (!username) {
+    toast.error("No username available");
     return;
   }
-  await navigator.clipboard.writeText(value);
-  toast.success(field === "username" ? "Username copied" : "Password copied");
+  await navigator.clipboard.writeText(username);
+  toast.success("Username copied");
 }
 
 async function openLocalShell(choice: string): Promise<void> {
@@ -123,14 +123,9 @@ async function openLocalShell(choice: string): Promise<void> {
     return;
   }
   if (choice === "browse") {
-    const folder = await invoke<string | null>("dialog_select_folder", { title: "Select Working Directory" });
+    const folder = await invoke<string | null>("dialog_select_folder", { title: "Choose working folder" });
     if (folder) await useSessionStore.getState().createLocalShell(undefined, folder);
     return;
-  }
-  const harness = AI_HARNESSES.find((h) => `agent_${h.id}` === choice);
-  if (harness) {
-    const dir = await invoke<string>("get_agent_working_dir", { engineType: harness.id });
-    await useSessionStore.getState().createLocalShell(undefined, dir);
   }
 }
 
@@ -150,13 +145,14 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     .filter(Boolean) as typeof sessions;
 
   const { startDrag, endDrag } = useDragContext();
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const leadsWindow = edges.top && edges.left && !sidebarDockedOpen;
+  const leftPaneShown = useShellStore((s) => selectLeftPane(s) !== null);
+  const leadsWindow = edges.top && edges.left && !leftPaneShown;
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const tabsMask = useOverflowFade(tabsRef);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
@@ -178,12 +174,51 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     return () => document.removeEventListener("conduit:drag-change", onDragChange);
   }, []);
 
-  // Only a row whose tabs have all shrunk to their floor scrolls; keep the newly active tab in view.
+  // A row whose tabs reach their minimum scrolls. A resize or a tab coming or going keeps the old offset,
+  // so the row settles again then: the active tab whole and no tab cut at the row's start. A tab the start
+  // edge leaves mostly hidden is marked (data-cv-tab-peek): a cue, with no close button to hit.
+  const tabCount = paneSessionIds.length;
   useEffect(() => {
-    if (!paneActiveSessionId) return;
-    const tab = tabsRef.current?.querySelector<HTMLElement>(`[data-cv-tab="${CSS.escape(paneActiveSessionId)}"]`);
-    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [paneActiveSessionId]);
+    const row = tabsRef.current;
+    if (!row || !paneActiveSessionId) return;
+    const measure = () => {
+      const tabs = [...row.querySelectorAll<HTMLElement>("[data-cv-tab]")];
+      const origin = row.getBoundingClientRect().left - row.scrollLeft;
+      const spans = tabs.map((t) => {
+        const r = t.getBoundingClientRect();
+        return { start: r.left - origin, end: r.right - origin };
+      });
+      return { tabs, spans };
+    };
+    const markPeeks = () => {
+      const { tabs, spans } = measure();
+      const peeking = peekingAtStart(spans, row.scrollLeft);
+      tabs.forEach((t, i) => t.toggleAttribute("data-cv-tab-peek", peeking[i]));
+    };
+    const reveal = () => {
+      const { tabs, spans } = measure();
+      const active = tabs.findIndex((t) => t.dataset.cvTab === paneActiveSessionId);
+      const end = row.querySelector<HTMLElement>("[data-cv-tabs-end]");
+      const added = end?.offsetWidth ?? 0;
+      const rest = revealOffset(spans, active, {
+        current: row.scrollLeft,
+        viewport: row.clientWidth,
+        max: row.scrollWidth - added - row.clientWidth,
+        inset: parseFloat(getComputedStyle(row).paddingLeft) || 0,
+      });
+      if (end) end.style.width = `${rest.extra}px`;
+      row.scrollLeft = rest.offset;
+      markPeeks();
+    };
+    reveal();
+    const resized = new ResizeObserver(reveal);
+    resized.observe(row);
+    row.addEventListener("scroll", markPeeks, { passive: true });
+    return () => {
+      resized.disconnect();
+      row.removeEventListener("scroll", markPeeks);
+    };
+  }, [paneActiveSessionId, tabCount]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (e.deltaX !== 0 || e.deltaY === 0) return;
@@ -196,7 +231,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     useLayoutStore.getState().setFocusedPane(paneId);
 
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const items = newTabMenuItems(useTierStore.getState().cliAgentsEnabled);
+    const items = newTabMenuItems();
     const selected = await showContextMenu(rect.right, rect.bottom, items, { anchorRight: true });
     if (!selected) return;
 
@@ -233,10 +268,10 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
         if (!session.metadata?.reconnecting) useEntryStore.getState().reconnectSession(session.id);
         break;
       case "copy_username":
-        if (entryId) await copyCredentialField(entryId, "username");
+        if (entryId) await copyUsername(entryId, session.vaultId ?? undefined);
         break;
       case "copy_password":
-        if (entryId) await copyCredentialField(entryId, "password");
+        if (entryId) await copyEntryPassword(entryId, session.vaultId ?? undefined);
         break;
       case "send_cad":
         await invoke("rdp_send_key", { sessionId: session.id, key: "Delete", modifiers: ["ctrl", "alt"] });
@@ -250,6 +285,11 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       case "split_down":
         useLayoutStore.getState().splitPane(paneId, "vertical", session.id);
         break;
+      case "back_to_chat": {
+        const chatId = chatToMoveBackTo(session.id);
+        if (chatId) moveSessionBackToChat(session.id, chatId);
+        break;
+      }
       case "close":
         useSessionStore.getState().closeSession(session.id);
         break;
@@ -259,14 +299,14 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   const handleContextMenu = async (e: React.MouseEvent, sessionId: string) => {
     e.preventDefault();
     e.stopPropagation();
-    if (isHomeSession(sessionId)) return;
+    if (isPinnedTab(sessionId)) return;
 
     const session = sessions.find((s) => s.id === sessionId);
     const entry = session?.entryId
       ? useEntryStore.getState().entries.find((en) => en.id === session.entryId)
       : undefined;
 
-    const selected = await showContextMenu(e.clientX, e.clientY, tabMenuItems(session, entry));
+    const selected = await showContextMenu(e.clientX, e.clientY, tabMenuItems(session, entry, chatToMoveBackTo(sessionId) !== null));
     if (!selected || !session) return;
     try {
       await runTabMenuAction(selected, session);
@@ -293,8 +333,9 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     startDrag(sessionId, paneId);
   };
 
-  // Nothing lands before Home: a drop on the Home tab means the slot right after it.
-  const dropSlot = (index: number) => (isHomeSession(paneSessions[index]?.id) ? index + 1 : index);
+  // Nothing lands before the pinned tabs: a drop on one means the slot right after them.
+  const pinnedCount = paneSessions.filter((s) => isPinnedTab(s.id)).length;
+  const dropSlot = (index: number) => Math.max(index, pinnedCount);
 
   const handleDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault();
@@ -363,12 +404,12 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       data-cv-window-lead={leadsWindow ? "" : undefined}
       className="cv-tabstrip"
     >
-      <SidebarToggle />
-      {edges.top && edges.left && <TabStripBetaPill />}
+      {leadsWindow && <ShowChatsButton />}
 
       <div
         ref={tabsRef}
         className="cv-tabs"
+        style={tabsMask ? { maskImage: tabsMask } : undefined}
         onWheel={handleWheel}
         onDragOver={handleTabBarDragOver}
         onDrop={handleTabBarDrop}
@@ -376,17 +417,20 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       >
         {paneSessions.map((session, index) => {
           const isHome = isHomeSession(session.id);
+          const isPinned = isPinnedTab(session.id);
+          const isChat = session.type === "chat";
           return (
             <div
               key={session.id}
               data-cv-tab={session.id}
               data-cv-home-tab={isHome ? "" : undefined}
+              data-cv-chat-tab={isChat ? "" : undefined}
               title={isHome ? HOME_TAB_TOOLTIP : undefined}
               data-active={paneActiveSessionId === session.id ? "" : undefined}
               data-drop-target={dragIndex !== null && dropIndex === index && dragIndex !== index ? "" : undefined}
               data-dragging={dragIndex === index ? "" : undefined}
-              className={cx("cv-tab", isHome && "pr-2")}
-              draggable={!isHome && renamingId !== session.id}
+              className={cx("cv-tab", isPinned && "pr-2")}
+              draggable={!isPinned && renamingId !== session.id}
               onDragStart={(e) => handleDragStart(e, session.id, index)}
               onDragOver={(e) => handleDragOver(e, index)}
               onDragLeave={() => setDropIndex(null)}
@@ -401,7 +445,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
               {renamingId === session.id ? (
                 <input
                   ref={renameInputRef}
-                  className="cv-tab-rename h-5 rounded-xs border border-focus bg-input px-1 text-body text-ink"
+                  className="cv-tab-rename h-5 rounded border border-focus bg-input px-1 text-body text-ink"
                   value={renameValue}
                   onChange={(e) => setRenameValue(e.target.value)}
                   onKeyDown={(e) => {
@@ -415,10 +459,12 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
                 <span className="cv-tab-label">{session.title}</span>
               )}
 
-              {/* Home, folder views and entry info are pages, not connections. */}
-              {session.type !== "dashboard" && <StatusDot session={session} />}
+              <AgentMark sessionId={session.id} />
 
-              {!isHome && (
+              {/* Home, folder views, entry info and the chat are pages, not connections. */}
+              {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
+
+              {!isPinned && (
                 <IconButton
                   size="sm"
                   tone="inherit"
@@ -431,12 +477,13 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
             </div>
           );
         })}
+        <span data-cv-tabs-end="" aria-hidden className="cv-tabs-end" />
       </div>
 
       <div className="cv-tabstrip-slot">
         <IconButton
           icon="plus"
-          label="New Local Shell"
+          label="New local shell"
           data-cv-new-tab=""
           className="mx-1"
           onClick={(e) => handleNewShell(e)}
@@ -447,72 +494,33 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   );
 }
 
-/** The side bar header shows the Beta pill while it is open; with it closed, the first tab strip does. */
-function TabStripBetaPill() {
-  const sidebarActive = useSidebarStore((s) => s.isExpanded);
-  if (sidebarActive) return null;
+/** With no side pane on the left, the top-left tab strip brings the chat list back. */
+function ShowChatsButton() {
+  const toggleChats = useShellStore((s) => s.toggleChats);
+  const waiting = useWaitingCount();
   return (
     <div className="cv-tabstrip-slot">
-      <BetaPill className="mx-1" />
+      <span className="relative mx-1 inline-flex">
+        <IconButton
+          icon="sidebarShow"
+          label={waiting > 0 ? `Show chats (${waiting} waiting for you)` : "Show chats"}
+          data-cv-show-chats=""
+          onClick={toggleChats}
+        />
+        <WaitingCount className="pointer-events-none absolute -right-1.5 -top-1" />
+      </span>
     </div>
   );
 }
 
-/** The hamburger: gone while the side bar is docked open, a transparent spacer while it floats open. */
-function SidebarToggle() {
-  const sidebarActive = useSidebarStore((s) => s.isExpanded);
-  const sidebarDockedOpen = useSidebarStore(selectIsDockedOpen);
-  const expandSidebar = useSidebarStore((s) => s.expand);
-
-  if (sidebarDockedOpen) return null;
-
+/** A small mark on the tab of a session an external agent or a chat opened. */
+function AgentMark({ sessionId }: { sessionId: string }) {
+  useChatTitles();
+  const openedBy = useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId)?.openedBy);
+  if (!openedBy || openedBy.kind === "manual") return null;
   return (
-    <div className="cv-tabstrip-slot">
-      <button
-        type="button"
-        data-cv-sidebar-toggle=""
-        aria-expanded={sidebarActive}
-        onClick={() => {
-          if (sidebarActive) {
-            document.dispatchEvent(new CustomEvent("conduit:animated-collapse"));
-          } else {
-            expandSidebar();
-          }
-        }}
-        className={cx("group flex w-11 self-stretch items-center justify-center", sidebarActive && "cursor-default")}
-        title={sidebarActive ? "Close sidebar (Ctrl+B)" : "Open sidebar (Ctrl+B)"}
-      >
-        <span
-          className={cx(
-            "flex size-toolbar items-center justify-center rounded transition-[color,background-color,opacity] duration-100",
-            sidebarActive
-              ? "opacity-0"
-              : "text-ink-muted group-hover:bg-toolbar-hover group-hover:text-ink",
-          )}
-        >
-          <MenuIcon size={16} />
-        </span>
-      </button>
-    </div>
-  );
-}
-
-function statusTitle(session: Session): string {
-  if (session.status === "disconnected" && session.error) return connectionErrorText(session.error);
-  if (session.metadata?.reconnecting) return "Reconnecting...";
-  return session.status;
-}
-
-function StatusDot({ session }: { session: Session }) {
-  const tone =
-    session.status === "connected"
-      ? "text-(--c-state-connected)"
-      : session.status === "connecting"
-        ? "text-(--c-state-connecting) animate-pulse motion-reduce:animate-none"
-        : "text-(--c-state-error)";
-  return (
-    <span className={cx("flex", tone)} title={statusTitle(session)}>
-      <CircleFilledIcon size={12} />
+    <span data-cv-agent-mark={openedBy.kind} className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
+      {openedBy.kind === "external_agent" ? <PlugIcon size={12} /> : <MessageIcon size={12} />}
     </span>
   );
 }
@@ -525,6 +533,11 @@ function TabIcon({ session }: { session: Session }) {
   const view = session.type === "dashboard" ? dashboardViewOf(session) : null;
   const folderId = view?.kind === "folder" ? view.folderId : null;
   const folder = useEntryStore((s) => (folderId ? s.folders.find((f) => f.id === folderId) : undefined));
+
+  // An entry's info tab carries the info glyph, so it reads apart from the entry's own session tab beside it.
+  if (view?.kind === "entry") {
+    return <span className="flex"><InfoCircleIcon size={16} /></span>;
+  }
 
   if (folder) {
     const Icon = getEntryIcon("folder", false, folder.icon);
@@ -547,11 +560,15 @@ function TabIcon({ session }: { session: Session }) {
   }
 
   if (view?.kind === "home") {
-    return <span className="flex"><HomeIcon size={16} className="text-link" /></span>;
+    return <span className="flex"><HomeIcon size={16} /></span>;
   }
 
   if (view?.kind === "knowledge") {
-    return <span className="flex"><NotesIcon size={16} className="text-link" /></span>;
+    return <span className="flex"><NotesIcon size={16} /></span>;
+  }
+
+  if (view?.kind === "agent-activity") {
+    return <span className="flex"><HistoryIcon size={16} /></span>;
   }
 
   return <span className="flex">{typeIcons[session.type]}</span>;

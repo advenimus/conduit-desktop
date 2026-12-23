@@ -1,10 +1,13 @@
 import { useCallback, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { readKb } from "../../lib/kb";
-import { selectArticleTabs, useArticleTabsStore } from "../../stores/articleTabsStore";
+import { articleTabKey, selectArticleTabs, useArticleTabsStore } from "../../stores/articleTabsStore";
 import { useEntryStore } from "../../stores/entryStore";
+import { vaultEntriesOf } from "../../stores/vault-entries";
+import { useVaultStore } from "../../stores/vaultStore";
 import ConfirmDialog from "../common/ConfirmDialog";
 import DocumentView from "../sessions/DocumentView";
-import { IconSlot } from "../ui";
+import { SubTab, SubTabList } from "../ui";
 import { KIND_META } from "./kbUi";
 
 interface DashboardSubTabsProps {
@@ -16,8 +19,6 @@ interface DashboardSubTabsProps {
   children: ReactNode;
 }
 
-const TAB = "group flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-t border border-b-0 px-2.5 text-label";
-
 /**
  * Articles opened from a dashboard show as sub-tabs of it, like browser tabs, instead of filling the
  * pane's tab bar. The strip appears once an article is open; the dashboard stays the first tab.
@@ -26,13 +27,20 @@ export default function DashboardSubTabs({ host, homeLabel, visible, children }:
   const { open, active } = useArticleTabsStore(useCallback(selectArticleTabs(host), [host]));
   const activate = useArticleTabsStore((s) => s.activate);
   const closeTab = useArticleTabsStore((s) => s.closeTab);
-  const hiddenEntries = useEntryStore((s) => s.hiddenEntries);
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  // Each article is read from its own vault's lists, so a change of the vault in front keeps it open.
+  const found = useEntryStore(
+    useShallow((s) => open.map((tab) => vaultEntriesOf(s, tab.vaultId, frontId).hiddenEntries.find((e) => e.id === tab.articleId))),
+  );
   const [dirty, setDirty] = useState<ReadonlySet<string>>(new Set());
   const [confirmClose, setConfirmClose] = useState<string | null>(null);
 
-  const articles = open.map((id) => hiddenEntries.find((e) => e.id === id)).filter((e): e is NonNullable<typeof e> => !!e);
+  const articles = open.flatMap((tab, i) => {
+    const entry = found[i];
+    return entry ? [{ tab, key: articleTabKey(tab), entry }] : [];
+  });
   if (articles.length === 0) return <>{children}</>;
-  const shown = articles.some((a) => a.id === active) ? active : null;
+  const shown = articles.some((a) => a.key === active) ? active : null;
 
   const markDirty = (id: string) => (isDirty: boolean) =>
     setDirty((prev) => {
@@ -47,55 +55,35 @@ export default function DashboardSubTabs({ host, homeLabel, visible, children }:
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-editor">
-      <div role="tablist" aria-label="Open articles" className="flex shrink-0 items-end gap-0.5 overflow-x-auto border-b border-divider px-2 pt-1.5" data-cv-article-tabs={host}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={shown === null}
-          onClick={() => activate(host, null)}
-          className={`${TAB} ${shown === null ? "border-divider bg-editor text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
-        >
-          {homeLabel}
-        </button>
-        {articles.map((a) => {
-          const kind = KIND_META[readKb(a.config)?.kind ?? "facts"] ?? KIND_META.facts;
-          const selected = shown === a.id;
+      <SubTabList label="Open articles" className="shrink-0 border-b border-divider px-2 pt-1.5" data-cv-article-tabs={host}>
+        <SubTab selected={shown === null} onSelect={() => activate(host, null)} label={homeLabel} />
+        {articles.map(({ key, entry }) => {
+          const kind = KIND_META[readKb(entry.config)?.kind ?? "facts"] ?? KIND_META.facts;
           return (
-            <div
-              key={a.id}
-              role="tab"
-              aria-selected={selected}
-              title={a.name}
-              className={`${TAB} ${selected ? "border-divider bg-editor text-ink" : "border-transparent text-ink-muted hover:text-ink"}`}
-              onAuxClick={(e) => e.button === 1 && requestClose(a.id)}
-            >
-              <button type="button" className="flex min-w-0 items-center gap-1.5" onClick={() => activate(host, a.id)}>
-                <IconSlot icon={kind.icon} size={12} className="shrink-0" />
-                <span className="truncate">{a.name}</span>
-                {dirty.has(a.id) && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="Unsaved changes" />}
-              </button>
-              <button
-                type="button"
-                aria-label={`Close ${a.name}`}
-                onClick={() => requestClose(a.id)}
-                className="ml-0.5 flex size-4 shrink-0 items-center justify-center rounded text-ink-faint opacity-60 hover:bg-hover hover:text-ink hover:opacity-100"
-              >
-                <IconSlot icon="close" size={12} />
-              </button>
-            </div>
+            <SubTab
+              key={key}
+              selected={shown === key}
+              onSelect={() => activate(host, key)}
+              icon={kind.icon}
+              label={entry.name}
+              after={dirty.has(key) && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="Unsaved changes" />}
+              onClose={() => requestClose(key)}
+              closeLabel={`Close ${entry.name}`}
+              title={entry.name}
+            />
           );
         })}
-      </div>
+      </SubTabList>
       {/* Every view stays mounted, so switching tabs keeps scroll position and unsaved edits. */}
       <div className={shown === null ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{children}</div>
-      {articles.map((a) => (
-        <div key={a.id} className={shown === a.id ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-          <DocumentView entryId={a.id} isActive={visible && shown === a.id} onDirtyChange={markDirty(a.id)} />
+      {articles.map(({ tab, key }) => (
+        <div key={key} className={shown === key ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <DocumentView entryId={tab.articleId} vaultId={tab.vaultId} isActive={visible && shown === key} onDirtyChange={markDirty(key)} />
         </div>
       ))}
       {confirmClose && (
         <ConfirmDialog
-          title="Unsaved Changes"
+          title="Unsaved changes"
           message="This article has unsaved changes. Close it and discard them?"
           confirmLabel="Discard"
           variant="danger"

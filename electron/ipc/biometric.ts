@@ -13,13 +13,14 @@ import { getBiometricService } from '../services/vault/biometric.js';
 import { PersonalVaultOpenError } from '../services/vault-session/open-errors.js';
 import { readSettings, writeSettings } from './settings.js';
 import {
-  currentBiometricKey,
+  biometricKeyFor,
   enabledKey,
   isBiometricEnabledForPath,
   removeBiometricForPath,
   resolveBiometricKeys,
 } from './biometric-lineage.js';
-import { openPersonalAndFinish, parseUnlockOptions } from './vault-unlock.js';
+import { openPersonalAndFinish, parseUnlockOptions, requireVaultPathArg } from './vault-unlock.js';
+import { unlockedPersonalTarget } from './personal-target.js';
 
 const UNLOCK_REASON = 'Unlock your Conduit vault';
 
@@ -27,14 +28,20 @@ function record(args: unknown): Readonly<Record<string, unknown>> {
   return typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
 }
 
+/** The vault file a call names; Touch ID entries of a file are found by its lineage, else by the path as given. */
 function requireVaultPath(args: unknown): string {
   const v = record(args).vaultPath;
   if (typeof v !== 'string' || v === '') throw new Error('Choose a vault file first');
   return v;
 }
 
+/** The open vault of this file, if any (its lineage keys a new entry when the file has none yet). */
+function openLineageAt(state: AppState, vaultPath: string): string | null {
+  return state.appSync.heldForPath(vaultPath)?.lineageId ?? null;
+}
+
 /** The stored password was superseded by a change on another device: its entry is useless now. */
-function isSupersededBiometric(err: unknown): boolean {
+export function isSupersededBiometric(err: unknown): boolean {
   return err instanceof PersonalVaultOpenError && err.payload.code === 'VAULT_PASSWORD_CHANGED_ELSEWHERE' && err.payload.deleteBiometric;
 }
 
@@ -47,9 +54,9 @@ export function registerBiometricHandlers(): void {
     return biometric.isAvailable();
   });
 
-  /** Check if biometric unlock is enabled for the current vault. */
-  ipcMain.handle('biometric_enabled', async () => {
-    return isBiometricEnabledForPath(state, state.currentVaultPath);
+  /** Check if biometric unlock is enabled for the vault file named. */
+  ipcMain.handle('biometric_enabled', async (_e, args) => {
+    return isBiometricEnabledForPath(state, requireVaultPath(args));
   });
 
   /** Check if biometric unlock is enabled for a specific vault path (pre-unlock). */
@@ -59,29 +66,26 @@ export function registerBiometricHandlers(): void {
     return isBiometricEnabledForPath(state, vaultPath);
   });
 
-  /**
-   * Enable biometric unlock for the current vault.
-   * Must be called while the vault is unlocked (master password available).
-   */
-  ipcMain.handle('biometric_enable', async () => {
-    const password = state.currentMasterPassword;
-    if (!state.vault.isUnlocked() || !password) {
-      throw new Error('Vault must be unlocked to enable biometric');
-    }
-    await biometric.storePassword(await currentBiometricKey(state), password);
+  /** Enable biometric unlock for the open personal vault named (vaultId), with its master password. */
+  ipcMain.handle('biometric_enable', async (_e, args) => {
+    const target = unlockedPersonalTarget(state, args, 'enable biometric');
+    const password = state.backupSlotOf(target.vault).currentMasterPassword;
+    if (!password) throw new Error('Vault must be unlocked to enable biometric');
+    await biometric.storePassword(await biometricKeyFor(state, target.path, target.lineageId), password);
   });
 
-  /** Disable biometric unlock for the current vault. */
-  ipcMain.handle('biometric_disable', async () => {
-    await removeBiometricForPath(state, state.currentVaultPath);
+  /** Disable biometric unlock for the vault file named. */
+  ipcMain.handle('biometric_disable', async (_e, args) => {
+    await removeBiometricForPath(state, requireVaultPath(args));
   });
 
   /**
-   * Perform biometric unlock: prompt, retrieve password, full personal unlock.
-   * Optional args: takeover (open here instead), previousPassword (password changed elsewhere).
+   * Perform biometric unlock of the vault file named (vaultPath): prompt, retrieve its own
+   * password, full personal unlock. Optional args: takeover (open here instead), previousPassword
+   * (password changed elsewhere).
    */
   ipcMain.handle('biometric_unlock', async (_e, args) => {
-    const vaultPath = state.currentVaultPath;
+    const vaultPath = requireVaultPathArg(args, 'vaultPath');
     const keys = await resolveBiometricKeys(state, vaultPath);
     // Nothing stored: the service raises its own message (not stored, or not supported here).
     const key = enabledKey(keys) ?? keys.lineageKey ?? keys.pathKey;
@@ -111,22 +115,23 @@ export function registerBiometricHandlers(): void {
   });
 
   /**
-   * Check whether the setup prompt was dismissed for the current vault.
+   * Check whether the setup prompt was dismissed for the vault file named.
    * Returns true if the user should be prompted (not dismissed, not already enabled).
    */
-  ipcMain.handle('biometric_should_prompt', async () => {
-    const keys = await resolveBiometricKeys(state, state.currentVaultPath);
+  ipcMain.handle('biometric_should_prompt', async (_e, args) => {
+    const keys = await resolveBiometricKeys(state, requireVaultPath(args));
     if (enabledKey(keys) !== null) return false;
     const dismissed = readSettings().biometric_dismissed_vaults ?? [];
     return !dismissed.includes(keys.pathKey) && (keys.lineageKey === null || !dismissed.includes(keys.lineageKey));
   });
 
   /**
-   * Mark the setup prompt as dismissed for the current vault.
+   * Mark the setup prompt as dismissed for the vault file named.
    * Called when user taps "Not Now" on the setup prompt.
    */
-  ipcMain.handle('biometric_dismiss_prompt', async () => {
-    const key = await currentBiometricKey(state);
+  ipcMain.handle('biometric_dismiss_prompt', async (_e, args) => {
+    const vaultPath = requireVaultPath(args);
+    const key = await biometricKeyFor(state, vaultPath, openLineageAt(state, vaultPath));
     const settings = readSettings();
     const dismissed = settings.biometric_dismissed_vaults ?? [];
     if (!dismissed.includes(key)) {

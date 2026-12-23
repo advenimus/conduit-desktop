@@ -5,6 +5,8 @@
  */
 
 import type { UnlockSource } from '../services/vault-session/open-personal-vault.js';
+import type { SessionVault } from '../services/session-record.js';
+import type { VaultLockCause } from '../services/chats/chat-events.js';
 
 /** 'window-close' is the close handler's lock (hide to tray); every other lock is 'other'. */
 export type LockCause = 'window-close' | 'other';
@@ -16,6 +18,8 @@ export interface UnlockedEvent {
 
 export interface LockedEvent {
   readonly cause: LockCause;
+  /** The files of the personal vaults that locked. */
+  readonly paths: readonly string[];
 }
 
 type Listener<E> = (event: E) => void;
@@ -55,4 +59,25 @@ export function emitPersonalUnlocked(event: UnlockedEvent): void {
 
 export function emitPersonalLocked(event: LockedEvent): void {
   emit(lockedListeners, event, 'lock');
+}
+
+/** Vaults about to lock, personal or team, told while their sessions are still open. */
+export interface LockingEvent {
+  readonly vaults: readonly SessionVault[];
+  /** 'locked': a lock here, which closes the vaults' sessions; otherwise why the vault locked here, sessions left up. */
+  readonly cause: VaultLockCause;
+}
+
+const lockingListeners: Listener<LockingEvent>[] = [];
+
+export function onVaultsLocking(listener: Listener<LockingEvent>): () => void {
+  lockingListeners.push(listener);
+  return () => {
+    const i = lockingListeners.indexOf(listener);
+    if (i >= 0) lockingListeners.splice(i, 1);
+  };
+}
+
+export function emitVaultsLocking(event: LockingEvent): void {
+  if (event.vaults.length > 0) emit(lockingListeners, event, 'locking');
 }

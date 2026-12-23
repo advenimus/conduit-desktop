@@ -61,7 +61,7 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
   const FolderIcon = getEntryIcon("folder", false, customIcon);
   const colorResult = getEntryColor("folder", customColor);
 
-  const title = isEditing ? "Edit Folder" : "New Folder";
+  const title = isEditing ? "Edit folder" : "New folder";
 
   return (
     <Dialog
@@ -73,20 +73,13 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
       layout="custom"
       onSubmit={() => void handleSubmit()}
     >
-      <DialogHeader
-        title={
-          <span className="flex items-center gap-2">
-            <FolderIcon size={20} className={colorResult.className} style={colorResult.style} />
-            {title}
-          </span>
-        }
-      />
+      <DialogHeader />
       <VaultContextStrip />
       {isViewerInTeamVault && <ViewOnlyNotice />}
 
       <DialogBody className="py-4">
-        <Field label="Folder Name">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="My Servers" autoFocus />
+        <Field label="Folder name">
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Production servers" autoFocus />
         </Field>
         <Field label="Appearance" group>
           <AppearancePickers
@@ -96,8 +89,6 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
             setCustomIcon={setCustomIcon}
             customColor={customColor}
             setCustomColor={setCustomColor}
-            iconLabels={["Default", "Custom"]}
-            colorLabels={["Default", "Custom"]}
           />
         </Field>
       </DialogBody>

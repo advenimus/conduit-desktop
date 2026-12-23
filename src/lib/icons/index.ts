@@ -17,6 +17,9 @@ export const ExternalLinkIcon = createThemedIcon("externalLink");
 export const LoginIcon = createThemedIcon("login");
 export const LogoutIcon = createThemedIcon("logout");
 export const RestoreIcon = createThemedIcon("restore");
+export const RewindIcon = createThemedIcon("rewind");
+export const UndoIcon = createThemedIcon("undo");
+export const ComposeIcon = createThemedIcon("compose");
 export const SettingsIcon = createThemedIcon("settings");
 export const EyeIcon = createThemedIcon("eye");
 export const EyeOffIcon = createThemedIcon("eyeOff");
@@ -37,7 +40,9 @@ export const AlertTriangleIcon = createThemedIcon("alertTriangle");
 export const InfoCircleIcon = createThemedIcon("infoCircle");
 export const CircleCheckIcon = createThemedIcon("circleCheck");
 export const CircleXIcon = createThemedIcon("circleX");
+export const CircleStopIcon = createThemedIcon("circleStop");
 export const BanIcon = createThemedIcon("ban");
+export const HandIcon = createThemedIcon("hand");
 export const LoaderIcon = createThemedIcon("loader");
 export const WifiOffIcon = createThemedIcon("wifiOff");
 
@@ -84,6 +89,8 @@ export const StarIcon = createThemedIcon("star");
 export const StarFilledIcon = createThemedIcon("starFilled");
 export const PinIcon = createThemedIcon("pin");
 export const PinFilledIcon = createThemedIcon("pinFilled");
+export const ArchiveIcon = createThemedIcon("archive");
+export const ArchiveRestoreIcon = createThemedIcon("archiveRestore");
 
 // ── Data ──
 export const DatabaseIcon = createThemedIcon("database");
@@ -92,6 +99,7 @@ export const CalendarIcon = createThemedIcon("calendar");
 export const ClockIcon = createThemedIcon("clock");
 export const TagIcon = createThemedIcon("tag");
 export const NotesIcon = createThemedIcon("notes");
+export const BookmarkIcon = createThemedIcon("bookmark");
 
 // ── Communication ──
 export const MailIcon = createThemedIcon("mail");
@@ -105,8 +113,6 @@ export const CloudDownloadIcon = createThemedIcon("cloudDownload");
 export const CloudSyncIcon = createThemedIcon("cloudSync");
 
 // ── AI / Automation ──
-export const RobotIcon = createThemedIcon("robot");
-export const SparklesIcon = createThemedIcon("sparkles");
 export const ToolIcon = createThemedIcon("tool");
 export const StackIcon = createThemedIcon("stack");
 export const BoltIcon = createThemedIcon("bolt");
@@ -114,6 +120,7 @@ export const RocketIcon = createThemedIcon("rocket");
 
 // ── Media / Controls ──
 export const PlayerPlayIcon = createThemedIcon("playerPlay");
+export const PauseCircleIcon = createThemedIcon("pauseCircle");
 export const PlayerStopIcon = createThemedIcon("playerStop");
 export const PlayerStopFilledIcon = createThemedIcon("playerStopFilled");
 export const PlayerSkipForwardIcon = createThemedIcon("playerSkipForward");
@@ -153,6 +160,8 @@ export const QuoteIcon = createThemedIcon("quote");
 export const MenuIcon = createThemedIcon("menu");
 export const SplitHorizontalIcon = createThemedIcon("splitHorizontal");
 export const SplitVerticalIcon = createThemedIcon("splitVertical");
+export const SidebarShowIcon = createThemedIcon("sidebarShow");
+export const SidebarHideIcon = createThemedIcon("sidebarHide");
 export const EllipsisIcon = createThemedIcon("ellipsis");
 export const CircleFilledIcon = createThemedIcon("circleFilled");
 

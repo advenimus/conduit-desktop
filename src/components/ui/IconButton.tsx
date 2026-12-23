@@ -2,7 +2,7 @@ import type { ComponentPropsWithRef } from "react";
 import { COLOR_TRANSITION, cx } from "./cx";
 import { IconSlot, type IconSource } from "./IconSlot";
 
-export type IconButtonSize = "sm" | "md" | "lg";
+export type IconButtonSize = "sm" | "md";
 
 export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "children"> {
   icon: IconSource;
@@ -11,19 +11,20 @@ export interface IconButtonProps extends Omit<ComponentPropsWithRef<"button">, "
   size?: IconButtonSize;
   /** Sets aria-pressed and the pressed look. */
   pressed?: boolean;
-  /** "inherit" sets no text color, so the glyph takes its color from the CSS around it (the tab close, spec 3.4). */
-  tone?: "default" | "danger" | "inherit";
+  /**
+   * "inherit" sets no text color, so the glyph takes its color from the CSS around it (the tab close, spec 3.4).
+   * "primary" is the accent fill, for the one main action of a surface (the composer's Send).
+   */
+  tone?: "default" | "danger" | "inherit" | "primary";
   /** Tooltip while disabled, saying why. */
   disabledReason?: string;
 }
 
+/** Both sizes draw a 16px glyph: 24px for rows and tags, 28px for headers and toolbars. */
 const BOX: Readonly<Record<IconButtonSize, string>> = {
-  sm: "size-5",
+  sm: "size-6",
   md: "size-toolbar",
-  lg: "size-7",
 };
-
-const ICON_SIZE: Readonly<Record<IconButtonSize, number>> = { sm: 16, md: 16, lg: 20 };
 
 export function IconButton({
   icon,
@@ -39,27 +40,31 @@ export function IconButton({
 }: IconButtonProps) {
   const showPressed = pressed === true;
   const inherit = tone === "inherit";
+  const primary = tone === "primary";
   return (
     <button
       type={type}
+      data-cv-icon-button=""
       aria-label={label}
       title={disabled && disabledReason ? disabledReason : label}
       aria-pressed={pressed === undefined ? undefined : pressed}
       disabled={disabled}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded disabled:opacity-40",
+        "inline-flex shrink-0 items-center justify-center rounded-md disabled:opacity-40",
         COLOR_TRANSITION,
         BOX[size],
-        showPressed
-          ? cx("bg-toolbar-active", !inherit && "text-ink")
-          : cx(!inherit && "text-ink-muted", "enabled:hover:bg-toolbar-hover enabled:active:bg-toolbar-active"),
+        primary
+          ? "bg-btn-primary text-white enabled:hover:bg-btn-primary-hover enabled:active:bg-btn-primary-hover"
+          : showPressed
+            ? cx("bg-toolbar-active", !inherit && "text-ink")
+            : cx(!inherit && "text-ink-muted", "enabled:hover:bg-toolbar-hover enabled:active:bg-toolbar-active"),
         tone === "danger" && "enabled:hover:text-danger",
         tone === "default" && !showPressed && "enabled:hover:text-ink",
         className,
       )}
       {...rest}
     >
-      <IconSlot icon={icon} size={ICON_SIZE[size]} />
+      <IconSlot icon={icon} size={16} />
     </button>
   );
 }

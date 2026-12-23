@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useVaultStore, type TeamSyncState } from "../../stores/vaultStore";
+import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
 import { AlertTriangleIcon, UsersIcon, WifiOffIcon } from "../../lib/icons";
 
 function formatTime(iso: string): string {
@@ -15,6 +16,8 @@ function formatTime(iso: string): string {
 
 export default function TeamSyncIndicator() {
   const { vaultType, teamSyncState, setTeamSyncState, fetchTeamSyncState, syncFailures, setSyncFailures } = useVaultStore();
+  const vaultName = useFrontVaultName();
+  const named = (text: string) => (vaultName ? `${vaultName}: ${text}` : text);
 
   // Listen for state-changed events from main process
   useEffect(() => {
@@ -52,17 +55,17 @@ export default function TeamSyncIndicator() {
     return (
       <div className="flex items-center">
         <div
-          className="flex size-toolbar shrink-0 items-center justify-center text-info"
-          title={`Team vault synced${lastSyncedAt ? `: ${formatTime(lastSyncedAt)}` : ""}`}
+          className="flex size-toolbar shrink-0 items-center justify-center text-ink-muted"
+          title={named(`Team vault synced${lastSyncedAt ? `: ${formatTime(lastSyncedAt)}` : ""}`)}
         >
           <UsersIcon size={16} />
         </div>
         {syncFailures > 0 && (
           <div
             className="flex size-toolbar shrink-0 items-center justify-center text-warning"
-            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync — will retry automatically`}
+            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
-            <AlertTriangleIcon size={12} />
+            <AlertTriangleIcon size={16} />
           </div>
         )}
       </div>
@@ -71,7 +74,7 @@ export default function TeamSyncIndicator() {
 
   if (status === "syncing") {
     return (
-      <div className="flex size-toolbar shrink-0 items-center justify-center text-info animate-pulse" title="Syncing team vault...">
+      <div className="flex size-toolbar shrink-0 animate-pulse items-center justify-center text-ink-muted" title={named("Syncing team vault...")}>
         <UsersIcon size={16} />
       </div>
     );
@@ -81,7 +84,7 @@ export default function TeamSyncIndicator() {
     return (
       <div
         className="flex size-toolbar shrink-0 items-center justify-center text-warning"
-        title={`Team vault offline${pendingChanges > 0 ? ` (${pendingChanges} pending changes)` : ""}`}
+        title={named(`Team vault offline${pendingChanges > 0 ? ` (${pendingChanges} pending changes)` : ""}`)}
       >
         <WifiOffIcon size={16} />
       </div>
@@ -93,14 +96,14 @@ export default function TeamSyncIndicator() {
       <div className="flex items-center">
         <div
           className="flex size-toolbar shrink-0 items-center justify-center text-danger"
-          title={`Team sync error: ${error ?? "Unknown error"}`}
+          title={named(`Team sync error: ${error ?? "Unknown error"}`)}
         >
           <AlertTriangleIcon size={16} />
         </div>
         {syncFailures > 0 && (
           <span
-            className="text-badge text-warning"
-            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync — will retry automatically`}
+            className="text-meta text-warning"
+            title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
             {syncFailures}
           </span>

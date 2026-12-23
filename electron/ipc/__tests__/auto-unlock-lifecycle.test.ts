@@ -6,13 +6,13 @@ import {
   afterRelease,
   forgetAll,
   resealAfterPasswordChange,
-  savedUnlockForCurrent,
+  savedUnlockAt,
   watchAccountChange,
   type AutoUnlockEvent,
   type LifecycleDeps,
 } from '../auto-unlock-lifecycle.js';
 import type { AutoUnlockStore, SealResult } from '../../services/vault/auto-unlock-store.js';
-import type { StartupVault } from '../startup-vault-core.js';
+import type { StoredStartup } from '../startup-plan.js';
 
 const WORK = '/v/Work.conduit';
 
@@ -21,18 +21,18 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
   const s = {
     entries,
     sealResult: { ok: true } as SealResult,
-    status: () => ({ usable: true, reason: 'ok' as const, backend: 'keychain', storeName: 'system keychain' }),
+    status: async () => ({ usable: true, reason: 'ok' as const, backend: 'keychain', storeName: 'system keychain' }),
     dir: () => '/x',
-    sealPassword: async (lineageId: string, userId: string | null, password: string) => {
+    sealPassword: async (lineageId: string, userId: string | null, password: string, keep: readonly string[] = []) => {
       if (!s.sealResult.ok) {
         entries.clear();
         return s.sealResult;
       }
-      entries.clear();
+      for (const k of [...entries.keys()]) if (!keep.includes(k)) entries.delete(k);
       entries.set(lineageId, { password, userId });
       return s.sealResult;
     },
-    readPassword: () => ({ kind: 'missing' as const }),
+    readPassword: async () => ({ kind: 'missing' as const }),
     hasEntry: (l: string) => entries.has(l),
     removeEntry: (l: string) => entries.delete(l),
     removeAll: () => {
@@ -46,10 +46,12 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
 }
 
 let store: ReturnType<typeof fakeStore>;
-let startup: StartupVault | null;
+let startup: StoredStartup;
 let events: AutoUnlockEvent[];
 let user: string | null;
 let lineage: string | null;
+/** The open vault whose password changed: its file and the lineage it is open under. */
+const OPEN_WORK = { path: WORK, lineageId: 'L-open' };
 
 function deps(): LifecycleDeps {
   return {
@@ -60,8 +62,6 @@ function deps(): LifecycleDeps {
     },
     notify: (e) => events.push(e),
     lineageForPath: async () => lineage,
-    currentLineageId: () => 'L-open',
-    currentPath: () => WORK,
     userId: () => user,
   };
 }
@@ -78,16 +78,24 @@ beforeEach(() => {
 describe('re-seal after a password change (spec 3.6)', () => {
   it('seals the new password under the current lineage and moves the startup lineage', async () => {
     store.entries.set('L1', { password: 'old', userId: 'user-a' });
-    expect(savedUnlockForCurrent(deps())).toBe(true);
+    expect(savedUnlockAt(deps(), WORK)).toBe(true);
     lineage = 'L2';
-    await resealAfterPasswordChange(deps(), true, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
     expect([...store.entries]).toEqual([['L2', { password: 'new', userId: 'user-a' }]]);
     expect(startup).toEqual({ kind: 'personal', path: WORK, lineageId: 'L2' });
     expect(events).toEqual([{ kind: 'resealed', name: 'Work' }]);
   });
 
+  it('seals under the lineage the vault is open under when its file\'s lineage is unknown', async () => {
+    store.entries.set('L1', { password: 'old', userId: 'user-a' });
+    lineage = null;
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
+    expect([...store.entries]).toEqual([['L-open', { password: 'new', userId: 'user-a' }]]);
+    expect(startup).toEqual({ kind: 'personal', path: WORK, lineageId: 'L-open' });
+  });
+
   it('does nothing when it was off before', async () => {
-    await resealAfterPasswordChange(deps(), false, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, false, 'new');
     expect(store.entries.size).toBe(0);
     expect(events).toEqual([]);
   });
@@ -95,7 +103,7 @@ describe('re-seal after a password change (spec 3.6)', () => {
   it('a refused seal forgets the old entry and says so', async () => {
     store.entries.set('L1', { password: 'old', userId: 'user-a' });
     store.sealResult = { ok: false, reason: 'weak' };
-    await resealAfterPasswordChange(deps(), true, 'new');
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
     expect(store.entries.size).toBe(0);
     expect(events).toEqual([{ kind: 'reseal-failed', name: 'Work' }]);
   });
@@ -125,6 +133,39 @@ describe('forget, release and own copy (spec 3.7)', () => {
     expect(startup).toEqual({ kind: 'personal', path: '/v/Mine.conduit', lineageId: 'L9' });
     expect(store.entries.size).toBe(0);
     expect(events).toEqual([{ kind: 'forgotten', reason: 'own-copy', name: 'Work' }]);
+  });
+});
+
+describe('several vaults open at start: each keeps its own saved unlock', () => {
+  const work = { kind: 'personal' as const, path: WORK, lineageId: 'L1' };
+  const home = { kind: 'personal' as const, path: '/v/Home.conduit', lineageId: 'L2' };
+  const team = { kind: 'team' as const, teamVaultId: 't1' };
+
+  beforeEach(() => {
+    startup = [work, team, home];
+    store.entries.set('L1', { password: 'old', userId: 'user-a' });
+    store.entries.set('L2', { password: 'home', userId: 'user-a' });
+  });
+
+  it('a password change re-seals that vault only and moves its lineage in place', async () => {
+    expect(savedUnlockAt(deps(), WORK)).toBe(true);
+    lineage = 'L5';
+    await resealAfterPasswordChange(deps(), OPEN_WORK, true, 'new');
+    expect(Object.fromEntries(store.entries)).toEqual({ L5: { password: 'new', userId: 'user-a' }, L2: { password: 'home', userId: 'user-a' } });
+    expect(startup).toEqual([{ ...work, lineageId: 'L5' }, team, home]);
+  });
+
+  it('release drops that vault and its saved unlock; the others stay', () => {
+    afterRelease(deps(), WORK);
+    expect(startup).toEqual([team, home]);
+    expect([...store.entries.keys()]).toEqual(['L2']);
+    expect(events).toEqual([{ kind: 'forgotten', reason: 'release', name: 'Work' }]);
+  });
+
+  it('own copy takes the place of the original, and only the original\'s saved unlock goes', () => {
+    afterOwnCopy(deps(), WORK, { path: '/v/Mine.conduit', lineageId: 'L9' });
+    expect(startup).toEqual([{ kind: 'personal', path: '/v/Mine.conduit', lineageId: 'L9' }, team, home]);
+    expect([...store.entries.keys()]).toEqual(['L2']);
   });
 });
 

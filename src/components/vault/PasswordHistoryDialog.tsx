@@ -1,13 +1,17 @@
 import { useState, useEffect } from "react";
-import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { getPasswordHistoryLimit } from "../../lib/tier";
 import type { PasswordHistoryEntry } from "../../types/entry";
-import { ClockIcon, LockIcon, UserIcon } from "../../lib/icons";
+import SeePlansLink from "../upgrade/SeePlansLink";
 import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
 import { errorText } from "../../lib/errorText";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import { useVaultStore } from "../../stores/vaultStore";
+import { copyInMain } from "../../lib/entryLogin";
+import ConfirmDialog from "../common/ConfirmDialog";
+import { formatDateTime } from "../../lib/format";
 
 interface PasswordHistoryDialogProps {
   entryId: string;
@@ -18,17 +22,17 @@ interface PasswordHistoryDialogProps {
 export default function PasswordHistoryDialog({ entryId, entryName, onClose }: PasswordHistoryDialogProps) {
   const [history, setHistory] = useState<PasswordHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [visiblePasswords, setVisiblePasswords] = useState<Set<string>>(new Set());
+  const [restoring, setRestoring] = useState<PasswordHistoryEntry | null>(null);
   const { profile, authMode } = useAuthStore();
   const { myVaultRole } = useTeamStore();
-  const [vaultType, setVaultType] = useState<string>("personal");
+  const vaultType = useVaultStore((s) => s.vaultType);
 
   const limit = getPasswordHistoryLimit(profile, authMode);
 
   const loadHistory = async () => {
     setLoading(true);
     try {
-      const entries = await invoke<PasswordHistoryEntry[]>("password_history_list", {
+      const entries = await vaultInvoke<PasswordHistoryEntry[]>("password_history_list", {
         entry_id: entryId,
         limit,
       });
@@ -40,23 +44,13 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
     }
   };
 
-  const loadVaultType = async () => {
-    try {
-      const type = await invoke<string>("vault_get_type");
-      setVaultType(type);
-    } catch {
-      // Default to personal if we can't determine vault type
-    }
-  };
-
   useEffect(() => {
     loadHistory();
-    loadVaultType();
   }, [entryId]);
 
   const handleDelete = async (historyId: string) => {
     try {
-      await invoke("password_history_delete", { id: historyId });
+      await vaultInvoke("password_history_delete", { id: historyId });
       setHistory((prev) => prev.filter((h) => h.id !== historyId));
       toast.success("History entry deleted");
     } catch (err) {
@@ -64,21 +58,15 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
     }
   };
 
-  const togglePasswordVisibility = (id: string) => {
-    setVisiblePasswords((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success(`${label} copied to clipboard`);
+  // Old passwords are copied and restored by the main process; the window never receives them.
+  const handleRestore = async (historyId: string) => {
+    try {
+      await vaultInvoke("password_history_restore", { id: historyId });
+      toast.success("Password restored");
+      await loadHistory();
+    } catch (err) {
+      toast.error(errorText(err, "Couldn't restore the password"));
+    }
   };
 
   const canDelete = vaultType === "personal" || myVaultRole === "admin";
@@ -87,30 +75,25 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
   const footer = (
     <>
       {isFreeTier && (
-        <p className="mr-auto self-center text-meta text-ink-faint">
-          Free plan shows {limit} most recent changes.{" "}
-          <Button variant="link" size="sm" onClick={() => invoke("auth_open_pricing")} className="underline">
-            Upgrade for full history.
-          </Button>
+        <p className="mr-auto self-center text-meta text-ink-muted">
+          Free plan shows {limit} most recent changes. <SeePlansLink />
         </p>
       )}
-      <Button onClick={onClose}>Close</Button>
+      <Button variant="primary" onClick={onClose}>Done</Button>
     </>
   );
 
   return (
     <Dialog
       open
-      title="Password History"
-      icon="history"
+      title="Password history"
+      description={<span className="block truncate">{entryName}</span>}
       width={520}
       style={{ maxHeight: 600 }}
       closeOnEscape={false}
       onClose={onClose}
       footer={footer}
     >
-      <p className="-mt-2 max-w-[376px] truncate pl-9 text-label text-ink-muted">{entryName}</p>
-
       {loading && (
         <div className="flex items-center justify-center py-12">
           <Spinner size={24} className="text-ink-muted" />
@@ -118,32 +101,21 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
       )}
 
       {!loading && history.length === 0 && (
-        <div className="py-4">
-          <EmptyState icon="history" title="No password changes recorded yet" />
-        </div>
+        <EmptyState icon="history" title="No password changes yet" />
       )}
 
       {!loading && history.length > 0 && (
-        <div className="space-y-2">
+        <div className="divide-y divide-divider">
           {history.map((entry) => {
-            const visible = visiblePasswords.has(entry.id);
             return (
-              <div key={entry.id} className="rounded-md border border-card-border px-3 py-2.5 transition-colors hover:bg-hover">
-                <div className="mb-2 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-label text-ink-muted">
-                    <ClockIcon size={12} compact className="text-ink-faint" />
-                    {new Date(entry.changed_at).toLocaleString()}
-                  </div>
+              <div key={entry.id} className="py-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-meta text-ink-muted">{formatDateTime(entry.changed_at)}</span>
                   <div className="flex items-center gap-0.5">
-                    {entry.password && (
+                    {entry.has_password && (
                       <>
-                        <IconButton
-                          size="sm"
-                          icon={visible ? "eyeOff" : "eye"}
-                          label={visible ? "Hide password" : "Show password"}
-                          onClick={() => togglePasswordVisibility(entry.id)}
-                        />
-                        <IconButton size="sm" icon="copy" label="Copy password" onClick={() => copyToClipboard(entry.password!, "Password")} />
+                        <IconButton size="sm" icon="copy" label="Copy password" onClick={() => void copyInMain("password_history_copy", { id: entry.id }, "Password")} />
+                        <IconButton size="sm" icon="restore" label="Restore this password" onClick={() => setRestoring(entry)} />
                       </>
                     )}
                     {canDelete && (
@@ -153,26 +125,37 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
                 </div>
 
                 {entry.username && (
-                  <div className="mb-1 flex items-center gap-1.5 text-label">
-                    <UserIcon size={12} compact className="text-ink-faint" />
-                    <span className="text-ink-muted">Username</span>
-                    <span className="text-ink">{entry.username}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="w-20 shrink-0 text-ink-muted">Username</span>
+                    <span className="truncate font-mono text-ink">{entry.username}</span>
                   </div>
                 )}
 
-                {entry.password && (
-                  <div className="mb-1 flex items-center gap-1.5 text-label">
-                    <LockIcon size={12} compact className="text-ink-faint" />
-                    <span className="text-ink-muted">Password</span>
-                    <span className="font-mono text-ink">{visible ? entry.password : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>
+                {entry.has_password && (
+                  <div className="flex items-center gap-2">
+                    <span className="w-20 shrink-0 text-ink-muted">Password</span>
+                    <span className="font-mono text-ink">{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>
                   </div>
                 )}
 
-                {entry.changed_by && <div className="mt-1 text-meta text-ink-faint">Changed by {entry.changed_by}</div>}
+                {entry.changed_by && <div className="text-meta text-ink-muted">Changed by {entry.changed_by}</div>}
               </div>
             );
           })}
         </div>
+      )}
+      {restoring && (
+        <ConfirmDialog
+          title="Restore this password?"
+          message={`The password from ${formatDateTime(restoring.changed_at)} becomes the current password. The current one is kept in this history.`}
+          confirmLabel="Restore"
+          onCancel={() => setRestoring(null)}
+          onConfirm={() => {
+            const id = restoring.id;
+            setRestoring(null);
+            void handleRestore(id);
+          }}
+        />
       )}
     </Dialog>
   );

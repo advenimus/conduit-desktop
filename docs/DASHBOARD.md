@@ -2,6 +2,8 @@
 
 Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the R3-DASHBOARD line "texts and order unchanged" in `docs/VISUAL_REDESIGN.md` for the Home dashboard, the folder dashboard and the entry dashboard.
 
+**Since 2026-12-11 (the vault scope build) Home covers every open vault.** The header counts each open vault by name and every card lists rows from all open vaults, naming the vault on each row when several are open. The quick bar, Open now, Vault status and Overview are gone, and the app opens on the Chat tab. `docs/FEATURES.md` (Home Dashboard) describes Home as built; this spec stays as the record of the first build.
+
 Four builders implement it in parallel from the commit that adds this file. Section 10 lists the work packages. No file belongs to two packages. The contract files (section 9.1) are already written and are frozen: a builder who thinks a contract must change stops and asks the lead.
 
 **Evidence tags.** [V] verified by reading the code at this commit. [A] assumed; the package that owns the code confirms it.
@@ -33,7 +35,7 @@ Four builders implement it in parallel from the commit that adds this file. Sect
 | IPC | `electron/preload.cts` exposes a generic `invoke(channel, args)`; no preload change is needed for new channels. Handlers register in `electron/ipc/index.ts` |
 | Renderer and main type mirror | Pattern of `src/types/sync.ts` and `electron/services/sync/app-sync-dto.ts` with a test that compares the MIRROR blocks |
 | Password history | `password_history(entry_id, changed_at, ...)` in the vault; `ConduitVault.recordPasswordHistory` stores the old password when it changes; only a per-entry list IPC exists |
-| MCP audit log | `mcp/src/audit.ts` appends JSON lines to `~/.config/conduit/audit.log` for every environment; fields `timestamp, tool, client, parameters (redacted by key name), result, duration_ms` |
+| Agent activity log | The main process writes one encrypted record per agent request (`electron/services/action-log/`); see 7.4 |
 | Data dir | `electron/services/env-config.ts` `getDataDir()` (separate for dev and prod) |
 | Proxies and jump hosts | `src/types/entry.ts` has no proxy or jump host fields for any entry type |
 
@@ -90,7 +92,7 @@ Sections top to bottom. Each is hidden when the user turns it off in Customize, 
 |   Welcome back, Chris                                          [Customize]    |
 |   12 entries . 3 credentials . 4 folders                                      |
 |                                                                               |
-|   [Q Search entries and folders...          ] [Quick Connect Cmd+N] [+ New Entry]
+|   [Q Search entries and folders...          ] [Quick Connect Cmd+Shift+K] [+ New Entry]
 |   +-------------------------------------------------------------------------+ |
 |   | > web-01                                                            SSH | |  results only
 |   |   web-02                                                            SSH | |  while typing
@@ -134,7 +136,7 @@ When every section is hidden in Customize, the page shows one line under the hea
 
 ### 4.2 Quick bar (section id `quick`)
 
-Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘N" on macOS or "Ctrl+N" elsewhere (as today), `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
+Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘⇧K" on macOS or "Ctrl+Shift+K" elsewhere, `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
 
 Search:
 
@@ -149,7 +151,7 @@ Search:
 ### 4.3 Recently connected (`recent`)
 
 - Source: `dashboardApi.historyRecent({ limit: 8 })`, filtered to entries that still exist in `useEntryStore`.
-- Row: `ListRow`, entry icon, entry name, `meta` = relative time of `lastStartedAt` (`formatRelativeTime`), preceded by `Badge tone="danger"` "Failed" when `lastOutcome` is `failed`. When `lastOutcome` is `open` the meta reads "Open".
+- Row: `ListRow`, entry icon, entry name, `meta` = relative time of `lastStartedAt` (`formatRelativeTime`), or "Now" when `lastOutcome` is `open`. The right column of every Home row is time only. The state sits before the name as a `StatusDot`: connected when open, the warning mark ("Last connection failed") when `lastOutcome` is `failed`. With several vaults open, the vault name follows the entry name in muted meta text.
 - Row click opens the entry, the same as the quick bar's open rule (this is the Open action).
 - `trailing` (`EntryRowActions`, with `trailingOverlay`): `IconButton icon="key" label="Copy password"` and `IconButton icon="infoCircle" label="View info"`. On hover or focus they cover the meta, which fades out, so rows with actions keep the same width and right edge as rows without (Open now). Copy password is not shown for an entry the plan locks (`useTierStore` `lockedEntryIds`); View info stays.
 - Copy password: `resolveCredential(entryId)`, then the clipboard. Toasts "Password copied" or "No password available" (same strings as the tab menu), "Couldn't copy the password" on a clipboard error. The main process also refuses `entry_resolve_credential` for a plan-locked entry (`electron/services/tier-lock.ts`, the tier store's oldest-first rule; team vaults, local mode and a missing limit are never locked there).
@@ -164,7 +166,7 @@ Search:
 
 ### 4.5 Favorites (`favorites`)
 
-Entries with `is_favorite`, in store order; `meta` = type label. A single click uses the open rule of Recently connected (a credential opens its info tab, anything else opens). The row has the same trailing actions over the meta as Recently connected (Copy password, not for plan-locked entries, and View info). Hidden when there are no favorites (the old "Star entries to add them here" line goes away).
+Entries with `is_favorite`, in store order; no `meta` (the type glyph already says the type; the vault name follows the entry name when several vaults are open). A single click uses the open rule of Recently connected (a credential opens its info tab, anything else opens). The row has the same trailing actions over the meta as Recently connected (Copy password, not for plan-locked entries, and View info). Hidden when there are no favorites (the old "Star entries to add them here" line goes away).
 
 ### 4.6 Needs attention (`attention`)
 
@@ -192,14 +194,17 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 - The `device-limit` signals are dialog events and rarely remain while a vault is unlocked. No other device-limit state exists in the renderer [V: `device_cap` appears only in the displaced and session conflict events of `src/types/sync.ts`].
 - Password ages load with `dashboardApi.passwordAges()` on mount and 1 s after the entries array changes (debounced). They do not load when `passwordAgeDays` is null or the section is hidden.
 
-### 4.7 AI activity (`ai-activity`)
+### 4.7 Agent activity (`ai-activity`)
 
 - Source: `dashboardApi.aiActivity({ limit: 5 })`. Hidden when `logFound` is false or there are no items.
-- `SectionHeader` title "AI activity", description "Recent tool calls from AI agents on this device".
-- Row: `ListRow` led by the entry's type icon (in the entry's color) when `entryId` names an entry that exists, else `sparkles`; label = tool label, plus " · {target}" when a target is known. Target = the entry name for `entryId`, else the session title for `sessionId`. `meta` = a badge for non-success outcomes (8.2) and the relative time.
-- Tool label: underscores become spaces and the first letter is upper case ("terminal_execute" becomes "Terminal execute").
+- `SectionHeader` title "Agent activity", description "Tool calls agents made on this device".
+- Row: `ListRow` led by the entry's type icon (in the entry's color) when `entryId` names an entry that exists, else an empty 16 px slot; label = the action in the Agent activity view's words (`actionLabel`, "Ran a command"), plus " · {target}" when a target is known. Target = the entry name for `entryId`, else the session title for `sessionId`. A non-success outcome follows the label as a `StatusText` word ("Failed", "Denied", "Rate limited"). `meta` = the relative time only.
 - Row click: `openDashboardForEntry(entryId)` when the entry exists; otherwise the row is not a button.
 - Refresh: one shared poller (`home/homeFeeds.ts`) for every Home view. It loads when the first active Home view appears, then every `AI_ACTIVITY_POLL_MS` (30 s) and when the window becomes visible again, only while `document.visibilityState === "visible"`, and stops when no Home view is active. A second active view reuses the same data; a load in flight is shared.
+
+### 4.7a Agent learnings and Needs review (`agent-learnings`)
+
+What agents wrote into knowledge and memory. While articles wait for review (the Knowledge view's review queue: an unseen agent edit, or an article marked for review) the section is titled "Needs review", lists only those articles, newest first, up to five, counts them in its meta line ("2 articles to review") and Home puts it right after Needs attention; otherwise it is "Agent learnings", the newest knowledge edits and memories, the last section.
 
 ### 4.8 Vault status (`vault-status`)
 
@@ -267,8 +272,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 |        SSH                                                                    |
 +-------------------------------------------------------------------------------+
 |  Host         web01.example.com:22                                     [copy] |
-|  Is it up?    [Up] Answered in 24 ms . checked just now        [Check again]  |
-|               Direct check from this device to port 22. Proxies are not used. |
+|  Reachable    [Up] Answered in 24 ms . checked just now        [Check again]  |
 |  Username     deploy                                                   [copy] |
 |  ...                                                                          |
 |  Modified     Sep 20, 2026 (1w ago)                                           |
@@ -283,11 +287,11 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 
 The header's second line is the type label of 4.2 ("SSH", "RDP", "VNC", "Web", "Command", "Document", "Credential"), not the raw type.
 
-### 6.1 "Is it up?"
+### 6.1 "Reachable"
 
 - A `DetailRow` right after Host, for ssh, rdp, vnc and web entries that have a host. Icon `plug`.
-- Value before a check: "Not checked yet". While checking: `Spinner` and "Checking...". After: the badge (8.3), the detail text, and " · checked {relative time}".
-- Under the value, always: "Direct check from this device to port {port}. Proxies are not used." The port is the entry port or the default (22, 3389, 5900; for web the URL port, else 443 for https and 80 for http). Use the port from the last result when there is one.
+- Value before a check: "Not checked". While checking: `Spinner` and "Checking...". After: the badge (8.3), the detail text, and " · checked {relative time}".
+- The Check button's tooltip: "Direct check from this device to port {port}. Proxies are not used." The port is the entry port or the default (22, 3389, 5900; for web the URL port, else 443 for https and 80 for http). Use the port from the last result when there is one.
 - Action: `Button size="sm"` "Check" before the first check and "Check again" after; disabled while checking.
 
 ### 6.2 Recent connections
@@ -361,12 +365,9 @@ GROUP BY e.id
 
 ### 7.4 AI activity
 
-- **Log**: `path.join(os.homedir(), '.config', 'conduit', 'audit.log')`, the same path as `mcp/src/audit.ts` `defaultAuditLogPath` [V].
-- **New field**: `mcp/src/audit.ts` adds `env` to every new line: `'preview'` when `process.env.CONDUIT_ENV === 'preview'`, else `'production'` (the rule of `mcp/src/ipc-client.ts` [V]). Existing fields and redaction do not change, so the MCP live suite still reads its three lines.
-- **Read**: stat the file; missing gives `{ items: [], logFound: false }`. Read at most `AI_ACTIVITY_TAIL_BYTES` (512 KiB) from the end; when the read starts after byte 0, drop the first partial line. Parse each line in `try`; skip lines that are not objects with a string `timestamp`, a `tool` matching `^[a-z0-9_]{1,64}$` and a `result.type` in the outcome list.
-- **Environment filter**: keep lines whose `env` equals `getEnvConfig().environment`. Lines without `env` (written before this change) are kept only when the app runs as `production`.
-- **Fields out**: `at`, `tool`, `outcome`, `durationMs` (`duration_ms`, 0 when missing), `entryId` from `parameters.entry_id` (or `parameters.id` for tools whose name starts with `entry_`, `credential_` or `document_`), `sessionId` from `parameters.session_id`. An id is kept only when it matches `^[A-Za-z0-9_-]{1,64}$`. No other parameter and no error text leaves the main process.
-- Newest first, `limit` clamped to 1..`AI_ACTIVITY_MAX`. A read error logs a warning and returns `{ items: [], logFound: false }`. No file watching; the renderer polls.
+- **Source**: the agent activity log (`electron/services/action-log/`, `docs/FEATURES.md` Agent activity), read through `readAgentActivity` with the same rules as Settings > Agent activity: the signed-in account's records, a locked vault's records hidden. The MCP process's `~/.config/conduit/audit.log` is no longer written or read.
+- **Fields out** (`aiActivityItemOf` in `electron/services/dashboard/ai-activity.ts`): `at` (ISO), `tool` (kept only when it matches `^[a-z0-9_]{1,64}$`), `outcome` (ran is `success`, failed is `error`, denied and refused are `access_denied`; `rate_limited` no longer occurs because rate-limited calls stop in the MCP process), `durationMs`, `entryId` and `sessionId` from the record's asset when they match `^[A-Za-z0-9_-]{1,64}$`. No other field and no text leaves the main process.
+- Newest first, `limit` clamped to 1..`AI_ACTIVITY_MAX`. `logFound` is false when no record is shown. No file watching; the renderer polls.
 - While no vault is active (locked, or soft-locked because another device took it over), the channel answers `{ items: [], logFound: false }` without reading the log.
 
 ### 7.5 Reachability check
@@ -394,7 +395,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Counts | {n} entry / {n} entries · {n} credential / {n} credentials · {n} folder / {n} folders |
 | Customize button | Customize |
 | Search placeholder | Search entries and folders... |
-| Quick Connect | Quick Connect (Kbd ⌘N or Ctrl+N) |
+| Quick Connect | Quick Connect (Kbd ⌘⇧K or Ctrl+Shift+K) |
 | New Entry | New Entry; disabled reason: View-only access |
 | No search match | No entries or folders match |
 | Result type labels | SSH, RDP, VNC, Web, Command, Document, Credential, Folder |
@@ -445,8 +446,8 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | invalid | Cannot check (neutral) | The host or port of this entry is not valid |
 | not_checkable | Cannot check (neutral) | This entry has no host and port to check |
 | (while running) | Spinner | Checking... |
-| (never checked) | none | Not checked yet |
-| Hint | | Direct check from this device to port {port}. Proxies are not used. |
+| (never checked) | none | Not checked |
+| Check button tooltip | | Direct check from this device to port {port}. Proxies are not used. |
 | Buttons | | Check, Check again, Check if it is up (row icon) |
 
 ### 8.4 Folder view
@@ -471,7 +472,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Where | String |
 |---|---|
 | Header type line | SSH, RDP, VNC, Web, Command, Document, Credential |
-| Row label | Is it up? |
+| Row label | Reachable |
 | Section | Recent connections / Connections from this device only. |
 | Empty | No connections from this device yet. |
 | Durations | {s} s, {m} min, {h} h {m} min |

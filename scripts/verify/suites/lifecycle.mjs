@@ -1,7 +1,7 @@
 // Vault lifecycle, live (docs/MULTI_DEVICE_SYNC.md 4.7, 5.9, 3.2 and the Settings Sync tab):
 // Recently deleted and "Delete permanently", renaming a shared vault and the other device's
-// automatic rebind, making a separate vault, a damaged working copy, the idle auto-lock, and the
-// plan line and devices list on Settings > Sync. Each scenario uses its own folder in the cloud dir.
+// automatic rebind, making a separate vault, a damaged working copy, the idle auto-lock, signing
+// out (or the server ending the session) locking the vault, and the plan line and devices list on Settings > Sync. Each scenario uses its own folder in the cloud dir.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,11 +14,12 @@ import { banners, clickToastAction, toastMark, waitForToast } from '../lib/ui-fo
 import { corruptWorkingCopy, lineageIdOf, makeUserCopy, parkedWorkingCopies, workingCopyPath } from '../lib/vault-files.mjs';
 import { readDeviceSettings, waitForSetting } from '../lib/settings-file.mjs';
 import { bytesContaining, entryStorage, fileSha256, historyPasswordCiphers, storedPasswordCipher, vaultIdentity } from '../lib/vault-inspect.mjs';
+import { connectExternalAgent } from '../lib/external-agents.mjs';
+import { endSessions } from '../lib/backend.mjs';
 import { emitLockScreen, idleChecks, renameVaultFromMenu, stubSystemIdle, unlockShownDialog, waitRecentlyDeleted } from '../lib/lifecycle-flows.mjs';
+import { storedEntry } from '../lib/stored-secrets.mjs';
 
 const PW = 'verify-lifecycle-password-1';
-/** The account device cap every plan has (account_max_active_devices = 5, docs/PLAN_ENFORCEMENT.md 4.7). */
-const DEVICE_CAP_LINE = 'Up to 5 devices at once across your vaults.';
 const CONVERGE_MS = 30_000;
 // 5.9: missing for 30 s of repeated stat calls, then the folder listing and the rebind.
 const REBIND_MS = 75_000;
@@ -26,6 +27,9 @@ const REBIND_MS = 75_000;
 const IDLE_CHECK_WINDOW_MS = 45_000;
 const IDLE_MINUTES = 5;
 const RELEASE_MS = 10_000;
+// The next lease heartbeat (every 30 s) is refused, then the account check confirms it.
+const ENDED_LOGIN_MS = 60_000;
+const SESSION_ENDED_TEXT = 'You were signed out because your session ended. Sign in again to keep going.';
 
 const scratch = (ctx) => path.join(ctx.run.runDir, 'scratch');
 
@@ -60,7 +64,7 @@ function waitShared(ctx, file, pred, label, timeoutMs = CONVERGE_MS) {
 }
 
 async function passwordOf(ctx, device, id) {
-  return (await ctx.ui.invoke(device, 'entry_get_full', { id }))?.password ?? null;
+  return (await storedEntry(device, id))?.password ?? null;
 }
 
 function waitLease(ctx, email, uuid, status, timeoutMs) {
@@ -161,7 +165,7 @@ async function renameAndRebind(ctx) {
   await waitShared(ctx, renamed, (rows) => rows.some((r) => r.id === entry.id && r.host === '10.2.0.2'), 'A publishes into the renamed file');
   await ctx.shot(a, 'renamed');
 
-  const rebound = await waitForToast(b, 'Found the vault file under its new name.', { after: markB, timeoutMs: REBIND_MS });
+  const rebound = await waitForToast(b, 'Found the vault file under its new name', { after: markB, timeoutMs: REBIND_MS });
   ctx.step(`B rebound ${((Date.now() - t0) / 1000).toFixed(1)} s after the rename: "${rebound.title}" ${rebound.message ?? ''} [${rebound.actions.join(', ')}]`);
   ctx.checkEqual([rebound.message, rebound.actions], ['Renamed.conduit', ['Undo']], 'the rebind toast names the new file and offers [Undo]');
   ctx.checkEqual((await banners(b)).filter((x) => /Vault file not found/.test(x.text)), [], 'B shows no file-not-found banner');
@@ -183,9 +187,9 @@ async function renameAndRebind(ctx) {
   await ctx.quitDevice(b);
   const b2 = await ctx.launchDevice('l2b');
   await ctx.flows.waitForScreen(b2, 'hub');
-  const recent = await ctx.ui.withTimeout(b2.page.evaluate(() => [...document.querySelectorAll('button[title$=".conduit"]')].map((el) => el.getAttribute('title'))), 10_000, 'read recent vaults');
-  ctx.checkEqual(recent, [renamed], 'after a relaunch the hub offers the renamed file only');
-  await ctx.ui.clickSelector(b2, `button[title="${renamed.replace(/"/g, '\\"')}"]`);
+  const recent = await ctx.ui.withTimeout(b2.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-section][data-cv-vault-state="locked"][data-cv-vault-path]')].map((el) => el.getAttribute('data-cv-vault-path'))), 10_000, 'read recent vaults');
+  ctx.checkEqual(recent, [renamed], 'after a relaunch the Vaults pane offers the renamed file only');
+  await ctx.ui.clickSelector(b2, `[data-cv-vault-section][data-cv-vault-path="${renamed.replace(/"/g, '\\"')}"] [data-cv-vault-unlock]`);
   ctx.checkEqual((await unlockShownDialog(b2, PW)).outcome, 'unlocked', 'B reopens the renamed file from its recent list');
   await waitForEntry(b2, entry.id, (e) => e?.port === 2202, { label: 'B after the relaunch' });
 }
@@ -211,13 +215,13 @@ async function makeSeparateVault(ctx) {
   const target = path.join(path.dirname(original), 'Separate.conduit');
   const mark = await toastMark(a);
   await answerSameDeviceCopy(a, 'separate', { copyName: 'Vault.conduit', targetPath: target });
-  const saved = await waitForToast(a, 'Saved as a separate vault.', { after: mark });
+  const saved = await waitForToast(a, 'Saved as a separate vault', { after: mark });
   ctx.checkEqual(saved.actions, ['Open it'], 'the toast offers [Open it]');
   const fork = vaultIdentity(target, scratch(ctx));
   ctx.check(fork.lineageId && fork.lineageId !== before.id.lineageId && fork.genesisId !== before.id.genesisId && fork.vaultId !== before.id.vaultId, `the new file has its own lineage, genesis and vault id: ${JSON.stringify(fork)} vs ${JSON.stringify(before.id)}`);
   ctx.checkEqual(fileSha256(original), before.sha, 'the original file is byte-for-byte untouched by the fork');
 
-  await clickToastAction(a, 'Saved as a separate vault.', 'Open it');
+  await clickToastAction(a, 'Saved as a separate vault', 'Open it');
   const opened = await unlockShownDialog(a, PW);
   ctx.checkEqual(opened.outcome, 'unlocked', `the separate vault opens with the same password (${opened.dialogs?.join(', ') ?? ''})`);
   const state = await ctx.ui.readSyncState(a);
@@ -274,8 +278,8 @@ async function damagedWorkingCopy(ctx) {
 // ---------- L5: idle auto-lock ----------
 
 async function idleSelect(ctx, device) {
-  await openSettings(device, 'security');
-  const value = await ctx.ui.withTimeout(device.page.evaluate(() => document.querySelector('select[aria-label="Lock the vault when idle"]')?.value ?? null), 10_000, 'read idle select');
+  await openSettings(device, 'vaults');
+  const value = await ctx.ui.withTimeout(device.page.evaluate(() => document.querySelector('select[aria-label="Lock vaults when idle"]')?.value ?? null), 10_000, 'read idle select');
   await cancelSettings(device);
   return value;
 }
@@ -298,8 +302,8 @@ async function idleAutoLock(ctx) {
   await waitLease(ctx, user.email, uuid, 'active', RELEASE_MS);
 
   const limitS = IDLE_MINUTES * 60;
-  await stubSystemIdle(a2, limitS - 1);
-  await ctx.waitFor(async () => (await idleChecks(a2)) >= 1, { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'an idle check below the limit' });
+  const checksBefore = await stubSystemIdle(a2, limitS - 1);
+  await ctx.waitFor(async () => (await idleChecks(a2)) > checksBefore, { timeoutMs: IDLE_CHECK_WINDOW_MS, intervalMs: 500, label: 'an idle check below the limit' });
   ctx.check(await ctx.ui.invoke(a2, 'vault_is_unlocked'), `idle ${limitS - 1} s: still unlocked`);
   const t0 = Date.now();
   await stubSystemIdle(a2, limitS);
@@ -307,7 +311,7 @@ async function idleAutoLock(ctx) {
   ctx.step(`idle ${limitS} s: locked ${((Date.now() - t0) / 1000).toFixed(1)} s later`);
   await ctx.flows.waitForScreen(a2, 'hub', { timeoutMs: 15_000 });
   await waitLease(ctx, user.email, uuid, 'released', RELEASE_MS);
-  ctx.check(fs.readFileSync(a2.mainLog, 'utf8').includes("vault locked automatically { trigger: 'idle' }"), 'the main log names the idle trigger');
+  await ctx.waitFor(async () => fs.readFileSync(a2.mainLog, 'utf8').includes("vault locked automatically { trigger: 'idle' }"), { timeoutMs: 10_000, label: 'the main log naming the idle trigger' });
   await ctx.shot(a2, 'idle-locked');
 
   await stubSystemIdle(a2, 0);
@@ -327,6 +331,63 @@ async function idleAutoLock(ctx) {
   await waitLease(ctx, user.email, uuid, 'active', RELEASE_MS);
 }
 
+// ---------- L7: signing out locks the vault ----------
+
+async function signOutLocks(ctx) {
+  const { flows } = ctx;
+  const user = await ctx.createUser('pro');
+  const [a] = await signedIn(ctx, user, ['l7a']);
+  await flows.createVault(a, vaultIn(ctx, 'l7'), PW);
+  const entry = await flows.addEntry(a, { name: 'l7 web server', host: '10.70.7.1' });
+  const uuid = deviceUuid(a);
+  await waitLease(ctx, user.email, uuid, 'active', RELEASE_MS);
+  const agent = await connectExternalAgent(ctx, a);
+  const before = await agent.callToolRaw('entry_list', {});
+  ctx.check(!before.isError && before.text.includes(entry.name), 'signed in: the outside agent lists the entries');
+
+  await flows.signOut(a);
+  ctx.check(!(await ctx.ui.invoke(a, 'vault_is_unlocked')), 'signed out: the vault is locked');
+  ctx.checkEqual((await ctx.ui.invoke(a, 'open_vaults_list'))?.vaults, [], 'signed out: no vault is listed open');
+  const after = await agent.callToolRaw('entry_list', {});
+  ctx.check(after.isError && after.data?.code === 'VAULT_LOCKED', `signed out: the outside agent is refused: ${after.text.slice(0, 200)}`);
+  ctx.check(!after.text.includes(entry.name), 'the refusal carries no vault data');
+  await waitLease(ctx, user.email, uuid, 'released', RELEASE_MS);
+  ctx.step('sign-out locked the vault, released its lease and refused the outside agent');
+
+  await flows.enterLocalMode(a);
+  ctx.checkEqual(await flows.currentScreen(a), 'hub', 'continuing without an account shows the hub, not the vault');
+  ctx.check(!(await ctx.ui.invoke(a, 'vault_is_unlocked')), 'the vault is still locked in local mode');
+  await ctx.shot(a, 'signed-out-locked');
+  await agent.close();
+}
+
+// ---------- L7b: a session the server ended locks the vault ----------
+
+async function endedLoginLocks(ctx) {
+  const { flows } = ctx;
+  const user = await ctx.createUser('pro');
+  const [a] = await signedIn(ctx, user, ['l7b']);
+  await flows.createVault(a, vaultIn(ctx, 'l7b'), PW);
+  const entry = await flows.addEntry(a, { name: 'l7b web server', host: '10.70.7.2' });
+  await waitLease(ctx, user.email, deviceUuid(a), 'active', RELEASE_MS);
+  const agent = await connectExternalAgent(ctx, a);
+  const before = await agent.callToolRaw('entry_list', {});
+  ctx.check(!before.isError && before.text.includes(entry.name), 'signed in: the outside agent lists the entries');
+
+  await endSessions(user.id);
+  await ctx.waitFor(async () => !(await ctx.ui.invoke(a, 'vault_is_unlocked')), { timeoutMs: ENDED_LOGIN_MS, intervalMs: 1_000, label: 'the vault locks after the server ended the session' });
+  ctx.checkEqual((await ctx.ui.invoke(a, 'open_vaults_list'))?.vaults, [], 'session ended: no vault is listed open');
+  const after = await agent.callToolRaw('entry_list', {});
+  ctx.check(after.isError && after.data?.code === 'VAULT_LOCKED', `session ended: the outside agent is refused: ${after.text.slice(0, 200)}`);
+  ctx.check(!after.text.includes(entry.name), 'the refusal carries no vault data');
+  await flows.waitForScreen(a, 'auth');
+  const text = await a.page.evaluate(() => document.body.innerText);
+  ctx.check(text.includes(SESSION_ENDED_TEXT), 'the sign-in screen says the session ended');
+  await ctx.shot(a, 'session-ended-sign-in');
+  ctx.step('a session ended on the server locked the vault, refused the outside agent and showed the sign-in screen');
+  await agent.close();
+}
+
 // ---------- L6: Settings > Sync ----------
 
 async function syncTab(ctx) {
@@ -335,7 +396,7 @@ async function syncTab(ctx) {
   await ctx.flows.createVault(f, vaultIn(ctx, 'l6', 'Free.conduit'), PW);
   await ctx.waitFor(async () => (await ctx.ui.readSyncState(f)).status?.kind === 'up-to-date', { timeoutMs: CONVERGE_MS, label: 'free device up to date' });
   const ft = await readSyncTab(f);
-  ctx.checkEqual(ft.plan, `Your plan: a vault can be open on one device at a time. Team vaults sync through your team. ${DEVICE_CAP_LINE}`, 'Free plan line');
+  ctx.checkEqual(ft.plan, 'Your plan: a vault can be open on one device at a time, with up to 5 devices at once across your vaults. See plans', 'Free plan line');
   ctx.checkEqual((await ctx.ui.readSyncState(f)).deviceLimit?.limit, 1, 'the Free device limit is 1');
   ctx.checkEqual([ft.status, ft.devices.length], ['Up to date', 1], `Free: status and one device (${JSON.stringify(ft.devices)})`);
   ctx.check(ft.devices[0].name.endsWith('(this device)') && ft.devices[0].line.startsWith('Open now'), `Free: this device is open (${JSON.stringify(ft.devices[0])})`);
@@ -349,7 +410,7 @@ async function syncTab(ctx) {
     await cancelSettings(a);
     return null;
   }, { timeoutMs: CONVERGE_MS, intervalMs: 1_000, label: 'A lists both devices' });
-  ctx.checkEqual(pro.plan, `Your plan: a vault can be open on any number of devices at once. Team vaults sync through your team. ${DEVICE_CAP_LINE}`, 'Pro plan line');
+  ctx.checkEqual(pro.plan, 'Your plan: up to 5 devices at once across your vaults.', 'Pro plan line');
   ctx.checkEqual((await ctx.ui.readSyncState(a)).deviceLimit?.limit, -1, 'the Pro device limit is unlimited');
   const [own, other] = [pro.devices.find((d) => d.name.endsWith('(this device)')), pro.devices.find((d) => !d.name.endsWith('(this device)'))];
   ctx.check(own?.line.startsWith('Open now') && other?.line.startsWith('Open now'), `Pro: both devices open (${JSON.stringify(pro.devices)})`);
@@ -375,6 +436,8 @@ export default {
     { id: 'make-separate-vault', title: 'A same-device copy becomes a separate vault with a new lineage; the original file stays byte-for-byte the same', run: makeSeparateVault },
     { id: 'damaged-working-copy', title: 'A corrupt working copy is parked and rebuilt from the shared file at unlock', run: damagedWorkingCopy },
     { id: 'idle-auto-lock', title: 'The idle auto-lock setting persists; idle time and the screen lock lock the vault and release the lease', run: idleAutoLock },
+    { id: 'sign-out-locks', title: 'Signing out locks the vault: an outside agent is refused and the window shows it locked', run: signOutLocks },
+    { id: 'ended-login-locks', title: 'A session the server ends while the app runs locks the vault, refuses an outside agent and shows the sign-in screen', run: endedLoginLocks },
     { id: 'settings-sync-tab', title: 'Settings > Sync shows the plan line, device limit and devices for Free and Pro', run: syncTab },
   ],
 };

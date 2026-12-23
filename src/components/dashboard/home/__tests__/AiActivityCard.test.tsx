@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AiActivityCard from "../AiActivityCard";
-import { toolLabel } from "../aiActivityLabels";
 import { dashboardApi } from "../../../../lib/dashboardApi";
 import { openDashboardForEntry } from "../../../../lib/openDashboard";
 import type { AiActivityItem } from "../../../../types/dashboard";
 import { entry, minutesAgo } from "../../__tests__/fixtures";
-import { seedHomeStores } from "./homeTestStores";
+import { useVaultStore } from "../../../../stores/vaultStore";
+import { seedHomeStores, type SeededVault } from "./homeTestStores";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { electron: { invoke: async () => null, on: () => () => undefined } });
@@ -33,7 +33,7 @@ function setup(items = ITEMS, logFound = true) {
     entries: [entry({ id: "e1", name: "web-01", entry_type: "ssh" })],
     sessions: [{ id: "s1", type: "web", title: "Intranet", status: "connected" }],
   });
-  return render(<AiActivityCard className="@2xl:col-span-2" />);
+  return render(<AiActivityCard />);
 }
 
 beforeEach(() => {
@@ -43,45 +43,40 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
-describe("toolLabel", () => {
-  it("turns underscores into spaces and capitalizes the first letter", () => {
-    expect(toolLabel("terminal_execute")).toBe("Terminal execute");
-    expect(toolLabel("rdp_screenshot")).toBe("Rdp screenshot");
-  });
-});
-
 describe("AiActivityCard", () => {
-  it("shows the header, labels, targets, badges and times", async () => {
+  it("titles the section Agent activity and words rows as the Agent activity view does, time on the right", async () => {
     setup();
-    await screen.findByText("AI activity");
-    expect(activity).toHaveBeenCalledWith({ limit: 5 });
-    expect(screen.getByText("Recent tool calls from AI agents on this device")).toBeInTheDocument();
-    expect(screen.getByText("Terminal execute · web-01")).toBeInTheDocument();
-    expect(screen.getByText("Website screenshot · Intranet")).toBeInTheDocument();
-    expect(screen.getByText("Entry list")).toBeInTheDocument();
-    expect(screen.getByText("Credential read")).toBeInTheDocument();
-    expect(screen.getByText("Failed")).toHaveClass("bg-danger-bg");
-    expect(screen.getByText("Rate limited")).toHaveClass("bg-warning-bg");
-    expect(screen.getByText("Denied")).toHaveClass("bg-danger-bg");
-    expect(screen.getByText("9m ago")).toBeInTheDocument();
-    expect(screen.getByText("AI activity").closest(".border-card-border")).toHaveClass("@2xl:col-span-2");
+    await screen.findByText("Agent activity");
+    expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L1");
+    expect(screen.getByText("Tool calls agents made on this device")).toBeInTheDocument();
+    expect(screen.getByText("Ran a command · web-01")).toBeInTheDocument();
+    expect(screen.getByText("Looked at a website · Intranet")).toBeInTheDocument();
+    expect(screen.getByText("Listed entries")).toBeInTheDocument();
+    expect(screen.getByText("Read a credential")).toBeInTheDocument();
+    expect(screen.queryByText("AI activity")).toBeNull();
+    expect(screen.getByText("Failed")).toHaveClass("text-danger");
+    expect(screen.getByText("Rate limited")).toHaveClass("text-warning");
+    expect(screen.getByText("Denied")).toHaveClass("text-danger");
+    const failed = screen.getByText("Failed");
+    expect(failed.previousElementSibling).toHaveTextContent("Looked at a website · Intranet");
+    expect(failed.closest(".h-row-lg")!.querySelector(".flex.text-meta.text-ink-muted")!.textContent).toBe("9m ago");
   });
 
-  it("leads with the entry's type icon when the entry is known, else sparkles", async () => {
+  it("leads with the entry's type icon when the entry is known, else no icon", async () => {
     setup();
-    await screen.findByText("AI activity");
-    const lead = (text: string) => screen.getByText(text).closest(".h-row")!.querySelector("svg")!.getAttribute("class") ?? "";
-    expect(lead("Entry list")).toContain("sparkles");
-    expect(lead("Website screenshot · Intranet")).toContain("sparkles");
-    expect(lead("Terminal execute · web-01")).not.toContain("sparkles");
+    await screen.findByText("Agent activity");
+    const lead = (text: string) => screen.getByText(text).closest(".h-row-lg")!.querySelector("svg");
+    expect(lead("Listed entries")).toBeNull();
+    expect(lead("Looked at a website · Intranet")).toBeNull();
+    expect(lead("Ran a command · web-01")).not.toBeNull();
   });
 
   it("opens entry info only for rows whose entry exists", async () => {
     setup();
-    await screen.findByText("AI activity");
+    await screen.findByText("Agent activity");
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: /Terminal execute/ }));
-    expect(openDashboardForEntry).toHaveBeenCalledWith("e1");
+    fireEvent.click(screen.getByRole("button", { name: /Ran a command/ }));
+    await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("e1"));
   });
 
   it("hides without an audit log, without items, or on error", async () => {
@@ -140,5 +135,55 @@ describe("AiActivityCard", () => {
     await act(async () => undefined);
     expect(activity).toHaveBeenCalledTimes(3);
     behind.unmount();
+  });
+});
+
+describe("AiActivityCard over several vaults", () => {
+  const TWO: SeededVault[] = [
+    { id: "L1", name: "Work", entries: [entry({ id: "e1", name: "web-01", entry_type: "ssh" })] },
+    { id: "L2", name: "Lab", entries: [entry({ id: "e2", name: "lab-dc", entry_type: "rdp" })] },
+  ];
+
+  function setupTwo(items: AiActivityItem[], vaults: SeededVault[] = TWO) {
+    activity.mockResolvedValue({ items, logFound: true });
+    seedHomeStores({ vaults });
+    const activateVault = vi.fn(async (id: string) => {
+      useVaultStore.setState({ activeVaultId: id });
+    });
+    useVaultStore.setState({ activateVault } as never);
+    return { activateVault, ...render(<AiActivityCard />) };
+  }
+
+  it("names the vault of each row whose entry it finds, in whichever vault it is", async () => {
+    setupTwo([item({ tool: "terminal_execute", entryId: "e1" }), item({ tool: "rdp_screenshot", entryId: "e2" }), item({ tool: "entry_list" })]);
+    await screen.findByText("Agent activity");
+    expect(screen.getByText("Ran a command · web-01")).toBeInTheDocument();
+    expect(screen.getByText("Looked at a remote desktop · lab-dc")).toBeInTheDocument();
+    const metaOf = (label: string) => screen.getByText(label).closest(".h-row-lg")!.textContent;
+    expect(metaOf("Ran a command · web-01")).toContain("Work");
+    expect(metaOf("Looked at a remote desktop · lab-dc")).toContain("Lab");
+    expect(metaOf("Listed entries")).not.toMatch(/Work|Lab/);
+  });
+
+  it("names no vault when only one is open", async () => {
+    setup();
+    await screen.findByText("Agent activity");
+    expect(screen.getByText("Ran a command · web-01").closest(".h-row-lg")!.textContent).not.toContain("Work");
+  });
+
+  it("brings the entry's vault to front before it opens the entry's info", async () => {
+    const { activateVault } = setupTwo([item({ tool: "rdp_screenshot", entryId: "e2" })]);
+    await screen.findByText("Agent activity");
+    fireEvent.click(screen.getByRole("button", { name: /Looked at a remote desktop/ }));
+    await waitFor(() => expect(openDashboardForEntry).toHaveBeenCalledWith("e2"));
+    expect(activateVault).toHaveBeenCalledWith("L2");
+  });
+
+  it("asks the log through an unlocked vault when the first is locked", async () => {
+    setupTwo(ITEMS, [
+      { id: "L1", name: "Work", unlocked: false },
+      { id: "L2", name: "Lab", entries: [entry({ id: "e2", name: "lab-dc", entry_type: "rdp" })] },
+    ]);
+    await waitFor(() => expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L2"));
   });
 });

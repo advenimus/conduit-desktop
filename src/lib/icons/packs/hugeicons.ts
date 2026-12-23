@@ -13,6 +13,7 @@ import Bug01Icon from "@hugeicons/core-free-icons/Bug01Icon";
 import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CancelCircleIcon from "@hugeicons/core-free-icons/CancelCircleIcon";
+import StopCircleIcon from "@hugeicons/core-free-icons/StopCircleIcon";
 import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
 import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
 import CloudDownloadIcon from "@hugeicons/core-free-icons/CloudDownloadIcon";
@@ -69,14 +70,21 @@ import NetworkIcon from "@hugeicons/core-free-icons/NetworkIcon";
 import NextIcon from "@hugeicons/core-free-icons/NextIcon";
 import Note01Icon from "@hugeicons/core-free-icons/Note01Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
+import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
+import PanelLeftOpenIcon from "@hugeicons/core-free-icons/PanelLeftOpenIcon";
 import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PinIcon from "@hugeicons/core-free-icons/PinIcon";
+import Archive02Icon from "@hugeicons/core-free-icons/Archive02Icon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
+import PauseCircleIcon from "@hugeicons/core-free-icons/PauseCircleIcon";
+import UndoIcon from "@hugeicons/core-free-icons/UndoIcon";
+import NoteEditIcon from "@hugeicons/core-free-icons/NoteEditIcon";
+import ArchiveRestoreIcon from "@hugeicons/core-free-icons/ArchiveRestoreIcon";
+import HandIcon from "@hugeicons/core-free-icons/HandIcon";
 import Plug01Icon from "@hugeicons/core-free-icons/Plug01Icon";
 import QrCodeIcon from "@hugeicons/core-free-icons/QrCodeIcon";
 import QuoteDownIcon from "@hugeicons/core-free-icons/QuoteDownIcon";
 import Refresh01Icon from "@hugeicons/core-free-icons/Refresh01Icon";
-import RoboticIcon from "@hugeicons/core-free-icons/RoboticIcon";
 import Rocket01Icon from "@hugeicons/core-free-icons/Rocket01Icon";
 import RotateLeft01Icon from "@hugeicons/core-free-icons/RotateLeft01Icon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
@@ -90,7 +98,7 @@ import ShapesIcon from "@hugeicons/core-free-icons/ShapesIcon";
 import Shield01Icon from "@hugeicons/core-free-icons/Shield01Icon";
 import SmartPhone01Icon from "@hugeicons/core-free-icons/SmartPhone01Icon";
 import SourceCodeIcon from "@hugeicons/core-free-icons/SourceCodeIcon";
-import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
 import SquareLock02Icon from "@hugeicons/core-free-icons/SquareLock02Icon";
 import SquareUnlock02Icon from "@hugeicons/core-free-icons/SquareUnlock02Icon";
 import StarIcon from "@hugeicons/core-free-icons/StarIcon";
@@ -138,6 +146,9 @@ export const mapping: IconMapping = {
   login: wrapHugeicon(Login03Icon, "Login03Icon"),
   logout: wrapHugeicon(Logout03Icon, "Logout03Icon"),
   restore: wrapHugeicon(RotateLeft01Icon, "RotateLeft01Icon"),
+  rewind: wrapHugeicon(HistoryIcon, "HistoryIcon"),
+  undo: wrapHugeicon(UndoIcon, "UndoIcon"),
+  compose: wrapHugeicon(NoteEditIcon, "NoteEditIcon"),
   settings: wrapHugeicon(Settings02Icon, "Settings02Icon"),
   eye: wrapHugeicon(ViewIcon, "ViewIcon"),
   eyeOff: wrapHugeicon(ViewOffSlashIcon, "ViewOffSlashIcon"),
@@ -158,7 +169,9 @@ export const mapping: IconMapping = {
   infoCircle: wrapHugeicon(InformationCircleIcon, "InformationCircleIcon"),
   circleCheck: wrapHugeicon(CheckmarkCircle02Icon, "CheckmarkCircle02Icon"),
   circleX: wrapHugeicon(CancelCircleIcon, "CancelCircleIcon"),
+  circleStop: wrapHugeicon(StopCircleIcon, "StopCircleIcon"),
   ban: wrapHugeicon(UnavailableIcon, "UnavailableIcon"),
+  hand: wrapHugeicon(HandIcon, "HandIcon"),
   loader: wrapHugeicon(Loading03Icon, "Loading03Icon"),
   wifiOff: wrapHugeicon(WifiOff01Icon, "WifiOff01Icon"),
 
@@ -205,6 +218,8 @@ export const mapping: IconMapping = {
   starFilled: wrapHugeicon(StarIcon, "StarIcon", filled),
   pin: wrapHugeicon(PinIcon, "PinIcon"),
   pinFilled: wrapHugeicon(PinIcon, "PinIcon", filled),
+  archive: wrapHugeicon(Archive02Icon, "Archive02Icon"),
+  archiveRestore: wrapHugeicon(ArchiveRestoreIcon, "ArchiveRestoreIcon"),
 
   // ── Data ──
   database: wrapHugeicon(Database01Icon, "Database01Icon"),
@@ -213,6 +228,7 @@ export const mapping: IconMapping = {
   clock: wrapHugeicon(Clock01Icon, "Clock01Icon"),
   tag: wrapHugeicon(Tag01Icon, "Tag01Icon"),
   notes: wrapHugeicon(Note01Icon, "Note01Icon"),
+  bookmark: wrapHugeicon(Bookmark01Icon, "Bookmark01Icon"),
 
   // ── Communication ──
   mail: wrapHugeicon(Mail01Icon, "Mail01Icon"),
@@ -226,8 +242,6 @@ export const mapping: IconMapping = {
   cloudSync: wrapHugeicon(CloudSyncIcon, "CloudSyncIcon"),
 
   // ── AI / Automation ──
-  robot: wrapHugeicon(RoboticIcon, "RoboticIcon"),
-  sparkles: wrapHugeicon(SparklesIcon, "SparklesIcon"),
   tool: wrapHugeicon(Wrench01Icon, "Wrench01Icon"),
   stack: wrapHugeicon(Layers01Icon, "Layers01Icon"),
   bolt: wrapHugeicon(FlashIcon, "FlashIcon"),
@@ -235,6 +249,7 @@ export const mapping: IconMapping = {
 
   // ── Media / Controls ──
   playerPlay: wrapHugeicon(PlayIcon, "PlayIcon"),
+  pauseCircle: wrapHugeicon(PauseCircleIcon, "PauseCircleIcon"),
   playerStop: wrapHugeicon(StopIcon, "StopIcon"),
   playerStopFilled: wrapHugeicon(StopIcon, "StopIcon", filled),
   playerSkipForward: wrapHugeicon(NextIcon, "NextIcon"),
@@ -274,6 +289,8 @@ export const mapping: IconMapping = {
   menu: wrapHugeicon(Menu01Icon, "Menu01Icon"),
   splitHorizontal: wrapHugeicon(Layout2ColumnIcon, "Layout2ColumnIcon"),
   splitVertical: wrapHugeicon(Layout2RowIcon, "Layout2RowIcon"),
+  sidebarShow: wrapHugeicon(PanelLeftOpenIcon, "PanelLeftOpenIcon"),
+  sidebarHide: wrapHugeicon(PanelLeftCloseIcon, "PanelLeftCloseIcon"),
   ellipsis: wrapHugeicon(MoreHorizontalIcon, "MoreHorizontalIcon"),
   circleFilled: createStateDotIcon("Hugeicons"),
 

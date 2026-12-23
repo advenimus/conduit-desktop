@@ -8,13 +8,64 @@
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
-import { updateLastVaultContext } from './settings.js';
+import { showTeamVault, updateLastVaultContext } from './settings.js';
+import type { ListedPerson, ShownKey } from '../services/vault/identity-keys.js';
+import { teamTrust } from './team-trust-ipc.js';
+import { lockTeamVault } from './vault-locks.js';
+
+const TEAM_VAULT_ID_REQUIRED_MESSAGE = 'Choose a team vault to open.';
+export const TEAM_IDENTITY_NOTICE_EVENT = 'team-identity:notice';
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+function requiredString(value: unknown, what: string): string {
+  if (typeof value !== 'string' || value === '') throw new Error(`Missing ${what}.`);
+  return value;
+}
+
+function listOf(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.filter((v) => typeof v === 'object' && v !== null) : [];
+}
+
+const listedPerson = (value: Record<string, unknown>): ListedPerson => ({
+  userId: requiredString(value.userId, 'teammate'),
+  name: optionalString(value.name) ?? '',
+  email: optionalString(value.email) ?? '',
+});
+
+const shownKey = (value: Record<string, unknown>): ShownKey => ({
+  ...listedPerson(value),
+  fingerprint: requiredString(value.fingerprint, 'safety number'),
+});
+
+/** Someone to trust: a key is saved only with the name and email it was compared under. */
+const shownPerson = (value: Record<string, unknown>): ShownKey => ({
+  ...shownKey(value),
+  name: requiredString(value.name, 'name'),
+  email: requiredString(value.email, 'email'),
+});
+
+function requireTeamVaultId(args: unknown): string {
+  const id = (args as { teamVaultId?: unknown } | null | undefined)?.teamVaultId;
+  if (typeof id !== 'string' || id === '') throw new Error(TEAM_VAULT_ID_REQUIRED_MESSAGE);
+  return id;
+}
+
+function optionalTeamVaultId(args: unknown): string | null {
+  const id = (args as { teamVaultId?: unknown } | null | undefined)?.teamVaultId;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
 
 export function registerTeamVaultHandlers(): void {
   const state = AppState.getInstance();
   const mgr = state.teamVaultManager;
+  mgr.onIdentityNotice((notice) => state.getMainWindow()?.webContents.send(TEAM_IDENTITY_NOTICE_EVENT, notice));
 
   // ---------- Vault lifecycle ----------
+
+  ipcMain.handle('team_vault_admin_enabled', () => mgr.adminEnabled());
 
   ipcMain.handle('team_vault_create', async (_e, args: { name: string; teamId: string; description?: string }) => {
     const result = await mgr.createTeamVault(args.name, args.teamId, args.description);
@@ -28,25 +79,27 @@ export function registerTeamVaultHandlers(): void {
     return result;
   });
 
-  ipcMain.handle('team_vault_open', async (_e, args: { teamVaultId: string }) => {
-    await state.closeAllSessions();
-    const vault = await mgr.openTeamVault(args.teamVaultId);
-    updateLastVaultContext('team', args.teamVaultId);
+  ipcMain.handle('team_vault_open', async (_e, args: unknown) => {
+    // Opening a team vault never closes another vault or its sessions.
+    const teamVaultId = requireTeamVaultId(args);
+    const vault = await mgr.openTeamVault(teamVaultId);
+    updateLastVaultContext('team', teamVaultId);
+    showTeamVault(teamVaultId);
+    void teamTrust().refresh();
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault',
-      targetId: args.teamVaultId,
+      targetId: teamVaultId, teamVaultId,
     });
 
     return {
       filePath: vault.getFilePath(),
-      teamVaultId: args.teamVaultId,
+      teamVaultId,
     };
   });
 
-  ipcMain.handle('team_vault_close', async () => {
-    await state.closeAllSessions();
-    mgr.closeTeamVault();
+  ipcMain.handle('team_vault_close', async (_e, args: unknown) => {
+    await lockTeamVault(state, requireTeamVaultId(args));
     return { success: true };
   });
 
@@ -55,7 +108,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'vault_rename', targetType: 'vault',
-      targetId: args.teamVaultId, targetName: args.newName,
+      targetId: args.teamVaultId, targetName: args.newName, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -66,13 +119,16 @@ export function registerTeamVaultHandlers(): void {
   ipcMain.handle('team_vault_add_member', async (_e, args: {
     teamVaultId: string;
     userId: string;
+    name: string;
+    email: string;
+    fingerprint: string;
     role?: 'admin' | 'editor' | 'viewer';
   }) => {
-    await mgr.addMember(args.teamVaultId, args.userId, args.role);
+    await mgr.addMember(args.teamVaultId, shownPerson({ ...args }), args.role);
 
     logAudit(state, {
       action: 'member_add', targetType: 'user', targetId: args.userId,
-      details: { role: args.role ?? 'editor', team_vault_id: args.teamVaultId },
+      details: { role: args.role ?? 'editor', team_vault_id: args.teamVaultId }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -86,7 +142,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'member_remove', targetType: 'user', targetId: args.userId,
-      details: { team_vault_id: args.teamVaultId },
+      details: { team_vault_id: args.teamVaultId }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -101,19 +157,26 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'member_role_change', targetType: 'user', targetId: args.userId,
-      details: { new_role: args.role, team_vault_id: args.teamVaultId },
+      details: { new_role: args.role, team_vault_id: args.teamVaultId }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
   });
 
-  ipcMain.handle('team_vault_enroll_admin_all_vaults', async (_e, args: {
-    teamId: string;
-    userId: string;
-  }) => {
-    await mgr.enrollAdminInAllVaults(args.teamId, args.userId);
+  // ---------- Teammates' identity keys ----------
+
+  ipcMain.handle('team_identity_key_statuses', async (_e, args: { people?: unknown }) => {
+    return mgr.identityKeyStatuses(listOf(args?.people).map(listedPerson));
+  });
+
+  ipcMain.handle('team_identity_trust_key', async (_e, args: Record<string, unknown>) => {
+    await mgr.trustIdentityKey(shownPerson(args));
     return { success: true };
   });
+
+  ipcMain.handle('identity_key_fingerprint', async () => mgr.ownFingerprint());
+
+  ipcMain.handle('team_vault_waiting_admins', async (_e, args: unknown) => mgr.waitingAdmins(requireTeamVaultId(args)));
 
   ipcMain.handle('team_vault_list_members', async (_e, args: { teamVaultId: string }) => {
     return mgr.listMembers(args.teamVaultId);
@@ -121,12 +184,12 @@ export function registerTeamVaultHandlers(): void {
 
   // ---------- Key rotation ----------
 
-  ipcMain.handle('team_vault_rotate_key', async (_e, args: { teamVaultId: string }) => {
-    await mgr.rotateVEK(args.teamVaultId);
+  ipcMain.handle('team_vault_rotate_key', async (_e, args: { teamVaultId: string; members?: unknown }) => {
+    await mgr.rotateVEK(args.teamVaultId, listOf(args.members).map(shownKey));
 
     logAudit(state, {
       action: 'vault_access', targetType: 'vault', targetId: args.teamVaultId,
-      details: { operation: 'key_rotation' },
+      details: { operation: 'key_rotation' }, teamVaultId: args.teamVaultId,
     });
 
     return { success: true };
@@ -134,15 +197,16 @@ export function registerTeamVaultHandlers(): void {
 
   // ---------- Sync ----------
 
-  ipcMain.handle('team_vault_sync_now', async () => {
-    const sync = mgr.getActiveSync();
-    if (!sync) throw new Error('No team vault is currently open');
+  ipcMain.handle('team_vault_sync_now', async (_e, args: unknown) => {
+    const sync = mgr.syncOf(requireTeamVaultId(args));
+    if (!sync) throw new Error('This team vault is not open');
     await sync.syncNow();
     return { success: true };
   });
 
-  ipcMain.handle('team_vault_sync_state', async () => {
-    const sync = mgr.getActiveSync();
+  ipcMain.handle('team_vault_sync_state', async (_e, args: unknown) => {
+    const id = optionalTeamVaultId(args);
+    const sync = id === null ? null : mgr.syncOf(id);
     if (!sync) {
       return { status: 'disconnected', lastSyncedAt: null, error: null, pendingChanges: 0 };
     }
@@ -230,7 +294,7 @@ export function registerTeamVaultHandlers(): void {
 
     logAudit(state, {
       action: 'permission_grant', targetType: 'folder', targetId: args.folderId,
-      details: { user_id: args.userId, role: args.role, vault_id: args.vaultId },
+      details: { user_id: args.userId, role: args.role, vault_id: args.vaultId }, teamVaultId: args.vaultId,
     });
 
     return { success: true };
@@ -243,18 +307,21 @@ export function registerTeamVaultHandlers(): void {
   }) => {
     const db = state.authService.getDb();
 
-    const { error } = await db
+    const { data, error } = await db
       .from('vault_folder_permissions')
       .delete()
       .eq('vault_id', args.vaultId)
       .eq('folder_id', args.folderId)
-      .eq('user_id', args.userId);
+      .eq('user_id', args.userId)
+      .select('id')
+      .maybeSingle();
 
     if (error) throw new Error(`Failed to remove permission: ${error.message}`);
+    if (!data) throw new Error('No permission was removed.');
 
     logAudit(state, {
       action: 'permission_revoke', targetType: 'folder', targetId: args.folderId,
-      details: { user_id: args.userId, vault_id: args.vaultId },
+      details: { user_id: args.userId, vault_id: args.vaultId }, teamVaultId: args.vaultId,
     });
 
     return { success: true };

@@ -1,6 +1,6 @@
 ---
 name: verify-mcp
-description: Run only the live MCP suite (tool list, no daily quota, MCP writes that sync to a second device, has_conflict, locked and open_elsewhere errors, two agents side by side, audit log) against the real Conduit app, its MCP server and a local Appwrite. Use after changing mcp/src/, electron/ipc-server/, the MCP gatekeeper, agent session ownership, tier or quota handling, or vault lock errors, or when asked to verify MCP live. Fully isolated; takes about 1 minute.
+description: Run only the live MCP suite (tool list, no daily quota, MCP writes that sync to a second device, has_conflict, locked and open_elsewhere errors, two agents side by side, agent activity log) against the real Conduit app, its MCP server and a local Appwrite. Use after changing mcp/src/, electron/ipc-server/, the MCP gatekeeper, agent session ownership, tier or quota handling, or vault lock errors, or when asked to verify MCP live. Fully isolated; takes about 2 minutes.
 ---
 
 # /verify-mcp: MCP suite
@@ -24,7 +24,10 @@ device's own socket. The harness reference is `scripts/verify/README.md`. Every 
 | `knowledge` | `entry_info` suggests moving heading-structured notes; `kb_import_notes` makes articles and keeps the notes; folder and tag-matched vault articles reach the asset in contract order; `kb_write` edits flag the article for review with reasons in its history; `kb_log`, `kb_verify` and `kb_search` work; articles stay out of `entry_list` and the renderer's lists and are deleted with their asset. |
 | `knowledge-sync` | On Pro, an article and its encrypted secret reach a second device; the same article edited on both at once shows one conflict (the text) in the review panel, the metadata and history settle themselves, and both devices end with the same article and a merged history. |
 | `knowledge-team` | In a team vault, an asset with a secret chip and an article upload to the server with no value in plain text; a second team member added as editor opens the vault, finds the article under its asset, decrypts the chip and lists only the asset. |
-| `audit` | Every MCP call of the run is in `<HOME>/.config/conduit/audit.log` in order with the right outcome, an `api_key` argument is logged as `[REDACTED]`, and failed calls are logged as errors. It also passes alone (`--only audit`). |
+| `two-vaults` | Two vaults open on one device: an agent names each vault, opens a session from each, and a missing or wrong vault is refused. |
+| `take-over` | The user only watches an agent's shell, then drives it while the agent is refused (`SESSION_TAKEN_OVER`); Hand back gives it to the agent again. |
+| `session-ends` | An agent opens an SSH asset on a local recording server; the server drops the connection; the session leaves the app's Open sessions list and `connection_list`, which lists the asset as a saved connection again; the agent opens it again and closes it. |
+| `audit` | Three MCP calls (a search, a failed `entry_info`, an `entry_list` on the locked vault) are in the app's agent activity log (read through `agent_activity_list`) in order with results ran, failed and refused; while the vault is locked its two records are hidden; the `api_key` value never reaches the log, and the files under `<appData>/agent-activity/` hold nothing readable. It also passes alone (`--only audit`). |
 
 ## Prerequisites (the harness checks or fixes these itself)
 
@@ -38,7 +41,7 @@ device's own socket. The harness reference is `scripts/verify/README.md`. Every 
   SQL, no dump and no schema check: the rules come from `appwrite/src/api/` in this checkout.
   The seed tiers keep `mcp_daily_quota=-1` and Free `vault_max_open_devices=1`.
 - Isolation: its own Vite on a free port (never 1420); each device in `/tmp/cv-<id>/<name>/` with its
-  own HOME (so its own audit log), app data, Chromium profile and MCP socket, `--use-mock-keychain`.
+  own HOME (so its own agent activity log), app data, Chromium profile and MCP socket, `--use-mock-keychain`.
   The MCP client never touches `~/.claude.json` or the user's MCP config. Test users are
   `verify-<runId>-<n>@conduit.local`.
 
@@ -48,7 +51,7 @@ device's own socket. The harness reference is `scripts/verify/README.md`. Every 
 npm run verify:mcp
 node scripts/verify/run.mjs mcp --only locked-and-elsewhere            # one scenario
 node scripts/verify/run.mjs mcp --only tools-list --only audit
-node scripts/verify/run.mjs mcp --only audit --keep                    # keep /tmp/cv-<id> to read the audit logs
+node scripts/verify/run.mjs mcp --only audit --keep                    # keep /tmp/cv-<id> to look at the device's data
 ```
 
 Exit code 0 means all passed including cleanup, 1 means a failure, 2 means bad arguments. Test
@@ -56,7 +59,7 @@ windows appear on screen: leave them alone.
 
 ## How long
 
-About 1 minute (setup about 8 s, scenarios about 47 s; `no-daily-quota` alone is about 17 s because
+About 2 minutes (setup about 8 s; `no-daily-quota` alone is about 17 s because
 its calls are spaced for the rate limiter). Use a 10 minute timeout. A cold Appwrite start, or a redeploy
 after `appwrite/` changed, can add a few minutes.
 
@@ -109,13 +112,13 @@ another run is going.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Docker is not running` | Docker Desktop is off | Start it, wait for `docker info`, rerun. |
-| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give Docker Desktop at least 4 GB of memory. |
+| `Docker is not running` | OrbStack is off | Start OrbStack, wait for `docker info`, rerun. |
+| appwrite phase fails or the API does not answer | Stack never set up, half-started, or short of memory | If the message names a missing `conduit-dev.env`, run `npm run appwrite:setup`. Check `curl -s http://localhost:8085/v1/health/version` and `docker ps --filter name=appwrite`; run `npm run appwrite:stop` and rerun (the harness starts it again). Give OrbStack at least 4 GB of memory. |
 | `appwrite deploy` fails in the appwrite phase | Build or schema error in `appwrite/` | `npm run test:server`, then `npm run appwrite:deploy` to see the error; fix the code, not the check. Deployment and execution logs are in the console (http://localhost:8085). |
 | Port 8085 busy | Another Appwrite stack | `lsof -nP -iTCP:8085 -sTCP:LISTEN`; ask the user before stopping it. |
 | `EINVAL` or `connect ENOENT` on the MCP socket, or `too long for the MCP socket path` | Socket path over 104 bytes, or the device's app is not up yet | Device names 1 to 12 characters, roots stay at `/tmp/cv-<id>/<name>`. Call `ctx.connectMcp(device)` only after `launchDevice` returns: the MCP server connects to the app once at startup and keeps saying "Not connected" if the app was not there. |
 | `Rate limit exceeded` in a scenario that did not expect it | Calls faster than `mcp/src/rate-limiter.ts` allows | Space the calls; do not raise the limiter to pass. |
-| Audit lines missing | The audit log is per HOME, written by the MCP process | Read the device's `home/.config/conduit/audit.log` with `--keep`; check `mcp/src/audit.ts`. |
+| Activity records missing | The agent activity log is written by the app's main process for every socket request | Check `electron/ipc-server/action-logging.ts` and the device's main log for `[action-log]` warnings (`--keep`). |
 | Page call timeout or a macOS keychain prompt | A code path reached the real keychain | Never answer it. Let cleanup kill the device or SIGKILL only that device's pid; fix the isolation in `scripts/verify/lib/launcher.mjs`. |
 | Dependencies missing | Install step skipped | `npm install`, `(cd mcp && npm install)`. |
 | `[cleanup] FAIL` or `leftover process killed` | A device or MCP client did not shut down | Read `logs/cleanup.log`; fix the quit path. |

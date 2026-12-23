@@ -4,6 +4,7 @@
  */
 
 import type { ConduitDb } from '../backend/conduit-db.js';
+import { inTurn } from '../in-turn.js';
 
 export const MANIFEST_FILENAME = 'manifest.json';
 
@@ -30,14 +31,15 @@ export async function readCloudManifest(db: ConduitDb, bucket: string, userId: s
   }
 }
 
+/** Every open vault backs up on its own, and the file is written whole: one change at a time, or the later one drops the other. */
+const changeInTurn = inTurn();
+
 /** Sets (or with null removes) one vault's entry; returns the Storage error, or null. */
-export async function writeManifestEntry(
-  db: ConduitDb,
-  bucket: string,
-  userId: string,
-  vaultId: string,
-  entry: ManifestEntry | null,
-): Promise<unknown> {
+export function writeManifestEntry(db: ConduitDb, bucket: string, userId: string, vaultId: string, entry: ManifestEntry | null): Promise<unknown> {
+  return changeInTurn(() => changeEntry(db, bucket, userId, vaultId, entry));
+}
+
+async function changeEntry(db: ConduitDb, bucket: string, userId: string, vaultId: string, entry: ManifestEntry | null): Promise<unknown> {
   const current = await readCloudManifest(db, bucket, userId);
   if (current === null && entry === null) return null;
   const vaults = { ...(current?.vaults ?? {}) };

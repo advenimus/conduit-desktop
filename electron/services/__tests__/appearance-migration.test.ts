@@ -142,27 +142,30 @@ describe('migrateAppearance (main process, spec 6.3)', () => {
 
 describe('readSettings() runs the migration on the raw file (temp data dir)', () => {
   let writes: MockInstance<typeof fs.writeFileSync>;
+  let swaps: MockInstance<typeof fs.renameSync>;
 
   beforeEach(() => {
     dataDir.current = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-appearance-'));
     vi.resetModules();
     writes = vi.spyOn(fs, 'writeFileSync');
+    swaps = vi.spyOn(fs, 'renameSync');
   });
 
   afterEach(() => {
     writes.mockRestore();
+    swaps.mockRestore();
     fs.rmSync(dataDir.current, { recursive: true, force: true });
   });
 
   async function readTwice(file: Record<string, unknown>) {
     const settingsFile = path.join(dataDir.current, 'settings.json');
     fs.writeFileSync(settingsFile, JSON.stringify(file));
-    writes.mockClear();
+    const saves = () => swaps.mock.calls.filter(([, to]) => path.basename(String(to)) === 'settings.json').length;
     const { readSettings } = await import('../../ipc/settings.js');
     const first = readSettings();
-    const writesAfterFirst = writes.mock.calls.filter((c) => c[0] === settingsFile).length;
+    const writesAfterFirst = saves();
     const second = readSettings();
-    const writesAfterSecond = writes.mock.calls.filter((c) => c[0] === settingsFile).length;
+    const writesAfterSecond = saves();
     const onDisk = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     return { first, second, writesAfterFirst, writesAfterSecond, onDisk };
   }

@@ -55,6 +55,7 @@ conduit-desktop/
 │   ├── hooks/                 # React hooks
 │   └── lib/
 ├── appwrite/                  # Backend: `api` function, schema as code, deploy + local setup scripts
+├── relay/                     # Relay service: forwards encrypted frames between a paired phone and its host
 ├── freerdp-helper/            # FreeRDP C helper (source + build scripts)
 ├── build/                     # Icons + entitlements for electron-builder
 └── docs/                      # Contributor documentation
@@ -74,7 +75,7 @@ npm run dev:electron
 npm run dev:electron:prod
 
 # Build
-npm run build   # tsc + vite build + electron tsc + mcp tsc
+npm run build   # tsc + vite build + electron tsc + mcp tsc + agent helper (mcp/helper/, scripts/agent-helper/)
 
 # Build FreeRDP helper (C binary) — see docs/BUILD_FREERDP.md
 cd freerdp-helper && bash build-freerdp.sh
@@ -90,9 +91,13 @@ npm run appwrite:stop
 npx vitest run
 cd mcp && npx vitest run
 npm run test:server       # backend unit tests (cd appwrite && npm test)
+cd relay && npx vitest run   # relay service tests (also run by the root vitest)
 
 # TypeScript check
 npx tsc --noEmit
+npm run typecheck:mcp     # mcp/ with its tests (mcp/tsconfig.test.json)
+npm run typecheck:relay   # relay/ and its tests (own tsconfig)
+npm run typecheck:server  # appwrite/ and its tests (own tsconfig)
 
 # Lint
 npm run lint
@@ -107,22 +112,22 @@ Dev and production use separate local data directories to avoid conflicts. Contr
 | Dev (default) | `preview` | `{appData}/conduit/conduit-dev/` | `.../conduit-dev/conduit.sock` |
 | Prod / Packaged | `production` | `{appData}/conduit/conduit/` | `.../conduit/conduit.sock` |
 
-Paths are centralized in `electron/services/env-config.ts` (`getDataDir()`, `getSocketPath()`). `electron/app-identity.ts` (the first import in `main.ts`) pins the data root and renames the dev build to "Conduit Dev", which gives it its own Chromium profile and single-instance lock. The MCP process (`mcp/src/ipc-client.ts`) derives the socket path from `CONDUIT_ENV` or an explicit `CONDUIT_SOCKET_PATH` override.
+Paths are centralized in `electron/services/env-config.ts` (`getDataDir()`, `getSocketPath()`). `electron/app-identity.ts` (the first import in `main.ts`) pins the data root and renames the dev build to "Conduit Dev", which gives it its own Chromium profile and single-instance lock. The MCP process (`mcp/src/ipc-client.ts`) derives the socket path from `CONDUIT_ENV` or an explicit `CONDUIT_SOCKET_PATH` override, then reads the agent link file (`agent-link.json`, next to the socket; on Windows in `%LOCALAPPDATA%\<dir>`, with the app's per-start pipe name) and proves its key with the app on every connection (`mcp/src/agent-link/`, copied byte for byte in `electron/services/agent-link/`).
 
 Both dev and prod instances can run simultaneously without socket or data conflicts. Whichever one has focus claims `conduit://` links.
 
 ## Architecture Notes
 
 ### AI Agent Integration
-AI inference is **bring-your-own-subscription** via CLI agents (Claude Code, Codex). The desktop app does **not** proxy AI calls. Users install the CLI agent of their choice and the chat panel shells out to it under their own Anthropic or OpenAI plan.
+AI inference is **bring-your-own-subscription** via CLI agents (Claude Code, Codex). The desktop app does **not** proxy AI calls. Users install the CLI agent of their choice and Conduit's chats run it under their own Anthropic or OpenAI plan.
 
 Relevant code:
-- `electron/services/ai/engines/` — Claude Code + Codex engine adapters
-- `src/components/ai/ChatPanel.tsx` — chat UI
-- `src/components/ai/EngineSelector.tsx` — engine picker
+- `electron/services/chats/` and `electron/services/ai/codex/` — Claude Code and Codex chats
+- `src/components/chat/` — chat UI (native chats and terminal chats)
+- `src/components/chat-list/` — the chat list and scheduled chats
 
 ### MCP Server
-The MCP server (`mcp/`) runs as a separate Node.js process. It communicates with the desktop app over a Unix domain socket (or named pipe on Windows). Every tool call is authorized and audited by the main process before execution.
+The MCP server (`mcp/`) runs as a separate process: the agent helper, a Node single executable of its own (`scripts/agent-helper/`). The Conduit program never runs as plain Node (its `runAsNode` fuse is off). It communicates with the desktop app over a Unix domain socket (or named pipe on Windows). Every tool call is authorized and audited by the main process before execution.
 
 Relevant code:
 - `mcp/src/index.ts` — server entry
@@ -140,10 +145,15 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 
 - `docs/FEATURES.md` — Feature list
 - `docs/MULTI_DEVICE_SYNC.md`: personal vault multi-device sync and device limits (merge engine in `electron/services/sync/`, device leases in `electron/services/vault-session/`)
-- `scripts/verify/README.md`: live end-to-end harness (`npm run verify`); agents run it with the `/verify`, `/verify-sync`, `/verify-mcp` and `/verify-ownership` skills in `.claude/skills/`
+- `docs/PROVIDER_STAND_INS.md`: fake Claude Code and Codex that tests and live suites run instead of the real ones, and how to re-record them when a provider updates
+- `scripts/verify/README.md`: live end-to-end harness (`npm run verify`); agents run it with the `/verify`, `/verify-sync`, `/verify-mcp`, `/verify-agents`, `/verify-chats`, `/verify-scheduled`, `/verify-trust`, `/verify-pairing` and `/verify-ownership` skills in `.claude/skills/`
+- `docs/PAIRING.md`: pairing a phone with the computer (QR code, handshake, short code, frames, vectors in `electron/services/pairing/__vectors__/`) and `docs/RELAY.md` for the relay that carries the link
+- `docs/PAIRING.md` and `docs/REMOTE_LINK.md`: pairing a phone to a computer, and the chat link it then uses (contract for the iOS side)
 - `docs/KNOWLEDGE_BASE.md`: knowledge base and secret chips data contract shared with iOS (test vectors in `electron/services/knowledge/__vectors__/`)
+- `docs/MEMORY_CONTRACT.md`: agent memory data contract shared with iOS: record, sealing, hide rule, conflicts, load order and cap, review, chat events (test vectors in `electron/services/memory/__vectors__/`)
 - `docs/APPWRITE.md`: Appwrite backend architecture, tables, deploy and secrets
 - `docs/LOCAL_APPWRITE.md`: local Appwrite stack for development
+- `docs/RELAY.md`: relay service between paired phones and their host: checks, client contract, settings
 - `docs/appwrite-migration/API_CONTRACT.md`: request and response format of the `api` function
 - `docs/ADDING_ENTRY_TYPES.md` — How to add new entry / credential types
 - `docs/BUILD_FREERDP.md` — FreeRDP helper build instructions
@@ -155,7 +165,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 - `npx tsc --noEmit` must pass (no new type errors)
 - Feature changes include a matching entry in `docs/FEATURES.md`
 - Every release tag needs a notes file at `docs/releases/vX.Y.Z.md` merged first (format in `docs/releases/README.md`); the release workflow publishes it as the GitHub release body
-- Live `/verify` suites: run only the suite that covers your change (`/verify-sync`, `/verify-mcp`, `/verify-ownership`, `/verify-data`). The full `npm run verify` runs only when the user asks for it or for a release candidate
+- Live `/verify` suites: run only the suite that covers your change (`/verify-sync`, `/verify-mcp`, `/verify-agents`, `/verify-chats`, `/verify-scheduled`, `/verify-trust`, `/verify-pairing`, `/verify-ownership`, `/verify-data`). The full `npm run verify` runs only when the user asks for it or for a release candidate
 - UI changes use the toast notification system documented in `.claude/commands/notification.md` — never `window.alert()` or custom modals for status messages
 
 ## Contributing

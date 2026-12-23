@@ -1,8 +1,9 @@
 /**
- * The startup vault and automatic unlock in main (docs/AUTO_UNLOCK.md 4): the one-shot startup
- * attempt, the escape hatch, the re-arm after a close, the MCP hold, the proof record for turning
- * it on, and the IPC channels. The decisions live in startup-vault-core.ts, auto-unlock-open.ts,
- * auto-unlock-enable.ts and auto-unlock-lifecycle.ts; this file connects them to Electron.
+ * The startup vaults and automatic unlock in main (docs/AUTO_UNLOCK.md 4): the one-shot start, each
+ * vault's automatic try, the escape hatch, the re-arm after a close, the proof record for turning
+ * it on, and the IPC channels. The decisions live in startup-plan.ts, startup-attempts.ts,
+ * auto-unlock-open.ts, auto-unlock-enable.ts and auto-unlock-lifecycle.ts; this file connects them
+ * to Electron.
  */
 
 import fs from 'node:fs';
@@ -12,11 +13,24 @@ import { AppState } from '../services/state.js';
 import { getAutoUnlockStore } from '../services/vault/auto-unlock-electron.js';
 import { getBiometricService } from '../services/vault/biometric.js';
 import { StartupSkip, probeMacModifiers } from '../services/vault/startup-modifiers.js';
-import { holdMcpUntilInput, releaseMcpHold } from '../ipc-server/mcp-hold.js';
 import { readSettings, updateRecentVaults, writeSettings } from './settings.js';
-import { StartupAttempt, decidePlan, parseStartupVault, type StartupPlan, type StartupVault } from './startup-vault-core.js';
+import { StartupAttempt, type StartupVault } from './startup-vault-core.js';
+import { lockPersonalVaultOf } from './vault-lock-flow.js';
+import { personalTarget } from './personal-target.js';
+import { StartupAttempts } from './startup-attempts.js';
+import {
+  encodeStartupVaults,
+  parseStartupVaults,
+  planStartupVaults,
+  savedUnlockLineages,
+  withStartupAdded,
+  withStartupRemoved,
+  type PersonalFacts,
+  type StartPlan,
+  type StartupItem,
+  type StartupVaults,
+} from './startup-plan.js';
 import { onPersonalLocked, onPersonalUnlocked } from './vault-events.js';
-import { lockPersonalVault } from './vault-lock-flow.js';
 import { openPersonalAndFinish } from './vault-unlock.js';
 import { parseAutoUnlockArgs, runAutoUnlock } from './auto-unlock-open.js';
 import { enableAutoUnlock, parseProof } from './auto-unlock-enable.js';
@@ -27,19 +41,24 @@ export const STARTUP_AGAIN_EVENT = 'vault-startup-again';
 export const AUTO_UNLOCK_EVENT = 'auto-unlock-event';
 const PROOF_WINDOW_MS = 120_000;
 const INTERACTIVE_SOURCES: ReadonlySet<string> = new Set(['vault_unlock', 'biometric_unlock', 'vault_create', 'vault_initialize']);
+const CHOOSE_VAULT_MESSAGE = 'Choose a vault to open at startup.';
+const NAME_STARTUP_VAULT_MESSAGE = 'Name the startup vault to unlock.';
 const LOG = '[startup-vault]';
 
 export interface StartupStatus {
   readonly platform: NodeJS.Platform;
   readonly store: { readonly usable: boolean; readonly reason: string; readonly storeName: string };
-  readonly startupVault: StartupVault | null;
-  /** Path of the vault with a saved unlock (always the startup vault), else null. */
-  readonly savedPath: string | null;
-  /** The open personal vault is the one with the saved unlock. */
-  readonly currentOn: boolean;
+  /** Every vault set to open at start, in order; null keeps the last team vault rule, [] is the Vault Hub. */
+  readonly startupVaults: StartupVaults;
+  /** The files of the startup vaults with a saved unlock, in order. */
+  readonly savedPaths: readonly string[];
+  /** The open personal vaults (by lineage id) that are unlocked and have a saved unlock. */
+  readonly onVaultIds: readonly string[];
 }
 
-const attempt = new StartupAttempt(() => Date.now());
+type PersonalItem = Extract<StartupItem, { readonly kind: 'personal' }>;
+
+const attempts = new StartupAttempts(() => Date.now());
 let skip = new StartupSkip(process.platform, false);
 let launchHasUrl = false;
 let firstShowSeen = false;
@@ -50,12 +69,16 @@ function errName(err: unknown): string {
   return err instanceof Error ? err.name : 'Error';
 }
 
-export function readStartupVault(): StartupVault | null {
-  return parseStartupVault(readSettings().startup_vault);
+export function readStartupVaults(): StartupVaults {
+  return parseStartupVaults(readSettings().startup_vault);
 }
 
-export function writeStartupVault(next: StartupVault | null): void {
-  writeSettings({ ...readSettings(), startup_vault: next });
+export function writeStartupVaults(next: StartupVaults): void {
+  writeSettings({ ...readSettings(), startup_vault: encodeStartupVaults(next) });
+}
+
+function personalAt(list: StartupVaults, vaultPath: string): PersonalItem | null {
+  return (list ?? []).find((v): v is PersonalItem => v.kind === 'personal' && v.path === vaultPath) ?? null;
 }
 
 function sendToRenderer(channel: string, payload?: unknown): void {
@@ -66,12 +89,10 @@ function sendToRenderer(channel: string, payload?: unknown): void {
 export function lifecycleDeps(state: AppState = AppState.getInstance()): LifecycleDeps {
   return {
     store: getAutoUnlockStore(),
-    readStartup: readStartupVault,
-    writeStartup: writeStartupVault,
+    readStartup: () => encodeStartupVaults(readStartupVaults()),
+    writeStartup: (next) => writeStartupVaults(parseStartupVaults(next)),
     notify: (event: AutoUnlockEvent) => sendToRenderer(AUTO_UNLOCK_EVENT, event),
     lineageForPath: (p) => state.appSync.lineageForPath(p),
-    currentLineageId: () => state.appSync.currentLineageId(),
-    currentPath: () => state.currentVaultPath,
     userId: () => state.authService.getAuthState().user?.id ?? null,
   };
 }
@@ -99,134 +120,184 @@ export function noteLaunchUrl(): void {
   launchHasUrl = true;
 }
 
-/** The escape-hatch collector, the re-arm on show, and key presses that release the MCP hold. */
+/** The escape-hatch collector's key events. */
 export function attachStartupWindow(win: BrowserWindow): void {
-  win.on('show', () => {
-    const now = Date.now();
-    if (!firstShowSeen) {
-      firstShowSeen = true;
-      skip.startCollector(now);
-      return;
-    }
-    if (!attempt.shown()) return;
-    skip.rearm(now);
-    console.info(`${LOG} window shown again after a close: startup vault re-armed`);
-    if (!win.isDestroyed()) win.webContents.send(STARTUP_AGAIN_EVENT);
-  });
   win.webContents.on('before-input-event', (_event, input) => {
-    if (skip.noteInput(input, Date.now())) return;
-    if (input.type === 'keyDown') releaseMcpHold('key');
+    skip.noteInput(input, Date.now());
   });
+}
+
+/**
+ * The app showed the main window: its launch show, then each time the tray, the Dock, a link or a
+ * second launch brings it back. The first starts the escape-hatch collector; a later one re-arms
+ * the start after a qualifying close. Counted from the app's own show calls, never from the
+ * window's 'show' event: on macOS that event follows the window becoming visible on screen, so a
+ * launch show that is not seen at once would make the next show count as the first.
+ */
+export function noteMainWindowShown(win: Pick<BrowserWindow, 'isDestroyed' | 'webContents'>): void {
+  const now = Date.now();
+  if (!firstShowSeen) {
+    firstShowSeen = true;
+    skip.startCollector(now);
+    return;
+  }
+  if (!attempts.shown()) return;
+  skip.rearm(now);
+  console.info(`${LOG} window shown again after a close: startup vault re-armed`);
+  if (!win.isDestroyed()) win.webContents.send(STARTUP_AGAIN_EVENT);
 }
 
 /** A second launch never re-arms with a link or a vault file on its command line (spec 4.6). */
 export function noteSecondInstance(commandLine: readonly string[]): void {
-  if (commandLine.some((arg) => arg.startsWith('conduit://') || arg.endsWith('.conduit'))) attempt.cancelRearm();
+  if (commandLine.some((arg) => arg.startsWith('conduit://') || arg.endsWith('.conduit'))) attempts.cancelRearm();
 }
 
-export async function buildStartupStatus(state: AppState = AppState.getInstance()): Promise<StartupStatus> {
-  const store = getAutoUnlockStore();
-  const s = store.status();
-  const sv = readStartupVault();
-  // A saved unlock counts only while the file at the path is still that vault (spec 3.7: another vault at the path).
-  const saved = sv?.kind === 'personal' && sv.lineageId !== null && store.hasEntry(sv.lineageId) && (await lineageMatches(state, sv));
-  const savedPath = saved && sv?.kind === 'personal' ? sv.path : null;
-  let currentOn = false;
-  if (savedPath !== null && sv?.kind === 'personal' && state.vault.isUnlocked() && state.teamVaultManager.getActiveVault() === null) {
-    const lineage = state.appSync.currentLineageId();
-    currentOn = lineage !== null ? lineage === sv.lineageId : state.currentVaultPath === savedPath;
-  }
-  return { platform: process.platform, store: { usable: s.usable, reason: s.reason, storeName: s.storeName }, startupVault: sv, savedPath, currentOn };
-}
-
-async function lineageMatches(state: AppState, sv: StartupVault): Promise<boolean> {
-  if (sv.kind !== 'personal' || sv.lineageId === null) return false;
+async function lineageMatches(state: AppState, item: PersonalItem): Promise<boolean> {
+  if (item.lineageId === null) return false;
   try {
-    return (await state.appSync.lineageForPath(sv.path)) === sv.lineageId;
+    return (await state.appSync.lineageForPath(item.path)) === item.lineageId;
   } catch (err) {
-    console.warn(`${LOG} lineage lookup for the startup vault failed`, { name: errName(err) });
+    console.warn(`${LOG} lineage lookup for a startup vault failed`, { name: errName(err) });
     return false;
   }
 }
 
+/** Each unlocked open personal vault that is one of the saved vaults. */
+function openVaultsWithSaved(state: AppState, saved: readonly PersonalItem[]): string[] {
+  return state.appSync
+    .heldVaults()
+    .filter((h) => h.vault.isUnlocked() && saved.some((v) => v.lineageId === h.lineageId))
+    .map((h) => h.lineageId);
+}
+
+export async function buildStartupStatus(state: AppState = AppState.getInstance()): Promise<StartupStatus> {
+  const store = getAutoUnlockStore();
+  const s = await store.status();
+  const list = readStartupVaults();
+  const saved: PersonalItem[] = [];
+  for (const item of list ?? []) {
+    // A saved unlock counts only while the file at the path is still that vault (spec 3.7: another vault at the path).
+    if (item.kind === 'personal' && item.lineageId !== null && store.hasEntry(item.lineageId) && (await lineageMatches(state, item))) saved.push(item);
+  }
+  return {
+    platform: process.platform,
+    store: { usable: s.usable, reason: s.reason, storeName: s.storeName },
+    startupVaults: list,
+    savedPaths: saved.map((v) => v.path),
+    onVaultIds: openVaultsWithSaved(state, saved),
+  };
+}
+
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function makePlan(state: AppState): Promise<StartupPlan> {
-  if (!attempt.consume()) return { kind: 'none' };
+async function factsOf(state: AppState, item: PersonalItem): Promise<PersonalFacts> {
+  return {
+    fileExists: fs.existsSync(item.path),
+    lineageMatches: await lineageMatches(state, item),
+    entryExists: item.lineageId !== null && getAutoUnlockStore().hasEntry(item.lineageId),
+    alreadyOpen: state.appSync.heldForPath(item.path) !== null,
+  };
+}
+
+const NO_FILE: PersonalFacts = { fileExists: false, lineageMatches: false, entryExists: false, alreadyOpen: false };
+
+async function makePlan(state: AppState): Promise<StartPlan> {
+  const start = attempts.consume();
+  if (start === null) return { kind: 'none' };
   await probeDone;
   const settings = readSettings();
-  const sv = parseStartupVault(settings.startup_vault);
+  const list = parseStartupVaults(settings.startup_vault);
   const store = getAutoUnlockStore();
-  store.removeAllExcept(sv?.kind === 'personal' ? sv.lineageId : null);
-  if (sv !== null && sv.kind !== 'hub') await delay(skip.remainingMs(Date.now()));
-  const personal = sv?.kind === 'personal' ? sv : null;
-  const plan = decidePlan({
+  store.removeAllExcept(savedUnlockLineages(list));
+  if (list !== null && list.length > 0) await delay(skip.remainingMs(Date.now()));
+  const facts = new Map<string, PersonalFacts>();
+  for (const item of list ?? []) if (item.kind === 'personal') facts.set(item.path, await factsOf(state, item));
+  const { plan, autoVaultIds } = planStartupVaults({
     skipRequested: skip.isSkipRequested(),
-    startupVault: sv,
+    startup: list,
     lastVaultType: settings.last_vault_type,
-    fileExists: personal !== null && fs.existsSync(personal.path),
-    lineageMatches: personal !== null && (await lineageMatches(state, personal)),
     launchHasUrl,
-    entryExists: personal?.lineageId != null && store.hasEntry(personal.lineageId),
-    storeUsable: store.status().usable,
+    storeUsable: (await store.status()).usable,
+    rearmed: start.rearmed,
+    personalFacts: (item) => facts.get(item.path) ?? NO_FILE,
+    teamOpen: (id) => state.teamVaultManager.openVaultIds().includes(id),
   });
-  if (plan.kind !== 'personal' || !plan.auto) attempt.finish();
-  console.info(`${LOG} startup plan`, { kind: plan.kind, auto: plan.kind === 'personal' ? plan.auto : false, skipped: plan.kind === 'hub' && plan.skipped !== undefined });
+  attempts.begin(autoVaultIds);
+  console.info(`${LOG} startup plan`, { kind: plan.kind, automatic: autoVaultIds.length, skipped: plan.kind === 'hub' && plan.skipped !== undefined });
   return plan;
-}
-
-function autoUnlockDeps(state: AppState) {
-  return {
-    store: getAutoUnlockStore(),
-    attempt,
-    readStartup: readStartupVault,
-    authInitialized: () => state.authService.hasInitialized(),
-    userId: () => state.authService.getAuthState().user?.id ?? null,
-    currentPath: () => state.currentVaultPath,
-    prepare: async (p: string) => {
-      await lockPersonalVault(state);
-      state.switchVault(p);
-      updateRecentVaults(p);
-    },
-    open: (req: Parameters<typeof openPersonalAndFinish>[1], onRefused: Parameters<typeof openPersonalAndFinish>[2]) => openPersonalAndFinish(state, req, onRefused),
-    holdMcp: holdMcpUntilInput,
-  };
-}
-
-function enableDeps(state: AppState) {
-  return {
-    store: getAutoUnlockStore(),
-    isPersonalUnlocked: () => state.vault.isUnlocked() && state.teamVaultManager.getActiveVault() === null,
-    currentPath: () => state.currentVaultPath,
-    currentLineage: async () => {
-      try {
-        return (await state.appSync.lineageForPath(state.currentVaultPath)) ?? state.appSync.currentLineageId();
-      } catch {
-        return state.appSync.currentLineageId();
-      }
-    },
-    masterPassword: () => state.currentMasterPassword,
-    hasRecentUnlock: (lineageId: string) => recentUnlock !== null && recentUnlock.lineageId === lineageId && Date.now() - recentUnlock.at < PROOF_WINDOW_MS,
-    clearRecentUnlock: () => {
-      recentUnlock = null;
-    },
-    biometricEnabledForCurrent: () => isBiometricEnabledForPath(state, state.currentVaultPath),
-    authenticateBiometric: (reason: string) => getBiometricService().authenticate(reason),
-    userId: () => state.authService.getAuthState().user?.id ?? null,
-    writeStartup: writeStartupVault,
-  };
 }
 
 function record(args: unknown): Readonly<Record<string, unknown>> {
   return typeof args === 'object' && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
 }
 
-/** startup_vault_set: 'automatic' (null), 'hub', { personal path } or { team id }. */
-async function parseChoice(state: AppState, args: unknown): Promise<StartupVault | null> {
+function vaultIdArg(args: unknown): string | null {
+  const id = record(args).vaultId;
+  return typeof id === 'string' && id !== '' ? id : null;
+}
+
+/** A vault_auto_unlock call is for the startup vault it names. Main picks its file. */
+function autoUnlockDeps(state: AppState, vaultId: string | null) {
+  if (vaultId === null) throw new Error(NAME_STARTUP_VAULT_MESSAGE);
+  const id = attempts.plannedId(vaultId);
+  const item = id === null ? null : ((readStartupVaults() ?? []).find((v): v is PersonalItem => v.kind === 'personal' && v.lineageId === id) ?? null);
+  return {
+    store: getAutoUnlockStore(),
+    // A call for no planned vault gets a try that never started: only a typed password opens anything.
+    attempt: attempts.attemptFor(vaultId) ?? new StartupAttempt(() => Date.now()),
+    readStartup: () => item,
+    authInitialized: () => state.authService.hasInitialized(),
+    userId: () => state.authService.getAuthState().user?.id ?? null,
+    // Opening a startup vault never closes another vault.
+    prepare: async (p: string) => {
+      state.selectVaultFile(p);
+      updateRecentVaults(p);
+    },
+    open: (req: Parameters<typeof openPersonalAndFinish>[1], onRefused: Parameters<typeof openPersonalAndFinish>[2]) => openPersonalAndFinish(state, req, onRefused),
+  };
+}
+
+/** Turning automatic unlock on for the open personal vault the call names (vaultId). */
+function enableDeps(state: AppState, args: unknown) {
+  let target: ReturnType<typeof personalTarget> | null = null;
+  try {
+    target = personalTarget(state, args);
+  } catch {
+    target = null;
+  }
+  return {
+    store: getAutoUnlockStore(),
+    isPersonalUnlocked: () => target !== null && target.vault.isUnlocked(),
+    vaultPath: () => target?.path ?? '',
+    lineage: async () => {
+      if (target === null) return null;
+      try {
+        return (await state.appSync.lineageForPath(target.path)) ?? target.lineageId;
+      } catch {
+        return target.lineageId;
+      }
+    },
+    masterPassword: () => (target === null ? null : state.backupSlotOf(target.vault).currentMasterPassword),
+    hasRecentUnlock: (lineageId: string) => recentUnlock !== null && recentUnlock.lineageId === lineageId && Date.now() - recentUnlock.at < PROOF_WINDOW_MS,
+    clearRecentUnlock: () => {
+      recentUnlock = null;
+    },
+    biometricEnabled: async () => target !== null && (await isBiometricEnabledForPath(state, target.path)),
+    authenticateBiometric: (reason: string) => getBiometricService().authenticate(reason),
+    userId: () => state.authService.getAuthState().user?.id ?? null,
+    writeStartup: (item: StartupVault) => {
+      if (item.kind !== 'hub') writeStartupVaults(withStartupAdded(readStartupVaults(), item));
+    },
+    otherSavedUnlocks: () => savedUnlockLineages(readStartupVaults()),
+  };
+}
+
+/** A startup choice: 'automatic' (null), 'hub' ([]), or one personal or team vault. */
+async function parseChoice(state: AppState, args: unknown): Promise<StartupItem[] | null> {
   const a = record(args);
   if (a.kind === 'automatic') return null;
-  if (a.kind === 'hub') return { kind: 'hub' };
-  if (a.kind === 'team' && typeof a.teamVaultId === 'string' && a.teamVaultId !== '') return { kind: 'team', teamVaultId: a.teamVaultId };
+  if (a.kind === 'hub') return [];
+  if (a.kind === 'team' && typeof a.teamVaultId === 'string' && a.teamVaultId !== '') return [{ kind: 'team', teamVaultId: a.teamVaultId }];
   if (a.kind === 'personal' && typeof a.path === 'string') {
     let lineageId: string | null = null;
     try {
@@ -234,37 +305,77 @@ async function parseChoice(state: AppState, args: unknown): Promise<StartupVault
     } catch (err) {
       console.warn(`${LOG} lineage lookup for a new startup vault failed`, { name: errName(err) });
     }
-    const parsed = parseStartupVault({ kind: 'personal', path: a.path, lineageId });
-    if (parsed !== null) return parsed;
+    const parsed = parseStartupVaults({ kind: 'personal', path: a.path, lineageId });
+    if (parsed !== null && parsed.length === 1) return [...parsed];
   }
-  throw new Error('Choose a vault to open at startup.');
+  throw new Error(CHOOSE_VAULT_MESSAGE);
 }
 
-function sameStartup(a: StartupVault | null, b: StartupVault | null): boolean {
-  if (a?.kind === 'personal' && b?.kind === 'personal') return a.path === b.path;
-  return JSON.stringify(a) === JSON.stringify(b);
+async function parseOneVault(state: AppState, args: unknown): Promise<StartupItem> {
+  const chosen = await parseChoice(state, args);
+  if (chosen === null || chosen.length !== 1) throw new Error(CHOOSE_VAULT_MESSAGE);
+  return chosen[0];
 }
 
+/** Writes the startup vaults; only the vaults still among them keep a saved unlock. True when one was forgotten. */
+function writeAndForget(next: StartupVaults): boolean {
+  writeStartupVaults(next);
+  return getAutoUnlockStore().removeAllExcept(savedUnlockLineages(next)) > 0;
+}
+
+/** A vault the user closed stops opening at start and its saved unlock goes; a setting left on the last-team-vault rule has nothing to remove. */
+export function stopOpeningAtStart(item: StartupItem): void {
+  const list = readStartupVaults();
+  if (list === null) return;
+  writeAndForget(withStartupRemoved(list, item));
+}
+
+/** startup_vault_set: the one choice replaces every startup vault. */
 async function setStartup(state: AppState, args: unknown): Promise<{ status: StartupStatus; forgot: boolean }> {
   const next = await parseChoice(state, args);
-  const prev = readStartupVault();
-  const store = getAutoUnlockStore();
-  const forgot = !sameStartup(prev, next) && store.removeAll() > 0;
-  writeStartupVault(next);
-  console.info(`${LOG} startup vault set`, { kind: next?.kind ?? 'automatic', forgot });
+  const forgot = writeAndForget(next);
+  console.info(`${LOG} startup vault set`, { kind: next === null ? 'automatic' : (next[0]?.kind ?? 'hub'), forgot });
   return { status: await buildStartupStatus(state), forgot };
+}
+
+/** startup_vault_add: this vault opens at start too. */
+async function addStartup(state: AppState, args: unknown): Promise<StartupStatus> {
+  const item = await parseOneVault(state, args);
+  writeStartupVaults(withStartupAdded(readStartupVaults(), item));
+  console.info(`${LOG} startup vault added`, { kind: item.kind });
+  return buildStartupStatus(state);
+}
+
+/** startup_vault_remove: this vault stops opening at start and its saved unlock goes; the others stay. */
+async function removeStartup(state: AppState, args: unknown): Promise<{ status: StartupStatus; forgot: boolean }> {
+  const item = await parseOneVault(state, args);
+  const forgot = writeAndForget(withStartupRemoved(readStartupVaults(), item));
+  console.info(`${LOG} startup vault removed`, { kind: item.kind, forgot });
+  return { status: await buildStartupStatus(state), forgot };
+}
+
+/** auto_unlock_disable: the saved unlock of the vault at `vaultPath`; with no path, every one. */
+function disableAutoUnlock(args: unknown): number {
+  const vaultPath = record(args).vaultPath;
+  const store = getAutoUnlockStore();
+  if (typeof vaultPath !== 'string') return store.removeAll();
+  const lineageId = personalAt(readStartupVaults(), vaultPath)?.lineageId ?? null;
+  return lineageId !== null && store.removeEntry(lineageId) ? 1 : 0;
+}
+
+/** Lineages of the startup vaults among the files a lock closed (settings follow renames and moves). */
+function startupIdsAt(paths: readonly string[]): string[] {
+  return (readStartupVaults() ?? []).flatMap((v) => (v.kind === 'personal' && v.lineageId !== null && paths.includes(v.path) ? [v.lineageId] : []));
 }
 
 function listenForUnlockAndLock(): void {
   onPersonalUnlocked(({ source, lineageId }) => {
     if (source === 'auto_unlock') return;
-    attempt.userUnlocked();
-    releaseMcpHold('unlock');
+    attempts.userUnlocked(lineageId);
     recentUnlock = INTERACTIVE_SOURCES.has(source) ? { lineageId, at: Date.now() } : null;
   });
-  onPersonalLocked(({ cause }) => {
-    attempt.locked(cause === 'window-close', true);
-    releaseMcpHold('lock');
+  onPersonalLocked(({ cause, paths }) => {
+    attempts.locked(cause === 'window-close', startupIdsAt(paths));
     recentUnlock = null;
   });
 }
@@ -275,34 +386,36 @@ export function registerStartupVaultHandlers(): void {
   watchAccountChange(state.authService, lifecycleDeps(state));
 
   ipcMain.handle('vault_startup_plan', () => makePlan(state));
-  ipcMain.handle('vault_startup_done', () => {
-    attempt.finish();
+  ipcMain.handle('vault_startup_done', (_e, args) => {
+    attempts.finish(vaultIdArg(args) ?? undefined);
   });
-  ipcMain.handle('vault_startup_cancel', async () => {
-    attempt.finish();
-    await lockPersonalVault(state);
+  // Go to Vault Hub while a startup vault opens: the open stops, and the vault it named locks if it already opened.
+  ipcMain.handle('vault_startup_cancel', async (_e, args) => {
+    attempts.finish();
+    await state.appSync.cancelOpening();
+    const vaultId = vaultIdArg(args);
+    if (vaultId !== null) await lockPersonalVaultOf(state, vaultId);
   });
   ipcMain.handle('startup_input_focus', () => {
     skip.noteInputFocus();
   });
-  ipcMain.handle('startup_user_present', (_e, args) => {
-    if (record(args).kind === 'pointer' || !skip.isCollecting(Date.now())) releaseMcpHold('input');
-  });
   ipcMain.handle('startup_vault_get', () => buildStartupStatus(state));
   ipcMain.handle('auto_unlock_status', () => buildStartupStatus(state));
   ipcMain.handle('startup_vault_set', (_e, args) => setStartup(state, args));
+  ipcMain.handle('startup_vault_add', (_e, args) => addStartup(state, args));
+  ipcMain.handle('startup_vault_remove', (_e, args) => removeStartup(state, args));
   ipcMain.handle('auto_unlock_enabled_for_path', async (_e, args) => {
     const vaultPath = record(args).vaultPath;
-    return typeof vaultPath === 'string' && (await buildStartupStatus(state)).savedPath === vaultPath;
+    return typeof vaultPath === 'string' && (await buildStartupStatus(state)).savedPaths.includes(vaultPath);
   });
   ipcMain.handle('auto_unlock_enable', async (_e, args) => {
-    await enableAutoUnlock(enableDeps(state), parseProof(args));
+    await enableAutoUnlock(enableDeps(state, args), parseProof(args));
     return buildStartupStatus(state);
   });
-  ipcMain.handle('auto_unlock_disable', async () => {
-    const removed = getAutoUnlockStore().removeAll();
+  ipcMain.handle('auto_unlock_disable', async (_e, args) => {
+    const removed = disableAutoUnlock(args);
     console.info('[auto-unlock] turned off', { removed });
     return buildStartupStatus(state);
   });
-  ipcMain.handle('vault_auto_unlock', (_e, args) => runAutoUnlock(autoUnlockDeps(state), parseAutoUnlockArgs(args)));
+  ipcMain.handle('vault_auto_unlock', async (_e, args) => runAutoUnlock(autoUnlockDeps(state, vaultIdArg(args)), parseAutoUnlockArgs(args)));
 }

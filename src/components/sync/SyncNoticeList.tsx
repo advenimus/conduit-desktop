@@ -2,7 +2,7 @@ import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
-import { IconSlot } from "../ui";
+import { Callout } from "../ui";
 import { noticeText } from "./sync-copy";
 import SmallButton from "./SmallButton";
 import type { LocalNotice } from "../../types/sync";
@@ -27,16 +27,24 @@ export default function SyncNoticeList() {
   return (
     <div className="space-y-2">
       {notices.map((n) => (
-        <div key={n.id} data-cv-sync-notice="" className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-bg p-2.5">
-          <IconSlot icon="alertTriangle" className="mt-px shrink-0 text-warning" />
-          <p data-cv-sync-notice-text="" className="flex-1 text-label text-ink-secondary">{noticeText(n, itemName(n))}</p>
-          {n.kind === "mass-change" && (
-            <SmallButton primary onClick={() => useSyncStore.getState().openView({ kind: "mass-change", noticeId: n.id })}>
-              Review
-            </SmallButton>
-          )}
-          <SmallButton onClick={() => dismiss(n.id)}>OK</SmallButton>
-        </div>
+        <Callout
+          key={n.id}
+          data-cv-sync-notice=""
+          tone="warning"
+          size="sm"
+          actions={
+            <>
+              {n.kind === "mass-change" && (
+                <SmallButton primary onClick={() => useSyncStore.getState().openView({ kind: "mass-change", noticeId: n.id })}>
+                  Review
+                </SmallButton>
+              )}
+              <SmallButton onClick={() => dismiss(n.id)}>OK</SmallButton>
+            </>
+          }
+        >
+          <span data-cv-sync-notice-text="">{noticeText(n, itemName(n))}</span>
+        </Callout>
       ))}
     </div>
   );

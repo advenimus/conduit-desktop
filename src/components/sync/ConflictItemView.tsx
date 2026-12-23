@@ -7,7 +7,7 @@ import { toast } from "../common/Toast";
 import type { ConflictItem, ResolveRequest } from "../../types/sync";
 import ConflictFieldRow from "./ConflictFieldRow";
 import SmallButton from "./SmallButton";
-import { Radio, TextInput } from "../ui";
+import { FIELD_LABEL_CLASS, Radio, TextInput } from "../ui";
 import { InlineError } from "./PasswordFields";
 import {
   appearanceRequest,
@@ -33,7 +33,7 @@ async function runResolve(request: ResolveRequest, success: string): Promise<voi
 
 function ItemBox({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div data-cv-review-field="" className="space-y-2 rounded-md border border-card-border bg-well p-3">
+    <div data-cv-review-field="" className="space-y-2 rounded-lg border border-card-border p-3">
       <p data-cv-review-field-label="" className="text-body font-semibold text-ink">{title}</p>
       {children}
     </div>
@@ -47,7 +47,7 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
     setBusy(true);
     try {
       await useSyncStore.getState().resolveGroup(appearanceRequest(item, selections));
-      toast.success("Appearance resolved.");
+      toast.success("Appearance resolved");
     } catch (err) {
       toast.error("Could not save your choice", errorText(err, "Try again."));
     } finally {
@@ -57,10 +57,10 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
   const later = () => void useSyncStore.getState().snooze(item.snoozeKey).catch((err) => toast.error("Could not snooze", errorText(err, "Try again.")));
   return (
     <ItemBox title="Appearance">
-      <p className="text-label text-ink-muted">Keep newest is selected. Change any choice, then Apply.</p>
+      <p className="text-meta text-ink-muted">Keep newest is selected. Change any choice, then Apply.</p>
       {item.fields.map((f) => (
         <div key={f.key.reg} className="space-y-1">
-          <p className="text-label font-semibold text-ink-secondary">{f.label}</p>
+          <p className={FIELD_LABEL_CLASS}>{f.label}</p>
           {f.versions.filter(canUseVersion).map((v) => (
             <Radio
               key={v.id}
@@ -87,7 +87,7 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
 function EditDeleteView({ item }: { item: Item<"edit-delete"> }) {
   return (
     <ItemBox title="Deleted and edited">
-      <p className="text-label text-ink-secondary">{editDeleteText(item)}</p>
+      <p className="text-meta text-ink-secondary">{editDeleteText(item)}</p>
       <div className="flex gap-2">
         <SmallButton primary onClick={() => void runResolve({ kind: "edit-delete", row: item.row, choice: "keep" }, "Item kept.")}>Keep item</SmallButton>
         <SmallButton onClick={() => void runResolve({ kind: "edit-delete", row: item.row, choice: "delete" }, "Item deleted.")}>Delete item</SmallButton>
@@ -101,7 +101,7 @@ function FolderDeleteView({ item, title }: { item: Item<"folder-delete">; title:
     void runResolve({ kind: "folder-delete", folder: item.folder, choice }, done);
   return (
     <ItemBox title="Folder deleted">
-      <p className="text-label text-ink-secondary">{folderDeleteText(item, title)}</p>
+      <p className="text-meta text-ink-secondary">{folderDeleteText(item, title)}</p>
       <div className="flex flex-wrap gap-2">
         <SmallButton primary onClick={() => choose("keep-with-changed", "Folder kept with changed items.")}>Keep folder with changed items</SmallButton>
         <SmallButton onClick={() => choose("delete-all", "Folder deleted.")}>Delete folder and items</SmallButton>
@@ -123,7 +123,7 @@ function CycleView({ item }: { item: Item<"cycle"> }) {
   const request = (choice: Extract<ResolveRequest, { kind: "cycle" }>["choice"]): ResolveRequest => ({ kind: "cycle", tbl: item.tbl, rowIds: item.rowIds, choice });
   return (
     <ItemBox title="Moved into each other">
-      <p className="text-label text-ink-secondary">{cycleText(item, names)}</p>
+      <p className="text-meta text-ink-secondary">{cycleText(item, names)}</p>
       <div className="flex flex-wrap gap-2">
         {a && b && item.rowIds.length === 2 && (
           <>
@@ -152,7 +152,7 @@ function UndecryptableView({ item }: { item: Item<"undecryptable"> }) {
         setError("That password didn't work.");
         return;
       }
-      toast.success(`${field.label} recovered.`);
+      toast.success(`${field.label} recovered`);
       await useSyncStore.getState().loadConflicts();
     } catch (err) {
       setError(errorText(err, "Could not recover the value."));
@@ -161,7 +161,7 @@ function UndecryptableView({ item }: { item: Item<"undecryptable"> }) {
   const who = locked ? versionCaption(locked) : "another device";
   return (
     <ItemBox title={field.label}>
-      <p className="text-label text-ink-secondary">A value saved on {who} used your old master password.</p>
+      <p className="text-meta text-ink-secondary">A value saved on {who} used your old master password.</p>
       {asking && (
         <TextInput
           type="password"
@@ -205,7 +205,7 @@ export default function ConflictItemView({ item, title }: { item: ConflictItem; 
     case "epoch":
       return (
         <ItemBox title="Master password">
-          <p className="text-label text-ink-secondary">The master password was changed on two devices. Conduit asks you to choose when syncing.</p>
+          <p className="text-meta text-ink-secondary">The master password was changed on two devices. Conduit asks you to choose when syncing.</p>
         </ItemBox>
       );
   }

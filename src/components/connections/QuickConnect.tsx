@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { invoke } from "../../lib/electron";
-import { KeyIcon } from "../../lib/icons";
 import { useSessionStore, SessionType } from "../../stores/sessionStore";
 import PasswordGenerateButton from "../tools/PasswordGenerateButton";
 import { useVaultStore } from "../../stores/vaultStore";
+import { entriesVaultId } from "../../stores/entryVault";
 import { loginCredentials } from "../../types/credential";
 import { Button, Callout, Dialog, FormField, IconButton, SegmentedControl, Select, TextInput, type SegmentOption } from "../ui";
 import { FULL_WIDTH_SEGMENTS } from "../tools/segments";
@@ -68,6 +68,7 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
           sessionId = await invoke<string>("ssh_session_create", {
             host,
             port: resolvedPort,
+            vaultId: selectedCredentialId ? await entriesVaultId() : null,
             credentialId: selectedCredentialId || null,
             username: !selectedCredentialId ? username || null : null,
             password: !selectedCredentialId ? password || null : null,
@@ -148,13 +149,6 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
     }
   };
 
-  const credentialLabel = (
-    <span className="flex items-center gap-1.5">
-      <KeyIcon size={16} />
-      Stored Credential
-    </span>
-  );
-
   return (
     <Dialog
       open
@@ -194,7 +188,7 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
           </div>
 
           {isUnlocked && credentials.length > 0 && (
-            <FormField label={credentialLabel}>
+            <FormField label="Saved login">
               <Select
                 value={selectedCredentialId}
                 onChange={(e) => {

@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from "react";
+import { CheckIcon } from "../../lib/icons";
 import { cx } from "./cx";
 import { useMergedRef } from "./refs";
 import { enabledItems, rovingIndex } from "./roving";
@@ -57,6 +58,7 @@ export interface ChoiceCardProps extends Omit<ComponentPropsWithRef<"button">, "
   children?: ReactNode;
 }
 
+/** Selection is neutral: a stronger hairline and a check after the label, never the accent. */
 export function ChoiceCard({ value, label, description, children, className, disabled, ...rest }: ChoiceCardProps) {
   const group = useContext(ChoiceGroupContext);
   const checked = group?.value === value;
@@ -72,15 +74,18 @@ export function ChoiceCard({ value, label, description, children, className, dis
       disabled={disabled}
       onClick={() => group?.onChange(value)}
       className={cx(
-        "flex flex-col gap-2 rounded-md border p-3 text-left disabled:opacity-40",
-        checked ? "border-accent bg-selected-inactive" : "border-card-border bg-transparent hover:border-(--c-control-border)",
+        "flex flex-col gap-2 rounded-lg border bg-transparent p-3 text-left disabled:opacity-40",
+        checked ? "border-ink-muted" : "border-card-border hover:border-(--c-control-border)",
         className,
       )}
       {...rest}
     >
       {children}
       <span className="flex flex-col gap-0.5">
-        <span className="text-label font-semibold text-ink">{label}</span>
+        <span className="flex items-center gap-2 text-body font-semibold text-ink">
+          <span className="min-w-0 flex-1">{label}</span>
+          {checked && <CheckIcon size={16} className="shrink-0" />}
+        </span>
         {description && <span className="text-meta text-ink-muted">{description}</span>}
       </span>
     </button>

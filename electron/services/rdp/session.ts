@@ -5,7 +5,7 @@
  * Emits frame events to the Electron renderer process for canvas rendering.
  */
 
-import { BrowserWindow, clipboard } from 'electron';
+import { clipboard } from 'electron';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, statSync, readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -16,6 +16,8 @@ import type { RdpEngine, RdpEngineConfig, RdpBitmapUpdate, CursorUpdate, Clipboa
 import { createRdpEngine } from './engines/factory.js';
 import { clipboardCall, readClipboardFiles, writeClipboardFiles, clipboardHasFiles } from './clipboard-files.js';
 import * as input from './input.js';
+import { followWindow, PictureDelivery, type ShowableWindow, type WindowEvents } from '../picture-delivery.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 /** How long after our own clipboard write lands to skip local→remote sync. */
 const ECHO_SUPPRESS_MS = 2000;
@@ -31,6 +33,12 @@ interface DirtyRegion {
   data: Buffer;
 }
 
+/** The window an RDP session sends its frames and events to. */
+export interface RdpWindow extends ShowableWindow {
+  isDestroyed(): boolean;
+  webContents: { send(channel: string, ...args: unknown[]): void };
+}
+
 export class RdpSession {
   readonly id: string;
   readonly config: RdpEngineConfig;
@@ -38,7 +46,8 @@ export class RdpSession {
   private state: RdpSessionState = 'disconnected';
   private frameBuffer: FrameBuffer;
   private engine: RdpEngine | null = null;
-  private window: BrowserWindow | null = null;
+  private readonly getWindow: () => RdpWindow | null;
+  private readonly onEnded: () => void;
 
   /** Batch frame emissions — accumulates bitmap updates within a 2ms window */
   private frameEmitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -68,9 +77,13 @@ export class RdpSession {
   private cursorCache = new Map<string, { dataUrl: string; hotspotX: number; hotspotY: number }>();
   /** Current desktop scale factor (100 = 1x, 200 = 2x Retina, etc.) */
   private currentScaleFactor = 100;
+  private readonly pictures = new PictureDelivery(() => this.liveWindow(), () => this.sendWholePicture());
 
-  constructor(id: string, config: RdpEngineConfig) {
+  /** onEnded: the connection closed after it was up, from either side. */
+  constructor(id: string, config: RdpEngineConfig, getWindow: () => RdpWindow | null = () => null, onEnded: () => void = () => {}) {
     this.id = id;
+    this.getWindow = getWindow;
+    this.onEnded = onEnded;
     this.config = config;
     this.frameBuffer = new FrameBuffer(config.width, config.height);
     this.currentScaleFactor = config.desktopScaleFactor ?? 100;
@@ -89,11 +102,6 @@ export class RdpSession {
   /** Get frame buffer dimensions */
   getDimensions(): { width: number; height: number } {
     return this.frameBuffer.getDimensions();
-  }
-
-  /** Set the BrowserWindow to emit frame events to */
-  setWindow(window: BrowserWindow): void {
-    this.window = window;
   }
 
   /**
@@ -123,8 +131,9 @@ export class RdpSession {
             console.error(`RDP session ${this.id} closed with error: ${error}`);
           }
           // Notify renderer so it can show disconnect state
-          if (this.window && !this.window.isDestroyed()) {
-            this.window.webContents.send('rdp:status', {
+          const win = this.liveWindow();
+          if (win) {
+            win.webContents.send('rdp:status', {
               sessionId: this.id,
               status: 'disconnected',
               error: error || null,
@@ -133,6 +142,8 @@ export class RdpSession {
           // If we're still waiting to resolve the connect promise, this is unexpected
           if (wasConnecting) {
             reject(new Error(error || 'Connection closed during setup'));
+          } else {
+            this.onEnded();
           }
         },
         // Resize callback (server-initiated after display control resize)
@@ -400,8 +411,9 @@ export class RdpSession {
       // Suppress sync so we don't echo this text back to remote
       this.suppressEchoDuring(write);
     }
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('rdp:clipboard', {
+    const win = this.liveWindow();
+    if (win) {
+      win.webContents.send('rdp:clipboard', {
         sessionId: this.id,
         text,
       });
@@ -560,8 +572,9 @@ export class RdpSession {
     }
 
     // Large files: notify renderer so user can click Download
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('rdp:clipboard-files-available', {
+    const win = this.liveWindow();
+    if (win) {
+      win.webContents.send('rdp:clipboard-files-available', {
         sessionId: this.id,
         files,
       });
@@ -573,8 +586,9 @@ export class RdpSession {
     this.downloadedFilePaths.push(file.tempPath);
     this.pendingFileDownloads = Math.max(0, this.pendingFileDownloads - 1);
 
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('rdp:clipboard-file-done', {
+    const win = this.liveWindow();
+    if (win) {
+      win.webContents.send('rdp:clipboard-file-done', {
         sessionId: this.id,
         ...file,
       });
@@ -607,8 +621,9 @@ export class RdpSession {
         this.suppressEchoDuring(write);
       }
 
-      if (this.window && !this.window.isDestroyed()) {
-        this.window.webContents.send('rdp:clipboard-files-complete', {
+      const win = this.liveWindow();
+      if (win) {
+        win.webContents.send('rdp:clipboard-files-complete', {
           sessionId: this.id,
           files: this.downloadedFilePaths,
         });
@@ -720,7 +735,8 @@ export class RdpSession {
     if (pct < 0.98 && now - this.lastProgressEmit < 100) return;
     this.lastProgressEmit = now;
 
-    if (this.window && !this.window.isDestroyed()) {
+    const win = this.liveWindow();
+    if (win) {
       // Enrich upload progress with file names from our stored state
       const fileNames = progress.direction === 'upload'
         ? this.localUploadFiles.map(f => f.name)
@@ -729,7 +745,7 @@ export class RdpSession {
         ? this.localUploadFiles.reduce((s, f) => s + f.size, 0)
         : this.remoteFiles.reduce((s, f) => s + f.size, 0);
 
-      this.window.webContents.send('rdp:clipboard-file-progress', {
+      win.webContents.send('rdp:clipboard-file-progress', {
         sessionId: this.id,
         ...progress,
         fileNames,
@@ -757,8 +773,9 @@ export class RdpSession {
 
     const cached = this.cursorCache.get(cacheKey);
     if (cached) {
-      if (this.window && !this.window.isDestroyed()) {
-        this.window.webContents.send('rdp:cursor', {
+      const win = this.liveWindow();
+      if (win) {
+        win.webContents.send('rdp:cursor', {
           sessionId: this.id,
           type: 'set',
           dataUrl: cached.dataUrl,
@@ -790,8 +807,9 @@ export class RdpSession {
           hotspotY: cssHotY,
         });
 
-        if (this.window && !this.window.isDestroyed()) {
-          this.window.webContents.send('rdp:cursor', {
+        const win = this.liveWindow();
+        if (win) {
+          win.webContents.send('rdp:cursor', {
             sessionId: this.id,
             type: 'set',
             dataUrl,
@@ -808,8 +826,9 @@ export class RdpSession {
 
   /** Handle cursor hide request from remote */
   private handleCursorNull(): void {
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('rdp:cursor', {
+    const win = this.liveWindow();
+    if (win) {
+      win.webContents.send('rdp:cursor', {
         sessionId: this.id,
         type: 'null',
       });
@@ -818,8 +837,9 @@ export class RdpSession {
 
   /** Handle system default cursor request from remote */
   private handleCursorDefault(): void {
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('rdp:cursor', {
+    const win = this.liveWindow();
+    if (win) {
+      win.webContents.send('rdp:cursor', {
         sessionId: this.id,
         type: 'default',
       });
@@ -843,14 +863,41 @@ export class RdpSession {
 
   // === Private Methods ===
 
-  /** Send a full frame to the renderer (for initial paint or tab reactivation) */
-  sendFullFrame(): void {
-    if (!this.window || this.window.isDestroyed()) return;
+  /** Read at every send: the window can open, close or be recreated while the session runs. */
+  private liveWindow(): RdpWindow | null {
+    const win = this.getWindow();
+    return win && !win.isDestroyed() ? win : null;
+  }
+
+  /** Whether the session's tab can be seen; one that comes into sight gets the whole current picture. */
+  setOnScreen(onScreen: boolean): void {
+    this.pictures.setTabOnScreen(onScreen);
+  }
+
+  /** The window shows again after it was in the tray or minimised. */
+  windowShown(): void {
+    this.pictures.windowShown();
+  }
+
+  /** For a session card, which shows the picture of a tab out of sight: true when a new one was sent. */
+  sendMissedPicture(): boolean {
+    return this.pictures.sendForCard();
+  }
+
+  /** The whole current picture, for a tab whose canvas is empty; out of sight, only a session card brings it. */
+  fillEmptyCanvas(): void {
+    this.pictures.fillEmptyCanvas();
+  }
+
+  /** False when nothing was sent: no window is open, or the screen has no size. */
+  private sendWholePicture(): boolean {
+    const win = this.liveWindow();
+    if (!win) return false;
     const { width, height } = this.frameBuffer.getDimensions();
-    if (width === 0 || height === 0) return;
+    if (width === 0 || height === 0) return false;
 
     const data = this.frameBuffer.toRgba();
-    this.window.webContents.send('rdp:frame', {
+    win.webContents.send('rdp:frame', {
       sessionId: this.id,
       // Authoritative framebuffer resolution — the renderer sizes its canvas
       // to this so native-coordinate regions never clip into a stale canvas.
@@ -858,6 +905,7 @@ export class RdpSession {
       height,
       regions: [{ x: 0, y: 0, width, height, data }],
     });
+    return true;
   }
 
   /** Handle server-initiated resize (after RDPEDISP deactivation-reactivation) */
@@ -871,8 +919,9 @@ export class RdpSession {
 
     this.frameBuffer.resize(width, height);
     // Notify renderer of new dimensions
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('rdp:resize', {
+    const win = this.liveWindow();
+    if (win) {
+      win.webContents.send('rdp:resize', {
         sessionId: this.id,
         width,
         height,
@@ -964,20 +1013,26 @@ export class RdpSession {
       );
     }
 
-    if (this.window && !this.window.isDestroyed()) {
+    this.pictures.change(() => this.sendRegions(this.pendingRegions));
+    this.pendingRegions = [];
+  }
+
+  private sendRegions(regions: DirtyRegion[]): void {
+    const win = this.liveWindow();
+    if (win) {
       const { width, height } = this.frameBuffer.getDimensions();
       const fullFrameSize = width * height * 4;
 
       // Calculate total bytes before merging
       let totalRegionBytes = 0;
-      for (const r of this.pendingRegions) {
+      for (const r of regions) {
         totalRegionBytes += r.data.length;
       }
 
       if (totalRegionBytes >= fullFrameSize) {
         // Send full frame from framebuffer
         const data = this.frameBuffer.toRgba();
-        this.window.webContents.send('rdp:frame', {
+        win.webContents.send('rdp:frame', {
           sessionId: this.id,
           width,
           height,
@@ -985,11 +1040,11 @@ export class RdpSession {
         });
       } else {
         // Merge adjacent regions to reduce IPC overhead
-        const mergedRegions = this.mergeRegions(this.pendingRegions);
+        const mergedRegions = this.mergeRegions(regions);
 
         // Send merged regions. width/height carry the authoritative framebuffer
         // resolution so the renderer can detect canvas/framebuffer drift.
-        this.window.webContents.send('rdp:frame', {
+        win.webContents.send('rdp:frame', {
           sessionId: this.id,
           width,
           height,
@@ -997,8 +1052,6 @@ export class RdpSession {
         });
       }
     }
-
-    this.pendingRegions = [];
   }
 }
 
@@ -1128,19 +1181,37 @@ function buttonToNumber(button: input.MouseButton): number {
 /**
  * RDP session manager — holds all active sessions.
  */
-export class RdpSessionManager {
+export class RdpSessionManager implements EndsSessions {
   private sessions = new Map<string, RdpSession>();
+  private readonly ends = new SessionEnds();
+
+  constructor(private readonly getWindow: () => RdpWindow | null = () => null) {}
+
+  /** The main window opened: its tabs catch up whenever it shows again. */
+  watchMainWindow(win: WindowEvents): void {
+    followWindow(win, () => this.sessions.values());
+  }
 
   /** Get a session by ID */
   get(sessionId: string): RdpSession | undefined {
     return this.sessions.get(sessionId);
   }
 
+  /** Hears every session that ends: the server disconnects it, the connection drops, or it is removed. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
+  }
+
   /** Create and store a new session */
   create(sessionId: string, config: RdpEngineConfig): RdpSession {
-    const session = new RdpSession(sessionId, config);
+    const session: RdpSession = new RdpSession(sessionId, config, this.getWindow, () => this.ended(sessionId, session));
     this.sessions.set(sessionId, session);
     return session;
+  }
+
+  /** A session ended by the server stays held, so its tab can show why, until it is removed. */
+  private ended(sessionId: string, session: RdpSession): void {
+    if (this.sessions.get(sessionId) === session) this.ends.report(sessionId, session);
   }
 
   /** Remove a session */
@@ -1148,6 +1219,8 @@ export class RdpSessionManager {
     const session = this.sessions.get(sessionId);
     if (session) {
       await session.disconnect();
+      if (this.sessions.get(sessionId) !== session) return;
+      this.ended(sessionId, session);
       this.sessions.delete(sessionId);
     }
   }

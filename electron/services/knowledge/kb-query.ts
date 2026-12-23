@@ -6,6 +6,7 @@ import { knowledgeFor, type KbGroup, type KbTarget } from './kb-inherit.js';
 import { hasUnseenAgentEdit, readHistory } from './kb-revisions.js';
 import { migrationSuggestion, type MigrationReason } from './notes-split.js';
 import { requireArticle, type KbVault } from './kb-store.js';
+import { maskSecrets } from '../secrets/inline-secrets.js';
 
 export interface ArticleSummary {
   id: string;
@@ -38,7 +39,7 @@ export function summarize(entry: EntryMeta, kb: KbMeta, now: string, folderNames
     title: entry.name,
     kind: kb.kind,
     scope: kb.scope,
-    summary: kb.summary ?? '',
+    summary: maskSecrets(kb.summary ?? ''),
     owner_id: entry.parent_entry_id ?? entry.folder_id ?? null,
     folder: entry.folder_id ? (folderNames?.get(entry.folder_id) ?? null) : null,
     tags: entry.tags,
@@ -78,7 +79,7 @@ export interface SearchHit extends ArticleSummary {
   snippet: string;
 }
 
-const MAX_HITS = 25;
+export const MAX_HITS = 25;
 
 function snippetAround(content: string, term: string): string {
   const i = content.toLowerCase().indexOf(term);
@@ -101,7 +102,8 @@ export function searchKnowledge(vault: KbVault, query: string, opts: { kind?: st
     if (scopeIds && !scopeIds.has(e.id)) continue;
     const title = e.name.toLowerCase();
     const summary = (kb.summary ?? '').toLowerCase();
-    const content = typeof e.config.content === 'string' ? e.config.content : '';
+    // Search callers are agents: an inline !!value!! must neither match nor show in a snippet.
+    const content = maskSecrets(typeof e.config.content === 'string' ? e.config.content : '');
     const lower = content.toLowerCase();
     const tags = e.tags.map((t) => t.toLowerCase());
     let score = 0;

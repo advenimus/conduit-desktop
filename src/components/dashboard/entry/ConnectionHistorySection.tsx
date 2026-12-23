@@ -22,11 +22,9 @@ export default function ConnectionHistorySection({ entryId }: { entryId: string 
   useSessionReload(load, entryId);
 
   return (
-    <section className="mt-6" data-cv-entry-history="">
-      <SectionHeader title="Recent connections" description="Connections from this device only." />
-      {events !== null && events.length === 0 && (
-        <p className="text-label text-ink-faint">No connections from this device yet.</p>
-      )}
+    <section className="mt-8" data-cv-entry-history="">
+      <SectionHeader title="Recent connections" description="From this device only" />
+      {events !== null && events.length === 0 && <p className="text-body text-ink-muted">No connections from this device yet</p>}
       {events !== null && events.length > 0 && (
         // Pulled out by the rows' own padding so their icons line up with the detail rows above.
         <div className="-mx-2 space-y-px">

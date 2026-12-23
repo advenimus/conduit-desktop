@@ -1,6 +1,6 @@
 /**
- * Turning automatic unlock on (docs/AUTO_UNLOCK.md 5.4): the open personal vault becomes the
- * startup vault and its master password is sealed, after a fresh proof: a typed or Touch ID
+ * Turning automatic unlock on (docs/AUTO_UNLOCK.md 5.4): the open personal vault named joins the
+ * startup vaults and its master password is sealed beside the others' saved unlocks, after a fresh proof: a typed or Touch ID
  * unlock of this vault in the last 120 s (the unlock dialog checkbox), the master password again,
  * or Touch ID (Settings). Main seals the password it holds, never one the renderer sends.
  */
@@ -22,18 +22,26 @@ const BIOMETRIC_REASON = 'Turn on automatic unlock for Conduit';
 
 export interface EnableDeps {
   readonly store: AutoUnlockStore;
+  /** The open personal vault the call names is unlocked. */
   isPersonalUnlocked(): boolean;
-  currentPath(): string;
-  currentLineage(): Promise<string | null>;
+  /** That vault's file. */
+  vaultPath(): string;
+  /** That vault's lineage now (a private vault's follows its salt). */
+  lineage(): Promise<string | null>;
+  /** That vault's master password, held while it is unlocked. */
   masterPassword(): string | null;
   /** True when a person unlocked this lineage in the last 120 s. */
   hasRecentUnlock(lineageId: string): boolean;
   /** Used up only once the unlock is saved, so a failed save can be retried. */
   clearRecentUnlock(): void;
-  biometricEnabledForCurrent(): Promise<boolean>;
+  /** Touch ID is on for that vault. */
+  biometricEnabled(): Promise<boolean>;
   authenticateBiometric(reason: string): Promise<boolean>;
   userId(): string | null;
+  /** Adds this vault to the startup vaults; the others stay. */
   writeStartup(next: StartupVault): void;
+  /** The other startup vaults' saved unlocks, which this seal keeps. */
+  otherSavedUnlocks(): readonly string[];
 }
 
 export function parseProof(args: unknown): EnableProof {
@@ -63,21 +71,21 @@ async function checkProof(deps: EnableDeps, proof: EnableProof, lineageId: strin
     if (!samePassword(proof.password, held)) throw new Error(WRONG_PASSWORD_MESSAGE);
     return;
   }
-  if (!(await deps.biometricEnabledForCurrent())) throw new Error(TOUCH_ID_FAILED_MESSAGE);
+  if (!(await deps.biometricEnabled())) throw new Error(TOUCH_ID_FAILED_MESSAGE);
   if (!(await deps.authenticateBiometric(BIOMETRIC_REASON))) throw new Error(TOUCH_ID_FAILED_MESSAGE);
 }
 
 export async function enableAutoUnlock(deps: EnableDeps, proof: EnableProof): Promise<void> {
   const held = deps.masterPassword();
   if (!deps.isPersonalUnlocked() || held === null) throw new Error(NOT_UNLOCKED_MESSAGE);
-  const lineageId = await deps.currentLineage();
+  const lineageId = await deps.lineage();
   if (lineageId === null) throw new Error("Conduit couldn't identify this vault. Try again after it finishes opening.");
   await checkProof(deps, proof, lineageId, held);
-  const status = deps.store.status();
+  const status = await deps.store.status();
   if (!status.usable) throw new Error(storeRefusal(status.reason, status.storeName));
-  const sealed = await deps.store.sealPassword(lineageId, deps.userId(), held);
+  const sealed = await deps.store.sealPassword(lineageId, deps.userId(), held, deps.otherSavedUnlocks().filter((l) => l !== lineageId));
   if (!sealed.ok) throw new Error(storeRefusal(sealed.reason, status.storeName));
-  deps.writeStartup({ kind: 'personal', path: deps.currentPath(), lineageId });
+  deps.writeStartup({ kind: 'personal', path: deps.vaultPath(), lineageId });
   deps.clearRecentUnlock();
   console.info('[auto-unlock] turned on', { proof: proof.kind });
 }

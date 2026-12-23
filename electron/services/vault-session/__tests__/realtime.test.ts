@@ -113,6 +113,7 @@ describe('SessionRealtime', () => {
     rt.start();
     rt.start();
     expect(t.realtime.activeCount()).toBe(1);
+    expect(t.realtime.vaultKeys()).toEqual([VAULT]);
     rt.stop();
     rt.stop();
     expect(t.realtime.activeCount()).toBe(0);

@@ -6,7 +6,13 @@ import { nightly, userCreated, userDeleted, type NewUser } from '../api/jobs.ts'
 import { AppwriteStore } from '../api/store.ts';
 import { BUCKETS, DATABASE_ID, GUARDS_TABLE, tableSpec } from '../schema/tables.ts';
 import { appwriteEffects } from './effects.ts';
+import type { Push } from '../api/rpc/push.ts';
+import { apnsSender } from '../api/push/apns-sender.ts';
+import { ed25519SigningKey, providerTokens } from '../api/push/keys.ts';
+import { apnsSettings } from '../api/push/settings.ts';
 import { AppwriteDirectory, AppwriteFiles } from './services.ts';
+import { checkDeletionQueue, reportPushFailure } from './operations.ts';
+import { userCaller } from './caller.ts';
 
 // The single Appwrite function behind the apps: HTTP executions carry PostgREST-style requests,
 // user events replace the auth.users triggers, and the daily schedule replaces pg_cron.
@@ -19,6 +25,16 @@ interface FnContext {
 }
 
 const env = process.env;
+
+/** Read once per container, so a warm function reuses its APNs provider token as APNs asks. */
+const apns = apnsSettings(env);
+const apnsTokens = apns ? providerTokens(apns) : null;
+const lookupKey = ed25519SigningKey(env.CONDUIT_LOOKUP_SIGNING_KEY);
+const relayKey = ed25519SigningKey(env.CONDUIT_RELAY_SIGNING_KEY);
+const push: Push = {
+  lookupKey: () => lookupKey,
+  sender: () => (apns && apnsTokens ? apnsSender({ origin: apns.origin, topic: apns.topic, tokens: apnsTokens, now: Date.now }) : null),
+};
 
 function sameSecret(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false;
@@ -36,16 +52,13 @@ function build(key: string): { client: Client; deps: Deps } {
   const files = new AppwriteFiles(client);
   return {
     client,
-    deps: { store, files, directory: new AppwriteDirectory(client), effects: appwriteEffects(env, client, store, files), abuseChecks: env.CONDUIT_ABUSE_CHECKS !== 'off' },
+    deps: { store, files, directory: new AppwriteDirectory(client), effects: appwriteEffects(env, client, store, files), abuseChecks: env.CONDUIT_ABUSE_CHECKS !== 'off', push, relayKey },
   };
 }
 
 async function callerFor(client: Client, headers: Record<string, string>): Promise<Caller> {
   const uid = headers['x-appwrite-user-id'];
-  if (uid) {
-    const loadEmail = async () => (await new Users(client).get({ userId: uid })).email || null;
-    return { role: 'authenticated', uid, email: null, loadEmail, ip: headers['x-appwrite-client-ip'] || null };
-  }
+  if (uid) return userCaller(uid, headers['x-appwrite-client-ip'] || null, (userId) => new Users(client).get({ userId }));
   if (sameSecret(headers['x-conduit-service'], env.CONDUIT_SERVICE_SECRET)) return { role: 'service', uid: null, email: null };
   return { role: 'anon', uid: null, email: null };
 }
@@ -112,7 +125,9 @@ export default async function main({ req, res, error }: FnContext): Promise<unkn
     }
     if (trigger === 'schedule') {
       const now = Date.now();
+      const pending = await checkDeletionQueue(deps.store, now, error);
       const counts = await nightly(deps);
+      counts.pending_deletions = pending;
       counts.guards = await pruneGuards(new TablesDB(client), now);
       counts.orphan_files = await pruneOrphanFiles(client, deps, now);
       return res.json(counts);
@@ -126,6 +141,9 @@ export default async function main({ req, res, error }: FnContext): Promise<unkn
       return res.json({ data: null, error: { code: 'PGRST102', message: 'Empty or invalid json', details: null, hint: null } }, 400);
     }
     const out = await handle(body, caller, deps);
+    if (body.kind === 'rpc' && body.fn === 'push_send' && out.status === 503) {
+      reportPushFailure(apns !== null, error);
+    }
     return res.json(out.body, out.status);
   } catch (e) {
     error(e instanceof Error ? `${e.message}\n${e.stack}` : String(e));

@@ -20,7 +20,7 @@ describe('secret tools', () => {
     const client = { credentialGet } as unknown as ConduitClient;
     await expect(secretReveal(client, { secret: ID, purpose: ' ' })).rejects.toThrow(/purpose/);
     const out = await secretReveal(client, { secret: `{{secret:${ID.toUpperCase()}|Local admin}}`, purpose: 'read aloud' });
-    expect(credentialGet).toHaveBeenCalledWith(ID, { purpose: 'read aloud' });
+    expect(credentialGet).toHaveBeenCalledWith(ID, { purpose: 'read aloud' }, undefined);
     expect(out).toEqual({ id: ID, name: 'Local admin', value: 'hunter2', revealed: true });
   });
 });

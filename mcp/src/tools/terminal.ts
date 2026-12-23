@@ -7,9 +7,11 @@
  */
 
 import type { ConduitClient } from '../ipc-client.js';
+import { ID, SETTING } from './limits.js';
 import { SECRET_REF_INPUT_HELP } from './secret-help.js';
 import { textResult } from '../tool-result.js';
 import { isUnknownRequest, legacyExecute, legacyReadPane, legacySendKeys } from './terminal-legacy.js';
+import { TYPING_VAULT_PARAM } from './vault-param.js';
 import { parseKeySequences } from './terminal-text.js';
 
 export { parseKeySequences };
@@ -70,8 +72,9 @@ export function terminalExecuteDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the connection/session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the connection/session' },
         command: { type: 'string', description: `Command or multi-line script to run. ${SECRET_REF_INPUT_HELP}` },
+        vault: TYPING_VAULT_PARAM,
         timeout_ms: {
           type: 'number',
           description:
@@ -104,7 +107,7 @@ export async function terminalExecute(client: ConduitClient, args: Record<string
 
   let result: Record<string, unknown>;
   try {
-    result = await client.terminalExecute(sessionId, command, timeoutMs, shell);
+    result = await client.terminalExecute(sessionId, command, timeoutMs, shell, args.vault);
   } catch (err) {
     if (!isUnknownRequest(err)) throw err;
     const legacy = await legacyExecute(client, sessionId, command, timeoutMs);
@@ -154,7 +157,7 @@ export function terminalReadPaneDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the connection/session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the connection/session' },
         lines: {
           type: 'number',
           description: `Number of lines from the end to read (default: ${DEFAULT_PANE_LINES}, max: ${MAX_PANE_LINES})`,
@@ -202,11 +205,12 @@ export function terminalSendKeysDefinition() {
     inputSchema: {
       type: 'object' as const,
       properties: {
-        connection_id: { type: 'string', description: 'UUID of the connection/session' },
+        connection_id: { type: 'string', ...ID, description: 'UUID of the connection/session' },
         keys: {
           type: 'string',
           description: `Keys to send (supports the escapes above, e.g. "yes\\r" or "\\x03"). ${SECRET_REF_INPUT_HELP}`,
         },
+        vault: TYPING_VAULT_PARAM,
         wait_ms: {
           type: 'number',
           description:
@@ -226,13 +230,13 @@ export async function terminalSendKeys(client: ConduitClient, args: Record<strin
   const waitMs = optionalNumber(args, 'wait_ms', 0, 0, MAX_WAIT_MS);
 
   if (waitMs === 0) {
-    await client.terminalWrite(sessionId, keyBytes);
+    await client.terminalWrite(sessionId, keyBytes, args.vault);
     return { success: true, bytes_sent: keyBytes.length };
   }
 
   let result: Record<string, unknown>;
   try {
-    result = await client.terminalSendKeys(sessionId, keyBytes, waitMs);
+    result = await client.terminalSendKeys(sessionId, keyBytes, waitMs, undefined, args.vault);
   } catch (err) {
     if (!isUnknownRequest(err)) throw err;
     const output = await legacySendKeys(client, sessionId, keyBytes, waitMs);
@@ -262,6 +266,7 @@ export function localShellCreateDefinition() {
       properties: {
         shell_type: {
           type: 'string',
+          ...SETTING,
           description: 'Shell type: bash, zsh, powershell, cmd (default: system default)',
         },
         working_directory: {

@@ -108,6 +108,18 @@ describe('private vaults (3.2, 7.3)', () => {
     expect(listFiles(h.config.syncRoot)).toEqual([]);
   });
 
+  it('a vault already open on this device is refused before anything is checked, leased or opened', async () => {
+    writePresync(vault(), 'pw1', PRIVATE_SALT);
+    const asked: string[] = [];
+    const deps = { ...h.deps, isOpenHere: (lineageId: string) => (asked.push(lineageId), lineageId === PRIVATE_LINEAGE) };
+    const err = await refusal(openPersonalVault(openInput(vault()), deps));
+    expect(err.message).toBe('This vault is already open.');
+    expect(asked).toEqual([PRIVATE_LINEAGE]);
+    expect(h.client.of('peek')).toHaveLength(0);
+    expect(h.client.of('acquire')).toHaveLength(0);
+    expect(h.t.access.privateOpens).toEqual([]);
+  });
+
   it('a wrong password leases and opens nothing', async () => {
     writePresync(vault(), 'pw1', PRIVATE_SALT);
     const err = await refusal(openPersonalVault(openInput(vault(), { password: 'typo' }), h.deps));

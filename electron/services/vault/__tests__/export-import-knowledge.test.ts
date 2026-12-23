@@ -24,7 +24,7 @@ beforeAll(() => {
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe('export and import with knowledge and secret chips', () => {
-  it('keeps nesting and re-points secret refs at the imported secrets', () => {
+  it('keeps nesting and re-points secret refs at the imported secrets', async () => {
     const src = open('src');
     const folder = src.createFolder({ name: 'Client' });
     const asset = src.createEntry({ name: 'web-01', entry_type: 'ssh', host: 'h', folder_id: folder.id });
@@ -33,10 +33,10 @@ describe('export and import with knowledge and secret chips', () => {
     src.createEntry({ name: 'Run backup', entry_type: 'command', folder_id: folder.id, config: { command: 'backup.sh' } });
 
     const file = path.join(dir, 'x.conduit-export');
-    exportVault(src, { scope: 'folder', folderIds: [folder.id], passphrase: 'export-pass-1', outputPath: file });
+    await exportVault(src, { scope: 'folder', folderIds: [folder.id], passphrase: 'export-pass-1', outputPath: file });
 
     const dst = open('dst');
-    importIntoVault(dst, file, 'export-pass-1');
+    await importIntoVault(dst, file, 'export-pass-1');
     const entries = dst.listEntries();
     const web = entries.find((e) => e.name === 'web-01')!;
     const article = entries.find((e) => readKb(e.config))!;

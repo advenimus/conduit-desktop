@@ -8,6 +8,9 @@ import { TerminalError } from '../services/terminal/errors.js';
 import type { ExecuteRequest } from '../services/terminal/manager.js';
 import type { ShellPreference } from '../services/terminal/shell-wrapper.js';
 
+/** The command as the screen shows it, with its refs in place of the values. Set by the secret guard only, never taken from the caller. */
+export const SHOWN_COMMAND = 'shown_command';
+
 export const DEFAULT_EXEC_TIMEOUT_MS = 30_000;
 const MIN_EXEC_TIMEOUT_MS = 1_000;
 const MAX_EXEC_TIMEOUT_MS = 600_000;
@@ -62,7 +65,8 @@ export function parseExecuteRequest(payload: Record<string, unknown> = {}): { se
   const timeoutMs = optionalNumber(
     payload.timeout_ms, 'timeout_ms', DEFAULT_EXEC_TIMEOUT_MS, MIN_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS,
   );
-  return { sessionId, request: { command, timeoutMs, shell } };
+  const shown = payload[SHOWN_COMMAND];
+  return { sessionId, request: { command, ...(typeof shown === 'string' && { shown }), timeoutMs, shell } };
 }
 
 export function parseSendKeysRequest(payload: Record<string, unknown> = {}): {

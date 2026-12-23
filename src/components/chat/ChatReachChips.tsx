@@ -1,0 +1,78 @@
+import { Fragment, useRef, useState } from "react";
+import { IconSlot, Popover } from "../ui";
+import { composerControl } from "./composerControl";
+import { toast } from "../common/Toast";
+import { useVaultStore } from "../../stores/vaultStore";
+import type { VaultReach } from "../../lib/chatEvents";
+import { reachChips } from "../../lib/chatReach";
+import ChatReachPicker from "./ChatReachPicker";
+
+function Chips({ reach }: { reach: VaultReach }) {
+  const openVaults = useVaultStore((s) => s.openVaults);
+  return (
+    <>
+      {reachChips(reach, openVaults).map((chip, i) => (
+        <Fragment key={chip.name}>
+          {i > 0 && <span className="-ml-1.5">,</span>}
+          <span data-cv-chat-reach-chip="" title={chip.title} className="min-w-0 max-w-32 truncate whitespace-nowrap">
+            {chip.name}
+          </span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+
+/** A vault icon, with the words beside it where the box is wide enough. */
+function Label() {
+  return (
+    <>
+      <IconSlot icon="shieldLock" className="shrink-0 text-ink-muted" />
+      <span className="shrink-0 whitespace-nowrap text-ink-muted @max-[32rem]:sr-only">Can reach</span>
+    </>
+  );
+}
+
+/** The vaults the chat can reach, a quiet button in the message box; a chat running here changes them from it. */
+export default function ChatReachChips({ reach, editable, onChange }: {
+  reach: VaultReach;
+  editable: boolean;
+  onChange: (reach: VaultReach) => Promise<void>;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const openVaults = useVaultStore((s) => s.openVaults);
+  const names = reachChips(reach, openVaults).map((c) => c.name).join(", ");
+  const change = (next: VaultReach) => {
+    onChange(next).catch((err) => toast.error("Could not change which vaults the chat can reach", err instanceof Error ? err.message : String(err)));
+  };
+  if (!editable) {
+    return (
+      <span data-cv-chat-reach="" className={composerControl({ className: "shrink-[4]" })} aria-label={`Can reach: ${names}`}>
+        <Label />
+        <Chips reach={reach} />
+      </span>
+    );
+  }
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        data-cv-chat-reach=""
+        aria-label={`Can reach: ${names}`}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={composerControl({ on: open, className: "shrink-[4]" })}
+      >
+        <Label />
+        <Chips reach={reach} />
+        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-muted" />
+      </button>
+      <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)}>
+        <ChatReachPicker reach={reach} onChange={change} framed={false} />
+      </Popover>
+    </>
+  );
+}

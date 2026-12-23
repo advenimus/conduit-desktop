@@ -2,14 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../lib/electron", () => ({
-  invoke: vi.fn(async (cmd: string, args: { id?: string }) => {
-    if (cmd === "entry_get_full") return { id: args.id, password: "hunter2-long", username: "root", totp_secret: null, config: {} };
-    return null;
-  }),
+  invoke: vi.fn(async (cmd: string) => (cmd === "secret_ref_copy" ? true : null)),
   listenSync: vi.fn(() => () => undefined),
 }));
 
 const { useEntryStore } = await import("../../../stores/entryStore");
+const { useVaultStore } = await import("../../../stores/vaultStore");
 const { default: MarkdownRenderer } = await import("../MarkdownRenderer");
 const { invoke } = await import("../../../lib/electron");
 
@@ -23,28 +21,42 @@ const secret = {
 
 beforeEach(() => {
   act(() => useEntryStore.setState({ entries: [], hiddenEntries: [secret as never] }));
+  act(() => useVaultStore.setState({ openVaults: [{ id: "lin-A", kind: "personal", name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: "lin-A" }));
   vi.mocked(invoke).mockClear();
 });
 
 describe("secret chips", () => {
-  it("shows the secret's current name, never the value, until revealed", async () => {
+  it("shows the secret's current name and offers no way to show the value", () => {
     render(<MarkdownRenderer content={`Admin pw: {{secret:${ID}|Local admin}}`} />);
     expect(screen.getByText("Local admin (renamed)")).toBeInTheDocument();
-    expect(screen.queryByText("hunter2-long")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reveal Local admin (renamed)" }));
-    await waitFor(() => expect(screen.getByText("hunter2-long")).toBeInTheDocument());
-    expect(invoke).toHaveBeenCalledWith("entry_get_full", { id: ID });
+    expect(screen.queryByRole("button", { name: /Reveal/ })).not.toBeInTheDocument();
+  });
+
+  it("copies the value in the main process, which never sends it to the window", async () => {
+    render(<MarkdownRenderer content={`Admin pw: {{secret:${ID}|Local admin}}`} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy Local admin (renamed)" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("secret_ref_copy", { ref: { kind: "secret", id: ID, field: null, pending: false }, vaultId: "lin-A" }),
+    );
+    expect(invoke).not.toHaveBeenCalledWith("entry_get", expect.anything());
   });
 
   it("marks a ref whose secret is gone", () => {
     act(() => useEntryStore.setState({ hiddenEntries: [] }));
     render(<MarkdownRenderer content={`{{secret:${ID}|Old label}}`} />);
     expect(screen.getByText("Old label")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Reveal/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copy/ })).not.toBeInTheDocument();
   });
 
-  it("still renders legacy !!secret!! spans blurred", () => {
+  it("still renders a !!secret!! the user is typing blurred", () => {
     const { container } = render(<MarkdownRenderer content="old: !!plain!!" />);
     expect(container.querySelector(".blur-sm")?.textContent).toBe("plain");
+  });
+
+  it("shows a plain-text secret the main process hid as a token, without a value", () => {
+    const { container } = render(<MarkdownRenderer content="db: [SECRET_1] and [SECRET_2]" />);
+    expect(container.querySelectorAll("[data-cv-hidden-secret]")).toHaveLength(2);
+    expect(container.textContent).not.toContain("[SECRET_1]");
+    expect(screen.getAllByText("Unencrypted secret")).toHaveLength(2);
   });
 });

@@ -1,8 +1,8 @@
 /**
- * Optional idle auto-lock of the personal vault (off by default; settings
+ * Optional idle auto-lock of every open vault that is not trusted (off by default; settings
  * `vault_idle_lock_minutes`). Every IDLE_CHECK_MS the system idle time is compared with the
- * setting; the OS screen lock also locks while the setting is on. Locking is the same manual
- * lock the tray hide path runs. Electron specifics come in through IdleLockDeps.
+ * setting; the OS screen lock also locks while the setting is on. Locking is the same lock the
+ * tray hide path runs. Electron specifics come in through IdleLockDeps.
  */
 
 export const IDLE_CHECK_MS = 30_000;
@@ -16,9 +16,9 @@ export interface IdleLockDeps {
   minutes(): number;
   /** Seconds since the last user input (powerMonitor.getSystemIdleTime). */
   idleSeconds(): number;
-  /** A personal vault is unlocked and no team vault is active. */
+  /** Some vault would lock (vault-locks.ts hasVaultToLockWhenAway). */
   canLock(): boolean;
-  /** Lock the vault and tell the renderer why. */
+  /** Lock the vaults that are not trusted and tell the renderer why. */
   lock(trigger: IdleLockTrigger): Promise<void>;
   /** Subscribe to the OS screen lock; returns the unsubscribe function. */
   onLockScreen(listener: () => void): () => void;

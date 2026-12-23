@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { effectiveFolderId, folderChain, readKb } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
-import { cx } from "../ui";
+import { SectionHeader } from "../ui";
 import ArticleRow from "./ArticleRow";
 import KnowledgePanel from "./KnowledgePanel";
 import { folderViewSessionId } from "../../lib/dashboardSessions";
@@ -28,20 +28,17 @@ export default function FolderKnowledgeSection({ folderId, assetCount, className
   const assetName = (id: string | null) => entries.find((e) => e.id === id)?.name ?? null;
 
   return (
-    <section className={cx("rounded border border-card-border bg-card p-4", className)} data-cv-folder-knowledge={folderId}>
-      <div className="mb-2 flex items-baseline gap-2">
-        <h3 className="text-body font-semibold text-ink">Knowledge</h3>
-        <span className="text-label text-ink-faint">
-          Shared with {assetCount} {assetCount === 1 ? "asset" : "assets"} in this folder
-        </span>
-      </div>
+    <section className={className} data-cv-folder-knowledge={folderId}>
+      <SectionHeader title="Knowledge" description={`Shared with ${assetCount} ${assetCount === 1 ? "asset" : "assets"} in this folder`} />
       <KnowledgePanel target={{ folderId }} />
       {recent.length > 0 && (
-        <div className="mt-3 border-t border-divider pt-2">
-          <h4 className="px-2 text-meta font-semibold uppercase tracking-wide text-ink-faint">Recent agent learnings here</h4>
-          {recent.map((a) => (
-            <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={assetName(a.entry.parent_entry_id)} host={folderViewSessionId(folderId)} />
-          ))}
+        <div className="mt-6">
+          <SectionHeader title="Recent agent learnings here" className="mb-1" />
+          <div className="-mx-2">
+            {recent.map((a) => (
+              <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={assetName(a.entry.parent_entry_id)} host={folderViewSessionId(folderId)} />
+            ))}
+          </div>
         </div>
       )}
     </section>

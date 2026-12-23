@@ -74,6 +74,10 @@ export class OfflineQueue {
     return mutations;
   }
 
+  has(entityType: QueuedMutation['entityType'], entityId: string): boolean {
+    return this.queue.has(`${entityType}:${entityId}`);
+  }
+
   /**
    * Peek at all queued mutations without draining.
    */

@@ -3,15 +3,22 @@ import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { toast } from "../common/Toast";
+import { useVaultStore } from "../../stores/vaultStore";
+import { namedOpenVaults } from "../vault-panel/named-vaults";
+import { MIN_MASTER_PASSWORD_LENGTH } from "../../../electron/services/vault/master-password-rules";
 import { Button, Callout, Checkbox, Dialog, FormField, IconButton, TextInput } from "../ui";
 
 interface ChangePasswordDialogProps {
+  /** The open personal vault whose password changes: the one the menu was opened on, not the vault in front. */
+  vaultId: string;
   onClose: () => void;
 }
 
-const MIN_PASSWORD_LENGTH = 8;
+function vaultNameOf(vaultId: string): string {
+  return namedOpenVaults(useVaultStore.getState().openVaults).find((v) => v.id === vaultId)?.name ?? "the vault";
+}
 
-export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
+export default function ChangePasswordDialog({ vaultId, onClose }: ChangePasswordDialogProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -24,11 +31,11 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
   // Only the sync engine's password change can erase graves (spec 4.7, 4.8 step 6).
   const engineSync = useSyncStore((s) => s.state?.vault?.engine === true);
 
-  const passwordTooShort = newPassword.length > 0 && newPassword.length < MIN_PASSWORD_LENGTH;
+  const passwordTooShort = newPassword.length > 0 && newPassword.length < MIN_MASTER_PASSWORD_LENGTH;
   const passwordsMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
   const isValid =
     currentPassword.length > 0 &&
-    newPassword.length >= MIN_PASSWORD_LENGTH &&
+    newPassword.length >= MIN_MASTER_PASSWORD_LENGTH &&
     newPassword === confirmPassword;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -40,11 +47,12 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
 
     try {
       await invoke("vault_change_password", {
+        vaultId,
         currentPassword,
         newPassword,
         eraseRecentlyDeleted: engineSync && eraseDeleted,
       });
-      toast.success("Vault password changed successfully");
+      toast.success(`Master password of ${vaultNameOf(vaultId)} changed`);
       onClose();
     } catch (err) {
       // invoke() rejects with an Error, so its message is the reason (a wrong current password, say).
@@ -56,9 +64,8 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
   return (
     <Dialog
       open
-      title="Change Password"
-      description="Update the master password for this vault"
-      icon="lock"
+      title="Change password"
+      description="Set a new master password for this vault"
       width={420}
       hideClose
       closeOnEscape={false}
@@ -68,12 +75,12 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!isValid} loading={loading}>
-            Change Password
+            Change password
           </Button>
         </>
       }
     >
-      <FormField label="Current Password">
+      <FormField label="Current password">
         <PasswordField
           value={currentPassword}
           onChange={(value) => {
@@ -88,9 +95,9 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
       </FormField>
 
       <FormField
-        label="New Password"
+        label="New password"
         description={
-          passwordTooShort ? <span className="text-warning">Password must be at least {MIN_PASSWORD_LENGTH} characters</span> : undefined
+          passwordTooShort ? <span className="text-warning">Password must be at least {MIN_MASTER_PASSWORD_LENGTH} characters</span> : undefined
         }
       >
         <PasswordField
@@ -106,7 +113,7 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
       </FormField>
 
       <FormField
-        label="Confirm New Password"
+        label="Confirm new password"
         description={passwordsMismatch ? <span className="text-warning">Passwords do not match</span> : undefined}
       >
         <PasswordField
@@ -122,9 +129,8 @@ export default function ChangePasswordDialog({ onClose }: ChangePasswordDialogPr
       </FormField>
 
       {engineSync && (
-        <Checkbox checked={eraseDeleted} onChange={setEraseDeleted} className="text-label text-ink-muted">
-          Also permanently delete items in Recently deleted, on every device. Recommended if your old
-          password may have leaked.
+        <Checkbox checked={eraseDeleted} onChange={setEraseDeleted} description="Recommended if your old password may have leaked">
+          Also permanently delete items in Recently deleted, on every device
         </Checkbox>
       )}
 

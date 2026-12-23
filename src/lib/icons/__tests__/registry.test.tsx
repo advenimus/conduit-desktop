@@ -91,9 +91,10 @@ describe("preloadAllIconPacks", () => {
 });
 
 describe.each(ALL_PACKS)("%s pack", (id) => {
-  it("maps all 118 names and each renders exactly one <svg>", async () => {
+  it("maps all 127 names and each renders exactly one <svg>", async () => {
     const mapping = await loadIconPack(id);
-    expect(SEMANTIC_ICON_NAMES).toHaveLength(118);
+    expect(SEMANTIC_ICON_NAMES).toHaveLength(127);
+    for (const gone of ["robot", "sparkles", "brain"]) expect(SEMANTIC_ICON_NAMES).not.toContain(gone);
     expect(Object.keys(mapping).sort()).toEqual([...SEMANTIC_ICON_NAMES].sort());
     for (const name of SEMANTIC_ICON_NAMES) {
       const Component = mapping[name];
@@ -299,17 +300,17 @@ describe("index exports", () => {
 
   it("names one component per semantic name", () => {
     const components = Object.keys(icons).filter((key) => /^[A-Z]\w*Icon$/.test(key));
-    expect(components).toHaveLength(118);
+    expect(components).toHaveLength(127);
   });
 
   it("describes the six packs in picker order with the spec 5.8 descriptions", () => {
     expect(ICON_PACKS.map((pack) => [pack.id, pack.label, pack.description])).toEqual([
-      ["lucide", "Lucide", "Clean line icons · ISC"],
-      ["phosphor", "Phosphor", "Soft, rounded icons · MIT"],
-      ["hugeicons", "Hugeicons", "Rounded line icons · MIT"],
-      ["material", "Material Symbols", "Google Material icons · Apache 2.0"],
-      ["fluent", "Fluent", "Windows 11 icons · MIT"],
-      ["tabler", "Tabler (Classic)", "The classic Conduit icons · MIT"],
+      ["lucide", "Lucide", "Clean line icons"],
+      ["phosphor", "Phosphor", "Soft, rounded icons"],
+      ["hugeicons", "Hugeicons", "Rounded line icons"],
+      ["material", "Material Symbols", "Google Material icons"],
+      ["fluent", "Fluent", "Windows 11 icons"],
+      ["tabler", "Tabler (Classic)", "The classic Conduit icons"],
     ]);
   });
 

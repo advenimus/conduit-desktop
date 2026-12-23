@@ -1,7 +1,7 @@
 import {
   AlertTriangleIcon, BanIcon, CheckIcon, CopyIcon, FileImportIcon, FileTextIcon, FolderIcon, GlobeWwwIcon, KeyIcon, ServerAltIcon, ServerIcon, TerminalIcon
 } from "../../lib/icons";
-import { Button, Callout, cx } from "../ui";
+import { Button, Callout, FIELD_LABEL_CLASS, InlineCode, SECTION_LABEL_CLASS, cx } from "../ui";
 
 export interface ImportPreviewEntry {
   rdmId: string;
@@ -39,26 +39,27 @@ export function SelectStep({
   onPickFile,
   loading,
   error,
+  disabled = false,
 }: {
   filePath: string | null;
   onPickFile: () => void;
   loading: boolean;
   error: string | null;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-4">
-      <p className="text-ink-muted">
-        Select a <code className="rounded bg-code px-1 py-0.5 text-label">.rdm</code> export file
-        from Devolutions Remote Desktop Manager. Credentials will be decrypted automatically.
+      <p>
+        Choose an <InlineCode>.rdm</InlineCode> export file from Devolutions Remote Desktop Manager.
       </p>
 
       <div>
-        <label className="mb-1.5 block text-label font-semibold text-ink-secondary">Export File</label>
+        <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Export file</p>
         <button
           type="button"
           onClick={onPickFile}
-          disabled={loading}
-          className="flex h-control w-full items-center gap-2 rounded border border-input-border bg-input px-1.5 text-left text-body hover:bg-hover disabled:opacity-40"
+          disabled={loading || disabled}
+          className="flex h-control w-full items-center gap-2 rounded-md border border-input-border bg-input px-2 text-left text-body transition-colors hover:bg-hover disabled:opacity-40"
         >
           <FileImportIcon size={16} className="shrink-0 text-ink-muted" />
           <span className={filePath ? "text-ink" : "text-ink-muted"}>
@@ -95,7 +96,7 @@ export function PreviewStep({
 }) {
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
         <span className="flex items-center gap-1 text-success">
           <CheckIcon size={16} />
           {readyCount} ready
@@ -121,7 +122,7 @@ export function PreviewStep({
         {tierLimitCount > 0 && (
           <span className="flex items-center gap-1 text-danger">
             <BanIcon size={16} />
-            {tierLimitCount} tier limit
+            {tierLimitCount} over your plan's limit
           </span>
         )}
       </div>
@@ -134,10 +135,10 @@ export function PreviewStep({
           actions={
             <>
               <Button size="sm" variant="primary" onClick={() => onDuplicateStrategy("overwrite")}>
-                Overwrite All
+                Overwrite all
               </Button>
               <Button size="sm" onClick={() => onDuplicateStrategy("skip")}>
-                Skip All
+                Skip all
               </Button>
             </>
           }
@@ -149,9 +150,9 @@ export function PreviewStep({
       <div className="max-h-[40vh] space-y-3 overflow-y-auto">
         {Array.from(groupedEntries.entries()).map(([folder, entries]) => (
           <div key={folder}>
-            <div className="mb-1 flex items-center gap-1.5 font-medium text-ink-muted">
+            <div className={cx("mb-1 flex h-6 items-center gap-2", SECTION_LABEL_CLASS)}>
               <FolderIcon size={16} />
-              {folder || "Root"}
+              {folder || "Top level"}
             </div>
             <div className="ml-4 space-y-0.5">
               {entries.map((entry) => (
@@ -169,10 +170,10 @@ function PreviewEntryRow({ entry }: { entry: ImportPreviewEntry }) {
   const TypeIcon = getTypeIcon(entry.conduitType);
 
   return (
-    <div className="flex h-row items-center gap-2 rounded px-2 hover:bg-hover">
+    <div className="flex h-row items-center gap-2 rounded-md px-2 hover:bg-hover">
       <TypeIcon size={16} className="shrink-0 text-ink-muted" />
       <span className="flex-1 truncate">{entry.name}</span>
-      {entry.host && <span className="max-w-[140px] truncate text-label text-ink-muted">{entry.host}</span>}
+      {entry.host && <span className="max-w-36 truncate font-mono text-meta text-ink-muted">{entry.host}</span>}
       <StatusBadge status={entry.status} />
     </div>
   );
@@ -183,61 +184,56 @@ function StatusBadge({ status }: { status: ImportPreviewEntry["status"] }) {
     case "ready":
       return (
         <span className="flex items-center gap-0.5 text-success">
-          <CheckIcon size={12} />
+          <CheckIcon size={16} />
         </span>
       );
     case "duplicate":
       return (
         <span className="flex items-center gap-0.5 text-warning" title="Duplicate entry">
-          <CopyIcon size={12} />
+          <CopyIcon size={16} />
         </span>
       );
     case "decrypt-failed":
       return (
         <span className="flex items-center gap-0.5 text-warning" title="Password decryption failed">
-          <AlertTriangleIcon size={12} />
+          <AlertTriangleIcon size={16} />
         </span>
       );
     case "unsupported":
       return (
         <span className="flex items-center gap-0.5 text-ink-muted" title="Unsupported type">
-          <BanIcon size={12} />
+          <BanIcon size={16} />
         </span>
       );
     case "tier-limit":
       return (
-        <span className="flex items-center gap-0.5 text-danger" title="Tier limit">
-          <BanIcon size={12} />
+        <span className="flex items-center gap-0.5 text-danger" title="Over your plan's limit">
+          <BanIcon size={16} />
         </span>
       );
   }
 }
 
-const RESULT_TILES = [
-  { key: "imported", label: "Imported", tile: "bg-success-bg", number: "text-success" },
-  { key: "skipped", label: "Skipped", tile: "bg-warning-bg", number: "text-warning" },
-  { key: "errors", label: "Errors", tile: "bg-danger-bg", number: "text-danger" },
+const RESULT_COUNTS = [
+  { key: "imported", label: "imported" },
+  { key: "skipped", label: "skipped" },
+  { key: "errors", label: "errors" },
 ] as const;
 
 export function ResultsStep({ result }: { result: ImportResult }) {
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3 text-center">
-        {RESULT_TILES.map((t) => (
-          <div key={t.key} className={cx("rounded p-3", t.tile)}>
-            <div className={cx("text-display", t.number)}>{result[t.key]}</div>
-            <div className="text-label text-ink-muted">{t.label}</div>
-          </div>
-        ))}
-      </div>
+      <p data-cv-import-counts="" className="tabular-nums text-ink">
+        {RESULT_COUNTS.map((c) => `${result[c.key]} ${c.label}`).join(", ")}
+      </p>
 
-      <div className="max-h-[35vh] space-y-0.5 overflow-y-auto">
+      <div className="max-h-[35vh] overflow-y-auto">
         {result.entries.map((entry, i) => (
-          <div key={i} className={cx("flex items-center gap-2 rounded px-2 py-1.5", entry.status === "error" && "bg-danger-bg")}>
+          <div key={i} className="flex h-row-lg items-center gap-2 rounded-md px-2">
             <ResultIcon status={entry.status} />
-            <span className="w-16 shrink-0 text-label text-ink-muted">{entry.conduitType}</span>
+            <span className="w-16 shrink-0 font-mono text-meta text-ink-muted">{entry.conduitType}</span>
             <span className="flex-1 truncate">{entry.name}</span>
-            <span className="max-w-[200px] truncate text-label text-ink-muted">{entry.message}</span>
+            <span className="max-w-48 truncate text-meta text-ink-muted">{entry.message}</span>
           </div>
         ))}
       </div>
@@ -250,7 +246,7 @@ function ResultIcon({ status }: { status: ImportEntryResult["status"] }) {
     case "imported":
       return <CheckIcon size={16} className="shrink-0 text-success" />;
     case "overwritten":
-      return <CopyIcon size={16} className="shrink-0 text-info" />;
+      return <CopyIcon size={16} className="shrink-0 text-ink-muted" />;
     case "skipped":
       return <BanIcon size={16} className="shrink-0 text-warning" />;
     case "error":

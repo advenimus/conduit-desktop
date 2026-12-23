@@ -1,8 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useAuthStore } from "../../stores/authStore";
-import { DatabaseIcon, HistoryIcon } from "../../lib/icons";
-import { Button, Spinner } from "../ui";
+import { Button, SECTION_LABEL_CLASS, Spinner } from "../ui";
 
 interface Props {
   onOpenManager: () => void;
@@ -37,34 +36,23 @@ export default function BackupHistoryPanel({ onOpenManager }: Props) {
   );
 
   return (
-    <div className="pt-3 space-y-2">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <HistoryIcon size={16} className="shrink-0 text-ink-muted" />
-          <span className="text-label font-semibold text-ink-secondary">Backup History</span>
-        </div>
-        {limitLabel && (
-          <span className="text-badge text-ink-muted">{limitLabel}</span>
-        )}
+    <div className="space-y-1 pt-3">
+      <div className="flex items-center justify-between gap-4">
+        <span className={SECTION_LABEL_CLASS}>Backup history</span>
+        {limitLabel && <span className="text-meta text-ink-muted">{limitLabel}</span>}
       </div>
 
       {loadingBackups ? (
-        <Spinner size={12} text="Loading backups..." className="py-2 text-label text-ink-muted" />
+        <Spinner size={16} text="Loading backups..." className="py-1 text-meta text-ink-muted" />
       ) : cloudBackups.length === 0 ? (
-        <p className="text-label text-ink-muted py-1">
-          No backup snapshots yet. Backups are created automatically each time your vault syncs.
-        </p>
+        <p className="text-meta text-ink-muted">Conduit saves a backup each time your vault syncs.</p>
       ) : (
-        <div className="flex items-center justify-between py-2 px-3 rounded-md bg-well">
-          <div className="flex items-center gap-2">
-            <DatabaseIcon size={16} className="text-ink-muted" />
-            <span className="text-label text-ink-secondary">
-              {cloudBackups.length} backup{cloudBackups.length !== 1 ? "s" : ""} across{" "}
-              {vaultCount} vault{vaultCount !== 1 ? "s" : ""}
-            </span>
-          </div>
+        <div className="flex items-center justify-between gap-4">
+          <span>
+            {cloudBackups.length} backup{cloudBackups.length !== 1 ? "s" : ""} across {vaultCount} vault{vaultCount !== 1 ? "s" : ""}
+          </span>
           <Button variant="link" size="sm" onClick={onOpenManager}>
-            Manage Backups...
+            Manage backups...
           </Button>
         </div>
       )}
