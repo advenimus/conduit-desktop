@@ -110,7 +110,7 @@ export function givesNothingNew(from: AgentRules, to: AgentRules): boolean {
 }
 
 /** Why the rules went back to the ones that ask most. */
-export type RulesReset = 'changed' | 'key_lost' | 'no_key_store';
+export type RulesReset = 'changed' | 'key_lost' | 'key_waiting' | 'no_key_store';
 
 export interface RulesKey {
   /** Null when no key store protects secrets here, or the key could not be opened or made. */
@@ -134,9 +134,9 @@ export interface RulesVerdict {
 }
 
 /** No key for now: the rules that ask most, for this run. */
-export const pausedVerdict = (stored: AgentRules, write: boolean): RulesVerdict => ({
+export const pausedVerdict = (stored: AgentRules, write: boolean, storeUsable: boolean): RulesVerdict => ({
   rules: SAFE_AGENT_RULES,
-  reset: widensDefaults(stored) ? 'key_lost' : null,
+  reset: widensDefaults(stored) ? (storeUsable ? 'key_lost' : 'key_waiting') : null,
   write,
   keepFile: true,
 });
@@ -150,7 +150,7 @@ export function rulesVerdict(stored: AgentRules, tag: unknown, opened: RulesKey)
   });
   // A key store that works on this computer, or did (a saved key, tagged rules), but gives no key now: the file waits for it.
   if (opened.key === null && (opened.storeUsable || opened.keySaved === true || typeof tag === 'string')) {
-    return pausedVerdict(stored, stored.full_auto_allowed);
+    return pausedVerdict(stored, stored.full_auto_allowed, opened.storeUsable);
   }
   if (opened.key === null) return reset('no_key_store');
   if (opened.made && tag === undefined && !widensDefaults(stored)) return { rules: stored, reset: null, write: true, keepFile: false };
@@ -176,7 +176,7 @@ export const isSealed = (stored: AgentRules, tag: unknown, key: Buffer): boolean
  */
 export async function oldRulesVerdict(stored: AgentRules, tag: unknown, opened: RulesKey, locked: boolean, fullAutoInUse: () => Promise<boolean>): Promise<RulesVerdict> {
   const rules = { ...stored, full_auto_allowed: false };
-  if (opened.key === null) return pausedVerdict(rules, true);
+  if (opened.key === null) return pausedVerdict(rules, true, opened.storeUsable);
   if (!sameTag(tag, tagOf(opened.key, JSON.stringify([OLD_DOMAIN, ...valuesOf(rules)])))) {
     return { rules: SAFE_AGENT_RULES, reset: widensDefaults(rules) ? 'changed' : null, write: true, keepFile: false };
   }
@@ -263,6 +263,12 @@ export function rulesNote(reset: RulesReset, keyDue = false): RulesNote {
     return {
       title: TITLE,
       message: `Conduit's agent settings were changed while Conduit was closed, and Conduit did not make that change. ${NOW_SAFE} Turn on what you need in Settings.${oldCopies}`,
+    };
+  }
+  if (reset === 'key_waiting') {
+    return {
+      title: 'Agent settings are paused',
+      message: `Conduit can't use the system keychain or keyring at this start, so it could not open the key it checks its agent settings with, and it uses the ones that ask most. ${NOW_SAFE} Your saved agent settings are kept and come back once Conduit can open the key, but Full auto stays locked until you allow it again. What you change until then lasts until Conduit quits.${oldCopies}`,
     };
   }
   if (reset === 'key_lost') {

@@ -3,9 +3,7 @@
 // too narrow to show both, while the reply streams and the user types and scrolls. The long reply comes
 // from the main process on the provider's own event channel, so words arrive for as long as a check needs.
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { scratchDir, vaultAt } from './scenario-helpers.mjs';
+import { vaultAt } from './scenario-helpers.mjs';
 import { connectChatServer } from './mcp.mjs';
 import { selectChatMode } from './ui-forms.mjs';
 import { sizeWindow } from './chat-list-resize-scenario.mjs';
@@ -101,8 +99,15 @@ async function startLongReply(chat) {
   await waitForWords(chat, 'All of them are checked.');
 }
 
-function startWatch({ ctx, device }) {
-  return ctx.ui.mainEval(device, ({ contentTracing }) => contentTracing.startRecording({ included_categories: ['toplevel'] }), undefined, { label: 'watch the window' });
+const watches = new WeakMap();
+
+/** Traced over the DevTools protocol, which gives JSON events; `contentTracing` writes only Perfetto protobuf. */
+async function startWatch({ device }) {
+  const session = await device.page.context().newCDPSession(device.page);
+  const events = [];
+  session.on('Tracing.dataCollected', ({ value }) => events.push(...value));
+  await session.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['toplevel'] } });
+  watches.set(device, { session, events });
 }
 
 /**
@@ -114,14 +119,13 @@ async function stopWatch({ ctx, device }) {
   await device.page.evaluate(async () => {
     for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   });
-  const file = path.join(scratchDir(ctx), `${device.name}-window.json`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const pid = await ctx.ui.mainEval(device, async ({ BrowserWindow, contentTracing }, to) => {
-    await contentTracing.stopRecording(to);
-    return BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.getURL().includes('.html')).webContents.getOSProcessId();
-  }, file, { label: 'read what the window did' });
-  const { traceEvents } = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.rmSync(file);
+  const { session, events: traceEvents } = watches.get(device);
+  const complete = new Promise((resolve) => session.once('Tracing.tracingComplete', resolve));
+  await session.send('Tracing.end');
+  await complete;
+  await session.detach();
+  const pid = await ctx.ui.mainEval(device, ({ BrowserWindow }) => BrowserWindow.getAllWindows()
+    .find((w) => !w.isDestroyed() && !w.webContents.getURL().includes('.html')).webContents.getOSProcessId(), undefined, { label: 'the window\'s process' });
   const main = traceEvents.find((e) => e.name === 'thread_name' && e.pid === pid && e.args.name === 'CrRendererMain');
   const work = traceEvents.filter((e) => e.tdur > 0 && e.pid === pid && e.tid === main?.tid);
   ctx.check(work.length > 0, 'the window was watched');

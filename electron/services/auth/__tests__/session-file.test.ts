@@ -71,6 +71,22 @@ describe('the saved sign-in session', () => {
     expect(await readSessionFile(store, 'darwin', file)).toBeNull();
     expect(fs.existsSync(file)).toBe(false);
   });
+
+  it('a sealed copy is kept when the OS store gave no key at this start, and opens at the next one', async () => {
+    await writeSessionFile(store, 'darwin', file, SAVED);
+    store.noKeyThisStart = true;
+    expect(await readSessionFile(store, 'darwin', file)).toBeNull();
+    store.noKeyThisStart = false;
+    expect(await readSessionFile(store, 'darwin', file)).toBe(SAVED);
+  });
+
+  it('a new sign-in at a start with no key removes the copy of the old one', async () => {
+    await writeSessionFile(store, 'darwin', file, SAVED);
+    store.noKeyThisStart = true;
+    await writeSessionFile(store, 'darwin', file, SAVED);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
   it('fails to read a file the OS store cannot open', async () => {
     await writeSessionFile(store, 'darwin', file, SAVED);
     store.decryptFails = true;
@@ -102,6 +118,17 @@ describe('the saved sign-in session on Linux with no system keyring', () => {
     expect(await readSessionFile(store, 'linux', file)).toBeNull();
     expect(fs.existsSync(file)).toBe(false);
     expect(store.opens).toBe(0);
+  });
+
+  it('is never sealed with the public key a keyring that gave no key leaves, and a copy that was is removed', async () => {
+    store.backend = 'gnome_libsecret';
+    store.publicKeyThisStart = true;
+    await writeSessionFile(store, 'linux', file, SAVED);
+    expect(fs.existsSync(file)).toBe(false);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, await store.encryptStringAsync(SAVED));
+    expect(await readSessionFile(store, 'linux', file)).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
   });
 
   it('with a system keyring it is sealed and reads back', async () => {

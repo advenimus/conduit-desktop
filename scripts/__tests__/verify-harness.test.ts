@@ -406,6 +406,7 @@ describe('the trust suite', () => {
       ['admin-blocks-trust-ends', undefined],
       ['web-session-window-closed', false],
       ['agent-web-session-window-closed', false],
+      ['web-pages-run-no-xslt', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending)).toEqual([]);
   });

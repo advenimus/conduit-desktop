@@ -42,6 +42,7 @@ import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { systemResumed } from './services/relay/relay-resume.js';
 import { installPermissionPolicy } from './services/permission-policy.js';
+import { disableBlinkFeatures } from './services/web/disabled-blink-features.js';
 import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
 import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteMainWindowShown, noteSecondInstance } from './ipc/startup-vault.js';
@@ -87,6 +88,7 @@ app.commandLine.appendSwitch('log-level', '3');
 // Every renderer runs in Chromium's sandbox, whatever its webPreferences say: the app's pages reach the
 // main process only through the preload's IPC bridge, and web sessions get nothing.
 app.enableSandbox();
+disableBlinkFeatures(app.commandLine);
 
 // Prevent uncaught errors from crashing the app
 process.on('uncaughtException', (err) => {
