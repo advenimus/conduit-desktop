@@ -373,7 +373,7 @@ async function checkOldSeal(deps: RulesCheckDeps, stored: AgentRules, raw: Recor
   const old = await openRulesKey({ ...deps, keyFile: oldRulesKeyFile });
   const verdict = withTrustEnded(await oldRulesVerdict(stored, raw[AGENT_RULES_TAG], old, raw.full_auto_allowed === false, () => deps.fullAutoInChats()), raw[TRUST_ENDED]);
   const key = verdict.keepFile ? null : await newRulesKey(deps);
-  return { verdict: key === null ? pausedVerdict(stored, true) : verdict, key, keyDue: false };
+  return { verdict: key === null ? pausedVerdict(stored, true, old.storeUsable) : verdict, key, keyDue: false };
 }
 
 /** The app stopped after the new seal was written, before the old key was deleted. */

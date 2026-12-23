@@ -33,6 +33,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `admin-blocks-trust-ends` | runs | A trusted team vault stays open with the window closed; when the team admin turns Agent trust off, the member's trust ends, the badge goes, and the vault locks the next time the window closes. Needs the local Appwrite. |
 | `web-session-window-closed` | runs | A web page the user opened keeps running, and is read and screenshotted, with the window closed to the tray; reopening shows the same page live. |
 | `agent-web-session-window-closed` | runs | An outside agent lists, reads and screenshots a web session opened from a trusted vault's web entry with the window closed to the tray: the vault stays open, the page waits in the hidden session host at full speed, and reopening shows the same page live. |
+| `web-pages-run-no-xslt` | runs | No web page runs XSLT in the app's own browser, from a script, a stylesheet instruction or a public alert document, alone or in a frame from another site. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario

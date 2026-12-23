@@ -60,5 +60,5 @@ export function toastResealFailed(): void {
 }
 
 export function toastAccountChanged(): void {
-  toast.info("Automatic unlock is off", "Another account signed in, so it was turned off on this computer.");
+  toast.info("Automatic unlock is off", "The account signed in to Conduit changed, so it was turned off on this computer.");
 }

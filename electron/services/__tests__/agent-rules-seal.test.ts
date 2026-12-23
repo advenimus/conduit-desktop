@@ -84,12 +84,12 @@ describe('rules that carry their tag', () => {
 
 describe('a start that gets no key', () => {
   it.each([
-    ['a key store works', { key: null, made: false, storeUsable: true }, undefined],
-    ['a key is saved', { ...noStore, keySaved: true }, undefined],
-    ['the rules were tagged', noStore, 'a tag'],
-  ])('leaves the file alone when %s', (_what, opened, tag) => {
+    ['a key store works', { key: null, made: false, storeUsable: true }, undefined, 'key_lost'],
+    ['a key is saved', { ...noStore, keySaved: true }, undefined, 'key_waiting'],
+    ['the rules were tagged', noStore, 'a tag', 'key_waiting'],
+  ])('leaves the file alone when %s', (_what, opened, tag, reset) => {
     const stored = { ...SAFE_AGENT_RULES, allow_external_agents: true };
-    expect(rulesVerdict(stored, tag, opened)).toEqual({ rules: SAFE_AGENT_RULES, reset: 'key_lost', write: false, keepFile: true });
+    expect(rulesVerdict(stored, tag, opened)).toEqual({ rules: SAFE_AGENT_RULES, reset, write: false, keepFile: true });
   });
 
   it.each([
@@ -108,6 +108,11 @@ describe('the settings of a build with no lock on Full auto', () => {
   it('take no word from the file that Full auto is allowed, while the key does not open', async () => {
     const opened = { key: null, made: false, storeUsable: true };
     expect(await oldRulesVerdict(saysAllowed, 'a tag', opened, false, never)).toEqual({ rules: SAFE_AGENT_RULES, reset: null, write: true, keepFile: true });
+  });
+
+  it('wait for the key, and say so, when the key store gave none at this start', async () => {
+    const widens = { ...SAFE_AGENT_RULES, allow_external_agents: true };
+    expect(await oldRulesVerdict(widens, 'a tag', { ...noStore, keySaved: true }, false, never)).toEqual({ rules: SAFE_AGENT_RULES, reset: 'key_waiting', write: true, keepFile: true });
   });
 
   it('take no word from the file either when their tag is wrong', async () => {

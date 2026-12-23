@@ -33,8 +33,8 @@ export default function SavedChatsNotice() {
   if (saving.status === "not_saved") {
     return (
       <Callout data-cv-chat-saving="not_saved" tone="warning" className={NOTICE}>
-        Chats can't be saved on this computer because its secure storage is not available. Chats are kept until
-        Conduit quits.
+        Chats can't be saved because this computer's secure storage is not available. New chats are kept until Conduit
+        quits. Chats saved earlier are not lost, and opening Conduit again may bring them back.
       </Callout>
     );
   }

@@ -51,6 +51,7 @@ function deps(): AutoUnlockDeps {
         return n;
       },
       removeAllExcept: () => 0,
+      removeExposed: () => 0,
     },
     attempt,
     readStartup: () => w.startup,

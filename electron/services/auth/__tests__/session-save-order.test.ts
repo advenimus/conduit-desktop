@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { envConfig, nodeAppwrite } from './appwrite-mocks.js';
+import { KEY_CHECK_TEXT } from '../../secure-store/key-store.js';
 import { fakeSecureStore } from '../../secure-store/__tests__/fake-secure-store.js';
 
 const env = vi.hoisted(() => ({ dir: '', release: null as null | (() => void) }));
@@ -13,7 +14,7 @@ const slowStore = {
   isAsyncEncryptionAvailable: () => store.isAsyncEncryptionAvailable(),
   decryptStringAsync: (b: Buffer) => store.decryptStringAsync(b),
   // Sealing waits until the test lets it finish, the way a Keychain prompt would.
-  encryptStringAsync: (plain: string) => new Promise<Buffer>((resolve) => {
+  encryptStringAsync: (plain: string) => plain === KEY_CHECK_TEXT ? store.encryptStringAsync(plain) : new Promise<Buffer>((resolve) => {
     env.release = () => void store.encryptStringAsync(plain).then(resolve);
   }),
 };

@@ -184,6 +184,11 @@ describe("DeviceSetupDialog", () => {
       expect(within(dialog()).getByText(NOTE)).toBeInTheDocument();
       cleanup();
     }
+    replies = { identity_key_has_backup: { value: true }, key_store_status: { value: { usable: false, reason: "no-key" } } };
+    await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
+    expect(within(dialog()).queryByText(NOTE)).toBeNull();
+    expect(within(dialog()).getByText(/got no key .* comes back when you quit Conduit and open it again/)).toBeInTheDocument();
+    cleanup();
     replies = { identity_key_has_backup: { value: true }, key_store_status: { value: { usable: true, reason: "ok" } } };
     await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={vi.fn()} />);
     expect(within(dialog()).queryByText(NOTE)).toBeNull();

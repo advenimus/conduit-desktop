@@ -20,6 +20,7 @@ vi.mock('../../services/state.js', () => ({
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
+import { readKeyStore } from '../../services/secure-store/key-store.js';
 import { fakeSecureStore, keyStoreHangs, type FakeSecureStore } from '../../services/secure-store/__tests__/fake-secure-store.js';
 
 type SettingsModule = typeof import('../settings.js');
@@ -97,7 +98,7 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
   /** A start of the app that checks the agent settings before anything acts on them, as main.ts does. */
   async function checkedStart(): Promise<SettingsModule> {
     const settings = await start();
-    await settings.checkAgentRules({ secureStore: store, storeUsable: async () => keyStoreUsable, keyFile: settings.agentRulesKeyFile, fullAutoInChats: async () => false });
+    await settings.checkAgentRules({ secureStore: store, storeUsable: async () => keyStoreUsable && (await readKeyStore(store, 'linux')).usable, keyFile: settings.agentRulesKeyFile, fullAutoInChats: async () => false });
     return settings;
   }
 
@@ -195,23 +196,29 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(await takeNote()).toMatchObject({ title: 'Agent settings were reset' });
   });
 
-  it('uses the rules that ask most for a start whose key does not open, and keeps the saved ones for when it does', async () => {
+  it.each([
+    ['decryptFails', 'with a new key'],
+    ['noKeyThisStart', 'until Conduit quits'],
+    ['publicKeyThisStart', 'until Conduit quits'],
+  ] as const)('uses the rules that ask most for a start whose key does not open (%s), and keeps the saved ones for when it does', async (why, changing) => {
     const first = await checkedStart();
     first.writeSettings({ ...first.readSettings(), allow_external_agents: true, trusted_vaults: [TRUST] as never });
     const sealed = onDisk();
     const keyBefore = fs.readFileSync(path.join(dataDir.current, 'agent-rules-2.key'));
 
-    store.decryptFails = true;
+    store[why] = true;
     const paused = await checkedStart();
     expect(paused.readSettings()).toMatchObject(SAFE);
-    expect(await takeNote()).toMatchObject({ title: 'Agent settings are paused', message: expect.stringContaining('could not open the key') });
+    const note = await takeNote();
+    expect(note).toMatchObject({ title: 'Agent settings are paused', message: expect.stringContaining('could not open the key') });
+    expect(note).toMatchObject({ message: expect.stringContaining(changing) });
     // The app's own writes in this run leave the saved rules, their tag and the key as they were.
     paused.updateRecentVaults('/vaults/work.conduit');
     paused.writeSettings({ ...paused.readSettings(), theme: 'light' });
     expect(onDisk()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST], agent_rules_tag: sealed.agent_rules_tag, theme: 'light' });
     expect(fs.readFileSync(path.join(dataDir.current, 'agent-rules-2.key'))).toEqual(keyBefore);
 
-    store.decryptFails = false;
+    store[why] = false;
     const back = await checkedStart();
     expect(back.readSettings()).toMatchObject({ allow_external_agents: true, trusted_vaults: [TRUST] });
     expect(await takeNote()).toBeNull();

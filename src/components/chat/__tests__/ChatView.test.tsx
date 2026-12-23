@@ -324,7 +324,7 @@ describe("saved chats in the Chat tab", () => {
   it("tells the user when chats cannot be saved on this computer", async () => {
     savedLatest({ status: "not_saved", damaged: 0, chat: null });
     render(<ChatView />);
-    expect(await screen.findByText(/Chats can't be saved on this computer/)).toBeInTheDocument();
+    expect(await screen.findByText(/Chats can't be saved because .* Chats saved earlier are not lost/)).toBeInTheDocument();
   });
 
   it("offers Continue on a saved Codex chat, which then takes messages again", async () => {

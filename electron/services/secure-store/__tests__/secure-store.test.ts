@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store.js';
+import { openSecret, sealSecret, secureStoreAvailable, secureStoreBusy } from '../secure-store.js';
 import { fakeSecureStore, type FakeSecureStore } from './fake-secure-store.js';
 
 let store: FakeSecureStore;
@@ -59,5 +59,14 @@ describe('secure store', () => {
     };
     expect(await secureStoreAvailable(store)).toBe(false);
     expect(console.warn).toHaveBeenCalledWith(expect.any(String), { name: 'Error' });
+  });
+
+  it('tells a store that is not ready yet from bytes it can never open', async () => {
+    const sealed = await sealSecret(store, 'hello');
+    store.noKeyThisStart = true;
+    expect(secureStoreBusy(await openSecret(store, sealed, vi.fn()).catch((e: unknown) => e))).toBe(true);
+    store.noKeyThisStart = false;
+    expect(secureStoreBusy(await openSecret(store, Buffer.from('not sealed'), vi.fn()).catch((e: unknown) => e))).toBe(false);
+    expect(secureStoreBusy('temporarily unavailable')).toBe(false);
   });
 });

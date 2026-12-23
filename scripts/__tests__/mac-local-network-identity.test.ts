@@ -68,6 +68,7 @@ describe('mac local-network identity', () => {
     ['44.13.0', '4C4C4481-5555-3144-A121-8523BF416D97'],
     ['44.13.2', '4C4C4485-5555-3144-A11B-77CEBBDC4941'],
     ['44.13.3', '4C4C44A7-5555-3144-A134-F395154C59C7'],
+    ['45.8.2', '4C4C44EA-5555-3144-A18B-FB95772BC9D4'],
   ])('does not collide with Electron %s\'s stock LC_UUID', (_version, stock) => {
     expect(identity.formatUuid(identity.deriveUuidBytes(identity.PROD_BUNDLE_ID))).not.toBe(stock);
     expect(identity.formatUuid(identity.deriveUuidBytes(identity.DEV_BUNDLE_ID))).not.toBe(stock);

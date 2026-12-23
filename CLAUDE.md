@@ -10,7 +10,7 @@ Conduit is a cross-platform (macOS + Windows + Linux) remote connection manager 
 
 | Component | Technology |
 |-----------|------------|
-| Framework | Electron 44 |
+| Framework | Electron 45 |
 | Backend | Node.js + TypeScript (main process) |
 | Frontend | React 18 + TypeScript + Vite |
 | RDP | FreeRDP 3.x (C helper binary) |

@@ -2,14 +2,15 @@
  * The key and status of a local store kept under a random key sealed by the OS secure store
  * (sealed-lines.ts). Saved data that no key opens can never be read again, so it is never written
  * over: the store says `unreadable` and keeps changes in memory until the user starts over. When the
- * OS secure store cannot be used, the store says `not_saved` and touches nothing on disk.
+ * OS secure store cannot be used, or gave no key at this start, the store says `not_saved` and
+ * touches nothing on disk.
  */
 
 import fs from 'node:fs';
 import { secureStoreAvailable, type SecureStore } from './secure-store.js';
 import { createLocalKey, openLocalKey } from './sealed-lines.js';
 
-/** saved: on disk, encrypted. not_saved: the OS secret store is not usable here. unreadable: what is saved cannot be opened. */
+/** saved: on disk, encrypted. not_saved: the OS secret store is not usable in this run. unreadable: what is saved cannot be opened. */
 export type SealedStoreStatus = 'saved' | 'not_saved' | 'unreadable';
 
 export interface SealedStoreDeps {

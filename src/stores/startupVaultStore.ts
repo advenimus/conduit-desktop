@@ -15,7 +15,7 @@ export type StartupItem = Exclude<StartupVault, { readonly kind: "hub" }>;
 
 export interface StartupStatus {
   readonly platform: string;
-  readonly store: { readonly usable: boolean; readonly reason: "ok" | "unavailable" | "weak" | string; readonly storeName: string };
+  readonly store: { readonly usable: boolean; readonly reason: "ok" | "unavailable" | "weak" | "no-key" | string; readonly storeName: string };
   /** Every vault set to open at start, in order; null keeps the last team vault rule, [] opens none. */
   readonly startupVaults: readonly StartupItem[] | null;
   /** The files of the startup vaults with a saved unlock. */

@@ -30,7 +30,10 @@ function StoreNotices({ data, onStartOver }: { data: AgentActivityResponse; onSt
   return (
     <>
       {data.status === "not_saved" && (
-        <Callout tone="warning">This computer's secure storage is not available, so activity shows here only until Conduit quits.</Callout>
+        <Callout tone="warning">
+          This computer's secure storage is not available, so new activity shows here only until Conduit quits. Activity
+          saved earlier is not lost, and opening Conduit again may bring it back.
+        </Callout>
       )}
       {data.status === "unreadable" && (
         <Callout tone="warning">
