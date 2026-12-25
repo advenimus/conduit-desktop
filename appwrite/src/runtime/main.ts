@@ -12,7 +12,7 @@ import { apnsSettings } from '../api/push/settings.ts';
 import { AppwriteDirectory, AppwriteFiles } from './services.ts';
 import { nightlyRun } from './housekeeping.ts';
 import { reportPushFailure } from './operations.ts';
-import { userCaller } from './caller.ts';
+import { hasCaller, userCaller } from './caller.ts';
 
 // The single Appwrite function behind the apps: HTTP executions carry PostgREST-style requests,
 // user events replace the auth.users triggers, and the daily schedule replaces pg_cron.
@@ -78,6 +78,7 @@ export default async function main({ req, res, log, error }: FnContext): Promise
       return res.json({ ok: true, event });
     }
     if (trigger === 'schedule') {
+      if (hasCaller(req.headers)) return res.json({ data: null, error: { code: '42501', message: 'permission denied', details: null, hint: null } }, 403);
       return res.json(await nightlyRun(deps, new TablesDB(client), new Storage(client), { log, warn: error }));
     }
 

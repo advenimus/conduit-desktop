@@ -1,4 +1,4 @@
-import { ExecutionMethod, Functions, Query, TablesDB } from 'node-appwrite';
+import { ExecutionMethod, Functions, Query, type Runtime, TablesDB } from 'node-appwrite';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DATABASE_ID, GUARDS_TABLE } from '../../src/schema/tables.ts';
@@ -24,6 +24,15 @@ async function add(name: string, revs: number, oldestMs: number, newestMs: numbe
 const left = async (name: string) =>
   (await db.listRows({ ...table, queries: [Query.equal('scope', [scope(name)]), Query.orderAsc('rev'), Query.limit(5_000)] })).rows.map((r) => (r as unknown as { rev: number }).rev);
 
+async function setSchedule(schedule: string): Promise<string> {
+  const api = await functions.get({ functionId: 'api' });
+  await functions.update({ ...api, functionId: api.$id, runtime: api.runtime as Runtime, scopes: api.scopes as never[], schedule });
+  return api.schedule;
+}
+
+const scheduledSince = async (start: string) =>
+  (await functions.listExecutions({ functionId: 'api', queries: [Query.equal('trigger', ['schedule']), Query.greaterThan('$createdAt', start), Query.orderAsc('$createdAt')] })).executions;
+
 afterAll(async () => {
   await db.deleteRows({ ...table, queries: [Query.startsWith('scope', `test-${run}:`)] });
 });
@@ -44,15 +53,30 @@ describe('the daily run on a real Appwrite', () => {
     expect(await left('idle')).toEqual([]);
   }, 60_000);
 
-  it('finishes in the function itself', async () => {
-    await add('function', 1_500, 5 * DAY, 2 * DAY);
+  it('does not start for any other scheduled run', async () => {
+    await add('other', 3, 5 * DAY, 2 * DAY);
     // Appwrite takes whole minutes only, and at least one from now.
     const start = new Date(Math.ceil((Date.now() + 65_000) / 60_000) * 60_000).toISOString();
     const { $id } = await functions.createExecution({ functionId: 'api', async: true, method: ExecutionMethod.POST, scheduledAt: start });
-    await expect.poll(async () => (await functions.getExecution({ functionId: 'api', executionId: $id })).status, { timeout: 170_000, interval: 3_000 }).toBe('completed');
-    const done = await functions.getExecution({ functionId: 'api', executionId: $id });
-    expect([done.trigger, done.responseStatusCode]).toEqual(['schedule', 200]);
+    const state = () => functions.getExecution({ functionId: 'api', executionId: $id });
+    await expect.poll(async () => (await state()).status, { timeout: 170_000, interval: 3_000 }).toBe('completed');
+    const done = await state();
+    expect([done.trigger, done.responseStatusCode]).toEqual(['schedule', 403]);
+    expect(await left('other')).toEqual([1, 2, 3]);
+  }, 190_000);
+
+  it('finishes in the function itself, on its own schedule', async () => {
+    await add('function', 1_500, 5 * DAY, 2 * DAY);
+    const start = new Date().toISOString();
+    const usual = await setSchedule('* * * * *');
+    try {
+      await expect.poll(async () => (await scheduledSince(start))[0]?.status, { timeout: 170_000, interval: 3_000 }).toBe('completed');
+    } finally {
+      await setSchedule(usual);
+    }
+    const [done] = await scheduledSince(start);
+    expect(done!.responseStatusCode).toBe(200);
     expect(await left('function')).toEqual([1_500]);
-    expect(done.logs).toContain('"event":"nightly"');
+    expect(done!.logs).toContain('"event":"nightly"');
   }, 190_000);
 });
