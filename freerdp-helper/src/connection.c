@@ -292,6 +292,14 @@ static BOOL cb_desktop_resize(rdpContext *context) {
     return TRUE;
 }
 
+/* FreeRDP marks the certificate a redirecting server names as accepted. Forget it, so the app decides;
+ * after the connect step it cannot be asked, and cert_prompt refuses. */
+static BOOL cb_redirect(freerdp *instance) {
+    rdpSettings *settings = instance->context->settings;
+    return freerdp_settings_set_string(settings, FreeRDP_RedirectionAcceptedCert, NULL) &&
+           freerdp_settings_set_uint32(settings, FreeRDP_RedirectionAcceptedCertLength, 0);
+}
+
 static void cb_post_disconnect(freerdp *instance) {
     if (!instance || !instance->context) return;
 
@@ -402,6 +410,7 @@ freerdp *connection_init(const ConnectConfig *config) {
      * channels and reloads them via this callback. Without it, channels
      * (RDPDR, rdpsnd) are never loaded into the connection. */
     instance->LoadChannels = freerdp_client_load_channels;
+    instance->Redirect = cb_redirect;
 
     rdpSettings *settings = instance->context->settings;
 
@@ -450,6 +459,8 @@ freerdp *connection_init(const ConnectConfig *config) {
 
     /* ── Network ── */
     freerdp_settings_set_bool(settings, FreeRDP_NetworkAutoDetect, TRUE);
+    /* The UDP side channel is not built. Left on, it would only move keyboard, mouse and pointer to extra channels. */
+    freerdp_settings_set_bool(settings, FreeRDP_SupportMultitransportUdp, FALSE);
 
     /* ── GFX pipeline (H.264/AVC + progressive codec) ── */
     if (config->enable_gfx) {
