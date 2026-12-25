@@ -4,6 +4,7 @@ import McpSetupDialog from "../../ai/McpSetupDialog";
 import ProviderStatusList from "../ProviderStatusList";
 import AgentActivitySetting from "./AgentActivitySetting";
 import ChatScreenshotsSetting from "./ChatScreenshotsSetting";
+import FullAutoSetting from "./FullAutoSetting";
 import NewChatDefaults from "./NewChatDefaults";
 import NotificationsSetting from "./NotificationsSetting";
 import type { TabProps } from "../SettingsHelpers";
@@ -13,12 +14,13 @@ import { CAPTION, HINT } from "../settings-styles";
 import { SettingsSection } from "../SettingsSection";
 import type { ExternalAgentMode } from "../SettingsHelpers";
 import { AUTO_DELETE_CHOICES } from "../../../../electron/services/chats/chat-auto-delete";
-import { APPROVAL_MODES, MODE_LABELS } from "../../../../electron/services/chats/approval-mode-words";
-
-const EXTERNAL_AGENT_MODES: ReadonlyArray<{ value: ExternalAgentMode; label: string }> = APPROVAL_MODES.map((value) => ({ value, label: MODE_LABELS[value] }));
+import { fullAutoLockedNote, modeChoices } from "../../../lib/approvalModes";
+import { useSettingsStore } from "../../../stores/settingsStore";
 
 export default function AiTab({ settings, setSettings, onClose }: TabProps) {
   const [showMcpSetup, setShowMcpSetup] = useState(false);
+  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
+  const externalMode = settings.external_agent_mode ?? "ask_for_changes";
 
   return (
     <div className="space-y-6">
@@ -27,6 +29,7 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
       <NewChatDefaults settings={settings} setSettings={setSettings} />
 
       <SettingsSection title="Chats">
+        <FullAutoSetting />
         <SettingsRow
           title="Name chats automatically"
           description="A small model on your own plan names each new chat from its first message."
@@ -82,17 +85,18 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
             <Select
               aria-label="External agent approval mode"
               width="sm"
-              value={settings.external_agent_mode ?? "ask_for_changes"}
+              value={externalMode}
               onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
             >
-              {EXTERNAL_AGENT_MODES.map((mode) => (
-                <option key={mode.value} value={mode.value}>
+              {modeChoices(externalMode, fullAutoAllowed).map((mode) => (
+                <option key={mode.value} value={mode.value} disabled={mode.disabled}>
                   {mode.label}
                 </option>
               ))}
             </Select>
           }
         >
+          {!fullAutoAllowed && <p className={HINT}>{fullAutoLockedNote(externalMode, "Allow it under Chats, above.")}</p>}
           {settings.allow_external_agents !== true && (
             <p data-cv-external-agents-off="" className={HINT}>
               External agents are turned off, so this mode applies to terminal chats only.

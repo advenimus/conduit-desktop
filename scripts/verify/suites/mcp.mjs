@@ -429,6 +429,26 @@ async function takeOver(ctx) {
   ctx.check(!(await pane()).includes('user-keys-while-watching'), 'the user\'s key presses never reach the shell while the agent drives');
   ctx.step('while the agent drives, the user only watches: IPC input refused, key presses go nowhere');
 
+  await agent.callTool('terminal_execute', { connection_id: shell, command: 'seq 1 400' });
+  const view = `[data-cv-driven-session="${shell}"] .xterm`;
+  const sliderTop = () => device.page.evaluate((v) => document.querySelector(`${v} .scrollbar.vertical .slider`)?.getBoundingClientRect().top ?? null, view);
+  await ui.waitFor(sliderTop, { timeoutMs: 10_000, label: 'the shell has output to scroll back through' });
+  const atEnd = await sliderTop();
+  const box = await device.page.evaluate((v) => document.querySelector(v).getBoundingClientRect().toJSON(), view);
+  await device.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await device.page.mouse.wheel(0, -2_000);
+  await ui.waitFor(async () => (await sliderTop()) < atEnd, { timeoutMs: 5_000, label: 'the wheel scrolls back while the agent drives' });
+  ctx.step('the user scrolls back through the output while the agent drives');
+
+  await agent.callToolRaw('terminal_send_keys', { connection_id: shell, keys: 'seq 1 400 | less\r' });
+  await ui.waitFor(async () => /(^|\n)\s*:\s*$/.test(await pane()), { timeoutMs: 10_000, label: 'less shows its first page' });
+  const firstPage = await pane();
+  await device.page.mouse.wheel(0, 2_000);
+  await ui.sleep(500);
+  ctx.checkEqual(await pane(), firstPage, 'the wheel never reaches a full-screen program while the agent drives');
+  await agent.callToolRaw('terminal_send_keys', { connection_id: shell, keys: 'q' });
+  ctx.step('the wheel moves nothing in a full-screen program the agent runs');
+
   await ui.clickText(device, 'Take over', { selector: `[data-cv-driven-session="${shell}"] [data-cv-session-driver] button` });
   await ui.waitFor(() => ui.exists(device, `[data-cv-driven-session="${shell}"] [data-cv-session-driver="user"]`), { timeoutMs: 10_000, label: 'the tab says the user has control' });
   const listed = (await ui.invoke(device, 'open_sessions_list')).find((s) => s.sessionId === shell);

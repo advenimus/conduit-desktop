@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import type { ConduitDb } from '../backend/conduit-db.js';
 import { cipherOfKey, resealedMemoryConfig } from '../memory/memory-seal.js';
 import { decrypt, encrypt } from './crypto.js';
 import { unwrapVEK } from './team-crypto.js';
+import { EARLIER_KEYS_UNREAD, KEY_CHANGED } from './team-key-check.js';
 import type { ConduitVault } from './vault.js';
 
 const ENTRY_COLUMNS = ['password_encrypted', 'private_key_encrypted', 'config_encrypted', 'tags_encrypted', 'totp_secret_encrypted'];
@@ -61,6 +63,54 @@ export async function rotationRows(db: ConduitDb, id: string, vault: ConduitVaul
   };
 }
 
+const KEY_MOVES_META = 'next_key_pairs';
+const KEY_MOVES_LABEL = 'conduit-next-vault-key-v1';
+
+/** A rotation this account sent from this computer: the saved copy may move from one key to the other. */
+interface KeyMove {
+  account: string;
+  from: string;
+  to: string;
+}
+
+const fingerprintOf = (key: Buffer) => crypto.createHash('sha256').update(KEY_MOVES_LABEL).update(key).digest('hex');
+const moveOf = (vault: ConduitVault, account: string, nextKey: Buffer): KeyMove =>
+  ({ account, from: fingerprintOf(vault.getEncryptionKey()), to: fingerprintOf(nextKey) });
+const sameMove = (a: KeyMove) => (b: KeyMove) => a.account === b.account && a.from === b.from && a.to === b.to;
+
+function keyMoves(vault: ConduitVault): KeyMove[] {
+  const sealed = vault.getDatabase().getMeta(KEY_MOVES_META);
+  if (!sealed) return [];
+  try {
+    return JSON.parse(decrypt(Buffer.from(sealed, 'base64'), vault.getEncryptionKey()).toString('utf8')) as KeyMove[];
+  } catch {
+    // Left over from before the copy moved to its present key.
+    return [];
+  }
+}
+
+function saveKeyMoves(vault: ConduitVault, moves: KeyMove[]): void {
+  const sealed = moves.length ? encrypt(Buffer.from(JSON.stringify(moves)), vault.getEncryptionKey()).toString('base64') : '';
+  vault.getDatabase().setMeta(KEY_MOVES_META, sealed);
+}
+
+/** Remembers a rotation in the saved copy, sealed with its present key, beside earlier tries whose outcome is unknown. */
+export function expectNextKey(vault: ConduitVault, account: string, nextKey: Buffer): void {
+  saveKeyMoves(vault, [...keyMoves(vault), moveOf(vault, account, nextKey)]);
+}
+
+/** The server did not take this rotation. Earlier tries stay. */
+export function forgetNextKey(vault: ConduitVault, account: string, nextKey: Buffer): void {
+  const refused = sameMove(moveOf(vault, account, nextKey));
+  saveKeyMoves(vault, keyMoves(vault).filter((move) => !refused(move)));
+}
+
+/** Moves the saved copy to its new key. No other try is accepted after that. */
+export function moveToNextKey(vault: ConduitVault, nextKey: Buffer): void {
+  vault.rekey(nextKey);
+  saveKeyMoves(vault, []);
+}
+
 interface Opening {
   db: ConduitDb;
   id: string;
@@ -71,21 +121,19 @@ interface Opening {
   assertCurrent(): void;
 }
 
-/** Other devices and a caller that lost the commit reply may still have a prior cache.
- * Verify current access first, then migrate in place, preserving pending edits and history. */
+/** Opens the saved copy with the vault's key. A copy made with another key stays as it is, except
+ * when this account sent that very change from this computer and lost the server's reply. */
 export async function openTeamCache(vault: ConduitVault, currentKey: Buffer, opening: Opening): Promise<void> {
   opening.assertCurrent();
-  try {
-    vault.unlockWithKey(currentKey);
-    return;
-  } catch (err) {
-    if (opening.version <= 1 || !(err instanceof Error) || err.message !== 'Invalid vault encryption key') throw err;
-  }
+  if (opensWith(vault, currentKey)) return;
   const { db, id, userId, privateDer, publicDer, version } = opening;
   const previous = await db.from('vault_key_wraps').select('*').eq('team_vault_id', id).eq('user_id', userId)
     .lt('key_version', version).order('key_version', { ascending: false });
   opening.assertCurrent();
-  if (previous.error || !previous.data) throw new Error('Unable to read the keys for your older vault cache. Reopen to try again.');
+  if (previous.error || !previous.data) {
+    console.warn('[team-vault] could not read the earlier keys', { code: previous.error?.code });
+    throw new Error(EARLIER_KEYS_UNREAD);
+  }
   for (const row of previous.data) {
     let key: Buffer;
     try {
@@ -95,20 +143,28 @@ export async function openTeamCache(vault: ConduitVault, currentKey: Buffer, ope
       continue;
     }
     try {
-      vault.unlockWithKey(key);
-    } catch (err) {
-      if (err instanceof Error && err.message === 'Invalid vault encryption key') continue;
-      throw err;
+      if (!opensWith(vault, key)) continue;
     } finally {
       key.fill(0);
     }
     try {
-      vault.rekey(currentKey);
+      if (!keyMoves(vault).some(sameMove(moveOf(vault, userId, currentKey)))) throw new Error(KEY_CHANGED);
+      moveToNextKey(vault, currentKey);
       return;
     } catch (err) {
       vault.lock();
       throw err;
     }
   }
-  throw new Error('The older vault cache could not be unlocked. Its local changes have been preserved.');
+  throw new Error(KEY_CHANGED);
+}
+
+function opensWith(vault: ConduitVault, key: Buffer): boolean {
+  try {
+    vault.unlockWithKey(key);
+    return true;
+  } catch (err) {
+    if (err instanceof Error && err.message === 'Invalid vault encryption key') return false;
+    throw err;
+  }
 }

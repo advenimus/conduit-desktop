@@ -6,6 +6,7 @@ import { useAuthStore } from "../../../stores/authStore";
 import { choiceFor } from "../../../lib/startup-vault";
 import { skipKeys, toastAutoUnlockOff, toastStartupCleared, toastStartupSet, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
+import { useUsesTeamVaults } from "../../../hooks/useUsesTeamVaults";
 import { toast } from "../../common/Toast";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { Button, Select, SettingsRow } from "../../ui";
@@ -18,8 +19,8 @@ interface StartupVaultSettingProps {
 const SEVERAL = "several";
 
 /** The select's value: "automatic", "hub", "p:<path>", "t:<team vault id>", or "several" for two or more vaults. */
-export function startupValue(list: readonly StartupItem[] | null, teamMember: boolean): string {
-  if (list === null) return teamMember ? "automatic" : "hub";
+export function startupValue(list: readonly StartupItem[] | null, teamChoices: boolean): string {
+  if (list === null) return teamChoices ? "automatic" : "hub";
   if (list.length === 0) return "hub";
   if (list.length > 1) return SEVERAL;
   const only = list[0];
@@ -43,7 +44,8 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
   const status = useStartupVaultStore((s) => s.status);
   const recentVaults = useVaultStore((s) => s.recentVaults);
   const teamVaults = useTeamStore((s) => s.teamVaults);
-  const { isTeamMember, authMode } = useAuthStore();
+  const authMode = useAuthStore((s) => s.authMode);
+  const usesTeamVaults = useUsesTeamVaults();
   const [confirm, setConfirm] = useState<{ value: string; oldNames: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -51,10 +53,10 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
     void useStartupVaultStore.getState().refresh();
   }, []);
 
-  const teamMember = isTeamMember && (authMode === "authenticated" || authMode === "cached");
+  const teamChoices = usesTeamVaults && (authMode === "authenticated" || authMode === "cached");
   const list = startupVaultsOf(status);
   const saved = savedPathsOf(status);
-  const value = startupValue(list, teamMember);
+  const value = startupValue(list, teamChoices);
   const startupPaths = (list ?? []).flatMap((v) => (v.kind === "personal" ? [v.path] : []));
   const personalPaths = [...recentVaults, ...startupPaths.filter((p) => !recentVaults.includes(p))];
   const labels = personalLabels(personalPaths);
@@ -120,7 +122,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
             title={`Hold ${skipKeys(status?.platform)} while Conduit starts to open no vault, once.`}
             width="md"
           >
-            {teamMember && <option value="automatic">Last team vault used</option>}
+            {teamChoices && <option value="automatic">Last team vault used</option>}
             {value === SEVERAL && (
               <option value={SEVERAL} disabled>
                 {`${list?.length ?? 0} vaults`}
@@ -136,7 +138,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
                 ))}
               </optgroup>
             )}
-            {teamMember && teamVaults.length > 0 && (
+            {teamChoices && teamVaults.length > 0 && (
               <optgroup label="Team vaults">
                 {teamVaults.map((t) => (
                   <option key={t.id} value={`t:${t.id}`}>

@@ -6,6 +6,7 @@ import { isChatId } from '../chats/chat-record.js';
 import { readEffort, usableEffort } from '../chats/chat-effort.js';
 import { chosenReach, readReach } from '../chats/vault-reach.js';
 import { savedMode, type ApprovalMode } from '../ai/approval-mode.js';
+import { FULL_AUTO_LOCKED } from '../ai/full-auto-lock.js';
 import { readTiming, type ScheduleTiming } from './schedule-timing.js';
 import type { ScheduledChat, ScheduledChatSetup } from './scheduled-view.js';
 
@@ -48,9 +49,10 @@ function timingOf(raw: unknown, now: number): ScheduleTiming {
 
 /**
  * A scheduled chat's setup as the window sends it; throws a message for the user. `reach` is "all" or
- * the ids of open vaults, named as `vaultName` names them now (null: not open).
+ * the ids of open vaults, named as `vaultName` names them now (null: not open). `mayFullAuto`: Full auto
+ * is allowed, or the scheduled chat being changed is already set to it.
  */
-export function scheduledInput(raw: unknown, vaultName: (vaultId: string) => string | null, now: number): ScheduledChatSetup {
+export function scheduledInput(raw: unknown, vaultName: (vaultId: string) => string | null, now: number, mayFullAuto: boolean): ScheduledChatSetup {
   const r = fieldsOf(raw);
   const name = nameOf(r.name);
   const instructions = instructionsOf(r.instructions);
@@ -58,6 +60,7 @@ export function scheduledInput(raw: unknown, vaultName: (vaultId: string) => str
   const model = r.model ?? null;
   if (!isModel(model)) throw new Error('No model was named.');
   if (!isMode(r.approvalMode)) throw new Error('That is not an approval mode.');
+  if (r.approvalMode === 'full_auto' && !mayFullAuto) throw new Error(FULL_AUTO_LOCKED);
   return {
     name,
     instructions,

@@ -27,7 +27,7 @@ export function parseVaultMenuAction(id: string | null): VaultMenuAction | null 
 }
 
 export interface VaultMenuContext {
-  /** The person may rename this team vault (a team admin, or its admin while it is in front). */
+  /** The person may rename this team vault (an admin of its team). */
   readonly canRenameTeamVault: boolean;
   /** The words for "show the file in the system's file manager". */
   readonly revealLabel: string;

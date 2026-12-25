@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const socketPath = vi.hoisted(() => ({ current: '' }));
 const appState = vi.hoisted(() => ({ current: null as unknown }));
-const settings = vi.hoisted(() => ({ allow_external_agents: true as boolean | undefined, external_agent_mode: 'full_auto' }));
+const settings = vi.hoisted(() => ({ allow_external_agents: true as boolean | undefined, external_agent_mode: 'full_auto', full_auto_allowed: true }));
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => appState.current } }));
@@ -81,6 +81,7 @@ function fakeVault() {
     isUnlocked: () => true,
     getFilePath: () => '/v/Work.conduit',
     runNonInteractive: <T>(fn: () => T) => fn(),
+    contentStamp: () => null,
     listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, ...r, updated_at: '2026-01-01T00:00:00.000Z' })),
     getEntry: (id: string) => ({ ...rows[id], id, private_key: null, notes: null }),
     getEntryMeta: (id: string) => {

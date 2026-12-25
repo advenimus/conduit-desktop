@@ -31,6 +31,12 @@ describe('the team audit log records who really acted', () => {
     expect((await logged(w)).map((r) => [r.actor_id, r.actor_email])).toEqual([[u('member'), 'member@plan.test'], [u('member'), '']]);
   });
 
+  it('a member\'s row carries the time the server got it, whatever the request says', async () => {
+    const w = await auditWorld();
+    await w.ok('member', audit('member', { created_at: '2020-01-01T00:00:00.000Z' }));
+    expect((await logged(w)).map((r) => r.created_at)).toEqual([w.nowIso]);
+  });
+
   it('the app writes only the actions it logs itself; the rest come from the server', async () => {
     const w = await auditWorld();
     await w.update('teams', { agent_trust_allowed: true }, [{ column: 'id', op: 'eq', value: u('team:acme') }]);

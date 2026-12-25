@@ -52,7 +52,7 @@ function setUp() {
   openVaults.open({ id: 'lin-personal', kind: 'personal', vault });
   const state = { openVaults, mcpConnections: new SessionRegistry(), sessionDrivers: { isTakenOver: () => false } };
   const queue = new ApprovalQueue();
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   const events: ChatEvent[] = [];
   const host = new CodexChats({
     install: () => findInstall('codex', { env, home, systemFolders: [] }),

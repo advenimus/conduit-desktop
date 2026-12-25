@@ -33,8 +33,9 @@ function setup(saving: { status: 'saved' | 'not_saved' | 'unreadable' } = { stat
     plan: { runsAllowed: async () => true },
   });
   const ipc = new FakeIpc();
-  registerScheduledHandlers({ scheduler, openVaultName: (id) => open[id] ?? null, now: () => NOW }, ipc);
-  return { ipc, host, open, scheduler };
+  const fullAuto = { allowed: true };
+  registerScheduledHandlers({ scheduler, openVaultName: (id) => open[id] ?? null, now: () => NOW, fullAutoAllowed: () => fullAuto.allowed }, ipc);
+  return { ipc, host, open, scheduler, fullAuto };
 }
 
 const setupFields = {
@@ -59,6 +60,23 @@ describe('scheduled chat IPC', () => {
     expect(((await ipc.invoke('scheduled_list')) as { saving: string }).saving).toBe('unreadable');
     await ipc.invoke('scheduled_start_over');
     expect(((await ipc.invoke('scheduled_list')) as { saving: string }).saving).toBe('saved');
+  });
+
+  it('while Full auto is locked, a scheduled chat already set to it can be renamed and keeps it, and none can be set to it', async () => {
+    const { ipc, scheduler, fullAuto } = setup();
+    await scheduler.start();
+    const LOCKED = 'Full auto is locked. Allow it in Settings, Chats and agents.';
+    const { scheduled: onFullAuto } = (await ipc.invoke('scheduled_create', { ...setupFields, approvalMode: 'full_auto' })) as { scheduled: { id: string } };
+    const { scheduled: asking } = (await ipc.invoke('scheduled_create', setupFields)) as { scheduled: { id: string } };
+    fullAuto.allowed = false;
+
+    await ipc.invoke('scheduled_update', { ...setupFields, id: onFullAuto.id, name: 'Nightly backup check', approvalMode: 'full_auto' });
+    await expect(ipc.invoke('scheduled_update', { ...setupFields, id: asking.id, approvalMode: 'full_auto' })).rejects.toThrow(LOCKED);
+    await expect(ipc.invoke('scheduled_create', { ...setupFields, approvalMode: 'full_auto' })).rejects.toThrow(LOCKED);
+
+    const { scheduled } = (await ipc.invoke('scheduled_list')) as Listed;
+    expect(scheduled.map((c) => [c.name, c.approvalMode])).toEqual([['Nightly backup check', 'full_auto'], ['Backup check', 'ask_for_changes']]);
+    scheduler.stop();
   });
 
   it('the user creates a scheduled chat in the app with no question, and it is listed', async () => {

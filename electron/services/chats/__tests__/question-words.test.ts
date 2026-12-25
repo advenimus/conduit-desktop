@@ -29,3 +29,32 @@ describe('the words of a secret question', () => {
     expect(questionWhy('normal', 'ask', { reason: 'command' })).toBe(questionWhy('normal', 'ask'));
   });
 });
+
+describe('the words of a question about a risky command', () => {
+  const DELETES = { type: 'tool_call', tool: 'terminal_execute', target: 'web-01', reason: 'deletes_files' } as const;
+
+  it('says what the command does, in every mode, and keeps the title of its tool', () => {
+    for (const mode of ['ask', 'ask_for_changes', 'full_auto'] as const) {
+      expect(questionWhy('always_ask', mode, DELETES)).toBe('This deletes files, so it always asks.');
+    }
+    expect(questionTitle(DELETES)).toBe('Run a command on web-01?');
+  });
+
+  it.each([
+    ['wipes_disk', 'This can wipe a disk, so it always asks.'],
+    ['deletes_data', 'This deletes data in a database, so it always asks.'],
+    ['destroys_infrastructure', 'This destroys infrastructure or Git history, so it always asks.'],
+    ['runs_hidden_code', 'This runs code it downloads or hides, so it always asks.'],
+    ['cuts_access', 'This can cut off access to the machine, so it always asks.'],
+    ['changes_users', 'This changes users or opens permissions, so it always asks.'],
+    ['stops_service', 'This stops a service or removes containers, so it always asks.'],
+    ['restarts', 'This restarts or shuts down the machine, so it always asks.'],
+    ['unreadable', 'Conduit cannot tell what this command runs, so it always asks.'],
+  ])('says it in its own words: %s', (reason, why) => {
+    expect(questionWhy('always_ask', 'full_auto', { ...DELETES, reason })).toBe(why);
+  });
+
+  it('says so when Conduit could not check the command', () => {
+    expect(questionWhy('always_ask', 'full_auto', { reason: 'not_checked' })).toBe('Conduit could not check this command, so it asks.');
+  });
+});

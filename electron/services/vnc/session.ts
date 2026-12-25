@@ -14,6 +14,7 @@ import { VncKeyboard, keyPlatform, type DomKey, type KeysymEvent } from './keybo
 import { clipboardCall } from '../rdp/clipboard-files.js';
 import type { VncConfig } from './login.js';
 import * as input from './input.js';
+import { followWindow, PictureDelivery, type ShowableWindow, type WindowEvents } from '../picture-delivery.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 export type { VncConfig } from './login.js';
@@ -27,7 +28,7 @@ export type VncSessionState =
   | 'disconnecting';
 
 /** The window a VNC session sends its frames to. */
-export interface VncWindow {
+export interface VncWindow extends ShowableWindow {
   isDestroyed(): boolean;
   webContents: { send(channel: string, ...args: unknown[]): void };
 }
@@ -53,6 +54,7 @@ export class VncSession {
   /** The clipboard text last sent to or taken from the server, so neither side hears it back. */
   private lastClipboard: string | null = null;
   private clipboardQueue: Promise<void> = Promise.resolve();
+  private readonly pictures = new PictureDelivery(() => this.liveWindow(), () => this.sendWholePicture());
 
   /** onEnded: the server or the network ended the session's connection. */
   constructor(id: string, config: VncConfig, getWindow: () => VncWindow | null = () => null, onEnded: () => void = () => {}) {
@@ -98,7 +100,7 @@ export class VncSession {
         throw new Error(CLOSED_WHILE_CONNECTING);
       }
       this._connection = connection;
-      this._connection.onScreenChange((areas) => this.sendAreas(areas));
+      this._connection.onScreenChange((areas) => this.pictures.change(() => this.sendAreas(areas)));
       this._connection.client.on('clipboard', (text) => this.serverClipboard(text));
       this._state = 'connected';
       console.log(`[VNC] Session ${this.id} connected: ${this.width}x${this.height} ${this._connection.client.name}`);
@@ -140,6 +142,21 @@ export class VncSession {
     return win && !win.isDestroyed() ? win : null;
   }
 
+  /** Whether the session's tab can be seen; one that comes into sight gets the whole current picture. */
+  setOnScreen(onScreen: boolean): void {
+    this.pictures.setTabOnScreen(onScreen);
+  }
+
+  /** The window shows again after it was in the tray or minimised. */
+  windowShown(): void {
+    this.pictures.windowShown();
+  }
+
+  /** For a session card, which shows the picture of a tab out of sight: true when a new one was sent. */
+  sendMissedPicture(): boolean {
+    return this.pictures.sendForCard();
+  }
+
   private sendAreas(areas: readonly Area[]): void {
     const win = this.liveWindow();
     const connection = this._connection;
@@ -153,11 +170,17 @@ export class VncSession {
     });
   }
 
-  /** The whole current picture, for a tab that opens or comes back into view. */
-  sendFullFrame(): void {
+  /** The whole current picture, for a tab whose canvas is empty; out of sight, only a session card brings it. */
+  fillEmptyCanvas(): void {
+    this.pictures.fillEmptyCanvas();
+  }
+
+  /** False when nothing was sent: no window is open, or the server has sent no picture yet. */
+  private sendWholePicture(): boolean {
     const connection = this._connection;
-    if (!connection || !connection.frame()) return;
+    if (!connection || !connection.frame() || !this.liveWindow()) return false;
     this.sendAreas([{ x: 0, y: 0, width: connection.width, height: connection.height }]);
+    return true;
   }
 
   getInfo(): VncSessionInfo {
@@ -295,6 +318,11 @@ export class VncSessionManager implements EndsSessions {
   private readonly ends = new SessionEnds();
 
   constructor(private readonly getWindow: () => VncWindow | null = () => null) {}
+
+  /** The main window opened: its tabs catch up whenever it shows again. */
+  watchMainWindow(win: WindowEvents): void {
+    followWindow(win, () => this._sessions.values());
+  }
 
   get(id: string): VncSession | undefined {
     return this._sessions.get(id);

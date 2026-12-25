@@ -41,6 +41,7 @@ function deps(): TrustDeps {
       w.writes.push([...records]);
       w.records = [...records];
     },
+    endKept: () => {},
     now: () => NOW,
     accountId: () => w.account,
     teamTrustAllowed: (vaultId) => {

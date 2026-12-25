@@ -15,7 +15,7 @@ export const OLDEST_VERSIONS: Record<ProviderProgram, string> = {
   codex: '0.173.0',
 };
 
-/** tested: from the oldest supported version up to a recorded one; too-old: no chat starts; newer: chats start with a note; unknown: unreadable. */
+/** tested: from the oldest supported version up to a recorded one; too-old: no chat starts; newer: chats start as usual, Settings says so; unknown: unreadable, chats start with a note. */
 export type VersionJudgement = 'tested' | 'too-old' | 'newer' | 'unknown';
 
 export function readVersion(output: string): string | null {

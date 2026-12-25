@@ -23,7 +23,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { safeStorage } from 'electron';
 import { getDataDir } from '../env-config.js';
-import { openSecret, sealSecret, secureStoreAvailable } from '../secure-store/secure-store.js';
+import { openSecret, sealSecret, secureStoreAvailable, secureStoreBusy } from '../secure-store/secure-store.js';
+import { overwriteFileAtomic } from '../sync/paths.js';
 import { biometricFilePath, moveKeyFile, removeAllKeyFiles } from './biometric-keys.js';
 import { BiometricCancelledError, type BiometricGate } from './biometric-gate.js';
 import { windowsHelloGate } from './windows-hello.js';
@@ -52,7 +53,8 @@ export interface BiometricService {
 
   /**
    * One prompt, then the stored password of each vault named, by key. A vault with no entry, or
-   * one that cannot be read, is left out. Rejects if the user cancels or biometric fails.
+   * one that cannot be read, is left out. Rejects if the user cancels, biometric fails, or the OS
+   * secure store gave no key at this start.
    */
   retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>>;
 
@@ -218,6 +220,10 @@ const macTouchIdGate: BiometricGate = {
 
 // -- Gated implementation: the OS prompt, then the password sealed by the OS secure store --
 
+const RESTART_FOR_KEY_STORE = "This computer's secure storage is not available right now. Quit Conduit and open it again, or unlock with your password.";
+
+type StoredPassword = { kind: 'ok'; password: string } | { kind: 'busy' } | { kind: 'removed' };
+
 class GatedBiometricService implements BiometricService {
   constructor(private readonly gate: BiometricGate) {}
 
@@ -245,7 +251,7 @@ class GatedBiometricService implements BiometricService {
 
     const encrypted = await sealSecret(safeStorage, masterPassword);
     ensureBiometricDir();
-    fs.writeFileSync(getEncFilePath(vaultKey), encrypted);
+    overwriteFileAtomic(getEncFilePath(vaultKey), encrypted);
   }
 
   async retrievePassword(vaultKey: string, reason: string): Promise<string> {
@@ -256,9 +262,10 @@ class GatedBiometricService implements BiometricService {
     }
 
     await this.promptOrThrow(reason);
-    const password = await this.openStored(vaultKey);
-    if (password === null) throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
-    return password;
+    const stored = await this.openStored(vaultKey);
+    if (stored.kind === 'busy') throw new Error(RESTART_FOR_KEY_STORE);
+    if (stored.kind === 'removed') throw new Error('Stored biometric credential is corrupted. Please unlock with your password.');
+    return stored.password;
   }
 
   async retrievePasswords(vaultKeys: readonly string[], reason: string): Promise<Map<string, string>> {
@@ -267,8 +274,10 @@ class GatedBiometricService implements BiometricService {
     await this.promptOrThrow(reason);
     const out = new Map<string, string>();
     for (const key of stored) {
-      const password = await this.openStored(key);
-      if (password !== null) out.set(key, password);
+      const entry = await this.openStored(key);
+      // One key opens every entry, so the rest would fail the same way.
+      if (entry.kind === 'busy') throw new Error(RESTART_FOR_KEY_STORE);
+      if (entry.kind === 'ok') out.set(key, entry.password);
     }
     return out;
   }
@@ -284,16 +293,21 @@ class GatedBiometricService implements BiometricService {
     }
   }
 
-  /** Only after a prompt succeeded. A corrupted entry is removed so the user isn't stuck; null then. */
-  private async openStored(vaultKey: string): Promise<string | null> {
+  /** Only after a prompt succeeded. A corrupted entry is removed so the user isn't stuck; one the OS store has no key for in this run is kept. */
+  private async openStored(vaultKey: string): Promise<StoredPassword> {
     const filePath = getEncFilePath(vaultKey);
     try {
       const encrypted = fs.readFileSync(filePath);
-      return await openSecret(safeStorage, encrypted, (sealed) => fs.writeFileSync(filePath, sealed));
+      const password = await openSecret(safeStorage, encrypted, (sealed) => overwriteFileAtomic(filePath, sealed));
+      return { kind: 'ok', password };
     } catch (err) {
+      if (secureStoreBusy(err)) {
+        console.warn('[biometric] the OS secure store gave no key at this start; the stored password is kept');
+        return { kind: 'busy' };
+      }
       console.warn('[biometric] the OS secure store could not open a stored password; it is removed', { name: err instanceof Error ? err.name : 'Error' });
       this.removePassword(vaultKey);
-      return null;
+      return { kind: 'removed' };
     }
   }
 

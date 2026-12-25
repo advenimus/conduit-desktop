@@ -34,6 +34,11 @@ describe('the live verify docs match the suites', () => {
     expect(read('.claude/skills/verify/SKILL.md')).toContain(`${total} scenarios`);
   });
 
+  it('the full-run skill has Pending lines only while a scenario is pending', () => {
+    const anyPending = suites.some((s) => s.scenarios.some((sc) => sc.pending));
+    expect(/^- Pending:/m.test(read('.claude/skills/verify/SKILL.md'))).toBe(anyPending);
+  });
+
   for (const [skill, ids] of Object.entries(SKILLS)) {
     it(`${skill} names each of its scenarios and marks none pending that runs`, () => {
       const text = read(`.claude/skills/${skill}/SKILL.md`);

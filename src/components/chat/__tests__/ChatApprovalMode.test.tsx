@@ -1,6 +1,6 @@
 /** Each chat has an approval mode, shown and changed in its header; a new chat starts in the mode used last. */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -17,6 +17,7 @@ vi.mock("../../../lib/electron", () => ({
 import { inTranscript } from "./inTranscript";
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
+import { useSettingsStore } from "../../../stores/settingsStore";
 import { newTranscript } from "../../../lib/chatEvents";
 
 const initial = useChatStore.getState();
@@ -55,6 +56,53 @@ beforeEach(() => {
     return undefined;
   });
   useChatStore.setState(initial, true);
+  useSettingsStore.setState({ fullAutoAllowed: true });
+});
+
+describe("Full auto while it is locked", () => {
+  const settingsOpened = vi.fn();
+  const onSettings = (e: Event) => settingsOpened((e as CustomEvent).detail);
+
+  beforeEach(() => {
+    settingsOpened.mockReset();
+    document.addEventListener("conduit:settings", onSettings);
+    useSettingsStore.setState({ fullAutoAllowed: false });
+    useChatStore.setState({ chatId: "chat-1", transcript: { ...newTranscript("claude", null, "ask"), messages: [{ role: "user", id: "m0", text: "hi" }] } });
+  });
+
+  afterEach(() => document.removeEventListener("conduit:settings", onSettings));
+
+  it("is in the menu with the reason, is not one of the modes to pick, and opens the setting that allows it", async () => {
+    render(<ChatView />);
+    fireEvent.click(modeControl()!);
+    await screen.findByRole("menu", { name: "Approval mode" });
+    expect(menuItems().map((i) => i.getAttribute("data-cv-chat-mode-option"))).toEqual(["ask", "ask_for_changes"]);
+
+    const locked = screen.getByRole("menuitem", { name: "Full auto, locked" });
+    expect(locked).toHaveTextContent("Locked. Allow it in Settings, Chats and agents.");
+    fireEvent.click(locked);
+    expect(settingsOpened).toHaveBeenCalledWith({ tab: "ai/agent" });
+    expect(invoke).not.toHaveBeenCalledWith("chat_set_approval_mode", expect.anything());
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("shows a chat that was in it as Ask for changes, and lets the user pick that mode for good", async () => {
+    useChatStore.setState((s) => ({ transcript: { ...s.transcript, approvalMode: "full_auto" } }));
+    render(<ChatView />);
+    expect(currentMode()).toBe("ask_for_changes");
+    fireEvent.click(modeControl()!);
+    await screen.findByRole("menu", { name: "Approval mode" });
+    expect(menuItems().map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+    fireEvent.click(menuItems()[1]);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("chat_set_approval_mode", { chatId: "chat-1", mode: "ask_for_changes" }));
+  });
+
+  it("does not say that a new chat acts without asking", async () => {
+    useChatStore.setState({ chatId: null, transcript: newTranscript("claude", null, "full_auto") });
+    render(<ChatView />);
+    await waitFor(() => expect(currentMode()).toBe("ask_for_changes"));
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
 });
 
 describe("the approval mode of a new chat", () => {
@@ -117,6 +165,42 @@ describe("the approval mode of a new chat", () => {
   });
 });
 
+describe("Full auto locked and allowed again while the window is open", () => {
+  const lockedAndAllowedAgain = () =>
+    act(() => {
+      useSettingsStore.setState({ fullAutoAllowed: false });
+      useSettingsStore.setState({ fullAutoAllowed: true });
+    });
+
+  it("leaves a new chat that was in it, not sent yet, in Ask for changes", async () => {
+    render(<ChatView />);
+    await waitFor(() => expect(modeControl()).not.toBeNull());
+    await chooseMode("Full auto");
+    lockedAndAllowedAgain();
+    expect(currentMode()).toBe("ask_for_changes");
+    await typeAndSend("hello");
+    expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "claude", approvalMode: "ask_for_changes" });
+  });
+
+  it("starts the next new chat in Ask for changes, though the last chat used it", async () => {
+    render(<ChatView />);
+    await waitFor(() => expect(modeControl()).not.toBeNull());
+    await chooseMode("Full auto");
+    await typeAndSend("hello");
+    lockedAndAllowedAgain();
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await waitFor(() => expect(currentMode()).toBe("ask_for_changes"));
+  });
+
+  it("leaves a new chat in the mode picked when that is another one", async () => {
+    render(<ChatView />);
+    await waitFor(() => expect(modeControl()).not.toBeNull());
+    await chooseMode("Ask");
+    lockedAndAllowedAgain();
+    expect(currentMode()).toBe("ask");
+  });
+});
+
 describe("the approval mode of an open chat", () => {
   beforeEach(() => {
     useChatStore.setState({ chatId: "chat-1", transcript: { ...newTranscript("claude", null, "ask"), messages: [{ role: "user", id: "m0", text: "hi" }] } });
@@ -156,7 +240,7 @@ describe("the approval mode of an open chat", () => {
     expect(menuItems().map((i) => i.textContent)).toEqual([
       "AskEvery action needs your OK, even looking.",
       "Ask for changesLooking is free. Changing things needs your OK.",
-      "Full autoActs freely. Still asks before showing a secret, deleting an entry, or typing a secret somewhere else.",
+      "Full autoActs freely. Still asks before running a risky command, showing a secret, deleting an entry, or typing a secret somewhere else.",
     ]);
     expect(menuItems().map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(menuItems()[0].querySelector("svg")).not.toBeNull();

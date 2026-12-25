@@ -64,7 +64,7 @@ const OVERLAYS: ReadonlyArray<readonly [flag: string, element: () => ReactElemen
   ["teamVaultToUnlock", () => <TeamVaultUnlock teamVaultId="tv-1" vaultName="Ops" onSuccess={noop} onCancel={noop} />],
   ["editingEntryId", () => <EntryDialog editingEntryId="e-1" onClose={noop} />],
   ["editingFolderId", () => <FolderDialog editingFolderId="f-1" onClose={noop} />],
-  ["pendingDeviceAuth", () => <DeviceAuthApprovalDialog requestId="r-1" deviceName="iPhone" onClose={noop} />],
+  ["pendingDeviceAuth", () => <DeviceAuthApprovalDialog remainingMs={600_000} requestId="r-1" deviceName="iPhone" onClose={noop} />],
   ["showVaultSettings", () => <VaultSettingsDialog initialTab="members" onClose={noop} />],
   ["showExportDialog", () => <ExportDialog onClose={noop} />],
   ["showVaultImportDialog", () => <VaultImportDialog onClose={noop} />],

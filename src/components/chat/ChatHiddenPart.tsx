@@ -65,7 +65,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
       <InlineNote
         icon="rewind"
         action={
-          <Button size="sm" variant="ghost" icon={shown ? "eyeOff" : "eye"} onClick={() => setShown(!shown)}>
+          <Button size="sm" variant="ghost" icon={shown ? "eyeOff" : "eye"} aria-expanded={shown} onClick={() => setShown(!shown)}>
             {shown ? "Hide it" : "Show hidden part"}
           </Button>
         }

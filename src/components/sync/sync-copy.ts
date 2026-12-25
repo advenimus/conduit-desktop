@@ -1,7 +1,9 @@
 import type {
   DeviceLimit,
   LocalNotice,
+  PendingVault,
   SyncPauseReason,
+  SyncStateResponse,
   SyncStatus,
   TakeoverHolder,
   VaultOwnership,
@@ -15,6 +17,16 @@ const DAY_MS = 24 * HOUR_MS;
 
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Vaults whose changes can't leave this device because sync is off here (5.11). */
+export function unsyncedVaults(state: SyncStateResponse | null): readonly PendingVault[] {
+  return state && !state.enabled ? state.pendingVaults : [];
+}
+
+export function unsyncedText(p: PendingVault): string {
+  const name = (p.fileName ?? (p.sharedPath ? baseName(p.sharedPath) : "a vault")).replace(/\.conduit$/i, "");
+  return `Changes to '${name}' exist only on this device.`;
 }
 
 /** "20 seconds ago", "5 minutes ago", "3 hours ago", else a short date. */

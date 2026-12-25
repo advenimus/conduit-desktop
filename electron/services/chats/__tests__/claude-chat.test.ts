@@ -231,13 +231,13 @@ describe("the chat's start and end", () => {
     expect(released).toEqual([]);
   });
 
-  it('passes on the install check note about an untested version before the first message', async () => {
+  it('passes on the install check note before the first message', async () => {
     const fake = fakeQuery();
-    const newer = { ...USER_INSTALL, note: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335).' };
-    const { chat, events } = chatWith(fake, { findInstall: async () => newer });
+    const noted = { ...USER_INSTALL, note: 'Conduit could not read the Claude Code version' };
+    const { chat, events } = chatWith(fake, { findInstall: async () => noted });
     await chat.send('hi');
     expect(events.slice(0, 2)).toEqual([
-      { type: 'notice', text: 'Claude Code 2.2.0 is newer than the version Conduit was tested with (2.1.335).' },
+      { type: 'notice', text: 'Conduit could not read the Claude Code version' },
       { type: 'user_message', text: 'hi', id: expect.any(String) },
     ]);
   });
@@ -361,7 +361,7 @@ describe('stopping a reply', () => {
 describe("the chat's tool calls ask the user", () => {
   type CanUse = (name: string, input: unknown, opts: unknown) => Promise<Record<string, unknown>>;
   const askOpts = (toolUseID: string) => ({ signal: new AbortController().signal, suggestions: [], toolUseID });
-  const covers = (passes: ToolCallPasses, token: string) => passes.covers(token, { tool: 'echo', toolClass: 'always-ask', vaultId: 'vault-a', targetId: null });
+  const covers = (passes: ToolCallPasses, token: string) => passes.covers(token, { tool: 'echo', toolClass: 'always-ask', vaultId: 'vault-a', targetId: null, riskyText: null, inputs: 0 });
 
   function asking(fake: FakeQuery) {
     const queue = new ApprovalQueue();

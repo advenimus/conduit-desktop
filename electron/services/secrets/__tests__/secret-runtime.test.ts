@@ -27,6 +27,7 @@ const vault: ResolverVault & ScrubVault = {
     return { id, name: c.name, username: c.username, password: c.password, totp_secret: c.totp_secret, totp_algorithm: null, totp_digits: null, totp_period: null };
   },
   getEntry: (id) => ({ password: creds[id].password, private_key: null }),
+  contentStamp: () => null,
   listEntries: () => Object.entries(creds).map(([id, c]) => ({ id, name: c.name, entry_type: c.entry_type, config: c.config, updated_at: '2026-10-01T00:00:00.000Z' })),
 };
 

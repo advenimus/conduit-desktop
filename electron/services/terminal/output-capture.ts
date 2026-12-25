@@ -1,3 +1,4 @@
+import { HIDE_NOTHING, ROOM_FOR_SECRET } from '../secrets/hide-secrets.js';
 import { toPlainText } from './ansi.js';
 
 export interface CapturedOutput {
@@ -5,6 +6,8 @@ export interface CapturedOutput {
   truncated: boolean;
   omittedLines: number;
 }
+
+const lineEnds = (text: string): number => text.split('\n').length - 1;
 
 /**
  * Keeps the first `headMax` and last `tailMax` characters of a stream so a
@@ -23,32 +26,31 @@ export class OutputCapture {
 
   append(text: string): void {
     let rest = text;
-    if (this.head.length < this.headMax) {
-      const room = this.headMax - this.head.length;
+    const room = this.headMax + ROOM_FOR_SECRET - this.head.length;
+    if (room > 0) {
       this.head += rest.slice(0, room);
       rest = rest.slice(room);
     }
     if (!rest) return;
     this.tail += rest;
-    if (this.tail.length > this.tailMax * 2) this.dropTail(this.tail.length - this.tailMax);
+    const kept = this.tailMax + ROOM_FOR_SECRET;
+    if (this.tail.length > kept * 2) this.dropTail(this.tail.length - kept);
   }
 
-  render(): CapturedOutput {
-    if (this.tail.length > this.tailMax) this.dropTail(this.tail.length - this.tailMax);
-    if (this.omittedChars === 0) {
-      return { text: toPlainText(this.head + this.tail), truncated: false, omittedLines: 0 };
-    }
+  render(hide = HIDE_NOTHING): CapturedOutput {
+    const whole = this.omittedChars === 0;
+    const first = hide(toPlainText(whole ? this.head + this.tail : this.head));
+    if (whole && first.length <= this.headMax + this.tailMax) return { text: first, truncated: false, omittedLines: 0 };
+    const last = whole ? first : hide(toPlainText(this.tail));
+    // Where the text was cut on the way in, a part of a secret may be left: it lies in the room kept there.
+    const roomIn = (end: string) => (whole ? 0 : toPlainText(end).length);
+    const headPart = first.slice(0, Math.max(0, Math.min(this.headMax, first.length - roomIn(this.head.slice(-ROOM_FOR_SECRET)))));
+    const tailPart = last.slice(Math.max(roomIn(this.tail.slice(0, ROOM_FOR_SECRET)), last.length - this.tailMax));
     // Cut back to whole lines on both sides of the gap.
-    const headEnd = this.head.lastIndexOf('\n') + 1 || this.head.length;
-    const tailStart = this.tail.indexOf('\n') + 1;
-    const omittedLines = this.omittedLines + (tailStart > 0 ? 1 : 0);
-    const head = toPlainText(this.head.slice(0, headEnd)).replace(/\n$/, '');
-    const tail = toPlainText(this.tail.slice(tailStart));
-    return {
-      text: `${head}\n[... ${omittedLines} lines omitted ...]\n${tail}`,
-      truncated: true,
-      omittedLines,
-    };
+    const head = headPart.slice(0, headPart.lastIndexOf('\n') + 1 || headPart.length);
+    const tail = tailPart.slice(tailPart.indexOf('\n') + 1);
+    const omittedLines = this.omittedLines + lineEnds(first) + (whole ? 0 : lineEnds(last)) - lineEnds(head) - lineEnds(tail);
+    return { text: `${head.replace(/\n$/, '')}\n[... ${omittedLines} lines omitted ...]\n${tail}`, truncated: true, omittedLines };
   }
 
   private dropTail(count: number): void {

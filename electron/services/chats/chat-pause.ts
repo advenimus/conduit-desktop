@@ -108,7 +108,8 @@ export function endedInError(events: readonly ChatEvent[]): boolean | null {
 }
 
 function openQuestions(reply: readonly ChatEvent[]): PausedQuestion[] {
-  const settled = new Set(reply.flatMap((e) => (e.type === 'question_answered' || e.type === 'question_taken_down' ? [e.id] : [])));
+  // A question that went away only because its chat closed was never answered.
+  const settled = new Set(reply.flatMap((e) => (e.type === 'question_answered' || (e.type === 'question_taken_down' && e.reason !== 'chat_closed') ? [e.id] : [])));
   return reply.flatMap((e) => {
     if (e.type !== 'question' || settled.has(e.id)) return [];
     const { type: _type, ...question } = e;

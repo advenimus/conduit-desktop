@@ -127,6 +127,20 @@ afterEach(() => {
 });
 
 describe("the menu of a vault row in the Vaults panel", () => {
+  it("offers Rename for a team vault only to an admin of its team, as the server allows", async () => {
+    const front = { ...REPORT, activeId: "tv-north" };
+    await setup(front);
+    const renames = async (state: object) => {
+      act(() => useTeamStore.setState(state as never));
+      await rightClick("Northwind IT");
+      return menuIds().includes("rename");
+    };
+    expect(await renames({ myRole: "admin" })).toBe(true);
+    expect(await renames({ myRole: "member", myVaultRole: "admin" })).toBe(false);
+    expect(await renames({ myRole: null, myVaultRole: "admin" })).toBe(false);
+    expect(await renames({ team: { id: "t2" }, myRole: "admin", myVaultRole: "admin" })).toBe(false);
+  });
+
   it("opens on right-click with the items of that row", async () => {
     await setup();
     await rightClick("Clients");
@@ -187,13 +201,13 @@ describe("the menu of a vault row in the Vaults panel", () => {
     expect(names()).toContainEqual(["Home lab", "locked"]);
   });
 
-  it("shows the startup connect error in the no-vault block, and Retry connects the team vault again", async () => {
+  it("shows the startup connect error above the no-vault block, and Retry connects the team vault again", async () => {
     await setup({ activeId: null, vaults: [] });
     expect(document.querySelector("[data-cv-auto-connect-error]")).toBeNull();
     act(() => useVaultStore.setState({ autoConnectError: "Could not reach the server" }));
     const error = document.querySelector<HTMLElement>("[data-cv-auto-connect-error]")!;
     expect(within(error).getByText("Could not reach the server")).toBeTruthy();
-    expect(error.closest("[data-cv-no-vault]")).toBeTruthy();
+    expect(error.compareDocumentPosition(document.querySelector("[data-cv-no-vault]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => {
       fireEvent.click(within(error).getByRole("button", { name: "Retry" }));
     });
@@ -307,5 +321,18 @@ describe("the menu of a vault row in the Vaults panel", () => {
     act(() => useVaultStore.setState({ hiddenTeamVaults: ["tv-birch", "tv-north"] }));
     expect(names().map(([n]) => n)).not.toContain("Birchwood Clinic");
     expect(names()).toContainEqual(["Northwind IT", "open"]);
+  });
+});
+
+describe("when the team vaults could not be read", () => {
+  it("says so once, with an open vault or with none, unless the startup vault's own error does", async () => {
+    await setup();
+    act(() => useTeamStore.setState({ teamVaults: [], teamVaultsFailed: true }));
+    expect(screen.getAllByText("Couldn't load your team vaults.")).toHaveLength(1);
+    act(() => useVaultStore.setState({ openVaults: [], activeVaultId: null }));
+    expect(screen.getAllByText("Couldn't load your team vaults.")).toHaveLength(1);
+    act(() => useVaultStore.setState({ autoConnectError: "Conduit couldn't reconnect to your team vault." }));
+    expect(screen.queryByText("Couldn't load your team vaults.")).toBeNull();
+    act(() => useTeamStore.setState({ teamVaultsFailed: false }));
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Whether a team admin allows agent trust for a team vault. The answer comes from the server's
  * team rows read as the signed-in user; until the app has read them for that account, every team
- * vault is treated as not allowed. The server lists a team's vaults only to its members, so a vault
+ * vault is treated as not allowed. The server lists a team vault only to people who may reach it, so one
  * missing from rows read for this account is one the account no longer reaches (gone).
  */
 

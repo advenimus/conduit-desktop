@@ -3,6 +3,7 @@ import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
 import {
   applyChatEvent,
   applyChatEvents,
+  endedUnlessLive,
   CHAT_EVENT_CHANNEL,
   newTranscript,
   type AgentBlock,
@@ -11,6 +12,7 @@ import {
   type ChatEventEnvelope,
   type ChatProvider,
   type ChatTranscript,
+  type LiveChatEvent,
   type VaultReach,
   withoutScreenshots,
 } from "../lib/chatEvents";
@@ -18,7 +20,8 @@ import { reachArg } from "../lib/chatReach";
 import { defaultEffortFor, effortsFor, startingChoice, type ChatContext, type ChatDefaults, type ChatEffort } from "../lib/chatContext";
 import { useSettingsStore } from "./settingsStore";
 import { useTerminalChatStore } from "./terminalChatStore";
-import { APPROVAL_MODES } from "../lib/approvalModes";
+import { holdWords } from "./chatWords";
+import { APPROVAL_MODES, modeUnderLock } from "../lib/approvalModes";
 import { pausedChat, type PausedChat } from "../lib/chatPause";
 
 /** The asset a new chat is about, with the vault it is in. */
@@ -51,7 +54,7 @@ type ReadChat = Omit<NonNullable<LatestSavedChat["chat"]>, "seq">;
 export function savedTranscript(chat: ReadChat): ChatTranscript {
   const folded = applyChatEvents(newTranscript(chat.provider), chat.events);
   const noted = chat.skipped > 0 ? applyChatEvent(folded, { type: "notice", text: UNREAD_PART }) : folded;
-  return chat.live ? noted : applyChatEvent(noted, { type: "ended" });
+  return endedUnlessLive(noted, chat.live);
 }
 
 /** What a saved chat that Conduit closed while it was working says, when it can carry on; null otherwise. */
@@ -186,12 +189,21 @@ function nextProvider(shown: ChatProvider, defaults = chatDefaults()): ChatProvi
 }
 
 /** Events after which the chat list may have changed. */
-const LIST_EVENTS: ReadonlySet<ChatEvent["type"]> = new Set(["user_message", "turn_ended", "ended", "paused"]);
+const LIST_EVENTS: ReadonlySet<LiveChatEvent["type"]> = new Set(["user_message", "turn_ended", "ended", "paused", "continued"]);
 
 /** The parked chats with the shown one added, unless it is a new chat or ended (its saved file has it). */
 function parkShown(s: ChatState): Record<string, ChatSlot> {
   if (s.chatId === null || (s.transcript.ended && s.pending === null)) return s.parked;
   return { ...s.parked, [s.chatId]: { transcript: s.transcript, pending: s.pending, sendError: s.sendError } };
+}
+
+/** Names the unsent text of a chat that has not started. */
+export const NEW_CHAT_DRAFT = "new";
+
+/** Unsent text goes along when a chat gets its id, or loses it because it did not start. */
+function moveDraft(drafts: Record<string, string>, from: string, to: string): Record<string, string> {
+  const { [from]: text, ...others } = drafts;
+  return text === undefined ? drafts : { ...others, [to]: text };
 }
 
 function without(parked: Record<string, ChatSlot>, chatId: string): Record<string, ChatSlot> {
@@ -257,7 +269,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       unstarted = newTranscript(provider, model, approvalMode, reach, effort, memoryOff);
       const slot: ChatSlot = { transcript: unstarted, pending: text, sendError: null };
       const started = chatId;
-      if (stillShown()) set({ chatId: started, ...slot });
+      if (stillShown()) set((s) => ({ chatId: started, ...slot, composerDrafts: moveDraft(s.composerDrafts, NEW_CHAT_DRAFT, started) }));
       else set((s) => ({ parked: { ...s.parked, [started]: slot } }));
     }
     const target = chatId;
@@ -354,6 +366,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   newChat: async () => {
+    words.releaseAll();
     useTerminalChatStore.getState().show(null);
     const defaults = chatDefaults();
     set((s) => ({
@@ -370,6 +383,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   openChat: async (chatId) => {
+    words.releaseAll();
     useTerminalChatStore.getState().show(null);
     if (get().chatId === chatId) return;
     const parked = parkShown(get());
@@ -412,6 +426,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   forget: (chatId) => {
+    words.releaseAll();
     set((s) => ({
       parked: without(s.parked, chatId),
       ...(s.chatId === chatId
@@ -471,6 +486,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   followAccount: (next, ended) => {
+    words.releaseAll();
     if (!ended) {
       set({ account: next });
       return;
@@ -509,16 +525,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
       updateSlot(chatId, { sendError: errorText(err) });
       return false;
     }
-    // An ended chat out of sight is not parked; opening it again reads it as running here.
-    set((s) =>
-      s.chatId === chatId ? { activity: s.activity + 1, paused: null, transcript: { ...s.transcript, ended: false } } : { activity: s.activity + 1 },
-    );
+    // Its events say whether the chat is open: `continued` came before this answer, and a lock may have come since.
+    set((s) => ({ activity: s.activity + 1 }));
     return true;
   },
 
   dropContext: () => set({ context: null }),
 
   dropScreenshots: () => {
+    words.releaseAll();
     for (const read of savedReads) read.screenshotsDropped = true;
     set((s) => slotsWithoutScreenshots(s, () => true));
   },
@@ -539,7 +554,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         transcript: applyChatEvent(s.transcript, event),
         pending: took ? null : s.pending,
         context: took ? null : s.context,
-        ...(lockPaused ? { paused: pausedChat([event]) } : {}),
+        ...(lockPaused ? { paused: pausedChat([event]) } : event.type === "continued" ? { paused: null } : {}),
       }));
       return;
     }
@@ -581,8 +596,20 @@ function followDefaults(before: ChatDefaults, after: ChatDefaults): void {
   useChatStore.setState({ transcript: next, ...(provider !== t.provider ? { providerCarried: false, sendError: null } : {}) });
 }
 
+/** Full auto was locked: new chats leave it for good, so allowing it again does not put them back in it. */
+function leaveFullAuto(): void {
+  useChatStore.setState((s) => {
+    const mode = s.transcript.approvalMode;
+    return {
+      ...(s.lastMode !== null ? { lastMode: modeUnderLock(s.lastMode, false) } : {}),
+      ...(s.chatId === null && mode !== null ? { transcript: { ...s.transcript, approvalMode: modeUnderLock(mode, false) } } : {}),
+    };
+  });
+}
+
 useSettingsStore.subscribe((state, prev) => {
   if (JSON.stringify(state.chatDefaults) !== JSON.stringify(prev.chatDefaults)) followDefaults(prev.chatDefaults, state.chatDefaults);
+  if (prev.fullAutoAllowed && !state.fullAutoAllowed) leaveFullAuto();
 });
 
 /** Reads the mode used last; a new chat shown with no mode yet is put in it, and its transcript before and after is returned. */
@@ -621,6 +648,7 @@ interface SavedRead {
 const savedReads = new Set<SavedRead>();
 
 function catchEvents(chatId: string | null): SavedRead {
+  words.releaseAll();
   const read: SavedRead = { chatId, caught: [], screenshotsDropped: false };
   savedReads.add(read);
   return read;
@@ -673,7 +701,9 @@ function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
 function dropUnstarted(chatId: string, draft: ChatTranscript, sendError: string): void {
   invoke("chat_close", { chatId }).catch((err) => console.warn("[chat] could not close a chat that did not start:", err));
   useChatStore.setState((s) =>
-    s.chatId === chatId ? { chatId: null, transcript: draft, sendError, pending: null } : { parked: without(s.parked, chatId) },
+    s.chatId === chatId
+      ? { chatId: null, transcript: draft, sendError, pending: null, composerDrafts: moveDraft(s.composerDrafts, chatId, NEW_CHAT_DRAFT) }
+      : { parked: without(s.parked, chatId) },
   );
 }
 
@@ -721,7 +751,30 @@ export function chatDrafts(account: string | null) {
   };
 }
 
+let paneOnScreen = true;
+
+const words = holdWords(
+  (envelope) => useChatStore.getState().receive(envelope),
+  (chatId) => paneOnScreen && chatId === useChatStore.getState().chatId,
+);
+
+/** The chat pane came on screen or left it; one that comes back shows every word at once. */
+export function chatPaneOnScreen(onScreen: boolean): void {
+  if (onScreen === paneOnScreen) return;
+  paneOnScreen = onScreen;
+  if (onScreen) words.releaseAll();
+}
+
 /** Feeds the store from the main process; call once while the chat pane is mounted. */
 export function listenForChatEvents(): UnlistenFn {
-  return listenSync<ChatEventEnvelope>(CHAT_EVENT_CHANNEL, (e) => useChatStore.getState().receive(e.payload));
+  paneOnScreen = true;
+  const stop = listenSync<ChatEventEnvelope>(CHAT_EVENT_CHANNEL, ({ payload }) => {
+    // A read on its way may hold some of a group's words and not the rest, so they go one by one until it lands.
+    if (savedReads.size > 0) useChatStore.getState().receive(payload);
+    else words.take(payload);
+  });
+  return () => {
+    stop();
+    words.releaseAll();
+  };
 }

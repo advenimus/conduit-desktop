@@ -119,8 +119,11 @@ describe("the menu at the end of a reply", () => {
 
   it("waits until the reply is done", () => {
     show(TURN.slice(0, 2), actions({ busy: true }), true);
+    const reply = document.querySelector("[data-cv-chat-agent]")!;
     expect(screen.queryByRole("button", { name: "Reply actions" })).toBeNull();
-    fireEvent.contextMenu(document.querySelector("[data-cv-chat-agent]")!);
+    expect(reply.closest("[data-cv-message-menu]")).toBeNull();
+    const leftToTheBrowser = fireEvent.contextMenu(reply);
+    expect(leftToTheBrowser).toBe(true);
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

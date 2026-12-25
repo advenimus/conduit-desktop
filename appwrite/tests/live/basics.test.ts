@@ -5,9 +5,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { ConduitDb } from '../../src/client/index.ts';
 import { functionTransport } from '../../src/client/appwrite-transport.ts';
 import { memberArgs } from '../team-member.ts';
-import { adminClient, cleanupUsers, ENV, makeUser, service } from './env.ts';
+import { adminClient, cleanup, ENV, makeUser, service, teamToRemove, vaultKeyToRemove } from './env.ts';
 
-afterAll(cleanupUsers);
+afterAll(cleanup, 60_000);
 
 describe('live api', () => {
   it('a new user gets a Free profile and reads it with the tier joined', async () => {
@@ -45,7 +45,7 @@ describe('live api', () => {
   it('parallel first opens of a vault agree on one owner (O9 on real Appwrite)', async () => {
     const a = await makeUser('o9-a', 'pro');
     const b = await makeUser('o9-b', 'pro');
-    const vault = randomUUID();
+    const vault = vaultKeyToRemove();
     const acquire = (u: typeof a) =>
       u.db.rpc('vault_session_acquire', {
         p_vault_key: vault, p_device_id: randomUUID(), p_session_nonce: randomUUID(), p_device_name: 'dev', p_platform: 'macos',
@@ -64,8 +64,8 @@ describe('live api', () => {
     const owner = await makeUser('t4-owner', 'team');
     const members = await Promise.all(Array.from({ length: 6 }, (_, i) => makeUser(`t4-m${i}`)));
     const svc = service();
-    const teamId = randomUUID();
-    const { error: teamError } = await svc.from('teams').insert({ id: teamId, name: 'T4', slug: `t4-${teamId.slice(0, 8)}`, owner_id: owner.id, max_seats: 2, stripe_subscription_id: 'sub_live' });
+    const teamId = teamToRemove();
+    const { error: teamError } = await svc.from('teams').insert({ id: teamId, name: 'T4', slug: `t4-${teamId.slice(0, 8)}`, owner_id: owner.id, max_seats: 2, stripe_subscription_id: `sub_live_${teamId}` });
     expect(teamError).toBeNull();
     const results = await Promise.all(members.map((m) => svc.from('team_members').insert({ team_id: teamId, user_id: m.id })));
     expect(results.filter((r) => r.error === null)).toHaveLength(2);
@@ -78,14 +78,30 @@ describe('live api', () => {
     const owner = await makeUser('uq-owner', 'team');
     const member = await makeUser('uq-member', 'team');
     const svc = service();
-    const teamId = randomUUID();
+    const teamId = teamToRemove();
     const vaultId = randomUUID();
-    await svc.from('teams').insert({ id: teamId, name: 'UQ', slug: `uq-${teamId.slice(0, 8)}`, owner_id: owner.id, stripe_subscription_id: 'sub_live' });
+    await svc.from('teams').insert({ id: teamId, name: 'UQ', slug: `uq-${teamId.slice(0, 8)}`, owner_id: owner.id, stripe_subscription_id: `sub_live_${teamId}` });
     await svc.from('team_members').insert([{ team_id: teamId, user_id: owner.id, role: 'admin' }, { team_id: teamId, user_id: member.id }]);
     await svc.from('team_vaults').insert({ id: vaultId, team_id: teamId, name: 'UQ', created_by: owner.id });
     const res = await Promise.all(Array.from({ length: 4 }, () => svc.from('team_vault_members').insert({ team_vault_id: vaultId, user_id: member.id, role: 'viewer' })));
     expect(res.filter((r) => r.error === null)).toHaveLength(1);
     expect(res.filter((r) => r.error?.code === '23505')).toHaveLength(3);
+  });
+
+  it('a device request has the times of the server and takes one answer', async () => {
+    const a = await makeUser('device-request');
+    const id = randomUUID();
+    const sent = { id, user_id: a.id, requesting_device_id: 'd', requesting_device_name: 'New', requesting_public_key_b64: 'pk', status: 'approved', expires_at: '2099-01-01T00:00:00.000Z' };
+    expect((await a.db.from('device_auth_requests').insert(sent).select('id').single()).data).toEqual({ id });
+    const { data: row } = await a.db.from('device_auth_requests').select('*').eq('id', id).single();
+    expect(row.status).toBe('pending');
+    expect(Date.parse(row.expires_at) - Date.parse(row.created_at)).toBe(600_000);
+    const answer = (key: string) =>
+      a.db.from('device_auth_requests').update({ status: 'approved', encrypted_private_key_b64: key, ephemeral_public_key_b64: 'e' }).eq('id', id).eq('status', 'pending').select('id').maybeSingle();
+    const answers = await Promise.all([answer('one'), answer('two')]);
+    expect(answers.map((r) => r.error)).toEqual([null, null]);
+    expect(answers.filter((r) => r.data !== null)).toHaveLength(1);
+    expect((await a.db.from('device_auth_requests').update({ status: 'denied' }).eq('id', id)).error).toMatchObject({ code: '42501' });
   });
 
   it('storage round trip through the function', async () => {
@@ -124,9 +140,9 @@ describe('live api', () => {
     const member = await makeUser('rt-member', 'team');
     const outsider = await makeUser('rt-out', 'team');
     const svc = service();
-    const teamId = randomUUID();
+    const teamId = teamToRemove();
     const vaultId = randomUUID();
-    await svc.from('teams').insert({ id: teamId, name: 'RT', slug: `rt-${teamId.slice(0, 8)}`, owner_id: admin.id, stripe_subscription_id: 'sub_live' });
+    await svc.from('teams').insert({ id: teamId, name: 'RT', slug: `rt-${teamId.slice(0, 8)}`, owner_id: admin.id, stripe_subscription_id: `sub_live_${teamId}` });
     for (const [u, role] of [[admin, 'admin'], [member, 'member'], [outsider, 'member']] as const) {
       expect((await svc.from('team_members').insert({ team_id: teamId, user_id: u.id, role })).error).toBeNull();
     }
@@ -158,7 +174,7 @@ describe('live api', () => {
 
   it('deleting a user replays the old cascade', async () => {
     const a = await makeUser('gone', 'pro');
-    const vault = randomUUID();
+    const vault = vaultKeyToRemove();
     await a.db.rpc('vault_session_acquire', {
       p_vault_key: vault, p_device_id: randomUUID(), p_session_nonce: randomUUID(), p_device_name: 'dev', p_platform: 'macos', p_app_version: '0.19.0',
     });

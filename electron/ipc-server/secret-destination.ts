@@ -59,6 +59,7 @@ const SHOWN_BY: Readonly<Record<string, ShownReason>> = {
 };
 
 function shownBy(type: string, page: AgentPage | null): ShownReason | null {
+  if (type === 'WebSessionType' && page?.scripted) return 'page_script';
   if (type !== 'WebSessionFillInput') return SHOWN_BY[type] ?? 'field';
   if (page === null || !page.checkable) return 'field';
   return page.scripted ? 'page_script' : null;

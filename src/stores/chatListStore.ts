@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
 import { CHAT_LIST_CHANGED_EVENT } from "../../electron/services/chats/chat-list-event";
 import type { ChatProvider } from "../lib/chatEvents";
+import { keepSameItems } from "./keepSame";
 
 /** One saved chat as chat_list answers it. */
 export interface ChatListItem {
@@ -41,7 +42,7 @@ interface ChatListAnswer {
 export type ChatListView = "all" | "needs_you";
 
 interface ChatListState {
-  items: ChatListItem[];
+  items: readonly ChatListItem[];
   view: ChatListView;
   setView: (view: ChatListView) => void;
   /** The query searched last; "" when not searching. */
@@ -78,7 +79,11 @@ export const useChatListStore = create<ChatListState>((set, get) => ({
     try {
       const answer = await invoke<ChatListAnswer | null>("chat_list");
       if (asked !== refreshes || !Array.isArray(answer?.chats)) return;
-      set({ items: answer.chats });
+      const { chats } = answer;
+      set((s) => {
+        const items = keepSameItems(s.items, chats, (chat) => chat.chatId);
+        return items === s.items ? s : { items };
+      });
     } catch (err) {
       console.warn("[chat list] could not list the chats", err);
       return;

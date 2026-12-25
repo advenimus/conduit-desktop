@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiRequest } from '../../src/api/handler.ts';
 import { u, World } from './harness.ts';
-import { AppwriteException, Client, Teams } from 'node-appwrite';
-import { hasVaultMemberships } from '../../src/runtime/services.ts';
+import { SEED_TIERS } from '../../src/schema/seed.ts';
 
 const team = u('team:company');
 const vault = u('tv:office');
@@ -19,7 +18,6 @@ async function setup() {
   }
   await w.mkVault('company', 'office', 'owner');
   await w.addVaultMember('office', 'member', 'editor');
-  w.fx.hasVaultMemberships = async () => false;
   const members = await w.rows('team_members');
   const remove = (name: string, actor: string | null, overrides: Record<string, unknown> = {}): ApiRequest => ({
     kind: 'rpc', fn: 'remove_team_member', args: {
@@ -31,6 +29,11 @@ async function setup() {
   const reconcile: ApiRequest = { kind: 'rpc', fn: 'reconcile_vault_membership', args: { p_vault_id: vault, p_user_id: u('member') } };
   return { w, remove, finish, reconcile };
 }
+
+const planOf = async (w: World, name: string) => {
+  const profile = await w.row('user_profiles', { id: u(name) });
+  return SEED_TIERS.find((t) => t.id === profile?.tier_id)?.name;
+};
 
 function interleave(w: World, fn: () => Promise<unknown>) {
   const commit = w.store.commit.bind(w.store);
@@ -60,7 +63,7 @@ describe('service-only team offboarding', () => {
     expect(await w.row('user_profiles', { id: u('member') })).toMatchObject({ primary_team_id: null, stripe_subscription_id: null, subscription_status: null, is_team_member: false });
     expect(await w.err('service', remove('member', 'admin'))).toMatch(/^40001/);
     for (let i = 0; i < 2; i++) expect(await w.ok('service', reconcile)).toEqual({ team_vault_id: vault, user_id: u('member'), role: null });
-    expect(w.effects.at(-1)?.args).toEqual([vault, u('member'), null]);
+    expect(w.teams.readers(vault)).toEqual({});
   });
 
   it('rereads a renewed subscription when deletion loses the commit race', async () => {
@@ -78,25 +81,44 @@ describe('service-only team offboarding', () => {
     expect(await w.row('user_profiles', { id: u('member') })).toMatchObject({ primary_team_id: null, stripe_subscription_id: 'sub_personal', subscription_status: 'active' });
   });
 
-  it('preserves a profile that switched its primary team', async () => {
-    const { w, remove } = await setup();
-    const other = await w.mkTeam('other', 'member');
-    await w.update('user_profiles', { primary_team_id: other }, where(u('member')));
-    await w.ok('service', remove('member', null));
-    expect(await w.row('user_profiles', { id: u('member') })).toMatchObject({ primary_team_id: other, stripe_subscription_id: sub });
+  it('moves a removed member to Free whatever team their profile names', async () => {
+    for (const named of [null, 'elsewhere']) {
+      const { w, remove } = await setup();
+      const other = await w.mkTeam('elsewhere', 'owner', 5, 'sub_elsewhere');
+      await w.update('user_profiles', { primary_team_id: named && other }, where(u('member')));
+      await w.ok('service', remove('member', 'admin'));
+      expect(await planOf(w, 'member')).toBe('free');
+      expect(await w.row('user_profiles', { id: u('member') })).toMatchObject({ primary_team_id: null, stripe_subscription_id: null, subscription_status: null });
+    }
   });
 
-  it('refuses to clear a subscription while seats or actual Realtime memberships remain, then expires invitations', async () => {
+  it('keeps the Team plan until a member has left their last team', async () => {
+    const { w, remove } = await setup();
+    const other = await w.mkTeam('other', 'member', 5, 'sub_other');
+    await w.addMember('other', 'member', 'admin');
+    await w.update('user_profiles', { primary_team_id: other }, where(u('member')));
+    await w.ok('service', remove('member', null));
+    expect(await planOf(w, 'member')).toBe('team');
+    expect(await w.row('user_profiles', { id: u('member') })).toMatchObject({ primary_team_id: other, is_team_member: true });
+
+    const seat = (await w.rows('team_members', [{ column: 'team_id', op: 'eq', value: other }]))[0]!;
+    await w.ok('service', remove('member', null, { p_team_id: other, p_member_id: seat.id, p_subscription_id: 'sub_other' }));
+    expect(await planOf(w, 'member')).toBe('free');
+  });
+
+  it('clears a subscription only once no seat is left and nobody receives the live rows, then expires invitations', async () => {
     const { w, remove, finish } = await setup();
     await w.insert('team_invitations', { team_id: team, invited_by: u('owner'), email: 'example@invalid.test' });
     expect(await w.err('service', finish)).toMatch(/^40001/);
     for (const who of ['member', 'admin', 'owner']) await w.ok('service', remove(who, null));
     expect(await w.row('user_profiles', { id: u('member') })).toMatchObject({ subscription_status: 'canceled' });
-    w.fx.hasVaultMemberships = async () => true;
+    w.teams.join(vault, u('member'), ['editor']);
+    w.teams.down = true;
     expect(await w.err('service', finish)).toMatch(/^58000/);
     expect(await w.row('teams', { id: team })).toMatchObject({ stripe_subscription_id: sub });
-    w.fx.hasVaultMemberships = async () => false;
+    w.teams.down = false;
     expect(await w.ok('service', finish)).toEqual({ team_id: team, stripe_subscription_id: null });
+    expect(w.teams.readers(vault)).toEqual({});
     expect(await w.rows('team_invitations')).toMatchObject([{ status: 'expired' }]);
     expect(await w.row('teams', { id: team })).toMatchObject({ stripe_subscription_id: null });
   });
@@ -108,22 +130,4 @@ describe('service-only team offboarding', () => {
     expect(await w.err('service', finish)).toMatch(/^40001/);
     expect(await w.row('teams', { id: team })).toMatchObject({ stripe_subscription_id: sub });
   });
-});
-
-
-it('fails closed on Realtime service errors and distinguishes a missing team from an empty team', async () => {
-  const client = new Client();
-  const read = vi.spyOn(Teams.prototype, 'listMemberships');
-  try {
-    read.mockResolvedValueOnce({ memberships: [{}], total: 1 } as never);
-    expect(await hasVaultMemberships(client, vault)).toBe(true);
-    read.mockResolvedValueOnce({ memberships: [], total: 0 });
-    expect(await hasVaultMemberships(client, vault)).toBe(false);
-    read.mockRejectedValueOnce(new AppwriteException('missing', 404, 'team_not_found'));
-    expect(await hasVaultMemberships(client, vault)).toBe(false);
-    read.mockRejectedValueOnce(new AppwriteException('project missing', 404, 'project_not_found'));
-    await expect(hasVaultMemberships(client, vault)).rejects.toThrow('project missing');
-  } finally {
-    read.mockRestore();
-  }
 });

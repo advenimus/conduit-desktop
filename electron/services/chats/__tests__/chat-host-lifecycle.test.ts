@@ -4,7 +4,7 @@
 // it again from its saved record. One that cannot open again stays quiet, so the next try opens it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_IDLE_STOP_MS, ChatHost, type ChatHostOptions, type ProviderChat, type ProviderChatResume } from '../chat-host.js';
-import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import { ChatApprovals } from '../chat-approvals.js';
 import { ChatReaches } from '../chat-reach.js';
 import { ALL_OPEN_VAULTS, type VaultReach } from '../vault-reach.js';
@@ -52,12 +52,12 @@ function setUp({ reopen = true }: { reopen?: boolean } = {}) {
   const resumed: FakeChat[] = [];
   const ended: string[] = [];
   const reads: string[] = [];
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   const reaches = new ChatReaches();
   let reading: Promise<void> = Promise.resolve();
   let resuming: Promise<void> = Promise.resolve();
   let resumeError: Error | null = null;
-  const saved = (chatId: string) => published.filter((p) => p.chatId === chatId).map((p) => p.event);
+  const saved = (chatId: string) => published.filter((p) => p.chatId === chatId).map((p) => p.event).filter(isSavedEvent);
   const options: ChatHostOptions = {
     now: () => 0,
     closeSessions: async () => {},
@@ -155,7 +155,7 @@ describe('a chat whose provider ended', () => {
     expect(t.ended).toEqual([chatId]);
     expect(t.made[0].closed).toBe(true);
 
-    await t.h.resume(chatId, 'claude', POINT, t.published.map((p) => p.event), 'Go on');
+    await t.h.resume(chatId, 'claude', POINT, t.published.map((p) => p.event).filter(isSavedEvent), 'Go on');
     expect(t.h.isOpen(chatId)).toBe(true);
     expect(t.resumed[0].sent).toEqual(['Go on']);
   });
@@ -172,11 +172,38 @@ describe('a chat whose provider ended', () => {
   it('leaves the chat that replaced it open: an end from the provider it closed is only published', async () => {
     const t = setUp();
     const chatId = await replied(t);
-    await t.h.resume(chatId, 'claude', POINT, t.published.map((p) => p.event));
+    await t.h.resume(chatId, 'claude', POINT, t.published.map((p) => p.event).filter(isSavedEvent));
     t.made[0].emit({ type: 'ended' });
     expect(t.h.isOpen(chatId)).toBe(true);
     await t.h.send(chatId, 'Still here');
     expect(t.resumed[0].sent).toEqual(['Still here']);
+  });
+});
+
+describe('a question taken down after its chat closed', () => {
+  const takenDown: ChatEvent = { type: 'question_taken_down', id: 't1', reason: 'chat_closed' };
+
+  it('is left out once the provider ended, so the chat does not read as working after a restart', async () => {
+    const t = setUp();
+    await replied(t);
+    t.made[0].emit({ type: 'ended', message: 'Claude stopped working on this chat' });
+    t.made[0].emit(takenDown);
+    expect(t.published.at(-1)?.event.type).toBe('ended');
+  });
+
+  it('never reaches the chat that has since opened under the same id', async () => {
+    const t = setUp();
+    const chatId = await replied(t);
+    await t.h.resume(chatId, 'claude', POINT, t.published.map((p) => p.event).filter(isSavedEvent));
+    t.made[0].emit(takenDown);
+    expect(t.published.map((p) => p.event)).not.toContainEqual(takenDown);
+  });
+
+  it('is left out of an archived chat', async () => {
+    const t = setUp();
+    t.h.close(await replied(t), 'archive');
+    t.made[0].emit(takenDown);
+    expect(t.published.at(-1)?.event).toEqual({ type: 'ended' });
   });
 });
 

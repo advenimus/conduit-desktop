@@ -1,6 +1,6 @@
 import { Permission, Role } from 'node-appwrite';
 import { TABLES, tableSpec } from '../schema/tables.ts';
-import type { OnDelete, TableSpec } from '../schema/types.ts';
+import { NO_ACCOUNT, type OnDelete, type TableSpec } from '../schema/types.ts';
 import { checkRow, coerce, defaultFor, rowIdFor, singleKey } from './codec.ts';
 import type { Ctx } from './context.ts';
 import { ApiError, denied } from './errors.ts';
@@ -213,13 +213,16 @@ export class Engine {
       .map((cols) => `uq:${spec.name}:${cols.join(',')}:${cols.map((c) => String(row[c])).join('|')}`);
   }
 
-  private async checkUnique(spec: TableSpec, row: Row, selfId: string | null): Promise<void> {
+  private async checkUnique(spec: TableSpec, row: Row, oldRow: Row | null): Promise<void> {
     const rowId = rowIdFor(spec, row);
+    const selfId = oldRow && rowIdFor(spec, oldRow);
     if (rowId !== selfId && (await this.uow.get(spec, rowId))) {
       throw new ApiError('23505', `duplicate key value violates unique constraint "${spec.name}_pkey"`);
     }
     for (const cols of spec.unique ?? []) {
       if (cols.some((c) => row[c] === null || row[c] === undefined)) continue;
+      // Rows that shared a value before it had to be unique can still be changed.
+      if (oldRow && cols.every((c) => oldRow[c] === row[c])) continue;
       const hits = await this.uow.list(spec, cols.map((c) => ({ column: c, op: 'eq' as const, value: row[c] })));
       if (hits.some((h) => rowIdFor(spec, h) !== (selfId ?? rowId))) {
         throw new ApiError('23505', `duplicate key value violates unique constraint "${spec.name}_${cols.join('_')}_key"`);
@@ -230,7 +233,7 @@ export class Engine {
   private async checkForeignKeys(spec: TableSpec, row: Row, oldRow: Row | null): Promise<void> {
     for (const fk of spec.foreignKeys ?? []) {
       const v = row[fk.column];
-      if (v === null || v === undefined || (oldRow && oldRow[fk.column] === v)) continue;
+      if (v === null || v === undefined || (fk.onDelete === 'nobody' && v === NO_ACCOUNT) || (oldRow && oldRow[fk.column] === v)) continue;
       const ok = fk.references === 'users' ? await this.ctx.directory.exists(String(v)) : (await this.uow.get(tableSpec(fk.references), String(v))) !== null;
       if (!ok) {
         throw new ApiError('23503', `insert or update on table "${spec.name}" violates foreign key constraint "${spec.name}_${fk.column}_fkey"`);
@@ -269,7 +272,7 @@ export class Engine {
     const before = new Set(this.uniqueScopes(spec, oldRow));
     for (const scope of this.uniqueScopes(spec, merged)) if (!before.has(scope)) await this.uow.guard(scope);
     const hooks = hooksFor(spec.name);
-    const final = hooks.beforeUpdate ? await hooks.beforeUpdate(oldRow, merged, this.ctx) : merged;
+    const final = hooks.beforeUpdate ? await hooks.beforeUpdate(oldRow, merged, this.ctx, this.fx) : merged;
     if (!this.ctx.isService && !opts.asService) {
       const policy = policyFor(spec.name);
       const check = policy.updateCheck ?? policy.update;
@@ -278,7 +281,7 @@ export class Engine {
     if (opts.query) await checkQueryKey(this.ctx, spec.name, oldRow, patch, opts.query.key_version);
     checkRow(spec, final);
     if (rowIdFor(spec, final) !== selfId) throw new ApiError('42501', `the key of ${spec.name} cannot change`);
-    await this.checkUnique(spec, final, selfId);
+    await this.checkUnique(spec, final, oldRow);
     await this.checkForeignKeys(spec, final, oldRow);
     this.uow.stage('update', spec, final, realtimePermissions(spec, final), oldRow);
     if (hooks.afterUpdate) await hooks.afterUpdate(oldRow, final, this.ctx, this.fx);
@@ -287,6 +290,8 @@ export class Engine {
 
   async deleteRow(spec: TableSpec, row: Row): Promise<void> {
     await guardVaultChange(this.ctx, spec.name, row);
+    const hooks = hooksFor(spec.name);
+    if (hooks.beforeDelete) await hooks.beforeDelete(row, this.ctx, this.fx);
     this.uow.stage('delete', spec, row);
     const key = singleKey(spec);
     if (key) {
@@ -304,19 +309,19 @@ export class Engine {
           }
         }
       }
+      this.uow.writeLast(spec, row);
     }
-    const hooks = hooksFor(spec.name);
     if (hooks.afterDelete) await hooks.afterDelete(row, this.ctx, this.fx);
   }
 
-  /** What deleting auth.users did through its foreign keys. "restrict" rows are left as they are. */
-  async forgetUser(userId: string): Promise<void> {
+  /** What deleting auth.users did to one table through its foreign keys. "restrict" rows are left as they are: they name who did something and give no right. */
+  async forgetUser(userId: string, spec: TableSpec): Promise<void> {
     for (const ref of REFERENCED_BY.get('users') ?? []) {
-      if (ref.onDelete === 'restrict') continue;
+      if (ref.spec !== spec || ref.onDelete === 'restrict') continue;
       for (const row of await this.uow.list(ref.spec, [{ column: ref.column, op: 'eq', value: userId }])) {
         if ((await this.uow.get(ref.spec, rowIdFor(ref.spec, row))) === null) continue;
         if (ref.onDelete === 'cascade') await this.deleteRow(ref.spec, row);
-        else await this.updateRow(ref.spec, row, { [ref.column]: null }, { asService: true });
+        else await this.updateRow(ref.spec, row, { [ref.column]: ref.onDelete === 'nobody' ? NO_ACCOUNT : null }, { asService: true });
       }
     }
   }

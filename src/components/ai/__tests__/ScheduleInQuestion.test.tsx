@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { useSettingsStore } from "../../../stores/settingsStore";
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "../ScheduleInQuestion";
 
 const NEW: ScheduleInQuestion = {
@@ -28,6 +29,8 @@ function rows(schedule: ScheduleInQuestion) {
   return Object.fromEntries(terms.map((t, i) => [t, values[i]]));
 }
 
+beforeEach(() => useSettingsStore.setState({ fullAutoAllowed: true }));
+
 describe("a question about an agent's scheduled chat", () => {
   it("names the action and the scheduled chat in its title", () => {
     expect(scheduleQuestionTitle(NEW)).toBe('Set up the scheduled chat "Backup check"?');
@@ -47,6 +50,13 @@ describe("a question about an agent's scheduled chat", () => {
       Mode: "Full auto: runs act without asking",
       Agent: "Claude",
     });
+  });
+
+  it("does not say that runs act without asking while Full auto is locked", () => {
+    useSettingsStore.setState({ fullAutoAllowed: false });
+    expect(rows(NEW).Mode).toBe("Full auto (locked)");
+    cleanup();
+    expect(rows({ ...NEW, approval_mode: "ask" }).Mode).toBe("Ask");
   });
 
   it("shows every open vault and a chosen model in words", () => {

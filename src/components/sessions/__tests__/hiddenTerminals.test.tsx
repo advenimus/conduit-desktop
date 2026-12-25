@@ -1,0 +1,215 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const ipc = vi.hoisted(() => ({
+  invoke: vi.fn(async (_channel: string, _args?: unknown): Promise<unknown> => ({})),
+  listeners: new Map<string, (event: { payload: unknown }) => void>(),
+}));
+vi.mock("../../../lib/electron", () => ({
+  invoke: ipc.invoke,
+  listen: vi.fn(async () => () => undefined),
+  listenSync: vi.fn((channel: string, handler: (event: { payload: unknown }) => void) => {
+    ipc.listeners.set(channel, handler);
+    return () => ipc.listeners.delete(channel);
+  }),
+}));
+
+import CommandView, { disposeCommandEntry } from "../CommandView";
+import TerminalView, { disposeTerminalEntry, terminalScreenLines } from "../TerminalView";
+
+const SESSION = "s1";
+const boxWatchers = new Set<() => void>();
+
+beforeEach(() => {
+  ipc.invoke.mockClear();
+  ipc.listeners.clear();
+  boxWatchers.clear();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly report: () => void) {}
+    observe() { boxWatchers.add(this.report); }
+    unobserve() {}
+    disconnect() { boxWatchers.delete(this.report); }
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  onScreen(false);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  disposeTerminalEntry(SESSION);
+  disposeCommandEntry(SESSION);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** jsdom has no layout, so the test says whether the session's box takes up room. */
+function onScreen(shown: boolean) {
+  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue({ length: shown ? 1 : 0 } as DOMRectList);
+}
+
+function boxChanged(shown: boolean) {
+  onScreen(shown);
+  for (const report of boxWatchers) report();
+}
+
+/** Counts the widths read in the page, each of which makes the browser lay it out again. */
+function countWidthReads(): () => number {
+  let reads = 0;
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.isConnected) reads += 1;
+    return 0;
+  });
+  return () => reads;
+}
+
+function terminalPrints(text: string) {
+  ipc.listeners.get("terminal:data")?.({ payload: { sessionId: SESSION, data: text } });
+}
+
+const settled = () => act(async () => {});
+const drawn = (container: HTMLElement) => container.querySelector(".xterm-rows")?.textContent ?? null;
+
+describe("a terminal session that starts out of sight", () => {
+  const view = (isActive: boolean, onTitleChange?: (title: string) => void) => (
+    <TerminalView sessionId={SESSION} isActive={isActive} onTitleChange={onTitleChange} />
+  );
+
+  it("keeps what it prints and acts on its title, without drawing a terminal", async () => {
+    const onTitleChange = vi.fn();
+    const { container } = render(view(false, onTitleChange));
+    await settled();
+    terminalPrints("\x1b]0;deploy\x07first line\r\nlast line");
+    await vi.waitFor(() => expect(terminalScreenLines(SESSION, 2)).toEqual(["first line", "last line"]));
+    expect(onTitleChange).toHaveBeenCalledWith("deploy");
+    expect(container.querySelector(".xterm")).toBeNull();
+  });
+
+  it("answers a program that asks for the background it set, and shows it once first shown", async () => {
+    const { container, rerender } = render(view(false));
+    await settled();
+    terminalPrints("\x1b]11;#ff8000\x07\x1b]11;?\x07");
+    const typed = () => ipc.invoke.mock.calls.filter(([channel]) => channel === "terminal_write");
+    await vi.waitFor(() => expect(typed()).toHaveLength(1));
+    const { data } = typed()[0][1] as { data: number[] };
+    expect(new TextDecoder().decode(new Uint8Array(data))).toBe("\x1b]11;rgb:ffff/8080/0000\x1b\\");
+    onScreen(true);
+    rerender(view(true));
+    const background = () => container.querySelector<HTMLElement>(".xterm-scrollable-element")?.style.backgroundColor;
+    await vi.waitFor(() => expect(background()).toBe("rgb(255, 128, 0)"));
+    expect(typed()).toHaveLength(1);
+  });
+
+  it("shows everything it printed before once it is first shown", async () => {
+    const { container, rerender } = render(view(false));
+    await settled();
+    terminalPrints("first line\r\nlast line");
+    onScreen(true);
+    rerender(view(true));
+    await vi.waitFor(() => expect(drawn(container)).toMatch(/first line.*last line/));
+  });
+});
+
+describe("a terminal session drawn without WebGL that goes out of sight", () => {
+  const view = (isActive: boolean) => <TerminalView sessionId={SESSION} isActive={isActive} />;
+  const boldLines = (from: number) => Array.from({ length: 60 }, (_, i) => `\x1b[1mbold ${from + i}\x1b[0m`).join("\r\n");
+
+  it("measures nothing in the page while it prints, and shows its last line once shown again", async () => {
+    onScreen(true);
+    const { container } = render(view(true));
+    await settled();
+    await vi.waitFor(() => expect(drawn(container)).not.toBeNull());
+    const widthReads = countWidthReads();
+    boxChanged(false);
+    terminalPrints(boldLines(0));
+    await vi.waitFor(() => expect(terminalScreenLines(SESSION, 1)).toEqual(["bold 59"]));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(widthReads()).toBe(0);
+    boxChanged(true);
+    await vi.waitFor(() => expect(drawn(container)).toContain("bold 59"));
+  });
+});
+
+/** The terminal's box, which stays in the page whatever happens to the terminal in it. */
+const boxIn = (container: HTMLElement) => container.querySelector<HTMLElement>(".xterm")!.parentElement!;
+
+/** jsdom draws no letters, so the test says how big one is and how big the box is, for a terminal to fit. */
+function letters(width: number, height: number) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width * 32);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
+}
+
+describe.each([
+  ["terminal session", "terminal:data", "terminal_resize", (isActive: boolean) => <TerminalView sessionId={SESSION} isActive={isActive} />],
+  ["command", "command:data", null, (isActive: boolean) => <CommandView sessionId={SESSION} entryId="e1" isActive={isActive} />],
+] as const)("the box of a %s", (_kind, output, resize, view) => {
+  const sizesSent = () => (resize ? ipc.invoke.mock.calls.filter(([channel]) => channel === resize) : []);
+
+  async function openShown() {
+    onScreen(true);
+    const { container } = render(view(true));
+    await settled();
+    await vi.waitFor(() => expect(drawn(container)).not.toBeNull());
+    return { container, box: boxIn(container) };
+  }
+
+  it("takes the terminal out the moment it is hidden, and puts it back the moment it is shown", async () => {
+    const { container, box } = await openShown();
+    boxChanged(false);
+    expect(box.querySelector(".xterm")).toBeNull();
+    ipc.listeners.get(output)?.({ payload: { sessionId: SESSION, data: "said meanwhile" } });
+    boxChanged(true);
+    expect(box.querySelector(".xterm")).not.toBeNull();
+    await vi.waitFor(() => expect(drawn(container)).toContain("said meanwhile"));
+  });
+
+  it("is fitted once, at its last size, when it is hidden, shown again and still settles", async () => {
+    vi.useFakeTimers();
+    letters(8, 16);
+    const { box } = await openShown();
+    box.querySelector<HTMLElement>(".xterm")!.style.padding = "0px";
+    vi.advanceTimersByTime(1000);
+    ipc.invoke.mockClear();
+    const fits = vi.spyOn(FitAddon.prototype, "fit");
+    boxChanged(false);
+    box.style.height = "320px";
+    for (const width of [400, 600, 800]) {
+      box.style.width = `${width}px`;
+      boxChanged(true);
+      vi.advanceTimersByTime(30);
+    }
+    expect(fits).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(fits).toHaveBeenCalledTimes(1);
+    if (resize) expect(sizesSent()).toEqual([[resize, { sessionId: SESSION, cols: 98, rows: 20 }]]);
+  });
+
+  it("is not fitted after all when it was resized and is then hidden", async () => {
+    vi.useFakeTimers();
+    await openShown();
+    vi.advanceTimersByTime(1000);
+    const fits = vi.spyOn(FitAddon.prototype, "fit");
+    const looks = vi.spyOn(Element.prototype, "getClientRects");
+    boxChanged(true);
+    boxChanged(false);
+    looks.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(fits).not.toHaveBeenCalled();
+    expect(looks).not.toHaveBeenCalled();
+  });
+});
+
+describe("a command that runs out of sight", () => {
+  it("draws its terminal, with the output so far, only once it is first shown", async () => {
+    const view = (isActive: boolean) => <CommandView sessionId={SESSION} entryId="e1" isActive={isActive} />;
+    const { container, rerender } = render(view(false));
+    await settled();
+    ipc.listeners.get("command:data")?.({ payload: { sessionId: SESSION, data: "backup done" } });
+    expect(container.querySelector(".xterm")).toBeNull();
+    onScreen(true);
+    rerender(view(true));
+    await vi.waitFor(() => expect(drawn(container)).toContain("backup done"));
+  });
+});

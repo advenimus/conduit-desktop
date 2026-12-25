@@ -43,7 +43,7 @@ function localRestoreFallback(state: AppState, a: IpcArgs): string {
 async function restoreLocalBackup(state: AppState, a: IpcArgs): Promise<RestoreResult> {
   const backupFile = requireBackupFile(a.backupFilePath);
   const request = parseRestoreRequest(a);
-  const bytes = state.backupAccount.localBackup.restoreFromLocalBackup(backupFile, backupPasswordOf(request));
+  const bytes = await state.backupAccount.localBackup.restoreFromLocalBackup(backupFile, backupPasswordOf(request));
   const named = typeof a.vaultId === 'string' && a.vaultId !== '' ? a.vaultId : null;
   const vaultPath = await restoreTargetFor(state, bytes, localRestoreFallback(state, a), named);
   return restoreBackup(appRestoreHost(state), { bytes, vaultPath, request, source: 'local_backup_restore' });

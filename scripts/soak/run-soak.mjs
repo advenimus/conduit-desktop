@@ -92,9 +92,14 @@ function seedSettings(dataDir) {
     last_seen_whats_new_version: version,
     analytics_opt_out: true,
     external_agents_notice_seen: true,
-    allow_external_agents: true,
-    external_agent_mode: 'full_auto',
   }, null, 2)}\n`);
+}
+
+/** Through the app's own requests: it resets agent rules written into the file from outside. */
+async function letAgentsWorkUnasked(page) {
+  await page.invoke('full_auto_allow_set', { allowed: true });
+  const held = await page.invoke('settings_get');
+  await page.invoke('settings_save', { settings: { ...held, allow_external_agents: true, external_agent_mode: 'full_auto' } });
 }
 
 /** The terminal chat: typing `call <tool> <json>` makes the Claude stand-in call it through Conduit's MCP. */
@@ -203,6 +208,7 @@ async function main() {
     onClose('close the page connection', () => page.close());
     await page.send('Runtime.enable');
     await waitFor('the window loads', () => page.evaluate(() => !!window.electron?.invoke));
+    await letAgentsWorkUnasked(page);
 
     const { userId, sessionSecret } = await passwordSession(user);
     const link = `conduit://auth/callback#user_id=${userId}&session=${encodeURIComponent(sessionSecret)}`;

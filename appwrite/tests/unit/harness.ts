@@ -12,6 +12,8 @@ import type { Push } from '../../src/api/rpc/push.ts';
 import type { Delivery } from '../../src/api/push/apns-sender.ts';
 import type { ApnsNotification } from '../../src/api/push/notification.ts';
 import { userCaller } from '../../src/runtime/caller.ts';
+import { syncVaultTeam, teamsOfUser } from '../../src/runtime/services.ts';
+import { FakeTeams } from './fake-teams.ts';
 
 /** A stand-in for APNs: records each send and answers `deliveries` for a device token, else sent. */
 export class FakePush {
@@ -75,18 +77,29 @@ export class World {
   readonly users = new Map<string, string>();
   readonly effects: { kind: string; args: unknown[] }[] = [];
   readonly apns = new FakePush();
+  /** Who receives a team vault's live rows. */
+  readonly teams = new FakeTeams(this.users);
   /** Signs relay tokens; a throwaway key per world. */
   relayKey: KeyObject | null = generateKeyPairSync('ed25519').privateKey;
   clock = Date.parse('2026-10-14T12:00:00.000Z');
 
+  readonly blocked: string[] = [];
+  /** When an account was made, where a test cares. */
+  readonly made = new Map<string, number>();
+
   readonly directory: Directory = {
+    isGone: async (id) => !this.users.has(id),
+    openSince: async (time) =>
+      [...this.made].filter(([id, at]) => at >= Date.parse(time) && this.users.has(id) && !this.blocked.includes(id)).map(([id, at]) => ({ $id: id, $createdAt: new Date(at).toISOString(), email: this.users.get(id) })),
     exists: async (id) => this.users.has(id),
     emails: async (ids) => new Map(ids.filter((id) => this.users.has(id)).map((id) => [id, this.users.get(id)!])),
   };
 
   readonly fx: Effects = {
-    syncVaultMembership: async (...args) => void this.effects.push({ kind: 'vault-membership', args }),
+    syncVaultMembership: (...args) => syncVaultTeam(this.teams.service, ...args),
+    liveVaultsOf: (userId) => teamsOfUser(this.teams.users, userId),
     newUserProfile: async (...args) => void this.effects.push({ kind: 'new-profile', args }),
+    blockAccount: async (userId) => void this.blocked.push(userId),
     feedbackSubmitted: async (...args) => void this.effects.push({ kind: 'feedback', args }),
     fileReleased: async (bucket, fileId) => {
       this.effects.push({ kind: 'file-released', args: [bucket, fileId] });
@@ -166,7 +179,7 @@ export class World {
     return this.store.get(spec, rowIdFor(spec, key));
   }
 
-  async mkTeam(name: string, owner: string, seats = 5, sub: string | null = 'sub_test'): Promise<string> {
+  async mkTeam(name: string, owner: string, seats = 5, sub: string | null = `sub_${name}`): Promise<string> {
     const id = u(`team:${name}`);
     await this.insert('teams', { id, name, slug: `plan-test-${name}`, owner_id: u(owner), max_seats: seats, stripe_subscription_id: sub });
     return id;

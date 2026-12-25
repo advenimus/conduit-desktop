@@ -40,6 +40,8 @@
   --default-transition-duration: var(--c-motion-fast);
   --default-transition-timing-function: var(--c-ease-out);
   --ease-out: var(--c-ease-out);
+  /* Smooth turning draws a new picture for every frame of the screen, for as long as a chat works. */
+  --animate-spin: spin 1s steps(30) infinite;
 
   --spacing-control: var(--c-control-h);
   --spacing-control-sm: var(--c-control-h-sm);

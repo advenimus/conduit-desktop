@@ -27,17 +27,18 @@ import { chatReaches } from '../services/chats/chat-reach.js';
 import { vaultNameOf } from '../services/vault-name.js';
 import type { Scrub } from '../services/action-log/action-redaction.js';
 import { getDataDir } from '../services/env-config.js';
-import { readSettings, writeSettings } from './settings.js';
+import { fullAutoAllowed, readSettings, writeSettings } from './settings.js';
 import { outsideWindowReplies } from './tray.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { savedMode, type ApprovalMode } from '../services/ai/approval-mode.js';
+import { FULL_AUTO_LOCKED, modeUnderLock } from '../services/ai/full-auto-lock.js';
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
   host: Pick<ChatHost, 'start' | 'send' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack'>;
-  saved: Pick<SavedChats, 'status' | 'list' | 'read' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
+  saved: Pick<SavedChats, 'status' | 'list' | 'sees' | 'read' | 'readNamed' | 'picture' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
-  recorder?: Pick<ChatRecorder, 'unsaved'>;
+  recorder?: Pick<ChatRecorder, 'unsaved' | 'forget'>;
   /** The signed-in account; null in local mode. */
   viewerId(): string | null;
   search: ChatSearch;
@@ -53,6 +54,8 @@ export interface ChatIpcDeps {
   /** The approval mode used last, as saved; undefined before any chat picked one. */
   lastApprovalMode(): unknown;
   rememberApprovalMode(mode: ApprovalMode): void;
+  /** Whether the user allowed Full auto in Settings. */
+  fullAutoAllowed(): boolean;
   /** What a new chat starts on when its start names no model or effort, as Settings > Chats and agents > New chats keeps it. */
   chatDefaults?(): ChatDefaults;
   /** Told when the user writes to a chat from this computer (not the phone); returns a way to take that back if the message did not go. */
@@ -165,6 +168,11 @@ function approvalModeOf(raw: unknown, name: string): ApprovalMode {
   return mode as ApprovalMode;
 }
 
+/** The mode a new chat starts in when its start names none. */
+function newChatMode(deps: ChatIpcDeps): ApprovalMode {
+  return modeUnderLock(savedChatMode(deps.lastApprovalMode()), deps.fullAutoAllowed());
+}
+
 function memoryOffOf(raw: unknown): boolean {
   const value = field(raw, 'memoryOff');
   if (value !== undefined && typeof value !== 'boolean') throw new Error('Say whether to start the chat with memory off.');
@@ -174,7 +182,7 @@ function memoryOffOf(raw: unknown): boolean {
 function startOptionsOf(raw: unknown, deps: ChatIpcDeps): ChatStartOptions {
   const options: ChatStartOptions = {};
   if (memoryOffOf(raw)) options.memoryOff = true;
-  options.approvalMode = field(raw, 'approvalMode') === undefined ? savedChatMode(deps.lastApprovalMode()) : approvalModeOf(raw, 'approvalMode');
+  options.approvalMode = field(raw, 'approvalMode') === undefined ? newChatMode(deps) : modeUnderLock(approvalModeOf(raw, 'approvalMode'), deps.fullAutoAllowed());
   if (field(raw, 'reach') !== undefined) options.reach = reachOf(raw, deps, null);
   if (field(raw, 'model') !== undefined && field(raw, 'model') !== null) options.model = modelOf(raw);
   const effort = startEffortOf(raw, providerOf(raw), options.model ?? null);
@@ -265,16 +273,20 @@ async function latestSavedChat(deps: ChatIpcDeps): Promise<LatestSavedChat> {
   return { status: await deps.saved.status(), damaged, chat: newest };
 }
 
+/** Removes a chat of the viewer and what this app holds of it outside its record. */
+async function removeSavedChat(deps: ChatIpcDeps, chatId: string, viewer: string | null): Promise<void> {
+  await deps.saved.remove(chatId, viewer);
+  deps.recorder?.forget(chatId);
+  deps.removeWorkFolder(chatId);
+}
+
 /** The viewer's chats, after removing those the auto-delete setting says are too old. */
 export async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
   const viewer = deps.viewerId();
   const { chats, damaged } = await deps.saved.list(viewer);
   const aging = chats.map((c) => ({ chatId: c.header.chatId, updatedAt: c.updatedAt, pinned: c.marks.pinned }));
   const expired = new Set(expiredChats(aging, deps.now(), deps.autoDeleteDays(), (id) => deps.host.isOpen(id)));
-  for (const chatId of expired) {
-    await deps.saved.remove(chatId, viewer);
-    deps.removeWorkFolder(chatId);
-  }
+  for (const chatId of expired) await removeSavedChat(deps, chatId, viewer);
   const items = chats
     .filter((c) => !expired.has(c.header.chatId))
     .map((c) => ({
@@ -321,11 +333,10 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const closeSessions = closeSessionsOf(raw);
   const viewer = deps.viewerId();
-  if ((await deps.saved.read(chatId, viewer)) === null) throw new Error(NOT_FOUND);
+  if (!(await deps.saved.sees(chatId, viewer))) throw new Error(NOT_FOUND);
   if (deps.host.isOpen(chatId)) deps.host.close(chatId);
   await deps.sessions?.end(chatId, closeSessions);
-  await deps.saved.remove(chatId, viewer);
-  deps.removeWorkFolder(chatId);
+  await removeSavedChat(deps, chatId, viewer);
 }
 
 /**
@@ -374,10 +385,11 @@ export async function setChatReach(deps: ChatIpcDeps, raw: unknown): Promise<voi
   await deps.host.setReach(chatId, reachOf(raw, deps, deps.reach?.of(chatId) ?? null));
 }
 
-/** Changes an open chat's approval mode, as its mode pill does; the mode becomes the one used last. */
+/** Changes an open chat's approval mode, as its mode pill does; the mode becomes the one used last. Full auto is refused while locked. */
 export async function setChatApprovalMode(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const mode = approvalModeOf(raw, 'mode');
+  if (mode === 'full_auto' && !deps.fullAutoAllowed()) throw new Error(FULL_AUTO_LOCKED);
   await deps.host.setApprovalMode(chatId, mode);
   deps.rememberApprovalMode(mode);
 }
@@ -456,6 +468,7 @@ export function appChatDeps(): ChatIpcDeps {
     },
     lastApprovalMode: () => readSettings().chat_approval_mode,
     rememberApprovalMode: (mode) => writeSettings({ ...readSettings(), chat_approval_mode: mode }),
+    fullAutoAllowed,
     chatDefaults: () => readSettings().chat_defaults,
     sentFromHere: (chatId) => outsideWindowReplies.sentFromHere(chatId),
     listChanged: chatListChanged,
@@ -477,7 +490,7 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_start', async (_e, raw) => startChat(deps, raw));
   ipc.handle('chat_set_reach', async (_e, raw) => setChatReach(deps, raw));
   ipc.handle('chat_set_approval_mode', async (_e, raw) => setChatApprovalMode(deps, raw));
-  ipc.handle('chat_approval_mode_last', async () => ({ mode: savedChatMode(deps.lastApprovalMode()) }));
+  ipc.handle('chat_approval_mode_last', async () => ({ mode: newChatMode(deps) }));
   ipc.handle('chat_set_model', async (_e, raw) => setChatModel(deps, raw));
   ipc.handle('chat_set_effort', async (_e, raw) => setChatEffort(deps, raw));
   ipc.handle('chat_send', async (_e, raw) => fromHere(deps, raw, () => sendToChat(deps, raw)));

@@ -1,6 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
+import { keepColors } from "./terminalColors";
 import { TerminalDisplay, WebglBudget, isElementShown, type WebglRenderer } from "./terminalDisplay";
 
 // Half the browser's per-page limit of about 16, leaving room for terminals on screen past it.
@@ -25,19 +26,32 @@ function startWebgl(terminal: Terminal): WebglRenderer {
     throw err;
   }
   const added = [...canvasesOf(terminal)].filter((canvas) => !before.has(canvas));
+  const dropContext = () => {
+    for (const canvas of added) canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+  };
   return {
     onContextLoss: (listener) => addon.onContextLoss(listener),
+    dropContext,
     dispose: () => {
       addon.dispose();
-      for (const canvas of added) canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      dropContext();
     },
   };
 }
 
-/** The display of an opened xterm terminal drawn into `element`. */
+/** The display of an xterm terminal, which it opens in `element` once that is first shown. */
 export function createXtermDisplay(terminal: Terminal, fitAddon: FitAddon, element: HTMLElement): TerminalDisplay {
+  const applyColors = keepColors(terminal);
   return new TerminalDisplay({
     isShown: () => isElementShown(element),
+    open: () => {
+      terminal.open(element);
+      applyColors();
+    },
+    park: () => terminal.element?.remove(),
+    unpark: () => {
+      if (terminal.element) element.appendChild(terminal.element);
+    },
     fit: () => fitAddon.fit(),
     startWebgl: () => startWebgl(terminal),
     budget: webglBudget,

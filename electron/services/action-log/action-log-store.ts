@@ -15,6 +15,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { inTurn } from '../in-turn.js';
 import { parseActionRecord, type ActionRecord } from './action-record.js';
 import { FILE_MODE, openLine, sealLine, writeAtomic } from '../secure-store/sealed-lines.js';
 import { sealedStoreKey, someLineOpens, wholeLines, type SealedStoreDeps, type SealedStoreStatus } from '../secure-store/sealed-store.js';
@@ -251,17 +252,12 @@ export function createActionLogStore(deps: ActionLogStoreDeps): ActionLogStore {
     for (const record of held) await append(record);
   };
 
-  let tail: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
-    const next = tail.then(run);
-    tail = next.catch(() => undefined);
-    return next;
-  };
+  const next = inTurn();
 
   return {
-    status: () => inTurn(ready),
-    append: (record) => inTurn(() => append(record)),
-    read: () => inTurn(read),
-    startOver: () => inTurn(startOver),
+    status: () => next(ready),
+    append: (record) => next(() => append(record)),
+    read: () => next(read),
+    startOver: () => next(startOver),
   };
 }

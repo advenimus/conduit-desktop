@@ -16,6 +16,9 @@ function unusableText(status: StartupStatus): string {
   if (status.store.reason === "weak") {
     return "Automatic unlock needs a system keyring, such as GNOME Keyring or KWallet. Conduit can't find one, so it can't keep your password safe on this computer.";
   }
+  if (status.store.reason === "no-key") {
+    return `Conduit got no key from the ${status.store.storeName} at this start, so automatic unlock is off for now. Quit Conduit and open it again.`;
+  }
   if (status.platform === "win32") return "Automatic unlock needs the system credential store, and it isn't available on this computer.";
   return "Automatic unlock needs the system keychain, and it isn't available on this computer.";
 }

@@ -10,6 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { overwriteFileAtomic } from '../sync/paths.js';
 
 const SERVER_NAME = 'conduit';
 
@@ -40,5 +41,5 @@ export function ensureConduitServerApproved(agentDir: string): void {
 
   if (existing.trim() === next.trim()) return;
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
-  fs.writeFileSync(settingsPath, next, 'utf-8');
+  overwriteFileAtomic(settingsPath, next);
 }

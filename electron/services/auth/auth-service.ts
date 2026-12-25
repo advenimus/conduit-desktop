@@ -144,6 +144,12 @@ export class AuthService {
     this.transport = functionTransport(this.client);
   }
 
+  /** For use after a wait: whether the login that asked is still the one in use. Its answer is dropped otherwise. */
+  private askedByThisLogin(): () => boolean {
+    const asked = this.sessionSecret;
+    return () => asked === this.sessionSecret;
+  }
+
   private account(): Account {
     if (!this.client) throw new Error('not signed in');
     return new Account(this.client);
@@ -226,6 +232,7 @@ export class AuthService {
     }
 
     this.useSession(saved.session_secret, saved.expire);
+    const current = this.askedByThisLogin();
 
     if (!net.isOnline()) {
       console.log('[auth] Offline, using the persisted session');
@@ -241,6 +248,7 @@ export class AuthService {
       ]);
     } catch (err) {
       console.warn('[auth] Failed to initialize:', err instanceof Error ? err.message : err);
+      if (!current()) return this.currentState;
       const offline = this.offlineState(saved);
       if (offline) {
         console.log('[auth] Using cached auth state');
@@ -255,10 +263,12 @@ export class AuthService {
   }
 
   private async restoreSession(saved: SavedSession): Promise<AuthState> {
+    const current = this.askedByThisLogin();
     let user: Models.User<Models.Preferences>;
     try {
       user = await this.account().get();
     } catch (err) {
+      if (!current()) return this.currentState;
       if (isMoreFactorsRequired(err)) {
         this.currentState = { ...SIGNED_OUT, user: saved.user, emailConfirmed: !!saved.user.email_confirmed_at, mfaStatus: 'verification_required' };
         return this.currentState;
@@ -272,6 +282,7 @@ export class AuthService {
       }
       throw err;
     }
+    if (!current()) return this.currentState;
     return this.adoptUser(user, 'session_restore');
   }
 
@@ -283,9 +294,11 @@ export class AuthService {
       await this.signOut(MFA_REQUIRED_REASON);
       return this.currentState;
     }
+    const current = this.askedByThisLogin();
     const authUser = authUserFrom(user);
     await this.persistSession({ session_secret: this.sessionSecret!, expire: this.sessionExpire, user: authUser });
     const profile = await this.fetchProfile(authUser.id);
+    if (!current()) return this.currentState;
     const confirmed = !!authUser.email_confirmed_at;
     this.currentState = {
       user: authUser,
@@ -304,11 +317,13 @@ export class AuthService {
 
   /** Sign out the current user. */
   async signOut(reason?: string): Promise<void> {
+    const current = this.askedByThisLogin();
     if (this.client) {
       await this.account().deleteSession({ sessionId: 'current' }).catch((err) => {
         console.warn('[auth] Server sign-out failed (continuing):', err instanceof Error ? err.message : err);
       });
     }
+    if (!current()) return;
     this.deletePersistedSession();
     this.useSession(null);
     this.currentState = { ...SIGNED_OUT, signOutReason: reason ?? null };
@@ -375,6 +390,7 @@ export class AuthService {
    */
   async getAccessToken(opts: { fresh?: boolean } = {}): Promise<string | null> {
     if (!this.sessionSecret) return null;
+    const current = this.askedByThisLogin();
     if (!opts.fresh && this.jwt && Date.now() - this.jwt.at < JWT_REUSE_MS) return this.jwt.value;
     try {
       // The server SDK has no JWT call; this is the REST route the web SDK uses.
@@ -386,6 +402,7 @@ export class AuthService {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { jwt } = (await res.json()) as { jwt: string };
+      if (!current()) return null;
       this.jwt = { value: jwt, at: Date.now() };
       return jwt;
     } catch (err) {
@@ -444,10 +461,14 @@ export class AuthService {
   /** Re-reads the account and profile. */
   async refreshSession(): Promise<AuthState> {
     if (!this.client) return this.currentState;
+    const current = this.askedByThisLogin();
     try {
       const user = await this.account().get();
+      if (!current()) return this.currentState;
       const authUser = authUserFrom(user);
-      const profile = (await this.fetchProfile(authUser.id)) ?? this.currentState.profile;
+      const read = await this.fetchProfile(authUser.id);
+      if (!current()) return this.currentState;
+      const profile = read ?? this.currentState.profile;
       const confirmed = !!authUser.email_confirmed_at;
       this.holdProfile({ ...this.currentState, user: authUser, profile, emailConfirmed: confirmed, isAuthenticated: confirmed, authMode: confirmed ? 'authenticated' : this.currentState.authMode });
     } catch (err) {
@@ -506,12 +527,13 @@ export class AuthService {
     this.signInRequests.finish();
     const previous = { secret: this.sessionSecret, expire: this.sessionExpire };
     this.useSession(sessionSecret, handed.expire);
+    const current = this.askedByThisLogin();
     try {
       // The website handoff is what the old backend scored as a registration.
       await this.adoptUser(handed.user, 'registration');
     } catch (err) {
       console.error('[auth] Failed to adopt the handed-over session:', err instanceof Error ? err.message : err);
-      this.useSession(previous.secret, previous.expire);
+      if (current()) this.useSession(previous.secret, previous.expire);
     }
   }
 
@@ -550,9 +572,10 @@ export class AuthService {
     import('./fingerprint.js')
       .then(async ({ collectFingerprint }) => {
         const fp = collectFingerprint();
+        const current = this.askedByThisLogin();
         const { data, error } = await this.db.rpc<{ abuse_score: number; suspended: boolean }>('submit_fingerprint', { ...fp, event_type: eventType });
         if (error || !data) throw new Error(error?.message ?? 'no answer');
-        return data;
+        return { ...data, suspended: data.suspended && current() };
       })
       .then((result) => {
         if (result.suspended) {

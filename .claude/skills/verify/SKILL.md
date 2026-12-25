@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 205 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 211 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -31,15 +31,16 @@ Smoke has no skill of its own (`node scripts/verify/run.mjs smoke`).
 ## What it proves
 
 A scenario marked pending is a skeleton a later change builds: it never runs, shows `PENDING` and does
-not fail the run (unless `--strict`).
+not fail the run (unless `--strict`). None is pending now. The lists below are not complete: each
+suite's own skill, or its file in `scripts/verify/suites/`, has every scenario.
 
 **approvals** (questions agents raise in the app; `npm run verify:agents`, under a minute with external-agents)
 - `question-answered`: an outside program reads a credential without its value (nothing asked), then asks to see it; the app's dialog names the program, the credential and the reason; Deny refuses with `APPROVAL_DENIED`, Allow once returns the value.
-- Pending: `secret-into-other-asset`, `external-first-answer`.
+- `full-auto-lock`: Full auto is locked until the user allows it in Settings, where the warning's button waits for its box; locked, it is refused for external agents, for a scheduled chat and when an agent asks for one. Turned off again, the open chat and external agents are in Ask for changes at once.
+- `risky-commands`: a chat in Full auto runs `ls` and `cat` without a question, but `rm` waits for Deny or Allow once, also when the line is typed in parts.
 
 **external-agents** (programs outside Conduit using its tools)
 - `outside-program-connects`: an outside program, its MCP server started by the harness and not the app, lists the vault tools and reads the vault; its MCP server exits when it disconnects.
-- Pending: `switch-off-refuses`, `one-mode-for-all`.
 
 **smoke** (harness health)
 - `two-devices`: a Free user creates a vault in the shared cloud folder; a second device in local mode shows the vault hub.
@@ -49,7 +50,7 @@ not fail the run (unless `--strict`).
 **terminals** (many terminal tabs; `node scripts/verify/run.mjs terminals`, under 30 s)
 - `many-tabs`: 25 local shell tabs idle cheaply, each draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back.
 
-**chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, under 15 s)
+**chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, about 3 min)
 - `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
 - `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
 - `model-per-chat`: a Claude chat changes model mid-chat; switching to Codex starts a linked new chat on a chosen model that carries a summary, and the Codex chat changes model mid-chat; each change shows a note.
@@ -57,7 +58,7 @@ not fail the run (unless `--strict`).
 - `two-chats-at-once`: a Codex chat keeps running while a Claude chat is open from the list; switching keeps both, and the list pins and finds them.
 - `rewind-branch`: rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker, and switching back resumes the original.
 - `codex-rewind-branch`: the same in a Codex chat: the rewind forks the Codex thread at the turn before the message with the full settings, and switching back resumes the original thread.
-- Pending: a tool call asks, paused after a restart, a Codex chat across a restart, locking a vault a chat uses.
+- `stays-fast-and-in-place`: a shell out of sight prints 400 lines while a long reply streams and the user types and scrolls; the window is never at work for more than 100 ms at a time, and the chat stays where the user left it. Opened again, the long chat draws its newest part only, and the user reads up to its first message with no jump.
 
 **memory** (memory in chats on the provider stand-ins; `node scripts/verify/run.mjs memory`, under a minute)
 - `save-load-undo`: the chat's agent saves a memory and the chat shows "Memory saved" with the text, the vault and Undo; a new chat shows "1 memory loaded"; Undo removes it and the next chat loads none.
@@ -74,18 +75,16 @@ not fail the run (unless `--strict`).
 - `relay-needs-a-relay-token`: the relay refuses no token, a malformed or forged one, or the account's own JWT (401), a plan without pairing (403), a removed or wrong-host link (404), and another link's token (401); a signed-out session mints no token.
 - `relay-needs-fresh-tokens`: a link that sends no fresh relay token in time closes with 4401, a refreshed one stays, a fresh token after a removal closes the link with 4404, and a signed-out user's link closes within one hold.
 - Runs too: the app pairs the stand-in phone with a QR code and the same short code on both sides, an expired code pairs nothing, a frame sent again is refused, a paired phone holds no device slot, and a second computer can start pairing seconds after the first.
-- Pending: the host link's reconnect in the app, removing remotes, the remote chat link, approving and rewinding from the remote, host states, push, the paid gate, scheduled chats from the remote.
+- `full-auto-lock-from-the-remote`: a phone cannot pick or allow Full auto while it is locked at the host; allowed there, the phone picks it; locked again, the phone hears its open chat move to Ask for changes.
 
 **scheduled** (scheduled chats on the provider stand-ins, with the movable clock; `npm run verify:scheduled`, under 20 s)
 - `moved-clock-chat-replies`: a stand-in chat device launched a day ahead reads the moved time, a chat replies and is dated a day ahead, and after an 8 hour sleep (suspend, then resume) it replies again.
 - `refuses-device-without-stand-ins`: a scheduled chat scenario cannot start a device without the stand-ins env, even with a moved clock.
-- Pending: a run fires on time, pauses on "needs you", always-ask in a run, runs with the window closed, catch-up once after a sleep and a restart, waiting on an unlock, agent schedule changes always ask, the user creates one with no question, the paid plan gate and a plan ending.
 
 **trust** (trusted vaults and running from the tray; `npm run verify:trust`, under a minute)
 - `close-to-tray`: closing the window keeps the app running and locks an untrusted vault (an outside program is told it is locked); the tray menu's Show Conduit opens the window again.
 - `restart`: quit and start again gives a new process with its data kept and the vault locked.
 - `move-the-clock`: the main process's clock moves 30 days, an 8 hour sleep reports suspend and resume, and a restart keeps the moved time.
-- Pending: the trust checks (grant and remove, start unlock, every trust-ending trigger, the lock rules for trusted vaults, chats with the window closed, the team admin policy).
 
 **sync** (personal vault sync and device limits, `docs/MULTI_DEVICE_SYNC.md`)
 - `free-takeover-server`: on Free, device B opens a vault A has open, is offered a take-over, takes it and gets A's data; A is locked out and offered "Use here instead".
@@ -143,7 +142,7 @@ not fail the run (unless `--strict`).
 - `cached-pro-offline`: a Pro user signs in once online on two devices, which then relaunch with the backend cut (cached auth mode). While a signed-out device holds the owner claim, the device with an 8-day-old cached tier and the one with a cache dated a day ahead get the one-device take-over dialog (limit 1, source `default`); the device with the normal cache opens with no prompt (limit -1, source `tier-cache`) and its edit reaches the online device, the only one with a server lease.
 - `team-vault-regression`: a Team user creates a team vault on A (identity key, `team_vault_create`), adds entries that reach `vault_entries`, and B (identity key recovered with the passphrase) opens it and gets them by team sync. No personal-sync lineage folder, sync lineage in the team vault file, running personal sync or `personal_vault_sessions` row appears for it; after "Lock Current Vault" both devices reopen the personal vault and its edits sync both ways.
 - `team-same-account-live`: a Team user has one team vault open on two devices of the same account. A's edit, B's new entry and folder, and B's delete each reach the other device in a few seconds, well under team sync's 5-minute reconcile (30 s limit; about 2.5 s each live). A's own edit coming back from the server leaves A's entry unchanged (same host and `updated_at`).
-- `team-key-rotation` checks that an editor can reopen a cached team credential after the owner rotates the key and send an updated password back to the owner.
+- `team-key-rotation`: the owner rotates the key while an editor has a saved copy under the earlier one. The owner goes on under the new key; the editor's vault stays closed and says that the key changed and to ask a vault admin, its saved copy is unchanged, and it sends nothing.
 - `team-offline`: a Team user has one team vault open on r7a (behind a cut-able proxy) and r7b. r7b's entry with a linked credential reaches r7a with the link. r7a deletes a folder: its entry is deleted on the server and gone on r7b. With r7a's link cut, r7a edits two entries and deletes one while r7b deletes another; team sync on r7a shows offline and the server has none of r7a's changes. Once the link returns, r7a's edits and delete reach the server and r7b, and r7b's delete reaches r7a (its reconcile, as Realtime missed it). With the link cut again, r7a edits an entry and quits; relaunched with the link back, it reopens the team vault and the edit reaches the server and r7b.
 - `import-export`: on Pro, `export_execute` writes a folder, a credential, an SSH entry using it and a web entry; the preview reads it and a wrong passphrase cannot. Imported into another vault that has an open same-field conflict on both devices, the entries arrive with new ids, the folder, the remapped credential and their secrets, sync to the other device, and the conflict stays open with both values.
 
@@ -183,14 +182,15 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-About 38 minutes for all 198 scenarios (scenario times summed from the full run of 2026-12-11, run suite by suite: 2190 s, plus about 9 s of setup per suite). Setup is
+There are 211 scenarios. The last full run (2026-12-11, suite by suite, 198 of them then) took about
+38 minutes: 2190 s of scenario times plus about 9 s of setup per suite. Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
 waits: the 30 s missing-file debounce, the idle lock's 30 s check, the 30 s heartbeat and 60 s
 offline retry, the 5 s backup debounce and fixed windows that prove nothing is published or
 uploaded.
 
-Give the command a 20 minute timeout, and run it in the background if your tool caps a command at
+Give the command a 60 minute timeout, and run it in the background if your tool caps a command at
 10 minutes. A cold start of the Appwrite stack, or a redeploy after `appwrite/` changed, can add a few minutes.
 
 ## Read the results

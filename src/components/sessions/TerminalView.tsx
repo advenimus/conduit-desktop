@@ -3,7 +3,8 @@ import { isTypingInField } from "../../lib/typingFocus";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
-import { invoke, listen, type UnlistenFn } from "../../lib/electron";
+import { invoke } from "../../lib/electron";
+import { onSessionEvent } from "../../lib/sessionEvents";
 import { getTerminalTheme } from "../../lib/terminalTheme";
 import { AGENT_NEWLINE_SEQUENCE, isAgentNewlineKey } from "../../lib/agentTerminalKeys";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -127,8 +128,6 @@ export default function TerminalView({
       term.loadAddon(new WebLinksAddon((_event, uri) => void openTerminalLink(uri)));
       term.registerLinkProvider(createPathLinkProvider(term, (target) => void openTerminalLink(target)));
     }
-
-    term.open(termElement);
 
     const display = createXtermDisplay(term, fitAddon, termElement);
     display.refresh();
@@ -257,19 +256,9 @@ export default function TerminalView({
   useEffect(() => {
     if (!terminal) return;
 
-    let unlisten: UnlistenFn | undefined;
+    const unlisten = onSessionEvent<{ sessionId: string; data: string }>("terminal:data", sessionId, ({ data }) => terminal.write(data));
 
-    const setupListener = async () => {
-      unlisten = await listen<{ sessionId: string; data: number[] }>(
-        "terminal:data",
-        (event) => {
-          if (event.payload.sessionId === sessionId) {
-            const data = new Uint8Array(event.payload.data);
-            terminal.write(data);
-          }
-        }
-      );
-
+    const startReading = async () => {
       // Only call terminal_start once per session (backend is idempotent but
       // we track it to avoid unnecessary IPC calls on remount)
       if (!startedRef.current) {
@@ -283,7 +272,7 @@ export default function TerminalView({
         }
       }
     };
-    setupListener();
+    startReading();
 
     const onData = terminal.onData(async (data) => {
       try {
@@ -322,7 +311,7 @@ export default function TerminalView({
     reportSize();
 
     return () => {
-      if (unlisten) unlisten();
+      unlisten();
       onData.dispose();
       onResize.dispose();
       onTitleChangeHandler.dispose();

@@ -18,8 +18,10 @@ import { safeStorage } from 'electron';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAccountId } from './account-id.js';
 import { getDataDir } from '../env-config.js';
+import { overwriteFileAtomic } from '../sync/paths.js';
 import { createTeamKeyStore } from './team-key-store.js';
 import { generateRecoveryCode } from './recovery-code.js';
+import { withPasswordKey } from './password-key.js';
 import { createIdentityPinStore, type IdentityPinStore } from './identity-pin-store.js';
 
 // ---------- Constants ----------
@@ -29,9 +31,7 @@ const HKDF_INFO = 'conduit-vek-wrap-v1';
 const HKDF_KEY_LEN = 32;
 const NONCE_LEN = 12;
 const TAG_LEN = 16;
-const RECOVERY_PBKDF2_ITERATIONS = 600_000;
 const RECOVERY_SALT_LEN = 32;
-const RECOVERY_KEY_LEN = 32;
 
 // ---------- Identity Key Pair (X25519) ----------
 
@@ -73,6 +73,12 @@ export function storePrivateKey(privateDer: Buffer, userId: string): Promise<voi
 /** This user's private key on this computer, or null. */
 export function loadPrivateKey(userId: string): Promise<Buffer | null> {
   return teamKeys.load(userId);
+}
+
+/** Throws while a saved team key only waits for the key store: a new one would replace its public key and recovery backup. */
+export async function refuseNewKeyWhileOneWaits(userId: string): Promise<void> {
+  if (!(await teamKeys.waiting(userId))) return;
+  throw new Error("Your team key is saved on this computer, but Conduit can't open it at this start. Quit Conduit and open it again. If that doesn't help, open a team vault and recover the key with your recovery passphrase.");
 }
 
 /** Whether this computer has a usable private key for this user. */
@@ -246,26 +252,18 @@ export function generateRecoveryPassphrase(): string {
  *
  * Returns the encrypted blob + salt for storage on the server.
  */
-export function encryptPrivateKeyForRecovery(
+export async function encryptPrivateKeyForRecovery(
   privateDer: Buffer,
   passphrase: string,
-): { encryptedB64: string; saltB64: string } {
+): Promise<{ encryptedB64: string; saltB64: string }> {
   const salt = crypto.randomBytes(RECOVERY_SALT_LEN);
-  const key = crypto.pbkdf2Sync(
-    passphrase,
-    salt,
-    RECOVERY_PBKDF2_ITERATIONS,
-    RECOVERY_KEY_LEN,
-    'sha256',
-  );
-
-  const nonce = crypto.randomBytes(NONCE_LEN);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-  const ciphertext = Buffer.concat([cipher.update(privateDer), cipher.final()]);
-  const tag = cipher.getAuthTag();
-
-  // Format: nonce || ciphertext || tag
-  const encrypted = Buffer.concat([nonce, ciphertext, tag]);
+  const encrypted = await withPasswordKey(passphrase, salt, (key) => {
+    const nonce = crypto.randomBytes(NONCE_LEN);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
+    const ciphertext = Buffer.concat([cipher.update(privateDer), cipher.final()]);
+    // Format: nonce || ciphertext || tag
+    return Buffer.concat([nonce, ciphertext, cipher.getAuthTag()]);
+  });
 
   return {
     encryptedB64: encrypted.toString('base64'),
@@ -276,21 +274,13 @@ export function encryptPrivateKeyForRecovery(
 /**
  * Decrypt a private key from recovery storage using a passphrase.
  */
-export function decryptPrivateKeyFromRecovery(
+export async function decryptPrivateKeyFromRecovery(
   encryptedB64: string,
   saltB64: string,
   passphrase: string,
-): Buffer {
+): Promise<Buffer> {
   const encrypted = Buffer.from(encryptedB64, 'base64');
   const salt = Buffer.from(saltB64, 'base64');
-
-  const key = crypto.pbkdf2Sync(
-    passphrase,
-    salt,
-    RECOVERY_PBKDF2_ITERATIONS,
-    RECOVERY_KEY_LEN,
-    'sha256',
-  );
 
   if (encrypted.length < NONCE_LEN + TAG_LEN) {
     throw new Error('Encrypted data too short');
@@ -300,10 +290,11 @@ export function decryptPrivateKeyFromRecovery(
   const tag = encrypted.subarray(encrypted.length - TAG_LEN);
   const ciphertext = encrypted.subarray(NONCE_LEN, encrypted.length - TAG_LEN);
 
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
-  decipher.setAuthTag(tag);
-
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  return withPasswordKey(passphrase, salt, (key) => {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  });
 }
 
 // ---------- Device ID ----------
@@ -323,6 +314,6 @@ export function getOrCreateDeviceId(userId: string): string {
 
   const deviceId = uuidv4();
   fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(filePath, deviceId, 'utf-8');
+  overwriteFileAtomic(filePath, deviceId);
   return deviceId;
 }

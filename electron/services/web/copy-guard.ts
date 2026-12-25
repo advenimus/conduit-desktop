@@ -10,6 +10,8 @@
  * the page.
  */
 
+import { partsToFind } from '../secrets/secret-variants.js';
+
 /** A world of the page's own for Conduit's guard; Electron uses 0 for the page and 999 for preloads. */
 export const COPY_GUARD_WORLD = 1801;
 
@@ -59,5 +61,5 @@ const GUARD = `(function (added) {
 
 /** The script that starts the guard, or adds `values` to one already running in the page. */
 export function copyGuardScript(values: readonly string[]): string {
-  return `${GUARD}(${JSON.stringify(values.filter((v) => v !== ''))});`;
+  return `${GUARD}(${JSON.stringify(values.flatMap(partsToFind))});`;
 }

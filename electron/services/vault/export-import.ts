@@ -14,13 +14,12 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { withPasswordKey } from './password-key.js';
 import type { ConduitVault, EntryFull, FolderData, UpdateEntryInput } from './vault.js';
 
 // ── Constants ──────────────────────────────────────────────────────
 
 const VERSION = 0x01;
-const PBKDF2_ITERATIONS = 600_000;
-const KEY_LEN = 32;
 const SALT_LEN = 32;
 const NONCE_LEN = 12;
 const TAG_LEN = 16;
@@ -108,34 +107,24 @@ export interface ImportResult {
 
 // ── Crypto helpers ─────────────────────────────────────────────────
 
-function deriveExportKey(passphrase: string, salt: Buffer): Buffer {
-  const domainSalt = Buffer.concat([salt, EXPORT_KDF_CONTEXT]);
-  return crypto.pbkdf2Sync(passphrase, domainSalt, PBKDF2_ITERATIONS, KEY_LEN, 'sha256');
-}
+const exportSalt = (salt: Buffer): Buffer => Buffer.concat([salt, EXPORT_KDF_CONTEXT]);
 
-function encryptPayload(json: string, passphrase: string): Buffer {
-  const salt = crypto.randomBytes(SALT_LEN);
+function encryptPayload(json: string, key: Buffer, salt: Buffer): Buffer {
   const nonce = crypto.randomBytes(NONCE_LEN);
-  const key = deriveExportKey(passphrase, salt);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
+  const ciphertext = Buffer.concat([cipher.update(json, 'utf-8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
 
-  try {
-    const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-    const ciphertext = Buffer.concat([cipher.update(json, 'utf-8'), cipher.final()]);
-    const tag = cipher.getAuthTag();
-
-    return Buffer.concat([
-      Buffer.from([VERSION]),
-      salt,
-      nonce,
-      ciphertext,
-      tag,
-    ]);
-  } finally {
-    key.fill(0);
-  }
+  return Buffer.concat([
+    Buffer.from([VERSION]),
+    salt,
+    nonce,
+    ciphertext,
+    tag,
+  ]);
 }
 
-function decryptPayload(blob: Buffer, passphrase: string): string {
+async function decryptPayload(blob: Buffer, passphrase: string): Promise<string> {
   if (blob.length < MIN_BLOB_SIZE) {
     throw new Error('Export file is too short or corrupted');
   }
@@ -155,9 +144,7 @@ function decryptPayload(blob: Buffer, passphrase: string): string {
   const tag = blob.subarray(blob.length - TAG_LEN);
   const ciphertext = blob.subarray(offset, blob.length - TAG_LEN);
 
-  const key = deriveExportKey(passphrase, salt);
-
-  try {
+  return withPasswordKey(passphrase, exportSalt(salt), (key) => {
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
     decipher.setAuthTag(tag);
 
@@ -166,17 +153,21 @@ function decryptPayload(blob: Buffer, passphrase: string): string {
     } catch {
       throw new Error('Incorrect passphrase — please check and try again.');
     }
-  } finally {
-    key.fill(0);
-  }
+  });
 }
 
 // ── Export ──────────────────────────────────────────────────────────
 
 /**
- * Export vault data to an encrypted .conduit-export file.
+ * Export vault data to an encrypted .conduit-export file. The vault is read only once the key is
+ * made, so nothing decrypted waits for it and a vault locked meanwhile is not exported.
  */
-export function exportVault(vault: ConduitVault, options: ExportOptions): { folderCount: number; entryCount: number } {
+export async function exportVault(vault: ConduitVault, options: ExportOptions): Promise<{ folderCount: number; entryCount: number }> {
+  const salt = crypto.randomBytes(SALT_LEN);
+  return withPasswordKey(options.passphrase, exportSalt(salt), (key) => writeExport(vault, options, key, salt));
+}
+
+function writeExport(vault: ConduitVault, options: ExportOptions, key: Buffer, salt: Buffer): { folderCount: number; entryCount: number } {
   if (!vault.isUnlocked()) {
     throw new Error('Vault must be unlocked to export');
   }
@@ -294,7 +285,7 @@ export function exportVault(vault: ConduitVault, options: ExportOptions): { fold
   };
 
   const json = JSON.stringify(payload);
-  const encrypted = encryptPayload(json, options.passphrase);
+  const encrypted = encryptPayload(json, key, salt);
   fs.writeFileSync(options.outputPath, encrypted);
 
   return { folderCount: exportFolders.length, entryCount: exportEntries.length };
@@ -345,16 +336,19 @@ function validatePayload(raw: unknown): ExportPayload {
   return raw as ExportPayload;
 }
 
+async function openExportFile(filePath: string, passphrase: string): Promise<ExportPayload> {
+  const json = await decryptPayload(readExportFile(filePath), passphrase);
+  return validatePayload(JSON.parse(json));
+}
+
 // ── Preview ────────────────────────────────────────────────────────
 
 /**
  * Decrypt and preview an export file without importing.
  * Returns metadata with secrets stripped.
  */
-export function decryptAndPreview(filePath: string, passphrase: string): ImportPreview {
-  const blob = readExportFile(filePath);
-  const json = decryptPayload(blob, passphrase);
-  const payload = validatePayload(JSON.parse(json));
+export async function decryptAndPreview(filePath: string, passphrase: string): Promise<ImportPreview> {
+  const payload = await openExportFile(filePath, passphrase);
 
   // Count entry types
   const typeCounts: Record<string, number> = {};
@@ -386,23 +380,20 @@ export function decryptAndPreview(filePath: string, passphrase: string): ImportP
  * Imported writes are not interactive edits, so an open sync conflict stays
  * open (docs/MULTI_DEVICE_SYNC.md 4.2 step 5).
  */
-export function importIntoVault(
+export async function importIntoVault(
   vault: ConduitVault,
   filePath: string,
   passphrase: string,
   _options: ImportOptions = {},
-): ImportResult {
-  return vault.runNonInteractive(() => importExportFile(vault, filePath, passphrase));
+): Promise<ImportResult> {
+  const payload = await openExportFile(filePath, passphrase);
+  return vault.runNonInteractive(() => importPayload(vault, payload));
 }
 
-function importExportFile(vault: ConduitVault, filePath: string, passphrase: string): ImportResult {
+function importPayload(vault: ConduitVault, payload: ExportPayload): ImportResult {
   if (!vault.isUnlocked()) {
     throw new Error('Vault must be unlocked to import');
   }
-
-  const blob = readExportFile(filePath);
-  const json = decryptPayload(blob, passphrase);
-  const payload = validatePayload(JSON.parse(json));
 
   const exportFolderIds = new Set(payload.folders.map(f => f.id));
   const isFolderScope = payload.scope === 'folder';

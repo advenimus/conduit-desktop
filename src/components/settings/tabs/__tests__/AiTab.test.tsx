@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import AiTab from "../AiTab";
 import { useAiStore } from "../../../../stores/aiStore";
+import { useSettingsStore } from "../../../../stores/settingsStore";
 
 vi.mock("../../../../lib/electron", () => ({ invoke: vi.fn(async () => null) }));
+
+beforeEach(() => useSettingsStore.setState({ fullAutoAllowed: false }));
 
 describe("AiTab", () => {
   it("leads with the providers on this computer, and has no default engine or agent panel setting", () => {
@@ -30,6 +33,17 @@ describe("AiTab", () => {
     expect(screen.queryByText(/External agents are turned off/)).toBeNull();
   });
 
+  it('has the "Allow Full auto" switch under Chats, locked at first, and it is not part of the form', () => {
+    const setSettings = vi.fn();
+    render(<AiTab settings={{ cli_font_size: 14, full_auto_allowed: true } as never} setSettings={setSettings} onClose={() => {}} />);
+    const toggle = screen.getByRole("switch", { name: "Allow Full auto" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("Chats").compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle.compareDocumentPosition(screen.getByText("Notifications")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(setSettings).not.toHaveBeenCalled();
+  });
+
   it("shows no MCP tool call counter or limit", () => {
     useAiStore.setState({ tierCapabilities: { mcp_enabled: true, mcp_daily_quota: -1 } as never });
     render(<AiTab settings={{ cli_font_size: 14 } as never} setSettings={() => {}} onClose={() => {}} />);
@@ -51,7 +65,18 @@ describe("AiTab", () => {
     expect(setSettings).toHaveBeenCalledWith({ ...settings, allow_external_agents: true });
   });
 
+  it("does not let external agents be set to Full auto while it is locked, and says where to allow it", () => {
+    const mode = () => screen.getByRole("combobox", { name: "External agent approval mode" }) as HTMLSelectElement;
+    const { rerender } = render(<AiTab settings={{ cli_font_size: 14, external_agent_mode: "ask" } as never} setSettings={() => {}} onClose={() => {}} />);
+    expect([...mode().options].map((o) => [o.text, o.disabled])).toEqual([["Ask", false], ["Ask for changes", false], ["Full auto (locked)", true]]);
+    expect(screen.getByText("Full auto is locked. Allow it under Chats, above.")).toBeTruthy();
+    rerender(<AiTab settings={{ cli_font_size: 14, external_agent_mode: "full_auto" } as never} setSettings={() => {}} onClose={() => {}} />);
+    expect(mode().value).toBe("full_auto");
+    expect(screen.getByText("Full auto is locked, so this runs as Ask for changes. Allow it under Chats, above.")).toBeTruthy();
+  });
+
   it("shows the one external agent approval mode, starting at Ask for changes, and changes it in the form", () => {
+    useSettingsStore.setState({ fullAutoAllowed: true });
     const setSettings = vi.fn();
     const settings = { cli_font_size: 14, allow_external_agents: true, external_agent_mode: "ask_for_changes" };
     render(<AiTab settings={settings as never} setSettings={setSettings} onClose={() => {}} />);

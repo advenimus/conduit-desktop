@@ -27,6 +27,7 @@ import * as interaction from './web-interaction.js';
 import { mayAutoFillLogin, mayFillLogin, type AutoFillRule } from './autofill-rule.js';
 import { appLoginPatternMatcher } from './login-pattern-match.js';
 import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-address.js';
+import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
 import { holdsAnyValue } from '../secrets/secret-variants.js';
 import { clipboardCall } from '../rdp/clipboard-files.js';
 import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
@@ -1489,10 +1490,10 @@ export class WebSessionManager implements EndsSessions {
     return at ? this.sessions.get(at.sessionId)?.getTab(at.tabId) ?? null : null;
   }
 
-  async getInteractiveElements(sessionId: string): Promise<unknown> {
+  async getInteractiveElements(sessionId: string, hide = HIDE_NOTHING): Promise<unknown> {
     const wv2 = this.wv2Sessions.get(sessionId);
-    if (wv2) return interaction.webGetInteractiveElements(wv2.inShownDocument(), undefined);
-    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webGetInteractiveElements(undefined, view));
+    if (wv2) return interaction.webGetInteractiveElements(wv2.inShownDocument(), undefined, hide);
+    return this.inPage(this.getActiveTabOrThrow(sessionId), (view) => interaction.webGetInteractiveElements(undefined, view, hide));
   }
 
   async executeJs(sessionId: string, code: string): Promise<unknown> {

@@ -12,6 +12,7 @@
 
 import type { ApprovalQueue, QuestionVault, SecretInQuestion, SecretPart } from '../services/approval-queue.js';
 import { hasRefs, type ParsedRef } from '../services/secrets/secret-refs.js';
+import type { HideSecrets } from '../services/secrets/hide-secrets.js';
 import { SecretRefError, resolveRef, substituteRefs, type ResolverVault } from '../services/secrets/secret-resolver.js';
 import { SecretScrubber, type ScrubVault } from '../services/secrets/secret-scrubber.js';
 import {
@@ -24,7 +25,8 @@ import {
 } from '../services/secrets/secret-typing-rule.js';
 import type { AgentPage } from '../services/web/manager.js';
 import type { PageReason } from '../services/approval-queue.js';
-import { describeRequest } from './request-detail.js';
+import { describeRequest, textAroundSecret } from './request-detail.js';
+import { EMPTY_LINE, type TypedLine } from './typed-lines.js';
 import { inputMayCarryOut, inputMayEditText, inputMayPaste } from './page-input.js';
 import type { DestinationPins } from '../services/secrets/destination-pin.js';
 import { agentDisplayName } from './agent-names.js';
@@ -42,6 +44,7 @@ import { VAULT_LOCKED_CODE, vaultFailure } from './vault-guard.js';
 import { VAULT_LOCKED_MESSAGE } from '../services/vault/vault-sync-bridge.js';
 import type { RequestVault } from './request-vault.js';
 import { secretUseOf, TYPED_BYTES, type SecretUse } from './typed-secrets.js';
+import { SHOWN_COMMAND } from './terminal-requests.js';
 import { isUsable } from '../services/open-vaults.js';
 import type { SessionVault } from '../services/session-record.js';
 
@@ -66,11 +69,15 @@ export interface GuardCaller {
   readonly signal?: AbortSignal;
   /** Tells the caller the request waits for the user, so it stops timing the call (server.ts WAITING_LINE). */
   readonly waiting?: () => void;
+  /** What was typed into the request's session and not sent yet (typed-lines.ts). Absent: nothing. */
+  readonly typedBefore?: TypedLine;
 }
 
 interface GuardRequest {
   type: string;
   payload?: Record<string, unknown>;
+  /** The values put in place of the refs in its text, in their order. */
+  filledIn?: readonly string[];
 }
 
 type Next = (request: GuardRequest) => Promise<IpcResponse>;
@@ -102,8 +109,8 @@ export const NOT_PASSWORD_FIELD = 'NOT_PASSWORD_FIELD';
 
 /** The caller's request without the fields only the guard sets. */
 function withoutGuardFields(request: GuardRequest): GuardRequest {
-  if (request.payload === undefined || !(PASSWORD_FIELD_ONLY in request.payload)) return request;
-  const { [PASSWORD_FIELD_ONLY]: _set, ...payload } = request.payload;
+  if (request.payload === undefined || !(PASSWORD_FIELD_ONLY in request.payload || SHOWN_COMMAND in request.payload)) return request;
+  const { [PASSWORD_FIELD_ONLY]: _only, [SHOWN_COMMAND]: _shown, ...payload } = request.payload;
   return { ...request, payload };
 }
 
@@ -188,9 +195,16 @@ function inQuestion(vault: GuardVault, use: Use): SecretInQuestion {
 function substitute(request: GuardRequest, vault: GuardVault, use: SecretUse): GuardRequest {
   const payload = request.payload ?? {};
   const next: Record<string, unknown> = { ...payload };
-  for (const f of use.textFields) next[f] = substituteRefs(vault, payload[f] as string).text;
-  if (use.decoded !== null) next[TYPED_BYTES[request.type]] = Array.from(encoder.encode(substituteRefs(vault, use.decoded).text));
-  return { ...request, payload: next };
+  const filledIn: string[] = [];
+  const filled = (text: string): string => {
+    const { text: out, used } = substituteRefs(vault, text);
+    filledIn.push(...used.map(({ value }) => value));
+    return out;
+  };
+  for (const f of use.textFields) next[f] = filled(payload[f] as string);
+  if (request.type === 'TerminalExecute') next[SHOWN_COMMAND] = payload.command;
+  if (use.decoded !== null) next[TYPED_BYTES[request.type]] = Array.from(encoder.encode(filled(use.decoded)));
+  return { ...request, payload: next, filledIn };
 }
 
 const NOT_TYPED = 'Nothing was typed.';
@@ -225,6 +239,8 @@ async function askThenRun(
       ...(reason ? { reason } : {}),
       secrets: asked.map((u) => inQuestion(vault, u)),
       destination: before.label,
+      // A new connection has no text around the secret: its address is the destination.
+      ...(before.label.kind === 'session' && textAroundSecret(request, caller.typedBefore ?? EMPTY_LINE)),
     },
   }, caller.signal);
   if (answer.choice === 'deny') {
@@ -520,7 +536,7 @@ export async function guardSecrets(
   const response = access !== null
     ? await guardPage(own, access, state, caller, reached, handOn(state, next))
     : await typeWhereAllowed(own, state, caller, next, reached);
-  // Errors are scrubbed too: some quote the substituted input (a busy terminal names its running command).
+  // Errors are scrubbed too: some may quote the substituted input.
   if (response.type === 'Success' && !SCRUBBED.has(request.type)) return response;
   return scrubVaults(state, reached).reduce((out, vault) => scrubbed(vault, out), response);
 }
@@ -537,6 +553,17 @@ function scrubVaults(state: GuardState, reached: Reached): GuardVault[] {
     .map((o) => o.vault as GuardVault)
     .filter((v) => !first.includes(v));
   return [...first, ...others];
+}
+
+/** Hides the stored secrets in a text that is about to be cut: once a value is cut in two, the scrub of the answer cannot find it. */
+export function hidingSecrets(state: GuardState, reached: Reached): HideSecrets {
+  return (text) => {
+    try {
+      return scrubVaults(state, reached).reduce((out, vault) => scrubber.scrub(vault, out), text);
+    } catch {
+      return '[withheld: Conduit could not check it for stored secrets]';
+    }
+  };
 }
 
 /**

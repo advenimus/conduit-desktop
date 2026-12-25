@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTypingInField } from "../../lib/typingFocus";
-import { invoke, listenSync } from "../../lib/electron";
+import { invoke } from "../../lib/electron";
+import { onSessionEvent } from "../../lib/sessionEvents";
+import { reportOnScreen } from "../../lib/sessionPreview";
 import { useRemoteClipboard } from "../../hooks/useRemoteClipboard";
 import { wheelNotches, type WheelTotals } from "../../lib/vncWheel";
 import type { ConnectionStatus } from "../../stores/sessionStore";
@@ -55,9 +57,9 @@ export default function VncView({ sessionId, isActive = true, status = "connecte
   // ── Frames from the main process ──
   useEffect(() => {
     if (!connected) return;
-    const unlisten = listenSync<VncFramePayload>("vnc:frame", ({ payload }) => {
+    return onSessionEvent<VncFramePayload>("vnc:frame", sessionId, (payload) => {
       const canvas = canvasRef.current;
-      if (payload.sessionId !== sessionId || !canvas) return;
+      if (!canvas) return;
       if (canvas.width !== payload.width || canvas.height !== payload.height) {
         canvas.width = payload.width;
         canvas.height = payload.height;
@@ -76,13 +78,13 @@ export default function VncView({ sessionId, isActive = true, status = "connecte
         ctx.putImageData(new ImageData(clamped, region.width, region.height), region.x, region.y);
       }
     });
-    return unlisten;
   }, [sessionId, connected]);
 
-  // The whole picture when the tab opens or comes back into view.
+  // The whole picture comes when the view opens or is seen again, and none while it is out of sight.
   useEffect(() => {
-    if (isActive && connected) invoke("vnc_request_frame", { sessionId }).catch(ignore);
-  }, [sessionId, isActive, connected]);
+    const container = containerRef.current;
+    if (connected && container) return reportOnScreen("vnc", sessionId, container);
+  }, [sessionId, connected]);
 
   // ── Scale the picture to fit the pane ──
   useEffect(() => {

@@ -6,7 +6,7 @@
  */
 
 import { ipcMain } from 'electron';
-import type { Scheduler } from '../services/scheduled/scheduler.js';
+import type { ScheduledChatView, Scheduler } from '../services/scheduled/scheduler.js';
 import { scheduledInput } from '../services/scheduled/scheduled-chat.js';
 import { appScheduledDeps } from '../services/scheduled/app-scheduler.js';
 import type { IpcRegistrar } from './sync-errors.js';
@@ -16,6 +16,8 @@ export interface ScheduledIpcDeps {
   /** An open vault's name by id; null when it is not open. */
   openVaultName(vaultId: string): string | null;
   now(): number;
+  /** Whether the user allowed Full auto in Settings. */
+  fullAutoAllowed(): boolean;
 }
 
 function field(raw: unknown, name: string): unknown {
@@ -38,8 +40,12 @@ function pausedOf(raw: unknown): boolean {
 }
 
 export function registerScheduledHandlers(deps: ScheduledIpcDeps = appScheduledDeps(), ipc: IpcRegistrar = ipcMain): void {
-  const setupOf = (raw: unknown, kept: (vaultId: string) => string | null = () => null) =>
-    scheduledInput(raw, (vaultId) => deps.openVaultName(vaultId) ?? kept(vaultId), deps.now());
+  const setupOf = (raw: unknown, current?: ScheduledChatView) => {
+    // A vault the scheduled chat already reaches keeps its place while it is not open.
+    const kept = (vaultId: string) => (current?.reach.kind === 'chosen' ? current.reach.vaults.find((v) => v.id === vaultId)?.name ?? null : null);
+    const mayFullAuto = deps.fullAutoAllowed() || current?.approvalMode === 'full_auto';
+    return scheduledInput(raw, (vaultId) => deps.openVaultName(vaultId) ?? kept(vaultId), deps.now(), mayFullAuto);
+  };
 
   ipc.handle('scheduled_list', async () => ({ scheduled: deps.scheduler.list(), saving: await deps.scheduler.saving() }));
   ipc.handle('scheduled_start_over', async () => {
@@ -49,9 +55,7 @@ export function registerScheduledHandlers(deps: ScheduledIpcDeps = appScheduledD
   ipc.handle('scheduled_update', async (_e, raw) => {
     const id = idOf(raw);
     const current = deps.scheduler.list().find((c) => c.id === id);
-    // A vault the scheduled chat already reaches keeps its place while it is not open.
-    const kept = (vaultId: string) => (current?.reach.kind === 'chosen' ? current.reach.vaults.find((v) => v.id === vaultId)?.name ?? null : null);
-    return { scheduled: await deps.scheduler.update(id, setupOf(raw, kept)) };
+    return { scheduled: await deps.scheduler.update(id, setupOf(raw, current)) };
   });
   ipc.handle('scheduled_set_paused', async (_e, raw) => {
     const id = idOf(raw);

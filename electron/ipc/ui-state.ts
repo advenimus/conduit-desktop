@@ -8,6 +8,7 @@ import { ipcMain } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { getDataDir } from '../services/env-config.js';
+import { overwriteFileAtomic } from '../services/sync/paths.js';
 
 function uiStatePath(): string {
   const dataDir = getDataDir();
@@ -26,7 +27,7 @@ export function readAll(): Record<string, unknown> {
 }
 
 export function writeAll(data: Record<string, unknown>): void {
-  fs.writeFileSync(uiStatePath(), JSON.stringify(data, null, 2), 'utf-8');
+  overwriteFileAtomic(uiStatePath(), JSON.stringify(data, null, 2));
 }
 
 export function registerUiStateHandlers(): void {

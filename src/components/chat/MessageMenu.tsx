@@ -32,6 +32,7 @@ export default function MessageMenu({
   children,
 }: {
   label: string;
+  /** With none there is no menu: only the wrapper stays, so what it holds is not built again when the items come. */
   items: readonly MessageMenuItem[];
   /** "end": the "..." sits left of a right-aligned message; "start": at the right of a full-width one, in the gutter the transcript gives every row. */
   align: "start" | "end";
@@ -61,32 +62,37 @@ export default function MessageMenu({
     setOpen(true);
   };
 
+  const hasMenu = items.length > 0;
   return (
-    <div data-cv-message-menu="" onContextMenu={openAtPointer} className={cx("group/message relative", className)}>
+    <div data-cv-message-menu={hasMenu ? "" : undefined} onContextMenu={hasMenu ? openAtPointer : undefined} className={cx("group/message relative", className)}>
       {children}
-      <IconButton
-        ref={button}
-        icon="ellipsis"
-        label={label}
-        size="sm"
-        tone="inherit"
-        className={cx(
-          "text-ink-muted opacity-0 transition-opacity duration-100 hover:text-ink focus-visible:opacity-100 group-hover/message:opacity-100",
-          open && "opacity-100",
-          "absolute",
-          align === "end" ? "bottom-1 -left-7" : "top-0 right-0",
-        )}
-        onClick={openAtButton}
-      />
-      <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} placement="bottom-start" padding={false}>
-        <Menu aria-label={label} onClose={() => setOpen(false)}>
-          {items.map((item) => (
-            <MenuItem key={item.id} icon={item.icon} onSelect={item.onSelect} disabled={item.disabledReason !== undefined} title={item.disabledReason}>
-              {item.label}
-            </MenuItem>
-          ))}
-        </Menu>
-      </Popover>
+      {hasMenu && (
+        <>
+          <IconButton
+            ref={button}
+            icon="ellipsis"
+            label={label}
+            size="sm"
+            tone="inherit"
+            className={cx(
+              "text-ink-muted opacity-0 transition-opacity duration-100 hover:text-ink focus-visible:opacity-100 group-hover/message:opacity-100",
+              open && "opacity-100",
+              "absolute",
+              align === "end" ? "bottom-1 -left-7" : "top-0 right-0",
+            )}
+            onClick={openAtButton}
+          />
+          <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)} placement="bottom-start" padding={false}>
+            <Menu aria-label={label} onClose={() => setOpen(false)}>
+              {items.map((item) => (
+                <MenuItem key={item.id} icon={item.icon} onSelect={item.onSelect} disabled={item.disabledReason !== undefined} title={item.disabledReason}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            </Menu>
+          </Popover>
+        </>
+      )}
     </div>
   );
 }

@@ -177,6 +177,12 @@ CONDUIT_APPWRITE_PROJECT=<id> node appwrite/scripts/setup-local.ts
 
 It writes `<id>.env` in the same stack folder.
 
+The live tests run there when both the project and its env file are named. With neither, they use `conduit-dev`:
+
+```bash
+cd appwrite && CONDUIT_APPWRITE_PROJECT=<id> CONDUIT_APPWRITE_ENV=<stack folder>/<id>.env npx vitest run tests/live
+```
+
 ## Resetting
 
 - One test account: delete it in the console (Auth > Users). The `users.*.delete` event removes its

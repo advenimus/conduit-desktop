@@ -6,7 +6,7 @@ const settings: { allow_external_agents?: boolean } = {};
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }), fullAutoAllowed: () => false }));
 
 const { handleRequest } = await import('../server.js');
 const { agentSessionTokens } = await import('../../services/agent-session-tokens.js');
@@ -28,6 +28,7 @@ function fakeState() {
     // An open vault, which the external agent approval mode needs before it lets a call through.
     openVaults: oneOpenVault({
       isUnlocked: () => true,
+      contentStamp: () => null,
       listEntries: () => {
         touched.push('vault');
         return [];
@@ -97,7 +98,7 @@ describe('"Allow external agents" switch', () => {
       tags: [], credential_type: null, public_key: null, fingerprint: null, totp_issuer: null, totp_label: null,
       totp_algorithm: null, totp_digits: null, totp_period: null, created_at: '', updated_at: '',
     };
-    const vault = { isUnlocked: () => true, listEntries: () => [], getCredential: () => credential, getEntryMeta: () => ({ name: 'Admin login', config: {} }) };
+    const vault = { isUnlocked: () => true, contentStamp: () => null, listEntries: () => [], getCredential: () => credential, getEntryMeta: () => ({ name: 'Admin login', config: {} }) };
     const revealState = { ...state, approvalQueue: queue, openVaults: oneOpenVault(vault) };
     const reveal = (extra: Record<string, unknown>) =>
       handleRequest({ type: 'CredentialGet', payload: { id: 'c1', reveal: true, purpose: 'log in' }, ...extra }, revealState as unknown as State);

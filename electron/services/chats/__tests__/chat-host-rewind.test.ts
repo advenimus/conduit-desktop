@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { ChatHost, type ProviderChat, type ProviderChatResume } from '../chat-host.js';
-import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import { ChatApprovals } from '../chat-approvals.js';
 
 /** A provider chat that can rewind: each message gets an id, and a reply that opens a session when asked to. */
@@ -203,7 +203,7 @@ describe('the approval rules through a rewind', () => {
   const WEB_01 = { toolClass: 'act' as const, vaultId: 'vault-a', assetId: 'entry:web-01' };
 
   async function ruledChat() {
-    const rules = new ChatApprovals();
+    const rules = new ChatApprovals(() => true);
     const t = host(rules);
     const chatId = t.h.start('claude', { approvalMode: 'ask' });
     await t.h.send(chatId, 'open s-1');
@@ -233,7 +233,7 @@ describe('the approval rules through a rewind', () => {
   it('are read back whole when a saved chat that was rewound carries on', async () => {
     const { h, rules, published, chatId } = await ruledChat();
     await h.rewind(chatId, 'msg-1', { closeSessions: false });
-    const saved = published.filter((p) => p.chatId === chatId).map((p) => p.event);
+    const saved = published.filter((p) => p.chatId === chatId).map((p) => p.event).filter(isSavedEvent);
     h.close(chatId);
     await h.resume(chatId, 'claude', { conversationId: 'session-1', model: null }, saved);
     expect(rules.modeOf(chatId)).toBe('full_auto');

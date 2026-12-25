@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { showAgentRulesNote } from "../lib/agentRulesNote";
 import { invoke } from "../lib/electron";
 
 /** Mirrors electron/ipc/vault-trust.ts. */
@@ -63,10 +64,12 @@ export const useTrustStore = create<TrustState>((set) => ({
   grant: async (vaultId, password) => {
     const list = listOf(await invoke<unknown>("vault_trust_grant", password === undefined ? { vaultId } : { vaultId, password }));
     if (list) set({ trusted: list });
+    await showAgentRulesNote();
   },
   remove: async (vaultId) => {
     const list = listOf(await invoke<unknown>("vault_trust_remove", { vaultId }));
     if (list) set({ trusted: list });
+    await showAgentRulesNote();
   },
   ask: (question) => set({ asking: question }),
   stopAsking: () => set({ asking: null }),

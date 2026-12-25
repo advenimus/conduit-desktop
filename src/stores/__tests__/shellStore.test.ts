@@ -177,3 +177,20 @@ describe("shortcuts and requests from other screens", () => {
     expect(useShellStore.getState().viewportWidth).toBe(1100);
   });
 });
+
+describe("the saved Vaults pane choice", () => {
+  it("reads a saved collapsed pane as collapsed", async () => {
+    localStorage.setItem("conduit:vault-panel-open", "false");
+    const { useShellStore } = await loadStore();
+    expect(useShellStore.getState().vaultsOpen).toBe(false);
+  });
+
+  it("saves showing it again, so the next start is open", async () => {
+    localStorage.setItem("conduit:vault-panel-open", "false");
+    const first = await loadStore();
+    first.useShellStore.getState().showVaults();
+
+    const second = await loadStore();
+    expect(second.useShellStore.getState().vaultsOpen).toBe(true);
+  });
+});

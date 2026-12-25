@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => state.current } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => socketPath.current, isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }), fullAutoAllowed: () => false }));
 
 const { startIpcServer, stopIpcServer } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');

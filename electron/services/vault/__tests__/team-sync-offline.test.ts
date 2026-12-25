@@ -18,6 +18,7 @@ vi.mock('../../backend/realtime.js', async (importOriginal) => {
 });
 
 const { TeamSyncService } = await import('../team-sync.js');
+const { KEY_CHANGED } = await import('../team-key-check.js');
 const { encrypt } = await import('../crypto.js');
 const { ConduitVault } = await import('../vault.js');
 
@@ -95,7 +96,7 @@ describe('a team vault key change', () => {
     vault.createEntry({ name: 'a', entry_type: 'ssh' });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(changed).not.toHaveBeenCalled();
-    expect(sync.getState().error).not.toMatch(/reopen/i);
+    expect(sync.getState().error).not.toBe(KEY_CHANGED);
   });
 
   it('stops on a stale history write without discarding the pending password change', async () => {
@@ -104,7 +105,7 @@ describe('a team vault key change', () => {
     const id = vault.recordPasswordHistory(entry.id, null, 'old', ME);
     server.keyVersion = 2;
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(sync.getState()).toMatchObject({ status: 'error', pendingChanges: 1, error: expect.stringMatching(/reopen/i) });
+    expect(sync.getState()).toMatchObject({ status: 'error', pendingChanges: 1, error: KEY_CHANGED });
     expect(server.get('vault_password_history', id)).toBeUndefined();
     const rows = vault.getDatabase().raw().prepare('SELECT * FROM vault_sync_pending').all();
     expect(rows).toEqual([{ entity_type: 'password_history', entity_id: id }]);
@@ -134,7 +135,7 @@ describe('a team vault key change', () => {
     server.keyVersion = 2;
     await vi.advanceTimersByTimeAsync(600_000);
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(sync.getState()).toMatchObject({ status: 'error', pendingChanges: 2, error: expect.stringMatching(/reopen/i) });
+    expect(sync.getState()).toMatchObject({ status: 'error', pendingChanges: 2, error: KEY_CHANGED });
     expect(server.calls).toHaveLength(1);
     expect(server.live('vault_entries')).toHaveLength(0);
     sync.stop();
@@ -149,7 +150,7 @@ describe('a team vault key change', () => {
     server.keyVersion = 2;
     await sync.syncNow();
     expect(vault.listEntries()).toHaveLength(0);
-    expect(sync.getState().error).toMatch(/reopen/i);
+    expect(sync.getState().error).toBe(KEY_CHANGED);
   });
 
   it('reports an interrupted full upload instead of reporting success', async () => {

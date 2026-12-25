@@ -32,6 +32,31 @@ async function subscription(ctx: Ctx, args: Row): Promise<Row> {
   return team;
 }
 
+/** An owner keeps vaults of a team that ended, and the desktop finds them by the team the profile names. The one it names already, else their newest. */
+async function teamOfTheirOwn(ctx: Ctx, profile: Row): Promise<unknown> {
+  const own = await ctx.uow.list(TEAMS, [{ column: 'owner_id', op: 'eq', value: profile.id }], { order: [{ column: 'created_at', ascending: false }] });
+  return (own.find((t) => t.id === profile.primary_team_id) ?? own[0])?.id ?? null;
+}
+
+/** Memberships and the subscription decide the plan; primary_team_id only names the team shown first. */
+async function planAfterLeaving(ctx: Ctx, profile: Row, team: Row, dissolution: boolean): Promise<Row> {
+  const onAnotherTeam = profile.is_team_member === true;
+  const patch: Row = { updated_at: ctx.uow.nowIso() };
+  if (onAnotherTeam) {
+    const seat = await ctx.uow.first(MEMBERS, [{ column: 'user_id', op: 'eq', value: profile.id }]);
+    if (profile.primary_team_id === team.id) patch.primary_team_id = seat?.team_id ?? null;
+  } else if (team.owner_id !== profile.id) {
+    patch.primary_team_id = await teamOfTheirOwn(ctx, profile);
+  }
+  const ownPlan = profile.stripe_subscription_id !== null && profile.stripe_subscription_id !== team.stripe_subscription_id;
+  if (ownPlan) return patch;
+  const billing = { stripe_subscription_id: null, subscription_period_end: null, cancel_at_period_end: false, trial_ends_at: null };
+  if (onAnotherTeam) return { ...patch, ...billing, subscription_status: null };
+  const free = await ctx.uow.first(tableSpec('tiers'), [{ column: 'name', op: 'eq', value: 'free' }]);
+  if (!free) throw new ApiError('55000', 'The Free tier must be configured before removing this member.', 503);
+  return { ...patch, ...billing, tier_id: free.id, subscription_status: dissolution ? 'canceled' : null };
+}
+
 /** Only the website service may identify a verified admin or explicitly select Stripe dissolution. */
 export async function removeTeamMember(ctx: Ctx, engine: Engine, args: Row): Promise<Row> {
   const team = await subscription(ctx, args);
@@ -50,18 +75,7 @@ export async function removeTeamMember(ctx: Ctx, engine: Engine, args: Row): Pro
   await ctx.uow.guard(`profile:${userId}`);
   await engine.deleteRow(MEMBERS, member);
   const profile = await ctx.profile(userId);
-  if (profile && profile.primary_team_id === team.id) {
-    const patch: Row = { primary_team_id: null, updated_at: ctx.uow.nowIso() };
-    if (profile.stripe_subscription_id === null || profile.stripe_subscription_id === team.stripe_subscription_id) {
-      const free = await ctx.uow.first(tableSpec('tiers'), [{ column: 'name', op: 'eq', value: 'free' }]);
-      if (!free) throw new ApiError('55000', 'The Free tier must be configured before removing this member.', 503);
-      Object.assign(patch, {
-        tier_id: free.id, stripe_subscription_id: null, subscription_status: dissolution ? 'canceled' : null,
-        subscription_period_end: null, cancel_at_period_end: false, trial_ends_at: null,
-      });
-    }
-    await engine.updateRow(PROFILES, profile, patch);
-  }
+  if (profile) await engine.updateRow(PROFILES, profile, await planAfterLeaving(ctx, profile, team, dissolution));
   return { team_id: team.id, user_id: userId, id };
 }
 
@@ -76,22 +90,17 @@ export async function reconcileVaultMembership(ctx: Ctx, fx: Effects, args: Row)
   const vault = await ctx.teamVault(vaultId);
   if (vault) await ctx.uow.guard(`team:${vault.team_id}`);
   const role = await ctx.vaultRole(vaultId, userId);
-  const member = { team_vault_id: vaultId, user_id: userId };
-  syncVaultAccess(ctx, fx, member, role);
-  return { ...member, role };
+  syncVaultAccess(ctx, fx, vaultId);
+  return { team_vault_id: vaultId, user_id: userId, role };
 }
 
-export async function finishTeamDissolution(ctx: Ctx, engine: Engine, fx: Effects, args: Row): Promise<Row> {
+export async function finishTeamDissolution(ctx: Ctx, engine: Engine, args: Row): Promise<Row> {
   const team = await subscription(ctx, args);
   const scope = [{ column: 'team_id', op: 'eq' as const, value: team.id }];
   if (await ctx.uow.exists(MEMBERS, scope)) changed();
   for (const vault of await ctx.uow.list(tableSpec('team_vaults'), scope)) {
-    const id = vault.id as string;
-    await guardVault(ctx, id);
-    if (await ctx.uow.exists(tableSpec('team_vault_members'), [{ column: 'team_vault_id', op: 'eq', value: id }])) changed();
-    if (!fx.hasVaultMemberships || await fx.hasVaultMemberships(id)) {
-      throw new ApiError('58000', 'Verify Realtime access before releasing the subscription.', 503, null, 'vault_membership_sync_failed');
-    }
+    const others = [{ column: 'team_vault_id', op: 'eq' as const, value: vault.id }, { column: 'user_id', op: 'neq' as const, value: team.owner_id }];
+    if (await ctx.uow.exists(tableSpec('team_vault_members'), others)) changed();
   }
   for (const invitation of await ctx.uow.list(INVITATIONS, [...scope, { column: 'status', op: 'eq', value: 'pending' }])) {
     await engine.updateRow(INVITATIONS, invitation, { status: 'expired', responded_at: ctx.uow.nowIso() });

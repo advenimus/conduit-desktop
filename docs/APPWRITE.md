@@ -42,7 +42,7 @@ is `appwrite/src/runtime/main.ts`. It has three triggers:
 |---|---|
 | HTTP execution | Takes a PostgREST-style request (`kind: query`, `rpc` or `storage`) and answers `{data, count, error}` with Postgres error codes |
 | Events `users.*.create`, `users.*.delete` | A new account gets its Free `user_profiles` row (the old `handle_new_user`). A deleted account replays the old `ON DELETE` rules for every table that pointed at `auth.users` |
-| Schedule `0 3 * * *` (daily, 03:00 UTC) | The nightly job (below) |
+| Schedule `0 10 * * *` (daily, 10:00 UTC) | The nightly job (below) |
 
 The function knows three kinds of caller:
 
@@ -81,7 +81,9 @@ or the caller's verified address). The row rules then decide each row; a scope o
 rows the rules would hide. Tables with no read rule answer an empty list without a read.
 
 `conduit-backend` (Vercel) is retired. The device fingerprint and abuse check is now the
-`submit_fingerprint` RPC, which the app calls in the background after each sign-in.
+`submit_fingerprint` RPC, which the app calls in the background after each sign-in. It can suspend an
+account but never lifts a suspension or changes its reason, and it answers `suspended: true` for an
+account that is suspended already. Only the service changes that back.
 
 ### Guard revisions (concurrency)
 
@@ -97,11 +99,18 @@ on another row uses a **guard revision** instead:
 4. A parallel writer of the same scope tries to create the same guard row, gets a 409, and retries from
    fresh reads (up to 8 times, then error `40001`).
 
+A deletion writes the rows that belong to a row first and the row itself last. One that is too large for a
+transaction and stops half way is finished by the same request.
+
+The server reads a single row with a list query on its ID (`AppwriteStore.get` in `store.ts`), not with
+Appwrite's own single-row call: that one answers from a row cache, which can still hold the row from before
+its last change.
+
 Every writer of a guarded scope must take the guard, or the rule can be broken. Scopes in use include
 `vault-acct:<uid>` and `vault-owner:<vault_key>` (leases and ownership), `team:<team_id>` (seats),
 `vault:<vault_id>` (versioned entry writes), `files:<bucket>:<uid>` (backup caps) and `uq:...` (unique
-columns Appwrite cannot index). The nightly job deletes guard rows older than a day that are not the
-latest of their scope.
+columns Appwrite cannot index). Of the guard rows older than a day, the nightly job keeps only the
+newest of each scope, and none older than 30 days.
 
 ### Realtime and vault teams
 
@@ -113,10 +122,15 @@ read permission on them, so the function writes a read permission on every row o
 | `vault_entries`, `vault_folders`, `vault_password_history`, `vault_folder_permissions`, `vault_locks` | `team:<vault_id>` | Members of that team vault |
 | `personal_vault_sessions` | `user:<user_id>` | The lease owner |
 
-Each team vault has an Appwrite team with the same ID as the vault (`team:<vault_id>`). When a
-`team_vault_members` row changes, the function adds, updates or removes that user's membership
-(`syncVaultTeam` in `appwrite/src/runtime/services.ts`). These teams are only for Realtime permissions;
-the app's own teams live in the `teams` table.
+Each team vault has an Appwrite team with the same ID as the vault (`team:<vault_id>`). The function
+makes it before it commits the new `team_vaults` row, and refuses the vault if it cannot (`58000`, hint
+`vault_team_unavailable`). When a `team_vault_members` row changes, `syncVaultTeam` in
+`appwrite/src/runtime/services.ts` compares the whole Appwrite team with the committed members: anyone
+else is removed first, then roles are corrected and missing members added, one membership at a time, until
+a pass finds nothing to change. It runs once per vault and request, however many members the request
+changed. Members who are already right are not touched. These teams are only for
+Realtime permissions, only the function manages them, and no client calls the Teams service. The app's own
+teams live in the `teams` table.
 
 The desktop subscribes in `electron/services/backend/realtime.ts`. Payloads are **raw Appwrite rows**:
 the key of a single-key table arrives as `$id`, and JSON columns arrive as strings. The code decodes
@@ -135,22 +149,74 @@ name and a free slot; `feedback-logs` is upload-only for users. The largest file
 
 - `users.*.create`: inserts the `user_profiles` row (Free tier, display name from prefs, name or email),
   then adds the email to the Resend segment when `RESEND_CONTACTS_API_KEY` and `RESEND_SEGMENT_ID` are set.
+  A profile, an owned team, a seat or a vault membership with that ID that is over a minute older than the account belongs
+  to somebody else: the account is blocked, its sessions end, it gets no profile, and the log names it (see
+  [Blocked accounts](#blocked-accounts)). An event that comes twice changes nothing.
 - `users.*.delete`: deletes or nulls the user's rows the way the old foreign keys did, and frees their files.
+  Teams they owned name `_deleted_account` as `owner_id` from then on. Appwrite takes no account ID that starts
+  with an underscore, so nobody can be that owner; members, admins and plan stay, and the log names the team
+  while it still has a plan, because support has to move it. A team that ended and has no seat and no vault member
+  but its owner goes with its vaults, because nobody can open those any more; one that ended with somebody else
+  still on it stays and is named in the log once. A vault whose live access cannot be updated does
+  not stop the clean-up. The profile goes last but one and the `account_deletion_requests` row last, so an
+  unfinished clean-up stays visible and the nightly job finishes it.
 
 New user IDs must be lowercase UUIDs, because every table keys users by UUID. Clients pass their own ID
 when creating an account. Imported Supabase users kept their old UUIDs.
 
+### Blocked accounts
+
+A log line `new account <ID> is blocked, because older records have its ID` needs somebody from support. It names the
+teams and vaults the older records are about, by ID only:
+
+1. Look in the activity log of those teams for what the account did before it was blocked. All of it stays, for example
+   a role it gave somebody. Put back by hand what should not be there.
+2. Delete the account in Appwrite. That starts the clean-up of every record with its ID.
+3. Does the person still need an account? Give it a new ID. One made again under the old ID can be blocked again.
+
 ### Nightly job
 
-Runs daily at 03:00 UTC:
+Runs daily at 10:00 UTC, after the server's backup, so what it deletes is always in that night's backup. The backup
+starts at 03:30 by the clock of the server ([runbook](appwrite-migration/CUTOVER_RUNBOOK.md)), which is before 10:00 UTC
+in every time zone from UTC to six hours behind it. It compares accounts with tables, so its schedule is off during a
+restore (same runbook):
 
 - Deletes `vault_audit_log` rows older than 2 years (was `purge_old_audit_logs()`).
 - Deletes `personal_vault_sessions` rows whose last heartbeat is older than 30 days (was
   `purge-personal-vault-sessions`).
+- Deletes `device_auth_requests` rows older than a day.
 - Deletes `pairings` rows that are still `pending` after their code expired. Active and removed pairings stay.
-- Prunes old guard revisions.
-- Deletes bucket files with no `cloud_files` row that are older than an hour (an upload that lost a
-  race or crashed between its two steps).
+- Makes the check of `users.*.create` again for every open account made after the move of October 2026, whatever its
+  age, because that event comes once at most, and blocks what it finds (`accounts_blocked` in the result). An account
+  whose profile is not older than itself passed that check, so it stays, also when support gave it an older team.
+  With more than 5 in one night it blocks none: the log names the IDs and the result counts them as `accounts_not_blocked`.
+  An account that has neither older records nor a profile gets its Free profile now (`profiles_made`). One that cannot
+  get it is named in the log and counted as `profiles_not_made`.
+- Finishes the clean-up of accounts that are gone, found by a profile, an owned team, a seat or a deletion request
+  with their ID. An account is gone only when Appwrite answers `user_not_found` for that ID; when the read fails,
+  nothing of it is touched. No new account is started after 14 seconds; the rest follows the next night.
+  With more than 5 such accounts in one night, or when Appwrite lists no account at all, it touches none of them:
+  the log names the IDs and the result counts them as `accounts_held`. An account it could not ask about counts too.
+  `finish-deleted-accounts.ts` (see [Hosted preparation](#hosted-preparation)) does the rest after somebody looked.
+- Corrects `user_profiles.is_team_member` where it does not match the seats.
+- Compares the Realtime team of every vault with the vault's members and corrects the team, never a row
+  (`live_access` in the result). It begins no vault after 20 seconds and takes them in another order every night.
+- Logs every team that has a plan and no owner (`owner_id` is `_deleted_account`).
+- Before all of these, deletes old guard revisions (see [Guard revisions](#guard-revisions-concurrency)): all that are
+  older than 30 days, and of the rest that is older than a day all but the newest of each scope (`guards` in the
+  result). An open vault writes one every 30 seconds, so there are thousands a day. The queries go by date, because
+  the server's MongoDB does not use the index on `scope`. Its 10 seconds are enough for about 30,000
+  rows.
+- After them, deletes stored files that are older than an hour and have no `cloud_files` row (an upload that lost a
+  race or crashed between its two steps; `orphan_files` in the result).
+- When one of these jobs cannot be done, the log says which and the others go on (`jobs_failed` in the result).
+
+The function has 30 seconds for all of it, counted from its start. The guards stop after 10 seconds and the files after
+24, whatever is left; `guards_done` and `orphan_files_done` are 0 then and the next night goes on. A run that takes
+longer is cut off by Appwrite and shows as failed in the function's executions.
+
+The result is the line `"event":"nightly"` in the log of the execution. Lines the jobs write with `console` can be
+missing there, because the runtime gives them to whichever request started last. They are in the log of the container.
 
 ## Key Files
 
@@ -162,6 +228,8 @@ Runs daily at 03:00 UTC:
 | `appwrite/src/schema/seed.ts` | Plan tiers and `app_config` rows for new stacks |
 | `appwrite/src/client/index.ts` | `ConduitDb`, a client with the supabase-js call shape (`from().select().eq()`, `rpc()`, `storage.from()`) |
 | `appwrite/scripts/deploy.ts` | Applies schema, buckets and the function to a project |
+| `appwrite/scripts/reconcile-vault-teams.ts` | Reports and, with `--apply`, repairs the Appwrite team of every vault |
+| `appwrite/scripts/finish-deleted-accounts.ts` | Reports and, with `--apply`, finishes the clean-up of deleted accounts. Lists the new accounts the nightly job would block, and those to check by hand |
 | `appwrite/scripts/import-supabase.ts` | One-time copy of the Supabase project into Appwrite (cutover) |
 | `electron/services/auth/auth-service.ts` | Desktop auth: session handoff, persistence, profile fetch, JWT, `getDb()` |
 | `electron/services/backend/conduit-db.ts` | Copy of `appwrite/src/client/index.ts` for the main process |
@@ -320,16 +388,16 @@ single key column stores it as the row's `$id`. "User" below means the Appwrite 
 | `display_name` | text | Nullable |
 | `tier_id` | UUID | Points to `tiers.id`, nullable |
 | `is_team_member` | boolean | Team membership flag (UI and team vault logic only) |
-| `primary_team_id` | UUID | Points to `teams.id`, nullable |
+| `primary_team_id` | UUID | Points to `teams.id`, nullable. The team the apps show first, set by the service. No rule about plans or access reads it. When the person leaves the team it names, it moves to another team they are on. The owner of a team that ended keeps it when they are on no other, because desktop 1.0.0 lists the vaults of this team only |
 | `has_used_trial` | boolean | `true` once any trial starts, never reverted. Prevents re-trials |
 | `trial_ends_at` | datetime | Stripe trial end for the UI countdown. Cleared on conversion or cancel |
 | `subscription_status` | text | `none`, `active`, `trialing`, `past_due`, `canceled` |
 | `created_at`, `updated_at` | datetime | |
 
 **Column guard.** Users may update their own row, but `triggers.ts` rejects any user change to plan,
-billing, trial and abuse columns with `42501 protected column`. Users may still change `display_name`
-and `primary_team_id`, and may set `stripe_customer_id` only while it is null. Service calls (Stripe
-webhook, team routes) are unaffected. `teams` has the same guard for its owner, seat and billing columns, `agent_trust_allowed` and `agent_memory_allowed`.
+billing (`stripe_customer_id` included, also while it is null), trial and abuse columns and to
+`primary_team_id` with `42501 protected column`. Users may still change `display_name`. Service calls
+(checkout, Stripe webhook, team routes) are unaffected. `teams` has the same guard for its owner, seat and billing columns, `agent_trust_allowed` and `agent_memory_allowed`.
 
 `user_profiles` has no `email` column. Email lives on the Appwrite user. For member emails use the
 `get_team_members_with_email` RPC.
@@ -403,8 +471,9 @@ holds JSON text), or update it through the function as the service:
 | `id` | UUID | Key |
 | `name` | text | Team display name |
 | `slug` | text | Unique URL-friendly identifier |
-| `owner_id` | UUID | The owning user |
-| `stripe_subscription_id`, `stripe_customer_id` | text | Nullable |
+| `owner_id` | UUID | The owning user, or `_deleted_account` once their account is deleted |
+| `stripe_subscription_id` | text | The plan the team is paid with, unique: a second team with it gets `23505` on `teams_stripe_subscription_id_key`. Null for a team without a plan, any number of them |
+| `stripe_customer_id` | text | Nullable |
 | `max_seats` | integer | Default 5 |
 | `created_at`, `updated_at` | datetime | |
 | `agent_trust_allowed` | boolean | Whether members may make the team's vaults trusted vaults for agents. Default false; null (teams made before the column) means false. Changed only through `set_team_agent_trust` |
@@ -419,10 +488,45 @@ holds JSON text), or update it through the function as the service:
 | `role` | text | `admin` or `member` |
 | `joined_at` | datetime | |
 
-Unique on `(team_id, user_id)`. A trigger keeps `user_profiles.is_team_member` and `tier_id` in step on
-insert and delete (joining assigns the Team tier; leaving reverts to Free if the user was on Team). The
-seat limit is checked under the `team:<team_id>` guard; a team without a `stripe_subscription_id`
-refuses new members. Removing a member drops their vault rights in that team and flags key rotation.
+Unique on `(team_id, user_id)`. People only read this table, and only for their own teams: the website's
+server adds and removes members and changes roles with the service role, because each of these also moves
+plans and billing.
+
+A trigger keeps `user_profiles.is_team_member` in step on insert and delete. It does not touch `tier_id`:
+whoever deletes a member row also sets the plan. `remove_team_member` writes both in the same transaction. It
+moves the person to Free once they are on no other team and have no subscription of their own, whatever
+`primary_team_id` says.
+
+The seat limit is checked under the `team:<team_id>` guard; a team without a `stripe_subscription_id`
+refuses new members. Removing a member drops their vault rights in that team and flags key rotation. The
+vaults always go first, in a commit of their own or in several (`uow.stageFirst`, `uow.sendFirstAlone`), and
+their Realtime teams follow. Then the request runs again from the top, checks included, until the last part
+takes the seat and the profile. Whoever is not in a vault any more but still in its Realtime team is taken out
+before the seat goes, and when that fails the seat stays, so the same request can finish it. A request gets no new part after
+20 seconds and answers `57014`; the next one goes on from there. Deleting an account does the same, vaults and
+seats first, then its other rows.
+
+**When a team ends**, every member row goes and `teams.stripe_subscription_id` becomes null. Members lose the
+team's vaults. The owner (`teams.owner_id`) keeps the vaults they were already in, with their key, because no
+other copy of the key exists; a vault they were never in stays closed to them. They become `admin` of the vaults
+they keep and their folder grants there go, because nobody else is left to change their role. One rule decides
+who may hold vaults of a team, `Ctx.vaultHolders`: its members and its owner. Every policy about a vault's rows
+asks `Ctx.vaultRole`, which applies it. Who is in a vault, with which role, key and folder grants, is changed
+only by a vault admin who is on the team (`Ctx.managesVault`), so an owner without a seat uses the vault and
+changes nobody's access to it, in a living team too. When `owner_id` changes, the Realtime teams of the vaults that
+the old or the new owner is in follow; the vault rows of both stay. Everything else still asks for a
+member row, so the owner of an ended team has no plan from it and cannot make, rename, delete or rekey a
+vault, add anyone, rename the team, or read its audit log, members or invitations. When the team gets a plan
+again and the owner is back in `team_members`, the old vaults can be shared again.
+
+The plan is released last. A `teams` hook runs whenever `stripe_subscription_id` goes from a value to null,
+whoever writes it. It refuses the change (`58000`, hint `team_has_members`) while anyone still has a
+`team_members` row of that team, before it touches a vault. Then it settles the Realtime team of every vault of
+that team and refuses the change (`58000`, hint `vault_membership_sync_failed`) when one cannot be settled. Both
+times the plan stays on the team, and the caller tries again.
+
+When one plan takes the place of another, the owner becomes `admin` only of the vaults they are in that have no
+admin with a seat, and their folder grants there go. Nothing else changes, and nothing refuses the new plan.
 
 #### `team_invitations`
 | Column | Type | Notes |
@@ -437,9 +541,10 @@ refuses new members. Removing a member drops their vault rights in that team and
 | `expires_at` | datetime | Default 7 days from creation |
 | `created_at`, `responded_at` | datetime | `responded_at` nullable |
 
-Team admins read and edit their team's invitations. Emails are stored in lower case. The invitee
-(matched on the account's verified email) reads theirs and may only move a pending invitation to `accepted` or `declined`, so they cannot raise the
-`role` the website's accept route then grants.
+Emails are stored in lower case. Team admins read their team's invitations. The invitee (matched on the
+account's verified email) reads theirs and may only decline a pending one (`status` and `responded_at`), as
+the desktop app does. The service writes everything else: the website's team routes invite, accept, revoke
+and set the `role`.
 
 #### `user_public_keys`
 | Column | Type | Notes |
@@ -457,15 +562,34 @@ Unique on `(user_id, device_id)`.
 
 The server only stores these keys; the desktop decides which key a vault key is wrapped to. It wraps
 your own copy to your own identity key, never to a key the server lists for you. Another person's key
-is pinned on the computer the first time it is used (sealed by the OS key store, per signed-in
-account, `identity-pins-<account hash>.sealed`), and a wrap to any other key for that person is
-refused with a notice naming them, until the user compares the new safety number with them and
-trusts it. Adding someone to a vault (or enrolling a promoted admin) uses a key seen for the first time
-only when its safety number is the one the user was shown. A person who lists several active keys and has none
-pinned gets the first one the server lists, the key apps before pinning wrap to. The safety number is
+is pinned on the computer once the user compared its safety number (sealed by the OS key store, per
+signed-in account, `identity-pins-<account hash>.sealed`): by adding the person to a vault, or with
+Trust key in the vault's Members. Adding someone uses a key seen for the first time only when its
+safety number is the one the user was shown. A wrap to any other key for
+that person is refused with a notice naming them, until the user compares the new safety number with
+them and trusts it. The name and the email on screen during the comparison are pinned with the key. When
+the server lists the person under another name or email, the app shows both and uses the key again only
+after a new comparison; a pin saved without a name asks once. The names stand beside the keys in the pin
+file (`people`), so older files still load. A rotation wraps only to pinned keys, for the names, emails
+and safety numbers the user was shown and said yes to: it stops before anything is sent when the members
+or what is pinned for them are no longer those, and names every member not compared yet. A person who lists several active keys and has none pinned gets the
+newest one, and its safety number is the one shown. The safety number is
 `SHA-256("conduit-identity-fingerprint-v1" || public key DER)`, first 100 bits in Crockford base32,
 shown as five groups of four. Opening a vault wraps it to nobody: team admins not yet in it are added
-by a vault admin from the vault's Members.
+by a vault admin from the vault's Members. The person added gets the key the vault is open with on the
+admin's computer, so the vault must be open there, at the server's key version.
+
+A computer's saved copy of a team vault (`team-vaults/<id>.conduit`) keeps the key it has. It is opened
+with the vault's current key. When the vault moved to another key, or no key opens the copy, opening stops
+with "The key of this vault changed. Your saved copy is kept. Ask a vault admin before you go on." When only
+the earlier keys cannot be read, it stops with "The earlier keys of this vault couldn't be read. Your saved
+copy is kept. Try again." Both times the copy stays locked and as it is, sync does not start and nothing is
+uploaded. No server setting changes this. Keep the file: it is what the vault's key is checked against.
+The computer that rotates a key moves its own copy. Before it sends the rotation it notes the account,
+the present key and the new key (as fingerprints) inside the copy, sealed with the present key; without
+that note nothing is sent. After a lost reply the copy moves only for that account, from exactly that
+key to exactly that new key. Several tries from the same key are all kept until one is used. A refused
+try is taken off again, and a confirmed rotation clears them all.
 
 #### `user_key_backups`
 | Column | Type | Notes |
@@ -485,14 +609,28 @@ by a vault admin from the vault's Members.
 | `requesting_public_key_b64` | text | Temporary X25519 public key |
 | `status` | text | `pending`, `approved`, `denied` or `expired` |
 | `encrypted_private_key_b64`, `ephemeral_public_key_b64` | text | Nullable, set on approval |
-| `created_at` | datetime | |
-| `expires_at` | datetime | Default 15 minutes |
+| `created_at` | datetime | Set by the server |
+| `expires_at` | datetime | Set by the server, ten minutes after `created_at` |
+
+A new request is `pending`, whatever status or times the app sends. It is answered once: an update goes only from
+`pending` to `approved` or `denied` and changes nothing but the two key columns beside it (`42501` otherwise). The
+nightly job deletes requests older than a day.
 
 Both devices show a code for the request:
 `SHA-256("conduit-device-auth-code-v1\n" || request id || "\n" || requesting_public_key_b64)`, first
-60 bits in Crockford base32, shown as three groups of four. The new device computes it from the key it
-made; the approving device computes it from the row it read and sends the identity key only when the
-user types the same code (case, spaces and dashes ignored; O, I and L read as 0, 1 and 1).
+60 bits in Crockford base32, shown as three groups of four. The new device names its own request: it
+makes the id, computes the code from that id and the key it made, and stops when the server answers with
+another id. The approving device computes the code from the row it read and sends the identity key only
+when the user types the same code (case, spaces and dashes ignored; O, I and L read as 0, 1 and 1).
+
+A request lasts ten minutes. The new device drops its temporary key then, and the approving device
+counts from the moment it first saw the request, by its own clock. Both say that the request ran out. The
+server shows a pending request, and takes an answer to it, only until `expires_at` by its own clock, so the
+apps compare that time with no clock of their own.
+
+The new device keeps the identity key it receives in memory and shows its safety number, for the user to
+compare with Settings > Team on the other device. Only after a yes does it register its public key and
+store the identity key. A no, or ten minutes without an answer, throws the key away.
 
 #### `team_vaults`
 | Column | Type | Notes |
@@ -501,10 +639,14 @@ user types the same code (case, spaces and dashes ignored; O, I and L read as 0,
 | `team_id` | UUID | Points to `teams.id` (cascade delete) |
 | `name` | text | Vault display name |
 | `description` | text | Nullable |
-| `created_by` | UUID | |
+| `created_by` | UUID | Set once, by the server. A vault with no members and nothing in it can only be entered by its creator |
 | `key_version` | integer | Current VEK version, default 1 |
-| `rotation_pending` | boolean | True when a member was removed and the VEK needs rotation |
+| `rotation_pending` | boolean | True when someone who was in the vault left it, whichever way, and the VEK needs rotation |
 | `created_at`, `updated_at` | datetime | |
+
+Team admins create and rename vaults. Only the vault's creator may delete one, while they are still a team
+admin and it has no entries, folders or password history (soft-deleted rows count). Desktop 0.18 does this when creating a
+vault fails halfway. A vault is shown to everyone on its team and to anyone with a role in it.
 
 #### `vault_key_wraps`
 | Column | Type | Notes |
@@ -612,7 +754,7 @@ grants in a vault, every member has their vault role everywhere.
 | `action` | text | One of: `entry_create`, `entry_update`, `entry_delete`, `entry_view`, `password_changed`, `password_history_delete`, `folder_create`, `folder_update`, `folder_delete`, `member_add`, `member_remove`, `member_role_change`, `vault_create`, `vault_delete`, `vault_access`, `permission_grant`, `permission_revoke`, `invitation_sent`, `invitation_accepted`, `invitation_declined`, `agent_trust_allowed`, `agent_trust_blocked`, `vault_trust_granted`, `vault_trust_removed`, `agent_memory_allowed`, `agent_memory_blocked` |
 | `target_type`, `target_id`, `target_name` | text | Nullable |
 | `details` | json | Default `{}` |
-| `created_at` | datetime | |
+| `created_at` | datetime | The server's time |
 
 Readable only by team admins. Any team member may insert; a `team_vault_id` must be a vault of the row's team. A `vault_trust_granted` row is refused (`42501`) unless the team's `agent_trust_allowed` is true; `vault_trust_removed` is always accepted. Rows older than 2 years are deleted by the nightly job.
 
@@ -749,10 +891,57 @@ node appwrite/scripts/deploy.ts --prepare-release "$REVIEWED_ARCHIVE" \
 
 This creates the private account request table if absent, checks its permissions and columns,
 and uploads an **inactive** API. It leaves existing variables, settings, plans and unrelated tables
-alone. Repair a partially created table before retrying. Verify the completed build, target and
+alone. The schedule is one of those settings: when it changed here, set it in the function's settings before
+activating. Repair a partially created table before retrying. Verify the completed build, target and
 previous active ID again before a separately authorized activation. Roll back to the recorded
 compatible deployment if acceptance fails, preserving queued requests. After rotation, maintain the
 new version checks and fix forward.
+
+The website version that ends a team one member at a time goes live before this API, because the API refuses
+a request that takes more seats than one transaction holds.
+
+Once after activating an API that compares whole vault teams, run `reconcile_vault_membership` for every
+vault: an existing vault is otherwise only repaired at its next member change. The script reports what is
+wrong and changes nothing until `--apply` names the project:
+
+```bash
+node appwrite/scripts/reconcile-vault-teams.ts
+node appwrite/scripts/reconcile-vault-teams.ts --apply "$REVIEWED_PROJECT"
+```
+
+The nightly job finishes the clean-up of deleted accounts, but of none when there are more than 5. The script does
+it for any number. It reads and writes the tables itself, so it needs no new API: look at its report before
+activating, because the first night after it cleans up a backlog of 5 or less. It also finds accounts the nightly job
+does not, because it looks at every table with rows an account leaves. The report gives an ID and what our records
+hold of it, with the ended teams that go too, then the rows by table, and changes nothing until `--apply` names the
+project. A report after it must say 0. Rows that only say who did something stay and are not counted. Take a
+backup first, because the rows and files cannot be brought back otherwise:
+
+```bash
+node appwrite/scripts/finish-deleted-accounts.ts
+node appwrite/scripts/finish-deleted-accounts.ts --apply "$REVIEWED_PROJECT"
+```
+
+The same report lists the new accounts that the nightly job would block, by ID with the teams and vaults of the older
+records, and says so when they are too many for one night. Look at each one before activating (see
+[Blocked accounts](#blocked-accounts)). The script blocks nobody, with `--apply` neither: only the nightly job does.
+
+On lines of their own it lists the new accounts that have a profile of their own and older records too. The nightly job
+leaves them alone, so check each one once: do these teams and vaults really belong to this person? An account that
+support gave an older team shows up here too, and is fine. If the records are somebody else's, block the account in
+Appwrite, end its sessions and go on as under [Blocked accounts](#blocked-accounts).
+
+A plan belongs to one team. The API checks this when a team gets a plan, so a deploy changes no index and
+does not stop on teams that already share one. Those teams can still be edited, and either can lose the plan.
+Look for them before activating, and once more after it, because the previous API did not check:
+
+```bash
+node appwrite/scripts/check-team-plans.ts
+```
+
+It only reads, prints plan and team IDs, and exits 1 if it finds any. Decide by hand which team keeps the
+plan, then end it on the other one. Look at who is on that other team first: taking the plan off also settles
+its vaults, which can end people's access.
 
 ### Push and monitoring
 
@@ -791,6 +980,52 @@ Hosted variables are configured separately. Local deploys read the following nam
 | `FEEDBACK_FROM`, `FEEDBACK_TO` | Feedback email sender and recipient (defaults: `bugs@` and `support@conduitdesktop.com`) |
 | `CONDUIT_RELAY_SIGNING_KEY` | Signs the relay tokens hosts and phones join the relay with: an Ed25519 private key, PKCS#8 DER as base64. The relay gets its public half as `RELAY_TOKEN_PUBLIC_KEY`. Without it `relay_token` answers `55000` and no device reaches the relay |
 | `CONDUIT_LOOKUP_SIGNING_KEY` | Signs the lookup credentials of paired phones' notification extensions: an Ed25519 private key, PKCS#8 DER as base64. The relay gets its public half as `RELAY_LOOKUP_PUBLIC_KEY`. Without it no credential is issued and press and hold fetches nothing |
+The website version that ends a team one member at a time goes live before this API, because the API refuses
+a request that takes more seats than one transaction holds.
+
+Once after activating an API that compares whole vault teams, run `reconcile_vault_membership` for every
+vault: an existing vault is otherwise only repaired at its next member change. The script reports what is
+wrong and changes nothing until `--apply` names the project:
+
+```bash
+node appwrite/scripts/reconcile-vault-teams.ts
+node appwrite/scripts/reconcile-vault-teams.ts --apply "$REVIEWED_PROJECT"
+```
+
+The nightly job finishes the clean-up of deleted accounts, but of none when there are more than 5. The script does
+it for any number. It reads and writes the tables itself, so it needs no new API: look at its report before
+activating, because the first night after it cleans up a backlog of 5 or less. It also finds accounts the nightly job
+does not, because it looks at every table with rows an account leaves. The report gives an ID and what our records
+hold of it, with the ended teams that go too, then the rows by table, and changes nothing until `--apply` names the
+project. A report after it must say 0. Rows that only say who did something stay and are not counted. Take a
+backup first, because the rows and files cannot be brought back otherwise:
+
+```bash
+node appwrite/scripts/finish-deleted-accounts.ts
+node appwrite/scripts/finish-deleted-accounts.ts --apply "$REVIEWED_PROJECT"
+```
+
+The same report lists the new accounts that the nightly job would block, by ID with the teams and vaults of the older
+records, and says so when they are too many for one night. Look at each one before activating (see
+[Blocked accounts](#blocked-accounts)). The script blocks nobody, with `--apply` neither: only the nightly job does.
+
+On lines of their own it lists the new accounts that have a profile of their own and older records too. The nightly job
+leaves them alone, so check each one once: do these teams and vaults really belong to this person? An account that
+support gave an older team shows up here too, and is fine. If the records are somebody else's, block the account in
+Appwrite, end its sessions and go on as under [Blocked accounts](#blocked-accounts).
+
+A plan belongs to one team. The API checks this when a team gets a plan, so a deploy changes no index and
+does not stop on teams that already share one. Those teams can still be edited, and either can lose the plan.
+Look for them before activating, and once more after it, because the previous API did not check:
+
+```bash
+node appwrite/scripts/check-team-plans.ts
+```
+
+It only reads, prints plan and team IDs, and exits 1 if it finds any. Decide by hand which team keeps the
+plan, then end it on the other one. Look at who is on that other team first: taking the plan off also settles
+its vaults, which can end people's access.
+
 | `CONDUIT_APNS_KEY` | The team's APNs auth key (the `.p8` file, its text or that text as base64). Without it, or any of the four below, no push is sent |
 | `CONDUIT_APNS_KEY_ID`, `CONDUIT_APNS_TEAM_ID` | The key's id and the Apple team (not secret) |
 | `CONDUIT_APNS_TOPIC` | The iOS app's bundle id the pushes are for (not secret) |

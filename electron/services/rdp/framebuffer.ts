@@ -187,7 +187,8 @@ export class FrameBuffer {
    */
   extractRegionRaw(x: number, y: number, width: number, height: number): Buffer {
     const regionSize = width * height * 4;
-    const region = Buffer.allocUnsafe(regionSize);
+    // Slow means not from Node's shared pool: a window is sent all the memory under a buffer.
+    const region = Buffer.allocUnsafeSlow(regionSize);
 
     for (let row = 0; row < height; row++) {
       const srcOffset = ((y + row) * this.width + x) * 4;

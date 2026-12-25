@@ -17,6 +17,7 @@ beforeEach(() => {
       // The main process locks each vault before the sign-out call returns; each lock is pushed.
       pushed.get(OPEN_VAULTS_CHANGED_EVENT)?.({ vaults: [CLINIC], activeId: CLINIC.id });
       pushed.get(OPEN_VAULTS_CHANGED_EVENT)?.({ vaults: [], activeId: null });
+      return { user: null, profile: null, isAuthenticated: false, emailConfirmed: false };
     }
     return null;
   });

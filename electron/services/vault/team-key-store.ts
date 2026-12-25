@@ -10,8 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { requireAccountId } from './account-id.js';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
-import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
+import { readKeyStore, sealedWithPublicKey, type KeyStoreSource } from '../secure-store/key-store.js';
 import { teamKeyCopyStep, type KeyStoreVerdict, type SavedCopy } from '../secure-store/key-store-rule.js';
+import { overwriteFileAtomic } from '../sync/paths.js';
 
 const PREFIX = 'conduit-identity-key-';
 const SUFFIX = '.enc';
@@ -27,6 +28,8 @@ export interface TeamKeyStore {
   store(privateDer: Buffer, userId: string): Promise<void>;
   load(userId: string): Promise<Buffer | null>;
   has(userId: string): Promise<boolean>;
+  /** A key is saved here, but the key store can't open it at this start. Making a new one would replace its recovery backup. */
+  waiting(userId: string): Promise<boolean>;
   /** At start: removes or seals every unsealed copy, and every copy sealed under a weak store. */
   sweep(): Promise<void>;
 }
@@ -64,20 +67,22 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
   };
 
   const open = async (file: string): Promise<Buffer> => {
-    const b64 = await openSecret(deps.source().store, fs.readFileSync(file), (sealed) => fs.writeFileSync(file, sealed));
+    const b64 = await openSecret(deps.source().store, fs.readFileSync(file), (sealed) => overwriteFileAtomic(file, sealed));
     return Buffer.from(b64, 'base64');
   };
 
   const fromDisk = async (userId: string, v: KeyStoreVerdict): Promise<Buffer | null> => {
     const file = fileOf(userId);
     if (!fs.existsSync(file)) return null;
-    const plain = plainKey(fs.readFileSync(file));
-    const copy: SavedCopy = plain === null ? 'sealed' : 'plain';
+    const raw = fs.readFileSync(file);
+    const plain = plainKey(raw);
+    const sealedCopy: SavedCopy = sealedWithPublicKey(raw, deps.source().platform) ? 'exposed' : 'sealed';
+    const copy: SavedCopy = plain === null ? sealedCopy : 'plain';
     switch (teamKeyCopyStep(v, copy)) {
       case 'open':
         return open(file);
       case 'reseal':
-        fs.writeFileSync(file, await sealSecret(deps.source().store, plain!.toString('base64')));
+        overwriteFileAtomic(file, await sealSecret(deps.source().store, plain!.toString('base64')));
         console.info(`${LOG} an unsealed team key was sealed by the key store`);
         return plain;
       case 'hold-and-remove':
@@ -103,7 +108,7 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       }
       const dir = deps.dataDir();
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(fileOf(userId), await sealSecret(deps.source().store, privateDer.toString('base64')));
+      overwriteFileAtomic(fileOf(userId), await sealSecret(deps.source().store, privateDer.toString('base64')));
       held.delete(userId);
     },
 
@@ -120,6 +125,11 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       return (await verdict()).usable && fs.existsSync(fileOf(userId));
     },
 
+    async waiting(userId) {
+      requireAccountId(userId);
+      return !held.has(userId) && fs.existsSync(fileOf(userId)) && !(await verdict()).usable;
+    },
+
     async sweep() {
       const dir = deps.dataDir();
       if (!fs.existsSync(dir)) return;
@@ -127,7 +137,8 @@ export function createTeamKeyStore(deps: TeamKeyStoreDeps): TeamKeyStore {
       for (const name of fs.readdirSync(dir)) {
         if (!name.startsWith(PREFIX) || !name.endsWith(SUFFIX)) continue;
         const userId = name.slice(PREFIX.length, -SUFFIX.length);
-        if (v.usable && plainKey(fs.readFileSync(path.join(dir, name))) === null) continue;
+        const raw = fs.readFileSync(path.join(dir, name));
+        if (v.usable && plainKey(raw) === null && !sealedWithPublicKey(raw, deps.source().platform)) continue;
         try {
           (await fromDisk(userId, v))?.fill(0);
         } catch (err) {

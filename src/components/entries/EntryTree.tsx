@@ -94,7 +94,7 @@ function IndentGuides({ depth }: { depth: number }) {
           key={k}
           data-indent-guide=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 w-px bg-(--c-indent-guide) opacity-0 transition-opacity duration-100 group-hover/tree:opacity-100 group-focus-within/tree:opacity-100"
+          className="pointer-events-none absolute inset-y-0 w-px bg-(--c-indent-guide) opacity-0 group-hover/tree:opacity-100 group-focus-within/tree:opacity-100"
           style={{ left: `${GUIDE_OFFSET_PX + k * TREE_INDENT_PX}px` }}
         />
       ))}
@@ -320,17 +320,18 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     return () => document.removeEventListener("conduit:delete-selected", handleDeleteSelected);
   }, [vault?.id]);
 
-  // Prune stale folder IDs when folders change (both sets)
+  // Prune deleted folder and entry ids from both expanded sets
   useEffect(() => {
     if (!vaultId) return;
-    const folderIds = new Set(folders.map((f) => f.id));
-    if (folderIds.size === 0) return;
+    const liveIds = new Set([...folders, ...entries].map((item) => item.id));
+    // Both lists arrive together, so both empty can mean not loaded yet.
+    if (liveIds.size === 0) return;
     const pruneSet = (setter: typeof setExpandedAll, favMode: boolean) => {
       setter((prev) => {
         let changed = false;
         const next = new Set<string>();
         for (const id of prev) {
-          if (folderIds.has(id)) {
+          if (liveIds.has(id)) {
             next.add(id);
           } else {
             changed = true;
@@ -345,7 +346,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     };
     pruneSet(setExpandedAll, false);
     pruneSet(setExpandedFav, true);
-  }, [folders, vaultId]);
+  }, [folders, entries, vaultId]);
 
   const toggleFolder = useCallback((id: string) => {
     setExpandedFolders((prev) => {

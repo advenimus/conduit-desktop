@@ -82,7 +82,7 @@ describe("SessionConnecting and SessionError", () => {
   it("draws the Spinner primitive with the text unchanged", () => {
     const { container } = render(<SessionConnecting text="Connecting to VNC session..." />);
     expect(container.firstElementChild).toHaveClass("bg-editor");
-    expect(container.querySelector("svg.animate-spin")).not.toBeNull();
+    expect(container.querySelector(".animate-spin > svg")).not.toBeNull();
     expect(container.textContent).toBe("Connecting to VNC session...");
   });
 

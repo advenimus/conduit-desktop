@@ -1,10 +1,18 @@
 export interface WebglRenderer {
   onContextLoss(listener: () => void): { dispose(): void };
+  /** Gives the context back to the browser; the renderer stays on the terminal and draws nothing. */
+  dropContext(): void;
+  /** Hands the terminal back to xterm's DOM renderer. */
   dispose(): void;
 }
 
 export interface TerminalDisplayDeps {
   isShown: () => boolean;
+  /** Attaches the terminal to its box; text written before this is kept. */
+  open: () => void;
+  /** Takes the opened terminal out of its box, which stays where it is. */
+  park: () => void;
+  unpark: () => void;
   fit: () => void;
   /** Starts drawing the terminal with WebGL; throws when the machine cannot. */
   startWebgl: () => WebglRenderer;
@@ -18,7 +26,7 @@ export function isElementShown(element: HTMLElement): boolean {
 
 interface WebglHolder {
   isShown(): boolean;
-  releaseWebgl(): void;
+  dropWebglContext(): void;
 }
 
 /**
@@ -37,7 +45,7 @@ export class WebglBudget {
     while (this.holders.length > this.max) {
       const oldest = this.holders.find((h) => h !== holder && !h.isShown());
       if (!oldest) return;
-      oldest.releaseWebgl();
+      oldest.dropWebglContext();
     }
   }
 
@@ -48,31 +56,50 @@ export class WebglBudget {
 
 /**
  * How one terminal is drawn and sized: with WebGL while the budget allows, otherwise with xterm's
- * DOM renderer. A hidden terminal is never fitted: its box has no size, and fitting it would
- * shrink the shell behind it.
+ * DOM renderer. A hidden box has no size, so a hidden terminal is never fitted, which would shrink
+ * the shell behind it, and it is attached to the page only once its box is first shown: xterm's DOM
+ * renderer measures every cell it draws, and never remembers a width of 0. It still draws while
+ * hidden, so a hidden terminal without WebGL is parked outside the page, where measuring is free.
  */
 export class TerminalDisplay implements WebglHolder {
   private webgl: WebglRenderer | null = null;
+  // The renderer has no context anymore and is replaced once the terminal is shown.
+  private webglStale = false;
   // Set after a lost context or a failed start, so a terminal on screen does not churn contexts;
   // cleared each time the terminal comes on screen.
   private webglBlocked = false;
   private wasShown = false;
+  private opened = false;
+  private parked = false;
   private closed = false;
 
   constructor(private readonly deps: TerminalDisplayDeps) {}
 
   /** Call when the terminal's box may have changed size or been shown or hidden. */
   refresh(): void {
+    if (this.isShown()) this.open();
+    this.showOrHide();
+    if (this.isShown()) this.deps.fit();
+  }
+
+  /** Call as soon as the box is shown or hidden. Its size may still settle, so only `refresh` fits the terminal. */
+  showOrHide(): void {
     const shown = this.isShown();
     if (shown && !this.wasShown) this.webglBlocked = false;
     this.wasShown = shown;
-    if (!shown) return;
+    if (!shown) {
+      this.park();
+      return;
+    }
+    if (!this.opened) return;
+    this.unpark();
     this.startWebgl();
-    this.deps.fit();
   }
 
   fit(): void {
-    if (this.isShown()) this.deps.fit();
+    if (!this.isShown()) return;
+    this.unpark();
+    this.deps.fit();
   }
 
   isShown(): boolean {
@@ -81,17 +108,44 @@ export class TerminalDisplay implements WebglHolder {
 
   dispose(): void {
     this.closed = true;
-    this.releaseWebgl();
+    this.stopWebgl();
   }
 
-  releaseWebgl(): void {
+  /** For a hidden terminal: disposing the renderer now would put the DOM renderer to work on a box with no size. */
+  dropWebglContext(): void {
+    this.webglStale = true;
+    this.deps.budget.release(this);
+    this.webgl?.dropContext();
+  }
+
+  private stopWebgl(): void {
     const webgl = this.webgl;
     this.webgl = null;
+    this.webglStale = false;
     this.deps.budget.release(this);
     webgl?.dispose();
   }
 
+  private open(): void {
+    if (this.opened) return;
+    this.opened = true;
+    this.deps.open();
+  }
+
+  private park(): void {
+    if (!this.opened || this.webgl || this.parked) return;
+    this.parked = true;
+    this.deps.park();
+  }
+
+  private unpark(): void {
+    if (!this.parked) return;
+    this.parked = false;
+    this.deps.unpark();
+  }
+
   private startWebgl(): void {
+    if (this.webglStale) this.stopWebgl();
     if (this.webgl) {
       this.deps.budget.claim(this);
       return;
@@ -106,8 +160,12 @@ export class TerminalDisplay implements WebglHolder {
       return;
     }
     webgl.onContextLoss(() => {
-      if (this.webgl !== webgl) return;
-      this.releaseWebgl();
+      if (this.webgl !== webgl || this.webglStale) return;
+      if (!this.isShown()) {
+        this.dropWebglContext();
+        return;
+      }
+      this.stopWebgl();
       this.webglBlocked = true;
     });
     this.webgl = webgl;

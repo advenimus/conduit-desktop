@@ -96,6 +96,14 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     expect(autoSwitch()).toBeNull();
   });
 
+  it("a key store that gave no key at this start gets the notice that says to open Conduit again, and no switch", async () => {
+    current = status({ store: { usable: false, reason: "no-key", storeName: "system keychain" } });
+    renderTab();
+    await nextTask();
+    expect(screen.getByText(/got no key from the system keychain at this start.*Quit Conduit and open it again/)).toBeInTheDocument();
+    expect(autoSwitch()).toBeNull();
+  });
+
   it("a team vault gets the personal-vaults notice and a Turn off link when a personal vault has it", async () => {
     current = status({ savedPaths: ["/v/Home.conduit"] });
     renderTab({ id: "tv-1", kind: "team", name: "Clinic", path: null, unlocked: true });

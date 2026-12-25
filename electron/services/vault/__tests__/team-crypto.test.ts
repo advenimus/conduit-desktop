@@ -130,35 +130,33 @@ describe('team-crypto', () => {
   });
 
   describe('private key recovery', () => {
-    it('should encrypt and decrypt a private key with passphrase round-trip', () => {
+    it('should encrypt and decrypt a private key with passphrase round-trip', async () => {
       const { privateDer } = generateIdentityKeyPair();
       const passphrase = 'bridge - castle - falcon - garden - mirror - thunder';
 
-      const { encryptedB64, saltB64 } = encryptPrivateKeyForRecovery(privateDer, passphrase);
+      const { encryptedB64, saltB64 } = await encryptPrivateKeyForRecovery(privateDer, passphrase);
       expect(encryptedB64).toBeTruthy();
       expect(saltB64).toBeTruthy();
 
-      const recovered = decryptPrivateKeyFromRecovery(encryptedB64, saltB64, passphrase);
+      const recovered = await decryptPrivateKeyFromRecovery(encryptedB64, saltB64, passphrase);
       expect(recovered).toEqual(privateDer);
     });
 
-    it('should fail with wrong passphrase', () => {
+    it('should fail with wrong passphrase', async () => {
       const { privateDer } = generateIdentityKeyPair();
       const passphrase = 'bridge - castle - falcon - garden - mirror - thunder';
 
-      const { encryptedB64, saltB64 } = encryptPrivateKeyForRecovery(privateDer, passphrase);
+      const { encryptedB64, saltB64 } = await encryptPrivateKeyForRecovery(privateDer, passphrase);
 
-      expect(() => {
-        decryptPrivateKeyFromRecovery(encryptedB64, saltB64, 'wrong - passphrase - here - one - two - three');
-      }).toThrow();
+      await expect(decryptPrivateKeyFromRecovery(encryptedB64, saltB64, 'wrong - passphrase - here - one - two - three')).rejects.toThrow();
     });
 
-    it('should produce different ciphertexts for the same key (unique salt)', () => {
+    it('should produce different ciphertexts for the same key (unique salt)', async () => {
       const { privateDer } = generateIdentityKeyPair();
       const passphrase = 'bridge - castle - falcon - garden - mirror - thunder';
 
-      const result1 = encryptPrivateKeyForRecovery(privateDer, passphrase);
-      const result2 = encryptPrivateKeyForRecovery(privateDer, passphrase);
+      const result1 = await encryptPrivateKeyForRecovery(privateDer, passphrase);
+      const result2 = await encryptPrivateKeyForRecovery(privateDer, passphrase);
 
       expect(result1.saltB64).not.toEqual(result2.saltB64);
       expect(result1.encryptedB64).not.toEqual(result2.encryptedB64);
@@ -187,16 +185,16 @@ describe('team-crypto', () => {
       expect(adminVek).toEqual(memberVek);
     });
 
-    it('should support recovery after key loss', () => {
+    it('should support recovery after key loss', async () => {
       // User generates key pair
       const original = generateIdentityKeyPair();
       const passphrase = generateRecoveryPassphrase();
 
       // Create recovery backup
-      const backup = encryptPrivateKeyForRecovery(original.privateDer, passphrase);
+      const backup = await encryptPrivateKeyForRecovery(original.privateDer, passphrase);
 
       // Simulate: user loses device, recovers on new device
-      const recovered = decryptPrivateKeyFromRecovery(
+      const recovered = await decryptPrivateKeyFromRecovery(
         backup.encryptedB64,
         backup.saltB64,
         passphrase,

@@ -405,8 +405,8 @@ async function teamDevice(ctx, mode, scene) {
 async function sharedVaultDevice(ctx, mode, scene) {
   const state = await teamDevice(ctx, mode, scene);
   const shared = await createTeamVault(state.d, state.team, SHARED, { description: 'Logins the whole IT team uses' });
-  await addVaultMember(state.d, shared.id, state.sam.id, 'editor');
   await openTeamVault(state.d, shared.id);
+  await addVaultMember(state.d, shared.id, state.sam.id, 'editor');
   await waitVisible(vaultSection(state.d, SHARED));
   return { ...state, vaultId: shared.id };
 }

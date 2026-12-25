@@ -57,6 +57,7 @@ import LockVaultWarning from "./components/vault/LockVaultWarning";
 import TrustVaultDialog from "./components/vault/TrustVaultDialog";
 import StartUnlockDialog from "./components/vault/StartUnlockDialog";
 import { useTrustStore, watchTrust } from "./stores/trustStore";
+import { showAgentRulesNote } from "./lib/agentRulesNote";
 import { followSystemLock, LOCKED_BY_SYSTEM_EVENT } from "./stores/system-lock";
 import NeedsYouNotices from "./components/chat-list/NeedsYouNotices";
 import TrayShows from "./components/chat-list/TrayShows";
@@ -68,6 +69,7 @@ import TrustEndedNotices from "./components/vault/TrustEndedNotices";
 import TeamIdentityNotices from "./components/vault/TeamIdentityNotices";
 import { useBackupStates } from "./hooks/useBackupStates";
 import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
+import { useHiddenVaultsToasts } from "./hooks/useHiddenVaultsToasts";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
 import { Banner } from "./components/ui";
@@ -82,6 +84,7 @@ import { closeActiveTab } from "./lib/closeTab";
 import { lockAllVaultsAsked, runMenuAction } from "./lib/menuActions";
 import MenuDialogs from "./components/menu/MenuDialogs";
 import { useMenuReport } from "./hooks/useMenuReport";
+import { useUsesTeamVaults } from "./hooks/useUsesTeamVaults";
 import { followAccount } from "./lib/accountEnd";
 
 /**
@@ -143,6 +146,7 @@ function OfflineBanner() {
       status={false}
       align="center"
       className="shrink-0"
+      data-cv-top-banner=""
       actions={[{ label: "Reconnect", onClick: () => void useAuthStore.getState().tryReauthenticate() }]}
     >
       Working offline. Using cached features.
@@ -151,6 +155,12 @@ function OfflineBanner() {
 }
 
 installStartupInputReporters();
+
+interface PendingDeviceAuth {
+  id: string;
+  requesting_device_name: string;
+  remaining_ms: number;
+}
 
 function App() {
   const [showQuickConnect, setShowQuickConnect] = useState(false);
@@ -176,7 +186,9 @@ function App() {
   const [showCreateTeamVault, setShowCreateTeamVault] = useState(false);
   // Audit log is now embedded in VaultSettingsDialog (activity tab)
   const [teamVaultToUnlock, setTeamVaultToUnlock] = useState<TeamVaultSummary | null>(null);
-  const [pendingDeviceAuth, setPendingDeviceAuth] = useState<{ id: string; requesting_device_name: string } | null>(null);
+  const [pendingDeviceAuth, setPendingDeviceAuth] = useState<PendingDeviceAuth | null>(null);
+  // Closed without an answer, a request stays on the server's list; it must not come straight back.
+  const closedDeviceAuths = useRef(new Set<string>());
   const [showVaultSettings, setShowVaultSettings] = useState<{ tab?: 'members' | 'permissions' | 'activity'; folderId?: string } | false>(false);
   const [feedbackType, setFeedbackType] = useState<"bug" | "feedback" | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -187,16 +199,14 @@ function App() {
   const autoConnectInProgress = useVaultStore((s) => s.autoConnectInProgress);
   const startupPending = useStartupVaultStore((s) => s.pending);
   const startupOpening = useStartupVaultStore((s) => s.opening);
-  const nothingOpen = useVaultStore((s) => s.openVaults.length === 0);
-  const startupSettled = !startupPending && !startupOpening;
-
-  // With no vault open, the Vaults pane is where to open one: it comes forward once each time that happens.
-  useEffect(() => {
-    if (nothingOpen && startupSettled) useShellStore.getState().showVaults();
-  }, [nothingOpen, startupSettled]);
   const startupRan = useRef(false);
-  const { isAuthenticated, isInitializing, authMode, handleAuthStateChanged } = useAuthStore();
+  // One by one: an account read again on a click back into the window must not draw the whole app again.
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isInitializing = useAuthStore((s) => s.isInitializing);
+  const authMode = useAuthStore((s) => s.authMode);
+  const handleAuthStateChanged = useAuthStore((s) => s.handleAuthStateChanged);
   const accountId = useAuthStore((s) => s.user?.id ?? null);
+  const usesTeamVaults = useUsesTeamVaults();
   // Derive a stable key from profile tier/team status so the tier capabilities
   // effect re-runs when the profile loads (fixes race condition for team members).
   const profileTierKey = useAuthStore((s) => {
@@ -209,6 +219,7 @@ function App() {
   useMenuReport();
   useAppearance();
   useBackupStates();
+  useHiddenVaultsToasts();
 
   // Remove splash screen once React has mounted
   useEffect(() => {
@@ -228,11 +239,7 @@ function App() {
         if (note) toast.warning(note.title, { message: note.message, duration: KEY_STORE_NOTE_MS });
       })
       .catch((err) => console.warn("[key-store] could not read the note about how secrets are kept", err));
-    invoke<{ title: string; message: string } | null>("agent_rules_note_take")
-      .then((note) => {
-        if (note) toast.warning(note.title, { message: note.message, persistent: true });
-      })
-      .catch((err) => console.warn("[agent-rules] could not read the note about the agent rules", err));
+    void showAgentRulesNote();
   }, []);
   useEffect(preloadHomeSettings, []);
 
@@ -388,7 +395,16 @@ function App() {
     useTeamStore.getState().checkInvitations();
     useTeamStore.getState().loadTeam();
     useTeamStore.getState().loadTeamVaults();
-  }, [isAuthenticated, authMode]);
+  }, [isAuthenticated, authMode, accountId]);
+
+  // Team windows are about the account they were opened for, and close with it.
+  useEffect(
+    () => () => {
+      setPendingDeviceAuth(null);
+      setTeamVaultToUnlock(null);
+    },
+    [accountId],
+  );
 
   // Identity key setup is triggered on-demand when user tries to create/open
   // a team vault (via conduit:device-setup event), not automatically on launch.
@@ -396,23 +412,21 @@ function App() {
   // Poll for pending device authorization requests (other devices waiting for approval)
   useEffect(() => {
     if (!isAuthenticated || authMode !== 'authenticated') return;
-    const { isTeamMember } = useAuthStore.getState();
-    if (!isTeamMember) return;
+    if (!usesTeamVaults) return;
 
     let cancelled = false;
     const poll = async () => {
       try {
-        const pending = await invoke<Array<{ id: string; requesting_device_name: string }>>('device_auth_list_pending');
-        if (!cancelled && pending.length > 0 && !pendingDeviceAuth) {
-          setPendingDeviceAuth(pending[0]);
-        }
+        const pending = await invoke<PendingDeviceAuth[]>('device_auth_list_pending');
+        const next = pending.find((r) => !closedDeviceAuths.current.has(r.id));
+        if (!cancelled && next && !pendingDeviceAuth) setPendingDeviceAuth(next);
       } catch { /* ignore */ }
     };
 
     poll();
     const timer = setInterval(poll, 30_000);
     return () => { cancelled = true; clearInterval(timer); };
-  }, [isAuthenticated, authMode, pendingDeviceAuth]);
+  }, [isAuthenticated, authMode, accountId, usesTeamVaults, pendingDeviceAuth]);
 
   // Background re-auth for cached mode (every 60s)
   useEffect(() => {
@@ -1077,9 +1091,14 @@ function App() {
         {/* Device authorization approval */}
         {pendingDeviceAuth && (
           <DeviceAuthApprovalDialog
+            key={pendingDeviceAuth.id}
             requestId={pendingDeviceAuth.id}
             deviceName={pendingDeviceAuth.requesting_device_name}
-            onClose={() => setPendingDeviceAuth(null)}
+            remainingMs={pendingDeviceAuth.remaining_ms}
+            onClose={() => {
+              closedDeviceAuths.current.add(pendingDeviceAuth.id);
+              setPendingDeviceAuth((shown) => (shown?.id === pendingDeviceAuth.id ? null : shown));
+            }}
           />
         )}
 

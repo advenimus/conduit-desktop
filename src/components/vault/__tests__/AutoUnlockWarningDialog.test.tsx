@@ -53,8 +53,8 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
   });
 
   it("has a replacement line for every prior choice, and none for a vault that opens at start already", () => {
-    const base = { currentPath: VAULT, name: "Work", isTeamMember: false };
-    expect(replacementLine({ ...base, startup: null, isTeamMember: true })).toBe("Conduit will open Work instead of your last team vault.");
+    const base = { currentPath: VAULT, name: "Work", usesTeamVaults: false };
+    expect(replacementLine({ ...base, startup: null, usesTeamVaults: true })).toBe("Conduit will open Work instead of your last team vault.");
     expect(replacementLine({ ...base, startup: [] })).toBe("Conduit will open Work at startup.");
     expect(replacementLine({ ...base, startup: null })).toBe("Conduit will open Work at startup.");
     expect(replacementLine({ ...base, startup: [{ kind: "personal", path: "/v/Home.conduit", lineageId: null }] })).toBe("Conduit will also open Work when it starts.");

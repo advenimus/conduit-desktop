@@ -1,5 +1,7 @@
-/** A stale team vault must be opened again before another sync can start. */
-export const KEY_CHANGED = 'The team vault key changed. Close and reopen the vault to sync your pending edits.';
+/** The saved copy keeps its key, and nothing syncs, until the change is confirmed. */
+export const KEY_CHANGED = 'The key of this vault changed. Your saved copy is kept. Ask a vault admin before you go on.';
+/** Nobody knows yet whether the copy may move to the present key, so it stays closed until the next try. */
+export const EARLIER_KEYS_UNREAD = "The earlier keys of this vault couldn't be read. Your saved copy is kept. Try again.";
 
 export function staleKey(err: unknown): boolean {
   // Concurrent SQL writes also report 40001. Only the key-specific hint requires reopening.

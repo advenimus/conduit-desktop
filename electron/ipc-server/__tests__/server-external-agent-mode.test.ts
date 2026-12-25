@@ -2,11 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const settings: Record<string, unknown> = {};
+const check = vi.hoisted(() => ({ broken: false }));
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ ...settings }), fullAutoAllowed: () => settings.full_auto_allowed === true }));
+// The real check, or one that breaks: no command text makes the real one throw.
+vi.mock('../../services/ai/command-risk.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../services/ai/command-risk.js')>();
+  return { ...real, commandRisk: (text: string) => { if (check.broken) throw new Error('broken check'); return real.commandRisk(text); } };
+});
 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
@@ -23,6 +29,7 @@ function fakeState() {
   let unlocked = true;
   const vault = {
     isUnlocked: () => unlocked,
+    contentStamp: () => null,
     listEntries: () => [],
     getEntryMeta: (id: string) => ({ name: `entry ${id}`, config: {} }),
     getCredential: () => ({ id: SECRET_ID, name: 'root', password: 'hunter2-value', username: null, domain: null }),
@@ -42,12 +49,17 @@ function fakeState() {
     terminalManager: {
       listSessions: (): string[] => [],
       isAgentTerminal: () => false,
+      isCommandGoingOut: () => false,
+      isFullScreen: () => false,
       isConnected: () => false,
-      write: (id: string) => ran.push(`write ${id}`),
       close: (id: string) => ran.push(`close ${id}`),
       sendKeys: async (id: string, data: Uint8Array) => {
         ran.push(`keys ${id} ${new TextDecoder().decode(data)}`);
         return { content: '' };
+      },
+      execute: async (id: string, exec: { command: string }) => {
+        ran.push(`run ${id} ${exec.command}`);
+        return { stdout: '' };
       },
     },
     rdpManager: { get: () => undefined },
@@ -79,14 +91,28 @@ async function nextQuestion() {
 
 beforeEach(() => {
   resetSessionClaimsForTest();
+  check.broken = false;
   for (const key of Object.keys(settings)) delete settings[key];
   settings.allow_external_agents = true;
+  settings.full_auto_allowed = true;
   state = fakeState();
 });
 
 afterEach(() => state.approvalQueue.denyAll(null));
 
 describe('the external agent approval mode on the socket', () => {
+  it('counts as Ask for changes when it is set to Full auto and Full auto is locked, from the next call on', async () => {
+    settings.external_agent_mode = 'full_auto';
+    expect((await call('TerminalWrite', { session_id: 'manual', data: [108, 115] })).type).toBe('Success');
+
+    settings.full_auto_allowed = false;
+    const result = call('TerminalWrite', { session_id: 'manual', data: [108, 115] });
+    expect(await nextQuestion()).toMatchObject({ kind: 'normal', detail: { tool_class: 'act' } });
+    state.approvalQueue.denyAll(null);
+    await result;
+    expect((await call('EntryList')).type).toBe('Success');
+  });
+
   it('starts at Ask for changes: a Look call runs, an Act call waits for the user', async () => {
     expect((await call('EntryList')).type).toBe('Success');
     expect(state.approvalQueue.listPending()).toEqual([]);
@@ -103,7 +129,7 @@ describe('the external agent approval mode on the socket', () => {
     expect(state.ran).toEqual([]);
     state.approvalQueue.answer(question.request_id, { choice: 'once' });
     expect((await result).type).toBe('Success');
-    expect(state.ran).toEqual(['write manual']);
+    expect(state.ran).toEqual(['keys manual ls']);
   });
 
   it('refuses every call from an external agent while the vault is locked, running and asking nothing', async () => {
@@ -130,6 +156,33 @@ describe('the external agent approval mode on the socket', () => {
     expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { tool: 'credential_delete', target: 'entry c1' } });
     state.approvalQueue.answer(question.request_id, { choice: 'deny', note: 'keep it' });
     expect((await deleting).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.stringContaining('Their note: keep it.') });
+  });
+
+  it('asks before a command that deletes files in Full auto, and runs one that does not', async () => {
+    settings.external_agent_mode = 'full_auto';
+    expect((await call('TerminalExecute', { session_id: 'manual', command: 'cat notes-rm.txt' })).type).toBe('Success');
+    expect(state.approvalQueue.listPending()).toEqual([]);
+
+    const deleting = call('TerminalExecute', { session_id: 'manual', command: 'sudo rm -rf /srv/old' });
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'], detail: { tool: 'terminal_execute', tool_class: 'always-ask', summary: 'sudo rm -rf /srv/old', reason: 'deletes_files' } });
+    state.approvalQueue.answer(question.request_id, { choice: 'deny', note: null });
+    expect((await deleting).payload).toMatchObject({ code: 'APPROVAL_DENIED', message: expect.stringContaining('Do not try it another way') });
+    expect(state.ran).toEqual(['run manual cat notes-rm.txt']);
+  });
+
+  it('asks in Full auto when the check for risky commands breaks', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    check.broken = true;
+    settings.external_agent_mode = 'full_auto';
+    const result = call('TerminalExecute', { session_id: 'manual', command: 'ls' });
+    const question = await nextQuestion();
+    expect(question).toMatchObject({ kind: 'always_ask', choices: ['once', 'deny'] });
+    expect(state.ran).toEqual([]);
+    state.approvalQueue.answer(question.request_id, { choice: 'once' });
+    expect((await result).type).toBe('Success');
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it('asks once, in the reveal dialog, when an external agent asks to see a secret', async () => {
@@ -237,7 +290,11 @@ describe('the external agent approval mode on the socket', () => {
     it('still asks before an always-ask action in Full auto', async () => {
       settings.external_agent_mode = 'full_auto';
       void fromTerminal('CredentialDelete', { id: 'c1' });
-      expect(await nextQuestion()).toMatchObject({ kind: 'always_ask', agent_name: 'Claude terminal chat' });
+      const deletingEntry = await nextQuestion();
+      expect(deletingEntry).toMatchObject({ kind: 'always_ask', agent_name: 'Claude terminal chat' });
+      state.approvalQueue.answer(deletingEntry.request_id, { choice: 'deny', note: null });
+      void fromTerminal('TerminalExecute', { session_id: 'manual', command: 'rm notes.txt' });
+      expect(await nextQuestion()).toMatchObject({ kind: 'always_ask', agent_name: 'Claude terminal chat', detail: { summary: 'rm notes.txt' } });
     });
 
     it('is refused every call while the vault is locked', async () => {

@@ -27,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function setUp(over: Partial<ChatToolApprovalDeps> = {}, mode: ApprovalMode = 'ask') {
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   const ruleEvents: ChatEvent[] = [];
   rules.begin(CHAT.id, mode, (e) => ruleEvents.push(e));
   const described: Array<[string, unknown]> = [];
@@ -50,7 +50,7 @@ function setUp(over: Partial<ChatToolApprovalDeps> = {}, mode: ApprovalMode = 'a
     signal = new AbortController().signal,
     mcpServer: { name: string; source: string } | undefined = { name: 'conduit', source: 'dynamic' },
   ) => approval.canUseTool(toolName, input, { signal, suggestions: SUGGESTIONS as never, toolUseID: 'toolu_1', requestId: 'req-1', mcpServer }) as Promise<PermissionResult>;
-  const covered = () => passes.covers('token-1', { tool: 'terminal_execute', toolClass: 'act', vaultId: 'vault-a', targetId: 'session-1' });
+  const covered = () => passes.covers('token-1', { tool: 'terminal_execute', toolClass: 'act', vaultId: 'vault-a', targetId: 'session-1', riskyText: null, inputs: 0 });
   return { queue, passes, rules, ruleEvents, approval, ask, covered, described };
 }
 
@@ -476,7 +476,7 @@ describe('a call the user already answered after a restart', () => {
 
 describe('a chat tool call in the agent activity log', () => {
   const coverOf = (passes: ToolCallPasses) =>
-    passes.coverOf('token-1', { tool: 'terminal_execute', toolClass: 'act', vaultId: 'vault-a', targetId: 'session-1' });
+    passes.coverOf('token-1', { tool: 'terminal_execute', toolClass: 'act', vaultId: 'vault-a', targetId: 'session-1', riskyText: null, inputs: 0 });
 
   it("gives the pass the mode that let it run, so the call's record names the mode", async () => {
     const { ask, passes } = setUp({}, 'full_auto');

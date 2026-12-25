@@ -209,6 +209,8 @@ async function makePlan(state: AppState): Promise<StartPlan> {
   const list = parseStartupVaults(settings.startup_vault);
   const store = getAutoUnlockStore();
   store.removeAllExcept(savedUnlockLineages(list));
+  const storeUsable = (await store.status()).usable;
+  if (!storeUsable) store.removeExposed();
   if (list !== null && list.length > 0) await delay(skip.remainingMs(Date.now()));
   const facts = new Map<string, PersonalFacts>();
   for (const item of list ?? []) if (item.kind === 'personal') facts.set(item.path, await factsOf(state, item));
@@ -217,7 +219,7 @@ async function makePlan(state: AppState): Promise<StartPlan> {
     startup: list,
     lastVaultType: settings.last_vault_type,
     launchHasUrl,
-    storeUsable: (await store.status()).usable,
+    storeUsable,
     rearmed: start.rearmed,
     personalFacts: (item) => facts.get(item.path) ?? NO_FILE,
     teamOpen: (id) => state.teamVaultManager.openVaultIds().includes(id),

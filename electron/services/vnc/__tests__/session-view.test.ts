@@ -24,9 +24,16 @@ interface Sent { channel: string; payload: { sessionId: string; width?: number; 
 
 function fakeWindow() {
   const sent: Sent[] = [];
+  let visible = true;
+  const listeners = new Map<string, () => void>();
   return {
     sent,
     isDestroyed: () => false,
+    hide: () => { visible = false; },
+    show: () => { visible = true; listeners.get('show')?.(); },
+    isVisible: () => visible,
+    isMinimized: () => false,
+    on: (event: string, listener: () => void) => listeners.set(event, listener),
     webContents: { send: (channel: string, payload: Sent['payload']) => sent.push({ channel, payload }) },
   };
 }
@@ -77,20 +84,92 @@ describe('VNC tab drawn from the main process', () => {
     await vi.waitFor(() => expect(frames().length).toBeGreaterThan(0));
     win.sent.length = 0;
 
-    session.sendFullFrame();
+    session.fillEmptyCanvas();
 
     expect(frames()).toHaveLength(1);
     expect(frames()[0]!.payload.regions![0]).toMatchObject({ x: 0, y: 0, width: 4, height: 3 });
   });
 
+  it('sends a small picture in memory of its own size, as a window is sent all the memory under it', async () => {
+    await open();
+    await vi.waitFor(() => expect(frames().length).toBeGreaterThan(0));
+    expect(frames()[0]!.payload.regions![0]!.data.buffer.byteLength).toBe(4 * 3 * 4);
+  });
+
   it('never sends the password to the window', async () => {
     const session = await open();
     await vi.waitFor(() => expect(frames().length).toBeGreaterThan(0));
-    session.sendFullFrame();
+    session.fillEmptyCanvas();
 
     const everything = JSON.stringify(win.sent, (_k, v) => (Buffer.isBuffer(v) || ArrayBuffer.isView(v) ? undefined : v));
     expect(everything).not.toContain(PASSWORD);
     expect(JSON.stringify(session.getInfo())).not.toContain(PASSWORD);
+  });
+});
+
+describe('a VNC tab nobody sees', () => {
+  /** An open session whose first picture went out while it was on screen. */
+  async function openDrawn() {
+    const session = await open();
+    await vi.waitFor(() => expect(frames().length).toBeGreaterThan(0));
+    win.sent.length = 0;
+    return session;
+  }
+
+  /** Paints the server's screen and waits until the main process holds the new picture. */
+  async function paint(rgb: [number, number, number]) {
+    server.paint(rgb);
+    await vi.waitFor(() => expect([...manager.getOrThrow('s1').connection!.frame()!.rgba.subarray(0, 3)]).toEqual(rgb));
+  }
+
+  it('is sent nothing when the screen changes, and the whole current picture when it is shown again', async () => {
+    const session = await openDrawn();
+    session.setOnScreen(false);
+    await paint([1, 2, 3]);
+    await paint([4, 5, 6]);
+    expect(frames()).toEqual([]);
+
+    session.setOnScreen(true);
+    expect(frames()).toHaveLength(1);
+    expect(frames()[0]!.payload).toMatchObject({ sessionId: 's1', width: 4, height: 3, regions: [{ x: 0, y: 0, width: 4, height: 3 }] });
+    expect(firstPixel(frames()[0]!.payload.regions![0]!)).toEqual([4, 5, 6, 255]);
+  });
+
+  it('gives a session card the whole current picture, and only when the screen changed since the last one', async () => {
+    const session = await openDrawn();
+    session.setOnScreen(false);
+    expect(session.sendMissedPicture()).toBe(false);
+
+    await paint([7, 8, 9]);
+    expect(session.sendMissedPicture()).toBe(true);
+    expect(session.sendMissedPicture()).toBe(false);
+    expect(frames()).toHaveLength(1);
+    expect(frames()[0]!.payload.regions![0]).toMatchObject({ x: 0, y: 0, width: 4, height: 3 });
+    expect(firstPixel(frames()[0]!.payload.regions![0]!)).toEqual([7, 8, 9, 255]);
+  });
+
+  it('is sent nothing when it opens empty out of sight, and a session card then gets its picture', async () => {
+    const session = await openDrawn();
+    session.setOnScreen(false);
+
+    session.fillEmptyCanvas();
+    expect(frames()).toEqual([]);
+
+    expect(session.sendMissedPicture()).toBe(true);
+    expect(frames()).toHaveLength(1);
+  });
+
+  it('is sent nothing while the window is hidden, and the current picture when it shows again', async () => {
+    manager.watchMainWindow(win);
+    const session = await openDrawn();
+    win.hide();
+    await paint([10, 11, 12]);
+    expect(session.sendMissedPicture()).toBe(false);
+    expect(frames()).toEqual([]);
+
+    win.show();
+    expect(frames()).toHaveLength(1);
+    expect(firstPixel(frames()[0]!.payload.regions![0]!)).toEqual([10, 11, 12, 255]);
   });
 });
 

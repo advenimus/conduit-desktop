@@ -180,7 +180,8 @@ async function ensureFunction(): Promise<void> {
     runtime: Runtime.Node22,
     execute: ['users'],
     events: ['users.*.create', 'users.*.delete'],
-    schedule: '0 3 * * *',
+    // After the backup of the server, because the nightly job deletes.
+    schedule: '0 10 * * *',
     timeout: 30,
     enabled: true,
     logging: true,
@@ -226,8 +227,8 @@ async function seed(): Promise<void> {
   const deps = {
     store: new AppwriteStore(db),
     files: { put: async () => {}, get: async () => null, delete: async () => {}, staged: async () => null, allowRead: async () => {} },
-    directory: { exists: async () => true, emails: async () => new Map<string, string>() },
-    effects: { syncVaultMembership: async () => {}, newUserProfile: async () => {}, feedbackSubmitted: async () => {}, fileReleased: async () => {} },
+    directory: { exists: async () => true, emails: async () => new Map<string, string>(), isGone: async () => false, openSince: async () => [] },
+    effects: { syncVaultMembership: async () => false, liveVaultsOf: async () => [], newUserProfile: async () => {}, blockAccount: async () => {}, feedbackSubmitted: async () => {}, fileReleased: async () => {} },
   };
   const service = { role: 'service' as const, uid: null, email: null };
   for (const [table, rows] of [['tiers', SEED_TIERS], ['app_config', SEED_CONFIG]] as const) {

@@ -21,7 +21,6 @@ const MESSAGE_BOX = `${CHAT} textarea[aria-label="Message"]`;
 const SEND = `${CHAT} button[aria-label="Send"]`;
 export const QUESTION_CARD = `${CHAT} [data-cv-chat-question]`;
 export const MODE = `${CHAT} button[data-cv-chat-mode-button]`;
-export const VERSION_NOTE = /is newer than the version Conduit was tested with/;
 
 const PROVIDERS = {
   claude: {
@@ -207,8 +206,7 @@ export async function replyAnsweringOnce(ctx, device, replies) {
 }
 
 export function checkNoErrorNotes(ctx, state) {
-  const other = state.notes.filter((n) => !VERSION_NOTE.test(n));
-  ctx.checkEqual(other, [], 'no error or note in the chat, other than the newer-version note');
+  ctx.checkEqual(state.notes, [], 'no error or note in the chat');
 }
 
 export async function checkRealStarts(ctx, device, program, file) {

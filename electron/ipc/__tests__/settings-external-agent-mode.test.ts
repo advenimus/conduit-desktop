@@ -51,11 +51,11 @@ describe('the external agent approval mode setting', () => {
   });
 
   it('keeps the mode picked in Settings across a save, quit and reopen', async () => {
-    await saveFromScreen({ external_agent_mode: 'full_auto' });
-    expect(JSON.parse(fs.readFileSync(file(), 'utf-8')).external_agent_mode).toBe('full_auto');
-    expect(readSettings().external_agent_mode).toBe('full_auto');
     await saveFromScreen({ external_agent_mode: 'ask' });
+    expect(JSON.parse(fs.readFileSync(file(), 'utf-8')).external_agent_mode).toBe('ask');
     expect(readSettings().external_agent_mode).toBe('ask');
+    await saveFromScreen({ external_agent_mode: 'ask_for_changes' });
+    expect(readSettings().external_agent_mode).toBe('ask_for_changes');
   });
 
   it('reads a mode this build does not know as Ask, the mode that asks most', () => {
@@ -65,7 +65,7 @@ describe('the external agent approval mode setting', () => {
 
   it('leaves waiting questions alone when the mode changes', async () => {
     await saveFromScreen({ allow_external_agents: true, external_agent_mode: 'ask' });
-    await saveFromScreen({ external_agent_mode: 'full_auto' });
+    await saveFromScreen({ external_agent_mode: 'ask_for_changes' });
     expect(queue.denyFromOutside).not.toHaveBeenCalled();
   });
 });

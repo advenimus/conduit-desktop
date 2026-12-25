@@ -21,6 +21,7 @@ export interface ChatRef {
 
 const storage = new AsyncLocalStorage<Caller>();
 const chatStorage = new AsyncLocalStorage<ChatRef>();
+const sessionStorage = new AsyncLocalStorage<string | null>();
 
 export function runAsCaller<T>(caller: Caller, fn: () => T): T {
   return storage.run(caller, fn);
@@ -38,4 +39,14 @@ export function runInChat<T>(chat: ChatRef, fn: () => T): T {
 /** The chat whose agent sent the request being served, or null. */
 export function currentChat(): ChatRef | null {
   return chatStorage.getStore() ?? null;
+}
+
+/** `sessionId`: the open session the request acts in; null when it acts in none. */
+export function runInSession<T>(sessionId: string | null, fn: () => T): T {
+  return sessionStorage.run(sessionId, fn);
+}
+
+/** The open session the request being served acts in, or null. */
+export function currentSession(): string | null {
+  return sessionStorage.getStore() ?? null;
 }

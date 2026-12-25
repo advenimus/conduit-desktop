@@ -11,6 +11,8 @@ const run = (over: Partial<PassedRequest> = {}): PassedRequest => ({
   toolClass: 'act',
   vaultId: 'vault-a',
   targetId: 'session-1',
+  riskyText: null,
+  inputs: 7,
   ...over,
 });
 
@@ -95,6 +97,36 @@ describe('what an open pass covers', () => {
     book.open({ toolUseId: 'toolu_1', tool: 'local_shell_create', vaultId: 'vault-a', targetId: null });
     expect(passes.covers('token-1', run({ tool: 'local_shell_create', targetId: null }))).toBe(true);
     expect(passes.covers('token-1', run({ tool: 'local_shell_create', targetId: 'session-9' }))).toBe(false);
+  });
+});
+
+describe('a pass for a risky command', () => {
+  function withRiskyPass() {
+    const passes = new ToolCallPasses();
+    const book = passes.register('token-1', () => CHAT);
+    book.open({ toolUseId: 'toolu_1', tool: 'terminal_execute', vaultId: 'vault-a', targetId: 'session-1', riskyText: 'rm notes.txt', inputs: 7 });
+    return passes;
+  }
+
+  it('covers that exact text and no other', () => {
+    const passes = withRiskyPass();
+    expect(passes.covers('token-1', run({ toolClass: 'always-ask', riskyText: 'rm notes.txt' }))).toBe(true);
+    expect(passes.covers('token-1', run({ toolClass: 'always-ask', riskyText: 'rm notes.txt ' }))).toBe(false);
+    expect(passes.covers('token-1', run({ toolClass: 'always-ask', riskyText: 'rm -rf /' }))).toBe(false);
+    expect(passes.covers('token-1', run({ riskyText: null }))).toBe(false);
+  });
+
+  it('ends when an agent sent something else into the session', () => {
+    expect(withRiskyPass().covers('token-1', run({ toolClass: 'always-ask', riskyText: 'rm notes.txt', inputs: 8 }))).toBe(false);
+  });
+
+  it('still covers the look requests the tool makes on the way', () => {
+    expect(withRiskyPass().covers('token-1', run({ tool: 'terminal_read_pane', toolClass: 'look' }))).toBe(true);
+  });
+
+  it('is needed: a pass that names no risky text covers no risky command', () => {
+    const { passes } = withPass();
+    expect(passes.covers('token-1', run({ toolClass: 'always-ask', riskyText: 'rm notes.txt' }))).toBe(false);
   });
 });
 

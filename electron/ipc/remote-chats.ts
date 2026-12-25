@@ -11,7 +11,7 @@
  * through the same functions the desktop's chat pane and chat list call.
  */
 
-import { applyChatEvent, applyChatEvents, newTranscript, type ChatEvent, type ChatTranscript } from '../services/chats/chat-events.js';
+import { applyChatEvents, endedUnlessLive, newTranscript, type ChatEvent, type ChatTranscript } from '../services/chats/chat-events.js';
 import { NO_CHAT_DEFAULTS } from '../services/chats/chat-defaults.js';
 import { chatSettings, chatState, newChatModels } from '../services/remote/remote-chat-settings.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from '../services/remote/remote-request.js';
@@ -19,10 +19,12 @@ import { NO_PROVIDER_BLOCKS, type ProviderBlocks } from '../services/remote/prov
 import { approvalModeOptions } from '../services/chats/approval-mode-words.js';
 import { NEW_CHAT_EXAMPLES } from '../services/chats/start-words.js';
 import { questionTitle, questionWhy, type TitledDetail } from '../services/chats/question-words.js';
+import type { SavedChat } from '../services/chats/saved-chats.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
-import { keptImage } from '../services/chats/chat-images.js';
+import { withImageNames, type NamedChatEvent } from '../services/chats/chat-screenshots.js';
 import { eventsThatFit, phoneSized } from '../services/remote/phone-sized.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
+import { modesUnderLock, modeUnderLock } from '../services/ai/full-auto-lock.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
 import { callTagOf } from '../services/remote/remote-approvals.js';
@@ -37,7 +39,6 @@ import {
   type RemoteChatEvent,
   type RemoteChatWatch,
   type RemotePicture,
-  type RemotePictureName,
   type RemoteQuestion,
   type RemoteSessionPicture,
   type RemoteSessionRow,
@@ -126,21 +127,6 @@ export function remoteText(scrub: Scrub | null): (text: string) => string {
   return (text) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text));
 }
 
-function pictureName(raw: unknown): RemotePictureName {
-  const image = keptImage(raw);
-  if (image?.kind === 'image') return { kind: 'image', mediaType: image.mediaType };
-  return image ?? { kind: 'removed', reason: 'gone' };
-}
-
-/**
- * The event for the phone: each picture of a tool result named, its data left for a request of its
- * own, and the whole cut to what one message to a phone carries.
- */
-function named(event: ChatEvent): RemoteChatEvent {
-  if (event.type !== 'tool_result' || !Array.isArray(event.images)) return phoneSized(event);
-  return phoneSized({ ...event, images: event.images.map(pictureName) });
-}
-
 const WITHHELD = '[not shown: could not be checked for secrets]';
 
 function mapStrings(value: unknown, change: (text: string) => string): unknown {
@@ -184,8 +170,7 @@ function activityOf(item: ChatListItem, questions: number): RemoteChatActivity {
 
 /** A saved chat folded as the desktop folds one it opens: ended unless it runs here. */
 function foldedChat(provider: ChatTranscript['provider'], events: readonly ChatEvent[], live: boolean): ChatTranscript {
-  const folded = applyChatEvents(newTranscript(provider), events);
-  return live ? folded : applyChatEvent(folded, { type: 'ended' });
+  return endedUnlessLive(applyChatEvents(newTranscript(provider), events), live);
 }
 
 /** The desktop's own change for each setting, given the arguments its message box sends. */
@@ -246,9 +231,21 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     return pending.filter((q) => q.chat === null || seen.has(q.chat.id));
   }
 
-  /** The account's saved chat; `pictures`: with its saved pictures read from their files. */
-  async function visible(chatId: string, pictures = false) {
-    const saved = await chat.saved.read(chatId, chat.viewerId(), { pictures });
+  /** Refuses a chat the account cannot see, reading none of what it holds. */
+  async function mustSee(chatId: string): Promise<void> {
+    if (!(await chat.saved.sees(chatId, chat.viewerId()))) throw new RemoteChatNotFound();
+  }
+
+  /** The account's saved chat, its words alone. */
+  async function visible(chatId: string) {
+    const saved = await chat.saved.read(chatId, chat.viewerId(), { pictures: false });
+    if (!saved) throw new RemoteChatNotFound();
+    return saved;
+  }
+
+  /** The account's saved chat for the phone to show: its pictures named, their data left for a request of its own. */
+  async function shownChat(chatId: string): Promise<SavedChat<NamedChatEvent>> {
+    const saved = await chat.saved.readNamed(chatId, chat.viewerId());
     if (!saved) throw new RemoteChatNotFound();
     return saved;
   }
@@ -304,9 +301,9 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
         newChat: {
           ...newChatModels(chat.chatDefaults?.() ?? NO_CHAT_DEFAULTS),
           providers: ['claude', 'codex'],
-          approvalMode: savedChatMode(chat.lastApprovalMode()),
+          approvalMode: modeUnderLock(savedChatMode(chat.lastApprovalMode()), chat.fullAutoAllowed()),
           vaults: deps.openVaults().map(({ id, name }) => ({ id, name })),
-          modes: approvalModeOptions(),
+          modes: modesUnderLock(approvalModeOptions(), chat.fullAutoAllowed()),
           examples: NEW_CHAT_EXAMPLES,
           blocked,
           memory: (deps.useMemory?.() ?? true) ? 'on' : 'off_settings',
@@ -351,10 +348,10 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async read(chatId, before, limit) {
-      const saved = await visible(chatId, true);
+      const saved = await shownChat(chatId);
       const total = saved.events.length;
       const end = Math.min(before ?? total, total);
-      const counted = saved.events.slice(Math.max(0, end - limit), end).map(named);
+      const counted = saved.events.slice(Math.max(0, end - limit), end).map((event) => phoneSized(event));
       // A page also ends where its events would no longer fit in one message; the phone pages back for the rest.
       const events = counted.slice(counted.length - eventsThatFit(counted));
       return {
@@ -369,13 +366,13 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async send(chatId, text) {
-      await visible(chatId);
+      await mustSee(chatId);
       if (chat.host.isOpen(chatId)) await sendToChat(chat, { chatId, text });
       else await continueChat(chat, { chatId, text });
     },
 
     async stop(chatId) {
-      await visible(chatId);
+      await mustSee(chatId);
       if (chat.host.isOpen(chatId)) await stopChat(chat, { chatId });
     },
 
@@ -398,7 +395,9 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       const saved = await visible(chatId);
       const live = chat.host.isOpen(chatId);
       const busy = chat.host.isRunning(chatId);
-      const t = foldedChat(saved.header.provider, saved.events, live);
+      const folded = foldedChat(saved.header.provider, saved.events, live);
+      const fullAutoAllowed = chat.fullAutoAllowed();
+      const t = { ...folded, approvalMode: folded.approvalMode && modeUnderLock(folded.approvalMode, fullAutoAllowed) };
       const title = await listedTitle(chatId);
       const state = chatState({
         t,
@@ -409,24 +408,25 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
         useMemory: deps.useMemory?.() ?? true,
         title,
         openVaults: deps.openVaults(),
+        fullAutoAllowed,
       });
       return { ...chatSettings(chatId, t, busy, deps.openVaults()), ...state };
     },
 
     async continue(chatId) {
-      await visible(chatId);
+      await mustSee(chatId);
       if (chat.host.isOpen(chatId)) throw new Error('This chat is already running here. Send it a message instead.');
       await continueChat(chat, { chatId });
     },
 
     async mark(chatId, mark: RemoteChatMark) {
-      await visible(chatId);
+      await mustSee(chatId);
       await markChat(chat, { chatId, ...mark });
       deps.marked?.(chatId);
     },
 
     async switchBack(chatId, part) {
-      await visible(chatId);
+      await mustSee(chatId);
       await switchBackChat(chat, { chatId, part });
     },
 
@@ -437,22 +437,22 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async memoryUndo(chatId, noteId) {
-      await visible(chatId);
+      await mustSee(chatId);
       await memory().undo(chatId, noteId);
     },
 
     async memoryKeep(chatId, noteId) {
-      await visible(chatId);
+      await mustSee(chatId);
       await memory().keep(chatId, noteId);
     },
 
     async declineMemoryOffer(chatId, offerId) {
-      await visible(chatId);
+      await mustSee(chatId);
       memory().declineOffer(chatId, offerId);
     },
 
     async change(chatId, change) {
-      await visible(chatId);
+      await mustSee(chatId);
       await applyChange(chat, chatId, change);
     },
 
@@ -469,7 +469,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async rewindPlan(chatId, messageId) {
-      await visible(chatId);
+      await mustSee(chatId);
       const plan = await chatRewindPlan(chat, { chatId, messageId });
       const clean = remoteText(chat.scrub());
       const text = (value: string | null) => (value === null ? null : clean(value));
@@ -485,21 +485,21 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async rewind(chatId, messageId, closeSessions) {
-      await visible(chatId);
+      await mustSee(chatId);
       await rewindChat(chat, { chatId, messageId, closeSessions });
     },
 
     async picture(chatId, index, image): Promise<RemotePicture> {
-      const event = (await visible(chatId, true)).events[index];
-      const raw = event?.type === 'tool_result' && Array.isArray(event.images) ? event.images[image] : undefined;
-      const picture = keptImage(raw);
+      const found = await chat.saved.picture(chatId, chat.viewerId(), index, image);
+      if (found === null) throw new RemoteChatNotFound();
+      const { picture } = found;
       if (picture === null) throw new Error(NO_PICTURE);
       if (picture.kind === 'image' && picture.data.length > REMOTE_PICTURE_MAX) throw new Error('That picture is too large to send to a phone.');
       return picture;
     },
 
     async sessions(chatId) {
-      await visible(chatId);
+      await mustSee(chatId);
       return deps.sessionPictures.owned(chatId);
     },
 
@@ -511,20 +511,20 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       let next = 0;
       const stop = deps.onSaved((id, event) => {
         if (id !== chatId) return;
-        const shown = named(event);
+        const shown = phoneSized(withImageNames(event));
         if (listener) listener(next++, shown);
         else waiting.push(shown);
       });
       let saved;
       try {
-        saved = await visible(chatId, true);
+        saved = await shownChat(chatId);
       } catch (err) {
         stop();
         throw err;
       }
       next = saved.events.length;
       return {
-        events: saved.events.map(named),
+        events: saved.events.map((event) => phoneSized(event)),
         listen: (fn) => {
           listener = fn;
           for (const event of waiting.splice(0)) fn(next++, event);

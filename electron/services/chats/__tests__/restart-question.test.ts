@@ -33,7 +33,7 @@ const DESCRIBED: Extract<DescribedCall, { kind: 'ask' }> = {
 
 function setUp(over: Partial<AskAgainDeps> = {}, mode: ApprovalMode = 'ask_for_changes') {
   const queue = new ApprovalQueue();
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   const ruleEvents: ChatEvent[] = [];
   rules.begin(CHAT.id, mode, (e) => ruleEvents.push(e));
   const restart = new RestartAnswers();

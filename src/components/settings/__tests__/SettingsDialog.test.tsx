@@ -28,7 +28,15 @@ vi.mock("../tabs/AppearanceTab", () => ({
 }));
 vi.mock("../tabs/PhoneTab", () => ({ default: () => <p>phone page</p> }));
 vi.mock("../tabs/AccountTab", () => ({ default: () => <p>account body</p> }));
-vi.mock("../tabs/AiTab", () => ({ default: () => <p>chats and agents page</p> }));
+vi.mock("../tabs/AiTab", () => ({
+  default: ({ settings, setSettings }: TabProps) => (
+    <div>
+      <p>chats and agents page</p>
+      <p>external agents: {settings.external_agent_mode}</p>
+      <button onClick={() => setSettings({ ...settings, external_agent_mode: "full_auto" })}>pick Full auto</button>
+    </div>
+  ),
+}));
 vi.mock("../tabs/SessionTerminalTab", () => ({ default: () => <p>terminal page</p> }));
 vi.mock("../tabs/SessionRdpTab", () => ({
   default: ({ settings, onApplyDisplayScale }: TabProps) => (
@@ -39,6 +47,8 @@ vi.mock("../tabs/SessionRdpTab", () => ({
 }));
 
 import SettingsDialog from "../SettingsDialog";
+import { useSettingsStore } from "../../../stores/settingsStore";
+import { toast } from "../../common/Toast";
 
 const STORED = {
   theme: "dark",
@@ -61,6 +71,54 @@ afterEach(() => {
 beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (channel: string) => (channel === "settings_get" ? { ...STORED } : null));
+});
+
+describe("external agents in the open Settings when Full auto is locked there", () => {
+  it("move to Ask for changes in the form too, and Full auto picked again after allowing it is saved", async () => {
+    const stored = { ...STORED, external_agent_mode: "full_auto", full_auto_allowed: true };
+    invoke.mockImplementation(async (channel: string, args?: { allowed: boolean }) => {
+      if (channel === "settings_get") return { ...stored };
+      if (channel === "full_auto_allow_set") Object.assign(stored, { full_auto_allowed: args!.allowed }, args!.allowed ? {} : { external_agent_mode: "ask_for_changes" });
+      return null;
+    });
+    await act(() => useSettingsStore.getState().refresh());
+    render(<SettingsDialog onClose={vi.fn()} initialTab="ai/agent" />);
+    expect(await screen.findByText("external agents: full_auto")).toBeInTheDocument();
+
+    await act(() => useSettingsStore.getState().allowFullAuto(false));
+    expect(screen.getByText("external agents: ask_for_changes")).toBeInTheDocument();
+
+    await act(() => useSettingsStore.getState().allowFullAuto(true));
+    fireEvent.click(screen.getByText("pick Full auto"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(savedSettings().map((s) => s.external_agent_mode)).toEqual(["full_auto"]));
+  });
+});
+
+describe("a save of the open Settings", () => {
+  const save = async (note: { title: string; message: string } | null) => {
+    const onClose = vi.fn();
+    const warned = vi.spyOn(toast, "warning").mockImplementation(() => "");
+    invoke.mockImplementation(async (channel: string) => (channel === "settings_get" ? { ...STORED } : channel === "settings_save" ? note : null));
+    render(<SettingsDialog onClose={onClose} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.click(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const calls = [...warned.mock.calls];
+    warned.mockRestore();
+    return calls;
+  };
+
+  it("says what of it lasts only until Conduit quits, until the user closes it", async () => {
+    expect(await save({ title: "Agent settings last until Conduit quits", message: "Conduit cannot keep them." })).toEqual([
+      ["Agent settings last until Conduit quits", { message: "Conduit cannot keep them.", persistent: true }],
+    ]);
+  });
+
+  it("says nothing when all of it is kept", async () => {
+    expect(await save(null)).toEqual([]);
+  });
 });
 
 describe("SettingsDialog display scale", () => {
