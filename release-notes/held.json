@@ -1,4 +1,37 @@
 {
   "schema_version": 1,
-  "releases": []
+  "releases": [
+    {
+      "version": "1.1.0",
+      "date": "2026-12-22",
+      "title": "Quick, even with many chats at work",
+      "summary": "Chats, terminals and tabs stay quick while your agents work, and risky commands ask you first.",
+      "highlights": [
+        {
+          "text": "**Work in many chats at once.** Switching, scrolling and typing stay quick while agents are busy.",
+          "category": "improvement"
+        },
+        {
+          "text": "**Allow Full auto on purpose** in [Chats and agents](conduit://settings/ai/agent). If you already used it, it stays on.",
+          "category": "feature"
+        },
+        {
+          "text": "**Risky commands ask first** in every mode, such as deleting files or restarting a server.",
+          "category": "feature"
+        },
+        {
+          "text": "**Scroll back in a terminal** while an agent drives it.",
+          "category": "feature"
+        },
+        {
+          "text": "**Keep your shared vaults** when a team you own ends. If you use a team, update Conduit on every computer.",
+          "category": "improvement"
+        },
+        {
+          "text": "**Cloud backup keeps the newest copy** when a vault locks during an upload.",
+          "category": "fix"
+        }
+      ]
+    }
+  ]
 }

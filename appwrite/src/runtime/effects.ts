@@ -1,12 +1,12 @@
 import JSZip from 'jszip';
-import { type Client, Users } from 'node-appwrite';
+import { type Client, Teams, Users } from 'node-appwrite';
 import type { Row } from '../api/filters.ts';
 import type { FileStore } from '../api/storage.ts';
 import type { Store } from '../api/store.ts';
 import type { Effects } from '../api/triggers.ts';
 import { rowIdFor } from '../api/codec.ts';
 import { tableSpec } from '../schema/tables.ts';
-import { hasVaultMemberships, syncVaultTeam } from './services.ts';
+import { blockAccount, syncVaultTeam, teamsOfUser } from './services.ts';
 
 export interface EffectsEnv {
   RESEND_API_KEY?: string;
@@ -118,8 +118,8 @@ export async function syncResendContact(env: EffectsEnv, client: Client, userId:
 
 export function appwriteEffects(env: EffectsEnv, client: Client, store: Store, files: FileStore): Effects {
   return {
-    hasVaultMemberships: (vaultId) => hasVaultMemberships(client, vaultId),
-    syncVaultMembership: (vaultId, userId, role) => syncVaultTeam(client, vaultId, userId, role),
+    syncVaultMembership: (vaultId, members) => syncVaultTeam(new Teams(client), vaultId, members),
+    liveVaultsOf: (userId) => teamsOfUser(new Users(client), userId),
     newUserProfile: async (userId) => {
       try {
         await syncResendContact(env, client, userId);
@@ -128,6 +128,7 @@ export function appwriteEffects(env: EffectsEnv, client: Client, store: Store, f
         console.warn('[resend] contact sync failed:', e instanceof Error ? e.message : e);
       }
     },
+    blockAccount: (userId) => blockAccount(new Users(client), userId),
     feedbackSubmitted: (row) => sendFeedbackEmail(env, store, files, row),
     fileReleased: (bucket, fileId) => files.delete(bucket, fileId),
   };

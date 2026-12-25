@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deriveKey, generateSalt, encrypt, decrypt } from '../crypto.js';
+import { CannotOpenError, deriveKey, generateSalt, encrypt, decrypt } from '../crypto.js';
 
 describe('crypto', () => {
   describe('deriveKey', () => {
@@ -93,6 +93,34 @@ describe('crypto', () => {
       expect(() => decrypt(Buffer.alloc(10), deriveKey('x', generateSalt()))).toThrow(
         'Ciphertext too short'
       );
+    });
+
+    describe('says that data can never be opened with this key', () => {
+      const key = Buffer.alloc(32, 1);
+      const sealed = encrypt(Buffer.from('secret'), key);
+      const damaged = Buffer.from(sealed);
+      damaged[damaged.length - 1] ^= 1;
+
+      it.each([
+        ['a wrong key', sealed, Buffer.alloc(32, 2), 'Unsupported state or unable to authenticate data'],
+        ['damaged bytes', damaged, key, 'Unsupported state or unable to authenticate data'],
+        ['cut off bytes', sealed.subarray(0, 10), key, 'Ciphertext too short'],
+      ])('for %s, with the same message as before', (_, data, withKey, message) => {
+        expect(() => decrypt(data, withKey)).toThrow(CannotOpenError);
+        expect(() => decrypt(data, withKey)).toThrow(message);
+      });
+
+      it('but not for a failure of another kind', () => {
+        const failed = (): unknown => {
+          try {
+            return decrypt(sealed, Buffer.alloc(5));
+          } catch (err) {
+            return err;
+          }
+        };
+        expect(failed()).toBeInstanceOf(Error);
+        expect(failed()).not.toBeInstanceOf(CannotOpenError);
+      });
     });
   });
 });

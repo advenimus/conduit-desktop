@@ -5,10 +5,11 @@ import { Button, Callout, TextInput } from "../ui";
 import { QuestionBody, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
 import { ScheduleRows } from "../ai/ScheduleInQuestion";
 import { ActionText } from "../ai/ActionText";
-import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
-import { questionTitle, questionWhy } from "../../../electron/services/chats/question-words";
+import { DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, allowLabel, answerVariants } from "../../lib/approvalModes";
+import { isNewServer, questionTitle, questionWhy } from "../../../electron/services/chats/question-words";
 
 const ALWAYS_ASKS = "Always asks, in every approval mode";
+const ASKS_IN_EVERY_MODE = "Asks in every approval mode";
 
 type Reply = { choice: "once" | "asset_in_chat" } | { choice: "deny"; note: string };
 
@@ -51,7 +52,7 @@ function Answers({ question, busy, onReply, onDeny }: { question: Question; busy
   const variants = answerVariants(always);
   const allow = (
     <Button key="allow" variant={variants.allow} size="sm" onClick={() => onReply({ choice: "once" })} loading={busy} disabled={busy}>
-      {ALLOW_ONCE_LABEL}
+      {allowLabel(question.detail)}
     </Button>
   );
   const asset = question.choices.includes("asset_in_chat") && (
@@ -67,7 +68,7 @@ function Answers({ question, busy, onReply, onDeny }: { question: Question; busy
   return (
     <div className="flex flex-wrap items-center gap-2">
       {always ? [deny, allow, asset] : [allow, asset, deny]}
-      {always && <span className="text-meta text-ink-muted">{ALWAYS_ASKS}</span>}
+      {always && <span className="text-meta text-ink-muted">{isNewServer(question.detail) ? ASKS_IN_EVERY_MODE : ALWAYS_ASKS}</span>}
     </div>
   );
 }

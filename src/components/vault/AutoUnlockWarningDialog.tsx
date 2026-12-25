@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
-import { useAuthStore } from "../../stores/authStore";
+import { useUsesTeamVaults } from "../../hooks/useUsesTeamVaults";
 import { startupVaultsOf, useStartupVaultStore, type EnableProof, type StartupItem } from "../../stores/startupVaultStore";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
@@ -19,12 +19,12 @@ interface ReplacementInput {
   readonly startup: readonly StartupItem[] | null;
   readonly currentPath: string;
   readonly name: string;
-  readonly isTeamMember: boolean;
+  readonly usesTeamVaults: boolean;
 }
 
 /** docs/AUTO_UNLOCK.md 2.2: what opening this vault at start changes, or null when it opens at start already. */
-export function replacementLine({ startup, currentPath, name, isTeamMember }: ReplacementInput): string | null {
-  if (startup === null) return isTeamMember ? `Conduit will open ${name} instead of your last team vault.` : `Conduit will open ${name} at startup.`;
+export function replacementLine({ startup, currentPath, name, usesTeamVaults }: ReplacementInput): string | null {
+  if (startup === null) return usesTeamVaults ? `Conduit will open ${name} instead of your last team vault.` : `Conduit will open ${name} at startup.`;
   if (startup.length === 0) return `Conduit will open ${name} at startup.`;
   if (startup.some((v) => v.kind === "personal" && v.path === currentPath)) return null;
   return `Conduit will also open ${name} when it starts.`;
@@ -33,7 +33,7 @@ export function replacementLine({ startup, currentPath, name, isTeamMember }: Re
 export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUnlockWarningDialogProps) {
   const { currentVaultPath, biometricAvailable, biometricEnabled, enableBiometric } = useVaultStore();
   const status = useStartupVaultStore((s) => s.status);
-  const isTeamMember = useAuthStore((s) => s.isTeamMember);
+  const usesTeamVaults = useUsesTeamVaults();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
   const platform = status?.platform ?? null;
   const storeName = status?.store.storeName ?? "system keychain";
   const touchIdHere = isMacPlatform(platform) && biometricAvailable;
-  const replacement = replacementLine({ startup: startupVaultsOf(status), currentPath: path, name, isTeamMember });
+  const replacement = replacementLine({ startup: startupVaultsOf(status), currentPath: path, name, usesTeamVaults });
 
   const turnOn = async (proof: EnableProof) => {
     setBusy(true);

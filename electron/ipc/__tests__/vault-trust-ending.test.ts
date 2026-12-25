@@ -68,9 +68,11 @@ vi.mock('../team-trust-ipc.js', async () => {
 });
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
-const { readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
+const { agentRulesKeyFile, checkAgentRules, readSettings, registerSettingsHandlers, writeSettings } = await import('../settings.js');
+const { fakeSecureStore, keyStoreHangs } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 const { AppState } = await import('../../services/state.js');
 const trust = await import('../vault-trust.js');
+const { recordVaultFileMoved } = await import('../vault-file-moved.js');
 const { teamTrust } = await import('../team-trust-ipc.js');
 registerSettingsHandlers();
 trust.registerVaultTrustHandlers();
@@ -273,5 +275,125 @@ describe('a team vault', () => {
     await teamTrust().refresh();
     await vi.waitFor(() => expect(trustedIds()).toEqual(['lin-1', 'lin-2']));
     expect(locked).toEqual([]);
+  });
+});
+
+describe('trust that ends while the key of the agent settings does not open', () => {
+  const TEAM_RECORD = { vaultId: 'tv-1', kind: 'team' as const, path: null, grantedAt: GRANTED, accountId: 'user-a', usedAt: null };
+  let store: ReturnType<typeof fakeSecureStore>;
+
+  /** A start of the app, with a key that opens or not. */
+  const start = async (opens: boolean) => {
+    store.decryptFails = !opens;
+    await checkAgentRules({ secureStore: store, storeUsable: async () => true, keyFile: agentRulesKeyFile, fullAutoInChats: async () => false });
+  };
+  const onDisk = () => JSON.parse(fs.readFileSync(path.join(dataDir.current, 'settings.json'), 'utf-8')) as Record<string, unknown>;
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    store = fakeSecureStore();
+    await start(true);
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    writeSettings({ ...readSettings(), allow_external_agents: true, trusted_vaults: [...readSettings().trusted_vaults, TEAM_RECORD] });
+    await start(false);
+    expect(trustedIds()).toEqual([]);
+  });
+  afterEach(() => vi.mocked(console.warn).mockRestore());
+
+  it.each<[string, () => unknown]>([
+    ['a sign-out', () => trust.endAllTrust(state, 'sign-out')],
+    ['a login that ended by itself', () => { world.user = null; return trust.reviewTrustNow(state); }],
+    ['a new master password', () => trust.endTrustBy(state, { vaultId: 'lin-1', path: null, cause: 'password-change' })],
+    ['a personal vault that is not yours any more', () => trust.endTrustBy(state, { vaultId: null, path: path.join(dataDir.current, 'home.conduit'), cause: 'lost-rights' })],
+    ['a team admin who turns agent trust off', async () => { teamRows.allowed = false; await teamTrust().refresh(); }],
+    ['a team vault taken off the list', () => trust.endTrustOfRemoved(state, { kind: 'team', teamVaultId: 'tv-1' })],
+    ['a personal vault taken off the list', () => trust.endTrustOfRemoved(state, { kind: 'personal', path: path.join(dataDir.current, 'home.conduit') })],
+    ['a cleared list', () => trust.endTrustOfRemoved(state, { kind: 'personal', path: null })],
+  ])('stays ended once the key opens again, and the other agent settings come back: %s', async (_way, end) => {
+    const { agent_rules_tag: tag, trusted_vaults: kept } = onDisk();
+    await end();
+    expect(onDisk()).toMatchObject({ trust_ended: true, agent_rules_tag: tag, trusted_vaults: kept });
+    await start(false);
+    writeSettings({ ...readSettings(), theme: 'light' });
+    expect(onDisk().trust_ended).toBe(true);
+
+    world.user = 'user-a';
+    await start(true);
+    expect(readSettings()).toMatchObject({ trusted_vaults: [], allow_external_agents: true });
+    expect(onDisk()).toMatchObject({ trusted_vaults: [], allow_external_agents: true });
+    expect(onDisk()).not.toHaveProperty('trust_ended');
+    await start(true);
+    expect(readSettings()).toMatchObject({ trusted_vaults: [], allow_external_agents: true });
+  });
+
+  it('stays ended when the user removes a vault they trusted again for this run only', async () => {
+    store.encryptFails = true;
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    expect(onDisk()).not.toHaveProperty('trust_ended');
+    await call('vault_trust_remove', { vaultId: 'lin-1' });
+    await start(true);
+    expect(trustedIds()).toEqual([]);
+  });
+
+  const fileOf = (name: string) => path.join(dataDir.current, name);
+
+  it.each<[string, () => unknown]>([
+    ['taken off the list', () => trust.endTrustOfRemoved(state, { kind: 'personal', path: fileOf('house.conduit') })],
+    ['refused as not yours any more', () => trust.endTrustBy(state, { vaultId: null, path: fileOf('house.conduit'), cause: 'lost-rights' })],
+  ])('stays ended for a vault renamed in that run and then %s', async (_what, end) => {
+    recordVaultFileMoved(fileOf('home.conduit'), fileOf('house.conduit'));
+    await end();
+    await start(true);
+    expect(readSettings()).toMatchObject({ trusted_vaults: [], allow_external_agents: true });
+  });
+
+  it('stays as it was when a vault that was not trusted is renamed', async () => {
+    recordVaultFileMoved(fileOf('other.conduit'), fileOf('another.conduit'));
+    expect(onDisk()).not.toHaveProperty('trust_ended');
+    await start(true);
+    expect(trustedIds()).toEqual(['lin-1', 'tv-1']);
+  });
+
+  it('ends at once when the user takes it away, though the key store has not answered yet', async () => {
+    store.encryptFails = true;
+    await call('vault_trust_grant', { vaultId: 'lin-1', password: PASSWORD });
+    store.encryptFails = false;
+    const answer = keyStoreHangs(store);
+    const removing = call('vault_trust_remove', { vaultId: 'lin-1' });
+    expect(trustedIds()).toEqual([]);
+    answer();
+    await removing;
+    await start(true);
+    expect(trustedIds()).toEqual([]);
+  });
+
+  it('is not said to have ended when nothing ended it', async () => {
+    await trust.reviewTrustNow(state);
+    await teamTrust().refresh();
+    await trust.endTrustBy(state, { vaultId: 'lin-9', path: null, cause: 'password-change' });
+    trust.endTrustOfRemoved(state, { kind: 'personal', path: '/elsewhere/home.conduit' });
+    expect(onDisk()).not.toHaveProperty('trust_ended');
+    await start(true);
+    expect(trustedIds()).toEqual(['lin-1', 'tv-1']);
+  });
+
+  it('ends one unused vault at the start whose key opens, and leaves the others trusted', async () => {
+    vi.setSystemTime(GRANTED + 20 * DAY);
+    await start(true);
+    trust.noteAgentUse(['tv-1']);
+    await start(false);
+    vi.setSystemTime(GRANTED + 31 * DAY);
+    await trust.reviewTrustNow(state);
+    await start(true);
+    await trust.reviewTrustNow(state);
+    expect(trustedIds()).toEqual(['tv-1']);
+  });
+
+  it('leaves no word behind when the user starts the agent settings over with a new key', async () => {
+    await trust.endAllTrust(state, 'sign-out');
+    await call('vault_trust_grant', { vaultId: 'lin-2', password: PASSWORD });
+    expect(onDisk()).not.toHaveProperty('trust_ended');
+    await start(true);
+    expect(trustedIds()).toEqual(['lin-2']);
   });
 });

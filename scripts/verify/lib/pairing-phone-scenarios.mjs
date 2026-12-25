@@ -1,14 +1,17 @@
-// Rewind, pictures and scheduled chats from the stand-in phone, over its link to the host's chats
+// Rewind, pictures, scheduled chats and the Full auto lock from the stand-in phone, over its link to the host's chats
 // (docs/REMOTE_LINK.md). Chats and runs use the provider stand-ins.
 
 import { connectExternalAgent } from './external-agents.mjs';
 import { launchHost, startScenarioRelay } from './pairing-flows.mjs';
+import { allowFullAuto, lockFullAuto } from './settings-flows.mjs';
 import { hostChat, openSession, pairPhone, PHONE, phoneRecords, replyText, savedEvents } from './pairing-chat-scenarios.mjs';
 
 const REPLY_MS = 30_000;
 const RUN_MS = 30_000;
 const NO_PICTURE_MS = 3_000;
 const AT_THE_HOST = { code: 'refused', message: 'Set up, change or delete scheduled chats on the computer itself.' };
+
+const FULL_AUTO_LOCKED = { code: 'failed', message: 'Full auto is locked. Allow it in Settings, Chats and agents.' };
 
 async function phoneHost(ctx, name, standIns, settings) {
   const relay = await startScenarioRelay(ctx);
@@ -166,4 +169,47 @@ export async function scheduledChatsFromTheRemote(ctx) {
   ], 'each scheduled request, done or refused, is in the action log under the phone');
   ctx.checkEqual(records.find((r) => r.tool === 'scheduled.run_now')?.chat_id, runChat, 'the log names the run the phone started');
   ctx.step('creating, changing or deleting a scheduled chat from the phone was refused and logged; the host kept it as it was');
+}
+
+export async function fullAutoLockFromTheRemote(ctx) {
+  const standIns = ctx.providerStandIns({ codex: ['resume-part1'], codexUserMcpServers: ['conduit'], claude: ['fork-rewind'] });
+  // The app's own start, as on a fresh install: Full auto was never allowed here.
+  const { relay, user, device } = await phoneHost(ctx, 'pa53', standIns, { external_agent_mode: undefined });
+  const chatId = await hostChat(ctx, device, 'SAY first answer');
+  const session = await openSession(ctx, relay, user, await pairPhone(ctx, relay, user, device));
+  const page = await session.request('chat.read', { chatId });
+  await session.request('chat.watch', { chatId, from: page.result.total });
+  const offered = async () => {
+    const { newChat } = (await session.request('host.info')).result;
+    const { modes, approvalMode } = (await session.request('chat.settings', { chatId })).result;
+    return { newChat: newChat.modes.map((m) => m.value), startsIn: newChat.approvalMode, chat: modes.map((m) => m.value), chatIsIn: approvalMode };
+  };
+  const pickFullAuto = () => session.request('chat.set_approval_mode', { chatId, mode: 'full_auto' });
+  const TWO = ['ask', 'ask_for_changes'];
+  const LOCKED = { newChat: TWO, startsIn: 'ask_for_changes', chat: TWO, chatIsIn: 'ask_for_changes' };
+
+  ctx.checkEqual(await offered(), LOCKED, 'while Full auto is locked the phone is offered the other two modes, for a new chat and for the open one');
+  ctx.checkEqual((await pickFullAuto()).error, FULL_AUTO_LOCKED, 'Full auto picked on the phone all the same is refused, saying where to allow it');
+  ctx.checkEqual((await session.request('full_auto_allow_set', { allowed: true })).error?.code, 'unknown_request', 'the phone cannot allow it');
+  const started = await session.request('chat.start', { provider: 'claude', approvalMode: 'full_auto', text: 'Remember the word APPLE. Reply ok.' });
+  ctx.checkEqual(started.ok, true, 'a new chat the phone asks for in Full auto starts');
+  ctx.checkEqual((await savedEvents(ctx, device, started.result.chatId)).find((e) => e.type === 'approval_mode')?.mode, 'ask_for_changes', 'and runs in Ask for changes');
+  ctx.step('locked: the phone was offered two modes, and could neither pick Full auto nor allow it');
+
+  await allowFullAuto(device);
+  ctx.checkEqual((await offered()).chat, [...TWO, 'full_auto'], 'once the user allows it at the host the phone is offered all three');
+  ctx.checkEqual(await pickFullAuto().then((a) => a.ok), true, 'the phone sets the open chat to Full auto');
+  ctx.checkEqual((await offered()).chatIsIn, 'full_auto', 'the open chat is in Full auto');
+  ctx.step('allowed at the host through the warning: the phone picked Full auto');
+
+  const before = session.pushes.length;
+  await lockFullAuto(device);
+  const moved = await session.push((m) => m.t === 'chat.event' && m.event.type === 'approval_mode' && session.pushes.indexOf(m) >= before);
+  ctx.checkEqual(moved.event.mode, 'ask_for_changes', 'when the user locks it the phone hears that the open chat moved to Ask for changes');
+  ctx.checkEqual(await offered(), LOCKED, 'the phone is offered two modes again');
+  ctx.checkEqual((await pickFullAuto()).error, FULL_AUTO_LOCKED, 'and Full auto is refused again at once');
+  const records = (await phoneRecords(ctx, device)).filter((r) => r.tool === 'chat.set_approval_mode');
+  ctx.checkEqual(records.map((r) => [r.agent.name, r.result]).sort(), [[PHONE, 'failed'], [PHONE, 'failed'], [PHONE, 'ran']], 'each pick, done or refused, is in the action log under the phone');
+  ctx.checkEqual([standIns.codex.state().diverged, standIns.claude.state().diverged], [null, null], 'the stand-ins saw nothing unexpected');
+  ctx.step('locked again: the open chat left Full auto at once, and the phone can no longer pick it');
 }

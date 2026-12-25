@@ -38,22 +38,28 @@ import {
 } from './terminal-requests.js';
 import { callerOf, conduitNameOf, externalAgentsRefusal, type ExternalAgentsDeps } from './external-agents.js';
 import { gateExternalAgentCall, type ExternalAgentGateDeps } from './external-agent-gate.js';
-import { handlerAsksItself, requestClass } from './request-classes.js';
+import { sessionOf, typedLines, type TypedLine } from './typed-lines.js';
+import { takenOverRefusal } from './taken-over.js';
+import { riskyTurns } from '../services/ai/risky-turns.js';
+import { secretCommandRefusal } from './secret-command.js';
+import { handlerAsksItself, requestClass, requestRisk, savedCommandOf, savedCommandText } from './request-classes.js';
 import { describeRequest, requestTargetId } from './request-detail.js';
 import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
 import { toolCallPasses } from '../services/chats/tool-call-passes.js';
 import { chatApprovals } from '../services/chats/chat-approvals.js';
 import { requestAsset } from './request-asset.js';
+import { answerCovers } from '../services/ai/answered-risk.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
+import { modeUnderLock } from '../services/ai/full-auto-lock.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
-import { currentChat, runAsCaller } from '../services/request-caller.js';
-import { readSettings } from '../ipc/settings.js';
-import { parseAgentIdentity } from './agent-requests.js';
+import { currentChat, runAsCaller, runInSession } from '../services/request-caller.js';
+import { fullAutoAllowed, readSettings } from '../ipc/settings.js';
+import { actingSessionId, parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import { lineMax, TOO_LARGE } from './line-limits.js';
 import { LineReader } from '../services/agent-link/line-reader.js';
 import { webUrlRefusal } from './web-urls.js';
-import { guardSecrets, NOT_PASSWORD_FIELD, PASSWORD_FIELD_ONLY } from './secret-guard.js';
+import { guardSecrets, hidingSecrets, NOT_PASSWORD_FIELD, PASSWORD_FIELD_ONLY } from './secret-guard.js';
 import { checkRequest } from './request-shapes.js';
 import { logRequest } from './action-logging.js';
 import { actionLoggingFor } from './action-logging-state.js';
@@ -68,6 +74,7 @@ import { ENTRY_REQUEST_TYPES, handleEntryRequest } from './handlers/entries.js';
 import { DOCUMENT_REQUEST_TYPES, handleDocumentRequest } from './handlers/documents.js';
 import { CREDENTIAL_REQUEST_TYPES, handleCredentialRequest } from './handlers/credentials.js';
 import { handleVncRequest, VNC_REQUEST_TYPES } from './handlers/vnc.js';
+import { inRdpInputTurn } from './rdp-input-turns.js';
 import { handleScheduledRequest, previewScheduledRequest, scheduledDeps, scheduleInQuestion, SCHEDULED_REQUEST_TYPES, withSchedule } from './handlers/scheduled.js';
 import { openEntrySession } from './handlers/open-entry.js';
 import { agentIdentityCheck, type TrustAsker } from './server-trust-question.js';
@@ -111,13 +118,17 @@ function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentit
 
 type Reached = RequestVault<ConduitVault>;
 
+const LINE_CHANGED = 'Something else was typed or sent in this session after it was checked. Nothing was sent. Read the screen, then try again.';
+
 const NO_VAULT_FOR_CHATS = "No vault is open in Conduit. Conduit's tools can be used only while a vault is open; ask the user to open one.";
 
-function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ChatGateDeps {
-  const external = externalAgentGateDeps(state, agent, reached);
+function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached, savedCommand: string | null): ChatGateDeps {
+  const external = externalAgentGateDeps(state, agent, reached, savedCommand);
   return {
     passes: toolCallPasses,
     classOf: external.classOf,
+    riskyText: external.riskyText,
+    inputs: external.inputs,
     questionVault: () => reached.question(),
     target: (request) => requestTargetId(request.type, request.payload ?? {}),
     asset: (request) => requestAsset(request.type, request.payload ?? {}, state.mcpConnections),
@@ -129,16 +140,24 @@ function chatGateDeps(state: AppState, agent: AgentIdentity | null, reached: Rea
   };
 }
 
-function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached): ExternalAgentGateDeps {
+function externalAgentGateDeps(state: AppState, agent: AgentIdentity | null, reached: Reached, savedCommand: string | null): ExternalAgentGateDeps {
   return {
-    mode: () => savedExternalAgentMode(readSettings().external_agent_mode),
+    mode: () => modeUnderLock(savedExternalAgentMode(readSettings().external_agent_mode), fullAutoAllowed()),
     openVault: () => reached.question(),
     lockedResponse: () => reached.locked(NO_VAULT_FOR_EXTERNAL_AGENTS),
-    classOf: (request) => requestClass(request, { isOwnSession: (id) => sessionOpenedBy(state, id, agent) }),
+    classOf: (request) => requestClass(request, {
+      isOwnSession: (id) => sessionOpenedBy(state, id, agent),
+      savedCommand,
+      typedBefore: typedLines.before(request, state),
+    }),
+    riskyText: (request) => requestRisk(request, savedCommand, typedLines.before(request, state))?.text ?? null,
+    inputs: (request) => typedLines.inputs(request, state),
     describe: (request, toolClass) => withSchedule(
       describeRequest(request, toolClass, {
         sessionName: (id) => state.mcpConnections.get(id)?.name ?? null,
         entryName: (id) => entryNameIn(reached, id),
+        savedCommand,
+        typedBefore: typedLines.before(request, state),
       }),
       scheduleInQuestion(request, scheduledDeps(state, chatReaches.of(currentChat()?.id))),
     ),
@@ -166,13 +185,19 @@ export async function handleRequest(
   // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
   const resolution = chooseVaultInReach<ConduitVault>(valid, state, chatReaches.of(toolCallPasses.chatOf(valid.token)?.id));
   const reached = resolution.kind === 'reached' ? resolution.vault : null;
-  return logRequest(valid, actionLoggingFor(state, externalAgents, reached), () => answerRequest(valid, state, resolution, signal, waiting));
+  // Read once, for the log and every check: the run refuses when the entry holds another text by then.
+  // A program the switch keeps out has nothing read for it.
+  const admitted = externalAgentsRefusal(callerOf(valid, externalAgents), externalAgents) === null;
+  const savedCommand = admitted ? savedCommandOf(valid, reached?.unlocked() ?? null) : null;
+  const typedBefore = typedLines.before(valid, state);
+  return logRequest(valid, actionLoggingFor(state, externalAgents, reached, { savedCommand, typedBefore }), () => answerRequest(valid, state, resolution, savedCommand, signal, waiting));
 }
 
 async function answerRequest(
   request: { type: string; payload?: Record<string, unknown>; agent?: unknown; token?: unknown },
   state: AppState,
   resolution: VaultResolution<ConduitVault>,
+  savedCommand: string | null,
   signal?: AbortSignal,
   waiting?: () => void,
 ): Promise<IpcResponse> {
@@ -213,25 +238,63 @@ async function answerRequest(
 
   const agent = parseAgentIdentity(request.agent);
   const gate = { caller, agentName: conduitNameOf(request, externalAgents) ?? agentDisplayName(agent), connection: { stopped: signal, waiting } };
-  const dispatch = (r: { type: string; payload?: Record<string, unknown> }) => {
+  /** `refusal`: checked again when the request's turn has come, after all that waited before it. */
+  const dispatch = (r: { type: string; payload?: Record<string, unknown> }, refusal: () => IpcResponse | null) => {
     // A chat that acts in a vault uses it: a lock of that vault warns about the chat and pauses it.
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
     // An agent acting in a trusted vault keeps its trust from ending for lack of use.
     noteAgentUse(reached.reached().map((v) => v.label.id));
-    return dispatchRequest(r, state, agent, reached, gate);
+    return typedLines.send(request, state, () => inRdpInputTurn(r, state, async () => refusal() ?? dispatchRequest(r, state, agent, reached, gate, savedCommand)));
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
   if (notOwner) return notOwner;
-  return runAsCaller(caller, () =>
-    runWithAgentClaims(request, state, agent, () =>
-      gateChatCall(request, gate, chatGateDeps(state, agent, reached), () =>
-        gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached), () =>
-          guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, dispatch, reached), { agent, signal, waiting }, reached),
-        ),
+  const inRiskyTurn = async (run: () => Promise<IpcResponse>): Promise<IpcResponse> => {
+    const session = sessionOf(request, state);
+    const risky = requestRisk(request, savedCommand, typedLines.before(request, state)) !== null;
+    if (!session || !risky) return run();
+    const answered = riskyTurns.callCameIn(session, toolCallPasses.chatOf(request.token)?.id);
+    const endTurn = answered ?? (await riskyTurns.take(session, { stopped: signal, waits: waiting })).end;
+    try {
+      const refusal = answered ? null : externalAgentsRefusal(caller, externalAgents) ?? takenOverRefusal(request, state);
+      return refusal ?? (await run());
+    } finally {
+      endTurn();
+    }
+  };
+  return runAsCaller(caller, () => runInSession(actingSessionId(request.type, request.payload), () =>
+    runWithAgentClaims(request, state, agent, () => inRiskyTurn(() =>
+      gateChatCall(request, gate, chatGateDeps(state, agent, reached, savedCommand), () =>
+        gateExternalAgentCall(request, gate, externalAgentGateDeps(state, agent, reached, savedCommand), () => {
+          // The guard may wait for the user, and another request may type on the session's line meanwhile.
+          const checked = typedLines.before(request, state);
+          const inputs = typedLines.inputs(request, state);
+          /** The count when the user was asked about a secret in the request or on its page; null while nobody was. */
+          let guardAskedAt: number | null = null;
+          const asking = () => {
+            guardAskedAt = typedLines.inputs(request, state);
+            waiting?.();
+          };
+          const riskOf = (line: TypedLine) => requestRisk(request, savedCommand, line)?.text ?? null;
+          const send = async (r: { type: string; payload?: Record<string, unknown> }) => {
+            const line = typedLines.before(request, state);
+            const changed = (now: number): IpcResponse | null => {
+              if (line === checked && now <= inputs) return null;
+              // A question about a secret showed the line it goes into, or was about the page that holds it: any change to either counts.
+              const seenOtherwise = guardAskedAt !== null && (line.text !== checked.text || now > guardAskedAt);
+              const covered = answerCovers({ riskyText: riskOf(checked), inputs }, { riskyText: riskOf(line), inputs: now });
+              return seenOtherwise || !covered ? errorResponse('COMMAND_CHANGED', LINE_CHANGED) : null;
+            };
+            const refused = (now: number) => takenOverRefusal(request, state) ?? changed(now);
+            return refused(typedLines.inputs(request, state))
+              ?? secretCommandRefusal(request, r, line, () => requestRisk(request, savedCommand, line))
+              ?? dispatch(r, () => refused(typedLines.inputs(request, state, { out: true })));
+          };
+          return guardSecrets(request, state, (guarded) => guardInlineSecrets(guarded, state, send, reached), { agent, signal, waiting: asking, typedBefore: checked }, reached);
+        }),
       ),
-    ),
-  );
+    )),
+  ));
 }
 
 async function dispatchRequest(
@@ -240,6 +303,8 @@ async function dispatchRequest(
   agent: AgentIdentity | null,
   reached: Reached,
   asker: TrustAsker,
+  /** The text of the saved command the request runs, as it was checked. */
+  savedCommand: string | null,
 ): Promise<IpcResponse> {
   if (SECRET_REQUEST_TYPES.has(request.type)) return handleSecretRequest(request, state, agent, reached);
   if (ENTRY_REQUEST_TYPES.has(request.type)) return handleEntryRequest(request, state, reached);
@@ -260,10 +325,10 @@ async function dispatchRequest(
       case 'TerminalWrite': {
         const { session_id, data } = request.payload as { session_id: string; data: number[] };
         try {
-          state.terminalManager.write(session_id, new Uint8Array(data));
+          await state.terminalManager.sendKeys(session_id, new Uint8Array(data), { waitMs: 0 });
           return successResponse({ success: true });
         } catch (e) {
-          return errorResponse('TERMINAL_ERROR', String(e));
+          return terminalErrorResponse(e);
         }
       }
 
@@ -280,7 +345,7 @@ async function dispatchRequest(
       case 'TerminalExecute': {
         try {
           const { sessionId, request: exec } = parseExecuteRequest(request.payload);
-          return successResponse(await state.terminalManager.execute(sessionId, exec));
+          return successResponse(await state.terminalManager.execute(sessionId, exec, hidingSecrets(state, reached)));
         } catch (e) {
           return terminalErrorResponse(e);
         }
@@ -289,7 +354,7 @@ async function dispatchRequest(
       case 'TerminalSendKeys': {
         try {
           const { sessionId, data, waitMs, idleMs } = parseSendKeysRequest(request.payload);
-          return successResponse(await state.terminalManager.sendKeys(sessionId, data, { waitMs, idleMs }));
+          return successResponse(await state.terminalManager.sendKeys(sessionId, data, { waitMs, idleMs }, hidingSecrets(state, reached)));
         } catch (e) {
           return terminalErrorResponse(e);
         }
@@ -720,7 +785,7 @@ async function dispatchRequest(
       case 'WebSessionGetElements': {
         const { session_id } = request.payload as { session_id: string };
         try {
-          const elements = await state.webManager.getInteractiveElements(session_id);
+          const elements = await state.webManager.getInteractiveElements(session_id, hidingSecrets(state, reached));
           return successResponse({ elements });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
@@ -1044,6 +1109,9 @@ async function dispatchRequest(
 
           if (!config.command) {
             return errorResponse('INVALID_CONFIG', 'No command configured');
+          }
+          if (savedCommandText(config) !== savedCommand) {
+            return errorResponse('COMMAND_CHANGED', 'This saved command changed after it was checked. Nothing was run. Run it again to use the new command.');
           }
 
           let credential: { username: string; password: string; domain?: string } | undefined;

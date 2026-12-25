@@ -4,7 +4,7 @@
 // moves on (other text, a tool call, the turn's end, a quit) and scrubbed whole, so a secret split
 // across two parts is still found; a crash loses only the text streaming at that moment.
 
-import type { ChatEvent, ChatEventEnvelope, ChatProvider } from './chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope, type ChatProvider } from './chat-events.js';
 import { redactChatEvent } from './chat-redaction.js';
 import type { SavedChats } from './saved-chats.js';
 import type { Scrub } from '../action-log/action-redaction.js';
@@ -29,6 +29,8 @@ export interface ChatRecorder {
    * The text stays unsaved, so a secret split across what streamed before and after is still found.
    */
   unsaved(chatId: string): { seq: number; streaming: ChatEvent | null };
+  /** The chat was deleted: nothing of it stays here, and the reply text still streaming is not saved. */
+  forget(chatId: string): void;
   /** Saves the reply text still streaming in every chat. */
   flushAll(): void;
   /**
@@ -76,6 +78,8 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
     record: ({ chatId, event }) => {
       const seq = (counted.get(chatId) ?? 0) + 1;
       counted.set(chatId, seq);
+      // The store is also what paired phones are sent, and those in use do not know this one.
+      if (!isSavedEvent(event)) return seq;
       if (event.type === 'text_delta' || event.type === 'thinking_delta') {
         const held = streaming.get(chatId);
         if (held && held.type !== event.type) flush(chatId);
@@ -89,6 +93,10 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
     unsaved: (chatId) => {
       const held = streaming.get(chatId);
       return { seq: counted.get(chatId) ?? 0, streaming: held === undefined ? null : redactChatEvent(held, scrubOrFail(deps)) };
+    },
+    forget: (chatId) => {
+      streaming.delete(chatId);
+      counted.delete(chatId);
     },
     flushAll,
     stop: () => {

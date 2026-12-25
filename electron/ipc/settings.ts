@@ -9,6 +9,7 @@ import { AppState } from '../services/state.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { getDataDir } from '../services/env-config.js';
+import { overwriteFileAtomic } from '../services/sync/paths.js';
 import { getLocalNetworkStatus, localNetworkWarningsEnabled } from '../services/local-network.js';
 import { setRelaunchOnQuit } from '../services/app-lifecycle.js';
 import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './recent-vaults.js';
@@ -18,21 +19,37 @@ import { windowBackground } from '../services/appearance-palette.js';
 import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
 import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalDefaults } from '../services/terminal-font.js';
 import { EXTERNAL_AGENT_MODE_START, savedExternalAgentMode, type ApprovalMode } from '../services/ai/approval-mode.js';
+import { FULL_AUTO_LOCKED, modeUnderLock } from '../services/ai/full-auto-lock.js';
+import { chatApprovals } from '../services/chats/chat-approvals.js';
 import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
 import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
 import { parseMemoryHome, type HomeVault } from '../services/memory/default-home.js';
 import { readLocalBackupSettings, type LegacyLocalBackup, type VaultLocalBackup } from './local-backup-settings.js';
 import {
+  AGENT_RULES_KEY_DUE,
   AGENT_RULES_KEY_FILE,
   AGENT_RULES_TAG,
+  ALLOWED_UNTIL_QUIT,
+  LOCKED_NOT_SAVED,
+  LOCKED_UNDER_OLD_KEY,
+  OLD_AGENT_RULES_KEY_FILE,
+  RULES_UNTIL_QUIT,
+  TRUST_ENDED,
+  givesNothingNew,
+  isSealed,
   newRulesKey,
+  oldRulesVerdict,
   openRulesKey,
+  pausedVerdict,
   rulesNote,
   rulesTag,
   rulesVerdict,
+  withTrustEnded,
   type RulesKeyDeps,
   type RulesNote,
+  type RulesReset,
+  type RulesVerdict,
 } from '../services/agent-rules-seal.js';
 
 // Session default types — mirrored from src/types/entry.ts to avoid cross-boundary imports
@@ -155,6 +172,8 @@ export interface AppSettings {
   name_chats_automatically: boolean;
   // The approval mode used last in a chat, which a new chat starts in; undefined before any chat picked one
   chat_approval_mode?: ApprovalMode;
+  // "Allow Full auto": until the user allows it, Full auto is locked; changed only through full_auto_allow_set
+  full_auto_allowed: boolean;
   // What a new chat starts on (Settings > Chats and agents > New chats); unset values start a chat on the provider's defaults
   chat_defaults: ChatDefaults;
   // Trusted vaults on this computer; non-secret records changed only through vault_trust_grant and vault_trust_remove
@@ -208,6 +227,7 @@ const defaultSettings: AppSettings = {
   notify_agent_done: false,
   chat_auto_delete_days: 0,
   name_chats_automatically: true,
+  full_auto_allowed: false,
   chat_defaults: NO_CHAT_DEFAULTS,
   trusted_vaults: [],
   use_memory: true,
@@ -226,7 +246,7 @@ let appearanceWriteBackFailed = false;
 function persistAppearanceMigration(filePath: string, raw: Record<string, unknown>, values: AppearanceSettings): void {
   if (appearanceWriteBackFailed) return;
   try {
-    fs.writeFileSync(filePath, JSON.stringify(applyAppearanceMigration(raw, values), null, 2), 'utf-8');
+    overwriteFileAtomic(filePath, JSON.stringify(applyAppearanceMigration(raw, values), null, 2));
   } catch (err) {
     appearanceWriteBackFailed = true;
     console.warn('[settings] Could not save the migrated appearance settings; the migration will run again on each read:', err);
@@ -237,14 +257,14 @@ function persistAppearanceMigration(filePath: string, raw: Record<string, unknow
 function persistLocalBackupMigration(filePath: string, values: Pick<AppSettings, 'local_backups' | 'local_backup_legacy'>): void {
   try {
     const current = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
-    fs.writeFileSync(filePath, JSON.stringify({ ...current, ...values }, null, 2), 'utf-8');
+    overwriteFileAtomic(filePath, JSON.stringify({ ...current, ...values }, null, 2));
   } catch (err) {
     console.warn('[settings] Could not save the per-vault backup settings; the migration will run again on the next read:', err);
   }
 }
 
 /** Settings that widen what an agent may do without asking. */
-type AgentRules = Pick<AppSettings, 'allow_external_agents' | 'external_agent_mode' | 'trusted_vaults' | 'chat_approval_mode'>;
+type AgentRules = Pick<AppSettings, 'allow_external_agents' | 'external_agent_mode' | 'trusted_vaults' | 'chat_approval_mode' | 'full_auto_allowed'>;
 
 function agentRulesOf(settings: AppSettings): AgentRules {
   return {
@@ -252,6 +272,7 @@ function agentRulesOf(settings: AppSettings): AgentRules {
     external_agent_mode: savedExternalAgentMode(settings.external_agent_mode),
     trusted_vaults: parseTrustRecords(settings.trusted_vaults),
     chat_approval_mode: settings.chat_approval_mode,
+    full_auto_allowed: settings.full_auto_allowed === true,
   };
 }
 
@@ -266,11 +287,19 @@ let heldRules: { readonly file: string; readonly rules: AgentRules } | null = nu
  * The key the app tags the agent rules with; set by `checkAgentRules`, null where no key store
  * protects it or the key did not open. `kept`: what the file held for the rules and their tag when
  * the key did not open, written back as it was until a key opens or the user starts the rules over.
+ * `keyDue`: the rules were locked or reset but the key was not replaced, so an older copy of the file
+ * still passes the check; the next save or start replaces it.
  */
-let rules: { readonly file: string; readonly key: Buffer | null; readonly kept: Record<string, unknown> | null; readonly deps: RulesKeyDeps } | null = null;
+let rules: { readonly file: string; readonly key: Buffer | null; readonly keyDue: boolean; readonly kept: Record<string, unknown> | null; readonly deps: RulesKeyDeps } | null = null;
+
+export interface RulesCheckDeps extends RulesKeyDeps {
+  /** Whether a saved or scheduled chat is in Full auto; asked once, where a build before the lock ran last. */
+  fullAutoInChats(): Promise<boolean>;
+}
+
 let rulesNoteToGive: RulesNote | null = null;
 
-const SEALED_KEYS = ['allow_external_agents', 'external_agent_mode', 'trusted_vaults', 'chat_approval_mode', AGENT_RULES_TAG] as const;
+const SEALED_KEYS = ['allow_external_agents', 'external_agent_mode', 'trusted_vaults', 'chat_approval_mode', 'full_auto_allowed', AGENT_RULES_TAG, TRUST_ENDED] as const;
 
 function rawFile(filePath: string): Record<string, unknown> {
   try {
@@ -281,32 +310,196 @@ function rawFile(filePath: string): Record<string, unknown> {
   }
 }
 
-/** The file's own values for the sealed settings and their tag, only those it holds. */
+/** The file's own values for the sealed settings and their tag, only those it holds, with Full auto locked. */
 function sealedPartOf(raw: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(SEALED_KEYS.filter((k) => k in raw).map((k) => [k, raw[k]]));
+  return { ...Object.fromEntries(SEALED_KEYS.filter((k) => k in raw).map((k) => [k, raw[k]])), full_auto_allowed: false };
 }
 
 /**
  * At start, before anything acts on the agent rules: holds the rules the file's tag vouches for, or
  * the ones that ask most, and writes the file again when that changed what it holds.
  */
-export async function checkAgentRules(deps: RulesKeyDeps): Promise<void> {
+export async function checkAgentRules(deps: RulesCheckDeps): Promise<void> {
   const filePath = settingsPath();
   const stored = readSettingsFile(filePath);
-  const opened = await openRulesKey(deps);
   const raw = fs.existsSync(filePath) ? rawFile(filePath) : {};
-  const verdict = rulesVerdict(agentRulesOf(stored), raw[AGENT_RULES_TAG], opened);
+  const { verdict, key, keyDue } = (await checkOldSeal(deps, agentRulesOf(stored), raw)) ?? (await checkSeal(deps, agentRulesOf(stored), raw));
   const held: AgentRules = { ...verdict.rules, trusted_vaults: [...verdict.rules.trusted_vaults] };
-  rules = { file: filePath, key: opened.key, kept: verdict.keepFile ? sealedPartOf(raw) : null, deps };
+  rules = { file: filePath, key, keyDue, kept: verdict.keepFile ? sealedPartOf(raw) : null, deps };
   heldRules = { file: filePath, rules: held };
-  rulesNoteToGive = verdict.reset === null ? null : rulesNote(verdict.reset);
+  rulesNoteToGive = startNote(verdict.reset, keyDue || (key === null && raw[AGENT_RULES_KEY_DUE] === true), held.full_auto_allowed);
   if (verdict.reset !== null) console.warn('[settings] the agent settings were reset', { why: verdict.reset });
-  if (verdict.write && fs.existsSync(filePath)) writeSettings({ ...stored, ...held });
+  if (verdict.write && fs.existsSync(filePath)) writeCheckedRules({ ...stored, ...held });
+  chatApprovals.followFullAutoSetting(fullAutoAllowed);
+}
+
+/** The one note of a start; `keyDue`: this start could not replace the key that sealed "allowed" either. */
+function startNote(reset: RulesReset | null, keyDue: boolean, allowed: boolean): RulesNote | null {
+  if (reset !== null) return rulesNote(reset, keyDue);
+  return keyDue && !allowed ? LOCKED_UNDER_OLD_KEY : null;
+}
+
+/** What the check found holds for this run even when it cannot be written; the next start checks again. */
+function writeCheckedRules(settings: AppSettings): void {
+  try {
+    saveSettings(settings);
+  } catch (err) {
+    console.warn('[settings] the checked agent settings could not be written', { name: err instanceof Error ? err.name : 'Error' });
+  }
+}
+
+interface CheckedRules {
+  readonly verdict: RulesVerdict;
+  readonly key: Buffer | null;
+  readonly keyDue: boolean;
+}
+
+async function checkSeal(deps: RulesCheckDeps, stored: AgentRules, raw: Record<string, unknown>): Promise<CheckedRules> {
+  const opened = await openRulesKey(deps);
+  const verdict = withTrustEnded(rulesVerdict(stored, raw[AGENT_RULES_TAG], opened), raw[TRUST_ENDED]);
+  // Dropped rules get a new key, so an older copy of the file put back later does not bring them back.
+  const due = !opened.made && opened.key !== null && (verdict.write || raw[AGENT_RULES_KEY_DUE] === true);
+  const replaced = due ? await newRulesKey(deps) : null;
+  return { verdict: due ? { ...verdict, write: true } : verdict, key: replaced ?? opened.key, keyDue: due && replaced === null };
+}
+
+/** The rules as the build before the lock sealed them, to be written under a new key; null once that is done. */
+async function checkOldSeal(deps: RulesCheckDeps, stored: AgentRules, raw: Record<string, unknown>): Promise<CheckedRules | null> {
+  if (!fs.existsSync(oldRulesKeyFile())) return null;
+  if (!fs.existsSync(settingsPath()) || (await isSealedAlready(deps, stored, raw))) {
+    dropOldRulesKey();
+    return null;
+  }
+  const old = await openRulesKey({ ...deps, keyFile: oldRulesKeyFile });
+  const verdict = withTrustEnded(await oldRulesVerdict(stored, raw[AGENT_RULES_TAG], old, raw.full_auto_allowed === false, () => deps.fullAutoInChats()), raw[TRUST_ENDED]);
+  const key = verdict.keepFile ? null : await newRulesKey(deps);
+  return { verdict: key === null ? pausedVerdict(stored, true, old.storeUsable) : verdict, key, keyDue: false };
+}
+
+/** The app stopped after the new seal was written, before the old key was deleted. */
+async function isSealedAlready(deps: RulesCheckDeps, stored: AgentRules, raw: Record<string, unknown>): Promise<boolean> {
+  if (!fs.existsSync(agentRulesKeyFile())) return false;
+  const { key } = await openRulesKey(deps);
+  return key !== null && isSealed(stored, raw[AGENT_RULES_TAG], key);
+}
+
+/** The old seal is read once: with its key gone, no copy of the settings from before the update passes a check. */
+function dropOldRulesKey(): void {
+  try {
+    fs.rmSync(oldRulesKeyFile(), { force: true });
+  } catch (err) {
+    console.warn('[settings] the key of the old agent settings seal could not be deleted; it is tried again', { name: err instanceof Error ? err.name : 'Error' });
+  }
+}
+
+/** Whether the user allowed Full auto: as the check at start found it, or as they set it since. */
+export function fullAutoAllowed(): boolean {
+  return heldRules?.rules.full_auto_allowed === true;
+}
+
+/** Locking also moves what was in Full auto. A chat that is quiet is left asleep: it wakes under the lock. */
+function holdFullAuto(allowed: boolean): void {
+  const now = agentRulesOf(readSettings());
+  const underLock = {
+    external_agent_mode: modeUnderLock(now.external_agent_mode, allowed),
+    chat_approval_mode: now.chat_approval_mode && modeUnderLock(now.chat_approval_mode, allowed),
+  };
+  heldRules = { file: settingsPath(), rules: { ...now, ...underLock, full_auto_allowed: allowed } };
+  if (!allowed) chatApprovals.leaveFullAuto();
+}
+
+/** While Full auto is locked no save sets a mode to it; one that was already set to it may stay. */
+function setsLockedMode(key: 'external_agent_mode' | 'chat_approval_mode', settings: AppSettings, stored: AppSettings): boolean {
+  return !stored.full_auto_allowed && settings[key] === 'full_auto' && stored[key] !== 'full_auto';
+}
+
+function refuseLockedModes(settings: AppSettings, stored: AppSettings): void {
+  if (setsLockedMode('external_agent_mode', settings, stored) || setsLockedMode('chat_approval_mode', settings, stored)) throw new Error(FULL_AUTO_LOCKED);
+}
+
+/** The settings screen's save over what is stored now, with the modes a lock moved since the save was sent left as the lock put them. */
+function savedOver(stored: AppSettings, screen: AppSettings): AppSettings {
+  const settings = fromSettingsScreen(screen, stored);
+  return {
+    ...settings,
+    ...(setsLockedMode('external_agent_mode', settings, stored) ? { external_agent_mode: stored.external_agent_mode } : {}),
+    ...(setsLockedMode('chat_approval_mode', settings, stored) ? { chat_approval_mode: stored.chat_approval_mode } : {}),
+  };
+}
+
+/** Trust changes only with the master password, and backups only from their own handlers, never from a saved settings screen. */
+function fromSettingsScreen(screen: AppSettings, stored: AppSettings): AppSettings {
+  return {
+    ...withSafeTerminalFont(screen),
+    chat_defaults: readChatDefaults(screen.chat_defaults),
+    trusted_vaults: stored.trusted_vaults,
+    full_auto_allowed: stored.full_auto_allowed,
+    hidden_team_vaults: stored.hidden_team_vaults,
+    local_backups: stored.local_backups,
+    local_backup_legacy: stored.local_backup_legacy,
+    use_memory: stored.use_memory,
+    memory_home: stored.memory_home,
+  };
+}
+
+/** The user's own switch in Settings: the one way Full auto is allowed. A save that fails leaves it locked; the note says when it will not last. */
+async function allowFullAuto(): Promise<RulesNote | null> {
+  const save = (): void => {
+    holdFullAuto(true);
+    try {
+      writeSettings(readSettings());
+    } catch (err) {
+      holdFullAuto(false);
+      throw err;
+    }
+  };
+  return changeAgentRules({ ...readSettings(), full_auto_allowed: true }, save, ALLOWED_UNTIL_QUIT);
+}
+
+/** Locks Full auto at once, whatever happens to the file; the note says what is not in place yet, null when all is. */
+async function lockFullAuto(): Promise<RulesNote | null> {
+  holdFullAuto(false);
+  if (rules !== null) rules = { ...rules, keyDue: true };
+  try {
+    saveSettings(readSettings());
+    return (await renewRulesKey()) ? null : LOCKED_UNDER_OLD_KEY;
+  } catch (err) {
+    console.warn('[settings] the lock on Full auto could not be saved', { name: err instanceof Error ? err.name : 'Error' });
+    return LOCKED_NOT_SAVED;
+  }
+}
+
+let renewal: Promise<boolean> | null = null;
+
+/**
+ * Tags the rules with a new key, so a copy of the file saved while Full auto was allowed passes no
+ * check later. False when no key could be made: it stays due. Rejects when the file cannot be written.
+ */
+function renewRulesKey(): Promise<boolean> {
+  renewal ??= replaceRulesKey().finally(() => {
+    renewal = null;
+  });
+  return renewal;
+}
+
+async function replaceRulesKey(): Promise<boolean> {
+  const filePath = settingsPath();
+  if (rules?.file !== filePath || rules.key === null) return true;
+  const key = await newRulesKey(rules.deps);
+  if (rules?.file !== filePath) return true;
+  if (key === null) return false;
+  rules = { ...rules, key, keyDue: false };
+  saveSettings(readSettings());
+  return true;
 }
 
 /** The key file the agent rules key is kept in. */
 export function agentRulesKeyFile(): string {
   return path.join(getDataDir(), AGENT_RULES_KEY_FILE);
+}
+
+function oldRulesKeyFile(): string {
+  return path.join(getDataDir(), OLD_AGENT_RULES_KEY_FILE);
 }
 
 /**
@@ -320,24 +513,61 @@ function withRulesTag(filePath: string, settings: AppSettings): Record<string, u
     for (const k of SEALED_KEYS) delete rest[k];
     return { ...rest, ...rules.kept };
   }
-  const { [AGENT_RULES_TAG]: _old, ...rest } = settings as AppSettings & Record<string, unknown>;
-  return rules.key === null ? rest : { ...rest, [AGENT_RULES_TAG]: rulesTag(rules.key, agentRulesOf(settings)) };
+  const { [AGENT_RULES_TAG]: _old, [AGENT_RULES_KEY_DUE]: _due, [TRUST_ENDED]: _ended, ...rest } = settings as AppSettings & Record<string, unknown>;
+  if (rules.key === null) return rest;
+  return { ...rest, [AGENT_RULES_TAG]: rulesTag(rules.key, agentRulesOf(settings)), ...(rules.keyDue ? { [AGENT_RULES_KEY_DUE]: true } : {}) };
 }
 
 /**
  * The user saves other agent rules while the key does not open: the rules start over with a new key,
- * so what they save lasts. Without a new key their change lasts until Conduit quits.
+ * so what they save lasts. False without a new key: their change then lasts until Conduit quits.
  */
-async function startRulesOverFor(settings: AppSettings): Promise<void> {
+async function startRulesOver(): Promise<boolean> {
   const filePath = settingsPath();
-  if (rules?.file !== filePath || rules.kept === null || heldRules?.file !== filePath) return;
-  if (JSON.stringify(agentRulesOf(settings)) === JSON.stringify(heldRules.rules)) return;
+  if (rules?.file !== filePath || rules.kept === null) return false;
   const key = await newRulesKey(rules.deps);
-  if (key !== null && rules?.file === filePath) rules = { ...rules, key, kept: null };
+  if (key === null || rules?.file !== filePath) return false;
+  rules = { ...rules, key, keyDue: false, kept: null };
+  return true;
 }
 
+/**
+ * Every change the user makes to the agent rules but a lock goes through here. `asked` is what they ask for;
+ * `save` writes it over what is stored by then, as a new key may be made first. A change that only takes rights away
+ * is saved at once and again under that key. Gives `untilQuit` when no key keeps the change.
+ */
+export async function changeAgentRules(asked: AppSettings, save: () => void, untilQuit: RulesNote = RULES_UNTIL_QUIT): Promise<RulesNote | null> {
+  const before = agentRulesOf(readSettings());
+  const wanted = agentRulesOf(asked);
+  const atOnce = givesNothingNew(before, wanted);
+  if (atOnce) save();
+  const startedOver = !sameRules(before, wanted) && (await startRulesOver());
+  if (!atOnce) save();
+  else if (startedOver) saveSettings(readSettings());
+  return rulesEndWithRun() && !sameRules(before, agentRulesOf(readSettings())) ? untilQuit : null;
+}
+
+/** Trust of a vault `match` picks ended. While the key does not open, the kept rules stay as they were sealed, with a word beside them. */
+export function endKeptTrust(match: (record: TrustRecord) => boolean): void {
+  if (rules?.file !== settingsPath() || rules.kept === null || rules.kept[TRUST_ENDED] === true) return;
+  if (!parseTrustRecords(rules.kept.trusted_vaults).some(match)) return;
+  rules = { ...rules, kept: { ...rules.kept, [TRUST_ENDED]: true } };
+  saveSettings(readSettings());
+}
+
+/** Leaves the note of a change for the window to take, in place of the one before it. */
+export function leaveRulesNote(note: RulesNote | null): void {
+  rulesNoteToGive = note;
+}
+
+const sameRules = (a: AgentRules, b: AgentRules): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** No key vouches for the rules in use, so the next start does not take them from the file. */
+const rulesEndWithRun = (): boolean => rules?.file === settingsPath() && rules.key === null;
+
 function withHeldRules(filePath: string, settings: AppSettings): AppSettings {
-  if (heldRules?.file !== filePath) heldRules = { file: filePath, rules: agentRulesOf(settings) };
+  // Not checked yet, so the file's word is not enough to allow Full auto.
+  if (heldRules?.file !== filePath) heldRules = { file: filePath, rules: { ...agentRulesOf(settings), full_auto_allowed: false } };
   return { ...settings, ...heldRules.rules };
 }
 
@@ -425,11 +655,22 @@ function readSettingsFile(filePath: string): AppSettings {
   }
 }
 
-/** Write settings to disk (sync). The app's own writes are the only way the agent rules change, and they tag them. */
+/**
+ * Write settings to disk (sync). The app's own writes are the only way the agent rules change, and they tag them.
+ * "Allow Full auto" is written as held, never as passed: only the user's switch changes it.
+ */
 export function writeSettings(settings: AppSettings): void {
+  saveSettings(settings);
+  if (rules?.file !== settingsPath() || !rules.keyDue) return;
+  renewRulesKey().catch((err: unknown) => console.warn('[settings] the agent settings could not be saved under their new key', { name: err instanceof Error ? err.name : 'Error' }));
+}
+
+function saveSettings(settings: AppSettings): void {
   const filePath = settingsPath();
-  fs.writeFileSync(filePath, JSON.stringify(withRulesTag(filePath, settings), null, 2), 'utf-8');
-  heldRules = { file: filePath, rules: agentRulesOf(settings) };
+  const saved: AppSettings = { ...settings, full_auto_allowed: heldRules?.file === filePath && heldRules.rules.full_auto_allowed };
+  overwriteFileAtomic(filePath, JSON.stringify(withRulesTag(filePath, saved), null, 2));
+  heldRules = { file: filePath, rules: agentRulesOf(saved) };
+  if (rules?.file === filePath && rules.key !== null && rules.kept === null) dropOldRulesKey();
 }
 
 /** Update recent_vaults and last_vault_path after opening/creating a vault. */
@@ -517,26 +758,28 @@ export function registerSettingsHandlers(): void {
 
   // ── settings_save ──────────────────────────────────────────────────
   ipcMain.handle('settings_save', async (_e, args: { settings: AppSettings }) => {
-    const stored = readSettings();
-    // Trust changes only with the master password, and backups only from their own handlers, never from a saved settings screen.
-    const settings = {
-      ...withSafeTerminalFont(args.settings),
-      chat_defaults: readChatDefaults(args.settings.chat_defaults),
-      trusted_vaults: stored.trusted_vaults,
-      hidden_team_vaults: stored.hidden_team_vaults,
-      local_backups: stored.local_backups,
-      local_backup_legacy: stored.local_backup_legacy,
-      use_memory: stored.use_memory,
-      memory_home: stored.memory_home,
-    };
-    const before = stored.allow_external_agents;
-    await startRulesOverFor(settings);
-    writeSettings(settings);
-    externalAgentsSettingChanged(before, settings.allow_external_agents, AppState.getInstance().approvalQueue);
-    refreshWindowBackground(settings);
+    const before = readSettings();
+    const asked = fromSettingsScreen(args.settings, before);
+    refuseLockedModes(asked, before);
+    return changeAgentRules(asked, () => {
+      // The user may have locked Full auto, or the app saved something else, while a new key was made.
+      const stored = readSettings();
+      const settings = savedOver(stored, args.settings);
+      writeSettings(settings);
+      externalAgentsSettingChanged(stored.allow_external_agents, settings.allow_external_agents, AppState.getInstance().approvalQueue);
+      refreshWindowBackground(settings);
+    });
   });
 
-  // Given once per start, so a reloaded window does not show it again.
+  // ── full_auto_allow_set ────────────────────────────────────────────
+  // Other windows (the credential picker, the overlay) can send requests too; Settings is only in the main one.
+  ipcMain.handle('full_auto_allow_set', async (e, args?: { allowed?: unknown }) => {
+    if (e.sender !== AppState.getInstance().getMainWindow()?.webContents) throw new Error('Full auto can only be allowed in Settings.');
+    if (typeof args?.allowed !== 'boolean') throw new Error('Say whether to allow Full auto.');
+    return args.allowed ? allowFullAuto() : lockFullAuto();
+  });
+
+  // Given once, so a reloaded window does not show it again.
   ipcMain.handle('agent_rules_note_take', () => {
     const note = rulesNoteToGive;
     rulesNoteToGive = null;

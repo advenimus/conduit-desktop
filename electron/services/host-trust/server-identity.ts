@@ -25,6 +25,8 @@ export function sshHostKeyIdentity(host: string, port: number, keyBlob: Buffer):
 
 /** The server picks these names, so a long one is cut before it can push the fingerprint out of view. */
 const MAX_NAME_LENGTH = 200;
+/** What a short view shows of one; a name longer than this puts the server's own name first. */
+export const SHORT_NAME_LENGTH = 120;
 
 function oneLine(dn: string): string {
   const parts = dn
@@ -32,10 +34,10 @@ function oneLine(dn: string): string {
     .map((part) => part.trim())
     .filter(Boolean);
   const line = parts.join(', ');
-  if (line.length <= MAX_NAME_LENGTH) return line;
+  if (line.length <= SHORT_NAME_LENGTH) return line;
   const isName = (part: string) => part.startsWith('CN=');
   const nameFirst = [...parts.filter(isName), ...parts.filter((part) => !isName(part))].join(', ');
-  return `${nameFirst.slice(0, MAX_NAME_LENGTH)}...`;
+  return nameFirst.length <= MAX_NAME_LENGTH ? nameFirst : `${nameFirst.slice(0, MAX_NAME_LENGTH)}...`;
 }
 
 function isIssuedTo(cert: X509Certificate, host: string): boolean {

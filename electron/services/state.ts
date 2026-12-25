@@ -23,7 +23,7 @@ import { readSettings, writeSettings, type AppSettings } from '../ipc/settings.j
 import { AuthService } from './auth/auth-service.js';
 import { AppSyncManager } from './sync/app-sync-manager.js';
 import { VAULT_PATH_CHANGED_EVENT, type SharedPathChange } from './sync/app-sync-binding.js';
-import { withVaultFileMoved } from '../ipc/vault-file-moved.js';
+import { recordVaultFileMoved } from '../ipc/vault-file-moved.js';
 import { VaultAccessProxy } from './vault/vault-access-proxy.js';
 import type { LockedReason } from './vault-session/host.js';
 import { McpServerPath } from './ai/mcp-server-path.js';
@@ -248,7 +248,7 @@ export class AppState {
 
     // What a chat's questions say about a tool call, within the chat's vault reach, and the queue they wait in.
     const chatToolApprovals = (chatId: string) => ({
-      describe: (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this, chatReaches.of(chatId)),
+      describe: (tool: string, input: Record<string, unknown>) => describeToolCall(tool, input, this, chatReaches.of(chatId), { id: chatId }),
       asksItself: callAsksItself,
       queue: this.approvalQueue,
       logDenied: (call: DeniedChatCall) =>
@@ -374,7 +374,7 @@ export class AppState {
   private followSharedFile({ from, to }: SharedPathChange, vault: ConduitVault): void {
     vault.rebindSharedPath(to);
     try {
-      writeSettings(withVaultFileMoved(readSettings(), from, to));
+      recordVaultFileMoved(from, to);
     } catch (err) {
       console.error('[vault] could not record the moved vault file in settings', { name: err instanceof Error ? err.name : 'Error' });
     }

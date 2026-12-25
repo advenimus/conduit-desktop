@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useTeamStore } from '../../stores/teamStore';
+import { useCallback, useEffect, useState } from 'react';
+import { TEAM_LOAD_ERROR, useTeamStore } from '../../stores/teamStore';
 import { useVaultStore } from '../../stores/vaultStore';
 import { useAuthStore } from '../../stores/authStore';
 import AuditLogViewer from '../vault/AuditLogViewer';
+import TeamVaultsFailed, { useTeamVaultsFailed } from '../vault/TeamVaultsFailed';
 import TeamAgentTrustSetting from './TeamAgentTrustSetting';
 import TeamAgentMemorySetting from './TeamAgentMemorySetting';
 import RecoveryPassphraseNotice from './RecoveryPassphraseNotice';
@@ -17,19 +18,42 @@ const LIST_ROW = "flex items-center gap-3 border-b border-divider py-3 last:bord
 
 /** Settings > Team: the team, its agent switches, members, your safety number and the team vaults. */
 export default function TeamSettingsTab() {
-  const { team, members, myRole, teamVaults, loadTeam, loadMembers, loadTeamVaults } = useTeamStore();
+  const accountId = useAuthStore((s) => s.user?.id);
+  return <TeamSettings key={accountId} />;
+}
+
+function SafetyNumberSection({ safetyNumber }: { safetyNumber: string | null }) {
+  return (
+    <SettingsSection title="Your safety number">
+      {safetyNumber ? (
+        <div className="py-3">
+          <p className="select-all font-mono text-heading font-semibold tabular-nums text-ink" data-testid="own-safety-number">{safetyNumber}</p>
+          <p className={HINT}>Teammates see this number when they add you to a team vault; read it to them so they can check it matches. A new device of yours asks about it too.</p>
+        </div>
+      ) : (
+        <p className={HINT}>Set up team access on this computer to get your safety number.</p>
+      )}
+    </SettingsSection>
+  );
+}
+
+function TeamSettings() {
+  const { team, members, myRole, teamVaults, error, loadTeam, loadMembers, loadTeamVaults } = useTeamStore();
   const { vaultType, teamVaultId } = useVaultStore();
   const { profile, isAuthenticated, authMode } = useAuthStore();
+  const teamVaultsFailed = useTeamVaultsFailed();
   const [showAuditLog, setShowAuditLog] = useState(false);
   const [safetyNumber, setSafetyNumber] = useState<string | null>(null);
 
+  const loadAll = useCallback(() => {
+    void loadTeam();
+    void loadMembers();
+    void loadTeamVaults();
+  }, [loadTeam, loadMembers, loadTeamVaults]);
+
   useEffect(() => {
-    if (isAuthenticated && authMode === 'authenticated') {
-      loadTeam();
-      loadMembers();
-      loadTeamVaults();
-    }
-  }, [isAuthenticated, authMode, loadTeam, loadMembers, loadTeamVaults]);
+    if (isAuthenticated && authMode === 'authenticated') loadAll();
+  }, [isAuthenticated, authMode, loadAll]);
 
   useEffect(() => {
     if (!isAuthenticated || authMode !== 'authenticated') return;
@@ -48,18 +72,38 @@ export default function TeamSettingsTab() {
     return <EmptyState icon={UsersIcon} title="Not signed in" description="Sign in to use team features." />;
   }
 
+  // Someone without a team can still be in a team vault, and compares this number.
+  const ownNumber = safetyNumber && <SafetyNumberSection safetyNumber={safetyNumber} />;
+
+  if (!team && error === TEAM_LOAD_ERROR) {
+    return (
+      <>
+        <EmptyState
+          icon={UsersIcon}
+          title="Couldn't load your team"
+          description="Check your connection and try again."
+          action={<Button onClick={loadAll}>Retry</Button>}
+        />
+        {ownNumber}
+      </>
+    );
+  }
+
   if (!team) {
     return (
-      <EmptyState
-        icon={UsersIcon}
-        title="No team"
-        description={profile?.is_team_member ? "You're not a member of any team yet." : "Create or join a team on the website."}
-        action={
-          <Button iconEnd={ExternalLinkIcon} onClick={() => void window.electron.invoke('auth_open_account')}>
-            Manage on conduitdesktop.com
-          </Button>
-        }
-      />
+      <>
+        <EmptyState
+          icon={UsersIcon}
+          title="No team"
+          description={profile?.is_team_member ? "You're not a member of any team yet." : "Create or join a team on the website."}
+          action={
+            <Button iconEnd={ExternalLinkIcon} onClick={() => void window.electron.invoke('auth_open_account')}>
+              Manage on conduitdesktop.com
+            </Button>
+          }
+        />
+        {ownNumber}
+      </>
     );
   }
 
@@ -99,16 +143,7 @@ export default function TeamSettingsTab() {
         {members.length === 0 && <SettingsEmpty title="No members loaded" />}
       </SettingsSection>
 
-      <SettingsSection title="Your safety number">
-        {safetyNumber ? (
-          <div className="py-3">
-            <p className="select-all font-mono text-heading font-semibold tabular-nums text-ink" data-testid="own-safety-number">{safetyNumber}</p>
-            <p className={HINT}>Teammates see this number when they add you to a team vault; read it to them so they can check it matches.</p>
-          </div>
-        ) : (
-          <p className={HINT}>Set up team access on this computer to get your safety number.</p>
-        )}
-      </SettingsSection>
+      <SafetyNumberSection safetyNumber={safetyNumber} />
 
       <SettingsSection
         title="Team vaults"
@@ -141,6 +176,8 @@ export default function TeamSettingsTab() {
               </div>
             );
           })
+        ) : teamVaultsFailed ? (
+          <TeamVaultsFailed />
         ) : (
           <SettingsEmpty title={myRole !== 'admin' && adminNames ? `No team vaults yet. Ask ${adminNames} to create the first one.` : 'No team vaults yet'} />
         )}

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatEvent } from "../../../lib/chatEvents";
+import type { ChatEvent, LiveChatEvent } from "../../../lib/chatEvents";
 
 const invoke = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
@@ -23,7 +23,7 @@ import type { AuthUser } from "../../../types/auth";
 const initial = useChatStore.getState();
 const NOTHING_SAVED = { status: "saved", damaged: 0, chat: null };
 
-function emit(chatId: string, event: ChatEvent) {
+function emit(chatId: string, event: LiveChatEvent) {
   act(() => listeners.get("chat:event")!({ payload: { chatId, event } }));
 }
 
@@ -97,7 +97,7 @@ describe("the chat in the Chat tab", () => {
     expect(invoke).toHaveBeenCalledWith("chat_start", { provider: "codex" });
     emit("chat-1", { type: "user_message", text: "hello" });
     emit("chat-1", { type: "text_delta", text: "Hi from Codex." });
-    expect(screen.getByText("Hi from Codex.")).toBeInTheDocument();
+    expect(await screen.findByText("Hi from Codex.")).toBeInTheDocument();
     expect(document.querySelector("[data-cv-chat-provider]")?.textContent).toContain("Codex");
     expect(screen.queryByRole("radio", { name: "Claude" })).not.toBeInTheDocument();
   });
@@ -201,9 +201,11 @@ const savedEvents: ChatEvent[] = [
   { type: "text_delta", text: "Working on" },
 ];
 
+/** The app with this chat saved. It says a chat it continues is open before it answers. */
 function savedLatest(latest: unknown) {
-  invoke.mockImplementation(async (channel: string) => {
+  invoke.mockImplementation(async (channel: string, args?: { chatId: string }) => {
     if (channel === "chat_saved_latest") return latest;
+    if (channel === "chat_continue") emit(args!.chatId, { type: "continued" });
     if (channel === "chat_start") return { chatId: "chat-1" };
     return undefined;
   });
@@ -322,7 +324,7 @@ describe("saved chats in the Chat tab", () => {
   it("tells the user when chats cannot be saved on this computer", async () => {
     savedLatest({ status: "not_saved", damaged: 0, chat: null });
     render(<ChatView />);
-    expect(await screen.findByText(/Chats can't be saved on this computer/)).toBeInTheDocument();
+    expect(await screen.findByText(/Chats can't be saved because .* Chats saved earlier are not lost/)).toBeInTheDocument();
   });
 
   it("offers Continue on a saved Codex chat, which then takes messages again", async () => {
@@ -397,7 +399,7 @@ describe("a chat Conduit closed while it was working", () => {
   const toolRows = () =>
     [...document.querySelectorAll("[data-cv-chat-tool]")].map((row) => [
       row.getAttribute("data-cv-chat-tool"),
-      [...row.querySelectorAll("summary > span")].map((s) => s.textContent).join(" "),
+      [...row.querySelectorAll("summary > span")].map((s) => s.textContent).filter(Boolean).join(" "),
     ]);
 
   it("shows it paused: what closed, the approval that will be asked again, and Continue; nothing carries on by itself", async () => {

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type FormEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useDialogPresence } from "../../lib/dialogPresence";
 import { useFreeze } from "../../lib/native-freeze";
 import { cx } from "./cx";
 import { DialogBody, DialogContext, DialogFooter, DialogHeader, type DialogContextValue, type DialogTone } from "./DialogParts";
@@ -111,6 +112,7 @@ function OpenDialog({
   const [headerMissing, setHeaderMissing] = useState(false);
 
   useFreeze(true, "dialog", typeof title === "string" ? title : harnessLabel);
+  useDialogPresence();
   useLayer({ ref: panelRef, onEscape: closeOnEscape ? onClose : undefined, trapFocus: true });
 
   // Focus moves in once on open and back to the opener once on close.

@@ -53,7 +53,9 @@ Object.assign(session, {
   pointer: record('pointer'),
   syncClipboard: record('syncClipboard'),
   sendClipboard: record('sendClipboard'),
-  sendFullFrame: record('sendFullFrame'),
+  fillEmptyCanvas: record('fillEmptyCanvas'),
+  setOnScreen: record('setOnScreen'),
+  sendMissedPicture: record('sendMissedPicture'),
   isConnected: true,
 });
 
@@ -136,7 +138,9 @@ describe('the VNC tab\'s own input', () => {
     ['vnc_pointer', { x: 10, y: 20, buttons: 1 }, ['pointer', 10, 20, 1]],
     ['vnc_clipboard_sync', {}, ['syncClipboard']],
     ['vnc_clipboard_send', { text: 'pasted' }, ['sendClipboard', 'pasted']],
-    ['vnc_request_frame', {}, ['sendFullFrame']],
+    ['vnc_request_frame', {}, ['fillEmptyCanvas']],
+    ['vnc_set_on_screen', { onScreen: false }, ['setOnScreen', false]],
+    ['vnc_card_picture', {}, ['sendMissedPicture']],
   ])('%s reaches the session', async (channel, args, call) => {
     await invoke(channel, { sessionId: 's1', ...args });
 

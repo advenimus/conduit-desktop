@@ -70,6 +70,15 @@ function sessionIdOf(args: unknown): string {
   return id;
 }
 
+const TAKEN_OVER_NOTE = 'The user took over this session. Do not act in it until they hand it back';
+
+/** Gives the user an agent's session; what still waited for an answer to act in it is denied. */
+export function takeOverSession(state: Pick<AppState, 'sessionDrivers' | 'approvalQueue'>, sessionId: string): boolean {
+  const taken = state.sessionDrivers.takeOver(sessionId);
+  if (taken) state.approvalQueue.denyForSession(sessionId, TAKEN_OVER_NOTE);
+  return taken;
+}
+
 export function registerOpenSessionHandlers(): void {
   const state = AppState.getInstance();
   pushOpenSessions(state.mcpConnections, state.sessionDrivers, (channel, payload) => {
@@ -77,7 +86,7 @@ export function registerOpenSessionHandlers(): void {
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   });
   ipcMain.handle('open_sessions_list', () => listOpenSessions(state.mcpConnections, state.sessionDrivers));
-  ipcMain.handle('session_take_over', (_e, args: unknown) => state.sessionDrivers.takeOver(sessionIdOf(args)));
+  ipcMain.handle('session_take_over', (_e, args: unknown) => takeOverSession(state, sessionIdOf(args)));
   ipcMain.handle('session_hand_back', (_e, args: unknown) => state.sessionDrivers.handBack(sessionIdOf(args)));
   // Closes a live session by id, whether or not a tab shows it (an agent's session may have none).
   ipcMain.handle('open_session_close', async (_e, args: unknown) => {

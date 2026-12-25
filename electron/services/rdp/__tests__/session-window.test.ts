@@ -29,10 +29,17 @@ interface Sent { channel: string; payload: { sessionId: string; regions?: { x: n
 function fakeWindow() {
   const sent: Sent[] = [];
   let destroyed = false;
+  let visible = true;
+  const listeners = new Map<string, () => void>();
   return {
     sent,
     destroy: () => { destroyed = true; },
     isDestroyed: () => destroyed,
+    hide: () => { visible = false; },
+    show: () => { visible = true; listeners.get('show')?.(); },
+    isVisible: () => visible,
+    isMinimized: () => false,
+    on: (event: string, listener: () => void) => listeners.set(event, listener),
     // IPC serializes at send time, so keep a copy as Electron does.
     webContents: {
       send: (channel: string, payload: Sent['payload']) => {
@@ -85,13 +92,100 @@ async function openWithNoWindow() {
   return session;
 }
 
+describe('an RDP tab nobody sees', () => {
+  /** An open session whose first picture went out while it was on screen. */
+  async function openDrawn() {
+    const window = fakeWindow();
+    mainWindow = window;
+    const session = await openWithNoWindow();
+    await paint(1);
+    window.sent.length = 0;
+    return { session, window };
+  }
+
+  it('is sent nothing when the screen changes, and the whole current picture when it is shown again', async () => {
+    const { session, window } = await openDrawn();
+    session.setOnScreen(false);
+    await paint(2);
+    engineHooks.onBitmap!({ x: 1, y: 0, width: 2, height: 1, data: pixels(2, 1, 3) });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(frames(window)).toEqual([]);
+    expect(session.getFrameData().subarray(0, 8).equals(Buffer.from([2, 2, 2, 255, 3, 3, 3, 255]))).toBe(true);
+
+    session.setOnScreen(true);
+    expect(frames(window)).toHaveLength(1);
+    const [region] = frames(window)[0].payload.regions!;
+    expect(region).toMatchObject({ x: 0, y: 0, width: 4, height: 2 });
+    expect(region.data.subarray(0, 8).equals(Buffer.from([2, 2, 2, 255, 3, 3, 3, 255]))).toBe(true);
+  });
+
+  it('gives a session card the whole current picture, and only when the screen changed since the last one', async () => {
+    const { session, window } = await openDrawn();
+    session.setOnScreen(false);
+    expect(session.sendMissedPicture()).toBe(false);
+
+    await paint(4);
+    expect(session.sendMissedPicture()).toBe(true);
+    expect(session.sendMissedPicture()).toBe(false);
+    expect(frames(window)).toHaveLength(1);
+    expect(frames(window)[0].payload.regions![0].data.equals(pixels(4, 2, 4))).toBe(true);
+  });
+
+  it('is sent nothing when it opens empty out of sight, and a session card then gets its picture', async () => {
+    const { session, window } = await openDrawn();
+    session.setOnScreen(false);
+
+    session.fillEmptyCanvas();
+    expect(frames(window)).toEqual([]);
+
+    expect(session.sendMissedPicture()).toBe(true);
+    expect(frames(window)).toHaveLength(1);
+  });
+
+  it('gives the current picture to a tab shown in a window opened after the old one went away', async () => {
+    const { session, window: first } = await openDrawn();
+    session.setOnScreen(false);
+    first.destroy();
+    await paint(5);
+
+    const second = fakeWindow();
+    mainWindow = second;
+    session.setOnScreen(true);
+    await paint(6);
+
+    expect(frames(first)).toEqual([]);
+    expect(frames(second).map((f) => f.payload.regions![0].data[0])).toEqual([5, 6]);
+  });
+});
+
 describe('an RDP session and the main window', () => {
+  it('sends nothing to a hidden window, and the current picture when it shows again', async () => {
+    const window = fakeWindow();
+    mainWindow = window;
+    const manager = new RdpSessionManager(() => mainWindow);
+    manager.watchMainWindow(window);
+    const session = manager.create('desk', CONFIG);
+    await session.connect();
+    await paint(1);
+    window.sent.length = 0;
+
+    window.hide();
+    await paint(2);
+    expect(session.sendMissedPicture()).toBe(false);
+    expect(frames(window)).toEqual([]);
+    expect(session.getFrameData().equals(pixels(4, 2, 2))).toBe(true);
+
+    window.show();
+    expect(frames(window)).toHaveLength(1);
+    expect(frames(window)[0].payload.regions![0].data.equals(pixels(4, 2, 2))).toBe(true);
+  });
+
   it('opened with no window, sends its current frame and then live frames to a window opened later', async () => {
     const session = await openWithNoWindow();
     await paint(7);
 
     mainWindow = fakeWindow();
-    session.sendFullFrame();
+    session.fillEmptyCanvas();
     await paint(9);
 
     const got = frames(mainWindow);

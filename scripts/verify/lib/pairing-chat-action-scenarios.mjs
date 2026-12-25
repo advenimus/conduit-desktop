@@ -10,6 +10,17 @@ const CHANGE_MS = 10_000;
 
 const listedRow = async (ctx, device, chatId) => (await ctx.ui.invoke(device, 'chat_list')).chats.find((c) => c.chatId === chatId);
 
+/** Waits until the window's chat pane shows this status, and Continue or no Continue. */
+function windowShows(ctx, device, expected, label) {
+  return ctx.waitFor(async () => {
+    const shown = await device.page.evaluate(() => ({
+      status: document.querySelector('[data-cv-chat-status]')?.getAttribute('data-cv-chat-status') ?? null,
+      offersContinue: document.querySelector('[data-cv-chat-continue]') !== null,
+    }));
+    return shown.status === expected.status && shown.offersContinue === expected.offersContinue;
+  }, { timeoutMs: CHANGE_MS, label });
+}
+
 export async function chatActionsFromTheRemote(ctx) {
   const relay = await startScenarioRelay(ctx);
   const user = await ctx.createUser('pro');
@@ -43,15 +54,21 @@ export async function chatActionsFromTheRemote(ctx) {
   ctx.checkEqual(found.map((h) => h.chatId), [chatId], 'the phone’s search finds the chat by its words, as the desktop’s search does');
   ctx.step('the phone named, pinned and found the chat');
 
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  await ctx.ui.clickSelector(device, `[data-cv-chat-row="${chatId}"]`);
+  await windowShows(ctx, device, { status: 'ready', offersContinue: false }, 'the chat open in the window');
   const archived = await session.request('chat.mark', { chatId, archived: true });
   ctx.checkEqual(archived.ok, true, 'the phone archived the chat');
   await ctx.waitFor(async () => (await listedRow(ctx, device, chatId))?.archived === true, { timeoutMs: CHANGE_MS, label: 'the chat archived at the host' });
   const put = (await session.request('chat.settings', { chatId })).result;
   ctx.checkEqual([put?.status, put?.continuable], ['ended', true], 'an archived chat no longer runs here and can carry on');
 
+  await windowShows(ctx, device, { status: 'ended', offersContinue: true }, 'the window shows the chat ended');
+
   const continued = await session.request('chat.continue', { chatId });
   ctx.checkEqual(continued.ok, true, 'the phone continued the chat with no new message');
   await ctx.waitFor(async () => (await session.request('chat.settings', { chatId })).result?.status === 'ready', { timeoutMs: CHANGE_MS, label: 'the chat open again' });
+  await windowShows(ctx, device, { status: 'ready', offersContinue: false }, 'the window shows the chat the phone continued as open');
   const again = await session.request('chat.continue', { chatId });
   ctx.checkEqual(again.ok ? 'continued' : again.error.message, 'This chat is already running here. Send it a message instead.', 'a chat already running is not continued twice');
   ctx.check(standIns.codex.state().log.some((e) => e.method === 'thread/resume'), 'Continue resumed the chat’s Codex thread');

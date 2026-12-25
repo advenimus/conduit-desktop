@@ -79,7 +79,7 @@ function setUp(tapes: string[]) {
   const env = { PATH: path.dirname(s.executable), HOME: home };
   const queue = new ApprovalQueue();
   const passes = new WatchedPasses();
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   const events: ChatEvent[] = [];
   const tokens = new AgentSessionTokens();
   const host = new CodexChats({

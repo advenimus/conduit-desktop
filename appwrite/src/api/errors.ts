@@ -29,6 +29,9 @@ export class ConflictError extends Error {
   }
 }
 
+/** The commit took a first part of the operation. It starts again from the top, checks included, and goes on from there. */
+export class PartDone extends Error {}
+
 function statusFor(code: string): number {
   if (code === '28000') return 401;
   if (code === '42501') return 403;

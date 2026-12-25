@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiRequest } from '../../src/api/handler.ts';
+import { tableSpec } from '../../src/schema/tables.ts';
 import { u, World } from './harness.ts';
 import { del, ins, sel, upd } from './requests.ts';
 
@@ -107,9 +108,26 @@ describe('rotation checks before publication', () => {
     await w.ok('admin', upd('team_vault_members', { role: 'admin' }, [['user_id', u('member')]]));
     expect(await w.err('member', rotate())).toMatch(/^42501/);
     await w.ok('admin', upd('team_vault_members', { role: 'editor' }, [['user_id', u('member')]]));
-    await w.ok('admin', upd('team_members', { role: 'admin' }, [['user_id', u('member')]]));
+    await w.ok('service', upd('team_members', { role: 'admin' }, [['user_id', u('member')]]));
     expect(await w.err('member', rotate())).toMatch(/^42501/);
     await unchanged(w);
+  });
+
+  it('wraps the new key for an owner without a seat, and for nobody else without one', async () => {
+    const w = await setup();
+    const leave = async (who: string) => {
+      const seat = (await w.rows('team_members', [{ column: 'user_id', op: 'eq', value: u(who) }]))[0]!;
+      // A vault row that outlived its seat, as only the owner's normally does.
+      await w.store.commit([{ kind: 'delete', spec: tableSpec('team_members'), rowId: seat.id as string, row: null }], new Map());
+    };
+    await leave('member');
+    expect(await w.err('admin', rotate())).toMatch(/^40001/);
+    await w.update('teams', { owner_id: u('member') }, [{ column: 'id', op: 'eq', value: u('team:company') }]);
+    expect(await w.err('member', rotate())).toMatch(/^42501/);
+    expect(await w.ok('admin', rotate())).toEqual({ key_version: 2 });
+    expect(await w.rows('vault_key_wraps', [{ column: 'key_version', op: 'eq', value: 2 }])).toHaveLength(2);
+    await leave('admin');
+    for (const who of ['admin', 'member']) expect(await w.err(who, rotate({ p_expected_version: 2 }))).toMatch(/^42501/);
   });
 
   it('requires the exact current version, member IDs and original ciphertext, even for deleted rows', async () => {
@@ -345,14 +363,16 @@ describe('atomic team vault membership', () => {
     expect(await w.rows('vault_key_wraps', [{ column: 'user_id', op: 'eq', value: u('member') }])).toHaveLength(0);
   });
 
-  it('rejects an oversized removal before deleting rights or releasing any wrap', async () => {
+  it('takes the membership first when a removal needs more than one transaction, and the same call finishes it', async () => {
     const w = await setup();
     await w.insert('vault_key_wraps', Array.from({ length: 100 }, (_, i) => ({ ...wrap('member'), team_vault_id: vault, key_version: i + 2 })));
-    const count = w.store.commits;
-    expect(await w.err('admin', remove('member'))).toMatch(/^54000/);
-    expect(w.store.commits).toBe(count);
-    expect(await w.rows('team_vault_members')).toHaveLength(2);
-    expect(await w.rows('vault_key_wraps')).toHaveLength(102);
+    const commit = w.store.commit.bind(w.store);
+    vi.spyOn(w.store, 'commit').mockImplementationOnce(commit).mockRejectedValueOnce(new Error('connection lost'));
+    expect((await w.call('admin', remove('member'))).status).toBe(500);
+    expect(await w.rows('team_vault_members')).toHaveLength(1);
+    expect(await w.row('team_vaults', { id: vault })).toMatchObject({ rotation_pending: true });
+    await w.ok('admin', remove('member'));
+    expect(await w.rows('vault_key_wraps')).toHaveLength(1);
   });
 });
 
@@ -382,18 +402,13 @@ describe('vault access after a membership change', () => {
     expect(await w.rows('vault_key_wraps')).toHaveLength(1);
   });
 
-  it('corrects an out-of-order Realtime notification after an intervening removal', async () => {
+  it('takes someone out of Realtime again when they were removed while they were being added', async () => {
     const w = await setup();
     await w.addMember('company', 'outsider');
-    const deliver = w.fx.syncVaultMembership;
-    const sync = vi.spyOn(w.fx, 'syncVaultMembership').mockImplementationOnce(async (...args) => {
-      await w.ok('admin', remove('outsider'));
-      await deliver(...args);
-    });
+    w.teams.beforeAdd = () => w.ok('admin', remove('outsider')).then(() => undefined);
     await w.ok('admin', add('outsider'));
-    expect(sync).toHaveBeenCalledTimes(3);
-    expect(sync).toHaveBeenLastCalledWith(vault, u('outsider'), null);
     expect(await w.rows('team_vault_members')).toHaveLength(2);
+    expect(w.teams.readers(vault)).toEqual({ [u('admin')]: 'admin', [u('member')]: 'editor' });
   });
 
   it('prunes obsolete folder grants inside the role transaction and refuses self demotion', async () => {

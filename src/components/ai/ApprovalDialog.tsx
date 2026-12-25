@@ -3,18 +3,13 @@ import { invoke } from "../../lib/electron";
 import { followQuestions } from "./questionFeed";
 import { errorText } from "../../lib/errorText";
 import { Button, Callout, Dialog, FieldLabel, TextInput } from "../ui";
-import { ALLOW_ONCE_LABEL, DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, answerVariants } from "../../lib/approvalModes";
+import { DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, allowLabel, answerVariants } from "../../lib/approvalModes";
 import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
 import { questionTitle } from "../../../electron/services/chats/question-words";
 
 export type { Choice, Question, RevealDetail, ToolCallDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
 
 export { QUESTION_ANSWERED_EVENT, QUESTION_ASKED_EVENT } from "./questionFeed";
-
-const CHOICE_LABELS: Record<Exclude<Choice, "deny">, string> = {
-  once: ALLOW_ONCE_LABEL,
-  asset_in_chat: THIS_ASSET_LABEL,
-};
 
 /**
  * Asks the user before an agent goes on. Questions queue and wait until answered here or elsewhere;
@@ -84,7 +79,7 @@ export default function ApprovalDialog() {
               loading={busy && choice === "once"}
               disabled={busy}
             >
-              {CHOICE_LABELS[choice]}
+              {choice === "once" ? allowLabel(current.detail) : THIS_ASSET_LABEL}
             </Button>
           ))}
           <Button variant={variants.deny} onClick={() => void respond("deny")} disabled={busy}>

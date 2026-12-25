@@ -7,7 +7,7 @@ The [release workflow](../../.github/workflows/release.yml) makes a draft when a
 ## Repository setup
 
 - Protect `main` and restrict creation of `v*` tags to release operators. Block tag updates and deletion, including administrative bypasses. The workflow checks the tag against the reviewed commit at build, draft and publication time.
-- Configure the GitHub environment `desktop-release` with required reviewers, prevent self-review and allow deployment from version tags only. Naming the environment in YAML does not configure its protection rules. Confirm these settings before the first release.
+- Configure the GitHub environment `desktop-release` with the owner as the only required reviewer and allow deployment from version tags only. The owner may approve a release they started, so leave "Prevent self-review" off. Only the owner may create `v*` tags. Naming the environment in YAML does not configure its protection rules. Confirm these settings before the first release.
 - Keep signing and notarization credentials available only to trusted release jobs. Only the macOS packaging step receives Apple credentials. The Windows installer currently ships unsigned and requires a separate operator decision each time.
 
 ## Before you tag

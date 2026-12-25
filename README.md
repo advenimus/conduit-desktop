@@ -51,9 +51,9 @@ Install and sign in to [Claude Code or Codex](https://www.conduitdesktop.com/doc
 | --- | --- |
 | **Ask** | Review each tool call unless you already allowed it for this asset. |
 | **Ask for changes** | The agent can inspect sessions, open saved connections and record knowledge or memories. Running a terminal command asks first unless already allowed. |
-| **Full auto** | The agent can run commands and make changes on its own. Use this only where you accept that risk. |
+| **Full auto** | The agent can run commands and make changes on its own. Locked until you allow it in **Settings > Chats and agents**. Use this only where you accept that risk. |
 
-Even in **Full auto**, Conduit asks before an agent reveals a secret, deletes a saved credential or changes a schedule. Check **Tools > Agent activity** to see what was requested and how it was handled.
+Even in **Full auto**, Conduit asks before an agent runs a risky command such as `rm`, reveals a secret, deletes a saved credential or changes a schedule. Check **Tools > Agent activity** to see what was requested and how it was handled.
 
 - **[Saved chats](https://www.conduitdesktop.com/docs/ai/chats)** let you search, pin or rewind a conversation. Rewinding changes the conversation. Actions already taken on a server stay in effect.
 - **[Memory](https://www.conduitdesktop.com/docs/ai/memory)** keeps reusable notes in a vault. Review them in **Settings > Memory** or undo a change in the chat. Personal preferences can load from your unlocked memory home even if it’s outside the selected vaults. Choose **Don’t use memory** to skip them.

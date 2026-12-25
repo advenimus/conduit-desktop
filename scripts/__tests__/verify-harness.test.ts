@@ -397,6 +397,7 @@ describe('the trust suite', () => {
       ['ends-on-password-change', undefined],
       ['ends-on-lost-rights', undefined],
       ['ends-on-leaving-team', undefined],
+      ['owner-keeps-vaults-when-team-ends', undefined],
       ['ends-after-30-days-unused', false],
       ['sleep-gap-counted', false],
       ['close-to-tray-keeps-trusted-open', false],
@@ -405,6 +406,7 @@ describe('the trust suite', () => {
       ['admin-blocks-trust-ends', undefined],
       ['web-session-window-closed', false],
       ['agent-web-session-window-closed', false],
+      ['web-pages-run-no-xslt', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending)).toEqual([]);
   });
@@ -444,6 +446,7 @@ describe('the chats suite', () => {
       ['chat-sessions-in-chat-tab', false],
       ['thinking-inline', false],
       ['chats-named-after-first-message', false],
+      ['stays-fast-and-in-place', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

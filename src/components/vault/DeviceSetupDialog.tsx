@@ -8,6 +8,18 @@ import { errorText } from "../../lib/errorText";
 const NO_KEY_STORE_NOTE =
   "This computer has no system keyring, so Conduit keeps your team key only until it quits. You'll recover it again each time Conduit starts.";
 
+const NO_KEY_NOTE =
+  "Conduit got no key from this computer's secure storage at this start, so it keeps your team key only until it quits. A team key saved here earlier comes back when you quit Conduit and open it again.";
+
+const POLL_MS = 3000;
+
+/** What the waiting device says for each way its request can end without the key. */
+const REQUEST_ENDED: Record<string, string> = {
+  denied: "Request was denied by the other device",
+  expired: "This request ran out. Ask again.",
+  failed: "The other device's answer couldn't be opened. Ask again.",
+};
+
 interface DeviceSetupDialogProps {
   onComplete: () => void;
   onSkip: () => void;
@@ -22,6 +34,8 @@ type SetupMode =
   | "passphrase"       // Enter recovery passphrase
   | "device-auth"      // Request device authorization
   | "waiting"          // Waiting for device auth approval
+  | "compare"          // Key received → compare its safety number
+  | "mismatch"         // The safety numbers differ
   | "success"          // Setup complete
   | "error";           // Error occurred
 
@@ -43,18 +57,18 @@ export default function DeviceSetupDialog({
   const [generatedPassphrase, setGeneratedPassphrase] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [pollTimer, setPollTimer] = useState<ReturnType<typeof setInterval> | null>(null);
-  const [requestCode, setRequestCode] = useState<string | null>(null);
+  const [receivedNumber, setReceivedNumber] = useState<string | null>(null);
+  const [request, setRequest] = useState<{ requestId: string; code: string } | null>(null);
   // Tracks mode before error so "Back" returns to the right screen
   const [errorReturnMode, setErrorReturnMode] = useState<SetupMode>("first-time");
 
-  const [keyStoreProtects, setKeyStoreProtects] = useState(true);
+  const [keyStoreNote, setKeyStoreNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    invoke<{ usable: boolean } | undefined>("key_store_status")
+    invoke<{ usable: boolean; reason: string } | undefined>("key_store_status")
       .then((status) => {
-        if (!cancelled && status) setKeyStoreProtects(status.usable);
+        if (!cancelled && status && !status.usable) setKeyStoreNote(status.reason === "no-key" ? NO_KEY_NOTE : NO_KEY_STORE_NOTE);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -75,12 +89,39 @@ export default function DeviceSetupDialog({
     return () => { cancelled = true; };
   }, []);
 
-  // Clean up poll timer on unmount
+  const endRequest = (status: string) => {
+    setError(REQUEST_ENDED[status]);
+    setErrorReturnMode("choose");
+    setMode("error");
+  };
+
+  // Ask for the answer while waiting. A check that fails (offline) is tried again: the request
+  // runs out on this device by itself.
+  const requestId = request?.requestId;
   useEffect(() => {
+    if (mode !== "waiting" || !requestId) return;
+    let current = true;
+    const timer = setInterval(async () => {
+      let answer: { status: string; fingerprint?: string };
+      try {
+        answer = await invoke("device_auth_check", { requestId });
+      } catch {
+        return;
+      }
+      if (!current) return;
+      if (answer.status === "approved" && answer.fingerprint) {
+        setReceivedNumber(answer.fingerprint);
+        setError(null);
+        setMode("compare");
+      } else if (answer.status in REQUEST_ENDED) {
+        endRequest(answer.status);
+      }
+    }, POLL_MS);
     return () => {
-      if (pollTimer) clearInterval(pollTimer);
+      current = false;
+      clearInterval(timer);
     };
-  }, [pollTimer]);
+  }, [mode, requestId]);
 
   const handleGenerateKey = async () => {
     setMode("generating");
@@ -126,40 +167,8 @@ export default function DeviceSetupDialog({
     setLoading(true);
     setError(null);
     try {
-      const result = await invoke<{ requestId: string; code: string }>("device_auth_request");
-      setRequestCode(result.code);
+      setRequest(await invoke<{ requestId: string; code: string }>("device_auth_request"));
       setMode("waiting");
-
-      // Poll for approval
-      const timer = setInterval(async () => {
-        try {
-          const status = await invoke<{ status: string; success?: boolean }>(
-            "device_auth_check",
-            { requestId: result.requestId }
-          );
-
-          if (status.status === "approved") {
-            clearInterval(timer);
-            setPollTimer(null);
-            setMode("success");
-            setTimeout(onComplete, 1500);
-          } else if (status.status === "denied" || status.status === "expired") {
-            clearInterval(timer);
-            setPollTimer(null);
-            setError(
-              status.status === "denied"
-                ? "Request was denied by the other device"
-                : "Request expired. Please try again."
-            );
-            setErrorReturnMode("choose");
-            setMode("error");
-          }
-        } catch {
-          // Polling error — keep trying
-        }
-      }, 3000);
-
-      setPollTimer(timer);
     } catch (err) {
       setError(
         errorText(err, "Failed to create auth request")
@@ -171,11 +180,27 @@ export default function DeviceSetupDialog({
     }
   };
 
-  const handleCancel = () => {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      setPollTimer(null);
+  const handleCompared = async (matches: boolean) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { status } = await invoke<{ status: string }>("device_auth_confirm", { requestId, matches });
+      if (!matches) {
+        setMode("mismatch");
+      } else if (status in REQUEST_ENDED) {
+        endRequest(status);
+      } else {
+        setMode("success");
+        setTimeout(onComplete, 1500);
+      }
+    } catch (err) {
+      setError(errorText(err, "Failed to set up this device"));
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const handleCancel = () => {
     setMode("choose");
     setError(null);
   };
@@ -218,6 +243,20 @@ export default function DeviceSetupDialog({
           Recover
         </Button>
       </>
+    ) : mode === "compare" ? (
+      <>
+        <Button onClick={() => void handleCompared(false)} disabled={loading}>
+          It doesn&apos;t match
+        </Button>
+        <Button variant="primary" onClick={() => void handleCompared(true)} loading={loading}>
+          It matches, use it
+        </Button>
+      </>
+    ) : mode === "mismatch" ? (
+      <>
+        <Button onClick={handleCancel}>Back</Button>
+        {skip}
+      </>
     ) : mode === "error" ? (
       <>
         <Button onClick={handleErrorBack}>Back</Button>
@@ -243,9 +282,9 @@ export default function DeviceSetupDialog({
         </div>
       )}
 
-      {!keyStoreProtects && (mode === "first-time" || mode === "choose") && (
+      {keyStoreNote && (mode === "first-time" || mode === "choose") && (
         <Callout tone="warning" title="Kept only until Conduit quits">
-          {NO_KEY_STORE_NOTE}
+          {keyStoreNote}
         </Callout>
       )}
 
@@ -302,13 +341,32 @@ export default function DeviceSetupDialog({
             <p className="text-ink">Waiting for approval...</p>
             <p className="mt-1 text-meta text-ink-muted">Open Conduit on your other device and type this code</p>
           </div>
-          {requestCode && (
+          {request && (
             <p className="select-all font-mono text-title font-semibold text-ink" data-testid="device-auth-code">
-              {requestCode}
+              {request.code}
             </p>
           )}
           <Button onClick={handleCancel}>Cancel</Button>
         </div>
+      )}
+
+      {mode === "compare" && (
+        <>
+          <p>
+            Is this the safety number of your other device? Open Settings &gt; Team there and look under Your safety number. Use the key only if it is the same.
+          </p>
+          <p className="select-all py-2 text-center font-mono text-title font-semibold tabular-nums text-ink" data-testid="received-safety-number">
+            {receivedNumber}
+          </p>
+          <p className="text-meta text-ink-muted">No number there? Update Conduit on that device and look again.</p>
+          {error && <Callout tone="danger">{error}</Callout>}
+        </>
+      )}
+
+      {mode === "mismatch" && (
+        <Callout tone="danger" title="The safety numbers don't match">
+          Nothing was saved on this device. Check that both devices are signed in to the same account and ask again, or use your recovery passphrase. If the numbers still differ, contact support.
+        </Callout>
       )}
 
       {mode === "success" && (

@@ -28,7 +28,7 @@ function readOnCue(channel: "chat_saved_read" | "chat_saved_latest") {
 }
 
 // The chat as main numbers its events: 1 the message, 2-3 streamed text, 4 a tool call, 5 its result, 6-7 more text.
-const events: ChatEventEnvelope[] = [
+const events: (ChatEventEnvelope & { event: ChatEvent })[] = [
   { chatId: RUNNING, seq: 1, event: { type: "user_message", text: "check the backups" } },
   { chatId: RUNNING, seq: 2, event: { type: "text_delta", text: "Checking " } },
   { chatId: RUNNING, seq: 3, event: { type: "text_delta", text: "the NAS." } },
@@ -109,5 +109,80 @@ describe("opening a chat that runs here but is not held", () => {
     await act(() => opening);
     const agent = useChatStore.getState().transcript.messages[1];
     expect(agent.role === "agent" && agent.blocks.find((b) => b.kind === "tool")).toMatchObject({ images: [{ kind: "removed", reason: "gone" }] });
+  });
+});
+
+describe("opening a chat that ended and was continued", () => {
+  const lock: ChatEvent = { type: "paused", reason: "vault_locked", vault: { id: "v1", name: "Work", kind: "personal", path: null }, cause: "locked", closed: [] };
+  const cutOffBy = (end: ChatEvent): Read => {
+    const { events: before } = readUpTo(4);
+    return { ...readUpTo(4), events: [{ type: "conversation", id: "s1", model: null }, ...before, end], seq: 6 };
+  };
+
+  async function open(chat: Read, meanwhile: ChatEventEnvelope[] = []) {
+    const answer = readOnCue("chat_saved_read");
+    const opening = useChatStore.getState().openChat(RUNNING);
+    meanwhile.forEach(emit);
+    await answer({ chat });
+    await act(() => opening);
+    return useChatStore.getState();
+  }
+
+  it.each([
+    ["an end", { type: "ended" } as ChatEvent],
+    ["a vault lock", lock],
+  ])("takes messages when it runs here again after %s, the call it cut off still cut off", async (_what, end) => {
+    const shown = await open(cutOffBy(end));
+    expect(shown.transcript).toMatchObject({ ended: false, running: false });
+    expect(shown.paused).toBeNull();
+    expect(words(shown.transcript.messages)[1]).toBe("Checking the NAS.[terminal_execute:cut_off]");
+  });
+
+  it("takes messages after the window loads again", async () => {
+    invoke.mockImplementation(async () => undefined);
+    const answer = readOnCue("chat_saved_latest");
+    const loading = useChatStore.getState().loadSaved();
+    await act(async () => {});
+    await answer({ status: "saved", damaged: 0, chat: cutOffBy({ type: "ended" }) });
+    await act(() => loading);
+    expect(useChatStore.getState()).toMatchObject({ chatId: RUNNING, transcript: { ended: false } });
+  });
+
+  it("is still ended when it does not run here", async () => {
+    expect((await open({ ...cutOffBy({ type: "ended" }), live: false })).transcript.ended).toBe(true);
+  });
+
+  it("is ended when it ends again after the read was taken and before the read arrives", async () => {
+    const shown = await open(cutOffBy({ type: "ended" }), [{ chatId: RUNNING, seq: 7, event: { type: "ended" } }]);
+    expect(shown.transcript.ended).toBe(true);
+  });
+
+  it("opens when the phone continues it while it is read, whatever ended it just before", async () => {
+    const read = { ...cutOffBy({ type: "ended" }), events: cutOffBy({ type: "ended" }).events.slice(0, -1), seq: 5 };
+    const shown = await open(read, [
+      { chatId: RUNNING, seq: 6, event: lock },
+      { chatId: RUNNING, seq: 7, event: { type: "continued" } },
+    ]);
+    expect(shown.transcript.ended).toBe(false);
+    expect(shown.paused).toBeNull();
+  });
+
+  it("opens out of sight, so it takes messages when it is shown again, with no new read", async () => {
+    await open(readUpTo(5));
+    await act(() => useChatStore.getState().newChat());
+    emit({ chatId: RUNNING, seq: 6, event: { type: "ended" } });
+    emit({ chatId: RUNNING, seq: 7, event: { type: "continued" } });
+    invoke.mockClear();
+    await act(() => useChatStore.getState().openChat(RUNNING));
+    expect(useChatStore.getState().transcript.ended).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing but the chat list for a chat the window does not hold", () => {
+    const before = useChatStore.getState();
+    emit({ chatId: RUNNING, seq: 7, event: { type: "continued" } });
+    const after = useChatStore.getState();
+    expect([after.chatId, after.transcript, after.parked]).toEqual([before.chatId, before.transcript, before.parked]);
+    expect(after.activity).toBe(before.activity + 1);
   });
 });

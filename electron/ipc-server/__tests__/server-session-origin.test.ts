@@ -6,7 +6,7 @@ vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ ge
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 // These calls come from external agents, so the switch is on.
 // Full auto, so the external agent approval mode asks nothing here.
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }), fullAutoAllowed: () => true }));
 vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: async () => undefined }));
 
 const { handleRequest } = await import('../server.js');
@@ -37,6 +37,7 @@ function fakeState() {
   const selected = {
     isUnlocked: (): boolean => true,
     getFilePath: () => '/vaults/mine.conduit',
+    contentStamp: () => null,
     listEntries: () => ENTRIES,
     getEntry,
     getEntryMeta: getEntry,

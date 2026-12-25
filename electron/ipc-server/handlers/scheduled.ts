@@ -12,6 +12,7 @@ import { effortsFor, type ChatEffort } from '../../services/chats/chat-effort.js
 import { reachesVault, type VaultReach } from '../../services/chats/vault-reach.js';
 import { maskSecrets } from '../../services/secrets/inline-secrets.js';
 import type { ScheduleAction, ScheduleField, ScheduleInQuestion, ToolCallDetail } from '../../services/approval-queue.js';
+import { fullAutoAllowed } from '../../ipc/settings.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
 import { summaryCut } from '../request-detail.js';
 import { scheduleVaults, type ScheduleVaultOption } from '../schedule-vaults.js';
@@ -27,6 +28,8 @@ export interface ScheduledRequestDeps {
   /** The asking chat's vault reach; null outside any chat. */
   readonly reach: VaultReach | null;
   now(): number;
+  /** Whether the user allowed Full auto in Settings. */
+  fullAutoAllowed(): boolean;
 }
 
 /** The app's scheduled chats and open vaults, as a request from a chat with `reach` sees them. */
@@ -39,6 +42,7 @@ export function scheduledDeps(
     openVaults: () => state.openVaults.list().map((o) => ({ id: o.id, name: vaultNameOf(o) })),
     reach,
     now: () => Date.now(),
+    fullAutoAllowed: () => fullAutoAllowed(),
   };
 }
 
@@ -119,7 +123,7 @@ function setupOf(payload: Payload, current: ScheduledChatView | null, deps: Sche
   const kept = current?.reach.kind === 'chosen' ? current.reach.vaults : [];
   const nameOf = (id: string) => open.find((v) => v.id === id)?.name ?? kept.find((v) => v.id === id)?.name ?? null;
   try {
-    const setup = scheduledInput(raw, nameOf, deps.now());
+    const setup = scheduledInput(raw, nameOf, deps.now(), deps.fullAutoAllowed() || current?.approvalMode === 'full_auto');
     // An hours schedule keeps counting from when it was set unless the agent gives a new timing.
     return { ok: current !== null && payload.timing === undefined ? { ...setup, timing: current.timing } : setup };
   } catch (err) {

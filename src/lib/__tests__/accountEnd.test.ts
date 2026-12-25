@@ -12,6 +12,8 @@ const { useChatListUiStore } = await import("../../stores/chatListUiStore");
 const { useScheduledChatsStore } = await import("../../stores/scheduledChatsStore");
 const { useArticleTabsStore } = await import("../../stores/articleTabsStore");
 const { useTerminalChatStore } = await import("../../stores/terminalChatStore");
+const { useTeamStore } = await import("../../stores/teamStore");
+const { useVaultStore } = await import("../../stores/vaultStore");
 const { newTranscript } = await import("../chatEvents");
 const { followAccount } = await import("../accountEnd");
 
@@ -27,6 +29,8 @@ const initial = {
   scheduled: useScheduledChatsStore.getState(),
   articles: useArticleTabsStore.getState(),
   terminal: useTerminalChatStore.getState(),
+  team: useTeamStore.getState(),
+  vault: useVaultStore.getState(),
 };
 
 let stop = () => {};
@@ -38,6 +42,8 @@ beforeEach(() => {
   useScheduledChatsStore.setState(initial.scheduled, true);
   useArticleTabsStore.setState(initial.articles, true);
   useTerminalChatStore.setState(initial.terminal, true);
+  useTeamStore.setState(initial.team, true);
+  useVaultStore.setState(initial.vault, true);
   stop = followAccount();
 });
 afterEach(() => stop());
@@ -68,8 +74,10 @@ function aAtWork() {
   useChatListUiStore.getState().open({ kind: "rename", entry: { kind: "chat", chat: useChatListStore.getState().items[0] } as never });
   useScheduledChatsStore.setState({ items: [{ id: "s-1", name: "Nightly clinic check" } as never], saving: "saved" });
   useArticleTabsStore.getState().openTab("knowledge", { vaultId: "v-1", articleId: "art-1" });
+  useTeamStore.setState({ team: { id: "t-1", name: "Clinic" } as never, myRole: "admin", teamVaults: [{ id: "tv-1", name: "Clinic vault" } as never], members: [{ user_id: "a" } as never] });
   useTerminalChatStore.getState().start("claude");
   useTerminalChatStore.getState().attach(useTerminalChatStore.getState().openId!, "agent-term-1");
+  useVaultStore.setState({ autoConnectError: "Clinic team vault: not reachable" });
   return shelf;
 }
 
@@ -88,6 +96,8 @@ function expectNothingOfA() {
   expect(useScheduledChatsStore.getState().items).toEqual([]);
   expect(useArticleTabsStore.getState().byHost).toEqual({});
   expect(useTerminalChatStore.getState()).toMatchObject({ chats: [], openId: null });
+  expect(useTeamStore.getState()).toMatchObject({ team: null, myRole: null, teamVaults: [], members: [] });
+  expect(useVaultStore.getState().autoConnectError).toBeNull();
 }
 
 describe("when the signed-in account ends", () => {
@@ -108,6 +118,20 @@ describe("when the signed-in account ends", () => {
     chatDrafts("b").set("new", "b's own words");
     expect(chatDrafts("b").get("new")).toBe("b's own words");
     expect(shelf.get("new")).toBeUndefined();
+  });
+
+  it("drops the answers to what it asked about its team, when they come after it ended", async () => {
+    aAtWork();
+    const answers = new Map<string, (value: unknown) => void>();
+    invoke.mockImplementation(((channel: string) => new Promise((done) => answers.set(channel, done))) as never);
+    const { loadTeam, loadMembers, loadTeamVaults, checkInvitations, loadAuditLog } = useTeamStore.getState();
+    const asked = Promise.all([loadTeam(), loadMembers(), loadTeamVaults(), checkInvitations(), loadAuditLog()]);
+    useAuthStore.getState().handleAuthStateChanged(signedIn("b"));
+    for (const [channel, done] of answers) done(channel === "team_get" ? { id: "t-1" } : channel === "team_get_my_role" ? "admin" : [{ id: "of-a" }]);
+    expect((await asked)[4]).toBeNull();
+    invoke.mockImplementation(async () => undefined);
+    expect([...answers.keys()].sort()).toEqual(["team_audit_log", "team_check_invitations", "team_get", "team_get_members", "team_get_my_role", "team_vault_list"]);
+    expect(useTeamStore.getState()).toMatchObject({ team: null, myRole: null, members: [], teamVaults: [], pendingInvitations: [], isLoading: false });
   });
 
   it("keeps everything while the same account goes offline and back", () => {

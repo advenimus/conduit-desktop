@@ -20,6 +20,7 @@ function fakeVault(unlocked = true) {
   };
   return {
     isUnlocked: () => unlocked,
+    contentStamp: () => null,
     listEntries: () => Object.entries(rows).map(([id, r]) => ({ id, name: r.name, entry_type: r.entry_type, config: r.config, updated_at: '2026-01-01T00:00:00.000Z' })),
     getEntry: (id: string) => ({ password: rows[id].password, private_key: null }),
     getEntryMeta: (id: string) => {

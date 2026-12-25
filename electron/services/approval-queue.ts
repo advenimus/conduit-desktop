@@ -4,10 +4,11 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { currentCaller, currentChat, type Caller, type ChatRef } from './request-caller.js';
+import { currentCaller, currentChat, currentSession, type Caller, type ChatRef } from './request-caller.js';
 import { approvalNoter } from './action-log/action-context.js';
 import type { AnswerSource, AskedFacts } from './action-log/action-record.js';
 import type { ApprovalMode } from './ai/approval-mode.js';
+import type { ToolCallReason } from './chats/question-words.js';
 import type { VaultReach } from './chats/vault-reach.js';
 import type { ChatEffort } from './chats/chat-effort.js';
 import type { ScheduleTiming } from './scheduled/schedule-timing.js';
@@ -61,6 +62,9 @@ export interface TypeSecretDetail {
     readonly connection_type: string;
     readonly address: string | null;
   };
+  /** The text the secret is typed in, whole, with its ref in place of the value; `summary_cut` as on a tool call. Absent for a new connection. */
+  readonly summary?: string | null;
+  readonly summary_cut?: boolean;
 }
 
 export type QuestionDetail = RevealDetail | TypeSecretDetail | ToolCallDetail;
@@ -78,8 +82,7 @@ export interface ToolCallDetail {
   readonly summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   readonly schedule?: ScheduleInQuestion;
-  /** Why a call on a page always asks: a secret was typed into it and it may show it, or a script could still read one given to it. */
-  readonly reason?: PageReason;
+  readonly reason?: ToolCallReason;
 }
 
 /** Why a call on a web page always asks (question-words.ts says it in words). */
@@ -134,6 +137,8 @@ export type QuestionInput = Omit<Question, 'request_id' | 'choices' | 'chat' | '
   readonly chat_scope?: boolean;
   /** The asking chat; by default the chat whose request is being served, if any. */
   readonly chat?: ChatRef | null;
+  /** The open session the action goes into; by default the one the request being served acts in, if any. */
+  readonly acting_session?: string | null;
 };
 
 function choicesFor(input: QuestionInput): readonly Choice[] {
@@ -182,6 +187,7 @@ interface Waiting {
   readonly question: Question;
   readonly settle: (answer: Answer, by: AnswerSource) => void;
   readonly caller: Caller | null;
+  readonly session: string | null;
 }
 
 export class ApprovalQueue {
@@ -203,7 +209,7 @@ export class ApprovalQueue {
       note('deny', CONDUIT_ANSWER);
       return Promise.resolve({ choice: 'deny', note: ASKER_GONE_NOTE });
     }
-    const { chat_scope: _scope, chat, ...asked } = input;
+    const { chat_scope: _scope, chat, acting_session: session = currentSession(), ...asked } = input;
     const caller = currentCaller();
     const question: Question = { ...asked, chat: chat ?? currentChat(), choices: choicesFor(input), self_declared: caller === 'outside', request_id: randomUUID() };
     stopped?.addEventListener('abort', () => this.answer(question.request_id, { choice: 'deny', note: ASKER_GONE_NOTE }), { once: true });
@@ -212,7 +218,7 @@ export class ApprovalQueue {
         note(answer.choice, by);
         resolve(answer);
       };
-      this.waiting.set(question.request_id, { question, settle, caller });
+      this.waiting.set(question.request_id, { question, settle, caller, session });
       this.notifier?.asked(question);
     });
   }
@@ -249,6 +255,13 @@ export class ApprovalQueue {
   denyFromOutside(note: string | null): void {
     for (const [id, entry] of [...this.waiting]) {
       if (entry.caller === 'outside') this.answer(id, { choice: 'deny', note });
+    }
+  }
+
+  /** Denies what still waits to act in one open session, when the user takes it over. */
+  denyForSession(sessionId: string, note: string | null): void {
+    for (const [id, entry] of [...this.waiting]) {
+      if (entry.session === sessionId) this.answer(id, { choice: 'deny', note });
     }
   }
 

@@ -109,7 +109,8 @@ interface TeamStoreState {
   myRole: 'admin' | 'member' | null;
   pendingInvitations: TeamInvitation[];
   teamVaults: TeamVaultSummary[];
-  auditLog: AuditLogEntry[];
+  /** The last read of the team vaults failed: the list is what was known before, or empty. */
+  teamVaultsFailed: boolean;
   isLoading: boolean;
   error: string | null;
 
@@ -126,7 +127,8 @@ interface TeamStoreState {
   loadMembers: () => Promise<void>;
   checkInvitations: () => Promise<void>;
   loadTeamVaults: () => Promise<void>;
-  loadAuditLog: (params?: { teamVaultId?: string; actions?: string[]; limit?: number; offset?: number }) => Promise<void>;
+  /** One page of the audit log, or null when it could not be read. */
+  loadAuditLog: (params?: { teamVaultId?: string; actions?: string[]; limit?: number; offset?: number }) => Promise<AuditLogEntry[] | null>;
 
   // Invitation actions
   acceptInvitation: (invitationId: string) => Promise<void>;
@@ -153,13 +155,22 @@ interface TeamStoreState {
   reset: () => void;
 }
 
+export const TEAM_LOAD_ERROR = 'Failed to load team';
+
+/** Counts the resets: an answer asked for before one is about the account that ended, and is dropped. */
+let resets = 0;
+const askedNow = (): (() => boolean) => {
+  const asked = resets;
+  return () => asked === resets;
+};
+
 export const useTeamStore = create<TeamStoreState>((set, get) => ({
   team: null,
   members: [],
   myRole: null,
   pendingInvitations: [],
   teamVaults: [],
-  auditLog: [],
+  teamVaultsFailed: false,
   isLoading: false,
   error: null,
   myVaultRole: null,
@@ -167,58 +178,65 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
   permissionsUnconfigured: true,
 
   loadTeam: async () => {
+    const current = askedNow();
     try {
       set({ isLoading: true, error: null });
       const [team, myRole] = await Promise.all([
         invoke<Team | null>('team_get'),
         invoke<'admin' | 'member' | null>('team_get_my_role'),
       ]);
-      set({ team, myRole, isLoading: false });
+      if (current()) set({ team, myRole, isLoading: false });
     } catch (err) {
       console.error('[team] Failed to load team:', err);
-      set({ isLoading: false, error: 'Failed to load team' });
+      if (current()) set({ isLoading: false, error: TEAM_LOAD_ERROR });
     }
   },
 
   loadMembers: async () => {
+    const current = askedNow();
     try {
       const members = await invoke<TeamMember[]>('team_get_members');
-      set({ members });
+      if (current()) set({ members });
     } catch (err) {
       console.error('[team] Failed to load members:', err);
     }
   },
 
   checkInvitations: async () => {
+    const current = askedNow();
     try {
       const pendingInvitations = await invoke<TeamInvitation[]>('team_check_invitations');
-      set({ pendingInvitations });
+      if (current()) set({ pendingInvitations });
     } catch (err) {
       console.error('[team] Failed to check invitations:', err);
     }
   },
 
   loadTeamVaults: async () => {
+    const current = askedNow();
     try {
       const teamVaults = await invoke<TeamVaultSummary[]>('team_vault_list');
-      set({ teamVaults });
+      if (current()) set({ teamVaults, teamVaultsFailed: false });
     } catch (err) {
       console.error('[team] Failed to load team vaults:', err);
+      if (current()) set({ teamVaultsFailed: true });
     }
   },
 
   loadAuditLog: async (params) => {
     const { team } = get();
-    if (!team) return;
+    if (!team) return null;
 
+    const current = askedNow();
     try {
-      const auditLog = await invoke<AuditLogEntry[]>('team_audit_log', {
+      const page = await invoke<AuditLogEntry[]>('team_audit_log', {
         teamId: team.id,
         ...params,
       });
-      set({ auditLog });
+      return current() ? page : null;
     } catch (err) {
       console.error('[team] Failed to load audit log:', err);
+      return null;
     }
   },
 
@@ -242,6 +260,7 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
       const detail = errorText(err, ACCEPT_RETRY_TEXT);
       // Main sends the title as its own fallback when the route gave no text (network failure, timeout, 5xx).
       toast.error(ACCEPT_ERROR_TITLE, detail.replace(/\.$/, '') === ACCEPT_ERROR_TITLE ? ACCEPT_RETRY_TEXT : detail);
+      await get().checkInvitations();
     }
   },
 
@@ -254,22 +273,25 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
       });
     } catch (err) {
       console.error('[team] Failed to decline invitation:', err);
+      toast.error("Couldn't decline the invitation", errorText(err, 'Try again.'));
+      await get().checkInvitations();
     }
   },
 
   // ── Vault role ──────────────────────────────────────────────
 
   loadMyVaultRole: async (vaultId: string) => {
+    const current = askedNow();
     try {
       const members = await invoke<Array<{ user_id: string; role: string }>>('team_vault_list_members', { teamVaultId: vaultId });
       // Need current user ID — fetch from auth store indirectly via the returned list
       // The IPC returns all members; we find ourselves by checking auth
       const { user } = await import('./authStore').then(m => ({ user: m.useAuthStore.getState().user }));
       const me = members.find((m) => m.user_id === user?.id);
-      set({ myVaultRole: (me?.role as 'admin' | 'editor' | 'viewer') ?? null });
+      if (current()) set({ myVaultRole: (me?.role as 'admin' | 'editor' | 'viewer') ?? null });
     } catch (err) {
       console.error('[team] Failed to load vault role:', err);
-      set({ myVaultRole: null });
+      if (current()) set({ myVaultRole: null });
     }
   },
 
@@ -311,8 +333,10 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
   // ── Folder permissions ──────────────────────────────────────
 
   loadFolderPermissions: async (vaultId: string) => {
+    const current = askedNow();
     try {
       const perms = await invoke<FolderPermission[]>('team_vault_folder_permissions', { vaultId });
+      if (!current()) return;
       const map = new Map<string, 'admin' | 'editor' | 'viewer'>();
       for (const p of perms) {
         map.set(p.folder_id, p.role);
@@ -323,7 +347,7 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
       });
     } catch (err) {
       console.error('[team] Failed to load folder permissions:', err);
-      set({ folderPermissions: new Map(), permissionsUnconfigured: true });
+      if (current()) set({ folderPermissions: new Map(), permissionsUnconfigured: true });
     }
   },
 
@@ -358,18 +382,19 @@ export const useTeamStore = create<TeamStoreState>((set, get) => ({
       return await invoke<FolderPermission[]>('team_vault_list_folder_permissions', { vaultId, folderId });
     } catch (err) {
       console.error('[team] Failed to list folder permissions:', err);
-      return [];
+      throw err;
     }
   },
 
   reset: () => {
+    resets += 1;
     set({
       team: null,
       members: [],
       myRole: null,
       pendingInvitations: [],
       teamVaults: [],
-      auditLog: [],
+      teamVaultsFailed: false,
       isLoading: false,
       error: null,
       myVaultRole: null,

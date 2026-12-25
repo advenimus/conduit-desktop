@@ -4,7 +4,7 @@
 // after, the chat ends paused with nothing open on the vault and no agent turn started.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_IDLE_STOP_MS, ChatHost, type ProviderChat, type ProviderChatResume } from '../chat-host.js';
-import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import { ChatReaches } from '../chat-reach.js';
 import { ChatVaultActs } from '../chat-vault-acts.js';
 import { pauseChatsUsing, type VaultLockPauseDeps } from '../vault-lock-pause.js';
@@ -71,7 +71,7 @@ function setUp() {
       reaches,
       reopen: async (chatId) => {
         await reading;
-        return { point: POINT, saved: published.filter((p) => p.chatId === chatId).map((p) => p.event) };
+        return { point: POINT, saved: published.filter((p) => p.chatId === chatId).map((p) => p.event).filter(isSavedEvent) };
       },
     },
   );
@@ -202,5 +202,30 @@ describe('a vault lock while a quiet chat opens again', () => {
     expect(t.host.isOpen(chatId)).toBe(false);
     expect(t.reaches.of(chatId)).toBeNull();
     expect(t.resumed.map((c) => [c.closed, c.sent])).toEqual([[true, []]]);
+  });
+
+  it.each(['read', 'provider'] as const)('is not open from the moment it is paused or closed, while its %s still answers', async (step) => {
+    for (const stop of [(t: ReturnType<typeof setUp>) => t.lock(), (t: ReturnType<typeof setUp>, id: string) => t.host.close(id, 'archive')]) {
+      const t = setUp();
+      const chatId = await quiet(t);
+      const release = step === 'read' ? t.holdReads() : t.holdStarts();
+      const sent = t.host.send(chatId, 'And the logs');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.host.isOpen(chatId)).toBe(true);
+      stop(t, chatId);
+      expect(t.host.isOpen(chatId)).toBe(false);
+      expect(t.host.openChats()).toEqual([]);
+      release();
+      await expect(sent).rejects.toThrow();
+      expect(t.host.isOpen(chatId)).toBe(false);
+    }
+  });
+
+  it('does not say a quiet chat that opens again was continued: it never ended', async () => {
+    const t = setUp();
+    const chatId = await quiet(t);
+    await t.host.send(chatId, 'And the logs');
+    expect(t.resumed[0].sent).toEqual(['And the logs']);
+    expect(t.types()).not.toContain('continued');
   });
 });

@@ -7,6 +7,7 @@ import { ALLOW_ONCE_LABEL, DENY_LABEL } from "../../lib/approvalModes";
 import { showChat } from "../../lib/showChat";
 import { titleOf } from "../chat/ChatQuestionCard";
 import type { Question } from "../ai/ApprovalQuestionBody";
+import { isNewServer } from "../../../electron/services/chats/question-words";
 import { useChatTitles, type ChatListView } from "../../stores/chatListStore";
 
 type QuickAnswer = { choice: "once" } | { choice: "deny"; note: null };
@@ -73,7 +74,7 @@ function WaitingQuestion({ question }: { question: Question }) {
       <div className="flex min-w-0 flex-col">
         <div className="flex min-w-0 items-start gap-2">
           <p className="min-w-0 flex-1 break-words text-body font-semibold text-ink">{titleOf(question)}</p>
-          {always && <Tag tone="warning">Always asks</Tag>}
+          {always && <Tag tone="warning">{isNewServer(question.detail) ? "New server" : "Always asks"}</Tag>}
         </div>
         <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
           {askerLabel(question)}

@@ -9,9 +9,9 @@ import type { TableSpec } from '../../src/schema/types.ts';
 import { u, World } from './harness.ts';
 import { sel, upd } from './requests.ts';
 
-const PEOPLE = ['a1', 'a2', 'm1', 'v1', 'x', 'former', 'outsider', 'invitee'] as const;
+const PEOPLE = ['a1', 'a2', 'm1', 'v1', 'x', 'former', 'outsider', 'invitee', 'founder'] as const;
 
-/** Two teams, a vault in each, a former member left with a vault row, and rows of every table kind. */
+/** Two teams, a vault in each, a former member left with a vault row, a team that ended with its owner in one of its two vaults, and rows of every table kind. */
 async function richWorld(): Promise<World> {
   const w = await World.create();
   for (const p of PEOPLE) await w.mkUser(p, 'team');
@@ -31,6 +31,11 @@ async function richWorld(): Promise<World> {
   await w.addVaultMember('av', 'former', 'editor');
   await w.addVaultMember('ov', 'x', 'admin');
   await w.addVaultMember('ov', 'm1', 'viewer');
+  await w.mkTeam('ended', 'founder', 5, null);
+  await w.mkVault('ended', 'ev', 'founder');
+  await w.mkVault('ended', 'ew', 'x');
+  await w.addVaultMember('ev', 'founder', 'editor');
+  await w.addVaultMember('ev', 'former', 'admin');
 
   for (const [vault, admin, member] of [['av', 'a1', 'm1'], ['ov', 'x', 'm1']] as const) {
     const vid = u(`tv:${vault}`);
@@ -90,6 +95,9 @@ describe('reads are narrowed in the database before the row rules run', () => {
       }
     }
     expect(shownSomewhere).toBeGreaterThan(100);
+    expect(await ruleView(w, 'founder', tableSpec('teams'))).toEqual([u('team:ended')]);
+    expect(await ruleView(w, 'founder', tableSpec('team_vaults'))).toEqual([u('tv:ev')]);
+    expect(await ruleView(w, 'former', tableSpec('team_vaults'))).toEqual([]);
   });
 
   it('a caller\'s read loads only rows of their own vaults, and none from tables they cannot read', async () => {

@@ -80,7 +80,7 @@ function startChat(tapes: string[], mode: ApprovalMode = 'ask', effort: ChatEffo
   const tokens = new AgentSessionTokens();
   const queue = new ApprovalQueue();
   const passes = new ToolCallPasses();
-  const rules = new ChatApprovals();
+  const rules = new ChatApprovals(() => true);
   rules.begin('chat-1', mode, () => {});
   const events: ChatEvent[] = [];
   const seen: SDKMessage[] = [];

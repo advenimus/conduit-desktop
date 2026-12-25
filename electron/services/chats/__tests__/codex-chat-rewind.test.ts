@@ -12,7 +12,7 @@ import { CodexChats } from '../../ai/codex/codex-chats.js';
 import { ChatHost } from '../chat-host.js';
 import { codexChatFactory, codexChatResumer } from '../codex-chat-factory.js';
 import { resumePoint } from '../chat-record.js';
-import type { ChatEvent, ChatEventEnvelope } from '../chat-events.js';
+import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import { replyEnded } from '../../ai/codex/__tests__/codex-reply.js';
 import { createCodexStandIn, type CodexStandIn } from '../../ai/codex/__tests__/codex-stand-in.js';
 
@@ -60,7 +60,7 @@ function codexHost(s: CodexStandIn) {
   );
   cleanups.push(() => chats.dispose());
   cleanups.push(() => host.closeAll());
-  const events = (): ChatEvent[] => published.map((p) => p.event);
+  const events = (): ChatEvent[] => published.map((p) => p.event).filter(isSavedEvent);
   const ids = () => events().flatMap((e) => (e.type === 'user_message' && e.id ? [e.id] : []));
   const replies = () => events().filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text.trim());
   return { host, chats, events, ids, replies };

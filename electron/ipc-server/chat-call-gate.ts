@@ -8,6 +8,7 @@
  * approvals in this app (so nothing could ask the user), are refused.
  */
 
+import { answerCovers } from '../services/ai/answered-risk.js';
 import type { ToolClass } from '../services/ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../services/approval-queue.js';
 import { runInChat, type Caller, type ChatRef } from '../services/request-caller.js';
@@ -27,6 +28,10 @@ export interface ChatGateDeps {
     providerOf(token: unknown): ChatProvider | null;
   };
   readonly classOf: (request: GateRequest) => ToolClass;
+  /** The risky command the request runs, whole; null when it runs none. */
+  readonly riskyText: (request: GateRequest) => string | null;
+  /** What agents sent into the request's session so far, as a count. */
+  readonly inputs: (request: GateRequest) => number;
   /** The vault the request reaches, as a question names it; null when none is open. */
   readonly questionVault: () => QuestionVault | null;
   /** The session or entry the request acts on, by id. */
@@ -77,7 +82,7 @@ async function gateInChat(
   const vault = deps.questionVault();
   if (vault === null) return deps.lockedResponse();
   const toolClass = deps.classOf(request);
-  const passed: PassedRequest = { tool: requestTool(request.type), toolClass, vaultId: vault.id, targetId: deps.target(request) };
+  const passed: PassedRequest = { tool: requestTool(request.type), toolClass, vaultId: vault.id, targetId: deps.target(request), riskyText: deps.riskyText(request), inputs: deps.inputs(request) };
   const pass = deps.passes.coverOf(request.token, passed);
   if (pass) {
     noteApproval(pass.allowedBy ?? { kind: 'answer', choice: 'once' });
@@ -101,6 +106,8 @@ async function gateInChat(
   if (answer.choice === 'deny') return deniedResponse(detail.tool, answer.note);
   // The user allowed it for the vault the question named; another vault may be open by now.
   if (deps.questionVault()?.id !== vault.id) return deps.lockedResponse();
+  // The answer covers only the command the question showed, in the session as it was then.
+  if (!answerCovers(passed, { riskyText: deps.riskyText(request), inputs: deps.inputs(request) })) return gateInChat(request, chat, ctx, deps, next);
   if (answer.choice === 'asset_in_chat' && call.assetId !== null && call.toolClass !== 'always-ask') {
     deps.rules.allowAsset(chat.id, { vaultId: vault.id, assetId: call.assetId, toolClass: call.toolClass });
   }

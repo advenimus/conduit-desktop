@@ -120,6 +120,8 @@ describe("EntryTree rows", () => {
     expect(guides[0].className).toContain("group-focus-within/tree:opacity-100");
     expect(rowOf("Runbook").querySelector("[data-indent-guide]")).toBeNull();
     expect((container.firstElementChild as HTMLElement).className).toContain("group/tree");
+    // Hundreds of lines fading at once hold up the window as the pointer enters the tree.
+    for (const guide of guides) expect(guide.className).not.toMatch(/transition|duration|animate/);
   });
 
   it("marks the selected row with data-selected and the neutral selection", async () => {
@@ -625,5 +627,55 @@ describe("EntryTree move to", () => {
     expect((within(dialog).getByRole("button", { name: /Production/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: /Top level/ }));
     await waitFor(() => expect(moveFolders).toHaveBeenCalledWith(["f2"], null, undefined));
+  });
+});
+
+describe("EntryTree expanded rows across reloads", () => {
+  const REPLICA = { id: "e5", name: "web-01-replica", entry_type: "ssh", folder_id: null, parent_entry_id: "e1", sort_order: 0, is_favorite: false } as unknown as EntryMeta;
+  const NESTED = [...ENTRIES, REPLICA];
+
+  const savedExpanded = () =>
+    vi
+      .mocked(window.electron.invoke)
+      .mock.calls.filter(([cmd, args]) => cmd === "ui_state_set" && (args as { key: string }).key.startsWith("expanded-folders::"))
+      .map(([, args]) => (args as { value: string[] }).value);
+
+  const lastSaved = () => savedExpanded()[savedExpanded().length - 1];
+
+  // A start: the tree is up and has read what was open before the vault's lists arrive.
+  async function startThenLoad(expanded: string[], entries: EntryMeta[], folders: FolderData[]) {
+    setup({ expanded });
+    useEntryStore.setState({ entries: [], folders: [] });
+    render(<EntryTree />);
+    await act(async () => {});
+    act(() => useEntryStore.setState({ entries, folders: [...folders] }));
+  }
+
+  it("keeps an entry with nested entries open, and saves nothing less than was open", async () => {
+    await startThenLoad(["f1", "e1"], NESTED, FOLDERS);
+    expect(screen.getByText("web-01-replica")).toBeInTheDocument();
+    expect(rowOf("web-01").getAttribute("aria-expanded")).toBe("true");
+    act(() => useEntryStore.setState({ folders: [...FOLDERS] }));
+    expect(screen.getByText("web-01-replica")).toBeInTheDocument();
+    expect(savedExpanded()).toEqual([]);
+  });
+
+  it("forgets a deleted entry even when no folder changed", async () => {
+    await startThenLoad(["f1", "e1"], NESTED, FOLDERS);
+    act(() => useEntryStore.setState({ entries: NESTED.filter((e) => e.id !== "e1" && e.id !== "e5") }));
+    expect(lastSaved()).toEqual(["f1"]);
+  });
+
+  it("forgets a deleted folder and keeps the open entry", async () => {
+    await startThenLoad(["f2", "e1"], NESTED, FOLDERS);
+    act(() => useEntryStore.setState({ folders: FOLDERS.filter((f) => f.id !== "f2") }));
+    expect(lastSaved()).toEqual(["e1"]);
+  });
+
+  it("tidies a vault that has entries and no folders", async () => {
+    const flat = NESTED.map((e) => ({ ...e, folder_id: null }));
+    await startThenLoad(["gone", "e1"], flat, []);
+    expect(screen.getByText("web-01-replica")).toBeInTheDocument();
+    expect(lastSaved()).toEqual(["e1"]);
   });
 });

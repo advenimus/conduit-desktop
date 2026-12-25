@@ -8,10 +8,10 @@
 import crypto from 'node:crypto';
 
 /** PBKDF2 iteration count (OWASP 2023 recommendation) */
-const PBKDF2_ITERATIONS = 600_000;
+export const PBKDF2_ITERATIONS = 600_000;
 
 /** Derived key length for AES-256 (bytes) */
-const KEY_LEN = 32;
+export const KEY_LEN = 32;
 
 /** Salt length (bytes) */
 const SALT_LEN = 32;
@@ -53,6 +53,11 @@ export function encrypt(data: Buffer, key: Buffer): Buffer {
   return Buffer.concat([nonce, ciphertext, tag]);
 }
 
+/** The key does not open the data: a wrong key or damaged bytes, so the same two can only fail again. */
+export class CannotOpenError extends Error {
+  override readonly name = 'CannotOpenError';
+}
+
 /**
  * Decrypt data that was encrypted with `encrypt()`.
  *
@@ -60,7 +65,7 @@ export function encrypt(data: Buffer, key: Buffer): Buffer {
  */
 export function decrypt(encrypted: Buffer, key: Buffer): Buffer {
   if (encrypted.length < NONCE_LEN + TAG_LEN) {
-    throw new Error('Ciphertext too short');
+    throw new CannotOpenError('Ciphertext too short');
   }
 
   const nonce = encrypted.subarray(0, NONCE_LEN);
@@ -70,5 +75,12 @@ export function decrypt(encrypted: Buffer, key: Buffer): Buffer {
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce);
   decipher.setAuthTag(tag);
 
-  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+  const opened = decipher.update(ciphertext);
+  let rest: Buffer;
+  try {
+    rest = decipher.final();
+  } catch (err) {
+    throw new CannotOpenError((err as Error).message, { cause: err });
+  }
+  return Buffer.concat([opened, rest]);
 }

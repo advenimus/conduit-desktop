@@ -3,6 +3,7 @@ import { invoke } from "../lib/electron";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { disposeCommandEntry } from "../components/sessions/CommandView";
 import { isPinnedTab } from "../lib/dashboardSessions";
+import { keepSame } from "./keepSame";
 
 export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard" | "chat";
 export type ConnectionStatus = "connecting" | "connected" | "disconnected";
@@ -50,6 +51,14 @@ interface SessionState {
   // Async actions
   createLocalShell: (shellType?: string, cwd?: string) => Promise<string>;
   closeSession: (id: string) => Promise<void>;
+}
+
+/** The sessions with one changed; the state as it is when the change says what that session already holds. */
+function withSession(state: SessionState, id: string, change: (session: Session) => Partial<Session>): SessionState | Pick<SessionState, "sessions"> {
+  const session = state.sessions.find((s) => s.id === id);
+  if (!session) return state;
+  const next = keepSame(session, { ...session, ...change(session) });
+  return next === session ? state : { sessions: state.sessions.map((s) => (s === session ? next : s)) };
 }
 
 export const useSessionStore = create<SessionState>((set, get) => ({
@@ -107,28 +116,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set({ activeSessionId: id });
   },
 
-  updateSessionTitle: (id, title) =>
-    set((state) => ({
-      sessions: state.sessions.map((s) =>
-        s.id === id ? { ...s, title } : s
-      ),
-    })),
+  updateSessionTitle: (id, title) => set((state) => withSession(state, id, () => ({ title }))),
 
-  updateSessionStatus: (id, status, error) =>
-    set((state) => ({
-      sessions: state.sessions.map((s) =>
-        s.id === id ? { ...s, status, error: error ?? null } : s
-      ),
-    })),
+  updateSessionStatus: (id, status, error) => set((state) => withSession(state, id, () => ({ status, error: error ?? null }))),
 
-  updateSessionMetadata: (id, metadata) =>
-    set((state) => ({
-      sessions: state.sessions.map((s) =>
-        s.id === id
-          ? { ...s, metadata: { ...s.metadata, ...metadata } }
-          : s
-      ),
-    })),
+  updateSessionMetadata: (id, metadata) => set((state) => withSession(state, id, (s) => ({ metadata: { ...s.metadata, ...metadata } }))),
 
   reorderSession: (fromIndex, toIndex) =>
     set((state) => {

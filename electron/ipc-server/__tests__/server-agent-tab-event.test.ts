@@ -9,7 +9,7 @@ const window = { isDestroyed: () => false, webContents: { send: (channel: string
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => window }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
 vi.mock('../../services/rdp/engines/factory.js', () => ({ ensureFreeRdpReady: async () => undefined }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }), fullAutoAllowed: () => true }));
 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
@@ -58,7 +58,7 @@ function fakeState() {
       startReading: () => undefined,
       listSessions: (): string[] => [],
       isAgentTerminal: () => false,
-      write: (id: string) => ran.push(`write ${id}`),
+      sendKeys: async (id: string) => ran.push(`write ${id}`),
       readBuffer: (id: string) => {
         ran.push(`read ${id}`);
         return '';

@@ -1,9 +1,10 @@
-import { memo, type ComponentPropsWithoutRef } from "react";
+import { Fragment, memo, type ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import MarkdownImage from "../../markdown/MarkdownImage";
 import CodeBlockCopy from "../../chat/CodeBlockCopy";
 import { INLINE_CODE_CLASSES } from "../../markdown/inlineCodeClasses";
+import { markdownPieces } from "./markdownPieces";
 
 /** A wide table scrolls sideways in its own box; its cells break at spaces, not inside words. */
 function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
@@ -35,12 +36,24 @@ const TONES = {
   quiet: "text-ink-muted prose-strong:text-ink-secondary",
 } as const;
 
-/** Markdown from the agent; `quiet` draws it muted, for thinking. Parsed again only when its text changes, not on each part streamed into a later block. */
+const Piece = memo(function Piece({ text }: { text: string }) {
+  return <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>{text}</ReactMarkdown>;
+});
+
+/**
+ * Markdown from the agent; `quiet` draws it muted, for thinking. While its text arrives only the last piece is
+ * parsed again. The pieces sit side by side with a line break between, the same HTML as the text parsed whole.
+ */
 export default memo(function TextBlock({ content, quiet = false, className = "" }: { content: string; quiet?: boolean; className?: string }) {
   if (!content.trim()) return null;
   return (
     <div className={`${PROSE_CLASSES} ${TONES[quiet ? "quiet" : "normal"]} min-w-0 wrap-anywhere ${className}`}>
-      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>{content}</ReactMarkdown>
+      {markdownPieces(content).map((text, i) => (
+        <Fragment key={i}>
+          {i > 0 && "\n"}
+          <Piece text={text} />
+        </Fragment>
+      ))}
     </div>
   );
 });

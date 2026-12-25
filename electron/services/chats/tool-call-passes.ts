@@ -2,9 +2,11 @@
  * The tool calls of Conduit's own chats that the user allowed. A chat's MCP server sends its
  * requests with the chat's session token; the main process runs one only while a pass the user's
  * answer opened covers it: same chat, same vault, same asset, and the tool the user allowed or a
- * look request that tool makes on the way. A pass ends with the call's result, the turn or the chat.
+ * look request that tool makes on the way. A risky command runs only under a pass for that exact
+ * text, and while no agent sent anything else into the session. A pass ends with the call's result, the turn or the chat.
  */
 
+import { answerCovers } from '../ai/answered-risk.js';
 import type { ToolClass } from '../ai/tool-classes.js';
 import type { ChatRef } from '../request-caller.js';
 import type { NotedApproval } from '../action-log/action-record.js';
@@ -20,6 +22,10 @@ export interface ToolCallPass {
   readonly vaultId: string;
   /** The session or entry the call acts on, by id; null when it names none. */
   readonly targetId: string | null;
+  /** The risky command the user allowed, whole. Absent or null: the call runs none, so the pass covers none. */
+  readonly riskyText?: string | null;
+  /** What agents had sent into the session when the user was asked. Absent: a yes to a risky command ends with the next input. */
+  readonly inputs?: number;
   /** What opened the pass, for the action log: the chat's mode, or the user's answer. Absent: an answer of Once. */
   readonly allowedBy?: NotedApproval;
 }
@@ -31,6 +37,10 @@ export interface PassedRequest {
   readonly toolClass: ToolClass;
   readonly vaultId: string | null;
   readonly targetId: string | null;
+  /** The risky command the request runs, whole; null when it runs none. */
+  readonly riskyText: string | null;
+  /** What agents sent into the session so far, as a count. */
+  readonly inputs: number;
 }
 
 /** Tools whose change goes out as another tool's request. */
@@ -43,7 +53,8 @@ function sameTool(pass: ToolCallPass, request: PassedRequest): boolean {
 export function passCovers(pass: ToolCallPass, request: PassedRequest): boolean {
   if (request.vaultId !== pass.vaultId) return false;
   if (request.targetId !== null && request.targetId !== pass.targetId) return false;
-  return sameTool(pass, request) || request.toolClass === 'look';
+  if (request.toolClass === 'look') return true;
+  return sameTool(pass, request) && answerCovers({ riskyText: pass.riskyText ?? null, inputs: pass.inputs ?? 0 }, request);
 }
 
 /** The passes of one chat; `release` when the chat ends. */

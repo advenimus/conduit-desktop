@@ -22,7 +22,7 @@ import { pairedPhoneTakesNoDeviceSlot, pairTheStandInRemote, pairTwoComputersAtO
 import { hostReconnectsAfterADrop, noHandTakeover, readAChatAndSend, startAChatWithModeAndReach } from '../lib/pairing-chat-scenarios.mjs';
 import { removeFromAnotherDevice, removeFromTheHost } from '../lib/pairing-remove-scenarios.mjs';
 import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, revealGoesToTheAgent } from '../lib/pairing-approval-scenarios.mjs';
-import { rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
+import { fullAutoLockFromTheRemote, rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
 import { pickModelEffortModeAndReach } from '../lib/pairing-picker-scenarios.mjs';
 import { chatActionsFromTheRemote } from '../lib/pairing-chat-action-scenarios.mjs';
 import { phoneChatNamedAfterFirstMessage } from '../lib/pairing-chat-name-scenarios.mjs';
@@ -332,6 +332,12 @@ export default {
       title: 'The remote lists scheduled chats, pauses, resumes and runs one now, and cannot create or change a schedule',
       needsBackend: true,
       run: scheduledChatsFromTheRemote,
+    },
+    {
+      id: 'full-auto-lock-from-the-remote',
+      title: 'While Full auto is locked the remote is offered the other two modes and can neither pick nor allow it; allowed at the host it can, and locked again it cannot at once',
+      needsBackend: true,
+      run: fullAutoLockFromTheRemote,
     },
     {
       id: 'host-needs-unlock-after-restart',

@@ -30,7 +30,10 @@ function StoreNotices({ data, onStartOver }: { data: AgentActivityResponse; onSt
   return (
     <>
       {data.status === "not_saved" && (
-        <Callout tone="warning">This computer's secure storage is not available, so activity shows here only until Conduit quits.</Callout>
+        <Callout tone="warning">
+          This computer's secure storage is not available, so new activity shows here only until Conduit quits. Activity
+          saved earlier is not lost, and opening Conduit again may bring it back.
+        </Callout>
       )}
       {data.status === "unreadable" && (
         <Callout tone="warning">
@@ -50,8 +53,8 @@ function StoreNotices({ data, onStartOver }: { data: AgentActivityResponse; onSt
   );
 }
 
-/** Every action AI agents and paired phones took with Conduit's tools on this computer (docs/FEATURES.md, Agent activity). */
-export default function AgentActivityView() {
+/** Every action AI agents and paired phones took with Conduit's tools on this computer (docs/FEATURES.md, Agent activity). `active`: its tab is the open one of its pane. */
+export default function AgentActivityView({ active = true }: { active?: boolean }) {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // An action stays open only while the vaults unlocked when it was picked still are.
   const unlocked = useUnlockedVaults();
@@ -60,7 +63,7 @@ export default function AgentActivityView() {
   const setSelected = (record: ActivityRecord | null) => setPicked(record ? { record, unlocked } : null);
   const search = useSettled(filters.search, SEARCH_WAIT_MS);
   const query = useMemo(() => queryOf({ ...filters, search }), [filters, search]);
-  const { data, items, loading, error, hasMore, showOlder, reload } = useAgentActivity(query);
+  const { data, items, loading, error, hasMore, showOlder, reload } = useAgentActivity(query, active);
   const page = data?.page;
 
   const startOver = async () => {

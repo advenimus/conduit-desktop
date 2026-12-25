@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }) }));
 
 const { handleRequest } = await import('../server.js');
 const { OpenVaultRegistry } = await import('../../services/open-vaults.js');
@@ -17,6 +17,7 @@ const { conduitChatToken } = await import('./conduit-chat-token.js');
 const { toolCallPasses } = await import('../../services/chats/tool-call-passes.js');
 const { chatReaches } = await import('../../services/chats/chat-reach.js');
 const { chatApprovals } = await import('../../services/chats/chat-approvals.js');
+chatApprovals.followFullAutoSetting(() => true);
 const { resetSessionClaimsForTest } = await import('../agent-sessions.js');
 const { ApprovalQueue } = await import('../../services/approval-queue.js');
 
@@ -29,6 +30,7 @@ function vaultOf(file: string, entries: { id: string; name: string }[]) {
   return {
     isUnlocked: () => true,
     getFilePath: () => file,
+    contentStamp: () => null,
     listEntries: () => full,
     getEntryMeta: (id: string) => {
       const entry = full.find((e) => e.id === id);
@@ -59,7 +61,7 @@ function fakeState() {
       listSessions: (): string[] => [],
       isAgentTerminal: () => false,
       isConnected: () => true,
-      write: (id: string) => ran.push(`write ${id}`),
+      sendKeys: async (id: string) => ran.push(`write ${id}`),
     },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },

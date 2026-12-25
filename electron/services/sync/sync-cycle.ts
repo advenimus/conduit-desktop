@@ -28,9 +28,17 @@ export interface MissingEpisode {
   readonly sinceMs: number;
 }
 
+/** A synced S and the SHA-256 of the bytes it was loaded from. */
+export interface LoadedShared {
+  readonly sha256: string;
+  readonly cls: Extract<SharedClass, { kind: 'synced' }>;
+}
+
 /** Mutable per-engine memory the cycle reads and updates (owned by SyncEngine). */
 export interface CycleMemory {
   lastShared: SharedSnapshot | null;
+  /** S as last loaded, for a cycle that reads the same bytes again; stopping the engine (a lock does) drops it. */
+  loadedShared: LoadedShared | null;
   /** The missing episode whose folder was already searched (rebind or prompt); null once S is read. */
   missingProbed: MissingEpisode | null;
   /** Local operations since the last successful publish ("N changes not yet synced"). */
@@ -207,14 +215,24 @@ async function absorbAndPublish(env: CycleEnv, snap: SharedSnapshot, cls: Extrac
   return publishOrBlock(env, { ...target, repairSha: merged.repairDue ? snap.sha256 : null });
 }
 
+/** Only a synced S is kept: an unreadable one may load on the next try, and every other kind ends in a prompt. */
+function loadShared(env: CycleEnv, snap: SharedSnapshot): SharedClass {
+  const { lineageId } = env.deps.replica;
+  const loaded = env.memory.loadedShared;
+  if (loaded !== null && loaded.sha256 === snap.sha256 && loaded.cls.file.state.lineageId === lineageId) return loaded.cls;
+  const cls = env.deps.shared.classify(snap, { lineageId });
+  env.memory.loadedShared = cls.kind === 'synced' ? { sha256: snap.sha256, cls } : null;
+  return cls;
+}
+
 /** One read-classify-merge-publish attempt (spec 5.6). */
 async function attempt(env: CycleEnv): Promise<Attempt> {
-  const { replica, shared, status, session } = env.deps;
+  const { status, session } = env.deps;
   const read = await readStep(env);
   if (read.kind === 'again') return AGAIN;
   if (read.kind === 'done') return done(read.outcome);
   const snap = read.snapshot;
-  const cls = shared.classify(snap, { lineageId: replica.lineageId });
+  const cls = loadShared(env, snap);
   if (cls.kind === 'unreadable') {
     const torn = await tornStep(env, snap);
     if (torn.kind === 'retry') return done(torn.outcome);

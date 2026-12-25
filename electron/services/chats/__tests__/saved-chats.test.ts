@@ -199,6 +199,89 @@ describe('the saved chats store', () => {
     expect(await store.list(OWNER)).toEqual({ chats: [], damaged: 1 });
   });
 
+  it.each([
+    ['one', CHAT, OTHER_CHAT],
+    ['other', OTHER_CHAT, CHAT],
+  ])('lists, reads and saves its chats when the file of the %s cannot be read, and counts that one', async (_which, broken, fine) => {
+    const before = open();
+    await saved(before, [hello], broken);
+    await saved(before, [hello], fine);
+    fs.chmodSync(chatFile(broken), 0o000);
+    const store = open();
+    expect(await store.status()).toBe('saved');
+    expect(await store.list(OWNER)).toMatchObject({ chats: [{ header: header(fine) }], damaged: 1 });
+    expect(await store.some((chat) => chat.header.chatId === fine)).toBe(true);
+    await saved(store, [reply], fine);
+    expect((await open().read(fine, OWNER))?.events).toEqual([hello, reply]);
+  });
+
+  it('keeps chats until the app quits when no chat file can be read, so none is written under a key that may not be theirs', async () => {
+    await saved(open(), [hello]);
+    fs.chmodSync(chatFile(), 0o000);
+    expect(await open().status()).toBe('not_saved');
+  });
+
+  describe('who a chat belongs to', () => {
+    const wholeReads = () => {
+      const readFile = vi.spyOn(fs, 'readFileSync');
+      return () => readFile.mock.calls.filter(([file]) => String(file).endsWith('.chat')).length;
+    };
+
+    it('is told without reading the whole chat', async () => {
+      await saved(open(), [hello, reply, done]);
+      const store = open();
+      const reads = wholeReads();
+      expect(await store.mark(CHAT, OWNER, { pinned: true })).toMatchObject({ pinned: true });
+      expect(await store.remove(CHAT, OWNER)).toBe(true);
+      expect(reads()).toBe(0);
+    });
+
+    it('is the account its first line names, and no other', async () => {
+      await saved(open(), [hello]);
+      await saved(open(), [hello], OTHER_CHAT, null);
+      const store = open();
+      expect([await store.sees(CHAT, OWNER), await store.sees(CHAT, 'user-2'), await store.sees(CHAT, null)]).toEqual([true, false, false]);
+      expect([await store.sees(OTHER_CHAT, null), await store.sees(OTHER_CHAT, OWNER)]).toEqual([true, false]);
+    });
+
+    it.each([
+      ['damaged', ([first, ...rest]: string[]) => [`${first.slice(0, 10)}AAAA${first.slice(14)}`, ...rest]],
+      ['missing', ([, ...rest]: string[]) => rest],
+      ['cut short', ([first]: string[]) => [first.slice(0, -20)]],
+      ['not the first any more', ([first, ...rest]: string[]) => [...rest.slice(0, -1), first, '']],
+      ['from another chat', (lines: string[], other: string[]) => [other[0], ...lines.slice(1)]],
+      ['empty, as is the file', () => []],
+    ])('is nobody when its first line is %s: nothing marks or deletes the chat', async (_what, change) => {
+      await saved(open(), [hello, reply]);
+      await saved(open(), [hello], OTHER_CHAT);
+      const linesOf = (chatId: string) => fs.readFileSync(chatFile(chatId), 'utf8').split('\n');
+      fs.writeFileSync(chatFile(), change(linesOf(CHAT), linesOf(OTHER_CHAT)).join('\n'));
+      const before = fs.readFileSync(chatFile());
+      const store = open();
+      expect(await store.sees(CHAT, OWNER)).toBe(false);
+      expect(await store.mark(CHAT, OWNER, { pinned: true })).toBeNull();
+      expect(await store.remove(CHAT, OWNER)).toBe(false);
+      expect(fs.readFileSync(chatFile())).toEqual(before);
+    });
+
+    it('is nobody for a chat that is not there, was deleted, or has an id it refuses', async () => {
+      const store = open();
+      await saved(store, [hello]);
+      expect(await store.sees(OTHER_CHAT, OWNER)).toBe(false);
+      expect(await store.sees(`../saved/${CHAT}`, OWNER)).toBe(false);
+      await store.remove(CHAT, OWNER);
+      expect(await store.sees(CHAT, OWNER)).toBe(false);
+    });
+
+    it('is told for a chat kept only in memory, and for none whose key does not open', async () => {
+      await saved(open(), [hello]);
+      usable = false;
+      const store = open();
+      await saved(store, [hello], OTHER_CHAT);
+      expect([await store.sees(OTHER_CHAT, OWNER), await store.sees(OTHER_CHAT, 'user-2'), await store.sees(CHAT, OWNER)]).toEqual([true, false, false]);
+    });
+  });
+
   it('re-seals its key when the OS store moved to a new key', async () => {
     await saved(open(), [hello]);
     secureStore.rotate();

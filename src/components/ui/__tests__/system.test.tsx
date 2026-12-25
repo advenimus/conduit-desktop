@@ -427,7 +427,9 @@ describe("StatusDot and StatusText", () => {
     render(<StatusText spinner>Running</StatusText>);
     const svg = screen.getByText("Running").querySelector("svg")!;
     expect(svg.getAttribute("width")).toBe("16");
-    expect(classes(svg)).toEqual(expect.arrayContaining(["animate-spin", "motion-reduce:animate-none"]));
+    const turning = svg.closest(".animate-spin");
+    expect(turning).toBeInstanceOf(HTMLElement);
+    expect(turning).toHaveClass("motion-reduce:animate-none");
   });
 });
 

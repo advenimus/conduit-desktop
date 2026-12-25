@@ -4,10 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
 
 const invoke = vi.hoisted(() => vi.fn());
+const listeners = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
 vi.mock("../../../lib/electron", () => ({
   invoke,
   listen: vi.fn(async () => () => undefined),
-  listenSync: vi.fn(() => () => undefined),
+  listenSync: vi.fn((channel: string, handler: (e: { payload: unknown }) => void) => {
+    listeners.set(channel, handler);
+    return () => listeners.delete(channel);
+  }),
 }));
 
 import ChatView from "../ChatView";
@@ -23,7 +27,11 @@ function savedChat(events: ChatEvent[]) {
     if (channel === "chat_continue") await new Promise<void>((resolve) => (continued = resolve));
     return undefined;
   });
-  return () => act(async () => continued());
+  return () =>
+    act(async () => {
+      listeners.get("chat:event")!({ payload: { chatId: SAVED_ID, event: { type: "continued" } } });
+      continued();
+    });
 }
 
 const continues = () => invoke.mock.calls.filter(([c]) => c === "chat_continue");

@@ -23,7 +23,8 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `ends-on-sign-out` | runs | Signing out ends trust for every vault on this computer, the locked one too; each record named the signed-in account. Needs the local Appwrite. |
 | `ends-on-password-change` | runs | A change on A ends A's trust at once (the vault stays open); B ends its trust as soon as sync learns of the change, with no one asking. Needs the local Appwrite. |
 | `ends-on-lost-rights` | runs | Releasing a vault ends its trust; another account's vault ends trust when the grace ends. Needs the local Appwrite. |
-| `ends-on-leaving-team` | runs | A trusted team vault stays open with the window closed and a fresh read keeps its trust; when the team admin removes the member from the team, the member's next read of the team rows no longer lists the vault, so its trust ends and it locks. Needs the local Appwrite. |
+| `ends-on-leaving-team` | runs | A trusted team vault stays open with the window closed and a fresh read keeps its trust; when the server removes the member from the team, the member's next read of the team rows no longer lists the vault, so its trust ends and it locks. Needs the local Appwrite. |
+| `owner-keeps-vaults-when-team-ends` | runs | A colleague makes two team vaults and shares one with the team's owner; the team then ends with the website's own calls. After a restart the owner still has the shared vault, as its admin, opens it from the vault menu, reads a saved password and saves a change to the server, but cannot open the other vault; the colleague is listed neither, cannot open them and gets none of their rows from the server. With a new plan on the team the vault is still there, opens and holds the change. Needs the local Appwrite. |
 | `ends-after-30-days-unused` | runs | 29 days unused keep trust; an agent's tool call starts the 30 days again; 30 days unused end it, the badge says Not trusted and the vault stays open with the window showing. |
 | `sleep-gap-counted` | runs | An 8 hour sleep keeps trust; waking after 30 days asleep ends it with no one asking. |
 | `close-to-tray-keeps-trusted-open` | runs | Closing the window keeps a trusted vault open for agents and locks an untrusted one; the window reopens with no unlock. |
@@ -32,6 +33,7 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `admin-blocks-trust-ends` | runs | A trusted team vault stays open with the window closed; when the team admin turns Agent trust off, the member's trust ends, the badge goes, and the vault locks the next time the window closes. Needs the local Appwrite. |
 | `web-session-window-closed` | runs | A web page the user opened keeps running, and is read and screenshotted, with the window closed to the tray; reopening shows the same page live. |
 | `agent-web-session-window-closed` | runs | An outside agent lists, reads and screenshots a web session opened from a trusted vault's web entry with the window closed to the tray: the vault stays open, the page waits in the hidden session host at full speed, and reopening shows the same page live. |
+| `web-pages-run-no-xslt` | runs | No web page runs XSLT in the app's own browser, from a script, a stylesheet instruction or a public alert document, alone or in a frame from another site. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario

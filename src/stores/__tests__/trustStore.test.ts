@@ -2,13 +2,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VAULT_TRUST_CHANGED_EVENT, trustedVault, useTrustStore, watchTrust, type TrustedVault } from "../trustStore";
 
+const warned = vi.hoisted(() => vi.fn());
+vi.mock("../../components/common/Toast", () => ({ toast: { warning: warned } }));
+
 const HOME: TrustedVault = { vaultId: "lin-home", kind: "personal", path: "/v/Home.conduit", grantedAt: 1, accountId: null, usedAt: null };
+let note: { title: string; message: string } | null;
 const pushed = new Map<string, (payload: unknown) => void>();
 let invoke: ReturnType<typeof vi.fn<(channel: string, args?: unknown) => Promise<unknown>>>;
 
 beforeEach(() => {
   pushed.clear();
-  invoke = vi.fn(async (channel: string) => (channel === "vault_trust_list" || channel === "vault_trust_grant" ? [HOME] : []));
+  warned.mockClear();
+  note = null;
+  invoke = vi.fn(async (channel: string) => (channel === "agent_rules_note_take" ? note : channel === "vault_trust_list" || channel === "vault_trust_grant" ? [HOME] : []));
   const on = vi.fn((channel: string, cb: (payload: unknown) => void) => {
     pushed.set(channel, cb);
     return () => pushed.delete(channel);
@@ -37,6 +43,17 @@ describe("trust store", () => {
     await useTrustStore.getState().remove("lin-home");
     expect(invoke).toHaveBeenCalledWith("vault_trust_remove", { vaultId: "lin-home" });
     expect(useTrustStore.getState().trusted).toEqual([]);
+  });
+
+  it("shows main's note when a change of trust lasts only until Conduit quits, and nothing otherwise", async () => {
+    await useTrustStore.getState().grant("lin-home", "pw");
+    await useTrustStore.getState().remove("lin-home");
+    expect(warned).not.toHaveBeenCalled();
+    note = { title: "Agent settings last until Conduit quits", message: "Check them." };
+    await useTrustStore.getState().grant("lin-home", "pw");
+    expect(warned.mock.calls).toEqual([[note.title, { message: note.message, persistent: true }]]);
+    await useTrustStore.getState().remove("lin-home");
+    expect(warned).toHaveBeenCalledTimes(2);
   });
 
   it("asks about one vault at a time", () => {

@@ -1,13 +1,14 @@
 import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
 import { ActionText } from "./ActionText";
 import { InlineCode, cx } from "../ui";
-import { SECRET_REASON_WHY } from "../../../electron/services/chats/question-words";
+import { reasonWhy, type ToolCallReason } from "../../../electron/services/chats/question-words";
 import type { ShownReason } from "../../../electron/services/secrets/shown-reason";
 import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 const WELL = "rounded-md bg-well px-3 py-2";
 const LABEL = "text-meta text-ink-muted";
 const WHY = "text-meta text-ink-muted";
+const ALWAYS_ASKS = "This action always asks, in every approval mode.";
 
 export type Choice = "once" | "asset_in_chat" | "deny";
 
@@ -37,6 +38,9 @@ export interface TypeSecretDetail {
   reason?: ShownReason;
   secrets: SecretInQuestion[];
   destination: { kind: "session" | "new_connection"; name: string; connection_type: string; address: string | null };
+  /** The text the secret is typed in, whole, with its ref in place of the value. */
+  summary?: string | null;
+  summary_cut?: boolean;
 }
 
 /** An external agent's tool call that the external agent approval mode asks about. */
@@ -51,8 +55,7 @@ export interface ToolCallDetail {
   summary_cut?: boolean;
   /** The scheduled chat a call creates, changes or deletes, as it would be after the call. */
   schedule?: ScheduleInQuestion;
-  /** Why a call on a page always asks: a secret was typed into it and it may show it, or a script could still read one given to it. */
-  reason?: "page_has_secret" | "page_given_secret";
+  reason?: ToolCallReason;
 }
 
 /** A question from the main process's approval queue (electron/services/approval-queue.ts). */
@@ -136,10 +139,16 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
             <p className="break-all text-meta text-ink-secondary allow-select">{destination.address}</p>
           )}
         </div>
+        {detail.summary && (
+          <div>
+            <p className={LABEL}>What it would type</p>
+            <ActionText summary={detail.summary} cut={detail.summary_cut} className="text-meta text-ink" />
+          </div>
+        )}
       </div>
       <p className={WHY}>
         {detail.reason
-          ? SECRET_REASON_WHY[detail.reason]
+          ? (reasonWhy(detail.reason) ?? ALWAYS_ASKS)
           : "Secrets are typed without asking only into the asset they belong to. Whoever controls this destination, including the agent, could read what is typed there."}
       </p>
     </>
@@ -156,7 +165,7 @@ function ScheduleCallBody({ question, schedule }: { question: Question; schedule
       <dl className={cx(WELL, "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-meta")}>
         <ScheduleRows schedule={schedule} />
       </dl>
-      <p className={WHY}>This action always asks, in every approval mode.</p>
+      <p className={WHY}>{ALWAYS_ASKS}</p>
     </>
   );
 }
@@ -183,9 +192,9 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
       )}
       <p className={WHY}>
         {detail.reason
-          ? SECRET_REASON_WHY[detail.reason]
+          ? (reasonWhy(detail.reason) ?? ALWAYS_ASKS)
           : question.kind === "always_ask"
-            ? "This action always asks, in every approval mode."
+            ? ALWAYS_ASKS
             : `The external agent approval mode asks before this action. You can change the mode in ${EXTERNAL_AGENTS_PLACE}.`}
       </p>
     </>

@@ -63,6 +63,17 @@ describe("pane tab bars (spec 3.4)", () => {
   });
 });
 
+describe("the turning spinner", () => {
+  it("turns in 30 steps a second, not once for every frame of the screen, and stands still for reduced motion", () => {
+    expect(declsOf(".animate-spin")).toEqual({ animation: "var(--animate-spin)" });
+    expect(declsOf(":root")["--animate-spin"] ?? declsOf(":host")["--animate-spin"]).toBe("spin 1s steps(30) infinite");
+    const turns: string[] = [];
+    root.walkAtRules("keyframes", (frames) => void (frames.params === "spin" && turns.push(frames.toString().replace(/\s+/g, " "))));
+    expect(turns).toEqual(["@keyframes spin { to { transform: rotate(360deg); } }"]);
+    expect(root.toString()).toMatch(/\.motion-reduce\\:animate-none\s*\{\s*@media \(prefers-reduced-motion: reduce\)\s*\{\s*animation: none/);
+  });
+});
+
 describe("resize handles (spec 3.5 to 3.7)", () => {
   const sash = readRepoFile("src", "styles", "components", "sash.css");
 
@@ -91,14 +102,27 @@ describe("unified title bar (macOS)", () => {
   const css = readRepoFile("src", "styles", "components", "titlebar.css");
 
   it("the bars move the window and their controls stay clickable", () => {
-    expect(css).toMatch(/\[data-titlebar="inset"\] :is\(\[data-cv-titlebar\], \[data-cv-top-banners\] > \*\) \{ -webkit-app-region: drag; app-region: drag; \}/);
+    expect(css).toMatch(/\[data-titlebar="inset"\] :is\(\[data-cv-titlebar\], \[data-cv-top-banner\]\) \{ -webkit-app-region: drag; app-region: drag; \}/);
     expect(css).toMatch(/:is\(button, a, input, select, textarea, \[role="button"\], \[role="menu"\], \[draggable="true"\], \.cv-tab\) \{ -webkit-app-region: no-drag;/);
   });
 
   it("drag regions step aside under dialogs and tab drags", () => {
-    expect(css).toContain(':has([data-dialog-content])');
-    expect(css).toMatch(/:is\(:has\(\[data-dialog-content\]\), \[data-cv-tab-dragging\]\)\s+:is\(\[data-cv-titlebar\], \[data-cv-top-banners\] > \*\) \{/);
+    expect(css).toMatch(
+      /:root\[data-titlebar="inset"\]:is\(\[data-cv-dialog-open\], \[data-cv-tab-dragging\]\)\s+:is\(\[data-cv-titlebar\], \[data-cv-top-banner\]\) \{\s+-webkit-app-region: no-drag;/,
+    );
     expect(css).not.toContain("data-docked");
+  });
+
+  it("no rule searches the page for an open dialog, which would restyle all of it on every change", () => {
+    const searching: string[] = [];
+    root.walkRules(/:has\([^)]*dialog/, (rule) => void searching.push(rule.selector));
+    expect(searching).toEqual([]);
+  });
+
+  it("no rule that follows a mark on the page root ends in any element, which would restyle all of it on every change", () => {
+    const any: string[] = [];
+    root.walkRules(/:root\[|\[data-titlebar/, (rule) => void (/(^|[\s>+~(,])\*/.test(rule.selector) && any.push(rule.selector)));
+    expect(any).toEqual([]);
   });
 
   it("the leftmost side pane's header makes room for the window buttons", () => {
@@ -124,7 +148,7 @@ describe("unified title bar (macOS)", () => {
   it("keeps room for the window buttons, none in full screen, and none below a banner row", () => {
     expect(css).toContain(':root[data-titlebar="inset"] { --cv-window-controls-w: 86px;');
     expect(css).toContain(':root[data-titlebar="inset"][data-fullscreen] { --cv-window-controls-w: 0px; }');
-    expect(css).toContain(':root[data-titlebar="inset"]:has([data-cv-top-banners] > *) { --cv-window-lead: 0px; }');
+    expect(css).toContain(':root[data-titlebar="inset"]:has([data-cv-top-banner]) { --cv-window-lead: 0px; }');
   });
 
   it("matches the 38px bar the window buttons are centered in", () => {

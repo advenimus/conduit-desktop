@@ -10,7 +10,7 @@ const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const GROUP = 4;
 /** 100 bits: finding a second key with the same number is out of reach, even with no time limit. */
 const FINGERPRINT_CHARS = 20;
-/** 60 bits: out of reach within the request's life, the time a server has to find a key that matches. */
+/** 60 bits: short enough to type, and only for a request the new device named itself that runs out in minutes. */
 const DEVICE_CODE_CHARS = 12;
 const FINGERPRINT_LABEL = 'conduit-identity-fingerprint-v1';
 const DEVICE_CODE_LABEL = 'conduit-device-auth-code-v1';

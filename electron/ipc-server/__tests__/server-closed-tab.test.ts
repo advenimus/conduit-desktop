@@ -9,7 +9,7 @@ const window = { isDestroyed: () => false, webContents: { send: (...args: unknow
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => window }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true }), fullAutoAllowed: () => true }));
 
 const { handleRequest } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
@@ -25,7 +25,7 @@ function fakeState() {
   return {
     closed,
     approvalQueue: new ApprovalQueue(),
-    openVaults: oneOpenVault({ isUnlocked: () => true, listEntries: () => [], getEntry: () => null }),
+    openVaults: oneOpenVault({ isUnlocked: () => true, contentStamp: () => null, listEntries: () => [], getEntry: () => null }),
     mcpConnections: new SessionRegistry(),
     sessionDrivers: { isTakenOver: () => false },
     terminalManager: {

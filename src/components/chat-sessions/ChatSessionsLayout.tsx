@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "../../lib/electron";
 import { notifyLayoutChanged } from "../../lib/native-freeze";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -11,17 +11,21 @@ import ChatSplitHandle from "./ChatSplitHandle";
 /** Under this width the chat and a session cannot sit side by side, so they take turns. */
 export const CHAT_SIDE_BY_SIDE_MIN_WIDTH = 760;
 
-function useWidth(ref: React.RefObject<HTMLDivElement | null>): number {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const measure = () => setWidth(el.getBoundingClientRect().width);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+/** The width the box last had on screen, null until it had one. Behind another tab it has none, which says nothing about its width. */
+function useWidth(ref: React.RefObject<HTMLDivElement | null>, visible: boolean): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  const measure = useCallback(() => {
+    const now = ref.current?.getBoundingClientRect().width ?? 0;
+    if (now > 0) setWidth(now);
   }, [ref]);
+  // Also as the tab comes to the front, so it is never painted for the width it had before.
+  useLayoutEffect(measure, [measure, visible]);
+  useLayoutEffect(() => {
+    if (!ref.current || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref, measure]);
   return width;
 }
 
@@ -40,8 +44,8 @@ interface ChatSessionsLayoutProps {
  */
 export default function ChatSessionsLayout({ chatId, visible, children }: ChatSessionsLayoutProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const width = useWidth(rootRef);
-  const wide = width === 0 || width >= CHAT_SIDE_BY_SIDE_MIN_WIDTH;
+  const width = useWidth(rootRef, visible);
+  const wide = width !== null && width >= CHAT_SIDE_BY_SIDE_MIN_WIDTH;
   const sessions = useSessionStore((s) => s.sessions);
   const own = useMemo(() => chatSessionsOf(sessions, chatId), [sessions, chatId]);
   const chosen = useChatSessionTabsStore((s) => (chatId ? s.shownByChat[chatId] : null));

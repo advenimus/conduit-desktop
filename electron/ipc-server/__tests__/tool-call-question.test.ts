@@ -2,9 +2,9 @@
 // A chat asks about an MCP tool call before the MCP server sends anything. The question names the
 // vault and asset the call's requests will reach, and the pass the answer opens covers exactly the
 // requests the MCP server then sends for that call.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { callAsksItself, describeToolCall, type ToolCallState } from '../tool-call-question.js';
-import { requestClass, requestTool } from '../request-classes.js';
+import { requestClass, requestRisk, requestTool } from '../request-classes.js';
 import { requestTargetId } from '../request-detail.js';
 import { requestAsset } from '../request-asset.js';
 import { OpenVaultRegistry } from '../../services/open-vaults.js';
@@ -14,6 +14,8 @@ import { passCovers } from '../../services/chats/tool-call-passes.js';
 import type { RequestVaultState } from '../request-vault.js';
 import type { DescribedCall } from '../../services/chats/chat-tool-approval.js';
 import { Scheduler } from '../../services/scheduled/scheduler.js';
+
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ full_auto_allowed: true }), fullAutoAllowed: () => true }));
 
 const WORK: SessionVault = { kind: 'personal', vaultId: 'lin-work' };
 const REF = '{{cred:6f1c2f9e-3333-4c1a-8a1a-000000000001}}';
@@ -37,7 +39,7 @@ function setup(opts: { clinic?: boolean } = {}) {
   sessions.register({ session_id: 's-1', name: 'web-01', connection_type: 'ssh', host: null, port: null, status: 'connected', created_at: 0, origin: { vault: WORK, entryId: 'entry-1', openedBy: MANUAL } });
   const takenOver = new Set<string>();
   const state = { openVaults: registry, mcpConnections: sessions, sessionDrivers: { isTakenOver: (id: string) => takenOver.has(id) } } as unknown as ToolCallState;
-  return { state, registry, takeOver: (id: string) => takenOver.add(id) };
+  return { state, registry, sessions, takeOver: (id: string) => takenOver.add(id) };
 }
 
 function asked(call: DescribedCall) {
@@ -47,15 +49,17 @@ function asked(call: DescribedCall) {
 
 /** The pass the user's Once opens, checked against a request the MCP server sends for the call, as the chat gate sees it. */
 function covers(call: DescribedCall, tool: string, request: { type: string; payload: Record<string, unknown> }, state: RequestVaultState): boolean {
-  const { vault, targetId } = asked(call);
+  const { vault, targetId, riskyText } = asked(call);
   const resolution = chooseVaultOf(request, state);
   if (resolution.kind === 'refused') return false;
-  const pass = { toolUseId: 'toolu_1', tool, vaultId: vault!.id, targetId };
+  const pass = { toolUseId: 'toolu_1', tool, vaultId: vault!.id, targetId, riskyText };
   return passCovers(pass, {
     tool: requestTool(request.type),
     toolClass: requestClass(request, { isOwnSession: () => false }),
     vaultId: resolution.vault.question()?.id ?? null,
     targetId: requestTargetId(request.type, request.payload),
+    riskyText: requestRisk(request, null)?.text ?? null,
+    inputs: 0,
   });
 }
 
@@ -69,6 +73,10 @@ describe('what a question about a tool call names', () => {
       vault: { id: '/v/Work.conduit', name: 'Work' },
       targetId: 's-1',
       assetId: 'entry:entry-1',
+      riskyText: null,
+      inputs: expect.any(Number),
+      session: state.mcpConnections.get('s-1'),
+      actsIn: 's-1',
       detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h', summary_cut: false },
     });
   });
@@ -103,6 +111,29 @@ describe('what a question about a tool call names', () => {
     expect(asked(describeToolCall('echo', { session_id: 's-1', connection_id: 'gone' }, state)).detail.target).toBe('web-01');
   });
 
+  it.each([
+    ['website_execute_js', { connection_id: 's-1', command: 'document.title', code: 'fetch(1)' }, 'fetch(1)'],
+    ['website_navigate', { connection_id: 's-1', text: 'https://good.test', url: 'https://other.test' }, 'https://other.test'],
+    ['rdp_type', { connection_id: 's-1', command: 'hello', text: 'rm -rf /srv\n' }, 'rm -rf /srv\n'],
+    ['terminal_execute', { connection_id: 's-1', text: 'ls', name: 'ls', command: 'df -h' }, 'df -h'],
+    ['website_reload', { connection_id: 's-1', command: 'nothing runs this' }, null],
+  ])('shows what %s really does, not an extra field the tool would drop', (tool, input, summary) => {
+    const { state } = setup();
+    expect(asked(describeToolCall(tool, input, state)).detail.summary).toBe(summary);
+  });
+
+  it('names the asset the tool acts on, not one an extra field names', () => {
+    const { state } = setup();
+    const target = (tool: string, input: Record<string, unknown>) => asked(describeToolCall(tool, { ...input, vault: 'Work' }, state));
+    expect(target('terminal_execute', { connection_id: 'gone', session_id: 's-1', command: 'ls' }).targetId).toBe('gone');
+    expect(target('connection_close', { connection_id: 's-1', id: 'gone' }).targetId).toBe('s-1');
+    expect(target('credential_delete', { credential_id: 'cred-1', entry_id: 'entry-1', id: 'entry-1' })).toMatchObject({ targetId: 'cred-1', detail: { target: null } });
+    for (const tool of ['kb_read', 'kb_write', 'kb_verify', 'kb_archive']) expect(target(tool, { article_id: 'article-1', entry_id: 'entry-1' }).targetId).toBe('article-1');
+    for (const tool of ['entry_update_notes', 'document_update']) {
+      expect(target(tool, { entry_id: 'entry-1', id: 'cred-1', credential_id: 'cred-1', content: 'a' })).toMatchObject({ targetId: 'entry-1', detail: { target: 'web-01 notes' } });
+    }
+  });
+
   it('names no asset for a session or entry it cannot find', () => {
     const { state } = setup();
     expect(asked(describeToolCall('terminal_read_pane', { connection_id: 'gone', vault: 'Work' }, state)).detail.target).toBeNull();
@@ -121,6 +152,16 @@ describe('what a question about a tool call names', () => {
     const call = describeToolCall('terminal_execute', { connection_id: 's-1', command: 'df -h' }, state);
     expect(call).toEqual({ kind: 'refused', message: expect.stringContaining('The user took over this session (web-01)') });
     expect(asked(describeToolCall('terminal_read_pane', { connection_id: 's-1' }, state)).detail.target).toBe('web-01');
+  });
+
+  it('is refused, without a question, when the call would act in a session of another chat; reading it still asks', () => {
+    const { state, sessions } = setup();
+    const owner = { id: 'chat-a', name: 'Patch the servers' };
+    sessions.reassign('s-1', { kind: 'chat', chat: owner, agent: null });
+    const describeFor = (id: string, tool: string) => describeToolCall(tool, { connection_id: 's-1', command: 'rm -rf x' }, state, null, { id });
+    expect(describeFor('chat-b', 'terminal_execute')).toEqual({ kind: 'refused', message: expect.stringContaining('belongs to another Conduit chat ("Patch the servers")') });
+    expect(asked(describeFor('chat-b', 'terminal_read_pane')).detail.target).toBe('web-01');
+    expect(asked(describeFor('chat-a', 'terminal_execute')).riskyText).toBe('rm -rf x');
   });
 
   it('has no vault when none is open', () => {

@@ -8,12 +8,12 @@
  *  - remote SSH shells   (ssh2)
  *
  * Every chunk of output feeds three consumers:
- *  - a raw line buffer (legacy `readBuffer()` for older MCP clients),
+ *  - the raw output (legacy `readBuffer()` for older MCP clients),
  *  - the display filter → renderer + headless screen mirror,
  *  - live listeners (terminal_execute / terminal_send_keys captures).
  *
  * Data is forwarded to the renderer via
- *   mainWindow.webContents.send('terminal:data', { sessionId, data: number[] })
+ *   mainWindow.webContents.send('terminal:data', { sessionId, data: string })
  */
 
 import { BrowserWindow } from 'electron';
@@ -28,8 +28,10 @@ import { DisplayFilter } from './display-filter.js';
 import { TerminalError } from './errors.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { OutputCapture } from './output-capture.js';
+import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
 import type { ChatProvider } from '../chats/chat-events.js';
 import { agentTerminalActive, TerminalChats, type TerminalChatInfo } from './terminal-chats.js';
+import { RawOutput } from './raw-output.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
 import {
   detectShellKind,
@@ -42,13 +44,8 @@ import {
 
 // ── Types ────────────────────────────────────────────────────────────
 
-interface LineBuffer {
-  lines: string[];
-  currentLine: string;
-}
-
 interface SessionState {
-  buffer: LineBuffer;
+  rawOutput: RawOutput;
   started: boolean;
   preStartDisplay: string[];
   display: DisplayFilter;
@@ -80,6 +77,8 @@ type SessionEntry = LocalShellEntry | SshEntry;
 
 export interface ExecuteRequest {
   command: string;
+  /** What the screen shows as the command, when it holds a secret; absent: the command itself. */
+  shown?: string;
   timeoutMs: number;
   shell: ShellPreference;
 }
@@ -99,9 +98,6 @@ export interface SendKeysResult {
 /** Why a terminal chat asked for before the account ended does not start. */
 export const AGENT_TERMINALS_CLOSED = 'The account changed while the terminal chat was starting, so it did not start.';
 
-const MAX_BUFFER_LINES = 10_000;
-const DRAIN_AMOUNT = 1_000;
-
 // A new session gets time to print its prompt before a command is typed.
 const READY_YOUNG_SESSION_MS = 15_000;
 const READY_QUIET_MS = 300;
@@ -110,17 +106,16 @@ const POLL_MS = 50;
 const DEFAULT_IDLE_MS = 400;
 const SEND_KEYS_OUTPUT_CHARS = 16_000;
 const SCREEN_TAIL_LINES = 15;
+const CTRL_C = 0x03;
+const COMMAND_GOING_OUT =
+  'Nothing was sent. A command was sent to this session and has not started yet. Send the keys again when its ' +
+  'terminal_execute call has returned. Until then only Ctrl+C goes through: "\\x03" with nothing else.';
 
 // xterm sends these when the terminal gains or loses focus (if the app asked for focus events).
 const FOCUS_REPORTS: ReadonlySet<string> = new Set(['\x1b[I', '\x1b[O']);
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function commandPreview(command: string): string {
-  const firstLine = command.trim().split('\n')[0] ?? '';
-  return firstLine.length > 80 ? `${firstLine.slice(0, 77)}...` : firstLine;
 }
 
 // ── TerminalManager ──────────────────────────────────────────────────
@@ -323,7 +318,7 @@ export class TerminalManager implements EndsSessions {
     if (!entry) throw new Error(`Session ${sessionId} not found`);
 
     // Ctrl+C from anyone (user or agent) may end a running terminal_execute command.
-    if (data.includes(0x03)) entry.exec?.interrupt();
+    if (data.includes(CTRL_C)) entry.exec?.interrupt();
 
     const text = Buffer.from(data).toString('utf-8');
     if (!FOCUS_REPORTS.has(text)) {
@@ -349,18 +344,22 @@ export class TerminalManager implements EndsSessions {
     entry.mirror.resize(cols, rows);
   }
 
-  /** Raw line buffer tail (unfiltered, with escape sequences). Kept for older MCP clients. */
+  /** Tail of the raw output (unfiltered, with escape sequences). Kept for older MCP clients. */
   readBuffer(sessionId: string, lines: number): string {
     const entry = this.sessions.get(sessionId);
     if (!entry) throw new Error(`Session ${sessionId} not found`);
 
-    const buf = entry.buffer;
-    // Include currentLine so the latest partial line (e.g. prompt, marker) is visible
-    const allLines = buf.currentLine
-      ? [...buf.lines, buf.currentLine]
-      : buf.lines;
-    const start = Math.max(0, allLines.length - lines);
-    return allLines.slice(start).join('\n');
+    return entry.rawOutput.read(lines);
+  }
+
+  /** Whether a full-screen program (a pager, an editor) has the terminal's screen now. */
+  isFullScreen(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.mirror.alternateScreen ?? false;
+  }
+
+  /** Whether an agent's command was asked for and the shell has not begun it: it waits for the shell or is being typed. */
+  isCommandGoingOut(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.exec?.goingOut ?? false;
   }
 
   /** Plain-text view of what the user's terminal currently shows. */
@@ -387,7 +386,7 @@ export class TerminalManager implements EndsSessions {
    * One command at a time per session; a timed-out command keeps the session
    * busy until it prints its end marker or is interrupted with Ctrl+C.
    */
-  async execute(sessionId: string, request: ExecuteRequest): Promise<ExecuteResponse> {
+  async execute(sessionId: string, request: ExecuteRequest, hide = HIDE_NOTHING): Promise<ExecuteResponse> {
     const entry = this.requireSession(sessionId);
     if (entry.exec?.active) throw this.busyError(entry.exec);
     const family = resolveShellFamily(request.shell, entry.shellKind);
@@ -412,8 +411,8 @@ export class TerminalManager implements EndsSessions {
       await this.waitForShellReady(entry, deadline);
 
       const input = planCommandInput(family, request.command, id, entry.mirror.bracketedPasteMode);
-      entry.display.beginExec(id, request.command);
-      const result = await execution.run(input, Math.max(1_000, deadline - Date.now()));
+      entry.display.beginExec(id, request.shown ?? request.command);
+      const result = await execution.run(input, Math.max(1_000, deadline - Date.now()), hide);
 
       if (result.started || result.status === 'session_closed') return result;
       entry.display.endExec(id);
@@ -427,15 +426,18 @@ export class TerminalManager implements EndsSessions {
   }
 
   /**
-   * Send raw input. With `waitMs > 0`, also wait for the output to settle and
-   * return what the session printed in response.
+   * Send an agent's keys. With `waitMs > 0`, also wait for the output to settle and
+   * return what the session printed in response. Refused while a command goes out: the
+   * keys would join its line, which was checked without them. The user's typing takes `write`.
    */
   async sendKeys(
     sessionId: string,
     data: Uint8Array,
     opts: { waitMs: number; idleMs?: number },
+    hide = HIDE_NOTHING,
   ): Promise<SendKeysResult> {
     const entry = this.requireSession(sessionId);
+    if (entry.exec?.goingOut && data.some((byte) => byte !== CTRL_C)) throw new TerminalError('SESSION_BUSY', COMMAND_GOING_OUT);
     if (opts.waitMs <= 0) {
       this.write(sessionId, data);
       return { bytes_sent: data.length };
@@ -467,7 +469,7 @@ export class TerminalManager implements EndsSessions {
       entry.closeListeners.delete(onClose);
     }
 
-    const captured = capture.render();
+    const captured = capture.render(hide);
     const result: SendKeysResult = {
       bytes_sent: data.length,
       output: captured.text.replace(/^\n/, '').trimEnd(),
@@ -535,7 +537,7 @@ export class TerminalManager implements EndsSessions {
   private newState(shellKind: ShellKind): Omit<SessionState, 'display'> {
     const now = Date.now();
     return {
-      buffer: { lines: [], currentLine: '' },
+      rawOutput: new RawOutput(),
       started: false,
       preStartDisplay: [],
       mirror: new ScreenMirror(),
@@ -589,18 +591,17 @@ export class TerminalManager implements EndsSessions {
 
   private busyError(exec: CommandExecution): TerminalError {
     const seconds = Math.round((Date.now() - exec.startedAt) / 1000);
-    const preview = commandPreview(exec.command);
     if (exec.detached) {
       return new TerminalError(
         'SESSION_BUSY',
-        `The previous command (\`${preview}\`) timed out and is still running (started ${seconds}s ago). ` +
+        `The previous command timed out and is still running (started ${seconds}s ago). ` +
           'Check it with terminal_read_pane, answer any prompt with terminal_send_keys, ' +
           'or interrupt it by sending "\\x03" with terminal_send_keys.',
       );
     }
     return new TerminalError(
       'SESSION_BUSY',
-      `Another terminal_execute call (\`${preview}\`) is still running in this session ` +
+      'Another terminal_execute call is still running in this session ' +
         `(started ${seconds}s ago). Wait for it to return before running the next command.`,
     );
   }
@@ -617,7 +618,7 @@ export class TerminalManager implements EndsSessions {
 
   private ingest(entry: SessionEntry, text: string, synthetic = false): void {
     if (!text || entry.closed) return;
-    this.processData(entry.buffer, text);
+    entry.rawOutput.append(text);
     if (!synthetic) {
       entry.lastOutputAt = Date.now();
       entry.outputChars += text.length;
@@ -673,34 +674,11 @@ export class TerminalManager implements EndsSessions {
     }
   }
 
-  /** Append data to a line buffer (matches Rust process_data logic). */
-  private processData(buf: LineBuffer, data: string): void {
-    // Normalize \r\n to \n so carriage-return doesn't clear the line content
-    const text = data.replace(/\r\n/g, '\n');
-    for (const ch of text) {
-      if (ch === '\n') {
-        buf.lines.push(buf.currentLine);
-        buf.currentLine = '';
-        if (buf.lines.length > MAX_BUFFER_LINES) {
-          buf.lines.splice(0, DRAIN_AMOUNT);
-        }
-      } else if (ch === '\r') {
-        // Standalone \r (not \r\n) — carriage return overwrites from line start
-        buf.currentLine = '';
-      } else {
-        buf.currentLine += ch;
-      }
-    }
-  }
-
   /** Send display text to the renderer. */
   private emitRaw(sessionId: string, text: string): void {
     const win = this.getMainWindow();
     if (!win || win.isDestroyed()) return;
-    win.webContents.send('terminal:data', {
-      sessionId,
-      data: Array.from(Buffer.from(text, 'utf-8')),
-    });
+    win.webContents.send('terminal:data', { sessionId, data: text });
   }
 
   /** Clean up all sessions (call on app quit). */

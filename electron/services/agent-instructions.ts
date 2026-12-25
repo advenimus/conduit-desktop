@@ -20,6 +20,7 @@ import { getExternalClaudeMd, getExternalAgentsMd } from './ai/instructions.js';
 import { ENGINE_TYPES, getHarness } from './ai/cli-harnesses.js';
 import { agentHelperPath, conduitMcpLaunch, stableHelperCopyPath, type AgentHelperLocation } from './ai/conduit-mcp-launch.js';
 import { nodeHelperCopyFiles, refreshHelperCopy } from './ai/agent-helper-copy.js';
+import { overwriteFileAtomic } from './sync/paths.js';
 
 const MARKER_START = '<!-- conduit-managed-start -->';
 const MARKER_END = '<!-- conduit-managed-end -->';
@@ -78,7 +79,7 @@ function writeManagedFile(filePath: string, managedSection: string): void {
   }
 
   if (!fs.existsSync(filePath)) {
-    fs.writeFileSync(filePath, managedSection + '\n', 'utf-8');
+    overwriteFileAtomic(filePath, managedSection + '\n');
     console.log(`[agent-instructions] Created ${filePath}`);
     return;
   }
@@ -91,7 +92,7 @@ function writeManagedFile(filePath: string, managedSection: string): void {
     // Replace existing managed section
     const before = existing.substring(0, startIdx);
     const after = existing.substring(endIdx + MARKER_END.length);
-    fs.writeFileSync(filePath, before + managedSection + after, 'utf-8');
+    overwriteFileAtomic(filePath, before + managedSection + after);
     console.log(`[agent-instructions] Updated managed section in ${filePath}`);
     return;
   }
@@ -103,7 +104,7 @@ function writeManagedFile(filePath: string, managedSection: string): void {
     const sectionIdx = existing.indexOf('# Conduit MCP Integration');
     if (sectionIdx !== -1) {
       const before = existing.substring(0, sectionIdx).trimEnd();
-      fs.writeFileSync(filePath, before + '\n\n' + managedSection + '\n', 'utf-8');
+      overwriteFileAtomic(filePath, before + '\n\n' + managedSection + '\n');
       console.log(`[agent-instructions] Replaced stale section in ${filePath}`);
       return;
     }
@@ -114,7 +115,7 @@ function writeManagedFile(filePath: string, managedSection: string): void {
 
   // Append to existing file
   const separator = existing.endsWith('\n') ? '\n' : '\n\n';
-  fs.writeFileSync(filePath, existing + separator + managedSection + '\n', 'utf-8');
+  overwriteFileAtomic(filePath, existing + separator + managedSection + '\n');
   console.log(`[agent-instructions] Appended managed section to ${filePath}`);
 }
 
@@ -145,7 +146,7 @@ export function removeManagedSection(filePath: string): void {
     next = '';
   }
 
-  fs.writeFileSync(filePath, next, 'utf-8');
+  overwriteFileAtomic(filePath, next);
   console.log(`[agent-instructions] Removed legacy managed section from ${filePath}`);
 }
 

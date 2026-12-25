@@ -173,13 +173,33 @@ export class ConduitVault {
   private workingPath: string | null = null;
   private keyRing: (() => readonly Buffer[]) | null = null;
 
-  private encryptionKey: Buffer | null = null;
-  private db: ConduitDatabase | null = null;
+  private currentKey: Buffer | null = null;
+  private currentDb: ConduitDatabase | null = null;
+  /** Raised each time either is set: SQLite's counts start again on a new connection and never see a new key. */
+  private sourceNumber = 0;
   private onMutationCallback: MutationCallback | null = null;
   private readonly sync = new VaultSyncBridge();
 
   constructor(filePath: string) {
     this.filePath = filePath;
+  }
+
+  private get db(): ConduitDatabase | null {
+    return this.currentDb;
+  }
+
+  private set db(db: ConduitDatabase | null) {
+    this.currentDb = db;
+    this.sourceNumber++;
+  }
+
+  private get encryptionKey(): Buffer | null {
+    return this.currentKey;
+  }
+
+  private set encryptionKey(key: Buffer | null) {
+    this.currentKey = key;
+    this.sourceNumber++;
   }
 
   /** Register a callback that fires after any data-mutating operation. */
@@ -595,6 +615,13 @@ export class ConduitVault {
   listEntries(): EntryMeta[] {
     const { db } = this.requireUnlocked();
     return db.listEntries().map((row) => this.rowToEntryMeta(row));
+  }
+
+  /** Two equal stamps mean every entry still reads the same; null when that cannot be told. */
+  contentStamp(): string | null {
+    const { db } = this.requireUnlocked();
+    const counts = db.changeCounts();
+    return counts === null ? null : `${this.sourceNumber}:${counts}`;
   }
 
   /** Update an existing entry. */

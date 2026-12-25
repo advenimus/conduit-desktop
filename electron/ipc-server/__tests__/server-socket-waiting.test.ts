@@ -10,7 +10,7 @@ const state = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => state.current } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => socketPath.current, isNamedPipe: () => false }));
-vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }) }));
+vi.mock('../../ipc/settings.js', () => ({ readSettings: () => ({ allow_external_agents: true }), fullAutoAllowed: () => false }));
 
 const { startIpcServer, stopIpcServer } = await import('../server.js');
 const { oneOpenVault } = await import('./one-open-vault.js');
@@ -28,7 +28,7 @@ beforeAll(async () => {
     vault,
     openVaults: oneOpenVault(vault),
     mcpConnections: new Map(),
-    terminalManager: { listSessions: () => [], isAgentTerminal: () => false, write: (id: string) => written.push(id) },
+    terminalManager: { listSessions: () => [], isAgentTerminal: () => false, sendKeys: async (id: string) => written.push(id) },
     rdpManager: { get: () => undefined },
     vncManager: { get: () => undefined },
     sessionDrivers: { isTakenOver: () => false },

@@ -99,13 +99,9 @@ export class AppwriteStore implements Store {
   }
 
   async get(spec: TableSpec, rowId: string): Promise<Row | null> {
-    try {
-      const r = await this.db.getRow({ databaseId: DATABASE_ID, tableId: spec.name, rowId });
-      return decode(spec, r as unknown as Record<string, unknown>);
-    } catch (e) {
-      if (e instanceof AppwriteException && e.code === 404) return null;
-      throw e;
-    }
+    // Not getRow: Appwrite answers that from a row cache that can still hold the row from before its last change.
+    const { rows } = await this.db.listRows({ databaseId: DATABASE_ID, tableId: spec.name, queries: [Query.equal('$id', [rowId]), Query.limit(1)], total: false });
+    return rows[0] ? decode(spec, rows[0] as unknown as Record<string, unknown>) : null;
   }
 
   async latestGuard(scope: string): Promise<number> {

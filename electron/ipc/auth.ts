@@ -111,6 +111,8 @@ export function registerAuthHandlers(): void {
       () => endAllTrust(state, 'sign-out'),
     );
     writeSettings({ ...readSettings(), local_mode_accepted_version: null });
+    // Another account can have signed in on the website meanwhile, and that one stays.
+    return state.authService.getAuthState();
   });
 
   ipcMain.handle('auth_set_local_mode', () => {

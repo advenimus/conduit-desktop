@@ -11,7 +11,7 @@ import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-age
 import { ClaudeChat, type ClaudeChatDeps, type ClaudeChatResume } from '../claude-chat.js';
 import { closeAllAndWait } from './chats-ended.js';
 import { ChatHost, type ProviderChatResumer } from '../chat-host.js';
-import { applyChatEvents, newTranscript, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
+import { applyChatEvents, isSavedEvent, newTranscript, type ChatEvent, type ChatEventEnvelope } from '../chat-events.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
 import { AgentSessionTokens } from '../../agent-session-tokens.js';
 import { ApprovalQueue } from '../../approval-queue.js';
@@ -90,7 +90,7 @@ function appRun(standIn: ClaudeStandIn, workDir: string) {
   );
   const closeAll = () => closeAllAndWait(host, published);
   cleanups.push(closeAll);
-  const events = () => published.map((p) => p.event);
+  const events = () => published.map((p) => p.event).filter(isSavedEvent);
   return { host, closeAll, queue, events };
 }
 

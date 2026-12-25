@@ -3,6 +3,7 @@
 // or one whose action is too long to show whole, only opens its chat. A notification goes away once its question is answered anywhere.
 
 import type { Answer, Question, QuestionNotifier } from '../approval-queue.js';
+import { isNewServer } from '../chats/question-words.js';
 import type { TrayOpen } from './tray-status.js';
 import { askerOf, quickAnswers, summaryShortened, wantOf } from './question-text.js';
 
@@ -27,6 +28,7 @@ export interface QuestionNoticeDeps {
 }
 
 const ALWAYS_ASKS = 'This always asks, so answer it in Conduit.';
+const NEW_SERVER = 'This server is new, so check it and answer in Conduit.';
 const READ_IN_FULL = 'The rest of it is in Conduit, so read it and answer there.';
 
 function targetOf(question: Question): TrayOpen {
@@ -39,7 +41,7 @@ function noticeFor(question: Question, deps: QuestionNoticeDeps): { spec: Notice
   const what = `${wantOf(question)}, in ${question.vault.name}.`;
   const title = `${askerOf(question)} needs your OK`;
   if (!quickAnswers(question)) {
-    const why = summaryShortened(question) ? READ_IN_FULL : ALWAYS_ASKS;
+    const why = isNewServer(question.detail) ? NEW_SERVER : summaryShortened(question) ? READ_IN_FULL : ALWAYS_ASKS;
     return { spec: { title, body: `${what} ${why}`, actions: ['Open to answer'] }, on: { action: open, click: open } };
   }
   const id = question.request_id;

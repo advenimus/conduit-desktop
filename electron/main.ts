@@ -21,6 +21,8 @@ import {
 import { readAll, writeAll } from './ipc/ui-state.js';
 import { agentRulesKeyFile, checkAgentRules, readSettings } from './ipc/settings.js';
 import { readKeyStore } from './services/secure-store/key-store.js';
+import { fullAutoInChats } from './services/ai/full-auto-in-chats.js';
+import { appSavedChats } from './services/chats/app-saved-chats.js';
 import { windowBackground } from './services/appearance-palette.js';
 import { lockWhenAwayFromMain } from './ipc/vault.js';
 import { lockAndHideOnClose } from './ipc/window-close-lock.js';
@@ -29,7 +31,7 @@ import { startAppMenu, type AppMenu } from './ipc/app-menu.js';
 import { deliverMenuAction } from './services/menu/menu-delivery.js';
 import { createQuitGuard } from './services/quit-guard.js';
 import { systemCloseAction, systemStartAtLogin } from './ipc/tray-system.js';
-import { startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
+import { appScheduledChatsStore, startAppScheduler, stopAppScheduler } from './services/scheduled/app-scheduler.js';
 import { startKeepAwake } from './services/app-keep-awake.js';
 import { startVaultIdleLock } from './ipc/vault-idle.js';
 import { startTrustEnding } from './ipc/vault-trust.js';
@@ -40,6 +42,7 @@ import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { systemResumed } from './services/relay/relay-resume.js';
 import { installPermissionPolicy } from './services/permission-policy.js';
+import { disableBlinkFeatures } from './services/web/disabled-blink-features.js';
 import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
 import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteMainWindowShown, noteSecondInstance } from './ipc/startup-vault.js';
@@ -85,6 +88,7 @@ app.commandLine.appendSwitch('log-level', '3');
 // Every renderer runs in Chromium's sandbox, whatever its webPreferences say: the app's pages reach the
 // main process only through the preload's IPC bridge, and web sessions get nothing.
 app.enableSandbox();
+disableBlinkFeatures(app.commandLine);
 
 // Prevent uncaught errors from crashing the app
 process.on('uncaughtException', (err) => {
@@ -616,6 +620,8 @@ function openMainWindow(): BrowserWindow {
 
   // Web views wait in the hidden session host while the window is hidden or gone.
   AppState.getInstance().webManager.watchMainWindow(mainWindow);
+  AppState.getInstance().rdpManager.watchMainWindow(mainWindow);
+  AppState.getInstance().vncManager.watchMainWindow(mainWindow);
 
   // Forward window resize events to renderer so web views can re-sync bounds
   mainWindow.on('resize', () => {
@@ -657,11 +663,12 @@ app.whenReady().then(async () => {
   electronSession.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     callback(AppState.getInstance().webManager.refusesWorkerScript(details.url, details.requestHeaders) ? { cancel: true } : {});
   });
-  // Before anything acts on what agents may do: only rules the app itself saved are kept.
+  // Before anything acts on what agents may do, and before any chat or scheduled run: only rules the app itself saved are kept.
   await checkAgentRules({
     secureStore: safeStorage,
     storeUsable: async () => (await readKeyStore(safeStorage, process.platform)).usable,
     keyFile: agentRulesKeyFile,
+    fullAutoInChats: () => fullAutoInChats(appSavedChats(), appScheduledChatsStore()),
   });
 
   initStartupVault({ switchSet: app.commandLine.hasSwitch(SKIP_SWITCH) });

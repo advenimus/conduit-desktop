@@ -18,7 +18,7 @@ const input = {
 
 describe('scheduledInput', () => {
   it('reads what the window sends for a new scheduled chat', () => {
-    expect(scheduledInput(input, nameOf, NOW)).toEqual({
+    expect(scheduledInput(input, nameOf, NOW, true)).toEqual({
       name: 'Daily backup check',
       instructions: 'Check last night’s backups on nas-01.',
       provider: 'claude',
@@ -32,23 +32,23 @@ describe('scheduledInput', () => {
   });
 
   it('reads the memory off choice, which is off unless the window sends true', () => {
-    expect(scheduledInput({ ...input, memoryOff: true }, nameOf, NOW).memoryOff).toBe(true);
-    expect(scheduledInput({ ...input, memoryOff: false }, nameOf, NOW).memoryOff).toBe(false);
-    expect(() => scheduledInput({ ...input, memoryOff: 'yes' }, nameOf, NOW)).toThrow('Say whether the scheduled chat runs with memory off.');
+    expect(scheduledInput({ ...input, memoryOff: true }, nameOf, NOW, true).memoryOff).toBe(true);
+    expect(scheduledInput({ ...input, memoryOff: false }, nameOf, NOW, true).memoryOff).toBe(false);
+    expect(() => scheduledInput({ ...input, memoryOff: 'yes' }, nameOf, NOW, true)).toThrow('Say whether the scheduled chat runs with memory off.');
   });
 
   it('reads all open vaults and a model', () => {
-    const read = scheduledInput({ ...input, reach: 'all', model: 'opus' }, nameOf, NOW);
+    const read = scheduledInput({ ...input, reach: 'all', model: 'opus' }, nameOf, NOW, true);
     expect([read.reach, read.model]).toEqual([{ kind: 'all' }, 'opus']);
   });
 
   it('counts every so many hours from now, whatever start the window sent', () => {
-    expect(scheduledInput({ ...input, timing: { kind: 'hours', every: 6, from: 5 } }, nameOf, NOW).timing).toEqual({ kind: 'hours', every: 6, from: NOW });
-    expect(scheduledInput({ ...input, timing: { kind: 'hours', every: 6 } }, nameOf, NOW).timing).toEqual({ kind: 'hours', every: 6, from: NOW });
+    expect(scheduledInput({ ...input, timing: { kind: 'hours', every: 6, from: 5 } }, nameOf, NOW, true).timing).toEqual({ kind: 'hours', every: 6, from: NOW });
+    expect(scheduledInput({ ...input, timing: { kind: 'hours', every: 6 } }, nameOf, NOW, true).timing).toEqual({ kind: 'hours', every: 6, from: NOW });
   });
 
   it('trims the name and keeps the instructions as written', () => {
-    const read = scheduledInput({ ...input, name: '  Report  ', instructions: '  line 1\nline 2  ' }, nameOf, NOW);
+    const read = scheduledInput({ ...input, name: '  Report  ', instructions: '  line 1\nline 2  ' }, nameOf, NOW, true);
     expect([read.name, read.instructions]).toEqual(['Report', '  line 1\nline 2  ']);
   });
 
@@ -67,12 +67,12 @@ describe('scheduledInput', () => {
     [{ timing: { kind: 'daily', hour: 25, minute: 0 } }, 'Say when the scheduled chat runs.'],
     [{ model: '' }, 'No model was named.'],
   ])('refuses %j', (change, message) => {
-    expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW)).toThrow(message);
+    expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW, true)).toThrow(message);
   });
 
   it('takes a name, instructions and model right at their longest', () => {
     const longest = { name: 'n'.repeat(80), instructions: 'i'.repeat(INSTRUCTIONS_MAX), model: 'm'.repeat(100) };
-    expect(scheduledInput({ ...input, ...longest }, nameOf, NOW)).toMatchObject(longest);
+    expect(scheduledInput({ ...input, ...longest }, nameOf, NOW, true)).toMatchObject(longest);
   });
 
   it.each([
@@ -80,22 +80,22 @@ describe('scheduledInput', () => {
     [{ model: '   ' }],
     [{ model: 7 }],
   ])('refuses the model %j', (change) => {
-    expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW)).toThrow('No model was named.');
+    expect(() => scheduledInput({ ...input, ...change }, nameOf, NOW, true)).toThrow('No model was named.');
   });
 
   it('reads the effort of a scheduled chat, and the default when none is named', () => {
-    expect(scheduledInput({ ...input, effort: 'high' }, nameOf, NOW).effort).toBe('high');
-    expect(scheduledInput({ ...input, provider: 'codex', effort: 'max' }, nameOf, NOW).effort).toBe('max');
+    expect(scheduledInput({ ...input, effort: 'high' }, nameOf, NOW, true).effort).toBe('high');
+    expect(scheduledInput({ ...input, provider: 'codex', effort: 'max' }, nameOf, NOW, true).effort).toBe('max');
     const { effort: _none, ...without } = input;
-    expect(scheduledInput(without, nameOf, NOW).effort).toBeNull();
+    expect(scheduledInput(without, nameOf, NOW, true).effort).toBeNull();
   });
 
   it.each(['', 'ultra', 'HIGH', 5, {}])('refuses the effort %j', (effort) => {
-    expect(() => scheduledInput({ ...input, effort }, nameOf, NOW)).toThrow('That effort is not offered.');
+    expect(() => scheduledInput({ ...input, effort }, nameOf, NOW, true)).toThrow('That effort is not offered.');
   });
 
   it('refuses a request that is not an object', () => {
-    expect(() => scheduledInput(null, nameOf, NOW)).toThrow('Name the scheduled chat.');
+    expect(() => scheduledInput(null, nameOf, NOW, true)).toThrow('Name the scheduled chat.');
   });
 });
 

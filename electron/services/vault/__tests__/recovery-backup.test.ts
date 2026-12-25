@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { encryptPrivateKeyForRecovery, generateIdentityKeyPair } from '../team-crypto.js';
 import { canonicalRecoveryCode, RECOVERY_KDF_CODE, recoveryBackupOutdated } from '../recovery-code.js';
 import { newRecoveryBackup, openRecoveryBackup, recoveryStatus, renewRecoveryBackup, type RecoveryBackupPorts, type RecoveryBackupRow } from '../recovery-backup.js';
@@ -27,32 +27,35 @@ describe('a recovery code typed back', () => {
     expect(canonicalRecoveryCode('ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-234U')).toBeNull();
   });
 
-  it('is made and shown in lowercase, so a phone keyboard that does not capitalize types it exactly as shown', () => {
+  it('is made and shown in lowercase, so a phone keyboard that does not capitalize types it exactly as shown', async () => {
     const { privateDer } = generateIdentityKeyPair();
-    const { passphrase } = newRecoveryBackup(privateDer);
+    const { passphrase } = await newRecoveryBackup(privateDer);
     expect(passphrase).toMatch(/^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){6}$/);
     expect(canonicalRecoveryCode(passphrase)).toBe(passphrase);
   });
 
-  it('opens a new backup however the code is typed', () => {
+  it('opens a new backup however the code is typed', async () => {
     const { privateDer } = generateIdentityKeyPair();
-    const { passphrase, row } = newRecoveryBackup(privateDer);
+    const { passphrase, row } = await newRecoveryBackup(privateDer);
     expect(row.kdf_algorithm).toBe(RECOVERY_KDF_CODE);
-    expect(openRecoveryBackup(row, ` ${passphrase.toUpperCase().replaceAll('-', ' ')} `)).toEqual(privateDer);
-    expect(() => openRecoveryBackup(row, 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345')).toThrow('Invalid recovery passphrase');
+    expect(await openRecoveryBackup(row, ` ${passphrase.toUpperCase().replaceAll('-', ' ')} `)).toEqual(privateDer);
+    await expect(openRecoveryBackup(row, 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345')).rejects.toThrow('Invalid recovery passphrase');
   });
 
-  it('still opens a backup made with a 6-word passphrase, typed as it was shown', () => {
+  it('still opens a backup made with a 6-word passphrase, typed as it was shown', async () => {
     const { privateDer } = generateIdentityKeyPair();
-    const { encryptedB64, saltB64 } = encryptPrivateKeyForRecovery(privateDer, WORDS);
-    expect(openRecoveryBackup({ encrypted_private_key_b64: encryptedB64, kdf_salt_b64: saltB64 }, `${WORDS}\n`)).toEqual(privateDer);
+    const { encryptedB64, saltB64 } = await encryptPrivateKeyForRecovery(privateDer, WORDS);
+    expect(await openRecoveryBackup({ encrypted_private_key_b64: encryptedB64, kdf_salt_b64: saltB64 }, `${WORDS}\n`)).toEqual(privateDer);
   });
 });
 
 describe('a backup from before recovery codes', () => {
   const { privateDer } = generateIdentityKeyPair();
-  const { encryptedB64, saltB64 } = encryptPrivateKeyForRecovery(privateDer, WORDS);
-  const old: RecoveryBackupRow = { encrypted_private_key_b64: encryptedB64, kdf_salt_b64: saltB64, kdf_algorithm: 'pbkdf2-sha256-600k' };
+  let old: RecoveryBackupRow;
+  beforeAll(async () => {
+    const { encryptedB64, saltB64 } = await encryptPrivateKeyForRecovery(privateDer, WORDS);
+    old = { encrypted_private_key_b64: encryptedB64, kdf_salt_b64: saltB64, kdf_algorithm: 'pbkdf2-sha256-600k' };
+  });
 
   it('is outdated; a code backup and no backup are not', async () => {
     expect(recoveryBackupOutdated('pbkdf2-sha256-600k')).toBe(true);
@@ -72,8 +75,8 @@ describe('a backup from before recovery codes', () => {
 
     expect(w.writes).toBe(1);
     expect(await recoveryStatus(ports)).toEqual({ hasBackup: true, outdated: false, canRenew: true });
-    expect(openRecoveryBackup(w.backup!, code)).toEqual(privateDer);
-    expect(() => openRecoveryBackup(w.backup!, WORDS)).toThrow('Invalid recovery passphrase');
+    expect(await openRecoveryBackup(w.backup!, code)).toEqual(privateDer);
+    await expect(openRecoveryBackup(w.backup!, WORDS)).rejects.toThrow('Invalid recovery passphrase');
   });
 
   it('is never replaced by a device without the team key', async () => {

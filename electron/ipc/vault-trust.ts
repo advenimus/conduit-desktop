@@ -12,7 +12,8 @@ import { AppState } from '../services/state.js';
 import { isUsable } from '../services/open-vaults.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import { logAudit, recordAudit, type AuditEvent } from '../services/audit.js';
-import { readSettings, writeSettings } from './settings.js';
+import type { RulesNote } from '../services/agent-rules-seal.js';
+import { changeAgentRules, endKeptTrust, leaveRulesNote, readSettings, writeSettings, type AppSettings } from './settings.js';
 import { lockOneVault } from './vault-locks.js';
 import { startTrustReview } from './trust-review.js';
 import { trustEndSignalOf, type TrustEndSignal } from './trust-end-signals.js';
@@ -66,6 +67,7 @@ function trustTarget(state: AppState, vaultId: string): TrustTarget | null {
 const store = {
   read: (): readonly TrustRecord[] => readSettings().trusted_vaults,
   write: (records: readonly TrustRecord[]): void => writeSettings({ ...readSettings(), trusted_vaults: [...records] }),
+  endKept: (match: (record: TrustRecord) => boolean): void => endKeptTrust(match),
 };
 
 function accountOf(state: AppState): string | null {
@@ -234,31 +236,52 @@ export function startTrustEnding(state: AppState): () => void {
   });
 }
 
-function teamTrustAudit(trusted: TrustRecord, action: 'vault_trust_granted' | 'vault_trust_removed'): AuditEvent {
+type TrustChange = (deps: TrustDeps) => unknown;
+
+/** The settings as `change` would leave them, saving nothing. Throws when the change is refused. */
+function tryTrustChange(state: AppState, change: TrustChange): AppSettings {
+  let asked = readSettings();
+  change({ ...trustDeps(state), endKept: () => {}, write: (records) => { asked = { ...asked, trusted_vaults: [...records] }; } });
+  return asked;
+}
+
+/** A change of trust the user asks for, tried without saving first: a refused one leaves the saved agent settings alone. */
+async function changeTrust(state: AppState, change: TrustChange): Promise<RulesNote | null> {
+  return changeAgentRules(tryTrustChange(state, change), () => { change(trustDeps(state)); });
+}
+
+function teamTrustAudit(trusted: Pick<TrustRecord, 'vaultId'>, action: 'vault_trust_granted' | 'vault_trust_removed'): AuditEvent {
   const teamId = teamTrust().teamIdOf(trusted.vaultId) ?? undefined;
   return { action, targetType: 'vault', targetId: trusted.vaultId, teamVaultId: trusted.vaultId, teamId };
 }
 
 /**
  * A team vault's grant reads its team admin's setting again first, so it never rests on an old answer,
- * and stands only once the server took its audit row: the server refuses that row while the team
- * blocks agent trust.
+ * and is written only once the server took its audit row: the server refuses that row while the team
+ * blocks agent trust. A grant that then fails here is told to the team's log as removed.
  */
-async function grantFromWindow(state: AppState, args: unknown): Promise<void> {
+async function grantFromWindow(state: AppState, args: unknown): Promise<RulesNote | null> {
   const a = record(args);
   const open = typeof a.vaultId === 'string' ? state.openVaults.get(a.vaultId) : null;
   if (open?.kind === 'team' && !(await teamTrust().refresh())) throw new Error(TEAM_TRUST_UNCHECKED_MESSAGE);
-  const granted = grantTrust(trustDeps(state), { vaultId: a.vaultId, password: a.password });
-  if (granted.kind === 'team') {
+  const grant: TrustChange = (deps) => grantTrust(deps, { vaultId: a.vaultId, password: a.password });
+  if (open?.kind === 'team') {
+    tryTrustChange(state, grant);
     try {
-      await recordAudit(state, teamTrustAudit(granted, 'vault_trust_granted'));
+      await recordAudit(state, teamTrustAudit({ vaultId: open.id }, 'vault_trust_granted'));
     } catch (err) {
-      removeTrust(trustDeps(state), granted.vaultId);
       console.warn(`${LOG} the server did not take a team vault's trust grant`, { code: (err as { code?: unknown }).code ?? errName(err) });
       throw new Error((err as { code?: unknown }).code === '42501' ? TEAM_NEEDS_ADMIN_MESSAGE : TEAM_TRUST_UNCHECKED_MESSAGE);
     }
   }
-  console.info(`${LOG} vault trusted`);
+  try {
+    const note = await changeTrust(state, grant);
+    console.info(`${LOG} vault trusted`);
+    return note;
+  } catch (err) {
+    if (open?.kind === 'team') logAudit(state, teamTrustAudit({ vaultId: open.id }, 'vault_trust_removed'));
+    throw err;
+  }
 }
 
 /**
@@ -267,9 +290,9 @@ async function grantFromWindow(state: AppState, args: unknown): Promise<void> {
  */
 function endLostTeamTrust(state: AppState): void {
   // Only a read that worked for this account answers: a setting not read yet, or a failed read, ends nothing.
-  const lost = new Set(teamTrust().lost(trustedVaults()).map((r) => r.vaultId));
-  if (lost.size === 0) return;
-  afterEnded(state, endTrust(store, (r) => lost.has(r.vaultId)), 'lost-rights').catch((err: unknown) =>
+  const ctx = reviewContext(state);
+  const lost = (r: TrustRecord): boolean => trustEndCause(r, ctx) === null && teamTrust().lost([r]).length > 0;
+  afterEnded(state, endTrust(store, lost), 'lost-rights').catch((err: unknown) =>
     console.error(`${LOG} ending lost team trust failed`, { name: errName(err) }),
   );
 }
@@ -282,13 +305,14 @@ export function registerVaultTrustHandlers(): void {
     return trustedVaults();
   });
   ipcMain.handle('vault_trust_grant', async (_e, args) => {
-    await grantFromWindow(state, args);
+    leaveRulesNote(await grantFromWindow(state, args));
     return announce(state);
   });
   ipcMain.handle('vault_trust_remove', async (_e, args) => {
     const vaultId = record(args).vaultId;
     const trusted = trustedVaults().find((r) => r.vaultId === vaultId);
-    if (trusted && removeTrust(trustDeps(state), vaultId)) {
+    if (trusted) {
+      leaveRulesNote(await changeTrust(state, (deps) => removeTrust(deps, vaultId)));
       console.info(`${LOG} vault trust removed`);
       if (trusted.kind === 'team') logAudit(state, teamTrustAudit(trusted, 'vault_trust_removed'));
     }

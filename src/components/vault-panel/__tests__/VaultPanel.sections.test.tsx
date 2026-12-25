@@ -288,3 +288,32 @@ describe("one search over every open vault", () => {
     expect(screen.getByText("No matches in open vaults")).toBeTruthy();
   });
 });
+
+describe("a startup team vault that did not connect, with other vaults open", () => {
+  const errors = () => [...document.querySelectorAll<HTMLElement>("[data-cv-auto-connect-error]")];
+  const fail = () => act(() => useVaultStore.setState({ autoConnectError: "Could not reach the server" }));
+
+  afterEach(() => {
+    act(() => useVaultStore.setState({ autoConnectError: null }));
+  });
+
+  it("says so once, with Retry, above the vaults and above search results", async () => {
+    await setup();
+    fail();
+    expect(errors()).toHaveLength(1);
+    expect(errors()[0].textContent).toContain("Could not reach the server");
+    expect(within(errors()[0]).getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(errors()[0].compareDocumentPosition(sections()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    search("nas");
+    expect(errors()).toHaveLength(1);
+  });
+
+  it("says it only once when every vault is locked", async () => {
+    await setup();
+    act(() => useVaultStore.setState({ openVaults: [], activeVaultId: null }));
+    expect(document.querySelector("[data-cv-no-vault]")).not.toBeNull();
+    fail();
+    expect(errors()).toHaveLength(1);
+  });
+});

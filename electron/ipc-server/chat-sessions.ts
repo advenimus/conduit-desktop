@@ -26,7 +26,7 @@ interface ErrorResponse {
 }
 
 /** The chat that owns the session when it is not `caller`'s; null when the caller may act in it. */
-export function otherOwner(record: OwnedRecord | undefined, caller: ChatRef | null): ChatRef | null {
+export function otherOwner(record: OwnedRecord | undefined, caller: Pick<ChatRef, 'id'> | null): ChatRef | null {
   const openedBy = record?.origin.openedBy;
   if (openedBy?.kind !== 'chat') return null;
   return caller !== null && caller.id === openedBy.chat.id ? null : openedBy.chat;
@@ -54,7 +54,7 @@ export function anotherChatResponse(owner: ChatRef, record: OwnedRecord): ErrorR
 /** The refusal for an acting request on a session another chat owns, or null when the request may run. */
 export function anotherChatRefusal(
   request: { type: string; payload?: Record<string, unknown> },
-  caller: ChatRef | null,
+  caller: Pick<ChatRef, 'id'> | null,
   records: ChatSessionLookup,
 ): ErrorResponse | null {
   const sessionId = actingSessionId(request.type, request.payload);

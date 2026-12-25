@@ -6,10 +6,12 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Answer, QuestionInput, QuestionVault } from '../services/approval-queue.js';
+import { NEW_SERVER } from '../services/chats/question-words.js';
 import { certificateProblemText, issuerText } from '../services/host-trust/certificate-facts.js';
 import { identityNoun, identityPlace, type AgentTrustQuestion, type HostTrust, type IdentityCheck, type ServerIdentity } from '../services/host-trust/host-trust.js';
-import type { GateConnection } from './external-agent-gate.js';
+import { SHORT_NAME_LENGTH } from '../services/host-trust/server-identity.js';
 import { summaryCut } from './request-detail.js';
+import type { GateConnection } from './external-agent-gate.js';
 
 export interface AgentTrustDeps {
   readonly queue: { ask(input: QuestionInput, stopped?: AbortSignal): Promise<Answer> };
@@ -23,23 +25,29 @@ export interface AgentTrustDeps {
   readonly connection?: GateConnection;
 }
 
-/** The names in a certificate are the server's own claim, so they come after the fingerprint and the advice. */
+/** A certificate's own words about names, on one line and cut short. The server writes them. */
+function ownName(name: string): string {
+  return name.length > SHORT_NAME_LENGTH ? `${name.slice(0, SHORT_NAME_LENGTH)}...` : name;
+}
+
+/** What Conduit found wrong comes first; what the certificate says about itself comes last. */
 function certificateLines(identity: ServerIdentity): string[] {
   const facts = identity.certificate;
   return [
     ...(facts?.problems ?? []).map((problem) => `Warning: ${certificateProblemText(problem, identity.host)}`),
-    `Issued to: ${identity.description || '(no subject)'}`,
-    ...(facts ? [`Issued by: ${issuerText(facts)}`, `Valid: ${facts.valid_from.slice(0, 10)} to ${facts.valid_to.slice(0, 10)}`] : []),
+    ...(identity.description ? [`The server calls itself, unchecked: ${ownName(identity.description)}`] : []),
+    ...(facts ? [`Issued by: ${ownName(issuerText(facts))}`, `Valid: ${facts.valid_from.slice(0, 10)} to ${facts.valid_to.slice(0, 10)}`] : []),
   ];
 }
 
 export function trustQuestionSummary(identity: ServerIdentity): string {
-  const ssh = identity.protocol === 'ssh';
+  const { protocol, fingerprint, description } = identity;
+  const noun = identityNoun(identity);
   return [
-    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has no trusted ${identityNoun(identity)} for this server on this device yet.`,
-    ssh ? `Key: ${identity.description} ${identity.fingerprint}` : `SHA-256: ${identity.fingerprint}`,
-    `Allow only if this fingerprint is the one the server's admin gives you.`,
-    ...(ssh ? [] : certificateLines(identity)),
+    `Trust the ${noun} of ${identityPlace(identity)} on this device and connect? Conduit has no trusted ${noun} for this server on this device yet.`,
+    protocol === 'ssh' ? `Fingerprint: ${fingerprint} (${description})` : `Fingerprint (SHA-256): ${fingerprint}`,
+    `Say yes only if this fingerprint is the one the server's admin gives you.`,
+    ...(protocol === 'rdp' ? certificateLines(identity) : []),
   ].join('\n');
 }
 
@@ -53,8 +61,8 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
     if (vault === null) {
       return { allowed: false, message: `No vault is open, so Conduit could not ask the user about the ${noun} of ${place}. It did not connect.` };
     }
-    deps.connection?.waiting?.();
     const summary = trustQuestionSummary(identity);
+    deps.connection?.waiting?.();
     const signals = [stopped, deps.connection?.stopped].filter((s): s is AbortSignal => s !== undefined);
     const answer = await inRequest(() =>
       deps.queue.ask(
@@ -62,7 +70,7 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
           kind: 'always_ask',
           vault,
           agent_name: deps.agentName,
-          detail: { type: 'tool_call', tool: deps.tool, tool_class: 'always-ask', target: deps.target, summary, summary_cut: summaryCut(summary) },
+          detail: { type: 'tool_call', tool: deps.tool, tool_class: 'always-ask', target: deps.target, summary, summary_cut: summaryCut(summary), reason: NEW_SERVER },
           chat_scope: false,
         },
         AbortSignal.any(signals),

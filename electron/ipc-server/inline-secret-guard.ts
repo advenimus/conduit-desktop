@@ -48,6 +48,7 @@ const RESTORED: Readonly<Record<string, { id: string; text: string; stored: (e: 
 
 function masked(type: string, response: IpcResponse): IpcResponse {
   const field = MASKED_FIELD[type];
+  if (!field) return response;
   const payload = response.payload as Record<string, unknown>;
   const text = payload[field];
   if (typeof text !== 'string') return response;

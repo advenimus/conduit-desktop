@@ -95,6 +95,27 @@ describe("Dialog markup (harness contract)", () => {
   });
 });
 
+describe("Dialog and the page root", () => {
+  it("marks the page root while any dialog is open, until the last one closes", () => {
+    const root = document.documentElement;
+    const dialogs = (first: boolean, second: boolean) => (
+      <>
+        <Dialog open={first} onClose={() => {}} title="Settings" />
+        <Dialog open={second} onClose={() => {}} title="Discard changes?" layer="stacked" />
+      </>
+    );
+    const { rerender } = render(dialogs(false, false));
+    expect(root).not.toHaveAttribute("data-cv-dialog-open");
+    rerender(dialogs(true, false));
+    expect(root).toHaveAttribute("data-cv-dialog-open");
+    rerender(dialogs(true, true));
+    rerender(dialogs(false, true));
+    expect(root).toHaveAttribute("data-cv-dialog-open");
+    rerender(dialogs(false, false));
+    expect(root).not.toHaveAttribute("data-cv-dialog-open");
+  });
+});
+
 describe("Dialog with onSubmit", () => {
   it("wraps header, body and footer in one form so the submit button is inside it", () => {
     const onSubmit = vi.fn();

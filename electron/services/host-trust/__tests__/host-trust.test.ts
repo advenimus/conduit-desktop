@@ -46,6 +46,33 @@ A0gAMEUCIHQW6RDeEZ/DSWdRhd5V2y6qZUZ0QbazYii3dH/JDP19AiEAuRYzpptO
 yhRIzN2eZOFWKpw+myQrtMFD8jLHkb+PkZ4=
 -----END CERTIFICATE-----`;
 
+// A public test certificate whose subject is longer than a short view shows, with the server's own name last.
+const LAST_NAMED_PEM = `-----BEGIN CERTIFICATE-----
+MIIEMDCCAxigAwIBAgIUZ61qEX2MJmbWu9KLCZxC7tKBgMQwDQYJKoZIhvcNAQEL
+BQAwgbYxCzAJBgNVBAYTAkNBMRswGQYDVQQIDBJTb21ld2hlcmUgUHJvdmluY2Ux
+IDAeBgNVBAcMF0EgVG93biBXaXRoIEEgTG9uZyBOYW1lMSkwJwYDVQQKDCBBbiBP
+cmdhbml6YXRpb24gV2l0aCBBIExvbmcgTmFtZTEmMCQGA1UECwwdQSBEZXBhcnRt
+ZW50IFdpdGggQSBMb25nIE5hbWUxFTATBgNVBAMMDGRlc2suZXhhbXBsZTAgFw0y
+NjEyMjUxNzM0MTlaGA8yMTI2MTIwMTE3MzQxOVowgbYxCzAJBgNVBAYTAkNBMRsw
+GQYDVQQIDBJTb21ld2hlcmUgUHJvdmluY2UxIDAeBgNVBAcMF0EgVG93biBXaXRo
+IEEgTG9uZyBOYW1lMSkwJwYDVQQKDCBBbiBPcmdhbml6YXRpb24gV2l0aCBBIExv
+bmcgTmFtZTEmMCQGA1UECwwdQSBEZXBhcnRtZW50IFdpdGggQSBMb25nIE5hbWUx
+FTATBgNVBAMMDGRlc2suZXhhbXBsZTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+AQoCggEBALEIIhzcv1/SafgUpmWkn2obYssT4yL0dg4OaVmIcMBch7HvjCPdXInN
+5MkugSzKLfZlaQvZYMwj3fMtFY6hWELxodJmsiK6vitTRnp7Rcyf4QIfbP5/q3v0
+vpKCPvzdPHWo+Vvtqh2W5cEN7AefrRJderBSs0b1dDmkVzlSA/yjtLuwPXHwuZ4y
+IX9tciCqzc2BzuhSuXginjE8+7t7kF8MBTxdJy9CrrTpEI2E6rYy9+RVnAZIaWhY
+RpZBvAishKcxFpSQRWmOTWPpQhqJVKxLnyHDDMQJi6xnAOnMwu1dL/0cL6nza/DH
+zFr5bQwKbmIdE/Wmkaz2D6qeB+KYu1kCAwEAAaMyMDAwHQYDVR0OBBYEFDNXCD9D
+emREmU0gOuiP0XXCItmGMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQAD
+ggEBADzWexTfbAl6JBOEWap+Sdd95B1M5ho5oBXwhdeBBrZWM/iopvXaq3DDTEEq
+cn8JPk3u/U/xNysWSMj+bLHRWIZNy2NRNG/uMYmDxmHZMGRnp+FNke+uiThOJFfh
+Ewb2X72+/8vtNImMRwLnFhfRo8rUrmc5WaEQ/UVq4RS7uS6YN/XMpxziCmHCH2Fn
+bhZD4s/LVLlR8/tRMZYU7PwplVhuTgmi+B7cWkK8gQal1DQDZemm/Qtun9eHUPtL
+St0A5tenLElK5wqWzxtOILdg9L1tHaEk1VeDH2BMwGGseroywLL1wN79RgHlM9OX
+KUPpD+eItRpi0SuFDz51rAZOqpo=
+-----END CERTIFICATE-----`;
+
 function factsOf(host: string, pem = CERT_PEM, now = IN_DATE) {
   const facts = rdpCertificateIdentity({ host, port: 3389, hop: 'target', pem }, now)?.certificate;
   if (!facts) throw new Error('not a certificate');
@@ -89,6 +116,11 @@ describe('server identity', () => {
 
   it('names the issuer of a certificate that did not sign itself', () => {
     expect(factsOf('desk.example', SIGNED_PEM)).toMatchObject({ issuer: 'CN=Test CA', self_signed: false });
+  });
+
+  it('puts the server name first when a short view would cut it off', () => {
+    const identity = rdpCertificateIdentity({ host: 'desk.example', port: 3389, hop: 'target', pem: LAST_NAMED_PEM }, IN_DATE);
+    expect(identity?.description).toMatch(/^CN=desk\.example, C=CA, .*OU=A Department With A Long Name$/);
   });
 
   it('cuts a long subject the server picked, and keeps its name', () => {

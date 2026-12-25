@@ -27,7 +27,7 @@ function setup(opts: { plan?: boolean } = {}) {
   const remote = createRemoteScheduled({ scheduler, scrub: () => (text) => text.replaceAll('hunter2', '[secret]') });
   const create = (name: string, instructions = 'Check the backups on nas-01.', reach: unknown = ['v-home']) =>
     scheduler.create(
-      scheduledInput({ name, instructions, provider: 'claude', model: null, approvalMode: 'ask', reach, timing: { kind: 'daily', hour: 9, minute: 0 } }, (id) => open[id] ?? null, NOW),
+      scheduledInput({ name, instructions, provider: 'claude', model: null, approvalMode: 'ask', reach, timing: { kind: 'daily', hour: 9, minute: 0 } }, (id) => open[id] ?? null, NOW, true),
     );
   return { scheduler, remote, host, open, viewer, create };
 }

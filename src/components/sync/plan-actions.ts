@@ -38,10 +38,10 @@ export function signIn(): void {
   useAuthStore.getState().exitToSignIn();
 }
 
-/** [Switch account]: sign out, then the sign-in screen. */
+/** [Switch account]: sign out, then the sign-in screen, unless another account has signed in meanwhile. */
 export async function switchAccount(): Promise<void> {
   await useAuthStore.getState().signOut();
-  useAuthStore.getState().exitToSignIn();
+  if (useAuthStore.getState().user === null) signIn();
 }
 
 /** S12 confirmed: vault_owner_release, then S14, S13, S23 or a refreshed owner line. */

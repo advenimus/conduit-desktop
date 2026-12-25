@@ -4,8 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { startTigerVnc, VNC_SIZE } from '../lib/vnc-server.mjs';
-import { closeToTray, trayState } from '../lib/trust-flows.mjs';
-import { openEntry, withStores } from '../lib/restyle-data.mjs';
+import { closeToTray, reopenFromTray, trayState } from '../lib/trust-flows.mjs';
+import { openEntry, openTerminal, withStores } from '../lib/restyle-data.mjs';
+import { runCommand } from '../lib/proc.mjs';
 import { addSecretProbe, callSecretProbe, removeSecretProbe, SECRET_PROBE_CHANNEL, secretHits, watchForSecrets } from '../lib/secret-watch.mjs';
 
 const VAULT_PASSWORD = 'verify-vnc-password-1';
@@ -33,7 +34,7 @@ async function mainProcessLogin(ctx) {
   const openIds = async () => (await ui.invoke(device, 'open_sessions_list')).map((s) => s.sessionId);
 
   const wrong = await open('not-the-password');
-  ctx.check(wrong.isError && wrong.text.includes('The VNC server did not accept the login. Check the username and password.'), `a wrong password is refused in plain words: ${wrong.text.slice(0, 200)}`);
+  ctx.check(wrong.isError && wrong.text.includes('The VNC server did not accept the login. Check the password.'), `a wrong password is refused in plain words: ${wrong.text.slice(0, 200)}`);
   ctx.checkEqual(await openIds(), [], 'a failed login opens no session');
   ctx.step('a wrong password was refused when the session opened, in plain words');
 
@@ -209,6 +210,194 @@ async function agentToolsWindowClosedToTray(ctx) {
   ctx.step('with the window closed to the tray, an agent typed, clicked and took a screenshot in the trusted vault\'s VNC session');
 }
 
+/** The app allows an agent 30 screenshots a minute. */
+const SCREENSHOT_EVERY_MS = 2_100;
+
+/** Opens a white window over the whole remote screen, for `seconds` or until the server goes away. */
+const cover = (seconds) => `DISPLAY=:0 ${seconds ? `timeout ${seconds} ` : ''}xev -geometry ${VNC_SIZE.width}x${VNC_SIZE.height}+0+0 > /dev/null 2>&1`;
+
+/** Runs `script` on the remote desktop's own computer and returns once it has ended. */
+function runOnDesktop(ctx, server, script, how = []) {
+  return runCommand('docker', ['--context', 'orbstack', 'exec', ...how, server.name, 'sh', '-c', script], { label: 'docker exec', logFile: ctx.run.logPath('vnc-server.log') });
+}
+
+/** The same, but returns at once. */
+const startOnDesktop = (ctx, server, script) => runOnDesktop(ctx, server, script, ['-d']);
+
+/** Covers and uncovers the remote screen `times` times, about 3 changes a second; returns once it is uncovered for good. */
+const blink = (ctx, server, times) => runOnDesktop(ctx, server, `for i in $(seq ${times}); do ${cover(0.3)}; sleep 0.3; done`);
+
+/** The middle pixel of an agent's screenshot, as r,g,b. */
+async function screenshotPixel(ctx, device, mcp, id) {
+  const shot = await mcp.callToolRaw('vnc_screenshot', { connection_id: id, format: 'png', max_width: 0 });
+  const image = (shot.result?.content ?? []).find((c) => c.type === 'image');
+  ctx.check(!shot.isError && !!image, `vnc_screenshot works while nobody sees the tab: ${shot.text.slice(0, 200)}`);
+  return device.page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+    const ctx2d = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx2d.drawImage(bitmap, 0, 0);
+    return ctx2d.getImageData(bitmap.width / 2, bitmap.height / 2, 1, 1).data.slice(0, 3).join(',');
+  }, image.data);
+}
+
+/** The middle pixel the session's tab shows, as r,g,b; null until it has drawn. */
+function tabPixel(device, id) {
+  return device.page.evaluate((sid) => {
+    const el = document.querySelector(`canvas[data-cv-session-screen="${sid}"]`);
+    if (!el || el.width === 0 || el.getClientRects().length === 0) return null;
+    const [r, g, b, alpha] = el.getContext('2d').getImageData(el.width / 2, el.height / 2, 1, 1).data;
+    return alpha === 255 ? `${r},${g},${b}` : null;
+  }, id);
+}
+
+/** Counts the pictures of session `id` sent to the window from now on, and notes when the window calls its tab hidden. */
+async function watchPictures(ui, device, id) {
+  await ui.mainEval(device, ({ BrowserWindow, ipcMain }, sid) => {
+    const { webContents } = BrowserWindow.getAllWindows()[0];
+    const send = webContents.send.bind(webContents);
+    globalThis.__cvPictures = 0;
+    webContents.send = (channel, ...args) => {
+      if (channel === 'vnc:frame' && args[0]?.sessionId === sid) globalThis.__cvPictures += 1;
+      return send(channel, ...args);
+    };
+    globalThis.__cvTabHidden = false;
+    const handlers = ipcMain._invokeHandlers;
+    const setOnScreen = handlers.get('vnc_set_on_screen');
+    handlers.set('vnc_set_on_screen', async (event, args) => {
+      const answer = await setOnScreen(event, args);
+      if (args.sessionId === sid) globalThis.__cvTabHidden = !args.onScreen;
+      return answer;
+    });
+  }, id, { label: 'watch pictures' });
+  return {
+    tabHidden: () => ui.mainEval(device, () => globalThis.__cvTabHidden),
+    sent: () => ui.mainEval(device, () => globalThis.__cvPictures),
+    restart: () => ui.mainEval(device, () => { globalThis.__cvPictures = 0; }),
+  };
+}
+
+function bringToFront(device, sessionId) {
+  return withStores(device, async (sid, s) => {
+    const { getAllLeaves } = await import('/src/stores/layoutStore.ts');
+    const layout = s.layout.getState();
+    layout.setActiveSessionInPane(getAllLeaves(layout.root).find((l) => l.sessionIds.includes(sid)).id, sid);
+  }, sessionId, { label: 'bring a tab to the front' });
+}
+
+/** A device whose front tab shows an agent's VNC session and was sent its changing screen. */
+async function sessionInFront(ctx, deviceName) {
+  const { ui } = ctx;
+  const made = await setup(ctx, deviceName);
+  const { server, device, mcp, open } = made;
+  const opened = await open(VNC_PASSWORD);
+  ctx.check(!opened.isError, `the agent opened the VNC session: ${opened.text.slice(0, 200)}`);
+  const id = opened.data.id;
+  await ctx.waitFor(() => withStores(device, (sid, s) => s.session.getState().sessions.some((x) => x.id === sid), id), { timeoutMs: 10_000, label: 'the session has a tab' });
+  await bringToFront(device, id);
+  const before = await ctx.waitFor(() => tabPixel(device, id), { timeoutMs: 15_000, intervalMs: 250, label: 'the tab draws the remote screen' });
+
+  const pictures = await watchPictures(ui, device, id);
+  await blink(ctx, server, 3);
+  await ctx.waitFor(async () => (await pictures.sent()) > 0, { timeoutMs: 10_000, intervalMs: 100, label: 'a tab in front follows the changing screen' });
+  await ctx.waitFor(async () => (await tabPixel(device, id)) === before, { timeoutMs: 5_000, intervalMs: 100, label: 'the tab shows the uncovered screen again' });
+  ctx.step('in front, the tab was sent the changing screen');
+
+  /** Waits until an agent's screenshot shows what is wanted; returns its middle pixel. */
+  const agentSees = (wanted, label) => ctx.waitFor(async () => {
+    const pixel = await screenshotPixel(ctx, device, mcp, id);
+    return wanted(pixel) ? pixel : null;
+  }, { timeoutMs: 20_000, intervalMs: SCREENSHOT_EVERY_MS, label });
+  return { ...made, id, before, pictures, agentSees };
+}
+
+/** Shows the app's own card of a VNC session in a corner of the page. */
+async function showCard(device, sessionId) {
+  await device.page.evaluate(async (sid) => {
+    const { default: Preview } = await import('/src/components/chat/SessionPreview.tsx');
+    const React = (await import('/@id/react')).default;
+    const { createRoot } = (await import('/@id/react-dom/client')).default;
+    const box = document.createElement('div');
+    box.id = 'cv-card';
+    box.style.cssText = 'position:fixed;right:10px;bottom:10px;width:320px;height:150px;z-index:9999';
+    document.body.append(box);
+    globalThis.__cvCard = createRoot(box);
+    globalThis.__cvCard.render(React.createElement(Preview, { sessionId: sid, connectionType: 'vnc' }));
+  }, sessionId);
+  return {
+    pixel: () => device.page.evaluate(() => {
+      const el = document.querySelector('#cv-card canvas');
+      return el?.width ? el.getContext('2d').getImageData(el.width / 2, el.height / 2, 1, 1).data.slice(0, 3).join(',') : null;
+    }),
+    remove: () => device.page.evaluate(() => {
+      globalThis.__cvCard.unmount();
+      document.getElementById('cv-card').remove();
+    }),
+  };
+}
+
+/** A tab nobody sees costs the window nothing, and is right the moment it is seen again. */
+async function hiddenTab(ctx) {
+  const { ui } = ctx;
+  const { server, device, id, before, pictures, agentSees } = await sessionInFront(ctx, 'h');
+
+  await openTerminal(device);
+  await ctx.waitFor(async () => (await tabPixel(device, id)) === null, { timeoutMs: 10_000, label: 'the VNC tab is in the back' });
+  await ctx.waitFor(pictures.tabHidden, { timeoutMs: 5_000, intervalMs: 50, label: 'the window tells the main process that the tab is hidden' });
+  await pictures.restart();
+  await blink(ctx, server, 5);
+  await agentSees((pixel) => pixel === before, 'an agent sees the uncovered screen');
+  await startOnDesktop(ctx, server, cover(6));
+  await agentSees((pixel) => pixel !== before, 'an agent sees the screen covered');
+  await agentSees((pixel) => pixel === before, 'an agent sees the screen uncovered again');
+  ctx.checkEqual(await pictures.sent(), 0, 'the window was sent no picture while the tab was hidden');
+  ctx.step('hidden behind a terminal: an agent\'s screenshots followed every change and the window was sent no picture');
+
+  const card = await showCard(device, id);
+  await ctx.waitFor(async () => (await card.pixel()) === before, { timeoutMs: 5_000, intervalMs: 100, label: 'the session card shows the remote screen' });
+  await startOnDesktop(ctx, server, cover(6));
+  await ctx.waitFor(async () => (await card.pixel()) !== before, { timeoutMs: 5_000, intervalMs: 100, label: 'the card shows the screen covered' });
+  await ctx.waitFor(async () => (await card.pixel()) === before, { timeoutMs: 15_000, intervalMs: 100, label: 'the card shows the screen uncovered again' });
+  await card.remove();
+  ctx.step('a session card in view followed the screen of the hidden tab');
+
+  // The window's calls are answered in order, so after this one the card's last call for a picture is done.
+  await ui.invoke(device, 'open_sessions_list');
+  await pictures.restart();
+  await startOnDesktop(ctx, server, cover());
+  const now = await agentSees((pixel) => pixel !== before, 'an agent sees the change that stays');
+  ctx.checkEqual(await pictures.sent(), 0, 'with the card gone the window is sent no picture again');
+
+  await bringToFront(device, id);
+  await ctx.waitFor(async () => (await tabPixel(device, id)) === now, { timeoutMs: 3_000, intervalMs: 50, label: `the tab shows the change made while it was hidden (${before} to ${now})` });
+  await ctx.shot(device, 'vnc-tab-shown-again');
+  ctx.step(`shown again, the tab has the current picture (${before} became ${now} while it was hidden)`);
+}
+
+/** A window in the tray costs nothing either, and its front tab is right the moment it is back. */
+async function hiddenWindow(ctx) {
+  const { ui } = ctx;
+  const { server, device, id, before, pictures, agentSees } = await sessionInFront(ctx, 'hw');
+  const [{ id: vaultId }] = (await ui.invoke(device, 'open_vaults_list')).vaults;
+  await ui.invoke(device, 'vault_trust_grant', { vaultId, password: VAULT_PASSWORD });
+
+  await closeToTray(device);
+  ctx.checkEqual((await trayState(device)).visible, false, 'the window closed to the tray');
+  await pictures.restart();
+  await blink(ctx, server, 5);
+  await agentSees((pixel) => pixel === before, 'an agent sees the uncovered screen');
+  await startOnDesktop(ctx, server, cover());
+  const now = await agentSees((pixel) => pixel !== before, 'an agent sees the change that stays');
+  ctx.checkEqual(await pictures.sent(), 0, 'the window was sent no picture while it was in the tray');
+  ctx.checkEqual(await ui.invoke(device, 'vnc_card_picture', { sessionId: id }), false, 'a session card gets no picture either');
+  ctx.checkEqual(await tabPixel(device, id), before, 'the tab still holds the picture from before');
+  ctx.step('in the tray: an agent\'s screenshots followed every change and the window was sent no picture');
+
+  await reopenFromTray(device);
+  await ctx.waitFor(async () => (await tabPixel(device, id)) === now, { timeoutMs: 3_000, intervalMs: 50, label: `the tab shows the change made while the window was in the tray (${before} to ${now})` });
+  await ctx.shot(device, 'vnc-window-shown-again');
+  ctx.step(`opened again with the remote screen still, the tab has the current picture (${before} became ${now} in the tray)`);
+}
+
 export default {
   id: 'vnc',
   title: 'VNC sessions held by the main process',
@@ -237,6 +426,18 @@ export default {
       title: 'An agent types, clicks and takes screenshots in a VNC session of a trusted vault with the window closed to the tray',
       needsBackend: false,
       run: agentToolsWindowClosedToTray,
+    },
+    {
+      id: 'hidden-tab',
+      title: 'TigerVNC: while its tab is hidden the window is sent no pictures, an agent\'s screenshots stay current and a session card in view follows the screen; shown again, the tab has the change made meanwhile',
+      needsBackend: false,
+      run: hiddenTab,
+    },
+    {
+      id: 'hidden-window',
+      title: 'TigerVNC: with the window in the tray it is sent no pictures and an agent\'s screenshots stay current; opened again, the front tab has the change made meanwhile',
+      needsBackend: false,
+      run: hiddenWindow,
     },
   ],
 };

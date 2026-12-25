@@ -44,46 +44,44 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
   const keyRef = useRef(draftKey);
   keyRef.current = draftKey;
   if (shownKey !== draftKey) {
-    drafts.set(shownKey, text);
     setShownKey(draftKey);
     setText(drafts.get(draftKey) ?? "");
   }
-  const textRef = useRef(text);
-  textRef.current = text;
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      draftsRef.current.set(keyRef.current, textRef.current);
-    };
-  }, []);
+  // Saved as it changes, never while the box is drawn: the shelf can be state other parts of the window draw from.
+  const write = useCallback(
+    (next: string) => {
+      setText(next);
+      drafts.set(draftKey, next);
+    },
+    [drafts, draftKey],
+  );
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
   const applied = useRef(refill?.key);
   useEffect(() => {
     if (!refill || refill.key === applied.current) return;
     applied.current = refill.key;
-    setText(refill.text);
+    write(refill.text);
     input.current?.focus();
-  }, [refill]);
+  }, [refill, write]);
   const focusBox = useCallback(() => input.current?.focus(), []);
   const failure = error ? splitDetails(error) : null;
   const canSend = text.trim() !== "" && !busy && !ended && blockedReason === null;
 
   // A failed send puts the message back only where the box is still empty, so newer typing is never overwritten.
   const restore = (from: string, message: string) => {
-    if (mounted.current && keyRef.current === from) setText((now) => (now === "" ? message : now));
-    else if ((draftsRef.current.get(from) ?? "") === "") draftsRef.current.set(from, message);
+    if ((draftsRef.current.get(from) ?? "") !== "") return;
+    draftsRef.current.set(from, message);
+    if (keyRef.current === from) setText(message);
   };
 
   const send = async () => {
     if (!canSend) return;
     const message = text.trim();
     const from = draftKey;
-    setText("");
+    write("");
     if (!(await onSend(message))) restore(from, message);
   };
 
@@ -107,7 +105,7 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
             value={text}
             disabled={ended}
             placeholder={ended ? endedText : placeholder}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => write(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter" && !e.shiftKey) {

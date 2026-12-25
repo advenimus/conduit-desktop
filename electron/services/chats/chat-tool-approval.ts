@@ -9,6 +9,7 @@
  */
 
 import type { CanUseTool, PermissionResult } from '@anthropic-ai/claude-agent-sdk';
+import { riskyTurns, type Turn } from '../ai/risky-turns.js';
 import type { ToolClass } from '../ai/tool-classes.js';
 import type { Answer, QuestionInput, QuestionVault, ToolCallDetail } from '../approval-queue.js';
 import type { ChatRef } from '../request-caller.js';
@@ -48,6 +49,14 @@ export type DescribedCall =
       readonly targetId: string | null;
       /** The asset the call acts on, as assetKey names it; null when it names none. */
       readonly assetId: string | null;
+      /** The risky command the call runs, whole; absent or null when it runs none. */
+      readonly riskyText?: string | null;
+      /** What agents had sent into its session by then, as a count. */
+      readonly inputs?: number;
+      /** What stands for the open session the call acts in; absent or null when it names none. */
+      readonly session?: object | null;
+      /** The id of the open session the call acts in; absent or null when it only reads, or names none. */
+      readonly actsIn?: string | null;
       readonly detail: ToolCallDetail;
     }
   | { readonly kind: 'refused'; readonly message: string };
@@ -94,6 +103,8 @@ function conduitTool(toolName: string, server: { name: string } | undefined): st
 export class ChatToolApproval {
   private readonly stop = new AbortController();
   private endedBy: QuestionTakenDown = 'chat_closed';
+  /** The turn each risky call holds until it has run, by tool use id. */
+  private readonly turns = new Map<string, Turn>();
 
   constructor(private readonly deps: ChatToolApprovalDeps) {}
 
@@ -103,7 +114,23 @@ export class ChatToolApproval {
     if (this.stop.signal.aborted) return deny(CHAT_ENDED);
     if (this.deps.asksItself(tool, input)) return { behavior: 'allow', updatedInput: input };
 
-    const call = this.deps.describe(tool, input);
+    const first = this.deps.describe(tool, input);
+    if (first.kind === 'refused' || !first.riskyText || !first.session) return this.decide(tool, first, input, options);
+    const stopped = AbortSignal.any([options.signal, this.stop.signal]);
+    const turn = await riskyTurns.take(first.session, { chatId: this.deps.chat().id, stopped });
+    this.turns.set(options.toolUseID, turn);
+    let result: PermissionResult | null = null;
+    try {
+      // What went out while it waited may have changed what the call runs.
+      result = this.stop.signal.aborted ? deny(CHAT_ENDED) : await this.decide(tool, this.deps.describe(tool, input), input, options);
+      return result;
+    } finally {
+      if (result?.behavior === 'allow') turn.awaitCall();
+      else this.endTurn(options.toolUseID);
+    }
+  };
+
+  private async decide(tool: string, call: DescribedCall, input: Record<string, unknown>, options: Parameters<ChatCanUseTool>[2]): Promise<PermissionResult> {
     if (call.kind === 'refused') return deny(call.message);
     const { vault } = call;
     if (vault === null) return deny(NO_VAULT);
@@ -111,7 +138,7 @@ export class ChatToolApproval {
     const id = options.toolUseID;
     const rowless = options.rowless === true;
     const asked: ChatCall = { toolClass: call.toolClass, vaultId: vault.id, assetId: call.assetId };
-    const pass = { toolUseId: id, tool, vaultId: vault.id, targetId: call.targetId };
+    const pass = { toolUseId: id, tool, vaultId: vault.id, targetId: call.targetId, riskyText: call.riskyText ?? null, inputs: call.inputs };
     const outcome = this.deps.rules.decide(chatId, asked);
     if (outcome === 'run') {
       const allowedBy: NotedApproval = this.deps.rules.coveredByAsset?.(chatId, asked)
@@ -123,7 +150,7 @@ export class ChatToolApproval {
     const kind = outcome === 'ask_always' ? 'always_ask' : 'normal';
     this.deps.emit?.({ type: 'question', id, tool, input, kind, vault, detail: call.detail });
 
-    const carried = this.deps.restart?.take(chatId, { tool, input, vaultId: vault.id, kind }) ?? null;
+    const carried = this.deps.restart?.take(chatId, { tool, input, vaultId: vault.id, kind, riskyText: call.riskyText }) ?? null;
     const asking = carried ? null : collectApprovals(() => this.deps.queue.ask(
       {
         kind,
@@ -132,6 +159,7 @@ export class ChatToolApproval {
         detail: call.detail,
         chat_scope: this.deps.rules.offersAsset(asked),
         chat: this.deps.chat(),
+        acting_session: call.actsIn ?? null,
         mode: this.deps.rules.modeOf(chatId),
         ...(rowless ? {} : { tool_call_id: id }),
       },
@@ -161,15 +189,26 @@ export class ChatToolApproval {
     }
     this.deps.passes.open({ ...pass, allowedBy });
     return { behavior: 'allow', updatedInput: input };
-  };
+  }
 
-  /** The call's result arrived: its pass ends. */
+  private endTurn(toolUseId: string): void {
+    this.turns.get(toolUseId)?.end();
+    this.turns.delete(toolUseId);
+  }
+
+  private endTurns(): void {
+    for (const toolUseId of [...this.turns.keys()]) this.endTurn(toolUseId);
+  }
+
+  /** The call's result arrived: its pass and its turn end. */
   toolResult(toolUseId: string): void {
     this.deps.passes.close(toolUseId);
+    this.endTurn(toolUseId);
   }
 
   turnEnded(): void {
     this.deps.passes.closeAll();
+    this.endTurns();
     this.deps.restart?.drop(this.deps.chat().id);
   }
 
@@ -179,6 +218,7 @@ export class ChatToolApproval {
     this.endedBy = reason;
     this.stop.abort();
     this.deps.passes.release();
+    this.endTurns();
     this.deps.restart?.drop(this.deps.chat().id);
     this.deps.queue.denyForChat(this.deps.chat().id, CHAT_ENDED);
   }

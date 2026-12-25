@@ -15,6 +15,12 @@ export class FakeKeysDb {
   readonly tables = new Map<string, Row[]>();
   readonly writes: FakeWrite[] = [];
   readonly rpcs = new Map<string, (args: Row) => unknown>();
+  /** Set to answer every table call as a server that cannot be reached. */
+  failure: { code: string; message: string } | null = null;
+  /** Runs once, right before the next write: another device's change that lands first. */
+  beforeWrite: (() => void) | null = null;
+  /** Changes the row an insert answers with. */
+  answerAs: ((row: Row) => Row) | null = null;
   private nextId = 1;
 
   rows(table: string): Row[] {
@@ -83,9 +89,16 @@ class FakeKeysQuery {
   }
 
   private run(): { data: unknown; error: unknown } {
+    if (this.db.failure) return { data: null, error: this.db.failure };
     if (this.op === 'select') return this.answer(this.matching());
+    const first = this.db.beforeWrite;
+    this.db.beforeWrite = null;
+    first?.();
     this.db.writes.push({ table: this.table, op: this.op, payload: this.payload });
-    if (this.op === 'insert' || this.op === 'upsert') return this.answer([this.db.add(this.table, this.payload)]);
+    if (this.op === 'insert' || this.op === 'upsert') {
+      const added = this.db.add(this.table, this.payload);
+      return this.answer([this.db.answerAs?.(added) ?? added]);
+    }
     if (this.op === 'update') {
       const changed = this.matching();
       for (const r of changed) Object.assign(r, this.payload);
@@ -93,6 +106,6 @@ class FakeKeysQuery {
     }
     const gone = new Set(this.matching());
     this.db.tables.set(this.table, this.db.rows(this.table).filter((r) => !gone.has(r)));
-    return { data: null, error: null };
+    return this.one ? this.answer([...gone]) : { data: null, error: null };
   }
 }

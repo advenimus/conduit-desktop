@@ -19,7 +19,7 @@ vi.mock('../../ipc/team-memory-reader.js', () => ({
   appTeamMemory: () => ({ agentMemory: (id: string) => teamReader.answers[id] ?? 'unknown', person: () => teamReader.person }),
 }));
 vi.mock('../../ipc/settings.js', () => ({
-  readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', ...settings }),
+  readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto', full_auto_allowed: true, ...settings }),
   writeSettings: (next: Partial<typeof settings>) => void Object.assign(settings, next),
 }));
 

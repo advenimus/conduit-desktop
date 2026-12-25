@@ -5,7 +5,7 @@ import { signedInApp, PERSONAL_PATH, PERSONAL_LINEAGE, TEAM_ID, type SignedInApp
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' }, ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({ getMainWindow: () => null }) } }));
 vi.mock('../../services/env-config.js', () => ({ getSocketPath: () => '/tmp/x.sock', isNamedPipe: () => false }));
-vi.mock('../settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }) }));
+vi.mock('../settings.js', () => ({ readSettings: () => ({ allow_external_agents: true, external_agent_mode: 'full_auto' }), fullAutoAllowed: () => false }));
 
 const { handleRequest } = await import('../../ipc-server/server.js');
 const { conduitChatToken } = await import('../../ipc-server/__tests__/conduit-chat-token.js');

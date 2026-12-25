@@ -31,7 +31,11 @@ export interface ColumnSpec {
   maxJsonBytes?: number;
 }
 
-export type OnDelete = 'cascade' | 'set null' | 'restrict';
+/** 'nobody' keeps the row of an account that is deleted and lets it name NO_ACCOUNT instead. */
+export type OnDelete = 'cascade' | 'set null' | 'restrict' | 'nobody';
+
+/** Stands where an account is gone. Appwrite takes no account ID that starts with an underscore. */
+export const NO_ACCOUNT = '_deleted_account';
 
 export interface ForeignKey {
   column: string;

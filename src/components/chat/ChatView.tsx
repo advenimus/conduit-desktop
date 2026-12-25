@@ -3,7 +3,8 @@ import type { Question } from "../ai/ApprovalQuestionBody";
 import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText } from "../ui";
 import ChatQuestionCard from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
-import { chatDrafts, listenForChatEvents, useChatStore } from "../../stores/chatStore";
+import { useStickToBottom } from "../../hooks/useStickToBottom";
+import { NEW_CHAT_DRAFT, chatDrafts, chatPaneOnScreen, listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
@@ -162,7 +163,15 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
   const shownTerminal = useTerminalChatStore((s) => s.openId);
   const startTerminal = useTerminalChatStore((s) => s.start);
 
+  const pane = useRef<HTMLDivElement>(null);
   useEffect(() => listenForChatEvents(), []);
+  // The pane's own box and not `visible`, which is false in a split beside a focused session. A hidden tab has no box.
+  useEffect(() => {
+    if (!pane.current) return;
+    const box = new ResizeObserver(([{ contentRect }]) => chatPaneOnScreen(contentRect.width > 0 && contentRect.height > 0));
+    box.observe(pane.current);
+    return () => box.disconnect();
+  }, []);
   const refreshMemorySwitch = useMemorySwitchStore((s) => s.refresh);
   useEffect(() => {
     void refreshMemorySwitch();
@@ -172,6 +181,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
   }, [refreshMemorySwitch]);
   const questions = useChatQuestions(chatId);
   const scroller = useRef<HTMLDivElement>(null);
+  const scroll = useStickToBottom(scroller, chatId ?? "new");
   useEffect(() => {
     void loadSavedFor(userId);
   }, [loadSavedFor, userId, visible]);
@@ -297,7 +307,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
   );
 
   return (
-    <div data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
+    <div ref={pane} data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
       <Header
         transcript={transcript}
         open={chatId !== null}
@@ -335,10 +345,10 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
           )
         ) : (
-          <ChatMessages key={shownChat} chatKey={chatId ?? "new"} transcript={shownTranscript} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
+          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
         )}
       </div>
-      {!empty && <ChatJumpButton scroller={scroller} questions={questions} chatKey={chatId ?? "new"} />}
+      {!empty && <ChatJumpButton scroller={scroller} scroll={scroll} questions={questions} chatKey={chatId ?? "new"} />}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
       {sendError !== null && chatId === null && !versionRefused && (
@@ -366,7 +376,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
         />
       )}
       <ChatComposer
-        draftKey={chatId ?? "new"}
+        draftKey={chatId ?? NEW_CHAT_DRAFT}
         drafts={drafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
         busy={busy || continuing}

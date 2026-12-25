@@ -1,6 +1,7 @@
 import { tableSpec } from '../schema/tables.ts';
 import type { Ctx } from './context.ts';
 import type { Filter, Row } from './filters.ts';
+import { guardVault } from './vault-version.ts';
 
 // Port of the prod RLS policies (pg_policies, 2026-10-14). A missing entry means no policy for that
 // command, which Postgres treats as "deny" for signed-in users. The service caller skips all of this.
@@ -65,7 +66,7 @@ const inOwnFolder = (ctx: Ctx, path: unknown): boolean =>
 
 /** public.user_can_access_folder: the folder grant (or the nearest ancestor's) can only lower the vault role. */
 export async function folderRole(ctx: Ctx, vaultId: unknown, folderId: unknown, userId: unknown): Promise<string | null> {
-  const vaultRole = await ctx.rawVaultRole(vaultId, userId);
+  const vaultRole = await ctx.vaultRole(vaultId, userId);
   if (vaultRole === null) return null;
   const perms = tableSpec('vault_folder_permissions');
   const folders = tableSpec('vault_folders');
@@ -101,7 +102,7 @@ export async function folderWritable(ctx: Ctx, vaultId: unknown, folderId: unkno
 }
 
 const vaultEditor = async (vaultId: unknown, ctx: Ctx) => {
-  const role = await ctx.rawVaultRole(vaultId, ctx.uid);
+  const role = await ctx.vaultRole(vaultId, ctx.uid);
   return role === 'admin' || role === 'editor';
 };
 
@@ -114,6 +115,17 @@ const historyWritable: Check = async (row, ctx) => {
 
 const ownLock: Check = async (row, ctx) => ctx.uid !== null && row.locked_by === ctx.uid && (await ctx.isVaultMember(row.vault_id, ctx.uid));
 
+/** Desktop 0.18 takes back a vault it could not finish making. Nothing is saved in it by then. */
+const ownEmptyVault: Check = async (row, ctx) => {
+  if (row.created_by !== ctx.uid || !(await ctx.isTeamAdmin(row.team_id, ctx.uid))) return false;
+  await guardVault(ctx, String(row.id));
+  return !(await ctx.vaultHasContent(row.id));
+};
+
+/** Only the server's clock says when a request nobody answered has run out. */
+const ownAndInTime: Check = async (row, ctx) =>
+  (await own('user_id')(row, ctx)) && (row.status !== 'pending' || Date.parse(String(row.expires_at)) > ctx.uow.now);
+
 export const POLICIES: Record<string, TablePolicy> = {
   tiers: {
     select: async (_row, ctx) => ctx.caller.role === 'authenticated',
@@ -124,29 +136,27 @@ export const POLICIES: Record<string, TablePolicy> = {
     update: own('id'),
   },
   teams: {
-    scope: callerTeams('id'),
-    select: async (row, ctx) => ctx.isTeamMember(row.id, ctx.uid),
-    update: own('owner_id'),
+    scope: either(callerTeams('id'), ownScope('owner_id')),
+    select: async (row, ctx) => (await own('owner_id')(row, ctx)) || (await ctx.isTeamMember(row.id, ctx.uid)),
+    update: async (row, ctx) => (await own('owner_id')(row, ctx)) && (await ctx.isTeamMember(row.id, ctx.uid)),
   },
+  // Read only: a change also moves the person's plan and the team's billing, which the website's server does.
   team_members: {
     scope: callerTeams('team_id'),
     select: async (row, ctx) => ctx.isTeamMember(row.team_id, ctx.uid),
-    update: async (row, ctx) => ctx.isTeamAdmin(row.team_id, ctx.uid),
-    delete: async (row, ctx) => (await ctx.isTeamAdmin(row.team_id, ctx.uid)) && row.user_id !== ctx.uid,
   },
   team_invitations: {
     scope: either(callerTeams('team_id', true), invitedAs),
     select: async (row, ctx) =>
       (await ctx.isTeamAdmin(row.team_id, ctx.uid)) || (lower(row.email) !== null && lower(row.email) === lower(await ctx.callerEmail())),
-    update: async (row, ctx) =>
-      (await ctx.isTeamAdmin(row.team_id, ctx.uid)) || (lower(row.email) !== null && lower(row.email) === lower(await ctx.callerEmail())),
+    update: async (row, ctx) => lower(row.email) !== null && lower(row.email) === lower(await ctx.callerEmail()),
   },
   team_vaults: {
-    scope: callerTeams('team_id'),
-    select: async (row, ctx) => ctx.isTeamMember(row.team_id, ctx.uid),
+    scope: either(callerTeams('team_id'), callerVaults('id')),
+    select: async (row, ctx) => (await ctx.isTeamMember(row.team_id, ctx.uid)) || (await ctx.isVaultMember(row.id, ctx.uid)),
     insert: async (row, ctx) => row.created_by === ctx.uid && (await ctx.isTeamAdmin(row.team_id, ctx.uid)),
     update: async (row, ctx) => ctx.isTeamAdmin(row.team_id, ctx.uid),
-    delete: async (row, ctx) => ctx.isTeamAdmin(row.team_id, ctx.uid),
+    delete: ownEmptyVault,
   },
   team_vault_members: {
     scope: either(ownScope('user_id'), callerVaults('team_vault_id')),
@@ -154,54 +164,55 @@ export const POLICIES: Record<string, TablePolicy> = {
     insert: async (row, ctx) => {
       const vault = await ctx.teamVault(row.team_vault_id);
       if (!vault || !(await ctx.isTeamMember(vault.team_id, row.user_id))) return false;
-      if (await ctx.isVaultAdmin(row.team_vault_id, ctx.uid)) return true;
+      if (await ctx.managesVault(row.team_vault_id, ctx.uid)) return true;
       return (
         !(await ctx.vaultHasMembers(row.team_vault_id)) &&
+        !(await ctx.vaultHasContent(row.team_vault_id)) &&
         row.user_id === ctx.uid &&
         row.role === 'admin' &&
         vault.created_by === ctx.uid &&
         (await ctx.isTeamAdmin(vault.team_id, ctx.uid))
       );
     },
-    update: async (row, ctx) => ctx.isVaultAdmin(row.team_vault_id, ctx.uid),
-    delete: async (row, ctx) => ctx.isVaultAdmin(row.team_vault_id, ctx.uid),
+    update: async (row, ctx) => ctx.managesVault(row.team_vault_id, ctx.uid),
+    delete: async (row, ctx) => ctx.managesVault(row.team_vault_id, ctx.uid),
   },
   vault_key_wraps: {
     scope: either(ownScope('user_id'), callerVaults('team_vault_id')),
     select: async (row, ctx) => row.user_id === ctx.uid || (await ctx.isVaultAdmin(row.team_vault_id, ctx.uid)),
     insert: async (row, ctx) => {
-      if (!(await ctx.isVaultAdmin(row.team_vault_id, ctx.uid))) return false;
+      if (!(await ctx.managesVault(row.team_vault_id, ctx.uid))) return false;
       const vault = await ctx.teamVault(row.team_vault_id);
       return vault !== null && (await ctx.isTeamMember(vault.team_id, row.user_id));
     },
-    delete: async (row, ctx) => ctx.isVaultAdmin(row.team_vault_id, ctx.uid),
+    delete: async (row, ctx) => ctx.managesVault(row.team_vault_id, ctx.uid),
   },
   vault_entries: {
     scope: callerVaults('vault_id'),
-    select: async (row, ctx) => (await ctx.rawVaultRole(row.vault_id, ctx.uid)) !== null,
+    select: async (row, ctx) => (await ctx.vaultRole(row.vault_id, ctx.uid)) !== null,
     insert: async (row, ctx) =>
       (await vaultEditor(row.vault_id, ctx)) && row.updated_by === ctx.uid && (await folderWritable(ctx, row.vault_id, row.folder_id)),
     update: async (row, ctx) => (await vaultEditor(row.vault_id, ctx)) && (await folderWritable(ctx, row.vault_id, row.folder_id)),
     updateCheck: async (row, ctx) =>
       (await vaultEditor(row.vault_id, ctx)) && row.updated_by === ctx.uid && (await folderWritable(ctx, row.vault_id, row.folder_id)),
-    delete: async (row, ctx) => (await ctx.rawVaultRole(row.vault_id, ctx.uid)) === 'admin',
+    delete: async (row, ctx) => (await ctx.vaultRole(row.vault_id, ctx.uid)) === 'admin',
   },
   vault_folders: {
     scope: callerVaults('vault_id'),
-    select: async (row, ctx) => (await ctx.rawVaultRole(row.vault_id, ctx.uid)) !== null,
+    select: async (row, ctx) => (await ctx.vaultRole(row.vault_id, ctx.uid)) !== null,
     insert: async (row, ctx) => (await vaultEditor(row.vault_id, ctx)) && (await folderWritable(ctx, row.vault_id, row.parent_id)),
     // A folder's grant covers the folder itself: moving, renaming or deleting it needs write access there,
     // and it may only move into a folder the caller can write.
     update: async (row, ctx) => (await vaultEditor(row.vault_id, ctx)) && (await folderWritable(ctx, row.vault_id, row.id)),
     updateCheck: async (row, ctx) => (await vaultEditor(row.vault_id, ctx)) && (await folderWritable(ctx, row.vault_id, row.parent_id)),
-    delete: async (row, ctx) => (await ctx.rawVaultRole(row.vault_id, ctx.uid)) === 'admin',
+    delete: async (row, ctx) => (await ctx.vaultRole(row.vault_id, ctx.uid)) === 'admin',
   },
   vault_folder_permissions: {
     scope: callerVaults('vault_id'),
     select: async (row, ctx) => ctx.isVaultMember(row.vault_id, ctx.uid),
-    insert: async (row, ctx) => ctx.isVaultAdmin(row.vault_id, ctx.uid),
-    update: async (row, ctx) => ctx.isVaultAdmin(row.vault_id, ctx.uid),
-    delete: async (row, ctx) => ctx.isVaultAdmin(row.vault_id, ctx.uid),
+    insert: async (row, ctx) => ctx.managesVault(row.vault_id, ctx.uid),
+    update: async (row, ctx) => ctx.managesVault(row.vault_id, ctx.uid),
+    delete: async (row, ctx) => ctx.managesVault(row.vault_id, ctx.uid),
   },
   vault_password_history: {
     scope: callerVaults('vault_id'),
@@ -217,7 +228,7 @@ export const POLICIES: Record<string, TablePolicy> = {
   },
   vault_locks: {
     scope: callerVaults('vault_id'),
-    select: async (row, ctx) => (await ctx.rawVaultRole(row.vault_id, ctx.uid)) !== null,
+    select: async (row, ctx) => (await ctx.vaultRole(row.vault_id, ctx.uid)) !== null,
     insert: ownLock,
     update: ownLock,
     delete: async (row, ctx) =>
@@ -238,9 +249,9 @@ export const POLICIES: Record<string, TablePolicy> = {
   },
   device_auth_requests: {
     scope: ownScope('user_id'),
-    select: own('user_id'),
+    select: ownAndInTime,
     insert: own('user_id'),
-    update: own('user_id'),
+    update: ownAndInTime,
   },
   feedback_submissions: {
     scope: ownScope('user_id'),
