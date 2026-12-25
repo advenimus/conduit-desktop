@@ -325,6 +325,13 @@ export function registerRdpHandlers(): void {
     session.keyUp(args.key, args.code);
   });
 
+  // ── rdp_keys_release ─────────────────────────────────────────────────
+
+  // Letting held keys go is never refused: the tab loses focus as an agent takes the session over.
+  ipcMain.handle('rdp_keys_release', async (_e, args: { sessionId: string }) => {
+    rdpManager.get(args.sessionId)?.releaseKeys();
+  });
+
   // ── rdp_get_dimensions ───────────────────────────────────────────────
 
   ipcMain.handle('rdp_get_dimensions', async (_e, args: { sessionId: string }) => {

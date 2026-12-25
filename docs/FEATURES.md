@@ -46,7 +46,7 @@ For the new desktop workflows, see [native chats](#native-chats), [memory](#memo
 - High DPI / Retina display support (per-connection toggle, physical pixel resolution + DPI scale factors)
 - **Display Scale slider**: Global setting (Settings → Sessions → RDP) to manually adjust the effective resolution from 50% to 200% in 5% steps — higher scale = bigger objects, lower = smaller. Active RDP sessions automatically reconnect on change for instant feedback.
 - Mouse: click, double-click, drag, scroll, hover tracking
-- Keyboard: full key press/release, text input
+- Keyboard: full key press/release, text input. Keys held as the tab loses focus (Alt+Tab, an agent taking over) are let go on the remote computer
 - Screenshot capture (PNG/JPEG, quality control, regional capture)
 - **Not tied to a window**: a session opened while no window exists keeps its screen, so agents can still take screenshots. A window opened later, or a new window that replaces the old one, gets the current screen and then live updates
 - **No pictures out of sight** (RDP and VNC): with another tab in front, or the window minimised or in the tray, no pictures go to the session's tab. It shows the whole current screen at once when it is seen again, and a session card in view still gets its picture

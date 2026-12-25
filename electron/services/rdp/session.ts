@@ -49,6 +49,9 @@ export class RdpSession {
   private readonly getWindow: () => RdpWindow | null;
   private readonly onEnded: () => void;
 
+  /** The keys the user holds down, by scancode: each still owes the remote computer a release. */
+  private readonly heldKeys = new Map<string, { scancode: number; extended: boolean }>();
+
   /** Batch frame emissions — accumulates bitmap updates within a 2ms window */
   private frameEmitTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingRegions: DirtyRegion[] = [];
@@ -365,6 +368,7 @@ export class RdpSession {
   keyDown(key: string, code: string, _modifiers: string[] = []): void {
     if (!this.engine || !this.isConnected()) return;
     const sc = codeToScancode(code);
+    this.heldKeys.set(heldKeyId(sc), sc);
     this.engine.keyDown(sc.scancode, sc.extended);
   }
 
@@ -372,7 +376,16 @@ export class RdpSession {
   keyUp(key: string, code: string): void {
     if (!this.engine || !this.isConnected()) return;
     const sc = codeToScancode(code);
+    this.heldKeys.delete(heldKeyId(sc));
     this.engine.keyUp(sc.scancode, sc.extended);
+  }
+
+  /** Lets every key the user holds go, as when the tab loses focus. */
+  releaseKeys(): void {
+    const held = [...this.heldKeys.values()];
+    this.heldKeys.clear();
+    if (!this.engine || !this.isConnected()) return;
+    for (const sc of held) this.engine.keyUp(sc.scancode, sc.extended);
   }
 
   /** Send a raw scancode key event (for input.ts compatibility) */
@@ -1053,6 +1066,10 @@ export class RdpSession {
       }
     }
   }
+}
+
+function heldKeyId(sc: { scancode: number; extended: boolean }): string {
+  return `${sc.scancode}:${sc.extended}`;
 }
 
 /**
