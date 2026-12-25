@@ -60,9 +60,7 @@ const CASES = [
   { name: 'gateway-down', label: 'gateway down', expect: 'error', cmd: { ...desktop(), gateway: gateway({ port: DOWN_PORT }) } },
   { name: 'gateway-target-denied', label: 'target not allowed', expect: 'error', cmd: { ...desktop({ host: 'not-allowed-host' }), gateway: gateway() } },
   { name: 'gateway-rpc-unsupported', label: 'transport rpc (rdpgw has none)', expect: 'error', cmd: { ...desktop(), gateway: gateway({ transport: 'rpc' }) } },
-  // Certificates checked: each one the helper cannot verify is asked about, and the answer decides.
-  { name: 'cert-trusted', label: 'certificates asked about, trusted', expect: 'connect', certAnswer: true, cmd: { ...desktop({ skipCertVerification: false }), gateway: gateway() } },
-  { name: 'cert-refused', label: 'gateway certificate refused', expect: 'error', certAnswer: false, cmd: { ...desktop({ skipCertVerification: false }), gateway: gateway() } },
+  { name: 'cert-refused', label: 'gateway certificate refused', expect: 'error', certAnswer: false, cmd: { ...desktop(), gateway: gateway() } },
 ];
 
 function runCase(helper, c) {
@@ -96,15 +94,10 @@ function runCase(helper, c) {
         writeFileSync(join(LOG_DIR, `${c.name}.helper.log`), stderr);
         const result = evaluateCase(c.expect, events);
         const asked = events.filter((e) => e.kind === 'cert');
-        if (c.certAnswer !== undefined && result.pass) {
-          if (!asked.length) result.pass = false;
-          else if (asked.some((e) => !e.hasPem)) result.pass = false;
-          result.detail = `${asked.length} certificate question(s) (${asked.map((e) => `${e.hop} ${e.host}:${e.port}`).join(', ')}); ${result.detail}`;
-        }
-        if (c.certAnswer === undefined && asked.length) {
-          result.pass = false;
-          result.detail = `asked about a certificate with checks off; ${result.detail}`;
-        }
+        const hops = asked.map((e) => e.hop);
+        const expected = c.expect === 'connect' ? 'gateway, target' : c.certAnswer === false ? 'gateway' : null;
+        if (asked.some((e) => !e.hasPem) || (expected !== null && hops.join(', ') !== expected)) result.pass = false;
+        result.detail = `asked about: ${hops.join(', ') || 'nothing'}; ${result.detail}`;
         const leaked = [GW_PASS, DESK_PASS, c.cmd.gateway?.password].filter(
           (s) => s && stderr.includes(s),
         );
@@ -123,7 +116,7 @@ function runCase(helper, c) {
       const msg = decodeMessage(type, payload);
       events.push(msg);
       if (msg.kind === 'cert' && msg.id !== null) {
-        child.stdin.write(JSON.stringify({ type: 'cert_response', id: msg.id, accept: c.certAnswer === true }) + '\n');
+        child.stdin.write(JSON.stringify({ type: 'cert_response', id: msg.id, accept: c.certAnswer !== false }) + '\n');
       }
       const frames = events.filter((e) => e.kind === 'bitmap').length;
       const failed = msg.kind === 'error' || (msg.kind === 'disconnected' && msg.error !== null);

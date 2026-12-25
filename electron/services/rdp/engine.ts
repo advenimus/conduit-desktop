@@ -21,7 +21,6 @@ export interface RdpEngineConfig {
   width: number;
   height: number;
   enableNla: boolean;
-  skipCertVerification: boolean;
   sharedFolders?: SharedFolder[];
   colorDepth?: 32 | 24 | 16 | 15;
   performanceMode?: 'best' | 'balanced' | 'fast';
@@ -33,7 +32,7 @@ export interface RdpEngineConfig {
   enableClipboard?: boolean;
   /** Set only when the connection goes through an RD Gateway. */
   gateway?: RdpGatewayEngineConfig;
-  /** Decides on a certificate the helper could not verify; without one, every such certificate is refused. */
+  /** Decides on every server certificate; without it, every certificate is refused. */
   checkIdentity?: IdentityCheck;
 }
 

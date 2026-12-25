@@ -15,6 +15,7 @@ import { SESSION_CLOSED_EVENT } from '../services/session-closed-event.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import type { SessionOrigin } from '../services/session-record.js';
 import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
+import { parseRdpConnectError } from '../services/rdp/connect-error.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
 import type { IdentityCheck } from '../services/host-trust/host-trust.js';
@@ -115,7 +116,12 @@ export async function openRdpSession(
 
   const sessionId = randomUUID();
   const session = state.rdpManager.create(sessionId, { ...opts.config, checkIdentity: opts.checkIdentity });
-  await session.connect();
+  try {
+    await session.connect();
+  } catch (err) {
+    // An agent gets the reason alone; the marker behind it is for the window.
+    throw new Error(parseRdpConnectError(err instanceof Error ? err.message : String(err)).message, { cause: err });
+  }
 
   const host = opts.config.host;
   const port = opts.config.port;

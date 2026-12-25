@@ -101,7 +101,6 @@ export function buildRdpEngineConfigFromEntry(opts: {
     width,
     height,
     enableNla: cfg.enableNla ?? true,
-    skipCertVerification: false,
     colorDepth: cfg.colorDepth,
     performanceMode: mapQualityToPerformanceMode(cfg.quality),
     sharedFolders: cfg.sharedFolders?.length ? cfg.sharedFolders : undefined,

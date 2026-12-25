@@ -239,13 +239,8 @@ static void test_cert_request_json(void) {
         .id = 9,
         .host = "gw.example",
         .port = 443,
-        .common_name = "gw",
-        .subject = "CN=gw",
-        .issuer = "CN=\"ca\"",
         .pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
         .gateway = true,
-        .mismatch = false,
-        .changed = true,
     };
     char *json = json_build_cert_request(&req);
     cJSON *root = cJSON_Parse(json);
@@ -254,9 +249,6 @@ static void test_cert_request_json(void) {
     CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "host")->valuestring, "gw.example");
     CHECK(cJSON_GetObjectItemCaseSensitive(root, "port")->valueint == 443);
     CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "hop")->valuestring, "gateway");
-    CHECK(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "changed")));
-    CHECK(cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(root, "mismatch")));
-    CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "issuer")->valuestring, "CN=\"ca\"");
     CHECK_STR(cJSON_GetObjectItemCaseSensitive(root, "pem")->valuestring, req.pem);
     cJSON_Delete(root);
     json_out_free(json);

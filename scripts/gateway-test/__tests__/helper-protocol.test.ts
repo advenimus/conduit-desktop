@@ -42,7 +42,6 @@ describe('buildConnectCommand', () => {
       width: 1024,
       height: 768,
       enableNla: true,
-      skipCertVerification: true,
       enableGfx: true,
       enableH264: true,
       drives: [],
@@ -101,9 +100,9 @@ describe('createFrameParser', () => {
 });
 
 describe('certificate questions', () => {
-  it('sends certificate checks on with a config folder when asked', () => {
-    const cmd = JSON.parse(buildConnectCommand({ host: 'desktop', port: 3389, username: 'u', password: 'p', skipCertVerification: false, configDir: '/tmp/x' }));
-    expect(cmd.config).toMatchObject({ skipCertVerification: false, configDir: '/tmp/x' });
+  it('sends the config folder when there is one', () => {
+    const cmd = JSON.parse(buildConnectCommand({ host: 'desktop', port: 3389, username: 'u', password: 'p', configDir: '/tmp/x' }));
+    expect(cmd.config).toMatchObject({ configDir: '/tmp/x' });
   });
 
   it('decodes a CERT_VERIFY frame', () => {

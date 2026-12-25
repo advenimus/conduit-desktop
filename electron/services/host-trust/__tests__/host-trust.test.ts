@@ -23,6 +23,62 @@ IACjnWbDVy7FP/ifgFTPXK7W2tfgNXtYynBE47Ls5oGNAiEAvIyP049XTwa6JCnh
 -----END CERTIFICATE-----`;
 const CERT_FINGERPRINT = '49:6A:01:C9:42:DB:A8:6E:FE:E6:4A:55:C9:84:EC:05:E8:01:24:8B:6F:C1:ED:60:C9:18:82:3E:79:B3:7C:99';
 
+const IN_DATE = new Date('2030-01-01T00:00:00.000Z');
+
+// Signed by "Test CA" for desk.example, 10.0.0.5 and fe80::1, with a subject of five 60-character units before the name.
+const SIGNED_PEM = `-----BEGIN CERTIFICATE-----
+MIIDFjCCArygAwIBAgIUGpdz0aEAUZZ8MHIiOgxGaiq2nnswCgYIKoZIzj0EAwIw
+EjEQMA4GA1UEAwwHVGVzdCBDQTAeFw0yNjEyMjEyMDU5MTBaFw0zNjEyMTgyMDU5
+MTBaMIIBejFFMEMGA1UECww8eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4
+eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4MUUwQwYDVQQLDDx4eHh4eHh4
+eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4
+eHh4eHgxRTBDBgNVBAsMPHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4
+eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eDFFMEMGA1UECww8eHh4eHh4eHh4
+eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4
+eHh4MUUwQwYDVQQLDDx4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4
+eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHgxFTATBgNVBAMMDGRlc2suZXhhbXBs
+ZTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGZ5x479UkfOcKSMJprncIaiR0uC
+lisGNYDZNYzDlwcz/TrwGSmsplIOXbfpaCzQZilSs/nfnak+nIYg2MRKWCCjgYUw
+gYIwHQYDVR0OBBYEFC1mCXBw4cZxLx3wEQS26nnVXztKMB8GA1UdIwQYMBaAFDKI
+tHYXta8pxKFyyjeJymrvmDGkMA8GA1UdEwEB/wQFMAMBAf8wLwYDVR0RBCgwJoIM
+ZGVzay5leGFtcGxlhwQKAAAFhxD+gAAAAAAAAAAAAAAAAAABMAoGCCqGSM49BAMC
+A0gAMEUCIHQW6RDeEZ/DSWdRhd5V2y6qZUZ0QbazYii3dH/JDP19AiEAuRYzpptO
+yhRIzN2eZOFWKpw+myQrtMFD8jLHkb+PkZ4=
+-----END CERTIFICATE-----`;
+
+// A public test certificate whose subject is longer than a short view shows, with the server's own name last.
+const LAST_NAMED_PEM = `-----BEGIN CERTIFICATE-----
+MIIEMDCCAxigAwIBAgIUZ61qEX2MJmbWu9KLCZxC7tKBgMQwDQYJKoZIhvcNAQEL
+BQAwgbYxCzAJBgNVBAYTAkNBMRswGQYDVQQIDBJTb21ld2hlcmUgUHJvdmluY2Ux
+IDAeBgNVBAcMF0EgVG93biBXaXRoIEEgTG9uZyBOYW1lMSkwJwYDVQQKDCBBbiBP
+cmdhbml6YXRpb24gV2l0aCBBIExvbmcgTmFtZTEmMCQGA1UECwwdQSBEZXBhcnRt
+ZW50IFdpdGggQSBMb25nIE5hbWUxFTATBgNVBAMMDGRlc2suZXhhbXBsZTAgFw0y
+NjEyMjUxNzM0MTlaGA8yMTI2MTIwMTE3MzQxOVowgbYxCzAJBgNVBAYTAkNBMRsw
+GQYDVQQIDBJTb21ld2hlcmUgUHJvdmluY2UxIDAeBgNVBAcMF0EgVG93biBXaXRo
+IEEgTG9uZyBOYW1lMSkwJwYDVQQKDCBBbiBPcmdhbml6YXRpb24gV2l0aCBBIExv
+bmcgTmFtZTEmMCQGA1UECwwdQSBEZXBhcnRtZW50IFdpdGggQSBMb25nIE5hbWUx
+FTATBgNVBAMMDGRlc2suZXhhbXBsZTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+AQoCggEBALEIIhzcv1/SafgUpmWkn2obYssT4yL0dg4OaVmIcMBch7HvjCPdXInN
+5MkugSzKLfZlaQvZYMwj3fMtFY6hWELxodJmsiK6vitTRnp7Rcyf4QIfbP5/q3v0
+vpKCPvzdPHWo+Vvtqh2W5cEN7AefrRJderBSs0b1dDmkVzlSA/yjtLuwPXHwuZ4y
+IX9tciCqzc2BzuhSuXginjE8+7t7kF8MBTxdJy9CrrTpEI2E6rYy9+RVnAZIaWhY
+RpZBvAishKcxFpSQRWmOTWPpQhqJVKxLnyHDDMQJi6xnAOnMwu1dL/0cL6nza/DH
+zFr5bQwKbmIdE/Wmkaz2D6qeB+KYu1kCAwEAAaMyMDAwHQYDVR0OBBYEFDNXCD9D
+emREmU0gOuiP0XXCItmGMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQAD
+ggEBADzWexTfbAl6JBOEWap+Sdd95B1M5ho5oBXwhdeBBrZWM/iopvXaq3DDTEEq
+cn8JPk3u/U/xNysWSMj+bLHRWIZNy2NRNG/uMYmDxmHZMGRnp+FNke+uiThOJFfh
+Ewb2X72+/8vtNImMRwLnFhfRo8rUrmc5WaEQ/UVq4RS7uS6YN/XMpxziCmHCH2Fn
+bhZD4s/LVLlR8/tRMZYU7PwplVhuTgmi+B7cWkK8gQal1DQDZemm/Qtun9eHUPtL
+St0A5tenLElK5wqWzxtOILdg9L1tHaEk1VeDH2BMwGGseroywLL1wN79RgHlM9OX
+KUPpD+eItRpi0SuFDz51rAZOqpo=
+-----END CERTIFICATE-----`;
+
+function factsOf(host: string, pem = CERT_PEM, now = IN_DATE) {
+  const facts = rdpCertificateIdentity({ host, port: 3389, hop: 'target', pem }, now)?.certificate;
+  if (!facts) throw new Error('not a certificate');
+  return facts;
+}
+
 describe('server identity', () => {
   it('fingerprints an SSH host key the way OpenSSH prints it', () => {
     expect(sshFingerprint(ED25519_BLOB)).toBe('SHA256:CxiSOQZPidrPbPSfQ0yuEtkoeSZcKjvloMaDy/CbxCc');
@@ -31,15 +87,46 @@ describe('server identity', () => {
   });
 
   it('fingerprints an RDP certificate by its SHA-256 and names its subject', () => {
-    expect(rdpCertificateIdentity({ host: 'rdp.example', port: 3389, hop: 'target', pem: CERT_PEM })).toEqual({
+    expect(rdpCertificateIdentity({ host: 'rdp.example', port: 3389, hop: 'target', pem: CERT_PEM }, IN_DATE)).toEqual({
       protocol: 'rdp',
       hop: 'target',
       host: 'rdp.example',
       port: 3389,
       fingerprint: CERT_FINGERPRINT,
       description: 'CN=rdp.example',
+      certificate: { issuer: 'CN=rdp.example', self_signed: true, valid_from: '2026-12-13T04:31:27.000Z', valid_to: '2036-12-10T04:31:27.000Z', problems: [] },
     });
     expect(rdpCertificateIdentity({ host: 'h', port: 1, hop: 'target', pem: 'not a certificate' })).toBeNull();
+  });
+
+  it('names what is wrong with a certificate', () => {
+    expect(factsOf('rdp.example', CERT_PEM, new Date('2037-01-01T00:00:00.000Z')).problems).toEqual(['expired']);
+    expect(factsOf('rdp.example', CERT_PEM, new Date('2020-01-01T00:00:00.000Z')).problems).toEqual(['not_yet_valid']);
+    expect(factsOf('other.example').problems).toEqual(['other_name']);
+    expect(factsOf('other.example', CERT_PEM, new Date('2037-01-01T00:00:00.000Z')).problems).toEqual(['other_name', 'expired']);
+  });
+
+  it.each(['desk.example', 'DESK.example', 'desk.example.', '10.0.0.5', 'fe80::1', '[fe80::1]', 'fe80::1%en0', '[fe80::1%en0]'])('knows a certificate issued to %s', (host) => {
+    expect(factsOf(host, SIGNED_PEM).problems).toEqual([]);
+  });
+
+  it.each(['10.0.0.6', 'fe80::2', 'desk', 'example', 'sub.desk.example', 'bad name\0', ''])('flags a certificate not issued to %j', (host) => {
+    expect(factsOf(host, SIGNED_PEM).problems).toEqual(['other_name']);
+  });
+
+  it('names the issuer of a certificate that did not sign itself', () => {
+    expect(factsOf('desk.example', SIGNED_PEM)).toMatchObject({ issuer: 'CN=Test CA', self_signed: false });
+  });
+
+  it('puts the server name first when a short view would cut it off', () => {
+    const identity = rdpCertificateIdentity({ host: 'desk.example', port: 3389, hop: 'target', pem: LAST_NAMED_PEM }, IN_DATE);
+    expect(identity?.description).toMatch(/^CN=desk\.example, C=CA, .*OU=A Department With A Long Name$/);
+  });
+
+  it('cuts a long subject the server picked, and keeps its name', () => {
+    const identity = rdpCertificateIdentity({ host: 'desk.example', port: 3389, hop: 'target', pem: SIGNED_PEM }, IN_DATE);
+    expect(identity?.description).toHaveLength(203);
+    expect(identity?.description).toMatch(/^CN=desk\.example, OU=x+, .*\.\.\.$/);
   });
 });
 
@@ -83,7 +170,7 @@ describe('KnownHostsStore', () => {
 
 describe('TrustPromptManager', () => {
   const info: Omit<TrustPromptInfo, 'request_id'> = {
-    protocol: 'ssh', kind: 'new', hop: 'target', host: 'h', port: 22, connection_name: null, fingerprint: 'SHA256:a', description: 'ssh-ed25519', previous: null,
+    protocol: 'ssh', kind: 'new', hop: 'target', host: 'h', port: 22, connection_name: null, fingerprint: 'SHA256:a', description: 'ssh-ed25519', certificate: null, previous: null,
   };
 
   it('waits for the answer from the window', async () => {
@@ -171,6 +258,53 @@ describe('HostTrust', () => {
     const verdict = await new HostTrust(store, { request: vi.fn() }).forAgent(ask)(identity, stopped);
     expect(verdict.trusted).toBe(false);
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('hands the certificate facts to the question', async () => {
+    const certificate = { issuer: 'CN=Test CA', self_signed: false, valid_from: '', valid_to: '', problems: ['expired' as const] };
+    const request = vi.fn(async () => 'cancel' as const);
+    await new HostTrust(memoryStore(), { request }).forUser(null)({ ...identity, certificate }, stopped);
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ certificate }), stopped);
+  });
+
+  describe('when another connection trusts a certificate while the question is open', () => {
+    const other = { fingerprint: 'EE:FF', description: 'CN=other', trustedAt: '2026-12-12T00:00:00.000Z' };
+
+    it('asks the user again, now as a changed certificate, instead of replacing it', async () => {
+      const store = memoryStore();
+      const request = vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          store.remember('rdp', 'rdp.example', 3389, other);
+          return 'always';
+        })
+        .mockImplementationOnce(async () => 'cancel');
+      const verdict = await new HostTrust(store, { request }, now).forUser(null)(identity, stopped);
+      expect(verdict.trusted).toBe(false);
+      expect(request.mock.calls.map(([asked]) => asked.kind)).toEqual(['new', 'changed']);
+      expect(store.get('rdp', 'rdp.example', 3389)).toEqual(other);
+    });
+
+    it('connects without a second question when the same certificate was trusted', async () => {
+      const store = memoryStore();
+      const request = vi.fn(async () => {
+        store.remember('rdp', 'rdp.example', 3389, { ...other, fingerprint: 'AA:BB' });
+        return 'once' as const;
+      });
+      await expect(new HostTrust(store, { request }, now).forUser(null)(identity, stopped)).resolves.toEqual({ trusted: true });
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses an agent's connection and keeps the certificate the user trusted", async () => {
+      const store = memoryStore();
+      const ask = vi.fn(async () => {
+        store.remember('rdp', 'rdp.example', 3389, other);
+        return { allowed: true as const };
+      });
+      const verdict = await new HostTrust(store, { request: vi.fn() }, now).forAgent(ask)(identity, stopped);
+      expect(verdict).toMatchObject({ trusted: false, message: expect.stringMatching(/not the one trusted on this device/) });
+      expect(store.get('rdp', 'rdp.example', 3389)).toEqual(other);
+    });
   });
 
   it('says what went wrong when no one answered the user question', async () => {

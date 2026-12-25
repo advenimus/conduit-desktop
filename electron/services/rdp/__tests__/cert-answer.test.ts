@@ -16,7 +16,7 @@ IACjnWbDVy7FP/ifgFTPXK7W2tfgNXtYynBE47Ls5oGNAiEAvIyP049XTwa6JCnh
 const CERT_FINGERPRINT = '49:6A:01:C9:42:DB:A8:6E:FE:E6:4A:55:C9:84:EC:05:E8:01:24:8B:6F:C1:ED:60:C9:18:82:3E:79:B3:7C:99';
 
 function frame(fields: Record<string, unknown>): Buffer {
-  return Buffer.from(JSON.stringify({ id: 7, host: 'rdp.example', port: 3389, hop: 'target', mismatch: false, changed: false, pem: CERT_PEM, ...fields }));
+  return Buffer.from(JSON.stringify({ id: 7, host: 'rdp.example', port: 3389, hop: 'target', pem: CERT_PEM, ...fields }));
 }
 
 class MemoryStore implements KnownHostsLookup {
@@ -43,7 +43,7 @@ describe('answerHelperCertificate', () => {
     const store = new MemoryStore();
     store.remember('rdp', 'rdp.example', 3389, { fingerprint: 'AA:BB', description: 'CN=old', trustedAt: '' });
     const ask = vi.fn();
-    const answer = await answerHelperCertificate(frame({ changed: true }), new HostTrust(store, { request: vi.fn() }).forAgent(ask), stopped);
+    const answer = await answerHelperCertificate(frame({}), new HostTrust(store, { request: vi.fn() }).forAgent(ask), stopped);
     expect(answer).toMatchObject({ id: 7, accept: false, refusal: expect.stringMatching(/not the one trusted on this device/) });
     expect(ask).not.toHaveBeenCalled();
   });
@@ -52,7 +52,7 @@ describe('answerHelperCertificate', () => {
     const store = new MemoryStore();
     store.remember('rdp', 'rdp.example', 3389, { fingerprint: 'AA:BB', description: 'CN=old', trustedAt: '' });
     const request = vi.fn(async () => 'cancel' as const);
-    const answer = await answerHelperCertificate(frame({ changed: true }), new HostTrust(store, { request }).forUser('Desk'), stopped);
+    const answer = await answerHelperCertificate(frame({}), new HostTrust(store, { request }).forUser('Desk'), stopped);
     expect(answer.accept).toBe(false);
     expect(request).toHaveBeenCalledWith(expect.objectContaining({ protocol: 'rdp', kind: 'changed', fingerprint: CERT_FINGERPRINT }), stopped);
   });

@@ -104,6 +104,10 @@ jobs:
           bash build-freerdp.sh
           bash scripts/build-linux.sh
 
+      - name: Check that every certificate is asked about
+        shell: bash
+        run: node freerdp-helper/tests/cert-check.mjs freerdp-helper/bundle/${{ matrix.platform }}/conduit-freerdp${{ matrix.platform == 'win32' && '.exe' || '' }}
+
       # ── Verify bundle ──────────────────────────────────────────────
       - name: Verify bundle (macOS)
         if: matrix.platform == 'darwin'

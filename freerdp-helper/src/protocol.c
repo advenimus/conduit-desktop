@@ -124,7 +124,6 @@ bool protocol_read_command(Command *cmd) {
             cmd->data.connect.width = cjson_get_int(config, "width", 1920);
             cmd->data.connect.height = cjson_get_int(config, "height", 1080);
             cmd->data.connect.enable_nla = cjson_get_bool(config, "enableNla", true);
-            cmd->data.connect.skip_cert_verification = cjson_get_bool(config, "skipCertVerification", false);
             cmd->data.connect.enable_gfx = cjson_get_bool(config, "enableGfx", true);
             cmd->data.connect.enable_h264 = cjson_get_bool(config, "enableH264", true);
 

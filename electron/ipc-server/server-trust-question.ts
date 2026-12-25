@@ -7,7 +7,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Answer, QuestionInput, QuestionVault } from '../services/approval-queue.js';
 import { NEW_SERVER } from '../services/chats/question-words.js';
+import { certificateProblemText, issuerText } from '../services/host-trust/certificate-facts.js';
 import { identityNoun, identityPlace, type AgentTrustQuestion, type HostTrust, type IdentityCheck, type ServerIdentity } from '../services/host-trust/host-trust.js';
+import { SHORT_NAME_LENGTH } from '../services/host-trust/server-identity.js';
 import { summaryCut } from './request-detail.js';
 import type { GateConnection } from './external-agent-gate.js';
 
@@ -23,21 +25,29 @@ export interface AgentTrustDeps {
   readonly connection?: GateConnection;
 }
 
-/** The longest name of its own a server gets to show. */
-const OWN_NAME_MAX = 120;
+/** A certificate's own words about names, on one line and cut short. The server writes them. */
+function ownName(name: string): string {
+  return name.length > SHORT_NAME_LENGTH ? `${name.slice(0, SHORT_NAME_LENGTH)}...` : name;
+}
 
-/** What a certificate says about its server. The server writes it, so it comes last, on one line and cut short. */
-function ownName(subject: string): string {
-  return subject.length > OWN_NAME_MAX ? `${subject.slice(0, OWN_NAME_MAX)}...` : subject;
+/** What Conduit found wrong comes first; what the certificate says about itself comes last. */
+function certificateLines(identity: ServerIdentity): string[] {
+  const facts = identity.certificate;
+  return [
+    ...(facts?.problems ?? []).map((problem) => `Warning: ${certificateProblemText(problem, identity.host)}`),
+    ...(identity.description ? [`The server calls itself, unchecked: ${ownName(identity.description)}`] : []),
+    ...(facts ? [`Issued by: ${ownName(issuerText(facts))}`, `Valid: ${facts.valid_from.slice(0, 10)} to ${facts.valid_to.slice(0, 10)}`] : []),
+  ];
 }
 
 export function trustQuestionSummary(identity: ServerIdentity): string {
   const { protocol, fingerprint, description } = identity;
+  const noun = identityNoun(identity);
   return [
-    `Trust the ${identityNoun(identity)} of ${identityPlace(identity)} on this device and connect? Conduit has not trusted this server before.`,
+    `Trust the ${noun} of ${identityPlace(identity)} on this device and connect? Conduit has no trusted ${noun} for this server on this device yet.`,
     protocol === 'ssh' ? `Fingerprint: ${fingerprint} (${description})` : `Fingerprint (SHA-256): ${fingerprint}`,
     `Say yes only if this fingerprint is the one the server's admin gives you.`,
-    ...(protocol === 'rdp' && description ? [`The server calls itself, unchecked: ${ownName(description)}`] : []),
+    ...(protocol === 'rdp' ? certificateLines(identity) : []),
   ].join('\n');
 }
 

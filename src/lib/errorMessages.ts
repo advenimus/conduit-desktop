@@ -85,7 +85,7 @@ const rdpPatterns: [RegExp, string][] = [
   // TLS handshake / certificate problems.
   [
     /TLS|certificate|SSL handshake|ERRCONNECT_TLS/i,
-    "The secure (TLS) connection to the server failed. The certificate may be untrusted or the server's security settings may be incompatible. You can enable 'Skip certificate verification' for this connection if you trust the host.",
+    "The secure (TLS) connection to the server failed. The server's security settings may be too old or incompatible. Check that Remote Desktop on the server has a valid certificate and allows TLS 1.2 or newer.",
   ],
   // Name resolution.
   [
@@ -191,6 +191,7 @@ export function friendlyConnectionError(raw: string, type?: SessionType, options
 
   const info = parseRdpConnectError(raw);
   const text = info.message;
+  if (info.notTrusted) return text;
   const gatewayConfig = GATEWAY_CONFIG_ERROR.exec(text);
   if (gatewayConfig) return gatewayConfig[1];
 

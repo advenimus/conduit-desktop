@@ -1,4 +1,4 @@
-/* Asks Electron about a certificate FreeRDP could not verify. FreeRDP calls back on the thread running
+/* Asks Electron about a server's certificate. FreeRDP calls back on the thread running
  * freerdp_connect, which is the stdin reader, so the answer is read right here. */
 
 #ifndef CERT_PROMPT_H

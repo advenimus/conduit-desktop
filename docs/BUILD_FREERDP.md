@@ -12,7 +12,7 @@ Electron Main Process
                 └── FreeRDP 3.x library (handles RDP protocol)
 ```
 
-A certificate FreeRDP cannot verify itself (the computer's or the RD Gateway's) comes to Electron as a `cert_verify` frame with the PEM; the helper waits on stdin for the `cert_response` with the same id. Electron decides from the trusted servers it keeps (`electron/services/host-trust/`), and the helper answers FreeRDP with "this connection only", so FreeRDP's own certificate store (in the `configDir` Electron sends) is never written.
+Every certificate (the computer's or the RD Gateway's) comes to Electron as a `cert_verify` frame with the PEM; the helper waits on stdin for the `cert_response` with the same id. Electron decides from the trusted servers it keeps (`electron/services/host-trust/`), and it alone decides: the helper turns on FreeRDP's external certificate management, so neither OpenSSL's list of authorities nor FreeRDP's own certificate store can accept one first. `freerdp-helper/tests/cert-check.mjs` proves it against a throwaway server: every certificate is asked about, and nothing is sent inside the encrypted connection before the answer is yes. RDP's opening request goes out before encryption starts and can carry the user name, never the password.
 
 ## Prerequisites
 

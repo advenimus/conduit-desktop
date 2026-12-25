@@ -2,6 +2,7 @@
 // Trust once, Always trust or Cancel in the app's dialog; no answer within the timeout counts as Cancel.
 
 import { randomUUID } from 'node:crypto';
+import type { CertificateFacts } from './certificate-facts.js';
 import type { ServerProtocol } from './known-hosts.js';
 
 export const TRUST_PROMPT_TIMEOUT_MS = 60_000;
@@ -26,6 +27,8 @@ export interface TrustPromptInfo {
   connection_name: string | null;
   fingerprint: string;
   description: string;
+  /** null for an SSH host key. */
+  certificate: CertificateFacts | null;
   previous: PreviousIdentity | null;
 }
 

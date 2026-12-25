@@ -23,6 +23,7 @@ const NEW_SSH = {
   connection_name: "Web server",
   fingerprint: "SHA256:CxiSOQZPidrPbPSfQ0yuEtkoeSZcKjvloMaDy/CbxCc",
   description: "ssh-ed25519",
+  certificate: null,
   previous: null,
 };
 
@@ -35,6 +36,13 @@ const CHANGED_RDP = {
   port: 3389,
   fingerprint: "AA:BB",
   description: "CN=desk.example",
+  certificate: {
+    issuer: "CN=Corp CA",
+    self_signed: false,
+    valid_from: "2020-06-15T12:00:00.000Z",
+    valid_to: "2021-06-15T12:00:00.000Z",
+    problems: ["other_name", "expired"],
+  },
   previous: { fingerprint: "CC:DD", description: "CN=desk.example", trusted_at: "2026-01-02T00:00:00.000Z" },
 };
 
@@ -54,6 +62,9 @@ describe("HostTrustDialog", () => {
     expect(screen.getByText("Trust this host key?")).toBeTruthy();
     expect(screen.getByText(NEW_SSH.fingerprint)).toBeTruthy();
     expect(screen.getByText("ssh-ed25519")).toBeTruthy();
+    expect(screen.getByText(/Conduit has no trusted host key for/).textContent).toBe(
+      "Conduit has no trusted host key for web-01.example:22 (Web server) on this device yet.",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Always trust" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("host_trust_respond", { request_id: "q1", answer: "always" }));
@@ -66,10 +77,30 @@ describe("HostTrustDialog", () => {
     expect(screen.getByText("The certificate changed")).toBeTruthy();
     expect(screen.getByText("AA:BB")).toBeTruthy();
     expect(screen.getByText("CC:DD")).toBeTruthy();
+    expect(screen.getByText("New SHA-256 fingerprint")).toBeTruthy();
+    expect(screen.getByText("Trusted SHA-256 fingerprint")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Trust the new one" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("host_trust_respond", { request_id: "q2", answer: "cancel" }));
+  });
+
+  it("says who issued a certificate, when it is valid and what is wrong with it", () => {
+    render(<HostTrustDialog />);
+    ask(CHANGED_RDP);
+    expect(screen.getByText("CN=desk.example")).toBeTruthy();
+    expect(screen.getByText("CN=Corp CA")).toBeTruthy();
+    expect(screen.getByText(/2020.* to .*2021/)).toBeTruthy();
+    expect(screen.getByText(/issued to a name other than desk\.example/)).toBeTruthy();
+    expect(screen.getByText("It has expired.")).toBeTruthy();
+  });
+
+  it("shows hidden characters in a name the server picked, below the fingerprint", () => {
+    render(<HostTrustDialog />);
+    ask({ ...CHANGED_RDP, description: "CN=desk\u202Eelpmaxe" });
+    const name = screen.getByText(/CN=desk/);
+    expect(name.textContent).not.toContain("\u202E");
+    expect(screen.getByText("AA:BB").compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("closes a question the main process ended", () => {

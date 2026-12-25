@@ -39,42 +39,27 @@
 #include <string.h>
 #include <stdio.h>
 
-/* ── Certificate callbacks ──
- * FreeRDP asks about a certificate it could not verify itself (no trusted chain, or another name). Electron
- * decides from the trusted servers it keeps; 2 trusts for this connection only, so FreeRDP's own store is
- * never written, and 0 refuses. With CertificateCallbackPreferPEM the fingerprint argument is the PEM. */
+/* ── Certificate callback ──
+ * With ExternalCertificateManagement every certificate comes here, also one FreeRDP or OpenSSL would trust,
+ * and Electron decides from the trusted servers it keeps. 2 trusts for this connection only; 0 refuses. */
 
-static DWORD ask_about_certificate(const char *host, UINT16 port, const char *common_name,
-                                   const char *subject, const char *issuer, const char *fingerprint,
-                                   DWORD flags, bool changed) {
-    const CertRequest req = {
-        .host = host,
-        .port = port,
-        .common_name = common_name,
-        .subject = subject,
-        .issuer = issuer,
-        .pem = (flags & VERIFY_CERT_FLAG_FP_IS_PEM) ? fingerprint : NULL,
-        .gateway = (flags & VERIFY_CERT_FLAG_GATEWAY) != 0,
-        .mismatch = (flags & VERIFY_CERT_FLAG_MISMATCH) != 0,
-        .changed = changed,
-    };
-    return cert_prompt_ask(&req) ? 2 : 0;
-}
-
-static DWORD cb_verify_certificate(freerdp *instance, const char *host, UINT16 port,
-                                    const char *common_name, const char *subject,
-                                    const char *issuer, const char *fingerprint, DWORD flags) {
+static int cb_verify_x509_certificate(freerdp *instance, const BYTE *data, size_t length,
+                                      const char *hostname, UINT16 port, DWORD flags) {
     (void)instance;
-    return ask_about_certificate(host, port, common_name, subject, issuer, fingerprint, flags, false);
-}
+    char *pem = data ? malloc(length + 1) : NULL;
+    if (!pem) return 0;
+    memcpy(pem, data, length);
+    pem[length] = '\0';
 
-static DWORD cb_verify_changed_certificate(freerdp *instance, const char *host, UINT16 port,
-                                            const char *common_name, const char *subject,
-                                            const char *issuer, const char *new_fingerprint,
-                                            const char *old_subject, const char *old_issuer,
-                                            const char *old_fingerprint, DWORD flags) {
-    (void)instance; (void)old_subject; (void)old_issuer; (void)old_fingerprint;
-    return ask_about_certificate(host, port, common_name, subject, issuer, new_fingerprint, flags, true);
+    const CertRequest req = {
+        .host = hostname,
+        .port = port,
+        .pem = pem,
+        .gateway = (flags & VERIFY_CERT_FLAG_GATEWAY) != 0,
+    };
+    const bool trusted = cert_prompt_ask(&req);
+    free(pem);
+    return trusted ? 2 : 0;
 }
 
 /* ── Forward declarations ──────────────────────────────────────────── */
@@ -381,8 +366,7 @@ freerdp *connection_init(const ConnectConfig *config) {
     instance->PreConnect = cb_pre_connect;
     instance->PostConnect = cb_post_connect;
     instance->PostDisconnect = cb_post_disconnect;
-    instance->VerifyCertificateEx = cb_verify_certificate;
-    instance->VerifyChangedCertificateEx = cb_verify_changed_certificate;
+    instance->VerifyX509Certificate = cb_verify_x509_certificate;
 
     /* Allocate context */
     if (!freerdp_context_new(instance)) {
@@ -432,10 +416,12 @@ freerdp *connection_init(const ConnectConfig *config) {
     freerdp_settings_set_bool(settings, FreeRDP_NlaSecurity, layers.nla);
     freerdp_settings_set_bool(settings, FreeRDP_TlsSecurity, layers.tls);
     freerdp_settings_set_bool(settings, FreeRDP_RdpSecurity, layers.rdp);
-    if (config->skip_cert_verification) {
-        freerdp_settings_set_bool(settings, FreeRDP_IgnoreCertificate, TRUE);
+    if (!freerdp_settings_set_bool(settings, FreeRDP_ExternalCertificateManagement, TRUE)) {
+        fprintf(stderr, "[conduit-freerdp] Failed to take over certificate checks\n");
+        freerdp_context_free(instance);
+        freerdp_free(instance);
+        return NULL;
     }
-    freerdp_settings_set_bool(settings, FreeRDP_CertificateCallbackPreferPEM, TRUE);
     if (config->config_dir && config->config_dir[0]) {
         freerdp_settings_set_string(settings, FreeRDP_ConfigPath, config->config_dir);
     }

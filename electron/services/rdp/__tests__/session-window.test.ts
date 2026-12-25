@@ -54,7 +54,7 @@ type FakeWindow = ReturnType<typeof fakeWindow>;
 
 const CONFIG = {
   host: 'desk.test', port: 3389, username: 'u', password: 'p', width: 4, height: 2,
-  enableNla: false, skipCertVerification: true,
+  enableNla: false,
 };
 
 function pixels(width: number, height: number, value: number): Buffer {

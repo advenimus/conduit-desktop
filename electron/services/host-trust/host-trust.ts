@@ -2,7 +2,8 @@
 // the user is asked about any other one. An agent's connection never trusts a server by itself: a new one
 // is a question to the user, and a changed one is refused.
 
-import { hostPort, type KnownHostsLookup, type ServerProtocol } from './known-hosts.js';
+import type { CertificateFacts } from './certificate-facts.js';
+import { hostPort, type KnownHost, type KnownHostsLookup, type ServerProtocol } from './known-hosts.js';
 import type { TrustPromptInfo, TrustPromptOutcome } from './trust-prompts.js';
 
 /** What the server showed during the handshake. */
@@ -13,6 +14,8 @@ export interface ServerIdentity {
   port: number;
   fingerprint: string;
   description: string;
+  /** RDP only. */
+  certificate?: CertificateFacts;
 }
 
 export type IdentityVerdict = { trusted: true } | { trusted: false; message: string };
@@ -68,45 +71,61 @@ export class HostTrust {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** For a connection the user opened: anything not trusted yet asks the user in the app. */
+  /**
+   * For a connection the user opened: anything not trusted yet asks the user in the app. When another
+   * connection changed what is trusted while the question was open, it asks again against that.
+   */
   forUser(connectionName: string | null): IdentityCheck {
     return async (identity, stopped) => {
-      const stored = this.store.get(identity.protocol, identity.host, identity.port);
-      if (stored?.fingerprint === identity.fingerprint) return { trusted: true };
-      const outcome = await this.prompts.request(
-        {
-          protocol: identity.protocol,
-          kind: stored ? 'changed' : 'new',
-          hop: identity.hop,
-          host: identity.host,
-          port: identity.port,
-          connection_name: connectionName,
-          fingerprint: identity.fingerprint,
-          description: identity.description,
-          previous: stored ? { fingerprint: stored.fingerprint, description: stored.description, trusted_at: stored.trustedAt } : null,
-        },
-        stopped,
-      );
-      if (outcome === 'once') return { trusted: true };
-      if (outcome === 'always') {
-        this.remember(identity);
+      for (;;) {
+        const stored = this.trusted(identity);
+        if (stored?.fingerprint === identity.fingerprint) return { trusted: true };
+        const outcome = await this.prompts.request(
+          {
+            protocol: identity.protocol,
+            kind: stored ? 'changed' : 'new',
+            hop: identity.hop,
+            host: identity.host,
+            port: identity.port,
+            connection_name: connectionName,
+            fingerprint: identity.fingerprint,
+            description: identity.description,
+            certificate: identity.certificate ?? null,
+            previous: stored ? { fingerprint: stored.fingerprint, description: stored.description, trusted_at: stored.trustedAt } : null,
+          },
+          stopped,
+        );
+        if (outcome !== 'once' && outcome !== 'always') return { trusted: false, message: userRefusal(outcome, identity) };
+        if (this.trusted(identity)?.fingerprint !== stored?.fingerprint) continue;
+        if (outcome === 'always') this.remember(identity);
         return { trusted: true };
       }
-      return { trusted: false, message: userRefusal(outcome, identity) };
     };
   }
 
   /** For a connection an agent opened: a changed key is refused, a new one is a question to the user. */
   forAgent(ask: AgentTrustQuestion): IdentityCheck {
     return async (identity, stopped) => {
-      const stored = this.store.get(identity.protocol, identity.host, identity.port);
-      if (stored?.fingerprint === identity.fingerprint) return { trusted: true };
-      if (stored) return { trusted: false, message: changedForAgentMessage(identity) };
+      const known = this.verdictFromStore(identity);
+      if (known) return known;
       const answer = await ask(identity, stopped);
       if (!answer.allowed) return { trusted: false, message: answer.message };
+      const knownNow = this.verdictFromStore(identity);
+      if (knownNow) return knownNow;
       this.remember(identity);
       return { trusted: true };
     };
+  }
+
+  private trusted(identity: ServerIdentity): KnownHost | null {
+    return this.store.get(identity.protocol, identity.host, identity.port);
+  }
+
+  /** What the trusted servers say about an agent's connection; null for a server not trusted yet. */
+  private verdictFromStore(identity: ServerIdentity): IdentityVerdict | null {
+    const stored = this.trusted(identity);
+    if (!stored) return null;
+    return stored.fingerprint === identity.fingerprint ? { trusted: true } : { trusted: false, message: changedForAgentMessage(identity) };
   }
 
   private remember(identity: ServerIdentity): void {

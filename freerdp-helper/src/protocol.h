@@ -61,7 +61,6 @@ typedef struct {
     int width;
     int height;
     bool enable_nla;
-    bool skip_cert_verification;
     bool enable_gfx;
     bool enable_h264;
     DriveConfig *drives;

@@ -14,7 +14,7 @@ vi.mock('../../env-config.js', () => ({ getDataDir: () => '/data' }));
 
 const { FreeRdpEngine } = await import('../engines/freerdp.js');
 
-const CONFIG = { host: 'desk.test', port: 3389, username: 'u', password: 'p', width: 4, height: 2, enableNla: false, skipCertVerification: true };
+const CONFIG = { host: 'desk.test', port: 3389, username: 'u', password: 'p', width: 4, height: 2, enableNla: false };
 const CONNECTED = 0x01;
 const PICTURE = 0x02;
 const DISCONNECTED = 0x03;
