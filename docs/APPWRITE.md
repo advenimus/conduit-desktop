@@ -176,6 +176,8 @@ teams and vaults the older records are about, by ID only:
 
 ### Nightly job
 
+Only the function's own daily schedule starts it.
+
 Runs daily at 10:00 UTC, after the server's backup, so what it deletes is always in that night's backup. The backup
 starts at 03:30 by the clock of the server ([runbook](appwrite-migration/CUTOVER_RUNBOOK.md)), which is before 10:00 UTC
 in every time zone from UTC to six hours behind it. It compares accounts with tables, so its schedule is off during a
