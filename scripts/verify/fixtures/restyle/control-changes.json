@@ -1161,6 +1161,23 @@
           ]
         }
       ]
+    },
+    {
+      "screen": "whats-new",
+      "reason": "What's New leads with 1.1.0",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Talk to your servers"},
+            {"tag": "button", "text": "Settings > Phone"},
+            {"tag": "button", "text": "Settings > Memory"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "A new look, and quick with many chats"},
+            {"tag": "button", "text": "Appearance"}
+          ]
+        }
+      ]
     }
   ]
 }
