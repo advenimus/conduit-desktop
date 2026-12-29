@@ -1,4 +1,4 @@
-import { TerminalIcon } from "../../lib/icons";
+import { TerminalIcon } from "@conduit/design-system/icons";
 import { getEntryColor, getEntryIcon } from "../entries/entryIcons";
 import type { EntryType } from "../../types/entry";
 

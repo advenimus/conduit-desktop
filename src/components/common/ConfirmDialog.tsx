@@ -1,4 +1,4 @@
-import { Button, Dialog, type DialogLayer } from "../ui";
+import { Button, Dialog, type DialogLayer } from "@conduit/design-system";
 
 interface ConfirmDialogProps {
   title: string;
@@ -44,7 +44,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink-secondary">{message}</p>
+      <p className="wrap-break-word">{message}</p>
     </Dialog>
   );
 }

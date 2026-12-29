@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { listen } from "../../../../lib/electron";
 import { useVaultStore } from "../../../../stores/vaultStore";
 import type { LocalBackupState } from "../../../../stores/vaultStore";
-import { TrashIcon } from "../../../../lib/icons";
+import { TrashIcon } from "@conduit/design-system/icons";
 import { toast } from "../../../common/Toast";
-import { Button, IconButton, SettingsRow, Switch, TextInput } from "../../../ui";
+import { Button, IconButton, SettingsRow, Switch, TextInput } from "@conduit/design-system";
 import { formatFileSize } from "../../SettingsHelpers";
 import { errorText } from "../../../../lib/errorText";
 import { formatDateTime } from "../../../../lib/format";
+import { titleWhenCut } from "../../../../lib/cutTitle";
+import { SettingsSheet } from "../../SettingsSection";
 
 function statusText(state: LocalBackupState): string {
   if (state.status === "backed-up" && state.lastBackedUpAt) return `Last backup: ${formatDateTime(state.lastBackedUpAt)}`;
@@ -100,7 +102,7 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
   const enabled = localBackupState?.enabled === true;
 
   return (
-    <div>
+    <SettingsSheet>
       <SettingsRow
         title="Local backup"
         description="Encrypted with your master password and saved to a folder you pick."
@@ -111,7 +113,11 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
         <>
           <SettingsRow
             title="Folder"
-            description={<span className="block truncate font-mono">{localBackupState.backupPath ?? "Not set"}</span>}
+            description={
+              <span className="block truncate font-mono" onPointerEnter={titleWhenCut}>
+                {localBackupState.backupPath ?? "Not set"}
+              </span>
+            }
             control={
               <Button size="sm" onClick={() => void changeFolder()}>
                 Change...
@@ -142,7 +148,8 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
 
           <SettingsRow
             title="Backups"
-            description={statusText(localBackupState)}
+            description={<span className={localBackupState.status === "error" ? "text-danger" : "tabular-nums"}>{statusText(localBackupState)}</span>}
+            wide
             control={
               <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
                 Back up now
@@ -150,38 +157,43 @@ export function LocalBackupSection({ vaultId }: { vaultId: string }) {
             }
           >
             {localBackups.length > 0 && (
-              <ul data-cv-backup-files="" aria-label={`Backup files (${localBackups.length})`} className="max-h-48 overflow-y-auto rounded-md border border-card-border">
-                {localBackups.map((backup) => (
-                  <li
-                    key={backup.fullPath}
-                    data-cv-backup-row=""
-                    className="flex items-center gap-2 border-b border-divider px-3 py-2 last:border-b-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span data-cv-backup-name="" className="block truncate font-mono text-meta text-ink-secondary">{backup.name}</span>
-                      <span data-cv-backup-meta="" className="text-meta text-ink-muted tabular-nums">
-                        {formatDateTime(backup.created_at)} - {formatFileSize(backup.size)}
-                      </span>
-                    </div>
-                    {confirmDelete === backup.fullPath ? (
-                      <div className="flex items-center gap-1">
-                        <Button variant="danger" size="sm" onClick={() => void deleteBackup(backup.fullPath)}>
-                          Delete
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
-                          Cancel
-                        </Button>
+              // The scrollbar lies in the sheet's padding, so the rows end where every other row ends. It stops short of the round corner.
+              <div className="mt-3 border-t border-hairline">
+                <ul data-cv-backup-files="" aria-label={`Backup files (${localBackups.length})`} className="-mr-3 -mb-3 max-h-52 overflow-y-auto pr-1 [scrollbar-gutter:stable] [&::-webkit-scrollbar-track]:mb-1.5">
+                  {localBackups.map((backup) => (
+                    <li
+                      key={backup.fullPath}
+                      data-cv-backup-row=""
+                      className="flex items-center gap-2 border-b border-hairline py-2 last:border-b-0 last:pb-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span data-cv-backup-name="" className="block truncate text-body text-ink" onPointerEnter={titleWhenCut}>
+                          {backup.name}
+                        </span>
+                        <span data-cv-backup-meta="" className="text-meta text-ink-muted tabular-nums">
+                          {formatDateTime(backup.created_at)} - {formatFileSize(backup.size)}
+                        </span>
                       </div>
-                    ) : (
-                      <IconButton size="sm" icon={TrashIcon} tone="danger" label="Delete backup" onClick={() => setConfirmDelete(backup.fullPath)} />
-                    )}
-                  </li>
-                ))}
-              </ul>
+                      {confirmDelete === backup.fullPath ? (
+                        <div className="-mr-2 flex items-center gap-1">
+                          <Button variant="danger" size="sm" onClick={() => void deleteBackup(backup.fullPath)}>
+                            Delete
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <IconButton size="sm" className="-mr-1" icon={TrashIcon} tone="danger" label="Delete backup" onClick={() => setConfirmDelete(backup.fullPath)} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </SettingsRow>
         </>
       )}
-    </div>
+    </SettingsSheet>
   );
 }

@@ -1,4 +1,5 @@
 import type { Question } from "../components/ai/ApprovalQuestionBody";
+import { visibleText } from "../../electron/services/visible-text";
 import { chatTitleOf } from "../stores/chatListStore";
 
 /** The chats whose agent waits on the user. */
@@ -10,7 +11,8 @@ export function waitingChatIds(questions: readonly Question[]): ReadonlySet<stri
 export function askerLabel(question: Question): string {
   if (question.chat) return chatTitleOf(question.chat.id, question.chat.name);
   if (!question.agent_name) return "An external agent";
-  return question.self_declared ? `${question.agent_name} (self-declared)` : question.agent_name;
+  const name = visibleText(question.agent_name);
+  return question.self_declared ? `${name} (self-declared)` : name;
 }
 
 /** Allow once and Deny can be answered away from the chat; an always-ask question must be read in full first. */

@@ -5,6 +5,7 @@ import VaultSwitcherMenu from "../VaultSwitcherMenu";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { useTeamStore, type TeamVaultSummary } from "../../../stores/teamStore";
+import { resetPanelSettings, setAddressOnRight } from "../../vault-panel/panelSettings";
 import { useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
 
 const WORK = "/v/Work.conduit";
@@ -127,6 +128,58 @@ describe("VaultSwitcherMenu with several vaults open", () => {
   });
 });
 
+describe("VaultSwitcherMenu address choice", () => {
+  const choice = () => screen.getByRole("menuitemcheckbox", { name: "Address on the right" });
+
+  beforeEach(() => {
+    resetPanelSettings();
+    setAddressOnRight(true);
+  });
+
+  it("stands on its own between two lines, with a check while addresses show", () => {
+    render(menu());
+    expect(choice()).toHaveAttribute("aria-checked", "true");
+    expect(choice().querySelector("svg")).not.toBeNull();
+    expect(choice().previousElementSibling).toHaveAttribute("role", "separator");
+    expect(choice().nextElementSibling).toHaveAttribute("role", "separator");
+  });
+
+  it("turns the addresses off and on, saves that, and leaves the menu open", () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    fireEvent.click(choice());
+    expect(choice()).toHaveAttribute("aria-checked", "false");
+    expect(choice().querySelector("svg")).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("ui_state_set", { key: "vault-panel", value: { version: 1, addressOnRight: false } });
+    fireEvent.click(choice());
+    expect(choice()).toHaveAttribute("aria-checked", "true");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not take the focus from the first row when the menu opens, and the arrow keys reach it", () => {
+    render(menu());
+    expect(document.activeElement).toBe(screen.getAllByRole("menuitem")[0]);
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(choice());
+  });
+
+  it("is there with no vault open, and ends the menu", () => {
+    useVaultStore.setState({ isUnlocked: false, currentVaultPath: null, recentVaults: [], openVaults: [], activeVaultId: null });
+    render(menu());
+    expect(choice().nextElementSibling).toBeNull();
+  });
+
+  it("follows the pointer when it moves, not when the list scrolls under it", () => {
+    render(menu());
+    const [first] = screen.getAllByRole("menuitem");
+    fireEvent.mouseEnter(choice());
+    expect(document.activeElement).toBe(first);
+    fireEvent.mouseMove(choice());
+    expect(document.activeElement).toBe(choice());
+  });
+});
+
 describe("VaultSwitcherMenu right-click (docs/AUTO_UNLOCK.md 2.6)", () => {
   it("the current vault's row has the same startup menu as the Hub", async () => {
     render(menu());
@@ -169,7 +222,7 @@ describe("VaultSwitcherMenu when the team vaults could not be read", () => {
     useAuthStore.setState({ isTeamMember });
     useTeamStore.setState({ teamVaults: [], teamVaultsFailed: true, loadTeamVaults });
     render(menu());
-    expect(screen.queryByText("A team admin can create team vaults")).toBeNull();
+    expect(screen.queryByText("A team admin can create team vaults.")).toBeNull();
     expect(screen.getByText("Couldn't load your team vaults.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(loadTeamVaults).toHaveBeenCalledOnce();

@@ -2,8 +2,8 @@ import type { TabProps } from "../SettingsHelpers";
 import type { WebGlobalDefaults, WebEngineType } from "../../../types/entry";
 import { HARDCODED_WEB_DEFAULTS } from "../../../types/entry";
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
-import { Select, SettingsRow, Switch } from "../../ui";
-import { HINT } from "../settings-styles";
+import { Select, SettingsRow, Switch } from "@conduit/design-system";
+import { SettingsSheet } from "../SettingsSection";
 
 export default function SessionWebTab({ settings, setSettings }: TabProps) {
   const isWindows = navigator.userAgent.includes("Windows");
@@ -20,8 +20,7 @@ export default function SessionWebTab({ settings, setSettings }: TabProps) {
   };
 
   return (
-    <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for web sessions, which an entry can override.</p>
+    <SettingsSheet>
       <SettingsRow
         title="Autofill"
         description="Shows a button in web sessions that fills login forms from the entry."
@@ -46,6 +45,6 @@ export default function SessionWebTab({ settings, setSettings }: TabProps) {
           }
         />
       )}
-    </div>
+    </SettingsSheet>
   );
 }

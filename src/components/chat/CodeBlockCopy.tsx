@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { Children, isValidElement } from "react";
-import { IconButton } from "../ui";
+import { IconButton } from "@conduit/design-system";
 import { copyToClipboard } from "./copyToClipboard";
 
 function textOf(node: ReactNode): string {
@@ -26,7 +26,7 @@ function languageOf(node: ReactNode): string | null {
 export default function CodeBlockCopy({ children, node: _node, className, ...rest }: ComponentPropsWithoutRef<"pre"> & { node?: unknown }) {
   const code = textOf(children).replace(/\n$/, "");
   return (
-    <div data-cv-code-block="" className="not-prose my-3 overflow-hidden rounded-md bg-code">
+    <div data-cv-code-block="" className="not-prose my-3 overflow-hidden rounded-md bg-well">
       <div data-cv-code-header="" className="flex h-7 items-center justify-between gap-2 pl-3 pr-1">
         <span className="truncate text-meta text-ink-muted">{languageOf(children) ?? "Code"}</span>
         <IconButton
@@ -37,7 +37,7 @@ export default function CodeBlockCopy({ children, node: _node, className, ...res
           onClick={() => void copyToClipboard(code, "Code copied", "Could not copy the code")}
         />
       </div>
-      <pre {...rest} className={`allow-select overflow-x-auto px-3 pb-3 font-mono text-meta text-ink-secondary ${className ?? ""}`}>{children}</pre>
+      <pre {...rest} className={`allow-select overflow-x-auto px-3 pb-3 font-mono text-meta text-ink ${className ?? ""}`}>{children}</pre>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 
 const SRC = join(process.cwd(), "src");
-const KINDS = new Set(["success", "error", "warning", "info"]);
+const KINDS = new Set(["success", "error", "warning", "waiting", "info"]);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

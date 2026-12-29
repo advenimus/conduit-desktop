@@ -1,10 +1,11 @@
-import { Callout } from "../ui";
+import { Callout } from "@conduit/design-system";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
 import { vaultFileName } from "../vault-panel/panel-vaults";
+import { titleWhenCut } from "../../lib/cutTitle";
 
-/** "Saving to <vault>" under the entry and folder dialog titles. */
+/** "Saving to <vault>": the line under the title of the entry and folder dialogs. */
 export function VaultContextStrip() {
   const vaultType = useVaultStore((s) => s.vaultType);
   const teamVaultId = useVaultStore((s) => s.teamVaultId);
@@ -15,16 +16,16 @@ export function VaultContextStrip() {
   const vaultName = panelName ?? (isTeam ? teamVaultName ?? "Team vault" : currentVaultPath ? vaultFileName(currentVaultPath) : "Personal vault");
 
   return (
-    <p data-cv-saving-to="" className="shrink-0 truncate border-b border-divider px-4 pb-2 text-meta text-ink-muted">
+    <span data-cv-saving-to="" onPointerEnter={titleWhenCut} className="block truncate">
       Saving to <span className="text-ink-secondary">{vaultName}</span>
       {isTeam && ", a team vault"}
-    </p>
+    </span>
   );
 }
 
 export function ViewOnlyNotice() {
   return (
-    <Callout tone="warning" size="sm" icon="lock" className="mx-4 mt-2 shrink-0">
+    <Callout tone="warning" size="sm" icon="lock" className="mx-4 mb-2 shrink-0">
       You have view-only access to this folder
     </Callout>
   );

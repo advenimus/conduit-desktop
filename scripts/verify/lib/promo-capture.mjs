@@ -1,4 +1,4 @@
-// Promo footage plumbing: a device sized 1440x900 at device scale 2 (PNG 2880x1800) in the Modern scheme,
+// Promo footage plumbing: a device sized 1440x900 at device scale 2 (PNG 2880x1800) in the default look,
 // page captures with the macOS window buttons drawn on, and the shots.json manifest of element rects.
 
 import fs from 'node:fs';
@@ -15,12 +15,12 @@ const BUTTON_D = 12;
 const BUTTON_STEP = 20;
 const BUTTON_COLORS = Object.freeze(['#ff5f57', '#febc2e', '#28c840']);
 
-/** Launches a quiet device in `mode` (dark or light): Modern scheme, Lucide icons, 1440x900 at scale 2. */
+/** Launches a quiet device in `mode` (dark or light): the default look, 1440x900 at scale 2. */
 export async function launchPromoDevice(ctx, name, mode = 'dark', { env = {} } = {}) {
   const d = await launchInMode(ctx, name, mode, {
     args: [`--force-device-scale-factor=${SCALE}`],
     env,
-    settings: { color_scheme: 'modern', icon_pack: 'lucide', appearance_version: 2 },
+    settings: { color_scheme: 'modern', icon_pack: 'phosphor', appearance_version: 3 },
   });
   await mainEval(d, ({ BrowserWindow }, size) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !w.webContents.getURL().includes('.html'));

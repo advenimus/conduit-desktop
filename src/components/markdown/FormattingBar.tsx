@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from "react";
-import { IconButton, Menu, MenuItem, MenuSeparator, Popover, cx } from "../ui";
+import { IconButton, Menu, MenuItem, MenuSeparator, Popover, cx } from "@conduit/design-system";
 import AddSecretPopover from "./AddSecretPopover";
 import { toolbarActions, type ToolbarAction } from "./markdownToolbar";
 
@@ -21,11 +21,11 @@ interface FormattingBarProps {
   className?: string;
 }
 
-function Divider({ className }: { className?: string }) {
-  return <div aria-hidden className={cx("mx-1 h-4 w-px shrink-0 bg-divider", className)} />;
+function Divider() {
+  return <div aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />;
 }
 
-/** One row that never wraps: under 576px of its own width the later groups sit behind More. */
+/** One row that never wraps: when its own width cannot hold every group, the later ones sit behind More. */
 export default function FormattingBar({ onAction, ownerId, onInsertRef, className }: FormattingBarProps) {
   const moreRef = useRef<HTMLSpanElement>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -36,23 +36,17 @@ export default function FormattingBar({ onAction, ownerId, onInsertRef, classNam
       <div className="flex flex-nowrap items-center gap-0.5">
         {GROUPS.map((group, g) => {
           const collapsible = g >= ALWAYS_SHOWN;
+          // On a box around the buttons: a button brings its own display, which would win over "hidden".
           return (
-            <Fragment key={g}>
-              {g > 0 && <Divider className={collapsible ? "hidden @xl:block" : undefined} />}
+            <div key={g} className={cx("items-center gap-0.5", collapsible ? "hidden @min-[26rem]:flex" : "flex")}>
+              {g > 0 && <Divider />}
               {group.map((action) => (
-                <IconButton
-                  key={action.title}
-                  size="sm"
-                  icon={action.icon}
-                  label={action.title}
-                  className={collapsible ? "hidden @xl:inline-flex" : undefined}
-                  onClick={() => onAction(action)}
-                />
+                <IconButton key={action.title} size="sm" icon={action.icon} label={action.title} onClick={() => onAction(action)} />
               ))}
-            </Fragment>
+            </div>
           );
         })}
-        <span ref={moreRef} className="@xl:hidden">
+        <span ref={moreRef} className="flex @min-[26rem]:hidden">
           <IconButton size="sm" icon="ellipsis" label="More formatting" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)} />
         </span>
         <Popover anchorRef={moreRef} open={moreOpen} onClose={() => setMoreOpen(false)} padding={false}>
@@ -69,7 +63,12 @@ export default function FormattingBar({ onAction, ownerId, onInsertRef, classNam
             ))}
           </Menu>
         </Popover>
-        {ownerId && onInsertRef && <AddSecretPopover ownerId={ownerId} onInsert={onInsertRef} />}
+        {ownerId && onInsertRef && (
+          <>
+            <Divider />
+            <AddSecretPopover ownerId={ownerId} onInsert={onInsertRef} />
+          </>
+        )}
       </div>
     </div>
   );

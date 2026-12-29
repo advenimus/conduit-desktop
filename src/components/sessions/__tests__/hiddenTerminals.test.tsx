@@ -16,7 +16,8 @@ vi.mock("../../../lib/electron", () => ({
 }));
 
 import CommandView, { disposeCommandEntry } from "../CommandView";
-import TerminalView, { disposeTerminalEntry, terminalScreenLines } from "../TerminalView";
+import TerminalView, { disposeTerminalEntry, terminalPicture } from "../TerminalView";
+import { screenLines } from "./screenLines";
 
 const SESSION = "s1";
 const boxWatchers = new Set<() => void>();
@@ -82,9 +83,18 @@ describe("a terminal session that starts out of sight", () => {
     const { container } = render(view(false, onTitleChange));
     await settled();
     terminalPrints("\x1b]0;deploy\x07first line\r\nlast line");
-    await vi.waitFor(() => expect(terminalScreenLines(SESSION, 2)).toEqual(["first line", "last line"]));
+    await vi.waitFor(() => expect(screenLines(SESSION, 2)).toEqual(["first line", "last line"]));
     expect(onTitleChange).toHaveBeenCalledWith("deploy");
     expect(container.querySelector(".xterm")).toBeNull();
+  });
+
+  it("can be pictured in its colors before it was ever shown", async () => {
+    expect(terminalPicture(SESSION, 2, 40)).toBeNull();
+    render(view(false));
+    await settled();
+    terminalPrints("first line\r\n\x1b[34mlast\x1b[0m line");
+    await vi.waitFor(() => expect(terminalPicture(SESSION, 2, 40)).toHaveLength(2));
+    expect(terminalPicture(SESSION, 1, 40)).toEqual([[{ text: "last", color: "#2563eb" }, { text: " line" }]]);
   });
 
   it("answers a program that asks for the background it set, and shows it once first shown", async () => {
@@ -124,7 +134,7 @@ describe("a terminal session drawn without WebGL that goes out of sight", () => 
     const widthReads = countWidthReads();
     boxChanged(false);
     terminalPrints(boldLines(0));
-    await vi.waitFor(() => expect(terminalScreenLines(SESSION, 1)).toEqual(["bold 59"]));
+    await vi.waitFor(() => expect(screenLines(SESSION, 1)).toEqual(["bold 59"]));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(widthReads()).toBe(0);
     boxChanged(true);
@@ -201,6 +211,29 @@ describe.each([
   });
 });
 
+describe("a terminal whose pane is split", () => {
+  it("keeps its last line whole while its new pane has no width yet", async () => {
+    const line = "deploy@web-01:~$ sudo systemctl reload nginx";
+    const view = (pane: string) => <TerminalView key={pane} sessionId={SESSION} isActive />;
+    letters(8, 16);
+    onScreen(true);
+    const { container, rerender } = render(view("whole"));
+    await settled();
+    await vi.waitFor(() => expect(drawn(container)).not.toBeNull());
+    terminalPrints(line);
+    await vi.waitFor(() => expect(screenLines(SESSION, 1)).toEqual([line]));
+    const box = boxIn(container);
+    box.querySelector<HTMLElement>(".xterm")!.style.padding = "0px";
+    const fits = vi.spyOn(FitAddon.prototype, "fit");
+
+    Object.assign(box.style, { width: "4px", height: "320px" });
+    rerender(view("split"));
+    box.style.width = "400px";
+    await vi.waitFor(() => expect(fits).toHaveBeenCalled());
+    expect(screenLines(SESSION, 1)).toEqual([line]);
+  });
+});
+
 describe("a command that runs out of sight", () => {
   it("draws its terminal, with the output so far, only once it is first shown", async () => {
     const view = (isActive: boolean) => <CommandView sessionId={SESSION} entryId="e1" isActive={isActive} />;
@@ -211,5 +244,25 @@ describe("a command that runs out of sight", () => {
     onScreen(true);
     rerender(view(true));
     await vi.waitFor(() => expect(drawn(container)).toContain("backup done"));
+  });
+
+  it("can be pictured like a terminal", async () => {
+    render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    ipc.listeners.get("command:data")?.({ payload: { sessionId: SESSION, data: "copied \x1b[34mdb\x1b[0m" } });
+    await vi.waitFor(() => expect(terminalPicture(SESSION, 1, 40)).toEqual([[{ text: "copied " }, { text: "db", color: "#2563eb" }]]));
+  });
+
+  it("follows light and dark", async () => {
+    render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    ipc.listeners.get("command:data")?.({ payload: { sessionId: SESSION, data: "\x1b[34mdb\x1b[0m" } });
+    const color = () => terminalPicture(SESSION, 1, 40)?.[0]?.[0]?.color;
+    await vi.waitFor(() => expect(color()).toBe("#2563eb"));
+    document.documentElement.classList.add("dark");
+    act(() => void document.dispatchEvent(new CustomEvent("conduit:resolved-theme-change")));
+    const inDark = color();
+    document.documentElement.classList.remove("dark");
+    expect(inDark).toBe("#3b82f6");
   });
 });

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { COLOR_SCHEMES, DEFAULT_SCHEME } from "@conduit/design-system";
+import SHELL_COLORS from "../appearance/shell-colors.json";
 import { getTerminalTheme } from "../terminalTheme";
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -60,6 +62,19 @@ describe("getTerminalTheme", () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it.each(["dark", "light"] as const)("falls back to the default scheme's own colors in %s mode", (mode) => {
+    document.documentElement.classList.add(mode);
+    stubComputedColors({});
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const scheme = COLOR_SCHEMES.find((s) => s.id === DEFAULT_SCHEME)!;
+    const theme = getTerminalTheme();
+    expect(theme.background).toBe(scheme.preview[mode].editor.toLowerCase());
+    expect(theme.foreground).toBe({ dark: "#ededed", light: "#171717" }[mode]);
+    const muted = SHELL_COLORS[DEFAULT_SCHEME][mode].fg;
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(muted.slice(at, at + 2), 16));
+    expect(theme.selectionBackground).toContain(`rgba(${r}, ${g}, ${b}, `);
+  });
+
   it("keeps the fixed ANSI palette", () => {
     document.documentElement.classList.add("dark");
     stubComputedColors({});
@@ -67,5 +82,20 @@ describe("getTerminalTheme", () => {
     const theme = getTerminalTheme();
     expect(theme.red).toBe("#ef4444");
     expect(theme.brightWhite).toBe("#ffffff");
+  });
+
+  it("keeps every colored word readable on the light page, also in the small pictures on Home", () => {
+    document.documentElement.classList.add("light");
+    stubComputedColors({});
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const theme = getTerminalTheme();
+    const luminance = (hex: string) =>
+      [1, 3, 5]
+        .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const onWhite = (hex: string) => 1.05 / (luminance(hex) + 0.05);
+    const names = ["red", "green", "yellow", "blue", "magenta", "cyan", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan"] as const;
+    expect(names.filter((name) => onWhite(theme[name]!) < 4.5)).toEqual([]);
   });
 });

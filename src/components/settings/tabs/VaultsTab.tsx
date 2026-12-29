@@ -5,8 +5,9 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useTeamStore } from "../../../stores/teamStore";
 import { errorText } from "../../../lib/errorText";
 import { formatDate } from "../../../lib/format";
+import { titleWhenCut } from "../../../lib/cutTitle";
 import { toast } from "../../common/Toast";
-import { Button, Select, SettingsRow } from "../../ui";
+import { Button, Select, SettingsRow } from "@conduit/design-system";
 import { SettingsEmpty, SettingsSection } from "../SettingsSection";
 import { trustedVaultName } from "../../vault/trustEnded";
 import type { TabProps } from "../SettingsHelpers";
@@ -46,8 +47,12 @@ function TrustedVaults() {
               <SettingsRow
                 key={record.vaultId}
                 data-cv-trusted-vault={record.vaultId}
-                title={<span className="truncate">{record.kind === "team" ? `${name} (team)` : name}</span>}
-                description={usedText(record)}
+                title={
+                  <span className="block truncate" onPointerEnter={titleWhenCut}>
+                    {record.kind === "team" ? `${name} (team)` : name}
+                  </span>
+                }
+                description={<span className="tabular-nums">{usedText(record)}</span>}
                 control={
                   <Button size="sm" onClick={() => void stop(record, name)}>
                     Stop trusting

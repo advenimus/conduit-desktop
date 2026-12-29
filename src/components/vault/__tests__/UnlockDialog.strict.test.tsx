@@ -99,6 +99,35 @@ describe("UnlockDialog on the Dialog primitive (spec 3.12.1, B8, B30, B31, B35)"
     expect(panel().querySelector("[data-cv-error]")).toHaveTextContent("Invalid master password");
   });
 
+  it("marks the field for a wrong password and gives it the keyboard back", async () => {
+    const unlockVault = vi.fn(async () => {
+      useVaultStore.setState({ error: "Invalid master password" });
+      throw new Error("Invalid master password");
+    });
+    const before = useVaultStore.getState().unlockVault;
+    useVaultStore.setState({ unlockVault });
+    render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
+    await nextTask();
+    const input = screen.getByPlaceholderText("Enter master password");
+    fireEvent.change(input, { target: { value: "not-the-password" } });
+    const submit = panel().querySelector("form button[type=submit]") as HTMLButtonElement;
+    submit.focus();
+    fireEvent.click(submit);
+    await nextTask();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("Invalid master password");
+    expect(input).toHaveFocus();
+    useVaultStore.setState({ unlockVault: before });
+  });
+
+  it("shows a failure that is not about the password as a notice, and leaves the field alone", async () => {
+    useVaultStore.setState({ error: "Vault file not found. It may have been moved or renamed." });
+    render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
+    await nextTask();
+    expect(panel().querySelector("[data-cv-error]")).toHaveTextContent("Vault file not found");
+    expect(screen.getByPlaceholderText("Enter master password")).not.toHaveAttribute("aria-invalid");
+  });
+
   it("creates a vault with both placeholders and flags a mismatch with data-cv-error", async () => {
     useVaultStore.setState({ vaultExists: false });
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prints the number of ESLint errors in src (warnings are not counted). ESLint 10 ships no
+// Prints the number of ESLint errors in src and design-system (warnings are not counted). ESLint 10 ships no
 // line-per-error formatter, so the count comes from the Node API. Compare it with the count
 // printed on the wave base (docs/VISUAL_REDESIGN.md section 10, rule 5).
 
@@ -10,7 +10,7 @@ import { ESLint } from 'eslint';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-export async function countLintErrors({ cwd = REPO_ROOT, patterns = ['src'] } = {}) {
+export async function countLintErrors({ cwd = REPO_ROOT, patterns = ['src', 'design-system'] } = {}) {
   const eslint = new ESLint({ cwd });
   const results = await eslint.lintFiles(patterns);
   return results.reduce((n, r) => n + r.errorCount, 0);

@@ -73,6 +73,8 @@ describe("AutoUnlockWarningDialog (docs/AUTO_UNLOCK.md 2.2)", () => {
     await nextTask();
     expect(invoke).toHaveBeenCalledWith("auto_unlock_enable", { vaultId: "W", proof: { kind: "password", password: "nope" } });
     expect(document.querySelector("[data-cv-error]")).toHaveTextContent("That password didn't work.");
+    expect(screen.getByPlaceholderText("Enter master password")).toHaveAccessibleDescription("That password didn't work.");
+    expect(screen.getByPlaceholderText("Enter master password")).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
   });
 

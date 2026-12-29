@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { errorText } from "../../lib/errorText";
 import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
-import { Button, FormField, IconButton, PasswordInput, Popover, TextInput } from "../ui";
+import { Button, FormField, IconButton, PasswordInput, Popover, TextInput } from "@conduit/design-system";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface AddSecretPopoverProps {
@@ -54,7 +54,7 @@ function AddSecret({ ownerId, onInsert }: AddSecretPopoverProps) {
       <IconButton size="sm" icon="key" label="Add encrypted secret" onClick={() => (open ? close() : setOpen(true))} />
       <Popover anchorRef={anchorRef} open={open} onClose={close} placement="bottom-start">
         <form
-          className="w-72 space-y-2 p-2"
+          className="w-72 space-y-3 p-2"
           onSubmit={(e) => {
             e.preventDefault();
             // React bubbles events through the portal; without this the entry dialog's form submits too.
@@ -68,7 +68,9 @@ function AddSecret({ ownerId, onInsert }: AddSecretPopoverProps) {
           <FormField label="Value">
             <PasswordInput value={value} onChange={(e) => setValue(e.target.value)} placeholder="Leave empty to generate" />
           </FormField>
-          <p className="text-meta text-ink-muted">Stored encrypted. The notes keep only a link to it.</p>
+          <p className="text-meta text-ink-muted">
+            Stored encrypted. <span className="inline-block">The notes keep only a link to it.</span>
+          </p>
           <div className="flex justify-end gap-2">
             <Button type="button" onClick={() => void save(true)} disabled={busy || value.length > 0}>
               Generate

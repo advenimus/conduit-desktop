@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAppIcon } from "../../hooks/useAppIcon";
 import { invoke } from "../../lib/electron";
-import { Button, Dialog, IconButton } from "../ui";
+import { Button, Dialog, IconButton } from "@conduit/design-system";
 import BetaPill from "../common/BetaPill";
 
 interface AboutDialogProps {
@@ -20,7 +20,7 @@ export default function AboutDialog({ onClose }: AboutDialogProps) {
 
   return (
     <Dialog open title="About Conduit" onClose={onClose} closeOnScrim width={384} layout="custom">
-      <div className="flex items-center justify-end px-4 pt-3">
+      <div className="flex items-center justify-end px-3 pt-4">
         <IconButton icon="close" label="Close" onClick={onClose} />
       </div>
 
@@ -28,7 +28,7 @@ export default function AboutDialog({ onClose }: AboutDialogProps) {
         <img src={appIcon} alt="" className="size-12" />
         <h1 className="mt-4 text-title font-semibold text-ink">Conduit</h1>
         {version && (
-          <p className="mt-1 flex items-center justify-center gap-2 text-meta tabular-nums text-ink-muted">
+          <p className="mt-1 flex items-center justify-center gap-2 text-meta text-ink-muted">
             Version {version}
             <BetaPill version={version} />
           </p>

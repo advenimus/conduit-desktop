@@ -1,0 +1,4 @@
+/* The whole look, for the desktop app and the catalogue: the parts, the desktop shell's tokens and the rules for the page. */
+@import "./styles.css";
+@import "./tokens/app.css";
+@import "./tokens/base.css";

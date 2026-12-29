@@ -4,8 +4,8 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/electron", () => ({ invoke }));
 
 const icons = vi.hoisted(() => ({ fail: new Set<string>() }));
-vi.mock("../../lib/icons", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../lib/icons")>();
+vi.mock("@conduit/design-system/icons", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@conduit/design-system/icons")>();
   return {
     ...actual,
     iconToSvg: (name: Parameters<typeof actual.iconToSvg>[0], size?: number) => {
@@ -15,19 +15,20 @@ vi.mock("../../lib/icons", async (importOriginal) => {
   };
 });
 
-import { iconToSvg, SEMANTIC_ICON_NAMES } from "../../lib/icons";
+import { iconToSvg, SEMANTIC_ICON_NAMES } from "@conduit/design-system/icons";
 import { showContextMenu, type PopupMenuItem } from "../contextMenu";
 
 /** jsdom does not resolve var(); the probe's computed color is stubbed per token, as Chromium serializes it. */
 const TOKENS: Record<string, string> = {
   "--c-overlay": "rgb(32, 33, 34)",
-  "--c-overlay-border": "rgb(42, 43, 44)",
+  "--c-overlay-line": "rgb(42, 43, 44)",
+  "--c-ink": "rgb(240, 240, 240)",
   "--c-ink-secondary": "rgb(180, 180, 180)",
   "--c-ink-muted": "rgb(140, 140, 140)",
   "--c-menu-hover-bg": "rgba(255, 255, 255, 0.08)",
   "--c-danger": "rgb(244, 135, 113)",
   "--c-menu-danger-hover-bg": "color(srgb 0.956863 0.529412 0.443137 / 0.1)",
-  "--c-divider": "rgb(42, 43, 44)",
+  "--c-hairline": "rgb(42, 43, 44)",
   "--c-shell": "rgb(25, 26, 27)",
 };
 
@@ -113,7 +114,7 @@ describe("showContextMenu", () => {
       iconSvg: iconToSvg("ellipsis", 16),
       children: [{ id: "open_external", label: "Open External", iconSvg: iconToSvg("externalLink", 16) }],
     });
-    expect(payload.submenuIconSvg).toBe(iconToSvg("chevronRight", 16));
+    expect(payload.submenuIconSvg).toBe(iconToSvg("chevronRight", 12));
   });
 
   it("resolves every menu color to #rrggbb, flattening alpha over the overlay", async () => {
@@ -121,6 +122,7 @@ describe("showContextMenu", () => {
     expect(lastPayload().colors).toEqual({
       overlay: "#202122",
       overlayBorder: "#2a2b2c",
+      ink: "#f0f0f0",
       inkSecondary: "#b4b4b4",
       inkMuted: "#8c8c8c",
       hoverBg: "#323334",

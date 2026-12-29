@@ -156,7 +156,7 @@ describe("SyncBanner markup (spec 3.8)", () => {
     expect(review.className).toContain("bg-btn-primary");
     expect(later.className).not.toContain("bg-btn-primary");
     expect(later.className).toContain("--c-btn-secondary-bg");
-    expect(bannerOf(/2 changes from your other devices need review/).className).toContain("bg-warning-fill");
+    expect(bannerOf(/2 changes from your other devices need review/).className).toContain("bg-waiting");
   });
 
   it("keeps Use here instead as the primary action of the soft lock banner", () => {
@@ -165,7 +165,7 @@ describe("SyncBanner markup (spec 3.8)", () => {
     const banner = bannerOf("Lab is open on another device. Your open connections keep running.");
     expect([...banner.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Use here instead", "Close vault"]);
     expect(screen.getByRole("button", { name: "Use here instead" }).className).toContain("bg-btn-primary");
-    expect(banner.className).toContain("bg-selected");
+    expect(banner.className).toContain("bg-tray");
   });
 
   it("Close vault on the soft lock banner closes only the vault the banner is about", async () => {

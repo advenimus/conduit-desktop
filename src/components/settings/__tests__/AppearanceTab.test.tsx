@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AppearanceTab from "../tabs/AppearanceTab";
+import { KEYS_SETTLE_MS } from "../PercentSlider";
 import type { Settings } from "../SettingsHelpers";
-import { COLOR_SCHEMES } from "../../../lib/schemes";
+import { COLOR_SCHEMES } from "@conduit/design-system";
 
 function Harness({ initial, onSettings }: { initial?: Partial<Settings>; onSettings?: (s: Settings) => void }) {
   const [settings, setSettings] = useState<Settings>(
@@ -30,8 +31,15 @@ const originalElectron = window.electron;
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   window.electron = originalElectron;
 });
+
+/** One press of a key on a slider: down, then up, as a keyboard sends it. */
+function press(slider: HTMLElement, key: string) {
+  fireEvent.keyDown(slider, { key });
+  fireEvent.keyUp(slider, { key });
+}
 
 describe("Appearance tab, final form (spec 6.4)", () => {
   it("keeps four <label>s in today's order: two section labels over the choosers, then the Mode and Zoom rows", () => {
@@ -87,12 +95,38 @@ describe("Appearance tab, final form (spec 6.4)", () => {
 
     fireEvent.change(slider, { target: { value: "0" } });
     expect(latest!.ui_scale).toBe(0.75);
-    fireEvent.mouseUp(slider);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.pointerUp(slider);
     expect(send).toHaveBeenLastCalledWith("set-zoom-factor", 0.75);
 
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(latest!.ui_scale).toBe(1);
     expect(send).toHaveBeenLastCalledWith("set-zoom-factor", 1);
     expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+  });
+
+  it("leaves 100% with the arrow keys, and zooms the window only once the keys stop", () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    window.electron = { send } as unknown as typeof window.electron;
+    let latest: Settings | null = null;
+    render(<Harness onSettings={(s) => (latest = s)} />);
+    const slider = within(section("scale")).getByRole("slider");
+
+    press(slider, "ArrowRight");
+    expect(latest!.ui_scale).toBe(1.05);
+    act(() => void vi.advanceTimersByTime(KEYS_SETTLE_MS - 1));
+    press(slider, "ArrowRight");
+    expect(latest!.ui_scale).toBe(1.1);
+    expect(send).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(KEYS_SETTLE_MS));
+    expect(send.mock.calls).toEqual([["set-zoom-factor", 1.1]]);
+
+    press(slider, "ArrowLeft");
+    press(slider, "ArrowLeft");
+    press(slider, "ArrowLeft");
+    expect(latest!.ui_scale).toBe(0.95);
+    fireEvent.blur(slider);
+    expect(send).toHaveBeenLastCalledWith("set-zoom-factor", 0.95);
   });
 });

@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from "react";
+import { cx } from "@conduit/design-system";
 import { useDragContext } from "./DragContext";
 import { useLayoutStore } from "../../stores/layoutStore";
 
@@ -103,9 +104,9 @@ export default function DropZoneOverlay({ paneId }: DropZoneOverlayProps) {
       onDragLeave={handleDragLeave}
     >
       {activeZone && (
-        <div
-          className={`absolute ${zoneStyles[activeZone]} bg-(--c-drop-bg) outline outline-1 -outline-offset-1 outline-accent rounded-md pointer-events-none`}
-        />
+        <div data-cv-drop-zone={activeZone} className={cx("pointer-events-none absolute p-1.5", zoneStyles[activeZone])}>
+          <div className="size-full rounded-lg border border-accent bg-(--c-drop-bg)" />
+        </div>
       )}
     </div>
   );

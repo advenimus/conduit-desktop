@@ -5,9 +5,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { migrateAppearanceStorage } from "./migrate";
 import {
-  applyAppearanceAttributes,
-  isIconPackId,
-  isSchemeId,
   isThemePreference,
   readStoredAppearance,
   resolveMode,
@@ -15,12 +12,11 @@ import {
   systemPrefersDark,
   writeStoredAppearance,
   type AppearanceState,
-  type ResolvedMode,
   type ThemePreference,
 } from "./dom";
-import { setIconPack, useIconPackStore } from "../icons";
-import type { SchemeId } from "../schemes";
-import type { IconPackId } from "../icons/types";
+import { isIconPackId, setIconPack, useIconPackStore, type IconPackId } from "@conduit/design-system/icons";
+import { loadBuiltInTerminalFont } from "../terminalFont";
+import { applyAppearanceAttributes, isSchemeId, type ResolvedMode, type SchemeId } from "@conduit/design-system";
 
 export const APPEARANCE_APPLIED_EVENT = "conduit:appearance-applied";
 export const THEME_CHANGE_EVENT = "conduit:theme-change";
@@ -71,6 +67,11 @@ export function useAppearance() {
     const detail: AppearanceAppliedDetail = { scheme, mode, iconPack };
     document.dispatchEvent(new CustomEvent(APPEARANCE_APPLIED_EVENT, { detail }));
   }, [theme, mode, scheme, iconPack]);
+
+  // Before the first terminal opens, so it does not start in one font and change to another.
+  useEffect(() => {
+    void loadBuiltInTerminalFont();
+  }, []);
 
   useEffect(() => {
     window.electron?.send?.("set-native-theme", theme);

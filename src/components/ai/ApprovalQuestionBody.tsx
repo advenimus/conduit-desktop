@@ -1,11 +1,10 @@
-import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
-import { ActionText } from "./ActionText";
-import { InlineCode, cx } from "../ui";
+import { ScheduleFacts, scheduleQuestionTitle, type ScheduleInQuestion } from "./ScheduleInQuestion";
+import { ActionText, actionText } from "./ActionText";
+import { Fact, FactList, InlineCode, type IconSource } from "@conduit/design-system";
 import { reasonWhy, type ToolCallReason } from "../../../electron/services/chats/question-words";
 import type { ShownReason } from "../../../electron/services/secrets/shown-reason";
 import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
-const WELL = "rounded-md bg-well px-3 py-2";
 const LABEL = "text-meta text-ink-muted";
 const WHY = "text-meta text-ink-muted";
 const ALWAYS_ASKS = "This action always asks, in every approval mode.";
@@ -76,6 +75,12 @@ export interface Question {
   tool_call_id?: string;
 }
 
+/** The sign of a question, the same wherever it is asked: a lock when it is about a secret, else the hand. */
+export const questionIcon = ({ detail }: Question): IconSource => (detail.type === "tool_call" ? "hand" : "lock");
+
+/** No approval mode switches this question off, so its sign is red and Deny comes first. */
+export const asksAlways = ({ kind }: Question): boolean => kind === "always_ask";
+
 export { QUESTION_TITLES } from "../../../electron/services/chats/question-words";
 
 const PART_LABELS: Record<SecretPart, string | null> = {
@@ -87,7 +92,7 @@ const PART_LABELS: Record<SecretPart, string | null> = {
 };
 
 function nameWithOwner(target: string, owner: string | null): string {
-  return owner ? `${target} on ${owner}` : target;
+  return actionText(owner ? `${target} on ${owner}` : target);
 }
 
 function secretLabel(secret: SecretInQuestion): string {
@@ -100,16 +105,25 @@ function RevealBody({ question, detail }: { question: Question; detail: RevealDe
   return (
     <>
       <p className="text-ink-secondary">
-        <span className="text-ink">{question.agent_name ?? "An AI agent"}</span> wants to see the plain value of{" "}
+        <span className="text-ink">{actionText(question.agent_name ?? "An AI agent")}</span> wants to see the plain value of{" "}
         <span className="text-ink">{nameWithOwner(detail.target_name, detail.owner_name)}</span> in the vault{" "}
         <span className="text-ink">{question.vault.name}</span>.
       </p>
-      <div className={WELL}>
+      <div className="flex flex-col gap-0.5 rounded-md bg-well px-3 py-2">
         <p className={LABEL}>Reason it gave</p>
-        <p className="text-body text-ink allow-select">{detail.purpose}</p>
+        <p className="text-body text-ink allow-select">{actionText(detail.purpose)}</p>
       </div>
       <p className={WHY}>Agents can type this secret into its own asset without seeing it. Allow only if the value itself must be shown.</p>
     </>
+  );
+}
+
+function LabeledAction({ label, summary, cut }: { label: string; summary: string; cut?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className={LABEL}>{label}</p>
+      <ActionText summary={summary} cut={cut} />
+    </div>
   );
 }
 
@@ -119,33 +133,24 @@ function TypeSecretBody({ question, detail }: { question: Question; detail: Type
   return (
     <>
       <p className="text-ink-secondary">
-        <span className="text-ink">{question.agent_name ?? "An AI agent"}</span> wants to type secrets from the
+        <span className="text-ink">{actionText(question.agent_name ?? "An AI agent")}</span> wants to type secrets from the
         vault <span className="text-ink">{question.vault.name}</span>{" "}
         {detail.reason ? "into their own asset, where it could read them back." : `into ${where} they do not belong to.`}
       </p>
-      <div className={cx(WELL, "flex flex-col gap-2")}>
-        <div>
-          <p className={LABEL}>Secrets</p>
-          <ul className="text-body text-ink">
+      <FactList size="meta">
+        <Fact label="Secrets">
+          <ul className="text-ink">
             {detail.secrets.map((secret) => (
               <li key={`${secret.target_id}-${secret.part}`}>{secretLabel(secret)}</li>
             ))}
           </ul>
-        </div>
-        <div>
-          <p className={LABEL}>Typed into</p>
-          <p className="text-body text-ink allow-select">{destination.name}</p>
-          {destination.address && destination.address !== destination.name && (
-            <p className="break-all text-meta text-ink-secondary allow-select">{destination.address}</p>
-          )}
-        </div>
-        {detail.summary && (
-          <div>
-            <p className={LABEL}>What it would type</p>
-            <ActionText summary={detail.summary} cut={detail.summary_cut} className="text-meta text-ink" />
-          </div>
-        )}
-      </div>
+        </Fact>
+        <Fact label="Typed into">
+          <p className="text-ink">{actionText(destination.name)}</p>
+          {destination.address && destination.address !== destination.name && <p>{actionText(destination.address)}</p>}
+        </Fact>
+      </FactList>
+      {detail.summary && <LabeledAction label="What it would type" summary={detail.summary} cut={detail.summary_cut} />}
       <p className={WHY}>
         {detail.reason
           ? (reasonWhy(detail.reason) ?? ALWAYS_ASKS)
@@ -159,12 +164,12 @@ function ScheduleCallBody({ question, schedule }: { question: Question; schedule
   return (
     <>
       <p className="text-ink-secondary">
-        <span className="text-ink">{question.agent_name ?? "An external agent"}</span> wants to{" "}
+        <span className="text-ink">{actionText(question.agent_name ?? "An external agent")}</span> wants to{" "}
         {scheduleQuestionTitle(schedule).replace(/^./, (c) => c.toLowerCase()).replace(/\?$/, ".")}
       </p>
-      <dl className={cx(WELL, "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-meta")}>
-        <ScheduleRows schedule={schedule} />
-      </dl>
+      <FactList size="meta">
+        <ScheduleFacts schedule={schedule} />
+      </FactList>
       <p className={WHY}>{ALWAYS_ASKS}</p>
     </>
   );
@@ -175,21 +180,16 @@ function ToolCallBody({ question, detail }: { question: Question; detail: ToolCa
   return (
     <>
       <p className="text-ink-secondary">
-        <span className="text-ink">{question.agent_name ?? "An external agent"}</span> wants to use{" "}
+        <span className="text-ink">{actionText(question.agent_name ?? "An external agent")}</span> wants to use{" "}
         <InlineCode>{detail.tool}</InlineCode>
         {detail.target && (
           <>
-            {" "}on <span className="text-ink">{detail.target}</span>
+            {" "}on <span className="text-ink">{actionText(detail.target)}</span>
           </>
         )}{" "}
         in the vault <span className="text-ink">{question.vault.name}</span>.
       </p>
-      {detail.summary && (
-        <div className={WELL}>
-          <p className={LABEL}>What it would do</p>
-          <ActionText summary={detail.summary} cut={detail.summary_cut} className="text-meta text-ink" />
-        </div>
-      )}
+      {detail.summary && <LabeledAction label="What it would do" summary={detail.summary} cut={detail.summary_cut} />}
       <p className={WHY}>
         {detail.reason
           ? (reasonWhy(detail.reason) ?? ALWAYS_ASKS)

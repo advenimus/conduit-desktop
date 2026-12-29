@@ -1,0 +1,232 @@
+/* What the parts themselves need, on any page. Page-wide rules belong in base.css, which only app.css loads. */
+
+/* Quiet text, links and field edges fall short on a selected row, so the row redefines them. Tailwind utilities read the
+   --color-* theme variables, which resolve on :root, so both names must be redeclared here. Rows only: a
+   selected tab sits on its own surface. */
+:where([role="option"][aria-selected="true"], [role="treeitem"][aria-selected="true"], [role="row"][aria-selected="true"], [role="gridcell"][aria-selected="true"], [data-selected]) {
+  --c-ink-muted: var(--c-ink-secondary);
+  --color-ink-muted: var(--c-ink-secondary);
+  --c-accent-text: var(--c-ink);
+  --color-link: var(--c-ink);
+  --c-accent-text-hover: var(--c-ink);
+  --color-link-hover: var(--c-ink);
+  --c-checkbox-border: var(--c-edge-selected);
+  --color-edge: var(--c-edge-selected);
+}
+
+/* On a dialog, a menu or a message a sheet takes the color of a field. It is the same as the sheet, except on Midnight,
+   whose black sheets would be holes there. The --color-* names resolve on :root, so they are redeclared too. */
+.on-overlay {
+  --c-sheet: var(--c-input-bg);
+  --color-sheet: var(--c-input-bg);
+  --c-sheet-line: var(--c-btn-secondary-border);
+  --color-sheet-line: var(--c-btn-secondary-border);
+}
+
+/* The two rings and the fill that base.css gives every control in the app. A part takes one to keep it on any page. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: -2px;
+  }
+}
+@utility focus-ring-outside {
+  &:focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 1px;
+  }
+}
+@utility focus-fill {
+  &:focus-visible {
+    outline: none;
+    background-color: var(--c-menu-hover-bg);
+    @media (forced-colors: active) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Parts of a page come in one after the other: --arrive-order counts them from 0. */
+@utility animate-arrive {
+  animation: cv-arrive var(--c-motion-slide) var(--c-ease-out) backwards;
+  animation-delay: calc(var(--arrive-order, 0) * var(--c-motion-step));
+}
+
+@keyframes cv-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@keyframes sidebar-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes sidebar-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes cv-rise-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes cv-rise-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes cv-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cv-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cv-pop-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+
+/* A chat title a small model made: the old title fades, then the new one comes in word by word. */
+@keyframes cv-title-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cv-title-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cv-title-wipe {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+/* Durations come from tokens that drop to 0ms under reduced motion, so animationend still fires. */
+@layer utilities {
+  .animate-toast-in {
+    animation: toast-in var(--c-motion-open) var(--c-ease-out);
+  }
+  .animate-toast-out {
+    animation: toast-out var(--c-motion-close) var(--c-ease-out) forwards;
+  }
+  .animate-sidebar-in {
+    animation: sidebar-in var(--c-motion-open) var(--c-ease-out);
+  }
+  .animate-sidebar-out {
+    animation: sidebar-out var(--c-motion-close) var(--c-ease-out) forwards;
+  }
+  .animate-fade-in {
+    animation: cv-fade-in var(--c-motion-open) var(--c-ease-out);
+  }
+  .animate-pop-in {
+    animation: cv-pop-in var(--c-motion-open) var(--c-ease-out);
+  }
+  /* For menus and popovers. A dialog is taken off the page the moment it closes, so it has nothing to play. */
+  .animate-pop-out {
+    animation: cv-pop-out var(--c-motion-close) var(--c-ease-out) forwards;
+  }
+  .animate-rise-in {
+    animation: cv-rise-in var(--c-motion-open) var(--c-ease-out);
+  }
+  .animate-rise-out {
+    animation: cv-rise-out var(--c-motion-close) var(--c-ease-out) forwards;
+  }
+  .animate-indeterminate {
+    animation: indeterminate 1.5s ease-in-out infinite;
+  }
+  .animate-title-out {
+    animation: cv-title-out var(--c-motion-fast) var(--c-ease-out) forwards;
+  }
+  .animate-title-in {
+    animation: cv-title-in var(--c-motion-close) var(--c-ease-out) both;
+  }
+  /* A soft edge three times narrower than the mask slides from the box's left to its right; the length comes inline. */
+  .animate-title-wipe {
+    mask-image: linear-gradient(to right, #000 33.33%, transparent 66.67%);
+    mask-size: 300% 100%;
+    mask-repeat: no-repeat;
+    animation: cv-title-wipe var(--c-motion-close) linear both;
+  }
+}

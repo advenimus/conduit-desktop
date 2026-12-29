@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useTeamStore } from "../../stores/teamStore";
 import { toast } from "../common/Toast";
-import { SettingsRow, Switch } from "../ui";
+import { SettingsRow, Switch } from "@conduit/design-system";
 
 const WHAT_IT_DOES =
   "Lets editors' and admins' agents save memories in this team's vaults; when off, an agent's save goes to its user's memory home.";

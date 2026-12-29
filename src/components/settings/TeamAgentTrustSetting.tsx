@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { useTeamStore } from "../../stores/teamStore";
 import { toast } from "../common/Toast";
-import { SettingsRow, Switch } from "../ui";
+import { SettingsRow, Switch } from "@conduit/design-system";
 
 const WHAT_IT_DOES =
   "Lets members trust this team's vaults, so agents use them without an unlock. Turning it off ends that trust on every computer.";

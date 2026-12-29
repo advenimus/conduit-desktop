@@ -18,7 +18,7 @@ import {
   localNetworkAppName,
   localNetworkWarningsEnabled,
 } from './services/local-network.js';
-import { readAll, writeAll } from './ipc/ui-state.js';
+import { readAll, saveValue } from './ipc/ui-state.js';
 import { agentRulesKeyFile, checkAgentRules, readSettings } from './ipc/settings.js';
 import { readKeyStore } from './services/secure-store/key-store.js';
 import { fullAutoInChats } from './services/ai/full-auto-in-chats.js';
@@ -489,10 +489,20 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
   ];
 }
 
+interface SavedBounds { x?: number; y?: number; width?: number; height?: number; isMaximized?: boolean }
+
+function savedWindowBounds(): SavedBounds | undefined {
+  try {
+    return readAll()['window-bounds'] as SavedBounds | undefined;
+  } catch (err) {
+    console.error('[window] The saved window size could not be read:', err);
+    return undefined;
+  }
+}
+
 function createWindow(): BrowserWindow {
   // Restore saved window bounds from ui-state
-  const uiState = readAll();
-  const saved = uiState['window-bounds'] as { x?: number; y?: number; width?: number; height?: number; isMaximized?: boolean } | undefined;
+  const saved = savedWindowBounds();
 
   let windowOpts: { x?: number; y?: number; width: number; height: number; center?: boolean } = {
     width: 1280,
@@ -571,9 +581,11 @@ function createWindow(): BrowserWindow {
     // Always save window bounds
     const isMaximized = mainWindow.isMaximized();
     const bounds = mainWindow.getNormalBounds();
-    const all = readAll();
-    all['window-bounds'] = { ...bounds, isMaximized };
-    writeAll(all);
+    try {
+      saveValue('window-bounds', { ...bounds, isMaximized });
+    } catch (err) {
+      console.error('[window] The window size could not be saved:', err);
+    }
 
     if (!isQuitting()) {
       event.preventDefault();

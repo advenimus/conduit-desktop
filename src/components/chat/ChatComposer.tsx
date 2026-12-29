@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { IconButton } from "../ui";
+import { IconButton, InlineNote, Textarea } from "@conduit/design-system";
 import { splitDetails } from "../../lib/errorDetail";
+import ChatColumn from "./ChatColumn";
 import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 
@@ -86,57 +87,65 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
   };
 
   return (
-    <div data-cv-chat-composer="" className="shrink-0 px-6 pb-4">
-      <div className="mx-auto max-w-content">
-        {status}
-        {failure && (
-          <div className="mb-2">
-            <p role="alert" className="text-body text-danger">
-              <WithCode text={failure.text} />
-            </p>
-            {failure.detail && <ErrorDetails detail={failure.detail} />}
-          </div>
-        )}
-        <div className="rounded-lg border border-card-border bg-overlay transition-[border-color] duration-100 focus-within:border-accent">
-          <textarea
-            ref={input}
-            aria-label="Message"
-            rows={2}
-            value={text}
-            disabled={ended}
-            placeholder={ended ? endedText : placeholder}
-            onChange={(e) => write(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              } else if (e.key === "Escape" && onStop) {
-                // An open menu or dialog takes Escape first (ui/layers.ts), so it only reaches the box with none open.
-                e.preventDefault();
-                e.stopPropagation();
-                if (!e.repeat) onStop();
-              }
-            }}
-            className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3 pt-3 pb-2 text-body text-ink outline-none placeholder:text-ink-muted disabled:opacity-60"
-          />
-          <div data-cv-chat-controls="" className="@container flex items-end gap-2 px-2 pb-2">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5">{controls?.(focusBox)}</div>
-            {onStop ? (
-              <IconButton icon="playerStopFilled" label="Stop" className="bg-hover" onClick={onStop} />
-            ) : (
-              <IconButton
-                icon="arrowUp"
-                label="Send"
-                tone="primary"
-                onClick={() => void send()}
-                disabled={!canSend}
-                disabledReason={blockedReason ?? undefined}
-              />
-            )}
+    <ChatColumn data-cv-chat-composer="" className="pb-4">
+      {status}
+      {failure && (
+        <div className="mb-2">
+          <InlineNote role="alert" icon="alertCircle" tone="danger" emphasis="strong">
+            <WithCode text={failure.text} />
+          </InlineNote>
+          {failure.detail && (
+            <div className="pl-6">
+              <ErrorDetails detail={failure.detail} />
+            </div>
+          )}
+        </div>
+      )}
+      {/* The blue edge means "type here", so it is there for the words only, not for a control under them. */}
+      <div className="rounded-lg border border-sheet-line bg-sheet shadow-raised transition-[border-color] has-[textarea:focus]:border-focus forced-colors:has-[textarea:focus]:outline-2">
+        <Textarea
+          bare
+          ref={input}
+          aria-label="Message"
+          rows={2}
+          value={text}
+          disabled={ended}
+          placeholder={ended ? endedText : placeholder}
+          onChange={(e) => write(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void send();
+            } else if (e.key === "Escape" && onStop) {
+              // An open menu or dialog takes Escape first (ui/layers.ts), so it only reaches the box with none open.
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.repeat) onStop();
+            }
+          }}
+        />
+        <div data-cv-chat-controls="" className="@container pr-2 pb-2 pl-1">
+          {/* Send stands at the end of the last line. The last control keeps its room free, so it never drops to a line of its own. */}
+          <div className="relative flex min-h-toolbar flex-wrap items-center gap-y-0.5 *:nth-last-2:mr-9">
+            {controls?.(focusBox)}
+            <span className="absolute right-0 bottom-0 flex">
+              {onStop ? (
+                <IconButton icon="playerStopFilled" label="Stop" tone="secondary" onClick={onStop} />
+              ) : (
+                <IconButton
+                  icon="arrowUp"
+                  label="Send"
+                  tone="primary"
+                  onClick={() => void send()}
+                  disabled={!canSend}
+                  disabledReason={blockedReason ?? undefined}
+                />
+              )}
+            </span>
           </div>
         </div>
       </div>
-    </div>
+    </ChatColumn>
   );
 }

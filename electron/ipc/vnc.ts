@@ -11,6 +11,7 @@ import { AppState } from '../services/state.js';
 import type { DomKey } from '../services/vnc/keyboard.js';
 import { handleUserInput } from './user-input.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
+import { refuseIfLocked } from '../services/vault-lock-scope.js';
 import { openingAddress, openingLogin } from '../services/session-login.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 
@@ -54,6 +55,7 @@ export function registerVncHandlers(): void {
       const { host, port } = openingAddress(opening, args, VNC_DEFAULT_PORT);
       await vncManager().create(args.sessionId, { host, port, username, password });
       await vncManager().connect(args.sessionId);
+      await refuseIfLocked(state, opening.origin.vault, () => vncManager().disconnect(args.sessionId));
 
       registerManualSession(state, opening, {
         sessionId: args.sessionId,

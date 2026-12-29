@@ -8,8 +8,8 @@ import FullAutoSetting from "./FullAutoSetting";
 import NewChatDefaults from "./NewChatDefaults";
 import NotificationsSetting from "./NotificationsSetting";
 import type { TabProps } from "../SettingsHelpers";
-import { FolderIcon } from "../../../lib/icons";
-import { Button, IconButton, Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
+import { FolderIcon } from "@conduit/design-system/icons";
+import { Button, IconButton, Select, SettingsRow, Slider, Switch, TextInput } from "@conduit/design-system";
 import { CAPTION, HINT } from "../settings-styles";
 import { SettingsSection } from "../SettingsSection";
 import type { ExternalAgentMode } from "../SettingsHelpers";
@@ -81,10 +81,11 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
         <SettingsRow
           title="Approval mode"
           description="Deleting or revealing still asks, in every mode."
+          wide
           control={
             <Select
               aria-label="External agent approval mode"
-              width="sm"
+              width="md"
               value={externalMode}
               onChange={(e) => setSettings({ ...settings, external_agent_mode: e.target.value as ExternalAgentMode })}
             >
@@ -96,17 +97,21 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
             </Select>
           }
         >
-          {!fullAutoAllowed && <p className={HINT}>{fullAutoLockedNote(externalMode, "Allow it under Chats, above.")}</p>}
-          {settings.allow_external_agents !== true && (
-            <p data-cv-external-agents-off="" className={HINT}>
-              External agents are turned off, so this mode applies to terminal chats only.
-            </p>
+          {(!fullAutoAllowed || settings.allow_external_agents !== true) && (
+            <div className="space-y-1">
+              {!fullAutoAllowed && <p className={HINT}>{fullAutoLockedNote(externalMode, "Allow it under Chats, above.")}</p>}
+              {settings.allow_external_agents !== true && (
+                <p data-cv-external-agents-off="" className={HINT}>
+                  External agents are turned off, so this mode applies to terminal chats only.
+                </p>
+              )}
+            </div>
           )}
         </SettingsRow>
       </SettingsSection>
 
       <SettingsSection title="Terminal chats">
-        <SettingsRow title="Starting folder" htmlFor="ai-working-directory">
+        <SettingsRow title="Starting folder" htmlFor="ai-working-directory" wide>
           <div className="flex items-center gap-2">
             <TextInput
               id="ai-working-directory"
@@ -129,7 +134,7 @@ export default function AiTab({ settings, setSettings, onClose }: TabProps) {
 
         <SettingsRow
           title="MCP setup"
-          description="Commands that connect terminal agents to Conduit"
+          description="Commands that connect terminal agents to Conduit."
           control={
             <Button size="sm" onClick={() => setShowMcpSetup(true)}>
               Show setup commands

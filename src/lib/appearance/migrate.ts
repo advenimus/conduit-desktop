@@ -4,8 +4,8 @@
  * scripts/__tests__/appearance-migration-parity.test.ts keeps the three equal.
  */
 import TABLE from "./migration-table.json";
-import type { SchemeId } from "../schemes";
-import type { IconPackId } from "../icons/types";
+import type { SchemeId } from "@conduit/design-system";
+import type { IconPackId } from "@conduit/design-system/icons";
 
 export const APPEARANCE_VERSION = TABLE.version;
 
@@ -47,7 +47,7 @@ function lookup(map: Record<string, string>, key: string): string | undefined {
   return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
-/** max(2, the stored integer): a higher version was written by a later build and is never written back as 2. */
+/** max(the table's version, the stored integer): a higher version was written by a later build and is never lowered. */
 export function keptVersion(value: unknown): number {
   const stored = Number(value);
   return Number.isInteger(stored) && stored > TABLE.version ? stored : TABLE.version;
@@ -57,16 +57,22 @@ function retiredOr(scheme: unknown): unknown {
   return typeof scheme === "string" ? (lookup(TABLE.retiredSchemes, scheme) ?? scheme) : scheme;
 }
 
+/** A stored pack; Lucide from before the version that made Phosphor the default moves with it, once. */
+function savedPack(raw: RawAppearance): unknown {
+  const { since, from, to } = TABLE.packMove;
+  return raw.icon_pack === from && Number(raw.appearance_version) < since ? to : raw.icon_pack;
+}
+
 export function migrateAppearance(raw: RawAppearance): MigratedAppearance {
   const d = TABLE.defaults;
   const theme = pick<ThemePreference>(raw.theme, TABLE.themes, d.theme as ThemePreference);
   const appearance_version = keptVersion(raw.appearance_version);
 
-  if (Number(raw.appearance_version) >= TABLE.version) {
+  if (Number(raw.appearance_version) >= TABLE.schemesSince) {
     return {
       appearance_version,
       color_scheme: pick<SchemeId>(retiredOr(raw.color_scheme), TABLE.schemes, d.color_scheme as SchemeId),
-      icon_pack: pick<IconPackId>(raw.icon_pack, TABLE.iconPacks, d.icon_pack as IconPackId),
+      icon_pack: pick<IconPackId>(savedPack(raw), TABLE.iconPacks, d.icon_pack as IconPackId),
       theme,
     };
   }

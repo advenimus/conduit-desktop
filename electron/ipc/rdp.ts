@@ -17,6 +17,7 @@ import { GatewayConfigError } from '../services/rdp/gateway-config.js';
 import { connectGateway, describeGateway, parseGatewayIdArg } from '../services/rdp/gateway-connect.js';
 import { rdpLog } from '../services/rdp/rdp-log.js';
 import { openingManualSession, registerManualSession, VAULT_NOT_NAMED_MESSAGE, type ManualOpening } from './manual-session.js';
+import { refuseIfLocked } from '../services/vault-lock-scope.js';
 import { openingAddress, openingLogin, type SessionLogin } from '../services/session-login.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 
@@ -130,6 +131,7 @@ export function registerRdpHandlers(): void {
 
     const session = rdpManager.create(args.sessionId, config);
     await session.connect();
+    await refuseIfLocked(state, opening.origin.vault, () => rdpManager.remove(args.sessionId));
 
     registerManualSession(state, opening, {
       sessionId: args.sessionId,

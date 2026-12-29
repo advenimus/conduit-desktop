@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useAuthStore } from "../../stores/authStore";
-import { Button, SECTION_LABEL_CLASS, Spinner } from "../ui";
+import { Button, SECTION_LABEL_CLASS, Spinner } from "@conduit/design-system";
 
 interface Props {
   onOpenManager: () => void;
@@ -36,19 +36,21 @@ export default function BackupHistoryPanel({ onOpenManager }: Props) {
   );
 
   return (
-    <div className="space-y-1 pt-3">
-      <div className="flex items-center justify-between gap-4">
+    <div className="space-y-1 border-t border-hairline pt-3">
+      <div className="flex items-baseline justify-between gap-4">
         <span className={SECTION_LABEL_CLASS}>Backup history</span>
-        {limitLabel && <span className="text-meta text-ink-muted">{limitLabel}</span>}
+        {limitLabel && <span className="min-w-0 text-right text-meta text-ink-muted">{limitLabel}</span>}
       </div>
 
       {loadingBackups ? (
-        <Spinner size={16} text="Loading backups..." className="py-1 text-meta text-ink-muted" />
+        <div className="flex min-h-control-sm items-center">
+          <Spinner small text="Loading backups..." className="text-ink-muted" />
+        </div>
       ) : cloudBackups.length === 0 ? (
-        <p className="text-meta text-ink-muted">Conduit saves a backup each time your vault syncs.</p>
+        <p className="flex min-h-control-sm items-center text-meta text-ink-muted">Conduit saves a backup each time your vault syncs.</p>
       ) : (
-        <div className="flex items-center justify-between gap-4">
-          <span>
+        <div className="flex min-h-control-sm items-center justify-between gap-4">
+          <span className="text-meta text-ink-muted tabular-nums">
             {cloudBackups.length} backup{cloudBackups.length !== 1 ? "s" : ""} across {vaultCount} vault{vaultCount !== 1 ? "s" : ""}
           </span>
           <Button variant="link" size="sm" onClick={onOpenManager}>

@@ -45,7 +45,7 @@ describe("the bar over a manual session", () => {
     expect(bar).toHaveClass("@container");
     expect(container.querySelector("[data-cv-session-name]")).toHaveClass("shrink-0", "max-w-3/5", "truncate");
     const meta = container.querySelector("[data-cv-session-meta]")!;
-    expect(meta).toHaveClass("min-w-0", "truncate");
+    expect(meta).toHaveClass("truncate");
     expect(meta).not.toHaveClass("shrink-0");
     expect(container.querySelector("[data-cv-session-opener]")).toHaveClass("hidden", "@lg:inline");
     const start = screen.getByRole("button", { name: "Start a chat about nas-01" });

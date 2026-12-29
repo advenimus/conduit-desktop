@@ -1,4 +1,4 @@
-import { Tag, Button, InlineNote, cx } from "../ui";
+import { Tag, Button, InlineNote, cx } from "@conduit/design-system";
 import type { ChatMessage } from "../../lib/chatEvents";
 import { HOME_OFFER_NAME, memoriesLoadedLine, type TidiedChange } from "../../lib/memory";
 
@@ -18,11 +18,15 @@ const TITLES = { saved: "Memory saved", edited: "Memory changed", forgotten: "Me
 
 type MemoryMessage = Extract<ChatMessage, { role: "memory" }>;
 
-function UndoSlot({ message, onUndo }: { message: MemoryMessage; onUndo?: (note: string) => void }) {
+// The boxes of these quiet buttons reach past the words on both sides, so when they stand under the words the first
+// drawing starts where the words do.
+const QUIET_BUTTONS = "-mx-2";
+
+function UndoSlot({ message, className = "-mr-2", onUndo }: { message: MemoryMessage; className?: string; onUndo?: (note: string) => void }) {
   if (message.undone) return <span className="text-meta text-ink-muted">Undone</span>;
   if (!onUndo) return null;
   return (
-    <Button size="sm" variant="ghost" icon="undo" onClick={() => onUndo(message.note)}>
+    <Button size="sm" variant="ghost" icon="undo" className={className} onClick={() => onUndo(message.note)}>
       Undo
     </Button>
   );
@@ -36,16 +40,31 @@ function reviewOf(message: MemoryMessage): "waiting" | "kept" | null {
   return message.kept ? "kept" : "waiting";
 }
 
-function ReviewState({ review, note, onKeep }: { review: "waiting" | "kept" | null; note: string; onKeep?: (note: string) => void }) {
-  if (review === null) return null;
-  if (review === "kept") return <span className="text-meta text-ink-muted">Kept</span>;
+/** What a person can still do about a memory. Keep and Undo go to a second line together. */
+function MemoryActions({ message, onUndo, onKeep }: MemoryNoteProps) {
+  const review = reviewOf(message);
+  if (review === null) return <UndoSlot message={message} className={QUIET_BUTTONS} onUndo={onUndo} />;
+  if (review === "kept") {
+    return (
+      <>
+        <span className="text-meta text-ink-muted">Kept</span>
+        <UndoSlot message={message} onUndo={onUndo} />
+      </>
+    );
+  }
+  const canAct = onKeep !== undefined || onUndo !== undefined;
   return (
     <>
-      <Tag tone="warning">Waiting for review</Tag>
-      {onKeep && (
-        <Button size="sm" variant="ghost" icon="check" onClick={() => onKeep(note)}>
-          Keep
-        </Button>
+      <Tag tone="warning" className={canAct ? "mr-2" : undefined}>Waiting for review</Tag>
+      {canAct && (
+        <span className="-my-px -ml-2 flex items-center gap-1">
+          {onKeep && (
+            <Button size="sm" variant="ghost" icon="check" onClick={() => onKeep(message.note)}>
+              Keep
+            </Button>
+          )}
+          <UndoSlot message={message} onUndo={onUndo} />
+        </span>
       )}
     </>
   );
@@ -61,17 +80,11 @@ interface MemoryNoteProps {
 export function MemoryNote({ message, onUndo, onKeep }: MemoryNoteProps) {
   const { change, undone } = message;
   if (change.action === "tidied") return <TidiedNote message={message} change={change} onUndo={onUndo} />;
-  const review = reviewOf(message);
   return (
     <div data-cv-chat-memory={change.action} className="flex flex-col">
       <InlineNote
         icon={MEMORY_ICON}
-        action={
-          <>
-            <ReviewState review={review} note={message.note} onKeep={onKeep} />
-            <UndoSlot message={message} onUndo={onUndo} />
-          </>
-        }
+        action={<MemoryActions message={message} onUndo={onUndo} onKeep={onKeep} />}
       >
         {TITLES[change.action]} in {change.vault.name}
       </InlineNote>
@@ -86,7 +99,7 @@ const STRUCK = "wrap-anywhere text-ink-muted line-through";
 function TidiedNote({ message, change, onUndo }: { message: MemoryMessage; change: TidiedChange; onUndo?: (note: string) => void }) {
   return (
     <div data-cv-chat-memory="tidied" className="flex flex-col">
-      <InlineNote icon={MEMORY_ICON} action={<UndoSlot message={message} onUndo={onUndo} />}>
+      <InlineNote icon={MEMORY_ICON} action={<UndoSlot message={message} className={QUIET_BUTTONS} onUndo={onUndo} />}>
         Memories tidied
       </InlineNote>
       <div className="flex flex-col gap-2 pl-6 text-body">
@@ -142,7 +155,7 @@ export function MemoryOfferCard({ message, actions }: { message: OfferMessage; a
               <Button size="sm" onClick={() => actions.onCreate(offer)}>
                 Create
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => actions.onDecline(offer)}>
+              <Button size="sm" variant="ghost" className="-mr-2" onClick={() => actions.onDecline(offer)}>
                 Not now
               </Button>
             </>

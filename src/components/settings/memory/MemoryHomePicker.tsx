@@ -1,4 +1,4 @@
-import { SettingsRow, Select } from "../../ui";
+import { SettingsRow, Select } from "@conduit/design-system";
 import type { MemoryHomeView } from "../../../lib/memorySettings";
 
 const DEFAULT_VALUE = "";
@@ -13,7 +13,7 @@ export default function MemoryHomePicker({ home, onChange }: { home: MemoryHomeV
     <SettingsRow
       data-cv-memory-home=""
       title="Memory home"
-      description={current && !home.chosen ? `Memories about you go in a personal vault. Now: ${current.name}` : "Memories about you go in a personal vault."}
+      description={current && !home.chosen ? `Memories about you go in a personal vault. Now: ${current.name}.` : "Memories about you go in a personal vault."}
       control={
         <Select
           aria-label="Memory home"

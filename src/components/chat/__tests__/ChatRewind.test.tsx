@@ -158,9 +158,6 @@ describe("the marker of a hidden part", () => {
     fireEvent.click(within(marker).getByRole("button", { name: "Show hidden part" }));
     expect(within(marker).getByText("Restarted.")).toBeInTheDocument();
     expect(within(marker).queryByRole("button", { name: "Message actions" })).not.toBeNull();
-    // Hidden rows reach into the part's gutter and keep their own, so they end on the transcript's right edge.
-    const hiddenRows = within(marker).getByText("Restarted.").closest("[data-cv-chat-hidden] > div > div") as HTMLElement;
-    expect(hiddenRows.className.split(" ")).toEqual(expect.arrayContaining(["*:-mr-7", "*:pr-7"]));
     fireEvent.click(within(marker).getByRole("button", { name: "Hide it" }));
     expect(screen.queryByText("Restarted.")).toBeNull();
   });

@@ -1,9 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, type CSSProperties } from "react";
 import { invoke } from "../../lib/electron";
-import { KeyIcon } from "../../lib/icons";
+import { KeyIcon } from "@conduit/design-system/icons";
 import type { CredentialMeta, CredentialDto } from "../../types/credential";
 import WindowToasts from "../common/WindowToasts";
-import { IconButton, Spinner } from "../ui";
+import { IconButton, Spinner } from "@conduit/design-system";
 import PickerUnlock from "./PickerUnlock";
 import PickerCredentialList from "./PickerCredentialList";
 import PickerCredentialDetail from "./PickerCredentialDetail";
@@ -119,19 +119,21 @@ export default function CredentialPickerApp() {
   };
 
   return (
-    <div className="relative flex h-screen w-screen select-none flex-col overflow-hidden rounded-lg border border-overlay-border bg-overlay text-ink">
+    // The window is see-through and this draws its shape: round like a dialog, and square on Windows as its windows are.
+    <div className="on-overlay relative flex h-screen w-screen select-none flex-col overflow-hidden rounded-dialog border border-overlay-line bg-overlay text-ink [[data-os=windows]_&]:rounded-none">
       <WindowToasts />
-      {/* Draggable header */}
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-divider px-3" style={DRAG_REGION}>
+      {/* As high as the app's own top bar, and draggable like it. */}
+      <div className="flex h-tabstrip shrink-0 items-center justify-between border-b border-hairline px-3" style={DRAG_REGION}>
         <div className="flex items-center gap-2 text-body font-semibold">
           <KeyIcon size={16} className="text-ink-muted" />
           Credential picker
         </div>
-        <IconButton icon="close" label="Close" onClick={handleClose} style={NO_DRAG_REGION} />
+        {/* Its drawing, and not the box around it, ends on the window's right edge line. */}
+        <IconButton icon="close" label="Close" onClick={handleClose} style={NO_DRAG_REGION} className="-mr-1.5" />
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-hidden">
         {view === "loading" && (
           <div className="flex h-full items-center justify-center">
             <Spinner size={24} className="text-ink-muted" />

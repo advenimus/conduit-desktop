@@ -4,6 +4,8 @@ import RecentConnectionsCard from "../RecentConnectionsCard";
 import { dashboardApi } from "../../../../lib/dashboardApi";
 import { openDashboardForEntry } from "../../../../lib/openDashboard";
 import { useSessionStore } from "../../../../stores/sessionStore";
+import { useOpenSessionsStore, type OpenSession } from "../../../../stores/openSessionsStore";
+import { resetPanelSettings, setAddressOnRight } from "../../../vault-panel/panelSettings";
 import { toast } from "../../../common/Toast";
 import type { RecentConnection } from "../../../../types/dashboard";
 import { entry, minutesAgo, rowParts } from "../../__tests__/fixtures";
@@ -32,6 +34,10 @@ const ENTRIES = [
   entry({ id: "w1", name: "Intranet", entry_type: "web" }),
 ];
 
+const OPEN_WEB_01: OpenSession = {
+  sessionId: "live", name: "web-01", connectionType: "ssh", vault: { kind: "personal", vaultId: "L1" }, entryId: "s1", openedBy: { kind: "manual" }, takenOver: false,
+};
+
 function setup(rows: RecentConnection[], locked: string[] = []) {
   recent.mockResolvedValue(rows);
   const actions = seedHomeStores({ entries: ENTRIES, locked });
@@ -47,15 +53,20 @@ beforeEach(() => {
   vi.mocked(openDashboardForEntry).mockReset();
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
+  useOpenSessionsStore.setState({ sessions: [] });
+  resetPanelSettings();
 });
 
 afterEach(() => vi.useRealTimers());
 
 describe("RecentConnectionsCard", () => {
-  it("lists entries that still exist with only a time on the right, and their state as a dot before the name", async () => {
-    setup([row("s1", "open", 1), row("gone", "closed", 2), row("r1", "closed", 125), row("w1", "failed", 60 * 26)]);
+  it("lists entries that still exist, with their state and a time on the right", async () => {
+    recent.mockResolvedValue([row("s1", "open", 1), row("gone", "closed", 2), row("r1", "closed", 125), row("w1", "failed", 60 * 26)]);
+    seedHomeStores({ entries: ENTRIES });
+    useOpenSessionsStore.setState({ sessions: [OPEN_WEB_01] });
+    render(<RecentConnectionsCard openNowShown={false} />);
     await screen.findByText("Recently connected");
-    expect(recent).toHaveBeenCalledWith({ limit: 8 }, "L1");
+    expect(recent).toHaveBeenCalledWith({ limit: 50 }, "L1");
     expect(rowButtons().map(rowParts)).toEqual([
       { label: "web-01", meta: "Now" },
       { label: "DC01", meta: "2h ago" },
@@ -64,6 +75,58 @@ describe("RecentConnectionsCard", () => {
     const states = rowButtons().map((b) => b.querySelector("[data-cv-state]")?.getAttribute("data-cv-state") ?? null);
     expect(states).toEqual(["connected", null, "disconnected"]);
     expect(rowButtons()[2].querySelector("[data-cv-state]")).toHaveAttribute("title", "Last connection failed");
+  });
+
+  it("leaves out what Open now shows, and fills the card with older ones", async () => {
+    recent.mockResolvedValue([row("s1", "open", 1), row("r1", "closed", 125)]);
+    seedHomeStores({ entries: ENTRIES });
+    useOpenSessionsStore.setState({ sessions: [OPEN_WEB_01] });
+    render(<RecentConnectionsCard />);
+    await screen.findByText("Recently connected");
+    expect(rowButtons().map(rowParts)).toEqual([{ label: "DC01", meta: "2h ago" }]);
+  });
+
+  it("shows addresses only to a person who has not hidden them in the vault panel", async () => {
+    recent.mockResolvedValue([row("a1", "closed", 5)]);
+    seedHomeStores({ entries: [entry({ id: "a1", name: "api-01", entry_type: "ssh", host: "10.0.10.12" })] });
+    render(<RecentConnectionsCard />);
+    await screen.findByText("api-01");
+    expect(screen.queryByText("10.0.10.12")).toBeNull();
+    act(() => setAddressOnRight(true));
+    expect(screen.getByText("10.0.10.12")).toBeInTheDocument();
+    act(() => setAddressOnRight(false));
+    expect(screen.queryByText("10.0.10.12")).toBeNull();
+  });
+
+  it("puts a dot between the address and the vault when several vaults are open", async () => {
+    setAddressOnRight(true);
+    recent.mockResolvedValueOnce([row("a1", "closed", 5)]).mockResolvedValue([]);
+    seedHomeStores({ vaults: [
+      { id: "L1", name: "Work", entries: [entry({ id: "a1", name: "api-01", entry_type: "ssh", host: "10.0.10.12" })] },
+      { id: "L2", name: "Lab", entries: [] },
+    ] });
+    render(<RecentConnectionsCard />);
+    await screen.findByText("api-01");
+    expect(rowButtons()[0]).toHaveTextContent("api-0110.0.10.12 · Work5m ago");
+    expect(rowParts(rowButtons()[0])).toEqual({ label: "api-01", meta: "5m ago", vault: "Work" });
+  });
+
+  it("cuts the vault's name before the address, and says a cut one whole in its tooltip", async () => {
+    setAddressOnRight(true);
+    recent.mockResolvedValueOnce([row("a1", "closed", 5)]).mockResolvedValue([]);
+    seedHomeStores({ vaults: [
+      { id: "L1", name: "Work", entries: [entry({ id: "a1", name: "api-01", entry_type: "ssh", host: "api-01.acme.example" })] },
+      { id: "L2", name: "Lab", entries: [] },
+    ] });
+    render(<RecentConnectionsCard />);
+    const address = await screen.findByText("api-01.acme.example");
+    const vault = document.querySelector<HTMLElement>("[data-home-vault]")!;
+    expect(address).toHaveClass("max-w-full", "truncate");
+    expect(vault.parentElement).toHaveClass("basis-14", "max-w-max", "min-w-0");
+    expect(address.parentElement).toHaveClass("flex-wrap", "overflow-hidden", "h-lh");
+    vi.spyOn(vault, "scrollWidth", "get").mockReturnValue(400);
+    fireEvent.pointerEnter(vault);
+    expect(vault).toHaveAttribute("title", "Work");
   });
 
   it("opens the entry on click and its info tab from View info", async () => {

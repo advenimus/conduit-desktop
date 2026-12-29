@@ -12,6 +12,7 @@ const ENTRY_ICON_FACTORIES: ReadonlySet<string> = new Set(["getEntryIcon"]);
 const EXEMPT_FILES: ReadonlySet<string> = new Set(["entries/iconRegistry.ts"]);
 
 const COMPONENTS = path.resolve(__dirname, "..");
+const DESIGN_SYSTEM = path.resolve(__dirname, "../../../design-system");
 
 interface Finding {
   file: string;
@@ -99,11 +100,14 @@ describe("icon sizes (spec 5.5)", () => {
     expect(iconSizeFindings(source, "x/Sample.tsx").map((f) => `${f.tag}:${f.size}`)).toEqual(["KeyIcon:14", "IconSlot:13"]);
   });
 
-  it("finds no other literal size under src/components", () => {
-    const findings = sourceFiles(COMPONENTS)
-      .map((full) => path.relative(COMPONENTS, full).split(path.sep).join("/"))
+  it.each([
+    ["src/components", COMPONENTS],
+    ["design-system", DESIGN_SYSTEM],
+  ])("finds no other literal size under %s", (_name, dir) => {
+    const findings = sourceFiles(dir)
+      .map((full) => path.relative(dir, full).split(path.sep).join("/"))
       .filter((rel) => !EXEMPT_FILES.has(rel))
-      .flatMap((rel) => iconSizeFindings(fs.readFileSync(path.join(COMPONENTS, rel), "utf8"), rel));
+      .flatMap((rel) => iconSizeFindings(fs.readFileSync(path.join(dir, rel), "utf8"), rel));
     expect(findings.map((f) => `${f.file}:${f.line} <${f.tag} size={${f.size}}>`)).toEqual([]);
   });
 });

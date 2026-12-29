@@ -1,5 +1,5 @@
 import { useShellStore } from "../../../stores/shellStore";
-import { IconButton } from "../../ui";
+import { IconButton } from "@conduit/design-system";
 import { withShortcut } from "../../../lib/shortcutLabel";
 
 /** Brings a hidden vault panel back; it sits at the tab strip's end, beside where the panel opens. */
@@ -14,7 +14,7 @@ export default function ShowVaultsButton() {
       title={withShortcut("Show vaults", { key: "b" })}
       data-cv-sidebar-toggle=""
       aria-expanded={false}
-      className="-ml-1 mr-2"
+      className="mr-1"
       onClick={toggleVaults}
     />
   );

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useVaultStore, type TeamSyncState } from "../../stores/vaultStore";
 import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
-import { AlertTriangleIcon, UsersIcon, WifiOffIcon } from "../../lib/icons";
+import { AlertTriangleIcon, UsersIcon, WifiOffIcon } from "@conduit/design-system/icons";
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -74,7 +74,7 @@ export default function TeamSyncIndicator() {
 
   if (status === "syncing") {
     return (
-      <div className="flex size-toolbar shrink-0 animate-pulse items-center justify-center text-ink-muted" title={named("Syncing team vault...")}>
+      <div className="flex size-toolbar shrink-0 animate-pulse motion-reduce:animate-none items-center justify-center text-ink-muted" title={named("Syncing team vault...")}>
         <UsersIcon size={16} />
       </div>
     );
@@ -102,7 +102,7 @@ export default function TeamSyncIndicator() {
         </div>
         {syncFailures > 0 && (
           <span
-            className="text-meta text-warning"
+            className="text-meta text-warning tabular-nums"
             title={`${syncFailures} item${syncFailures === 1 ? "" : "s"} failed to sync. They will retry automatically.`}
           >
             {syncFailures}

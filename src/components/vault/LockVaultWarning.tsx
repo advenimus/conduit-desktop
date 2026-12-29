@@ -1,5 +1,7 @@
-import { Button, Dialog } from "../ui";
+import { Fragment } from "react";
+import { Button, Card, Dialog } from "@conduit/design-system";
 import { useLockWarningStore, type ChatInVault } from "../../stores/lockWarningStore";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -27,6 +29,19 @@ function unsaved(count: number, all: boolean): string {
 
 function lost(all: boolean): string {
   return `If you lock ${all ? "them" : "it"}, those changes are lost.`;
+}
+
+/** Names with commas between them. A line breaks between two names, not at the hyphen in "web-06". */
+function Names({ names }: { names: readonly string[] }) {
+  return names.map((name, i) => (
+    <Fragment key={i}>
+      {i > 0 && " "}
+      <span className="inline-block max-w-full">
+        {name}
+        {i < names.length - 1 && ","}
+      </span>
+    </Fragment>
+  ));
 }
 
 /**
@@ -60,31 +75,37 @@ export default function LockVaultWarning() {
         {chats.length > 0 && (
           <>
             <p>{using(chats.length, all)}</p>
-            <ul className="flex flex-col gap-2">
-              {chats.map((c) => (
-                <li key={c.chatId}>
-                  <div className="truncate text-ink">{c.title}</div>
-                  {c.sessions.length > 0 && (
-                    <div className="text-meta text-ink-muted">
-                      {plural(c.sessions.length, "session", "sessions")} open: {c.sessions.join(", ")}
+            <Card inset="none" className="shrink-0">
+              <ul className="max-h-60 divide-y divide-hairline overflow-y-auto">
+                {chats.map((c) => (
+                  <li key={c.chatId} className="px-3 py-2">
+                    <div className="truncate font-medium text-ink" onPointerEnter={titleWhenCut}>
+                      {c.title}
                     </div>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    {c.sessions.length > 0 && (
+                      <div className="text-meta text-ink-muted">
+                        {plural(c.sessions.length, "session", "sessions")} open: <Names names={c.sessions} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Card>
             <p>{outcome(chats, all)}</p>
           </>
         )}
         {articles.length > 0 && (
           <>
             <p>{unsaved(articles.length, all)}</p>
-            <ul className="flex flex-col gap-2">
-              {articles.map((name) => (
-                <li key={name} className="truncate text-ink">
-                  {name}
-                </li>
-              ))}
-            </ul>
+            <Card inset="none" className="shrink-0">
+              <ul className="max-h-60 divide-y divide-hairline overflow-y-auto">
+                {articles.map((name) => (
+                  <li key={name} className="truncate px-3 py-2 font-medium text-ink" onPointerEnter={titleWhenCut}>
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            </Card>
             <p>{lost(all)}</p>
           </>
         )}

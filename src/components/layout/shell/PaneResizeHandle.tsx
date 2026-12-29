@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useShellStore } from "../../../stores/shellStore";
-import { cx } from "../../ui";
+import { cx } from "@conduit/design-system";
 
 interface PaneResizeHandleProps {
   /** The pane edge the handle sits on; dragging away from the pane makes it wider. */
@@ -58,15 +58,11 @@ export default function PaneResizeHandle({ edge }: PaneResizeHandleProps) {
       aria-orientation="vertical"
       aria-label="Resize vaults"
       data-cv-pane-resize=""
+      data-dragging={active ? "" : undefined}
       onMouseDown={onMouseDown}
-      className={cx("group absolute top-0 bottom-0 z-10 w-2 cursor-col-resize", edge === "left" ? "-left-1" : "-right-1")}
+      className={cx("cv-sash-handle absolute top-0 bottom-0 z-10 w-2 cursor-col-resize", edge === "left" ? "-left-1" : "-right-1")}
     >
-      <div
-        className={cx(
-          "absolute top-0 bottom-0 left-0.5 w-1 transition-[background-color]",
-          active ? "bg-accent duration-0" : "bg-transparent duration-100 group-hover:bg-accent group-hover:delay-300",
-        )}
-      />
+      <div className="cv-sash-line" />
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Tag, Button } from "../../ui";
+import { Tag, Button } from "@conduit/design-system";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { formatDate } from "../../../lib/format";
-import { HINT } from "../settings-styles";
+import { CAPTION, HINT } from "../settings-styles";
 import { SettingsSection } from "../SettingsSection";
 import { editorLabel } from "../../../../electron/services/memory/memory-overview-model";
 import type { MemorySettings, OverviewMemory, OverviewVault } from "../../../lib/memorySettings";
@@ -28,18 +28,18 @@ function ReviewRow({ vault, memory, api }: RowProps) {
   const [confirming, setConfirming] = useState(false);
   const changed = typeof memory.keptText === "string";
   return (
-    <li data-cv-review-item={memory.id} className="grid gap-1 border-b border-divider py-2 last:border-b-0">
-      <p className="break-words text-body text-ink">{shownMemoryText(memory.text)}</p>
-      <p className={HINT}>
+    <li data-cv-review-item={memory.id} className="grid gap-1 border-b border-hairline py-3 last:border-b-0">
+      <p className="wrap-anywhere text-body text-ink">{shownMemoryText(memory.text)}</p>
+      <p className={`wrap-anywhere ${HINT}`}>
         {changed ? `Chats still use: ${shownMemoryText(memory.keptText ?? "")}` : "No chat uses it until you keep it."}
       </p>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={HINT}>
+        <span className={`min-w-0 wrap-anywhere ${CAPTION}`}>
           {vault.name} · Saved by {editorLabel(memory.author)}, {formatDate(memory.at)}
         </span>
         <span className="flex-1" />
-        <span className="flex items-center gap-1">
-          <Button size="sm" variant="primary" onClick={() => void api.keep(vault.id, memory.id, memory.at)}>
+        <span className="-mr-2 flex items-center gap-1">
+          <Button size="sm" onClick={() => void api.keep(vault.id, memory.id, memory.at)}>
             Keep
           </Button>
           {changed ? (
@@ -83,7 +83,7 @@ export default function MemoryReviewList({ vaults, api }: { vaults: readonly Ove
       data-cv-memory-review=""
       title="To review"
       description="Agents saved or changed these team memories; keep one to use it in every member's chats."
-      actions={<Tag tone="warning" className="tabular-nums">{waiting.length}</Tag>}
+      actions={<Tag tone="warning" className="mr-1.5 tabular-nums">{waiting.length}</Tag>}
     >
       <ul>
         {waiting.map(({ vault, memory }) => (

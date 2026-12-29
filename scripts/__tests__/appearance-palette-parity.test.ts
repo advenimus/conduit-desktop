@@ -34,8 +34,8 @@ describe('windowBackground', () => {
   });
 
   it('follows the OS for the system theme', () => {
-    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, true)).toBe('#191A1B');
-    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, false)).toBe('#FAFAFD');
+    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, true)).toBe('#070707');
+    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, false)).toBe('#FBFBFB');
     expect(paletteMode(undefined, true)).toBe('dark');
     expect(paletteMode('bogus', false)).toBe('light');
   });

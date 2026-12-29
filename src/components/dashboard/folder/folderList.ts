@@ -1,6 +1,7 @@
 import type { EntryMeta, EntryType, FolderData } from "../../../types/entry";
 import type { ReachabilityResult } from "../../../types/dashboard";
 import { STATUS_RANK, UNCHECKED_RANK } from "../reachability/reachabilityCopy";
+import { entryAddress } from "../../entries/entryAddress";
 import { isCheckable } from "../reachability/reachabilityTarget";
 
 export type FolderSort = "name" | "type" | "last-connected" | "status";
@@ -97,9 +98,9 @@ export function sortFolderItems(items: readonly FolderListItem[], sort: FolderSo
   return [...items].sort((a, b) => compare(a, b) || byName(a, b));
 }
 
-/** The host of a connection entry and "in {Sub / Path}" for an entry in a subfolder, each null when absent. */
+/** The address of a connection entry as the tree and Home show it, and "in {Sub / Path}" for an entry in a subfolder, each null when absent. */
 export function rowDescriptionParts({ entry, subPath }: FolderListItem): { host: string | null; where: string | null } {
-  const host = CONNECTION_TYPES.has(entry.entry_type) && entry.host ? entry.host : null;
+  const host = CONNECTION_TYPES.has(entry.entry_type) ? entryAddress(entry) : null;
   const where = subPath.length > 0 ? `in ${subPath.join(" / ")}` : null;
   return { host, where };
 }

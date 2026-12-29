@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import SyncBanners from "../SyncBanners";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useVaultStore } from "../../../stores/vaultStore";
@@ -23,12 +23,16 @@ function stateWith(ownerCheckSkipped: boolean | undefined): SyncStateResponse {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   window.electron = { platform: "darwin", invoke: vi.fn().mockResolvedValue([]), send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
   useVaultStore.setState({ lockedReason: null, isUnlocked: true, vaultType: "personal" });
   useSyncStore.setState({ openWaiting: null, deferredPrompts: new Set(), reviewBannerClosedFor: null });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("dev owner check banner", () => {
   it("shows while the owner check is skipped", () => {
@@ -41,6 +45,23 @@ describe("dev owner check banner", () => {
     useSyncStore.setState({ state: stateWith(flag) });
     render(<SyncBanners />);
     expect(screen.queryByText(/Owner check skipped/)).toBeNull();
+  });
+
+  it("closes with its X, stays closed for the rest of the day, and comes back the next day", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-28T12:00:00Z"), toFake: ["Date"] });
+    useSyncStore.setState({ state: stateWith(true) });
+    const first = render(<SyncBanners />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Owner check skipped/)).toBeNull();
+
+    first.unmount();
+    const restarted = render(<SyncBanners />);
+    expect(screen.queryByText(/Owner check skipped/)).toBeNull();
+
+    restarted.unmount();
+    vi.setSystemTime(new Date("2026-12-29T12:00:00Z"));
+    render(<SyncBanners />);
+    expect(screen.getByText(/Owner check skipped/)).toBeTruthy();
   });
 
   it("is hidden for a private vault, where no owner tag exists", () => {

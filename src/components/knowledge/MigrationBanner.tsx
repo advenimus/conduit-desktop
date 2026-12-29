@@ -9,7 +9,7 @@ import { useChatStore } from "../../stores/chatStore";
 import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import { toast } from "../common/Toast";
-import { Banner } from "../ui";
+import { Banner } from "@conduit/design-system";
 
 const ASK_AGENT_PROMPT = (name: string) =>
   `The notes on "${name}" look like a knowledge base. Please organize them into knowledge articles with kb_import_notes (one topic per article, keep secret refs and tokens exactly), and keep the notes.`;
@@ -44,6 +44,7 @@ export default function MigrationBanner({ entry, ownArticles }: { entry: EntryMe
 
   return (
     <Banner
+      inset="page"
       tone="info"
       icon="notes"
       actions={[
@@ -52,7 +53,6 @@ export default function MigrationBanner({ entry, ownArticles }: { entry: EntryMe
           label: "Split by headings",
           onClick: () => void run("kb_split_notes", { entry_id: entry.id, notes_after: "keep" }, (n) => `${n} ${n === 1 ? "article" : "articles"} created; the notes are unchanged`),
           disabled: busy,
-          primary: true,
         },
         { label: "Dismiss", onClick: () => void run("kb_dismiss_migration", { entry_id: entry.id }), disabled: busy },
       ]}

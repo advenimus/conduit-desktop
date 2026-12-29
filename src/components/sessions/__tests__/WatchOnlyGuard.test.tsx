@@ -44,6 +44,14 @@ describe("stopsUserEvent", () => {
     }
   });
 
+  it("lets the pointer pass over for a pane line dragged across the view, unless it was pressed in the view", () => {
+    expect(stopsUserEvent(byUser("pointermove"), true, false, false)).toBe(false);
+    expect(stopsUserEvent(byUser("pointermove"), true, false, true)).toBe(true);
+    for (const type of ["mousemove", "pointerdown", "pointerup", "mousedown", "wheel", "keydown"]) {
+      expect(stopsUserEvent(byUser(type), true, false, false)).toBe(true);
+    }
+  });
+
   it("covers keys, clicks, pointer, wheel, paste, drop and typing", () => {
     for (const type of ["keydown", "keyup", "keypress", "mousedown", "mouseup", "click", "dblclick", "contextmenu",
       "mousemove", "pointerdown", "pointermove", "pointerup", "wheel", "paste", "drop", "beforeinput", "compositionstart"]) {

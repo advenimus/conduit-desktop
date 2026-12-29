@@ -6,7 +6,7 @@
 import { mainEval, waitFor, withTimeout } from './ui.mjs';
 
 /** The fields a control is compared on. Captures also keep disabled, checked, value and options. */
-export const INVENTORY_FIELDS = Object.freeze(['tag', 'text', 'title', 'aria', 'pressed', 'type', 'placeholder']);
+export const INVENTORY_FIELDS = Object.freeze(['tag', 'role', 'text', 'title', 'aria', 'pressed', 'type', 'placeholder']);
 const ADDABLE = new Set(['title', 'aria', 'pressed']);
 const PAGE_CALL_TIMEOUT_MS = 15_000;
 
@@ -16,10 +16,12 @@ const PAGE_CALL_TIMEOUT_MS = 15_000;
  * highest z-index of its [data-cv-layer], then the last in document order; portaled dialogs follow the
  * in-place sync dialogs in the document even when they sit below them), or {around: [css, ...]} (the nearest ancestor of the first selector's match that
  * also holds a match of every other one); a root itself is never recorded, only what is inside it.
- * null roots mean the whole body. Self-contained for page.evaluate.
+ * null roots mean the whole body. `extra` adds a selector to the elements recorded, which then carry
+ * their role. The words of a control are read without what matches a `skipWords` selector inside it; which
+ * controls are recorded does not change. Self-contained for page.evaluate.
  */
-export function extractControlsInPage({ roots, probes }) {
-  const CANDIDATES = 'h1,h2,h3,button,input,select,textarea,label,[title],[aria-label]';
+export function extractControlsInPage({ roots, probes, extra, skipWords = [] }) {
+  const CANDIDATES = `h1,h2,h3,button,input,select,textarea,label,[title],[aria-label]${extra ? `,${extra}` : ''}`;
   const NESTED = 'button,input,select,textarea';
   const clean = (s) => (s ?? '').replace(/\s+/g, ' ').trim();
   const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -31,10 +33,22 @@ export function extractControlsInPage({ roots, probes }) {
     }
     return clean(text);
   };
+  // innerText leaves out what is invisible, and hiding this way moves nothing on the page.
+  const without = (el, read) => {
+    const skipped = skipWords.length > 0 ? [...el.querySelectorAll(skipWords.join(','))] : [];
+    const styles = skipped.map((s) => s.getAttribute('style'));
+    for (const s of skipped) s.style.setProperty('visibility', 'hidden', 'important');
+    try {
+      return read(el);
+    } finally {
+      skipped.forEach((s, i) => (styles[i] === null ? s.removeAttribute('style') : s.setAttribute('style', styles[i])));
+    }
+  };
   const record = (el) => {
     const tag = el.tagName.toLowerCase();
     const item = { tag };
-    const text = tag === 'label' ? ownLabelText(el) : clean(el.innerText);
+    if (extra && el.getAttribute('role')) item.role = el.getAttribute('role');
+    const text = without(el, tag === 'label' ? ownLabelText : (e) => clean(e.innerText));
     if (text) item.text = text;
     const title = el.getAttribute('title');
     if (title) item.title = title;
@@ -89,7 +103,7 @@ export function extractControlsInPage({ roots, probes }) {
 export async function captureInventory(device, screen) {
   const roots = screen.roots ?? null;
   const res = await withTimeout(
-    device.page.evaluate(extractControlsInPage, { roots, probes: screen.probes ?? [] }),
+    device.page.evaluate(extractControlsInPage, { roots, probes: screen.probes ?? [], extra: screen.extra, skipWords: screen.skipWords }),
     PAGE_CALL_TIMEOUT_MS,
     `${device.name}: inventory ${screen.name}`,
   );
@@ -275,34 +289,36 @@ function align(expected, actual, eq) {
 
 const show = (x) => JSON.stringify(x);
 
-function findRun(list, patterns) {
+function findRun(list, patterns, eq) {
   for (let i = 0; i + patterns.length <= list.length; i++) {
-    if (patterns.every((p, k) => controlMatches(p, list[i + k]) && (p.text === undefined || list[i + k].text === p.text))) return i;
+    if (patterns.every((p, k) => eq(p, list[i + k]) && (p.text === undefined || list[i + k].text === p.text))) return i;
   }
   return -1;
 }
 
 /**
- * The reference list with `screen`'s deltas applied: {expected, problems}. A change `remove`s a run
+ * The reference list with `screen`'s deltas applied: {expected, problems}. A delta's `screen` is one
+ * name or a list of names that change the same way. A change `remove`s a run
  * of reference controls and puts `insert` in its place, or inserts before `insertBefore`; with
- * `insertWhen`, the inserted controls are expected only when that selector probed true.
+ * `insertWhen`, the inserted controls are expected only when that selector probed true. `eq` says what the
+ * list holds: controls, or a menu's entries with menuEntryMatches.
  */
-export function applyDeltas(items, deltas, screen, probes = {}) {
+export function applyDeltas(items, deltas, screen, probes = {}, eq = controlMatches) {
   let expected = [...items];
   const problems = [];
-  for (const delta of deltas.filter((d) => d.screen === screen)) {
+  for (const delta of deltas.filter((d) => [d.screen].flat().includes(screen))) {
     for (const change of delta.changes ?? []) {
       const include = change.insertWhen === undefined || probes[change.insertWhen] === true;
       const insert = include ? (change.insert ?? []) : [];
       if (change.remove) {
-        const at = findRun(expected, change.remove);
+        const at = findRun(expected, change.remove, eq);
         if (at < 0) {
           problems.push(`delta "${change.reason ?? delta.reason}" does not apply: ${show(change.remove)} is not in the reference`);
           continue;
         }
         expected = [...expected.slice(0, at), ...insert, ...expected.slice(at + change.remove.length)];
       } else if (change.insertBefore) {
-        const at = findRun(expected, [change.insertBefore]);
+        const at = findRun(expected, [change.insertBefore], eq);
         if (at < 0) {
           problems.push(`delta "${change.reason ?? delta.reason}" does not apply: no ${show(change.insertBefore)} in the reference`);
           continue;
@@ -321,10 +337,8 @@ export function applyDeltas(items, deltas, screen, probes = {}) {
 export function compareInventory(before, after, deltas = []) {
   if (before.screen !== after.screen) throw new Error(`compareInventory: screens differ (${before.screen} and ${after.screen})`);
   if (before.kind !== after.kind) return { ok: false, lines: [`${before.screen}: reference is a ${before.kind} list, capture a ${after.kind} list`] };
-  const { expected, problems } = before.kind === 'menu'
-    ? { expected: before.items, problems: [] }
-    : applyDeltas(before.items, deltas, before.screen, after.probes ?? {});
   const eq = before.kind === 'menu' ? menuEntryMatches : controlMatches;
+  const { expected, problems } = applyDeltas(before.items, deltas, before.screen, after.probes ?? {}, eq);
   const lines = [...problems];
   for (const step of align(expected, after.items, eq)) {
     if (step.expected && step.actual) continue;

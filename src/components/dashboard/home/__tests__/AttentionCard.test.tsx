@@ -10,6 +10,7 @@ import { useVaultStore } from "../../../../stores/vaultStore";
 import { DEFAULT_HOME_SETTINGS, type HomeSettings, type PasswordAgeItem } from "../../../../types/dashboard";
 import { entry, minutesAgo, rowParts } from "../../__tests__/fixtures";
 import { toast } from "../../../common/Toast";
+import { useAttention } from "../useAttention";
 import { seedHomeStores } from "./homeTestStores";
 
 const invoke = vi.hoisted(() => {
@@ -24,13 +25,17 @@ vi.mock("../../../../lib/openDashboard", () => ({ openDashboardForEntry: vi.fn()
 const ages = vi.mocked(dashboardApi.passwordAges);
 const DAY_MINUTES = 60 * 24;
 
+function Card({ settings }: { settings: HomeSettings }) {
+  return <AttentionCard attention={useAttention(settings)} />;
+}
+
 const ENTRIES = Array.from({ length: 12 }, (_, i) => entry({ id: `e${i}`, name: `server-${String(i).padStart(2, "0")}`, entry_type: "ssh" }));
 const OLD: PasswordAgeItem[] = ENTRIES.map((e, i) => ({ entryId: e.id, setAt: minutesAgo((200 + i * 30) * DAY_MINUTES), source: "created" }));
 
 function setup(settings: HomeSettings = DEFAULT_HOME_SETTINGS, items: PasswordAgeItem[] = OLD) {
   ages.mockResolvedValue(items);
   seedHomeStores({ entries: ENTRIES });
-  return render(<AttentionCard settings={settings} />);
+  return render(<Card settings={settings} />);
 }
 
 beforeEach(() => {
@@ -49,8 +54,9 @@ describe("AttentionCard", () => {
     const title = await screen.findByText("12 passwords older than 180 days");
     const item = title.closest("[data-attention]") as HTMLElement;
     expect(ages).toHaveBeenCalledWith("L1");
-    expect(item.querySelector("[data-attention-vault]")).toHaveTextContent("Work:");
-    expect(within(item).getByText("Change old passwords to keep your accounts safe.")).toHaveClass("text-meta", "text-ink-muted");
+    // The page's title says which vault it is while one is open.
+    expect(item.querySelector("[data-attention-vault]")).toBeNull();
+    expect(within(item).getByText("Change old passwords to keep your accounts safe.")).toBeInTheDocument();
     expect(item.querySelector("svg.text-warning")).not.toBeNull();
     fireEvent.click(within(item).getByRole("button", { name: "Show entries" }));
     const rows = within(item).getAllByRole("button").filter((b) => b.textContent !== "Hide entries");
@@ -86,7 +92,7 @@ describe("AttentionCard", () => {
   it("hides on a load error without a toast", async () => {
     ages.mockRejectedValue(new Error("locked"));
     seedHomeStores({ entries: ENTRIES });
-    const { container } = render(<AttentionCard settings={DEFAULT_HOME_SETTINGS} />);
+    const { container } = render(<Card settings={DEFAULT_HOME_SETTINGS} />);
     await waitFor(() => expect(ages).toHaveBeenCalled());
     await act(async () => undefined);
     expect(container).toBeEmptyDOMElement();
@@ -104,13 +110,13 @@ describe("AttentionCard", () => {
       useVaultStore.setState({ localBackupState: { enabled: true, status: "error", error: "Disk full", lastBackedUpAt: null } } as never);
       useTierStore.setState({ maxConnections: 2, isTrialing: true, trialDaysRemaining: 1 } as never);
     });
-    const titles = (await screen.findAllByText(/./, { selector: "p.text-body.text-ink" })).map((p) => p.textContent);
+    const titles = (await screen.findAllByText(/./, { selector: "[data-attention] p.text-ink" })).map((p) => p.textContent);
     expect(titles).toEqual([
-      "Work: Sync has a problem",
-      "Work: Local backup failed",
+      "Sync has a problem",
+      "Local backup failed",
       "Your Pro trial ends tomorrow",
-      "Work: 2 changes to review",
-      "Work: All 2 connections on your plan are in use",
+      "2 changes to review",
+      "All 2 connections on your plan are in use",
     ]);
     expect(screen.getByText("Sync has a problem").closest("[data-attention]")!.querySelector("svg.text-danger")).not.toBeNull();
 
@@ -146,7 +152,7 @@ describe("AttentionCard over several vaults", () => {
         { id: "L2", name: "Lab", entries: [entry({ id: "l1", name: "lab-01", entry_type: "ssh" })] },
       ],
     });
-    return render(<AttentionCard settings={DEFAULT_HOME_SETTINGS} />);
+    return render(<Card settings={DEFAULT_HOME_SETTINGS} />);
   }
 
   const vaultNames = () => [...document.querySelectorAll("[data-attention-vault]")].map((n) => n.textContent);

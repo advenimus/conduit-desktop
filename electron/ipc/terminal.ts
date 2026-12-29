@@ -25,6 +25,7 @@ import type { EngineType } from '../services/ai/engines/engine.js';
 import { openingManualSession, registerManualSession } from './manual-session.js';
 import { openingAddress, openingLogin } from '../services/session-login.js';
 import type { ConduitVault } from '../services/vault/vault.js';
+import { refuseIfLocked } from '../services/vault-lock-scope.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
 
 export function registerTerminalHandlers(): void {
@@ -139,6 +140,7 @@ export function registerTerminalHandlers(): void {
         : resolveSshAuthSystem();
 
       const sessionId = await state.terminalManager.createSshSession({ host, port, auth, checkIdentity: state.hostTrust.forUser(opening.entryName) });
+      await refuseIfLocked(state, opening.origin.vault, () => state.terminalManager.close(sessionId));
 
       registerManualSession(state, opening, {
         sessionId,

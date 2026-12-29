@@ -9,7 +9,7 @@ import { electronBinary, writeLauncher } from './launcher.mjs';
 import { redact } from './redact.mjs';
 import { invoke, withTimeout } from './ui.mjs';
 
-export { buildForRun, startVite } from './app-build.mjs';
+export { buildForRun, buildOnce, startVite } from './app-build.mjs';
 export { electronBinary } from './launcher.mjs';
 
 const require = createRequire(import.meta.url);

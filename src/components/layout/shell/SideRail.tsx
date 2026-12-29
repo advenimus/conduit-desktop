@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { useShellStore, type RailView } from "../../../stores/shellStore";
-import { IconButton, SegmentedControl, type SegmentOption } from "../../ui";
+import { IconButton, SegmentedControl, type SegmentOption } from "@conduit/design-system";
 import ChatList from "../../chat-list/ChatList";
 import WaitingCount from "../../chat-list/WaitingCount";
+import { FULL_WIDTH_SEGMENTS } from "../../tools/segments";
 import PaneHeader from "./PaneHeader";
 import AccountFooter from "./AccountFooter";
 import PaneResizeHandle from "./PaneResizeHandle";
@@ -32,7 +33,7 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
     <aside
       aria-label="Chats and vaults"
       data-cv-shell-rail=""
-      className="relative flex shrink-0 flex-col border-r border-divider bg-sidebar"
+      className="relative flex shrink-0 flex-col border-r border-hairline bg-canvas"
       style={{ width }}
     >
       <PaneHeader leadsWindow>
@@ -45,10 +46,10 @@ export default function SideRail({ vaults }: { vaults: ReactNode }) {
           options={RAIL_VIEWS}
           value={railView}
           onChange={setRailView}
-          className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
+          className={FULL_WIDTH_SEGMENTS}
         />
       </div>
-      <div hidden={railView !== "chats"} className="flex min-h-0 flex-1 flex-col [--row-surface:var(--c-sidebar)]">
+      <div hidden={railView !== "chats"} className="flex min-h-0 flex-1 flex-col [--row-surface:var(--c-canvas)]">
         <ChatList />
       </div>
       <div hidden={railView !== "vaults"} data-cv-shell-slot="" className="flex min-h-0 flex-1 flex-col">

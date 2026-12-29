@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button, Callout, Checkbox, Dialog, FIELD_LABEL_CLASS, FormField, Select, TextInput, Textarea, cx } from "../ui";
+import { Button, Callout, Checkbox, Dialog, DialogBody, DialogFooter, DialogHeader, FIELD_LABEL_CLASS, FormField, Select, TextInput, Textarea, cx } from "@conduit/design-system";
 import ChatReachPicker from "../chat/ChatReachPicker";
 import { FULL_AUTO_NOTE, MODE_HINTS, fullAutoLockedNote, modeChoices } from "../../lib/approvalModes";
 import { WEEKDAYS } from "../../lib/scheduleLabels";
@@ -107,7 +107,7 @@ function problemsOf(d: Draft): Problems {
 
 function WhenFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>) => void }) {
   return (
-    <div className="flex gap-2">
+    <div className="flex items-start gap-3">
       <FormField label="Repeats" className="flex-1">
         <Select aria-label="Repeats" value={draft.repeats} onChange={(e) => set({ repeats: e.target.value as Repeats })}>
           {REPEATS.map((r) => (
@@ -129,7 +129,7 @@ function WhenFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>
         </FormField>
       )}
       {draft.repeats === "monthly" && (
-        <FormField label="Day of the month" className="w-32" description={draft.day > 28 ? "Or the month's last day" : undefined}>
+        <FormField label="Day of the month" className="w-36" description={draft.day > 28 ? "Or the month's last day" : undefined}>
           <Select aria-label="Day of the month" value={draft.day} onChange={(e) => set({ day: Number(e.target.value) })}>
             {DAYS.map((day) => (
               <option key={day} value={day}>
@@ -164,7 +164,7 @@ function AgentFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft
     set({ model, effort: saved ?? kept });
   };
   return (
-    <div className="flex gap-2">
+    <div className="flex items-start gap-3">
       <FormField label="Agent" className="w-28">
         <Select aria-label="Agent" value={draft.provider} onChange={(e) => chooseProvider(e.target.value as ChatProvider)}>
           {PROVIDERS.map((p) => (
@@ -255,51 +255,60 @@ export default function ScheduledChatDialog({ chat, onSave, onClose }: {
         e.preventDefault();
         void save();
       }}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {chat ? "Save" : "Create"}
-          </Button>
-        </>
-      }
+      layout="custom"
     >
-      <div className="flex flex-col gap-3">
-        {planBlocksRuns && (
-          <div data-cv-scheduled-dialog-plan="" className="flex items-center gap-2">
-            <PlanBadge />
-            <p className="text-meta text-ink-muted">{planNote("Running scheduled chats")} You can set one up now; it is kept.</p>
-            <SeePlansLink />
+      <DialogHeader className="shrink-0" />
+      <div className="flex min-h-0 flex-1 flex-col border-y border-hairline">
+        <DialogBody divided>
+          <div className="space-y-4">
+            {planBlocksRuns && (
+              <div data-cv-scheduled-dialog-plan="" className="flex items-start gap-2">
+                <PlanBadge />
+                <p className="min-w-0 flex-1 pt-0.5 text-meta text-ink-muted">{planNote("Running scheduled chats")} You can set one up now; it is kept.</p>
+                <SeePlansLink className="mt-0.5 shrink-0" />
+              </div>
+            )}
+            <FormField label="Name" required error={problems.name}>
+              <TextInput ref={nameBox} aria-label="Name" aria-required value={draft.name} maxLength={NAME_MAX} autoFocus onChange={(e) => set({ name: e.target.value })} />
+            </FormField>
+            <FormField label="Instructions" required description="Sent to the agent as the first message of each run." error={problems.instructions}>
+              <Textarea ref={instructionsBox} aria-label="Instructions" aria-required rows={4} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
+            </FormField>
+            <WhenFields draft={draft} set={set} />
+            <AgentFields draft={draft} set={set} />
+            <FormField label="Approval mode" description={modeDescription(draft.approvalMode, fullAutoAllowed)}>
+              <Select aria-label="Approval mode" value={draft.approvalMode} onChange={(e) => set({ approvalMode: e.target.value as ApprovalMode })}>
+                {modeChoices(draft.approvalMode, fullAutoAllowed).map((m) => (
+                  <option key={m.value} value={m.value} disabled={m.disabled}>
+                    {m.label}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            <div>
+              <span className={cx("mb-1", FIELD_LABEL_CLASS)}>Can reach</span>
+              <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />
+            </div>
+            <Checkbox checked={draft.memoryOff} onChange={(memoryOff) => set({ memoryOff })} description="Each run loads no memories and saves none.">
+              Don't use memory
+            </Checkbox>
           </div>
-        )}
-        <FormField label="Name" required error={problems.name}>
-          <TextInput ref={nameBox} aria-label="Name" aria-required value={draft.name} maxLength={NAME_MAX} autoFocus onChange={(e) => set({ name: e.target.value })} />
-        </FormField>
-        <FormField label="Instructions" required description="Sent to the agent as the first message of each run." error={problems.instructions}>
-          <Textarea ref={instructionsBox} aria-label="Instructions" aria-required rows={4} value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
-        </FormField>
-        <WhenFields draft={draft} set={set} />
-        <AgentFields draft={draft} set={set} />
-        <FormField label="Approval mode" description={modeDescription(draft.approvalMode, fullAutoAllowed)}>
-          <Select aria-label="Approval mode" value={draft.approvalMode} onChange={(e) => set({ approvalMode: e.target.value as ApprovalMode })}>
-            {modeChoices(draft.approvalMode, fullAutoAllowed).map((m) => (
-              <option key={m.value} value={m.value} disabled={m.disabled}>
-                {m.label}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <div>
-          <span className={cx("mb-1", FIELD_LABEL_CLASS)}>Can reach</span>
-          <ChatReachPicker reach={draft.reach} onChange={(reach) => set({ reach })} className="w-full" />
-        </div>
-        <Checkbox checked={draft.memoryOff} onChange={(memoryOff) => set({ memoryOff })} description="Each run loads no memories and saves none.">
-          Don't use memory
-        </Checkbox>
-        {error && <Callout tone="danger">{error}</Callout>}
+        </DialogBody>
       </div>
+      {/* Beside the buttons and not at the end of the fields, where it can be out of sight. */}
+      {error && (
+        <div className="px-4 pt-3">
+          <Callout tone="danger">{error}</Callout>
+        </div>
+      )}
+      <DialogFooter divided>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" loading={saving} disabled={saving}>
+          {chat ? "Save" : "Create"}
+        </Button>
+      </DialogFooter>
     </Dialog>
   );
 }

@@ -15,8 +15,8 @@ import {
 import EntryDashboard from "../dashboard/EntryDashboard";
 import FolderDashboard from "../dashboard/FolderDashboard";
 import DashboardOverview from "../dashboard/DashboardOverview";
-import { Spinner } from "../ui";
 import { dashboardViewOf } from "../../lib/dashboardSessions";
+import { SessionConnecting } from "../sessions/SessionStates";
 import SessionDriverBar from "../sessions/SessionDriverBar";
 import WatchOnlyGuard from "../sessions/WatchOnlyGuard";
 import { useWatchOnly } from "../../lib/sessionDriving";
@@ -53,16 +53,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
     session.type !== "command" &&
     session.type !== "dashboard"
   ) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-editor text-ink-muted">
-        <Spinner size={24} className="mb-4" />
-        <p className="text-body">
-          {session.metadata?.reconnecting
-            ? `Reconnecting to ${session.title}...`
-            : `Connecting to ${session.title}...`}
-        </p>
-      </div>
-    );
+    return <SessionConnecting sessionId={session.id} />;
   }
 
   if (
@@ -117,6 +108,7 @@ function SessionBody({ session, isPaneActive, isActive }: SessionViewProps) {
       return (
         <VncView
           sessionId={session.id}
+          entryId={session.entryId}
           isActive={isActive}
           status={session.status}
           connectionError={session.error}

@@ -1,0 +1,32 @@
+/* Tokens only the desktop shell needs: window bars, side panes, pane splits, team tint, and their Tailwind
+   names. Made from core.css, with the same rules for precedence. */
+
+:root {
+  --c-tabstrip-h: 46px;
+  --c-tab-h: 28px;
+  --c-tab-min-w: 136px;
+  /* The body of a dialog with a side nav (Vault settings): one height for every page, so switching does not resize it. */
+  --c-dialog-tabbed-h: min(560px, 70vh);
+  --c-sash-delay: 300ms;
+  --c-z-sidebar-scrim: 30;
+  --c-z-sidebar: 40;
+  --c-scrim-sidebar: rgb(0 0 0 / 0.2);
+
+  --c-shell: var(--c-canvas);
+  --c-tab-active-bg: var(--c-sheet);
+  --c-tab-hover-bg: color-mix(in srgb, var(--c-ink) 6%, var(--c-canvas));
+  --c-editor-group-border: var(--c-hairline);
+
+  --c-team-bg: color-mix(in srgb, var(--c-accent-500) 8%, transparent);
+  --c-team-border: color-mix(in srgb, var(--c-accent-500) 30%, transparent);
+  --c-team-border-strong: var(--c-accent-500);
+}
+
+@theme {
+  --spacing-tabstrip: var(--c-tabstrip-h);
+  --spacing-dialog-tabbed: var(--c-dialog-tabbed-h);
+
+  --color-team: var(--c-team-bg);
+  --color-team-border: var(--c-team-border);
+  --color-team-border-strong: var(--c-team-border-strong);
+}

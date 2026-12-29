@@ -1,4 +1,4 @@
-import { SettingsRow, Switch } from "../../ui";
+import { SettingsRow, Switch } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 import type { Settings, TabProps } from "../SettingsHelpers";
 

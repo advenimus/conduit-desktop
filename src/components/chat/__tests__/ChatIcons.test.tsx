@@ -1,9 +1,12 @@
-/** The transcript draws each concept with the shape both apps share (docs/REMOTE_LINK.md, Chat icons); Lucide is the default pack. */
+/** The transcript draws each concept with the shape both apps share (docs/REMOTE_LINK.md, Chat icons), named here by the classes Lucide puts on them. */
 import { render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setIconPack } from "@conduit/design-system/icons";
 import ChatMessages from "../ChatMessages";
 import ToolRow from "../ToolRow";
 import { newTranscript, applyChatEvents, type ChatEvent } from "../../../lib/chatEvents";
+
+beforeAll(() => setIconPack("lucide"));
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();

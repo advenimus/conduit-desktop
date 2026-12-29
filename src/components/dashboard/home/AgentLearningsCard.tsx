@@ -9,8 +9,8 @@ import { useHomeMemories } from "../../../lib/memoryHome";
 import { useHomeVaults } from "./homeVaults";
 import { mergeLearnings } from "./learnings";
 import MemoryRow from "./MemoryRow";
-import { Button } from "../../ui";
-import HomeSection from "./HomeSection";
+import { Button } from "@conduit/design-system";
+import { HomeTray } from "./HomeSection";
 import ArticleRow from "../../knowledge/ArticleRow";
 
 const SHOWN = 5;
@@ -69,9 +69,9 @@ export default function AgentLearningsCard({ learnings }: { learnings: AgentLear
   };
 
   return (
-    <HomeSection
+    <HomeTray
       title={unseen ? "Needs review" : "Agent learnings"}
-      description={unseen ? `${unseen} ${unseen === 1 ? "article" : "articles"} to review` : "Knowledge and memories agents wrote"}
+      meta={unseen ? `${unseen} ${unseen === 1 ? "article" : "articles"} to review` : <span className="hidden @xl:inline">Knowledge and memories agents wrote</span>}
       actions={
         <Button size="sm" onClick={() => void openReview(reviewVaultId)}>
           {unseen ? "Review" : "All knowledge"}
@@ -96,6 +96,6 @@ export default function AgentLearningsCard({ learnings }: { learnings: AgentLear
           />
         ),
       )}
-    </HomeSection>
+    </HomeTray>
   );
 }

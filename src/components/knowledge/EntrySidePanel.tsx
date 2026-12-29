@@ -1,9 +1,10 @@
 import { useId, useState } from "react";
 import type { EntryMeta } from "../../types/entry";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
-import { TabPanel, Tabs, type TabItem } from "../ui";
+import { cx, EmptyState, TabPanel, Tabs, type TabItem } from "@conduit/design-system";
 import KnowledgePanel from "./KnowledgePanel";
 import { useKnowledge } from "./useKnowledge";
+import { PAGE_X } from "../dashboard/pageLayout";
 
 type SideTab = "knowledge" | "notes";
 
@@ -22,14 +23,14 @@ export default function EntrySidePanel({ entry }: { entry: EntryMeta }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Tabs idBase={idBase} items={items} value={tab} onChange={setTab} variant="underline" className="px-6" />
-      <TabPanel idBase={idBase} value={tab} className="min-h-0 flex-1 overflow-y-auto px-6 py-4 allow-select">
+      <Tabs idBase={idBase} items={items} value={tab} onChange={setTab} variant="underline" className={PAGE_X} />
+      <TabPanel idBase={idBase} value={tab} className={cx("min-h-0 flex-1 overflow-y-auto py-4 allow-select", PAGE_X)}>
         {tab === "knowledge" ? (
           <KnowledgePanel target={{ entryId: entry.id }} />
         ) : hasNotes ? (
           <MarkdownRenderer content={entry.notes!} />
         ) : (
-          <p className="text-body text-ink-muted">No notes yet</p>
+          <EmptyState compact flush title="No notes yet" />
         )}
       </TabPanel>
     </div>

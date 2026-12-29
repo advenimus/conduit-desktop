@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTrustStore, type TrustQuestion } from "../../stores/trustStore";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
-import { Button, Callout, Dialog, FormField, PasswordInput } from "../ui";
+import { WRONG_PASSWORD, useFocusOnWrongPassword } from "./wrongPassword";
+import { Button, Callout, Dialog, FormField, PasswordInput } from "@conduit/design-system";
 
 const STAYS_OPEN = {
   personal: "You unlock it once each time Conduit starts. After that it stays open until Conduit quits, even with the window closed or the screen locked.",
@@ -25,6 +26,10 @@ function AskTrust({ question }: { question: TrustQuestion }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const wrongPassword = error === WRONG_PASSWORD.again;
+  useFocusOnWrongPassword(passwordRef, wrongPassword);
+  const changesId = useId();
   const close = () => useTrustStore.getState().stopAsking();
   const { name, vaultId, kind } = question;
   // A team vault has no master password: its team admin's allow stands in for it.
@@ -48,6 +53,7 @@ function AskTrust({ question }: { question: TrustQuestion }) {
     <Dialog
       open
       title={`Let agents use ${name}?`}
+      tone="warn"
       width={520}
       closeOnEscape
       closeOnScrim
@@ -72,22 +78,26 @@ function AskTrust({ question }: { question: TrustQuestion }) {
         A trusted vault can be used by agents in your chats without asking you to unlock it.
         {!needsPassword && " Your team admin allows agent trust for this team's vaults."}
       </p>
-      <Callout tone="warning" title="What changes">
-        <ul className="list-disc pl-4">
+      <div>
+        {/* Not a heading: the dialog has one, its title. */}
+        <p id={changesId} className="mb-1 font-medium text-ink">
+          What changes
+        </p>
+        <ul aria-labelledby={changesId} className="list-disc space-y-2 pl-4 marker:text-ink-muted">
           {[STAYS_OPEN[kind], ...WHAT_ELSE_CHANGES].map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-      </Callout>
+      </div>
       <p className="text-meta text-ink-muted">
         {TRUST_ENDS[kind]} You can turn it off any time with one click on its Trusted badge.
       </p>
       {needsPassword && (
-        <FormField label={`Master password for ${name}`}>
-          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Type it to confirm" autoFocus disabled={busy} />
+        <FormField label={`Master password for ${name}`} error={wrongPassword ? error : undefined}>
+          <PasswordInput ref={passwordRef} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Type it to confirm" autoFocus disabled={busy} />
         </FormField>
       )}
-      {error && <Callout tone="danger">{error}</Callout>}
+      {error && !wrongPassword && <Callout tone="danger">{error}</Callout>}
     </Dialog>
   );
 }

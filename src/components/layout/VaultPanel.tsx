@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { VaultPlacement } from "./AppShell";
-import { Button, IconButton, InlineNote, SearchInput, cx, type StatusTone } from "../ui";
+import { Button, IconButton, InlineNote, ScrollArea, SearchInput, cx, type StatusTone } from "@conduit/design-system";
 import VaultList from "../vault-panel/VaultList";
 import { bringToFront } from "../vault-panel/useVaultSections";
 import { TeamInvitationBanner } from "./TeamInvitationBanner";
@@ -9,6 +9,8 @@ import { useEntryStore } from "../../stores/entryStore";
 import type { VaultEntriesShape } from "../../stores/vault-entries";
 import { isUnreportedId } from "../../stores/open-vault-list";
 import { useShallow } from "zustand/react/shallow";
+import { useFadingScrollbar } from "../../hooks/useFadingScrollbar";
+import PaneHeader from "./shell/PaneHeader";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useShellStore } from "../../stores/shellStore";
 import { useAuthStore } from "../../stores/authStore";
@@ -45,7 +47,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
   const vaultMenuButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollTopRef = useRef(0);
-  const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeScrollbar = useFadingScrollbar();
   const counts = useEntryStore(useShallow(countAcrossVaults));
   const frontVaultName = useFrontVaultName();
   const openVaultCount = useOpenVaultCount();
@@ -177,8 +179,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         icon={showFavoritesOnly ? "starFilled" : "star"}
         label={showFavoritesOnly ? "Show all entries" : "Show favorites only"}
         onClick={handleToggleFavorites}
-        tone={showFavoritesOnly ? "inherit" : "default"}
-        className={showFavoritesOnly ? "text-favorite" : undefined}
+        tone={showFavoritesOnly ? "favorite" : "default"}
       />
       <IconButton
         icon="plus"
@@ -223,56 +224,39 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
     <div data-sidebar-panel="" className="flex min-h-0 flex-1 flex-col">
       {/* In the rail the switch above names the panel, so the controls share the search row instead of a row of their own. */}
       {inPane && (
-        <div
-          data-cv-sidebar-header
-          data-cv-pane-header=""
-          data-cv-titlebar=""
-          className="mb-2 flex h-tabstrip shrink-0 items-center gap-0.5 px-1"
-        >
+        <PaneHeader data-cv-sidebar-header="" className="mb-2">
           <span className="min-w-0 flex-1 truncate px-2 text-body font-semibold text-ink">Vaults</span>
           {controls}
-        </div>
+        </PaneHeader>
       )}
 
       {/* Team invitation banner */}
-      <TeamInvitationBanner />
+      <TeamInvitationBanner className={inPane ? "-mt-2 mb-2" : "mb-2 border-t border-waiting-line"} />
 
-      <div data-cv-sidebar-search className={cx("px-3 pb-2", !inPane && "flex items-center gap-1")}>
+      <div data-cv-sidebar-search className={cx("px-3 pb-2 outline-none", !inPane && "flex items-center gap-1")}>
         {search}
         {!inPane && controls}
       </div>
 
       {/* Entry Tree */}
-      <div
+      <ScrollArea
         ref={(el) => {
           if (el) el.scrollTop = scrollTopRef.current;
         }}
         onScroll={(e) => {
           scrollTopRef.current = e.currentTarget.scrollTop;
-          const el = e.currentTarget;
-          // base.css scales the thumb token by --sb-opacity, so 1 shows the token color itself
-          el.style.setProperty("--sb-opacity", "1");
-          if (scrollIdleTimer.current) clearTimeout(scrollIdleTimer.current);
-          scrollIdleTimer.current = setTimeout(() => {
-            // Fade scrollbar out over 1000ms, time-based for smooth animation
-            const duration = 1000;
-            const startOpacity = 1;
-            const startTime = performance.now();
-            const step = (now: number) => {
-              const progress = Math.min((now - startTime) / duration, 1);
-              const opacity = startOpacity * (1 - progress);
-              el.style.setProperty("--sb-opacity", String(opacity));
-              if (progress < 1) requestAnimationFrame(step);
-            };
-            requestAnimationFrame(step);
-          }, 800);
+          fadeScrollbar(e);
         }}
         data-cv-sidebar-tree=""
+        lineProps={{ "data-cv-sidebar-scroll-line": "" }}
         onContextMenu={handleTreeContextMenu}
-        className="flex-1 overflow-y-auto overflow-x-hidden px-1 scrollbar-autohide"
+        className="scrollbar-autohide"
       >
-        <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
-      </div>
+        {/* The fade above sets --sb-opacity 60 times a second. Set again here, it stops: every row would take the new value and be styled again. */}
+        <div className="[--sb-opacity:0]">
+          <VaultList searchQuery={searchQuery} showFavoritesOnly={showFavoritesOnly} />
+        </div>
+      </ScrollArea>
 
       {/* Offers and the trial status: quiet lines at the foot of the tree, never a card. */}
       {(showTeamOnboarding || showTrialPromo || showTrialStatus) && (
@@ -284,7 +268,7 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
                 size="sm"
                 variant="ghost"
                 title="Share credentials with your team"
-                className="-ml-2"
+                className="-ml-1"
                 onClick={() => {
                   document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
                   dismissOnboarding();
@@ -319,22 +303,19 @@ export default function VaultPanel({ placement }: { placement: VaultPlacement })
         </div>
       )}
       {/* Footer: what describes the vaults, and Knowledge. Settings and the account sit under the chats. */}
-      <div data-cv-sidebar-footer className="shrink-0 border-t border-divider">
-        <div className="flex h-8 items-center justify-between gap-1 px-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {openVaultCount > 0 && (
-              <span data-cv-vaults-count="" className="text-meta text-ink-muted tabular-nums whitespace-nowrap">
-                {showFavoritesOnly
-                  ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
-                  : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
-              </span>
-            )}
-            <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} />
-            <PersonalSyncIndicator />
-            <CloudSyncIndicator />
-            <TeamSyncIndicator />
-          </div>
-        </div>
+      <div data-cv-sidebar-footer className="flex h-8 shrink-0 items-center gap-1.5 border-t border-hairline px-3">
+        {openVaultCount > 0 && (
+          <span data-cv-vaults-count="" className="text-meta text-ink-muted tabular-nums whitespace-nowrap">
+            {showFavoritesOnly
+              ? `${favoriteCount} ${favoriteCount === 1 ? "favorite" : "favorites"}`
+              : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}${openVaultCount > 1 ? ` in ${openVaultCount} vaults` : ""}`}
+          </span>
+        )}
+        {/* First in the row, its drawing and not its box stands under the title. */}
+        <IconButton icon="notes" label="Knowledge" onClick={openKnowledgeView} className={openVaultCount > 0 ? undefined : "-ml-1.5"} />
+        <PersonalSyncIndicator />
+        <CloudSyncIndicator />
+        <TeamSyncIndicator />
       </div>
     </div>
   );

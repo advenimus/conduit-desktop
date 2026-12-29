@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { TREE_INDENT_PX } from "@conduit/design-system";
 import ExportDialog from "../ExportDialog";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useEntryStore } from "../../../stores/entryStore";
@@ -81,6 +82,20 @@ describe("File > Export names its vault", () => {
     fireEvent.change(source()!, { target: { value: "lin-A" } });
     expect(screen.getByText("Home servers")).toBeInTheDocument();
     expect(screen.queryByText("Patients")).toBeNull();
+  });
+
+  it("ticks a folder by its name, and folds one by its arrow without ticking it", () => {
+    useEntryStore.setState({ folders: [folder("f-home", "Home servers"), { ...folder("f-media", "Media"), parent_id: "f-home" }] });
+    open([HOME], "lin-A");
+    render(<ExportDialog onClose={() => {}} />);
+    fireEvent.click(screen.getByText("Chosen folders"));
+    const start = (name: string) => screen.getByRole("checkbox", { name }).closest("label")!.parentElement!.style.paddingLeft;
+    expect([start("Home servers"), start("Media")]).toEqual(["4px", `${4 + TREE_INDENT_PX}px`]);
+    fireEvent.click(screen.getByText("Media"));
+    expect(screen.getByRole("checkbox", { name: "Media" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+    expect(screen.queryByText("Media")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Home servers" })).not.toBeChecked();
   });
 
   it("does not ask with one vault open, names it, and exports it", async () => {

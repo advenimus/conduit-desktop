@@ -59,6 +59,7 @@ mcp/                 Standalone MCP server (Node, TypeScript)
   src/tools/         One file per tool category
 scripts/agent-helper/ Builds the standalone MCP executable
 relay/               WebSocket relay for paired devices
+design-system/       Colors, icons and shared UI parts; imports nothing from the app
 src/                 React renderer (Vite)
   components/        UI
   stores/            Zustand state

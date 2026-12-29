@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PREVIEW_INTERVAL_MS } from "../../../lib/sessionPreview";
 
-vi.mock("../../sessions/TerminalView", () => ({ terminalScreenLines: () => null }));
+vi.mock("../../sessions/TerminalView", () => ({ terminalPicture: () => null }));
 const { default: SessionPreview } = await import("../SessionPreview");
 
 let screenChanged = false;
@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.stubGlobal("electron", bridge);
   vi.stubGlobal("IntersectionObserver", undefined);
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(320);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(132);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: () => drawn.push(onCanvas) } as unknown as CanvasRenderingContext2D as never);
 });
 

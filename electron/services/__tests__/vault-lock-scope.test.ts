@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import { sameVault, sessionsClosedByLock, vaultRefOf } from '../vault-lock-scope.js';
+import { describe, expect, it, vi } from 'vitest';
+import { refuseIfLocked, sameVault, sessionsClosedByLock, vaultRefOf } from '../vault-lock-scope.js';
 import type { SessionVault } from '../session-record.js';
 
 const MINE: SessionVault = { kind: 'personal', vaultId: 'lin-mine' };
@@ -19,6 +19,28 @@ const RECORDS = [
   session('office-web', OFFICE),
   session('local-shell', null),
 ];
+
+describe('a session whose vault locked while it was connecting', () => {
+  const holding = (over: object = {}) => ({ openVaults: { get: (id: string) => (id === MINE.vaultId ? { kind: 'personal' as const, lockReason: null, vault: { isUnlocked: () => true }, ...over } : null) } });
+
+  it('stays when its vault is open, and when it is of no vault', async () => {
+    const close = vi.fn();
+    await refuseIfLocked(holding(), MINE, close);
+    await refuseIfLocked(holding(), null, close);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['closed', holding(), OTHER],
+    ['locked', holding({ vault: { isUnlocked: () => false } }), MINE],
+    ['open on another device', holding({ lockReason: 'open_elsewhere' }), MINE],
+    ['another kind of vault', holding({ kind: 'team' }), MINE],
+  ])('is closed and refused when the vault is %s', async (_how, state, vault) => {
+    const close = vi.fn();
+    await expect(refuseIfLocked(state, vault, close)).rejects.toThrow('locked while this was connecting');
+    expect(close).toHaveBeenCalledOnce();
+  });
+});
 
 describe('which sessions a lock closes', () => {
   it('locking a personal vault while others stay open closes only the sessions recorded against it', () => {

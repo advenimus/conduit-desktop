@@ -19,8 +19,9 @@ vi.mock('../../services/state.js', () => ({
 vi.mock('../../services/local-network.js', () => ({ getLocalNetworkStatus: vi.fn() }));
 vi.mock('../../services/env-config.js', () => ({ getDataDir: () => dataDir.current }));
 
-import { readSettings, writeSettings } from '../settings.js';
-import { readAll, writeAll } from '../ui-state.js';
+import { ipcMain } from 'electron';
+import { readSettings, updateRecentVaults, writeSettings } from '../settings.js';
+import { readAll, registerUiStateHandlers, saveValue, writeAll } from '../ui-state.js';
 
 const inData = (name: string) => path.join(dataDir.current, name);
 const failure = (code: string) => Object.assign(new Error(code), { code });
@@ -92,5 +93,85 @@ describe.each(FILES)('$name', ({ name, save, read }) => {
     save('light');
     expect(read()).toBe('light');
     expect(fs.readdirSync(dataDir.current)).toEqual([name]);
+  });
+});
+
+describe('a ui-state.json that is damaged', () => {
+  const FILE = 'ui-state.json';
+  const COPY = `${FILE}.damaged`;
+  const DAMAGED = '{"vault-panel":{"addressOnRight":fal';
+
+  function handler(channel: string) {
+    registerUiStateHandlers();
+    const found = vi.mocked(ipcMain.handle).mock.calls.filter(([name]) => name === channel).pop();
+    return found![1] as (event: unknown, args: object) => Promise<unknown>;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it.each([DAMAGED, '', '[]', 'null'])('is not taken for one without a choice: %j', async (text) => {
+    fs.writeFileSync(inData(FILE), text);
+    await expect(handler('ui_state_get')({}, { key: 'vault-panel' })).rejects.toThrow();
+  });
+
+  it('answers null for a value that was never saved, and when there is no file yet', async () => {
+    const get = handler('ui_state_get');
+    expect(await get({}, { key: 'vault-panel' })).toBeNull();
+    saveValue('other', 1);
+    expect(await get({}, { key: 'vault-panel' })).toBeNull();
+  });
+
+  it('is kept beside the new one when something is saved', () => {
+    fs.writeFileSync(inData(FILE), DAMAGED);
+    saveValue('window-bounds', { width: 900 });
+    expect(readAll()).toEqual({ 'window-bounds': { width: 900 } });
+    expect(fs.readFileSync(inData(COPY), 'utf-8')).toBe(DAMAGED);
+    saveValue('favorites-filter', true);
+    expect(readAll()).toEqual({ 'window-bounds': { width: 900 }, 'favorites-filter': true });
+  });
+
+  it('is not written over when no copy of it can be made', () => {
+    fs.writeFileSync(inData(FILE), DAMAGED);
+    vi.spyOn(fs, 'copyFileSync').mockImplementation(() => {
+      throw failure('EACCES');
+    });
+    expect(() => saveValue('favorites-filter', true)).toThrow('EACCES');
+    expect(fs.readFileSync(inData(FILE), 'utf-8')).toBe(DAMAGED);
+  });
+});
+
+describe('a settings.json that is damaged', () => {
+  const FILE = 'settings.json';
+  const COPY = `${FILE}.damaged`;
+  const DAMAGED = '{"theme":"dark","icon_pack":"tabler","session_defaults_terminal":{"fontFam';
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  it.each([DAMAGED, '', '[]', 'null'])('is kept beside the new one when something is saved: %j', (text) => {
+    fs.writeFileSync(inData(FILE), text);
+    updateRecentVaults('/vaults/work.conduit');
+    expect(fs.readFileSync(inData(COPY), 'utf-8')).toBe(text);
+    expect(readSettings().recent_vaults).toEqual(['/vaults/work.conduit']);
+    writeSettings({ ...readSettings(), theme: 'light' });
+    expect(fs.readFileSync(inData(COPY), 'utf-8')).toBe(text);
+  });
+
+  it('is not written over when no copy of it can be made', () => {
+    fs.writeFileSync(inData(FILE), DAMAGED);
+    vi.spyOn(fs, 'copyFileSync').mockImplementation(() => {
+      throw failure('EACCES');
+    });
+    expect(() => updateRecentVaults('/vaults/work.conduit')).toThrow('EACCES');
+    expect(fs.readFileSync(inData(FILE), 'utf-8')).toBe(DAMAGED);
+  });
+
+  it('gets no copy when it is whole, or when there is none yet', () => {
+    updateRecentVaults('/vaults/work.conduit');
+    updateRecentVaults('/vaults/home.conduit');
+    expect(fs.readdirSync(dataDir.current)).toEqual([FILE]);
   });
 });

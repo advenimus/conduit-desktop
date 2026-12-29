@@ -63,4 +63,19 @@ describe("SettingsNav on NavList (spec 3.12, 4.7, B2)", () => {
     expect(nav().querySelectorAll("[data-selected]")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Backup" })).toHaveAttribute("data-selected");
   });
+
+  it("brings the current page's row into view when a page is opened by a link", () => {
+    const shown: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.textContent ?? "");
+    };
+    try {
+      const { rerender } = render(<SettingsNav activeTab="account" onTabChange={vi.fn()} />);
+      rerender(<SettingsNav activeTab="security" onTabChange={vi.fn()} />);
+      expect(shown).toEqual(["Account", "Security"]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });

@@ -3,8 +3,9 @@ import type { CredentialDto } from "../../types/credential";
 import { useEntryTotp } from "../../lib/entryTotp";
 import { copyInMain, type EntrySecretField } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
-import { IconButton } from "../ui";
-import TotpCountdown from "./TotpCountdown";
+import { CountdownRing, EmptyState, Fact, FactList, IconButton } from "@conduit/design-system";
+import EntryTypeChip from "../entries/EntryTypeChip";
+import { loginChip, tipIfLong } from "./pickerCredential";
 
 interface PickerCredentialDetailProps {
   credential: CredentialDto;
@@ -62,49 +63,49 @@ export default function PickerCredentialDetail({ credential, vaultId, onBack }: 
 
   return (
     <div className="flex h-full flex-col">
-      {/* Back header */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-divider px-3 py-2">
-        <IconButton icon="chevronLeft" label="Back" onClick={onBack} />
-        <span className="truncate text-body font-semibold text-ink">{credential.name}</span>
+      <div className="flex shrink-0 items-center gap-2 px-3 py-2.5">
+        <IconButton icon="chevronLeft" label="Back" onClick={onBack} className="-ml-2.5" />
+        <EntryTypeChip entry={loginChip(credential)} />
+        <span className="min-w-0 truncate text-body font-semibold text-ink" title={tipIfLong(credential.name)}>{credential.name}</span>
       </div>
 
-      {/* Fields */}
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
-        {rows.map((f) => (
-          <div key={f.field}>
-            <div className="mb-1 text-meta font-semibold text-ink-secondary">{f.label}</div>
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
+      {rows.length === 0 ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-12">
+          <EmptyState icon="key" title="No fields to display" description="This login has nothing saved to copy." />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pt-1.5 pr-1 pb-4 pl-3 [scrollbar-gutter:stable]">
+          <FactList layout="above">
+            {rows.map((f) => (
+              <Fact
+                key={f.field}
+                label={f.label}
+                mono
+                actions={
+                  <IconButton
+                    size="sm"
+                    icon={copiedField === f.field ? "check" : "copy"}
+                    label="Copy"
+                    tone={copiedField === f.field ? "success" : "default"}
+                    onClick={() => void copy(f)}
+                  />
+                }
+              >
                 {f.totp && totp ? (
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-title tabular-nums text-ink">{formatTotpCode(totp.code)}</span>
-                    <TotpCountdown remaining={totp.remainingSeconds} period={totp.period} />
-                  </div>
+                  <span className="flex items-center gap-2">
+                    {formatTotpCode(totp.code)}
+                    <CountdownRing label="Time left for this code" remaining={totp.remainingSeconds} period={totp.period} showSeconds />
+                  </span>
                 ) : f.secret ? (
-                  <span className="font-mono text-body text-ink">{MASK}</span>
+                  <span>{MASK}</span>
                 ) : (
-                  <span className="break-all font-mono text-body text-ink">{f.value}</span>
+                  f.value
                 )}
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <IconButton
-                  icon={copiedField === f.field ? "check" : "copy"}
-                  label="Copy"
-                  tone={copiedField === f.field ? "inherit" : "default"}
-                  className={copiedField === f.field ? "text-success" : undefined}
-                  onClick={() => void copy(f)}
-                />
-              </div>
-            </div>
-          </div>
-        ))}
-
-        {rows.length === 0 && (
-          <div className="flex h-32 items-center justify-center text-body text-ink-muted">
-            No fields to display
-          </div>
-        )}
-      </div>
+              </Fact>
+            ))}
+          </FactList>
+        </div>
+      )}
     </div>
   );
 }

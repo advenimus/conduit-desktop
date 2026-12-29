@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Dialog, type DialogTone, type IconSource } from "../ui";
+import { Button, Dialog, type DialogTone, type IconSource } from "@conduit/design-system";
 
 export type { DialogTone };
 
@@ -44,9 +44,10 @@ export default function SyncDialogFrame({ icon, title, tone = "info", width = 44
   );
 }
 
-type DialogButtonVariant = "primary" | "default" | "danger";
+/** "quiet" has no edge; "quiet-danger" is a delete that asks first. */
+type DialogButtonVariant = "primary" | "default" | "danger" | "quiet" | "quiet-danger";
 
-const BUTTON_VARIANT = { primary: "primary", default: "secondary", danger: "danger" } as const;
+const BUTTON_VARIANT = { primary: "primary", default: "secondary", danger: "danger", quiet: "ghost", "quiet-danger": "ghost-danger" } as const;
 
 interface DialogButtonProps {
   children: ReactNode;

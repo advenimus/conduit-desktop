@@ -4,7 +4,7 @@ import type { SettingsVault } from "../vaults/settingsVault";
 import { AUTO_UNLOCK_SHORT_WARNING, toastAutoUnlockOff, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
 import AutoUnlockWarningDialog from "../../vault/AutoUnlockWarningDialog";
-import { Button, Callout, SettingsRow, Switch } from "../../ui";
+import { Button, Callout, SettingsRow, Switch } from "@conduit/design-system";
 import { HINT } from "../settings-styles";
 
 interface AutoUnlockSettingProps {
@@ -77,7 +77,8 @@ export default function AutoUnlockSetting({ vault }: AutoUnlockSettingProps) {
     return (
       <SettingsRow
         title={TITLE}
-        description={on ? `${name} opens without the master password when Conduit starts` : `Open ${name} without the master password when Conduit starts`}
+        wide
+        description={on ? `${name} opens without the master password when Conduit starts.` : `Open ${name} without the master password when Conduit starts.`}
         toggle={<Switch checked={on} onChange={(next) => (next ? setShowWarning(true) : void turnOff(name, path))} disabled={busy} label={TITLE} />}
       >
         {(error || on) && (

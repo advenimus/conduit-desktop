@@ -5,6 +5,7 @@ import { resetHomeSettings } from "../useHomeSettings";
 import { dashboardApi } from "../../../../lib/dashboardApi";
 import { toast } from "../../../common/Toast";
 import { seedHomeStores } from "./homeTestStores";
+import { withFocusFrom } from "../../../../../design-system/test/keyboardFocus";
 
 const invoke = vi.hoisted(() => {
   const fn = vi.fn(async (_channel: string, _args?: unknown): Promise<unknown> => null);
@@ -48,9 +49,10 @@ describe("CustomizeMenu", () => {
     expect(within(p).getByText("Needs attention", { selector: "p" })).toBeInTheDocument();
     const boxes = within(p).getAllByRole("checkbox");
     expect(boxes.map((b) => b.closest("label")!.textContent)).toEqual([
-      "Recently connected",
-      "Favorites",
       "Needs attention",
+      "Open now",
+      "Favorites",
+      "Recently connected",
       "Agent activity",
       "Agent learnings",
     ]);
@@ -61,6 +63,18 @@ describe("CustomizeMenu", () => {
     const backups = within(p).getByLabelText("Warn about backups older than") as HTMLSelectElement;
     expect([...backups.options].map((o) => o.text)).toEqual(["3 days", "7 days", "14 days", "30 days"]);
     expect(backups.value).toBe("7");
+  });
+
+  it("takes the keyboard into the panel, and leaves the focus alone for the pointer", () => {
+    render(<CustomizeMenu onHistoryCleared={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "Customize" });
+    button.focus();
+    withFocusFrom("keyboard", () => void fireEvent.click(button));
+    expect(screen.getByRole("checkbox", { name: "Needs attention" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(button).toHaveFocus();
+    withFocusFrom("pointer", () => void fireEvent.click(button));
+    expect(button).toHaveFocus();
   });
 
   it("saves each change at once through ui_state_set", async () => {

@@ -1,6 +1,5 @@
 import type { Question } from "../ai/ApprovalQuestionBody";
-import ApprovalCard from "./ApprovalCard";
-import { titleOf } from "./QuestionForm";
+import ApprovalCard, { titleOf } from "./ApprovalCard";
 
 export { titleOf };
 

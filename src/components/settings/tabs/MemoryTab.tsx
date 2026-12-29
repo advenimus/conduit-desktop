@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { SettingsRow, Spinner, Switch, Callout } from "../../ui";
+import { SettingsRow, Spinner, Switch, Callout } from "@conduit/design-system";
 import { useMemorySettings, type OverviewVault } from "../../../lib/memorySettings";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useTeamStore } from "../../../stores/teamStore";
 import { panelVaults } from "../../vault-panel/panel-vaults";
 import { unlockSection } from "../../vault-panel/useVaultSections";
-import { HINT } from "../settings-styles";
+import { SettingsEmpty, SettingsSheet } from "../SettingsSection";
 import MemoryHomePicker from "../memory/MemoryHomePicker";
 import MemoryReviewList from "../memory/MemoryReviewList";
 import MemoryVaultGroup, { LockedMemoryGroup } from "../memory/MemoryVaultGroup";
@@ -33,7 +33,7 @@ export default function MemoryTab() {
 
   return (
     <div data-cv-memory-tab="" className="space-y-6">
-      <div>
+      <SettingsSheet>
         <SettingsRow
           data-cv-memory-switch=""
           title="Use memory"
@@ -41,13 +41,21 @@ export default function MemoryTab() {
           toggle={<Switch checked={settings?.useMemory ?? true} disabled={settings === null} onChange={(on) => void memory.setUseMemory(on)} />}
         />
         {settings && <MemoryHomePicker home={settings.home} onChange={(id) => void memory.setHome(id)} />}
-      </div>
+      </SettingsSheet>
       {overview && <MemoryReviewList vaults={overview.vaults} api={memory} />}
       {memory.failed && overview === null && <Callout tone="danger">Memories could not be read. Close Settings and open it again.</Callout>}
-      {!memory.failed && overview === null && <Spinner />}
+      {!memory.failed && overview === null && (
+        <div className="flex justify-center py-4">
+          <Spinner />
+        </div>
+      )}
       {overview && (
         <div className="space-y-6">
-          {sections.length === 0 && <p className={HINT}>Open a vault to see its memories.</p>}
+          {sections.length === 0 && (
+            <SettingsSheet>
+              <SettingsEmpty title="Open a vault to see its memories." />
+            </SettingsSheet>
+          )}
           {sections.map((section) => {
             const group = section.state === "open" ? groupOf(section.vaultId) : undefined;
             if (group && !group.locked) return <MemoryVaultGroup key={section.key} vault={group} api={memory} moveTargets={overview.moveTargets} />;

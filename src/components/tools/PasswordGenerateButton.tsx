@@ -1,6 +1,6 @@
 import { useState } from "react";
 import PasswordGeneratorDialog from "./PasswordGeneratorDialog";
-import { IconButton } from "../ui";
+import { IconButton } from "@conduit/design-system";
 
 interface PasswordGenerateButtonProps {
   onPasswordGenerated: (password: string) => void;

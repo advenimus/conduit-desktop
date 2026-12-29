@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, IconSlot, InlineNote } from "../ui";
+import { Button, IconSlot, InlineNote } from "@conduit/design-system";
 import type { ChatMessage } from "../../lib/chatEvents";
 import { openedSessionId } from "../../lib/chatSessions";
 import { endSession } from "../../lib/showSession";
@@ -33,10 +33,10 @@ function StillOpen({ sessions }: { sessions: readonly OpenSession[] }) {
     <div className="flex flex-col pl-6">
       <span className="text-meta text-ink-muted">Opened in this part and still open</span>
       {sessions.map((session) => (
-        <div key={session.sessionId} data-cv-hidden-session={session.sessionId} className="flex h-7 items-center gap-2 text-body">
+        <div key={session.sessionId} data-cv-hidden-session={session.sessionId} className="flex h-row items-center gap-2 text-body">
           <IconSlot icon="terminal" className="shrink-0 text-ink-muted" />
           <span className="min-w-0 flex-1 truncate text-ink-secondary">{session.name}</span>
-          <Button size="sm" variant="ghost" icon="close" onClick={() => void close(session)}>Close</Button>
+          <Button size="sm" variant="ghost" icon="close" className="-mr-2" onClick={() => void close(session)}>Close</Button>
         </div>
       ))}
     </div>
@@ -65,7 +65,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
       <InlineNote
         icon="rewind"
         action={
-          <Button size="sm" variant="ghost" icon={shown ? "eyeOff" : "eye"} aria-expanded={shown} onClick={() => setShown(!shown)}>
+          <Button size="sm" variant="ghost" icon={shown ? "eyeOff" : "eye"} className="-mr-2" aria-expanded={shown} onClick={() => setShown(!shown)}>
             {shown ? "Hide it" : "Show hidden part"}
           </Button>
         }
@@ -74,7 +74,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
       </InlineNote>
       <StillOpen sessions={stillOpen} />
       {shown && (
-        <div data-cv-chat-hidden="" className="ml-2 flex flex-col gap-3 border-l border-divider py-1 pl-4">
+        <div data-cv-chat-hidden="" className="ml-2 flex flex-col gap-4 border-l border-line py-1 pl-3.75">
           <InlineNote
             icon="history"
             size="sm"
@@ -88,7 +88,7 @@ export default function ChatHiddenPart({ part, children, onSwitchBack, busy }: P
           >
             Hidden part, from before the {part.how === "rewound" ? "rewind" : "switch"}. Read only.
           </InlineNote>
-          <div className="opacity-80">{children}</div>
+          {children}
         </div>
       )}
     </div>

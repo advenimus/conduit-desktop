@@ -12,6 +12,8 @@ const RECORDABLE: ReadonlySet<string> = new Set<HistoryProtocol>(["ssh", "rdp", 
 
 interface Tracked {
   readonly entryId: string;
+  /** The vault the entry is in, which need not be the one in front. */
+  readonly vaultId: string | undefined;
   readonly protocol: HistoryProtocol;
   /** null: no vault was open at start, so the end is skipped. */
   rowId: Promise<string | null>;
@@ -44,8 +46,8 @@ export interface SessionSource {
   subscribe(listener: (state: { sessions: SessionList }, prev: { sessions: SessionList }) => void): () => void;
 }
 
-function startRow({ api, ready }: Recorder, entryId: string, protocol: HistoryProtocol): Promise<string | null> {
-  return ready.then(() => api.historyStart({ entryId, protocol })).then(
+function startRow({ api, ready }: Recorder, { entryId, vaultId, protocol }: Pick<Tracked, "entryId" | "vaultId" | "protocol">): Promise<string | null> {
+  return ready.then(() => api.historyStart({ entryId, protocol }, vaultId)).then(
     (res) => res?.id ?? null,
     (err: unknown) => {
       console.warn("[history] connection_history_start failed", err instanceof Error ? err.message : err);
@@ -64,10 +66,10 @@ function endRow({ api }: Recorder, t: Tracked, outcome: HistoryEndOutcome): void
 }
 
 function track(rec: Recorder, s: RecordableSession): Tracked {
+  const of = { entryId: s.entryId, vaultId: s.vaultId ?? undefined, protocol: s.type };
   return {
-    entryId: s.entryId,
-    protocol: s.type,
-    rowId: startRow(rec, s.entryId, s.type),
+    ...of,
+    rowId: startRow(rec, of),
     reachedConnected: s.status === "connected",
     lastStatus: s.status,
   };
@@ -77,7 +79,7 @@ function track(rec: Recorder, s: RecordableSession): Tracked {
 function applyStatus(rec: Recorder, t: Tracked, s: RecordableSession): boolean {
   if (t.lastStatus === "connected" && s.status === "connecting") {
     endRow(rec, t, "closed");
-    t.rowId = startRow(rec, t.entryId, t.protocol);
+    t.rowId = startRow(rec, t);
     t.reachedConnected = false;
   }
   if (s.status === "connected") t.reachedConnected = true;
@@ -99,7 +101,7 @@ function recordChange(rec: Recorder, tracked: Map<string, Tracked>, sessions: Se
   const fresh = [...current.values()].filter((s) => !tracked.has(s.id) && !prevIds.has(s.id));
   for (const [id, t] of [...tracked]) {
     if (current.has(id)) continue;
-    const i = fresh.findIndex((s) => s.entryId === t.entryId && s.type === t.protocol);
+    const i = fresh.findIndex((s) => s.entryId === t.entryId && (s.vaultId ?? undefined) === t.vaultId && s.type === t.protocol);
     if (i === -1) {
       // Rule 6: removed.
       endRow(rec, t, "closed");

@@ -127,3 +127,36 @@ describe("ChangePasswordDialog: errors (B8, B31)", () => {
     expect(panel().querySelector("form [data-cv-error]")).toHaveTextContent("Failed to change password");
   });
 });
+
+describe("ChangePasswordDialog: its fields", () => {
+  const input = (placeholder: string) => screen.getByPlaceholderText(placeholder);
+
+  it("names each password field by its label alone", () => {
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
+    expect(input("Enter current password")).toHaveAccessibleName("Current password");
+    expect(input("Enter new password")).toHaveAccessibleName("New password");
+    expect(input("Confirm new password")).toHaveAccessibleName("Confirm new password");
+  });
+
+  it("marks a short or different new password on its own field", () => {
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
+    fireEvent.change(input("Enter new password"), { target: { value: "short" } });
+    fireEvent.change(input("Confirm new password"), { target: { value: "other" } });
+    expect(input("Enter new password")).toHaveAttribute("aria-invalid", "true");
+    expect(input("Enter new password")).toHaveAccessibleDescription("Password must be at least 8 characters");
+    expect(input("Confirm new password")).toHaveAccessibleDescription("Passwords do not match");
+    expect(input("Enter current password")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("puts a wrong current password on its field, once, until it is typed again", async () => {
+    invoke.mockRejectedValue(new Error("Current password is incorrect"));
+    render(<ChangePasswordDialog vaultId="L" onClose={vi.fn()} />);
+    fill("old-password-1", "new-password-1");
+    await submit();
+    expect(input("Enter current password")).toHaveAccessibleDescription("Current password is incorrect");
+    expect(input("Enter current password")).toHaveFocus();
+    expect(screen.getAllByText("Current password is incorrect")).toHaveLength(1);
+    fireEvent.change(input("Enter current password"), { target: { value: "again" } });
+    expect(input("Enter current password")).not.toHaveAttribute("aria-invalid");
+  });
+});

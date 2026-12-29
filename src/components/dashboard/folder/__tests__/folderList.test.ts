@@ -62,11 +62,11 @@ describe("collectFolderItems", () => {
 });
 
 describe("rowDescriptionParts", () => {
-  it("joins the host of connection types and the sub-folder path", () => {
+  it("gives the address the tree and Home show, and the sub-folder path", () => {
     const list = items();
     expect(rowDescriptionParts(byId(list, "w1"))).toEqual({ host: "web01.example.com", where: null });
     expect(rowDescriptionParts(byId(list, "w2"))).toEqual({ host: "web02.example.com", where: "in Web" });
-    expect(rowDescriptionParts(byId(list, "e1"))).toEqual({ host: "https://lb.example.com", where: "in Web / Edge" });
+    expect(rowDescriptionParts(byId(list, "e1"))).toEqual({ host: "lb.example.com", where: "in Web / Edge" });
     expect(rowDescriptionParts(byId(list, "cred"))).toEqual({ host: null, where: "in Web" });
     expect(rowDescriptionParts(byId(list, "doc"))).toEqual({ host: null, where: null });
   });

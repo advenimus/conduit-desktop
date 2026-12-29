@@ -130,6 +130,15 @@ describe('compareInventory: menus', () => {
     expect(inv.compareInventory(menu('m', PLUS), menu('m', sub)).ok).toBe(false);
   });
 
+  it('expects a change made on purpose, and fails when the menu does not show it', () => {
+    const before = menu('m', [{ kind: 'separator' }, { kind: 'item', label: 'Delete 2 items' }]);
+    const after = menu('m', [{ kind: 'header', label: '2 items selected' }, { kind: 'item', label: 'Delete 2 items' }]);
+    const deltas = [{ screen: 'm', reason: 'says how many', changes: [{ remove: [{ kind: 'separator' }], insert: [{ kind: 'header', label: '2 items selected' }] }] }];
+    expect(inv.compareInventory(before, after).ok).toBe(false);
+    expect(inv.compareInventory(before, after, deltas).ok).toBe(true);
+    expect(inv.compareInventory(before, before, deltas).ok).toBe(false);
+  });
+
   it('compares accelerators of the application menu', () => {
     const app: MenuEntry[] = [{ kind: 'submenu', label: 'File', children: [{ kind: 'item', label: 'Open Vault...', accelerator: 'CmdOrCtrl+O' }] }];
     const changed: MenuEntry[] = [{ kind: 'submenu', label: 'File', children: [{ kind: 'item', label: 'Open Vault...', accelerator: 'CmdOrCtrl+P' }] }];
@@ -685,7 +694,7 @@ describe('app windows and web sessions', () => {
     expect(capture.windowRole(`${DEV}/?view=main#x`, DEV)).toBe('main');
     expect(capture.windowRole(`${DEV}/overlay.html`, DEV)).toBe('overlay');
     expect(capture.windowRole(`${DEV}/picker.html`, DEV)).toBe('picker');
-    expect(capture.windowRole(`${DEV}/gallery.html`, DEV)).toBe('other');
+    expect(capture.windowRole(`${DEV}/another-page.html`, DEV)).toBe('other');
     expect(capture.windowRole('data:text/html;charset=utf-8,<menu>', DEV)).toBe('menu');
     expect(capture.windowRole('http://127.0.0.1:54803/', DEV)).toBe('other');
     expect(capture.windowRole('http://localhost:547980/', DEV)).toBe('other');

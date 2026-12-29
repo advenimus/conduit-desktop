@@ -1,6 +1,5 @@
-import { AlertTriangleIcon, CloudOffIcon, DevicesIcon, LoaderIcon, WifiOffIcon } from "../../lib/icons";
-import type { IconComponent } from "../../lib/icons";
-import { Spinner, Tag } from "../ui";
+import { AlertTriangleIcon, CloudOffIcon, DevicesIcon, LoaderIcon, WifiOffIcon, type IconComponent } from "@conduit/design-system/icons";
+import { Button, IconButton, Spinner, Tag, cx } from "@conduit/design-system";
 import { useSyncStore } from "../../stores/syncStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { activeStatus } from "../../stores/sync-reducers";
@@ -8,12 +7,14 @@ import type { SyncStatus } from "../../types/sync";
 import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
 import { statusDetail, statusLabel, statusTone, type StatusTone } from "./sync-copy";
 
+const QUIET = "text-ink-muted";
+
 const TONE_CLASS: Readonly<Record<StatusTone, string>> = {
-  ok: "text-ink-muted",
-  busy: "text-ink-muted",
+  ok: QUIET,
+  busy: QUIET,
   warn: "text-warning",
   error: "text-danger",
-  off: "text-ink-muted",
+  off: QUIET,
 };
 
 function iconFor(status: SyncStatus, killSwitch: boolean): IconComponent {
@@ -23,6 +24,9 @@ function iconFor(status: SyncStatus, killSwitch: boolean): IconComponent {
   if (status.kind === "up-to-date") return DevicesIcon;
   return AlertTriangleIcon;
 }
+
+/** The icon button's drawing while a sync runs. */
+const TurningIcon: IconComponent = () => <Spinner />;
 
 function openSyncSettings(): void {
   document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "sync" } }));
@@ -40,30 +44,31 @@ export default function PersonalSyncIndicator() {
   const Icon = iconFor(status, killSwitch);
   const label = statusLabel(status, killSwitch);
   const detail = statusDetail(status);
-  const spinning = Icon === LoaderIcon;
   const review = status.conflictCount;
+  const tone = TONE_CLASS[statusTone(status, killSwitch)];
 
   return (
     <div className="flex items-center gap-0.5">
-      <button
-        type="button"
-        onClick={openSyncSettings}
-        className={`inline-flex size-toolbar shrink-0 items-center justify-center rounded-md transition-colors hover:bg-toolbar-hover ${TONE_CLASS[statusTone(status, killSwitch)]}`}
-        title={`${vaultName ? `${vaultName}: ` : ""}${detail ? `${label}. ${detail}` : label}`}
-        aria-label={vaultName ? `Sync for ${vaultName}: ${label}` : `Sync: ${label}`}
-      >
-        {spinning ? <Spinner /> : <Icon size={16} />}
-      </button>
+      {/* The wrapper carries the warning or error color; a quiet one is the button's own. */}
+      <span className={cx("flex", tone)}>
+        <IconButton
+          icon={Icon === LoaderIcon ? TurningIcon : Icon}
+          tone={tone === QUIET ? "default" : "inherit"}
+          onClick={openSyncSettings}
+          title={`${vaultName ? `${vaultName}: ` : ""}${detail ? `${label}. ${detail}` : label}`}
+          label={vaultName ? `Sync for ${vaultName}: ${label}` : `Sync: ${label}`}
+        />
+      </span>
       {review > 0 && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => useSyncStore.getState().openView({ kind: "review", row: null })}
           data-cv-review-button
-          className="inline-flex shrink-0 rounded transition-opacity hover:opacity-80"
           title="Review changes from your other devices"
         >
-          <Tag tone="warning">{review} to review</Tag>
-        </button>
+          <Tag tone="warning" className="tabular-nums">{review} to review</Tag>
+        </Button>
       )}
     </div>
   );

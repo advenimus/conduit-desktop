@@ -65,7 +65,7 @@ describe("boot-inline.js", () => {
     expect(localStorage.getItem("conduit-platform-theme")).toBeNull();
     expect(localStorage.getItem("conduit-color-scheme")).toBe("modern");
     expect(localStorage.getItem("conduit-icon-pack")).toBe("phosphor");
-    expect(localStorage.getItem("conduit-appearance-version")).toBe("2");
+    expect(localStorage.getItem("conduit-appearance-version")).toBe("3");
   });
 
   it("sets no density and no counter-zoom (D-7, D-8)", () => {
@@ -85,12 +85,12 @@ describe("boot-inline.js", () => {
     expect(root.style.getPropertyValue("--c-boot-fg")).toBe("#6B6B6B");
   });
 
-  it("a fresh profile (empty storage) resolves the system mode, Modern and Lucide", () => {
+  it("a fresh profile (empty storage) resolves the system mode, the default scheme and Phosphor", () => {
     runBoot({ prefersDark: true, electron: { platform: "linux" } });
     expect(root.className).toBe("dark");
     expect(root.getAttribute("data-os")).toBe("linux");
     expect(localStorage.getItem("conduit-color-scheme")).toBe("modern");
-    expect(localStorage.getItem("conduit-icon-pack")).toBe("lucide");
+    expect(localStorage.getItem("conduit-icon-pack")).toBe("phosphor");
     expect(localStorage.getItem("conduit-theme")).toBe("system");
   });
 
@@ -104,16 +104,25 @@ describe("boot-inline.js", () => {
     expect(localStorage.getItem("conduit-icon-pack")).toBe("hugeicons");
   });
 
-  it("turns a stored codicons into Lucide and maps a retired scheme in a version-2 profile", () => {
+  it("turns a stored codicons into the default pack and maps a retired scheme in a version-2 profile", () => {
     runBoot({ storage: { "conduit-appearance-version": "2", "conduit-icon-pack": "codicons", "conduit-color-scheme": "ubuntu-yaru" } });
-    expect(localStorage.getItem("conduit-icon-pack")).toBe("lucide");
+    expect(localStorage.getItem("conduit-icon-pack")).toBe("phosphor");
     expect(root.getAttribute("data-scheme")).toBe("ember");
   });
 
-  it("keeps a newer appearance version instead of writing 2 over it", () => {
-    runBoot({ storage: { "conduit-appearance-version": "3", "conduit-color-scheme": "rose" } });
-    expect(root.getAttribute("data-scheme")).toBe("rose");
+  it("moves Lucide to Phosphor once, and leaves it alone when it was picked after the update", () => {
+    runBoot({ storage: { "conduit-appearance-version": "2", "conduit-icon-pack": "lucide", "conduit-color-scheme": "rose" } });
+    expect(localStorage.getItem("conduit-icon-pack")).toBe("phosphor");
     expect(localStorage.getItem("conduit-appearance-version")).toBe("3");
+    expect(root.getAttribute("data-scheme")).toBe("rose");
+    runBoot({ storage: { "conduit-appearance-version": "3", "conduit-icon-pack": "lucide" } });
+    expect(localStorage.getItem("conduit-icon-pack")).toBe("lucide");
+  });
+
+  it("keeps a newer appearance version instead of writing its own over it", () => {
+    runBoot({ storage: { "conduit-appearance-version": "4", "conduit-color-scheme": "rose" } });
+    expect(root.getAttribute("data-scheme")).toBe("rose");
+    expect(localStorage.getItem("conduit-appearance-version")).toBe("4");
   });
 
   it("falls back to the user agent for data-os", () => {
@@ -171,7 +180,7 @@ describe("conduitAppearanceBoot template", () => {
   it("replaces the marker once and refuses a page without it", () => {
     const html = `<head>${APPEARANCE_BOOT_MARKER}<style></style></head>`;
     expect(injectBootScript(html, "var x = 1;", "index.html")).toBe("<head><script>var x = 1;</script><style></style></head>");
-    expect(() => injectBootScript("<head></head>", "x", "gallery.html")).toThrow(/gallery\.html/);
+    expect(() => injectBootScript("<head></head>", "x", "picker.html")).toThrow(/picker\.html/);
   });
 });
 

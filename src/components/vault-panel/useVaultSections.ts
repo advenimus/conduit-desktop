@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useEntryStore } from "../../stores/entryStore";
 import { useTeamStore } from "../../stores/teamStore";
@@ -9,6 +9,7 @@ import { openVaultFile } from "../vault/open-vault-file";
 import { openTeamVault } from "../vault/open-team-vault";
 import { toast } from "../common/Toast";
 import { errorText } from "../../lib/errorText";
+import { onUnlockDismissed } from "../../lib/unlockDismissed";
 import { panelVaults, type PanelVault } from "./panel-vaults";
 
 const COLLAPSED_KEY = "conduit:vault-sections-collapsed";
@@ -39,6 +40,24 @@ export function bringToFront(vaultId: string): Promise<void> {
   const done = useVaultStore.getState().activateVault(vaultId).finally(() => activating.delete(vaultId));
   activating.set(vaultId, done);
   return done;
+}
+
+/** Picking a file to open or create takes the vault in front away. When the person then calls it off, that vault comes back. */
+export function useFrontComesBack(): void {
+  const front = useVaultStore((s) => s.activeVaultId);
+  const last = useRef(front);
+  useEffect(() => {
+    if (front !== null) last.current = front;
+  }, [front]);
+  useEffect(
+    () =>
+      onUnlockDismissed(() => {
+        const { activeVaultId, openVaults } = useVaultStore.getState();
+        const before = openVaults.find((v) => v.id === last.current && v.unlocked);
+        if (activeVaultId === null && before && !isUnreportedId(before.id)) void bringToFront(before.id);
+      }),
+    [],
+  );
 }
 
 /** A team vault's Vault settings: they show the vault in front, so this vault comes to front first. */

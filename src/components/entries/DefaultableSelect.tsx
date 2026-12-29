@@ -3,7 +3,7 @@
  * When "Default" is selected, the value is set to undefined (inherit from global defaults).
  */
 import type { ChangeEvent } from "react";
-import { Select, type SelectProps } from "../ui";
+import { Select } from "@conduit/design-system";
 
 interface DefaultableSelectProps<T extends string | number> {
   value: T | undefined;
@@ -12,8 +12,9 @@ interface DefaultableSelectProps<T extends string | number> {
   onChange: (value: T | undefined) => void;
   className?: string;
   id?: string;
-  width?: SelectProps["width"];
   "aria-label"?: string;
+  /** For options too long to be read whole in the closed select: the chosen one is its tooltip. */
+  titled?: boolean;
 }
 
 const SENTINEL = "__default__";
@@ -25,10 +26,12 @@ export default function DefaultableSelect<T extends string | number>({
   onChange,
   className,
   id,
-  width,
   "aria-label": ariaLabel,
+  titled = false,
 }: DefaultableSelectProps<T>) {
   const selectValue = value === undefined ? SENTINEL : String(value);
+
+  const chosen = value === undefined ? `Default (${defaultLabel})` : options.find((o) => o.value === value)?.label;
 
   const handleChange = (e: ChangeEvent<HTMLSelectElement>) => {
     if (e.target.value === SENTINEL) {
@@ -40,13 +43,16 @@ export default function DefaultableSelect<T extends string | number>({
   };
 
   return (
-    <Select id={id} width={width} value={selectValue} onChange={handleChange} className={className} aria-label={ariaLabel}>
-      <option value={SENTINEL}>Default ({defaultLabel})</option>
-      {options.map((opt) => (
-        <option key={String(opt.value)} value={String(opt.value)}>
-          {opt.label}
-        </option>
-      ))}
-    </Select>
+    // Wide enough for the longest of them, "Default (32-bit (true color))", and the same on every page.
+    <div className="w-60">
+      <Select id={id} value={selectValue} onChange={handleChange} className={className} aria-label={ariaLabel} title={titled ? chosen : undefined}>
+        <option value={SENTINEL}>Default ({defaultLabel})</option>
+        {options.map((opt) => (
+          <option key={String(opt.value)} value={String(opt.value)}>
+            {opt.label}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }

@@ -2,8 +2,8 @@ import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 
 export const FULL_SCREEN_CHANNEL = 'window-full-screen-changed';
 
-// Centers the window buttons in the renderer's 38px top bar (--c-tabstrip-h).
-const TRAFFIC_LIGHT_POSITION = Object.freeze({ x: 14, y: 12 });
+// Centers the window buttons in the renderer's 46px top bar (--c-tabstrip-h).
+const TRAFFIC_LIGHT_POSITION = Object.freeze({ x: 18, y: 16 });
 
 /** macOS draws the window buttons over the app's own top bar; other platforms keep their native frame. */
 export function titleBarOptions(platform: NodeJS.Platform): Partial<BrowserWindowConstructorOptions> {

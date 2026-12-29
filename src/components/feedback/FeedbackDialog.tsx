@@ -2,7 +2,7 @@ import { useState, useEffect, type KeyboardEvent } from "react";
 import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { useAuthStore } from "../../stores/authStore";
-import { Button, Callout, Checkbox, CodeBlock, Dialog, FIELD_LABEL_CLASS, FormField, TextInput, Textarea } from "../ui";
+import { Button, Callout, Checkbox, CodeBlock, Dialog, FIELD_LABEL_CLASS, FormField, TextInput, Textarea } from "@conduit/design-system";
 import ScreenshotPicker, { type ScreenshotEntry } from "./ScreenshotPicker";
 import { errorText } from "../../lib/errorText";
 
@@ -35,7 +35,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [screenshots, setScreenshots] = useState<ScreenshotEntry[]>([]);
-  const { isAuthenticated, authMode } = useAuthStore();
+  const { isAuthenticated, authMode, exitToSignIn } = useAuthStore();
   const signedIn = isAuthenticated && authMode === "authenticated";
 
   const isBug = type === "bug";
@@ -123,6 +123,11 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
     }
   };
 
+  const signIn = () => {
+    onClose();
+    exitToSignIn();
+  };
+
   return (
     <Dialog
       open
@@ -146,9 +151,12 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        {!signedIn && (
-          <Callout tone="warning">Sign in from the account menu to submit feedback.</Callout>
+      <div className="space-y-4">
+        {authMode === "cached" && <Callout tone="warning">You are working offline. Reconnect to submit feedback.</Callout>}
+        {!signedIn && authMode !== "cached" && (
+          <Callout wide tone="warning" actions={<Button size="sm" onClick={signIn}>Sign in</Button>}>
+            Sign in to submit feedback.
+          </Callout>
         )}
 
         <FormField label="Title">
@@ -171,7 +179,7 @@ export default function FeedbackDialog({ type, onClose }: FeedbackDialogProps) {
                 : "Describe your idea or suggestion..."
             }
             rows={5}
-            className="resize-none"
+            resizable={false}
             disabled={!signedIn}
           />
         </FormField>

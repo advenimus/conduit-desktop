@@ -1,8 +1,10 @@
+import { useState } from "react";
 import type { TabProps } from "../SettingsHelpers";
 import type { TerminalGlobalDefaults } from "../../../types/entry";
 import { HARDCODED_TERMINAL_DEFAULTS } from "../../../types/entry";
-import { Select, SettingsRow, Slider, Switch, TextInput } from "../../ui";
-import { CAPTION, HINT } from "../settings-styles";
+import { Select, SettingsRow, Slider, Switch, TextInput } from "@conduit/design-system";
+import { SettingsSheet } from "../SettingsSection";
+import { CAPTION } from "../settings-styles";
 import TerminalFontField from "./TerminalFontField";
 
 export default function SessionTerminalTab({ settings, setSettings }: TabProps) {
@@ -16,8 +18,7 @@ export default function SessionTerminalTab({ settings, setSettings }: TabProps) 
   };
 
   return (
-    <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for every terminal session, SSH included.</p>
+    <SettingsSheet>
       <SettingsRow
         title="Default shell"
         description="For new local terminals."
@@ -51,34 +52,62 @@ export default function SessionTerminalTab({ settings, setSettings }: TabProps) 
         />
       </SettingsRow>
 
-      <SettingsRow
-        title="Scrollback"
-        description="Lines kept in the history, from 100 to 100,000."
-        htmlFor="terminal-scrollback"
-        control={
-          <span className="block w-28">
-            <TextInput
-              id="terminal-scrollback"
-              type="number"
-              min={100}
-              max={100000}
-              step={100}
-              value={defaults.scrollback}
-              onChange={(e) => {
-                const val = parseInt(e.target.value);
-                if (!isNaN(val)) {
-                  updateTerminal({ scrollback: Math.max(100, Math.min(100000, val)) });
-                }
-              }}
-            />
-          </span>
-        }
-      />
+      <ScrollbackRow value={defaults.scrollback} onChange={(scrollback) => updateTerminal({ scrollback })} />
 
       <SettingsRow
         title="Cursor blink"
         toggle={<Switch checked={defaults.cursorBlink} onChange={(cursorBlink) => updateTerminal({ cursorBlink })} />}
       />
-    </div>
+    </SettingsSheet>
+  );
+}
+
+const LEAST = 100;
+const MOST = 100000;
+
+const clamp = (lines: number): number => Math.max(LEAST, Math.min(MOST, lines));
+
+/**
+ * The number of lines a terminal keeps. What is typed stays as typed until the field is left: held to
+ * the range at every key, the first digit of a new number would turn into 100 and the rest would follow it.
+ */
+function ScrollbackRow({ value, onChange }: { value: number; onChange: (lines: number) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+
+  const type = (text: string) => {
+    setTyped(text);
+    const lines = parseInt(text, 10);
+    if (lines >= LEAST && lines <= MOST) onChange(lines);
+  };
+
+  const leave = () => {
+    const lines = parseInt(typed ?? "", 10);
+    if (!Number.isNaN(lines)) onChange(clamp(lines));
+    setTyped(null);
+  };
+
+  return (
+    <SettingsRow
+      title="Scrollback"
+      description="Lines kept in the history, from 100 to 100,000."
+      htmlFor="terminal-scrollback"
+      control={
+        <span className="flex items-center gap-2">
+          <span className="block w-28">
+            <TextInput
+              id="terminal-scrollback"
+              type="number"
+              min={LEAST}
+              max={MOST}
+              step={100}
+              value={typed ?? value}
+              onChange={(e) => type(e.target.value)}
+              onBlur={leave}
+            />
+          </span>
+          <span className={CAPTION}>lines</span>
+        </span>
+      }
+    />
   );
 }

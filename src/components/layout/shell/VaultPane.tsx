@@ -15,7 +15,7 @@ export default function VaultPane({ vaults, accountFooter = false }: { vaults: R
       aria-label="Vaults"
       hidden={!open}
       data-cv-shell-vaults=""
-      className="relative flex shrink-0 flex-col border-l border-divider bg-sidebar"
+      className="relative flex shrink-0 flex-col border-l border-hairline bg-canvas"
       style={{ width }}
     >
       <div data-cv-shell-slot="" className="flex min-h-0 flex-1 flex-col">

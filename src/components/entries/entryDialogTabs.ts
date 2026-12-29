@@ -1,9 +1,18 @@
 import type { EntryType } from "../../types/entry";
 import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import {
-  DesktopIcon, DevicesIcon, InfoCircleIcon, KeyboardIcon, KeyIcon, NetworkIcon, PlayerPlayIcon, SettingsIcon, ShieldLockIcon, UserIcon
-} from "../../lib/icons";
-import type { IconComponent } from "../../lib/icons";
+  DesktopIcon,
+  DevicesIcon,
+  InfoCircleIcon,
+  KeyboardIcon,
+  KeyIcon,
+  NetworkIcon,
+  PlayerPlayIcon,
+  SettingsIcon,
+  ShieldIcon,
+  UserIcon,
+  type IconComponent,
+} from "@conduit/design-system/icons";
 
 export type EntryTabId =
   | "general"
@@ -70,7 +79,7 @@ export function getTabCategories(entryType: EntryType, credentialType?: string |
       tabs: [
         { id: "display", label: "Display", icon: DesktopIcon },
         { id: "resources", label: "Resources", icon: DevicesIcon },
-        { id: "security", label: "Security", icon: ShieldLockIcon },
+        { id: "security", label: "Security", icon: ShieldIcon },
         { id: "gateway", label: "Gateway", icon: NetworkIcon },
       ],
     });
@@ -79,7 +88,7 @@ export function getTabCategories(entryType: EntryType, credentialType?: string |
       label: "Connection",
       tabs: [
         { id: "autofill", label: "Autofill", icon: KeyboardIcon },
-        { id: "security", label: "Security", icon: ShieldLockIcon },
+        { id: "security", label: "Security", icon: ShieldIcon },
       ],
     });
   } else if (entryType === "command") {

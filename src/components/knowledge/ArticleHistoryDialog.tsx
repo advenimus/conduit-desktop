@@ -3,10 +3,11 @@ import { readHistory, type KbRevision } from "../../lib/kb";
 import type { EntryMeta } from "../../types/entry";
 import { formatRelativeTime } from "../dashboard/relativeTime";
 import { toast } from "../common/Toast";
-import { Button, Dialog } from "../ui";
+import { Button, Dialog, ListRow } from "@conduit/design-system";
 import DiffView from "./DiffView";
 import { contentOf } from "./kbUi";
 import { kbCall } from "./kbActions";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 const who = (r: KbRevision) => (r.author.kind === "agent" ? (r.author.name ?? "An AI agent") : r.author.device === "ios" ? "You (iPhone)" : "You");
 
@@ -45,22 +46,29 @@ export default function ArticleHistoryDialog({ entry, onClose }: { entry: EntryM
       }
     >
       <div className="flex min-h-80 gap-4">
-        <ul className="w-56 shrink-0 space-y-px overflow-y-auto">
+        <ul className="w-56 shrink-0 space-y-0.5 overflow-y-auto">
           {history.map((r, i) => (
             <li key={r.at}>
-              <button
-                type="button"
+              <ListRow
+                selected={selected?.at === r.at}
                 onClick={() => setSelected(r)}
-                className={`w-full rounded-md px-2 py-1.5 text-left transition-colors duration-100 ${selected?.at === r.at ? "bg-selected" : "hover:bg-hover"}`}
+                description={<span className="tabular-nums">{formatRelativeTime(r.at)}</span>}
+                detail={
+                  r.reason && (
+                    <span className="block truncate" onPointerEnter={titleWhenCut}>
+                      {r.reason}
+                    </span>
+                  )
+                }
               >
-                <span className="block text-body text-ink">{who(r)}{i === 0 ? " · current" : ""}</span>
-                <span className="block text-meta text-ink-muted">{formatRelativeTime(r.at)}</span>
-                {r.reason && <span className="block truncate text-meta text-ink-muted">{r.reason}</span>}
-              </button>
+                {who(r)}
+                {i === 0 ? " · current" : ""}
+              </ListRow>
             </li>
           ))}
         </ul>
-        <div className="min-w-0 flex-1">
+        {/* Level with the first version's name. */}
+        <div className="min-w-0 flex-1 pt-1.5">
           {selected ? (
             <>
               <p className="mb-2 text-meta text-ink-muted">Changes from this version to the current text</p>

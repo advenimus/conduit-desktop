@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { useEntryTotp } from "../../lib/entryTotp";
 import { useEntryStore } from "../../stores/entryStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { useOpenEntryIds } from "../../lib/openEntries";
 import { entryInfoSessionId } from "../../lib/dashboardSessions";
-import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
+import EntryTypeChip from "../entries/EntryTypeChip";
 import { toast } from "../common/Toast";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import PasswordHistoryDialog from "../vault/PasswordHistoryDialog";
@@ -13,13 +15,15 @@ import EntrySidePanel from "../knowledge/EntrySidePanel";
 import EntryMigrationBanner from "../knowledge/EntryMigrationBanner";
 import { withoutRepeatedTitle } from "../knowledge/kbUi";
 import type { EntryDetail, ResolvedCredential } from "../../types/entry";
-import { Button, cx, IconButton, PageHeader, Tag } from "../ui";
-import { DetailRow, TotpCountdown } from "./EntryDetailParts";
+import { Button, CountdownRing, cx, FactList, IconButton, PageHeader, Tag } from "@conduit/design-system";
+import { DetailRow } from "./EntryDetailParts";
+import { PAGE_COLUMN, PAGE_HEAD } from "./pageLayout";
 import { errorText } from "../../lib/errorText";
 import ReachabilityRow from "./entry/ReachabilityRow";
 import ConnectionHistorySection from "./entry/ConnectionHistorySection";
 import { isCheckable } from "./reachability/reachabilityTarget";
 import { typeLabel } from "./home/entryDisplay";
+import { titleWhenCut } from "../../lib/cutTitle";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import { copyEntryPassword, copyEntrySecret } from "../../lib/entryLogin";
 
@@ -56,6 +60,16 @@ function formatRelativeDate(dateStr: string): string {
   return `${formatted} (${years}y ago)`;
 }
 
+/** The details: under the head in a narrow pane, else the left column, which stays narrow enough to read a value and reach its button. */
+const DETAILS = cx(
+  "border-b border-hairline @lg:w-2/5 @lg:max-w-md @lg:min-w-64 @lg:shrink-0 @lg:overflow-y-auto @lg:border-r @lg:border-b-0",
+  // The scrollbar's 8px are always kept free and come out of the right padding, so the values end at one place with and without it.
+  "@lg:[scrollbar-gutter:stable] @lg:pr-2 @xl:pr-4",
+);
+
+/** What stands for a saved password: the window never holds it. */
+const HIDDEN = "\u2022".repeat(8);
+
 const PREVIEW_CHARS = 500;
 
 /** The start of a document, cut at PREVIEW_CHARS and at the box height; the whole text is one click away in the header. */
@@ -75,6 +89,7 @@ function DocumentPreview({ content: saved, name }: { content: string; name: stri
 export default function EntryDashboard({ entryId }: EntryDashboardProps) {
   const { entries, openEntry, updateEntry, getEntry, resolveCredential } = useEntryStore();
   const entry = entries.find((e) => e.id === entryId);
+  const sessionOpen = useOpenEntryIds(useVaultStore((s) => s.activeVaultId)).has(entryId);
 
   const [fullEntry, setFullEntry] = useState<EntryDetail | null>(null);
   const [credential, setCredential] = useState<ResolvedCredential | null>(null);
@@ -100,14 +115,11 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   if (!entry) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-editor">
+      <div className="flex-1 flex items-center justify-center bg-sheet">
         <p className="text-body text-ink-muted">Entry not found</p>
       </div>
     );
   }
-
-  const Icon = getEntryIcon(entry.entry_type, false, entry.icon);
-  const colorResult = getEntryColor(entry.entry_type, entry.color);
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
@@ -156,13 +168,14 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
 
   return (
     <>
-    <div className="flex-1 flex flex-col bg-editor overflow-hidden">
-      <div className="shrink-0 border-b border-divider px-6 py-5">
+    <div className="@container flex flex-1 flex-col overflow-hidden bg-sheet">
+      <div className={PAGE_HEAD}>
         <PageHeader
+          kind="entry"
+          leading={<EntryTypeChip entry={entry} size="lg" live={sessionOpen} />}
           title={
-            <span className="flex min-w-0 items-center gap-2">
-              <Icon size={20} className={cx("shrink-0", colorResult.className)} style={colorResult.style} />
-              <span className="truncate">{entry.name}</span>
+            <span className="block truncate" onPointerEnter={titleWhenCut}>
+              {entry.name}
             </span>
           }
           meta={typeLabel(entry.entry_type)}
@@ -173,8 +186,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
                   icon={entry.is_favorite ? "starFilled" : "star"}
                   label={entry.is_favorite ? "Remove from favorites" : "Add to favorites"}
                   onClick={handleToggleFavorite}
-                  tone={entry.is_favorite ? "inherit" : "default"}
-                  className={entry.is_favorite ? "text-favorite" : undefined}
+                  tone={entry.is_favorite ? "favorite" : "default"}
                 />
                 <IconButton icon="pencil" label="Edit entry" onClick={handleEdit} />
                 {isConnectionType && <IconButton icon="externalLink" label="Open in external app" onClick={handleOpenExternal} />}
@@ -193,85 +205,76 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
       <NotesSecurityBanners entry={entry} />
       <EntryMigrationBanner entry={entry} />
 
-      {/* Content area: details on the left, knowledge and notes on the right */}
-      <div className="flex-1 min-h-0 flex">
-        <div className="w-2/5 shrink-0 overflow-y-auto border-r border-divider px-6 py-4">
+      {/* Details on the left, knowledge and notes on the right; in a pane under 512px one under the other */}
+      <div className="min-h-0 flex-1 overflow-y-auto @lg:flex @lg:overflow-hidden">
+        <div className={cx(PAGE_COLUMN, DETAILS)}>
           {entry.entry_type === "document" && <DocumentPreview content={(entry.config as { content?: string })?.content ?? ""} name={entry.name} />}
 
-          <div>
+          <FactList layout="above">
             {entry.entry_type !== "document" && entry.host && (
-              <DetailRow
-                label="Host"
-                mono
-                value={`${entry.host}${entry.port ? `:${entry.port}` : ""}`}
-                actions={<IconButton size="sm" icon="copy" label="Copy host" onClick={() => copyToClipboard(entry.host!, "Host")} />}
-              />
+              <DetailRow label="Host" mono actions={<IconButton size="sm" icon="copy" label="Copy host" onClick={() => copyToClipboard(entry.host!, "Host")} />}>
+                {`${entry.host}${entry.port ? `:${entry.port}` : ""}`}
+              </DetailRow>
             )}
             {isCheckable(entry) && <ReachabilityRow entry={entry} />}
             {entry.entry_type !== "document" && displayUsername && (
-              <DetailRow
-                label="Username"
-                mono
-                value={displayUsername}
-                actions={<IconButton size="sm" icon="copy" label="Copy username" onClick={() => copyToClipboard(displayUsername, "Username")} />}
-              />
+              <DetailRow label="Username" mono actions={<IconButton size="sm" icon="copy" label="Copy username" onClick={() => copyToClipboard(displayUsername, "Username")} />}>
+                {displayUsername}
+              </DetailRow>
             )}
             {entry.entry_type !== "document" && hasPassword && (
               <DetailRow
                 label="Password"
                 mono
-                value={"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
                 actions={
                   <>
                     <IconButton size="sm" icon="copy" label="Copy password" onClick={() => void copyEntryPassword(entryId)} />
                     <IconButton size="sm" icon="history" label="Password history" onClick={() => setShowPasswordHistory(true)} />
                   </>
                 }
-              />
+              >
+                {HIDDEN}
+              </DetailRow>
             )}
             {totpResult && (
-              <DetailRow
-                label="One-time password"
-                value={
-                  <span className="flex items-center gap-2">
-                    <span className="font-mono tabular-nums">
-                      {totpResult.code.slice(0, Math.ceil(totpResult.code.length / 2))}
-                      {" "}
-                      {totpResult.code.slice(Math.ceil(totpResult.code.length / 2))}
-                    </span>
-                    <TotpCountdown remaining={totpResult.remainingSeconds} period={totpResult.period} />
-                    {totpIssuer && (
-                      <span className="text-meta text-ink-muted">
-                        {totpIssuer}{totpLabel ? ` (${totpLabel})` : ""}
-                      </span>
-                    )}
+              <DetailRow label="One-time password" actions={<IconButton size="sm" icon="copy" label="Copy code" onClick={() => void copyEntrySecret(entryId, "totp")} />}>
+                <span className="flex flex-wrap items-center gap-x-2">
+                  <span data-cv-totp-code="" className="font-mono">
+                    {totpResult.code.slice(0, Math.ceil(totpResult.code.length / 2))}
+                    {" "}
+                    {totpResult.code.slice(Math.ceil(totpResult.code.length / 2))}
                   </span>
-                }
-                actions={<IconButton size="sm" icon="copy" label="Copy code" onClick={() => void copyEntrySecret(entryId, "totp")} />}
-              />
+                  <CountdownRing label="Time left for this code" remaining={totpResult.remainingSeconds} period={totpResult.period} />
+                  {totpIssuer && (
+                    <span className="text-meta text-ink-muted">
+                      {totpIssuer}{totpLabel ? ` (${totpLabel})` : ""}
+                    </span>
+                  )}
+                </span>
+              </DetailRow>
             )}
-            {entry.entry_type !== "document" && entry.domain && <DetailRow label="Domain" mono value={entry.domain} />}
+            {entry.entry_type !== "document" && entry.domain && (
+              <DetailRow label="Domain" mono>
+                {entry.domain}
+              </DetailRow>
+            )}
             {entry.entry_type !== "document" && credential && credential.source !== "inline" && (
-              <DetailRow
-                label="Credential"
-                value={`${credential.source}${credential.source_entry_id ? " (entry)" : credential.source_folder_id ? " (folder)" : ""}`}
-              />
+              <DetailRow label="Credential">
+                {`${credential.source}${credential.source_entry_id ? " (entry)" : credential.source_folder_id ? " (folder)" : ""}`}
+              </DetailRow>
             )}
             {entry.tags.length > 0 && (
-              <DetailRow
-                label="Tags"
-                value={
-                  <span className="flex flex-wrap gap-1">
-                    {entry.tags.map((tag) => (
-                      <Tag key={tag}>{tag}</Tag>
-                    ))}
-                  </span>
-                }
-              />
+              <DetailRow label="Tags">
+                <span className="flex flex-wrap gap-1">
+                  {entry.tags.map((tag) => (
+                    <Tag key={tag}>{tag}</Tag>
+                  ))}
+                </span>
+              </DetailRow>
             )}
-            <DetailRow label="Created" value={formatRelativeDate(entry.created_at)} />
-            <DetailRow label="Modified" value={formatRelativeDate(entry.updated_at)} />
-          </div>
+            <DetailRow label="Created">{formatRelativeDate(entry.created_at)}</DetailRow>
+            <DetailRow label="Modified">{formatRelativeDate(entry.updated_at)}</DetailRow>
+          </FactList>
 
           {HISTORY_TYPES.has(entry.entry_type) && <ConnectionHistorySection entryId={entryId} />}
         </div>

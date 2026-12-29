@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { EntryMeta } from "../../../types/entry";
 import type { ReachabilityResult } from "../../../types/dashboard";
-import { Tag, Button, Spinner } from "../../ui";
+import { Tag, Button, Spinner } from "@conduit/design-system";
 import { DetailRow } from "../EntryDetailParts";
 import { formatRelativeTimeInSentence } from "../relativeTime";
 import { reachabilityHint, reachabilityText } from "../reachability/reachabilityCopy";
@@ -9,7 +9,6 @@ import { expectedPort } from "../reachability/reachabilityTarget";
 import { useReachability } from "../reachability/useReachability";
 
 const RELATIVE_TICK_MS = 30_000;
-
 
 function ResultLine({ result }: { result: ReachabilityResult }) {
   const [, setTick] = useState(0);
@@ -19,12 +18,14 @@ function ResultLine({ result }: { result: ReachabilityResult }) {
   }, []);
   const text = reachabilityText(result);
   return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      <Tag tone={text.tone} className="shrink-0 self-center">
+    // With less than 120px beside the word, what it means goes under it.
+    <span className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-0.5">
+      <Tag tone={text.tone} className="shrink-0">
         {text.badge}
       </Tag>
-      <span className="min-w-0">
-        {text.detail} {"·"} checked {formatRelativeTimeInSentence(result.checkedAt)}
+      <span className="min-w-0 flex-[1_1_7.5rem]">
+        <span className="block text-pretty">{text.detail}</span>
+        <span className="block text-meta text-ink-muted tabular-nums">Checked {formatRelativeTimeInSentence(result.checkedAt)}</span>
       </span>
     </span>
   );
@@ -38,7 +39,7 @@ export default function ReachabilityRow({ entry }: { entry: EntryMeta }) {
   const port = result?.port ?? expectedPort(entry);
 
   const value = (
-    <div data-cv-reachability="" className="flex items-center">
+    <div data-cv-reachability="" className="flex">
       {busy ? (
         <Spinner size={12} text="Checking..." />
       ) : result ? (
@@ -52,12 +53,16 @@ export default function ReachabilityRow({ entry }: { entry: EntryMeta }) {
   return (
     <DetailRow
       label="Reachable"
-      value={value}
       actions={
-        <Button size="sm" disabled={busy} title={port !== null ? reachabilityHint(port) : undefined} onClick={() => void check(entry.id)}>
-          {result ? "Check again" : "Check"}
-        </Button>
+        // The list lets an icon button reach 4px over the edge; a button with a line of its own ends on it.
+        <span className="mx-1 flex">
+          <Button size="sm" disabled={busy} title={port !== null ? reachabilityHint(port) : undefined} onClick={() => void check(entry.id)}>
+            {result ? "Check again" : "Check"}
+          </Button>
+        </span>
       }
-    />
+    >
+      {value}
+    </DetailRow>
   );
 }

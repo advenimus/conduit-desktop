@@ -17,8 +17,8 @@ const COPY: Readonly<Record<BiometricPlatform, QuickUnlockCopy>> = {
     name: "Touch ID",
     unavailable: "Touch ID is not available on this Mac.",
     unavailableHint: "Requires a Mac with Touch ID or an Apple Watch paired for unlock.",
-    enabledHint: "Unlock this vault with Touch ID or Apple Watch",
-    disabledHint: "Use Touch ID or Apple Watch to unlock this vault",
+    enabledHint: "Unlock this vault with Touch ID or Apple Watch.",
+    disabledHint: "Use Touch ID or Apple Watch to unlock this vault.",
     storageNote:
       "Your master password is stored encrypted in the system keychain. Touch ID or Apple Watch authentication is required to access it. You can always use your master password as a fallback.",
     setupOffer: "Unlock this vault faster next time with Touch ID, Apple Watch, or your system password.",
@@ -27,8 +27,8 @@ const COPY: Readonly<Record<BiometricPlatform, QuickUnlockCopy>> = {
     name: "Windows Hello",
     unavailable: "Windows Hello is not available on this computer.",
     unavailableHint: "Requires Windows 11 with Windows Hello set up (face, fingerprint or PIN).",
-    enabledHint: "Unlock this vault with Windows Hello",
-    disabledHint: "Use Windows Hello to unlock this vault",
+    enabledHint: "Unlock this vault with Windows Hello.",
+    disabledHint: "Use Windows Hello to unlock this vault.",
     storageNote:
       "Your master password is stored encrypted by Windows for your account. Windows Hello is required to access it. You can always use your master password as a fallback.",
     setupOffer: "Unlock this vault faster next time with Windows Hello: your face, fingerprint or PIN.",

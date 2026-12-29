@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "../ui";
+import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "@conduit/design-system";
 import type { ChatListEntry } from "../../lib/chatGroups";
 import { deleteChatDialog, pinChat, setChatArchived } from "../chat-list/chatActions";
 

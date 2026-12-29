@@ -1,6 +1,6 @@
 /** A session an agent opens shows as a card in the chat, with who drives it and Take over or Hand back. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SessionCard from "../SessionCard";
 import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
 import { openBesideChat } from "../../../lib/openBesideChat";
@@ -60,11 +60,9 @@ describe("SessionCard", () => {
   it("the live picture works from the keyboard", () => {
     render(<SessionCard sessionId="s-dc" />);
     const picture = screen.getByRole("button", { name: "Show session" });
+    // A real button: the browser turns Enter and Space into a click.
+    expect(picture).toBeInstanceOf(HTMLButtonElement);
     expect(picture.tabIndex).toBe(0);
-    fireEvent.keyDown(picture, { key: "Enter" });
-    fireEvent.keyDown(picture, { key: " " });
-    fireEvent.keyDown(picture, { key: "a" });
-    expect(openBesideChat).toHaveBeenCalledTimes(2);
   });
 
   it("after Take over says the user has control, and Hand back gives it to the agent", async () => {
@@ -92,9 +90,31 @@ describe("SessionCard", () => {
     useOpenSessionsStore.setState({ sessions: [] });
     render(<SessionCard sessionId="s-dc" />);
     expect(card()?.dataset.cvSessionCard).toBe("closed");
-    expect(card()?.textContent).toContain("This session is closed.");
+    expect(card()?.textContent).toContain("This session is closed");
     expect(screen.queryByTestId("preview")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("a session that ended still says of which kind and vault it was, so two of the same name are told apart", () => {
+    useOpenSessionsStore.setState({ sessions: [{ ...DC, vault: { kind: "personal", vaultId: "v-1" } }] });
+    render(<SessionCard sessionId="s-dc" />);
+    act(() => useOpenSessionsStore.setState({ sessions: [] }));
+    expect(card()?.textContent).toMatch(/This session is closed ?· RDP in /);
+  });
+
+  it.each([
+    ["the agent's", DC],
+    ["the user's own", { ...DC, openedBy: { kind: "manual" } } as OpenSession],
+    ["one taken over", { ...DC, takenOver: true }],
+  ])("shows the live dot for an open session, %s, as on Home", (_whose, session) => {
+    useOpenSessionsStore.setState({ sessions: [session] });
+    render(<SessionCard sessionId="s-dc" />);
+    const dots = [...card()!.querySelectorAll("[data-cv-state]")];
+    expect(dots.map((dot) => dot.getAttribute("data-cv-state"))).toEqual(["connected"]);
+    // With nothing to press the dot ends the line; an empty box after it would push it in.
+    expect(dots[0].nextElementSibling?.querySelector("button")).toEqual(session.openedBy.kind === "manual" ? undefined : expect.any(HTMLButtonElement));
+    act(() => useOpenSessionsStore.setState({ sessions: [] }));
+    expect(card()?.querySelector("[data-cv-state]")).toBeNull();
   });
 
   it("a chat's own session: its agent drives it, and its state says when it closes", () => {

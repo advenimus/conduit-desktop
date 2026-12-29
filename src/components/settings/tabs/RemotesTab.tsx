@@ -6,28 +6,33 @@ import { toast } from "../../common/Toast";
 import { useAiStore } from "../../../stores/aiStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { planNote } from "../../../lib/planCopy";
-import { Button, Callout, SettingsRow } from "../../ui";
+import { Button, Callout, SettingsRow } from "@conduit/design-system";
 import PlanBadge from "../PlanBadge";
 import SeePlansLink from "../../upgrade/SeePlansLink";
-import { HINT } from "../settings-styles";
+import { HINT, SECTION_LABEL } from "../settings-styles";
 import { SettingsSection } from "../SettingsSection";
 import PairRemoteDialog from "./PairRemoteDialog";
 
 const PAIRED_PHONES_HINT = "A paired phone can read and answer this computer's chats.";
+/** Something on the sheet that is not a row, spaced and ruled like one. */
+const NOTICE = "border-b border-hairline py-3 last:border-0";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function RemoteRow({ remote, onRemove }: { remote: Remote; onRemove: (r: Remote) => void }) {
   return (
-    <div data-testid="remote-row" data-cv-remote-row={remote.id} className="flex items-center gap-4 border-b border-divider py-3 last:border-0">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-body font-semibold text-ink">{remoteName(remote)}</p>
-        <p className={HINT}>{remoteDetail(remote, Date.now())}</p>
-      </div>
-      <Button variant="ghost-danger" size="sm" onClick={() => onRemove(remote)}>
-        Remove
-      </Button>
-    </div>
+    <SettingsRow
+      data-testid="remote-row"
+      data-cv-remote-row={remote.id}
+      title={remoteName(remote)}
+      description={remoteDetail(remote, Date.now())}
+      control={
+        // Moved out by its own padding, so the word ends where the other rows' controls end.
+        <Button variant="ghost-danger" size="sm" className="-mr-2" onClick={() => onRemove(remote)}>
+          Remove
+        </Button>
+      }
+    />
   );
 }
 
@@ -36,7 +41,7 @@ function RemoteList({ title, remotes, onRemove }: { title: string; remotes: read
   if (remotes.length === 0) return null;
   return (
     <section aria-labelledby={id}>
-      <h3 id={id} className="pt-2 text-meta text-ink-muted">
+      <h3 id={id} className={`-mb-1.5 pt-3 ${SECTION_LABEL}`}>
         {title}
       </h3>
       {remotes.map((r) => (
@@ -84,7 +89,7 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
   const here = remotes.filter((r) => r.thisHost);
   const elsewhere = remotes.filter((r) => !r.thisHost);
   const pairButton = (label: string) => (
-    <Button disabled={planBlocksPairing} onClick={() => setPairing(true)}>
+    <Button size="sm" disabled={planBlocksPairing} onClick={() => setPairing(true)}>
       {label}
     </Button>
   );
@@ -97,6 +102,7 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
           description="Without an account, everything stays on this computer."
           control={
             <Button
+              size="sm"
               onClick={() => {
                 onClose?.();
                 useAuthStore.getState().exitToSignIn();
@@ -114,20 +120,25 @@ export default function RemotesTab({ onClose }: { onClose?: () => void } = {}) {
     <SettingsSection
       title="Paired phones"
       description={PAIRED_PHONES_HINT}
-      actions={planBlocksPairing ? <PlanBadge /> : undefined}
-      className="space-y-3"
+      // Inset so the badge ends where the rows' text ends.
+      actions={planBlocksPairing ? <PlanBadge className="mr-1.5" /> : undefined}
     >
-      {error && <Callout tone="danger">{error}</Callout>}
+      {error && (
+        <div className={NOTICE}>
+          <Callout tone="danger">{error}</Callout>
+        </div>
+      )}
       {planBlocksPairing && (
-        <p className={HINT}>
+        <p className={`${NOTICE} ${HINT}`}>
           {planNote("Pairing a phone")} <SeePlansLink />
         </p>
       )}
       {here.length > 0 ? (
-        <div className="space-y-3">
+        <>
           <RemoteList title="On this computer" remotes={here} onRemove={setRemoving} />
-          {pairButton("Pair another phone")}
-        </div>
+          {/* The last row above brings the space over it. */}
+          <div className="border-b border-hairline pb-3 last:border-0">{pairButton("Pair another phone")}</div>
+        </>
       ) : (
         <SettingsRow title="On this computer" description="None yet" control={pairButton("Pair your phone")} />
       )}

@@ -1,8 +1,9 @@
 import type { EntryType, RdpEntryConfig, WebEntryConfig, WebEngineType, RdpGlobalDefaults, WebGlobalDefaults } from "../../../types/entry";
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
 import DefaultableCheckbox from "../DefaultableCheckbox";
+import FormRows from "../FormRows";
 import DefaultableSelect from "../DefaultableSelect";
-import { InlineNote, SettingsRow, TextInput } from "../../ui";
+import { InlineNote, SettingsRow, TextInput } from "@conduit/design-system";
 
 const IPV4 = /^\d+\.\d+\.\d+\.\d+$/;
 
@@ -36,7 +37,7 @@ export default function SecurityTab({
     const slowIpSignIn = nlaOn && IPV4.test(host) && !rdpConfig.hostname;
 
     return (
-      <div>
+      <FormRows>
         <DefaultableCheckbox
           value={rdpConfig.enableNla}
           defaultValue={rdpGlobalDefaults.enableNla}
@@ -51,13 +52,14 @@ export default function SecurityTab({
           htmlFor="entry-rdp-hostname"
           description="Connects by this name instead of the IP"
           control={
-            <TextInput
-              id="entry-rdp-hostname"
-              className="w-52"
-              value={rdpConfig.hostname || ""}
-              onChange={(e) => update({ hostname: e.target.value })}
-              placeholder="Optional"
-            />
+            <div className="w-60">
+              <TextInput
+                id="entry-rdp-hostname"
+                value={rdpConfig.hostname || ""}
+                onChange={(e) => update({ hostname: e.target.value })}
+                placeholder="Optional"
+              />
+            </div>
           }
         >
           {slowIpSignIn && (
@@ -66,14 +68,14 @@ export default function SecurityTab({
             </InlineNote>
           )}
         </SettingsRow>
-      </div>
+      </FormRows>
     );
   }
 
   if (entryType === "web") {
     const isWindows = navigator.userAgent.includes("Windows");
     return (
-      <div>
+      <FormRows>
         <DefaultableCheckbox
           value={webConfig.ignoreCertErrors}
           defaultValue={webGlobalDefaults.ignoreCertErrors}
@@ -90,7 +92,7 @@ export default function SecurityTab({
             control={
               <DefaultableSelect<string>
                 id="entry-web-engine"
-                width="md"
+                titled
                 value={webConfig.engine}
                 defaultLabel={WEB_ENGINE_OPTIONS.find((o) => o.value === webGlobalDefaults.engine)?.label ?? "Auto"}
                 options={WEB_ENGINE_OPTIONS}
@@ -99,7 +101,7 @@ export default function SecurityTab({
             }
           />
         )}
-      </div>
+      </FormRows>
     );
   }
 

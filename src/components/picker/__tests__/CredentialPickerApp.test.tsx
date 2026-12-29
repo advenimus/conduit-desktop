@@ -3,7 +3,7 @@ import { render, screen, fireEvent, cleanup, act, waitFor } from "@testing-libra
 import { renderToStaticMarkup } from "react-dom/server";
 import CredentialPickerApp from "../CredentialPickerApp";
 import { toast } from "../../common/Toast";
-import { setIconPack, useIconPackStore } from "../../../lib/icons";
+import { setIconPack, useIconPackStore } from "@conduit/design-system/icons";
 import type { CredentialMeta } from "../../../types/credential";
 import { META, dto, iconMarkup, stubElectron, stubScrollIntoView, type Invoke } from "./fixtures";
 
@@ -59,9 +59,9 @@ function header(): HTMLElement {
 }
 
 describe("CredentialPickerApp", () => {
-  it("keeps the 44px header with its title and a named close button that closes the window", async () => {
+  it("keeps a header as high as the app's own top bar, with its title and a named close button that closes the window", async () => {
     const { invoke } = await mount();
-    expect(header()).toHaveClass("h-11");
+    expect(header()).toHaveClass("h-tabstrip");
     const close = screen.getByRole("button", { name: "Close" });
     expect(close).toHaveAttribute("title", "Close");
     fireEvent.click(close);
@@ -72,16 +72,16 @@ describe("CredentialPickerApp", () => {
     // jsdom drops -webkit-app-region, so read React's own markup.
     stubElectron(unlockedVault);
     const html = renderToStaticMarkup(<CredentialPickerApp />);
-    expect(html).toMatch(/<div class="[^"]*h-11[^"]*" style="-webkit-app-region:drag">/);
+    expect(html).toMatch(/<div class="[^"]*h-tabstrip[^"]*" style="-webkit-app-region:drag">/);
     expect(html).toMatch(/<button[^>]*aria-label="Close"[^>]*style="-webkit-app-region:no-drag"/);
   });
 
-  it("uses overlay and divider tokens, not the legacy panel and stroke colors", async () => {
+  it("draws one solid line around the window, round like a dialog and square on Windows", async () => {
     const { container } = await mount();
     const root = container.firstElementChild as HTMLElement;
-    expect(root).toHaveClass("bg-overlay", "border-overlay-border", "rounded-lg");
+    expect(root).toHaveClass("on-overlay", "bg-overlay", "border-overlay-line", "rounded-dialog", "[[data-os=windows]_&]:rounded-none");
     expect(root.className).not.toMatch(/bg-panel|border-stroke/);
-    expect(header()).toHaveClass("border-divider");
+    expect(header()).toHaveClass("border-hairline");
   });
 
   it("opens a credential with Enter, goes back with Escape, and closes the window with a second Escape", async () => {

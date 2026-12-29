@@ -1,4 +1,4 @@
-import { Button, SettingsRow } from "../../ui";
+import { Button, SettingsRow } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 import { openAgentActivityView } from "../../../lib/openDashboard";
 import { shortcutText, SHORTCUTS } from "../../../lib/shortcuts";
@@ -11,7 +11,7 @@ export default function AgentActivitySetting({ onClose }: { onClose: () => void 
     <SettingsSection title="Agent activity" data-cv-agent-activity-link="">
       <SettingsRow
         title="Activity log"
-        description={`What agents did, kept here for 90 days${SHORTCUT ? ` (${shortcutText(SHORTCUT)})` : ""}`}
+        description={`What agents did, kept here for 90 days${SHORTCUT ? ` (${shortcutText(SHORTCUT)})` : ""}.`}
         control={
           <Button
             size="sm"

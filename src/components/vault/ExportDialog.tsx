@@ -4,9 +4,10 @@ import { invoke } from "../../lib/electron";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useImportTarget } from "../import/importTarget";
-import { Button, Callout, Checkbox, cx, Dialog, EmptyState, FIELD_LABEL_CLASS, FormField, Hint, IconButton, InlineCode, Radio, RadioGroup, Select, TextInput } from "../ui";
+import { Button, Callout, Card, cx, Dialog, EmptyState, Fact, FactList, FIELD_LABEL_CLASS, FormField, Hint, IconButton, ListRow, Radio, RadioGroup, Select, TextInput, TREE_INDENT_PX } from "@conduit/design-system";
 import { ResultSummary, WorkingState } from "./TransferStates";
 import { vaultInvoke } from "../../lib/vaultInvoke";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 type Step = "configure" | "exporting" | "complete";
 
@@ -134,43 +135,45 @@ export default function ExportDialog({ onClose }: Props) {
             sourceName && <p data-cv-export-source="">Exporting from <span className="text-ink">{sourceName}</span></p>
           )}
           <div>
-            <p id="export-scope-label" className={cx("mb-2", FIELD_LABEL_CLASS)}>
+            <p id="export-scope-label" className={cx("mb-1", FIELD_LABEL_CLASS)}>
               What to export
             </p>
-            <RadioGroup aria-labelledby="export-scope-label" name="scope" value={scope} onChange={setScope}>
-              <Radio value="full">Whole vault</Radio>
-              <Radio value="folder">Chosen folders</Radio>
-            </RadioGroup>
-          </div>
-
-          {scope === "folder" && (
-            <div>
-              <p className={cx("mb-1", FIELD_LABEL_CLASS)}>
-                Folders <span className="font-normal text-ink-muted">{selectedFolderIds.size} selected</span>
-              </p>
-              <div className="max-h-48 overflow-y-auto rounded-md border border-input-border bg-input">
-                {folderTree.length > 0 ? (
-                  <div className="py-1">
-                    {folderTree.map((node) => (
-                      <FolderPickerNode
-                        key={node.id}
-                        node={node}
-                        depth={0}
-                        selectedIds={selectedFolderIds}
-                        onToggle={toggleFolder}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <EmptyState compact title={sourceId === null ? "Choose a vault first" : "No folders in this vault"} />
-                )}
+            <Card inset="none">
+              <div className="p-3">
+                <RadioGroup aria-labelledby="export-scope-label" name="scope" value={scope} onChange={setScope}>
+                  <Radio value="full">Whole vault</Radio>
+                  <Radio value="folder">Chosen folders</Radio>
+                </RadioGroup>
               </div>
-            </div>
-          )}
+
+              {scope === "folder" && (
+                <div className="border-t border-hairline">
+                  <p className={cx("px-3 pt-2", FIELD_LABEL_CLASS)}>
+                    Folders <span className="ml-1 font-normal text-ink-muted tabular-nums">{selectedFolderIds.size} selected</span>
+                  </p>
+                  <div className="max-h-50 overflow-y-auto p-1">
+                    {folderTree.length > 0 ? (
+                      folderTree.map((node) => (
+                        <FolderPickerNode
+                          key={node.id}
+                          node={node}
+                          depth={0}
+                          selectedIds={selectedFolderIds}
+                          onToggle={toggleFolder}
+                        />
+                      ))
+                    ) : (
+                      <EmptyState compact title={sourceId === null ? "Choose a vault first" : "No folders in this vault"} />
+                    )}
+                  </div>
+                </div>
+              )}
+            </Card>
+          </div>
 
           <FormField
             label="Export passphrase"
-            description={passphraseWeak ? <span className="text-warning">Passphrase should be at least 8 characters</span> : undefined}
+            description={passphraseWeak ? <span className="text-warning">Passphrase should be at least 8 characters.</span> : undefined}
           >
             <TextInput
               type={showPassphrase ? "text" : "password"}
@@ -222,9 +225,11 @@ export default function ExportDialog({ onClose }: Props) {
           />
 
           {outputPath && (
-            <p className="text-meta text-ink-muted">
-              Saved to <InlineCode className="break-all">{outputPath}</InlineCode>
-            </p>
+            <FactList layout="above">
+              <Fact label="Saved to" mono>
+                {outputPath}
+              </Fact>
+            </FactList>
           )}
         </div>
       )}
@@ -265,6 +270,9 @@ function buildFolderTree(
   return build(null);
 }
 
+/** Beside the row, so a click on it folds and never ticks. A folder with nothing in it keeps its place free. */
+const ARROW_INSET_PX = 4;
+
 function FolderPickerNode({
   node,
   depth,
@@ -282,23 +290,22 @@ function FolderPickerNode({
 
   return (
     <div>
-      <div className="flex h-row items-center gap-1 pr-2 hover:bg-hover" style={{ paddingLeft: `${depth * 16 + 4}px` }}>
+      <div className="flex items-center" style={{ paddingLeft: ARROW_INSET_PX + depth * TREE_INDENT_PX }}>
         {hasChildren ? (
           <IconButton
             size="sm"
             icon={expanded ? "chevronDown" : "chevronRight"}
             label={expanded ? "Collapse" : "Expand"}
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded(!expanded);
-            }}
+            onClick={() => setExpanded(!expanded)}
           />
         ) : (
           <span className="size-6 shrink-0" />
         )}
-        <Checkbox checked={isSelected} onChange={() => onToggle(node.id)} className="min-w-0 flex-1 items-center">
-          <span className="block truncate">{node.name}</span>
-        </Checkbox>
+        <ListRow checked={isSelected} onCheckedChange={() => onToggle(node.id)} className="flex-1">
+          <span className="block truncate" onPointerEnter={titleWhenCut}>
+            {node.name}
+          </span>
+        </ListRow>
       </div>
       {expanded && hasChildren && (
         <div>

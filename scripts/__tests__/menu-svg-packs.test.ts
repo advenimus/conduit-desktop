@@ -9,7 +9,7 @@ import {
   preloadAllIconPacks,
   setIconPack,
   type IconPackId,
-} from '../../src/lib/icons';
+} from '@conduit/design-system/icons';
 import { sanitizeSvg } from '../../electron/ipc/menu-svg';
 
 // src/utils/contextMenu.ts renders menu icons at 16px.

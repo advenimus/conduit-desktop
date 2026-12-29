@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { treeKeyAction, visibleRows } from "../treeNav";
+import { rowAfterRemoving, treeKeyAction, visibleRows } from "../treeNav";
 
 const NODES = [
   { id: "f1", children: [{ id: "f2", children: [{ id: "e2" }] }, { id: "e1" }] },
@@ -17,6 +17,24 @@ describe("visibleRows", () => {
 
   it("does not open an entry that cannot expand", () => {
     expect(visibleRows(NODES, new Set(["e3"]), isExpandable).find((r) => r.id === "e3")?.expanded).toBe(false);
+  });
+});
+
+describe("rowAfterRemoving", () => {
+  const rows = visibleRows(NODES, new Set(["f1", "f2"]), isExpandable);
+  const after = (...ids: string[]) => rowAfterRemoving(rows, new Set(ids));
+
+  it("is the next row that stays, past all that goes with a folder", () => {
+    expect(after("e2")).toBe("e1");
+    expect(after("f2")).toBe("e1");
+    expect(after("f1")).toBe("e3");
+    expect(after("e2", "e1")).toBe("e3");
+  });
+
+  it("is the row before at the end, and none when nothing stays or nothing went", () => {
+    expect(after("e3")).toBe("e1");
+    expect(after("e1", "e3")).toBe("e2");
+    expect(after("f1", "e3")).toBeNull();
   });
 });
 

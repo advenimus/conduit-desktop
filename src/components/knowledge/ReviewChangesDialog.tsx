@@ -2,7 +2,7 @@ import { useState } from "react";
 import { baselineRevision, readHistory, type KbMeta } from "../../lib/kb";
 import type { EntryMeta } from "../../types/entry";
 import { toast } from "../common/Toast";
-import { Button, Dialog } from "../ui";
+import { Button, Dialog } from "@conduit/design-system";
 import DiffView from "./DiffView";
 import { contentOf, editorLabel } from "./kbUi";
 import { kbCall } from "./kbActions";

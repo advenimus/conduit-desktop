@@ -1,5 +1,5 @@
 import { useTeamStore } from "../../stores/teamStore";
-import { Button, Callout } from "../ui";
+import { Button, Callout } from "@conduit/design-system";
 
 /** Whether the list of team vaults is empty only because it could not be read. */
 export const useTeamVaultsFailed = (): boolean => useTeamStore((s) => s.teamVaultsFailed && s.teamVaults.length === 0);

@@ -56,6 +56,10 @@ describe("entry menu", () => {
   it("names a multi-selection delete in sentence case", () => {
     expect(multiSelectMenuItems(3)[1].label).toBe("Delete 3 items");
   });
+
+  it("says how many items are selected, as a heading and not as a loose line", () => {
+    expect(multiSelectMenuItems(2)[0]).toEqual({ id: "header", label: "2 items selected", type: "header" });
+  });
 });
 
 describe("folder menu", () => {

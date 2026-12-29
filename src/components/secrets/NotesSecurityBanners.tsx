@@ -7,7 +7,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
-import { Banner } from "../ui";
+import { Banner } from "@conduit/design-system";
 
 /** Unencrypted !!secrets!! and unused encrypted secrets on one entry (docs/KNOWLEDGE_BASE.md 3). */
 export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
@@ -41,6 +41,7 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
     <>
       {plaintext > 0 && (
         <Banner
+          inset="page"
           tone="warn"
           icon="lock"
           actions={[{ label: "Encrypt now", onClick: () => void run("secret_encrypt_entry", (n) => `${n} ${n === 1 ? "secret" : "secrets"} encrypted`), disabled: busy }]}
@@ -49,7 +50,7 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
         </Banner>
       )}
       {orphans > 0 && (
-        <Banner tone="info" icon="key" actions={[{ label: "Clean up", onClick: () => setConfirmCleanup(true), disabled: busy }]}>
+        <Banner inset="page" tone="info" icon="key" actions={[{ label: "Clean up", onClick: () => setConfirmCleanup(true), disabled: busy }]}>
           {orphans === 1 ? "1 encrypted secret is" : `${orphans} encrypted secrets are`} no longer used in any notes.
         </Banner>
       )}

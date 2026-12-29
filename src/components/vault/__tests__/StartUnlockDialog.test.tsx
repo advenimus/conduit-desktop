@@ -123,6 +123,7 @@ describe("the start unlock prompt", () => {
     fireEvent.change(screen.getByLabelText("Master password for Old servers"), { target: { value: "nope" } });
     await click("Unlock Old servers");
     expect(row("Old servers")!.textContent).toContain("Invalid master password");
+    expect(screen.getByLabelText("Master password for Old servers")).toHaveFocus();
     fireEvent.change(screen.getByLabelText("Master password for Old servers"), { target: { value: "old-pw" } });
     await click("Unlock Old servers");
     expect(calls).toContainEqual(["start_unlock_password", { vaultId: "lin-old", password: "old-pw" }]);

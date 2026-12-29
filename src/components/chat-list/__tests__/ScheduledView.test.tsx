@@ -352,7 +352,7 @@ describe("scheduled chats in the chat list", () => {
     expect(calls("scheduled_update")[0]).toMatchObject({ id: BACKUPS, name: "Nightly backup check", timing: { kind: "daily", hour: 9, minute: 0 } });
   });
 
-  it("shows Run now on the card without hovering, while More waits for hover", async () => {
+  it("shows Run now and More on the card without hovering", async () => {
     const view = await shownScheduled();
     const card = cardOf(view, "Backup check");
     const hiddenUntilHover = (el: HTMLElement) => {
@@ -360,7 +360,7 @@ describe("scheduled chats in the chat list", () => {
       return false;
     };
     expect(hiddenUntilHover(within(card).getByRole("button", { name: "Run now" }))).toBe(false);
-    expect(hiddenUntilHover(within(card).getByRole("button", { name: "More" }))).toBe(true);
+    expect(hiddenUntilHover(within(card).getByRole("button", { name: "More" }))).toBe(false);
   });
 
   it("runs a scheduled chat now and opens the run", async () => {

@@ -1,7 +1,8 @@
 import type { WebAutofillConfig, WebGlobalDefaults } from "../../../types/entry";
 import DefaultableCheckbox from "../DefaultableCheckbox";
+import FormRows from "../FormRows";
 import Field from "../Field";
-import { Checkbox, InlineCode, TextInput } from "../../ui";
+import { Checkbox, InlineCode, SectionHeader, TextInput } from "@conduit/design-system";
 import { loginPatternProblem } from "../../../../electron/services/web/login-pattern";
 
 interface AutofillTabProps {
@@ -21,13 +22,15 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
 
   return (
     <div className="space-y-4">
-      <DefaultableCheckbox
-        value={config.enabled}
-        defaultValue={globalDefaults.autofillEnabled}
-        label="Enable autofill"
-        description="Shows a button in web sessions that fills the login form with this entry's login."
-        onChange={(v) => update({ enabled: v })}
-      />
+      <FormRows>
+        <DefaultableCheckbox
+          value={config.enabled}
+          defaultValue={globalDefaults.autofillEnabled}
+          label="Enable autofill"
+          description="Shows a button in web sessions that fills the login form with this entry's login."
+          onChange={(v) => update({ enabled: v })}
+        />
+      </FormRows>
 
       {effectiveEnabled && (
         <>
@@ -51,12 +54,13 @@ export default function AutofillTab({ config, onChange, globalDefaults }: Autofi
             Multi-step login
           </Checkbox>
 
-          <div className="border-t border-divider pt-4">
-            <h4 className="text-meta font-semibold text-ink-secondary">Form fields</h4>
-            <p className="mb-3 text-meta text-ink-muted">
-              Leave empty to find them automatically, or enter a CSS selector such as <InlineCode>#email</InlineCode>.
-            </p>
-            <div className="space-y-3">
+          {/* 24px above a new group of fields. */}
+          <div className="pt-2">
+            <SectionHeader
+              title="Form fields"
+              description={<>Leave empty to find them automatically, or enter a CSS selector such as <InlineCode>#email</InlineCode>.</>}
+            />
+            <div className="space-y-4 pt-1">
               <Field label="Username field">
                 <TextInput
                   value={config.usernameSelector ?? ""}

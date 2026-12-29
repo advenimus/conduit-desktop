@@ -57,4 +57,20 @@ describe("ConflictFieldRow (spec 7.2, 7.3)", () => {
     const { container } = render(<ConflictFieldRow field={doc} itemTitle="Runbook" />);
     expect(container.querySelector("pre")?.textContent).toBe("# Steps\n1. ssh in");
   });
+
+  it("marks the version in use by words on it, not by its line alone", () => {
+    const { container } = render(<ConflictFieldRow field={field("host", "Host", false, false, [version("a", "10.0.0.5"), version("b", "10.0.0.9")])} itemTitle="Prod" />);
+    const [inUse, other] = [...container.querySelectorAll("[data-cv-review-version]")];
+    expect(inUse).toHaveTextContent("In use now");
+    expect(other).not.toHaveTextContent("In use now");
+  });
+
+  it("sets what a person would type in the code font, and our own words for nothing in quiet text", () => {
+    const { container } = render(<ConflictFieldRow field={field("username", "Username", false, false, [version("a", "svc-admin"), version("b", "")])} itemTitle="Prod" />);
+    const [typed, empty] = [...container.querySelectorAll("[data-cv-review-value]")];
+    expect(typed).toHaveClass("font-mono");
+    expect(empty).toHaveTextContent("(empty)");
+    expect(empty).toHaveClass("text-ink-muted");
+    expect(empty).not.toHaveClass("font-mono");
+  });
 });

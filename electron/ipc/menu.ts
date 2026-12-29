@@ -8,37 +8,55 @@
 
 import { ipcMain, BrowserWindow, screen } from 'electron';
 import { AppState } from '../services/state.js';
+import { loadMenuFont, menuFontScript } from './menu-font.js';
 import { sanitizeSvg } from './menu-svg.js';
 
 export const MENU_METRICS = {
   /** Panels are as wide as their longest label needs, within these bounds; longer labels ellipsize. */
   minWidth: 220,
   maxWidth: 320,
-  row: 28,
+  row: 30,
   separator: 9,
   header: 28,
   padding: 4,
   border: 1,
   /** Transparent space around the visible menu that its shadow draws into. */
-  shadowMargin: 12,
+  shadow: { top: 12, side: 12, bottom: 20 },
   submenuOverlap: 2,
 } as const;
 
 const PANEL_CHROME = 2 * MENU_METRICS.border + 2 * MENU_METRICS.padding;
-// Around an item label: the 1px borders, the row's 4px margins and 8px padding; 16 + 8 for an icon or chevron slot.
+// Around an item label: the 1px borders, the row's 4px margins and 8px padding; then an icon with its 8px gap,
+// and a chevron with the gap and the 16px that keep it apart from the words.
 const ITEM_CHROME = 2 * MENU_METRICS.border + 8 + 16;
-const SLOT = 16 + 8;
+const ICON_SLOT = 16 + 8;
+const CHEVRON_SLOT = 8 + 16 + 12;
 const HEADER_CHROME = 2 * MENU_METRICS.border + 24;
 const MENU_ID = /^[A-Za-z0-9_:.-]{1,64}$/;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const ITEM_INDEX = /^(0|[1-9]\d{0,5})$/;
 const MAX_MENU_ITEMS = 500;
 const MESSAGE_PREFIX = '__MENU__:';
-const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, sans-serif';
+/** How long a menu waits for its font before it shows in the system's. */
+const FONT_WAIT_MS = 150;
+
+/** The stacks of --c-font-ui per system. */
+const SYSTEM_FONTS: Readonly<Partial<Record<NodeJS.Platform, string>>> = {
+  darwin: '-apple-system, BlinkMacSystemFont, sans-serif',
+  win32: '"Segoe UI Variable", "Segoe UI", sans-serif',
+};
+const OTHER_SYSTEM_FONTS = 'system-ui, "Ubuntu", "Droid Sans", sans-serif';
+
+/** --c-shadow-overlay per mode. */
+export const MENU_SHADOWS: Readonly<Record<'dark' | 'light', string>> = {
+  dark: '0 1px 2px rgb(0 0 0 / 0.4), 0 8px 20px -8px rgb(0 0 0 / 0.7)',
+  light: '0 1px 2px rgb(0 0 0 / 0.06), 0 8px 20px -8px rgb(0 0 0 / 0.18)',
+};
 
 export interface MenuColors {
   overlay: string;
   overlayBorder: string;
+  ink: string;
   inkSecondary: string;
   inkMuted: string;
   hoverBg: string;
@@ -47,27 +65,29 @@ export interface MenuColors {
   divider: string;
 }
 
-/** Modern scheme values, alpha flattened over the overlay, for colors the renderer did not send as #rrggbb. */
+/** The default scheme's colors, alpha flattened over the overlay, for those the renderer did not send as #rrggbb. */
 export const MODERN_MENU_COLORS: Readonly<Record<'dark' | 'light', Readonly<MenuColors>>> = {
   dark: {
-    overlay: '#202122',
-    overlayBorder: '#2a2b2c',
-    inkSecondary: '#b4b4b4',
-    inkMuted: '#8c8c8c',
-    hoverBg: '#323334',
-    danger: '#f48771',
-    dangerHover: '#352b2a',
-    divider: '#2a2b2c',
+    overlay: '#161616',
+    overlayBorder: '#323232',
+    ink: '#ededed',
+    inkSecondary: '#c4c4c4',
+    inkMuted: '#989898',
+    hoverBg: '#272727',
+    danger: '#ff8a80',
+    dangerHover: '#322423',
+    divider: '#242424',
   },
   light: {
-    overlay: '#fafafd',
-    overlayBorder: '#e4e5e6',
-    inkSecondary: '#4a4a4a',
+    overlay: '#ffffff',
+    overlayBorder: '#e8e8e8',
+    ink: '#171717',
+    inkSecondary: '#404040',
     inkMuted: '#6b6b6b',
-    hoverBg: '#e6e6e9',
-    danger: '#ad0707',
-    dangerHover: '#f2e2e4',
-    divider: '#f0f1f2',
+    hoverBg: '#f3f3f3',
+    danger: '#c81e1e',
+    dangerHover: '#fbeded',
+    divider: '#ebebeb',
   },
 };
 
@@ -110,8 +130,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // ── Payload ──
 
+function menuMode(theme: unknown): 'dark' | 'light' {
+  return theme === 'light' ? 'light' : 'dark';
+}
+
 export function menuColors(colors: unknown, theme: unknown): MenuColors {
-  const fallback = MODERN_MENU_COLORS[theme === 'light' ? 'light' : 'dark'];
+  const fallback = MODERN_MENU_COLORS[menuMode(theme)];
   const given = isRecord(colors) ? colors : {};
   const pick = (key: keyof MenuColors): string => {
     const value = given[key];
@@ -120,6 +144,7 @@ export function menuColors(colors: unknown, theme: unknown): MenuColors {
   return {
     overlay: pick('overlay'),
     overlayBorder: pick('overlayBorder'),
+    ink: pick('ink'),
     inkSecondary: pick('inkSecondary'),
     inkMuted: pick('inkMuted'),
     hoverBg: pick('hoverBg'),
@@ -198,27 +223,44 @@ export function selectionFor(message: string, ids: readonly string[]): string | 
 
 // ── Geometry ──
 
-const NARROW = new Set("ijlIft.,:;|!'`() ");
-const WIDE = new Set("mwMW@%");
+// The window is sized before its page renders, so label widths are estimated. Per character at 13px, each class
+// is about the widest of its letters in Inter, regular and semibold. Inter runs wider than the system
+// fonts that stand in for it, so a menu that opens in one of those fits too.
+const SLIM = new Set("ijlIft.,:;|!'`‘’ ");
+const NARROW = new Set('r1()[]/\\');
+const WIDE = new Set('mwMW%@©®™æœÆŒ—');
+const WIDE_CYRILLIC = new Set('жмшщыюљњДЖМШЩЫЮФЉЊ');
+const DIGIT = /[0-9]/;
+/** Latin, Greek and Cyrillic end here. Most of what follows is drawn by the system's fonts. */
+const LAST_IN_INTER = 0x052f;
+/** Chinese, Japanese, Korean and signs that are no letters fill a square. */
+const SQUARE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]|[^\p{L}\p{M}]/u;
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
-// The window is sized before its page renders, so label widths are estimated. Per character at 13px, each
-// class is a little above the widest glyph of the macOS system font, so Segoe UI and Ubuntu fit too.
-function charWidth13(ch: string): number {
-  if (NARROW.has(ch)) return 4.5;
-  if (WIDE.has(ch)) return 13;
-  if (ch.charCodeAt(0) > 0x7f) return 13;
-  if (ch >= 'A' && ch <= 'Z') return 9.5;
-  return 7.5;
+const isPlainText = (text: string) => /^[\x20-\x7e]*$/.test(text);
+
+/** The width of one written sign at 13px: a letter with its accents, or an emoji however many parts it is made of. */
+function signWidth13(sign: string): number {
+  const ch = String.fromCodePoint(sign.codePointAt(0) ?? 0x20);
+  if (SLIM.has(ch)) return 4.5;
+  if (NARROW.has(ch)) return 5.6;
+  if (WIDE.has(ch) || WIDE_CYRILLIC.has(ch)) return 13.2;
+  if (EMOJI.test(sign)) return 18;
+  if (sign.charCodeAt(0) > LAST_IN_INTER) return SQUARE.test(ch) ? 13.5 : 10;
+  if (DIGIT.test(ch)) return 8.3;
+  return ch === ch.toLowerCase() ? 7.9 : 10;
 }
 
 export function estimateTextWidth(text: string, fontPx: number): number {
-  return ([...text].reduce((sum, ch) => sum + charWidth13(ch), 0) * fontPx) / 13;
+  const signs = isPlainText(text) ? [...text] : Array.from(graphemes.segment(text), (part) => part.segment);
+  return (signs.reduce((sum, sign) => sum + signWidth13(sign), 0) * fontPx) / 13;
 }
 
 function rowWidth(row: MenuRow, reserveIcon: boolean): number {
   if (row.kind === 'separator') return 0;
   if (row.kind === 'header') return HEADER_CHROME + estimateTextWidth(row.label, 12);
-  return ITEM_CHROME + (reserveIcon ? SLOT : 0) + estimateTextWidth(row.label, 13) + (row.kind === 'submenu' ? SLOT : 0);
+  return ITEM_CHROME + (reserveIcon ? ICON_SLOT : 0) + estimateTextWidth(row.label, 13) + (row.kind === 'submenu' ? CHEVRON_SLOT : 0);
 }
 
 function hasIcons(rows: readonly MenuRow[]): boolean {
@@ -253,8 +295,9 @@ function union(rects: readonly Rect[]): Rect {
   return { x, y, width: right - x, height: bottom - y };
 }
 
-function grow(rect: Rect, by: number): Rect {
-  return { x: rect.x - by, y: rect.y - by, width: rect.width + 2 * by, height: rect.height + 2 * by };
+function withShadow({ x, y, width, height }: Rect): Rect {
+  const { top, side, bottom } = MENU_METRICS.shadow;
+  return { x: x - side, y: y - top, width: width + 2 * side, height: height + top + bottom };
 }
 
 /**
@@ -290,29 +333,33 @@ export function layoutMenu(model: MenuModel, at: { x: number; y: number; anchorR
     offset += rowHeight(row);
   }
 
-  return { window: grow(union([main, ...submenus]), MENU_METRICS.shadowMargin), main, submenus };
+  return { window: withShadow(union([main, ...submenus])), main, submenus };
 }
 
 // ── Page ──
 
-function menuCss(c: MenuColors, platform: NodeJS.Platform): string {
-  const smoothing = platform === 'darwin' ? ';-electron-corner-smoothing:system-ui' : '';
+// The look of the design system's Menu inside its Popover, written out: this page has no stylesheet to take it from.
+function menuCss(c: MenuColors, shadow: string, platform: NodeJS.Platform): string {
+  const smoothing = platform === 'darwin' ? ';-webkit-font-smoothing:antialiased' : '';
   return [
-    `*{margin:0;padding:0;box-sizing:border-box${smoothing}}`,
+    '*{margin:0;padding:0;box-sizing:border-box}',
     'html,body{width:100%;height:100%;background:transparent;overflow:hidden}',
-    `body{position:relative;font-family:${FONT_STACK};cursor:default;user-select:none;-webkit-user-select:none}`,
-    `.m,.sm{position:absolute;padding:${MENU_METRICS.padding}px 0;background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:10px;box-shadow:0 0 12px rgba(0,0,0,.14)}`,
-    `.i{display:flex;align-items:center;height:28px;margin:0 4px;padding:0 8px;border-radius:6px;gap:8px;font-size:13px;line-height:28px;color:${c.inkSecondary};white-space:nowrap}`,
+    `body{position:relative;font-family:"Inter",${SYSTEM_FONTS[platform] ?? OTHER_SYSTEM_FONTS};cursor:default;user-select:none;-webkit-user-select:none${smoothing}}`,
+    `.m,.sm{position:absolute;padding:${MENU_METRICS.padding}px 0;background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:10px;box-shadow:${shadow}}`,
+    `.i{display:flex;align-items:center;height:${MENU_METRICS.row}px;margin:0 4px;padding:0 8px;border-radius:8px;gap:8px;font-size:13px;line-height:20px;color:${c.ink};white-space:nowrap}`,
     `.i.o,.i.a{background:${c.hoverBg}}`,
     `.i.d{color:${c.danger}}`,
     `.i.d.a{background:${c.dangerHover}}`,
     '.l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}',
     `.ic{display:flex;flex-shrink:0;width:16px;height:16px;color:${c.inkMuted}}`,
     `.i.d .ic{color:${c.danger}}`,
-    `.ch{display:flex;flex-shrink:0;width:16px;height:16px;align-items:center;justify-content:center;color:${c.inkMuted}}`,
+    `.ch{display:flex;flex-shrink:0;width:12px;height:12px;margin-left:16px;align-items:center;justify-content:center;color:${c.inkMuted}}`,
+    `.i.a .ch{color:${c.inkSecondary}}`,
     '.ch:empty::after{content:"";width:5px;height:5px;margin-left:-3px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg)}',
-    `.hd{height:28px;padding:0 12px;font-size:12px;font-weight:600;line-height:28px;color:${c.inkMuted};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
+    `.hd{height:${MENU_METRICS.header}px;padding:0 12px;font-size:12px;font-weight:600;line-height:${MENU_METRICS.header}px;color:${c.inkMuted};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
     `.sep{height:1px;margin:4px 0;background:${c.divider}}`,
+    // Windows' contrast themes take every fill away.
+    '@media (forced-colors:active){.i.o{outline:1px solid Highlight;outline-offset:-1px}.i.a{outline:2px solid Highlight;outline-offset:-2px}.sep{background:CanvasText}}',
   ].join('\n');
 }
 
@@ -394,6 +441,8 @@ const PAGE_SCRIPT = `(function () {
   document.addEventListener('mouseover', function (e) {
     var target = asElement(e.target);
     if (!target) return;
+    var words = target.closest('.l, .hd');
+    if (words && words.scrollWidth > words.clientWidth) words.title = words.textContent;
     var row = target.closest('.i');
     if ((openSub && openSub.contains(target)) || (row && row === openParent)) cancelHide();
     if (!row) return;
@@ -424,14 +473,14 @@ const PAGE_SCRIPT = `(function () {
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'";
 
-export function buildMenuHtml(input: { model: MenuModel; layout: MenuLayout; colors: MenuColors; chevronSvg: string | null; platform: NodeJS.Platform }): string {
-  const { model, layout, colors, chevronSvg, platform } = input;
+export function buildMenuHtml(input: { model: MenuModel; layout: MenuLayout; colors: MenuColors; shadow: string; chevronSvg: string | null; platform: NodeJS.Platform }): string {
+  const { model, layout, colors, shadow, chevronSvg, platform } = input;
   const at = (rect: Rect) => `left:${rect.x - layout.window.x}px;top:${rect.y - layout.window.y}px;width:${rect.width}px`;
   const submenus = model.submenus
     .map((rows, k) => `<div class="sm" id="s${k}" role="menu" style="${at(layout.submenus[k])};display:none">${panelHtml(rows, chevronSvg)}</div>`)
     .join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>
-${menuCss(colors, platform)}
+${menuCss(colors, shadow, platform)}
 </style></head><body>
 <div class="m" role="menu" style="${at(layout.main)}">${panelHtml(model.rows, chevronSvg)}</div>${submenus}
 <script>${PAGE_SCRIPT}</script>
@@ -455,6 +504,21 @@ function parseRequest(args: unknown): MenuRequest | null {
   const { x, y } = args;
   if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return null;
   return { items: args.items, x, y, anchorRight: args.anchorRight === true, theme: args.theme, colors: args.colors, submenuIconSvg: args.submenuIconSvg };
+}
+
+/** Settles with the font's arrival, its failure or the end of the wait, whichever is first. A menu always shows. */
+function withinFontWait(arrival: Promise<unknown>): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, FONT_WAIT_MS);
+    const settle = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    arrival.then(settle, (err: unknown) => {
+      console.warn('[menu] A popup menu could not use its font:', err);
+      settle();
+    });
+  });
 }
 
 function openPopup(parent: BrowserWindow, bounds: Rect, html: string, ids: readonly string[]): Promise<string | null> {
@@ -503,8 +567,19 @@ function openPopup(parent: BrowserWindow, bounds: Rect, html: string, ids: reado
       const selection = selectionFor(ev.message, ids);
       if (selection !== undefined) done(selection);
     });
-    popup.webContents.on('did-finish-load', () => {
+    const show = () => {
       if (!popup.isDestroyed()) popup.show();
+    };
+    const font = menuFontScript();
+    if (font === null) void loadMenuFont();
+    let fontArrived: Promise<void> = Promise.resolve();
+    // As soon as the page exists, so the font is decoded while the rest of it loads and costs the menu no time.
+    popup.webContents.on('did-navigate', () => {
+      if (font !== null) fontArrived = withinFontWait(popup.webContents.mainFrame.executeJavaScript(font));
+    });
+    popup.webContents.on('did-finish-load', () => {
+      if (font === null) show();
+      else void fontArrived.then(show);
     });
     popup.webContents.on('did-fail-load', (_ev, code, description) => {
       console.error(`[menu] The popup menu page failed to load (${code} ${description})`);
@@ -541,6 +616,7 @@ async function showPopupMenu(args: unknown): Promise<string | null> {
     model,
     layout,
     colors: menuColors(request.colors, request.theme),
+    shadow: MENU_SHADOWS[menuMode(request.theme)],
     chevronSvg: model.submenus.length > 0 ? sanitizeSvg(request.submenuIconSvg) : null,
     platform: process.platform,
   });
@@ -548,5 +624,6 @@ async function showPopupMenu(args: unknown): Promise<string | null> {
 }
 
 export function registerMenuHandlers(): void {
+  void loadMenuFont();
   ipcMain.handle('show_context_menu_popup', (_e, args: unknown) => showPopupMenu(args));
 }

@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { FIELD_LABEL_CLASS as LABEL_TEXT, FormField, RequiredMark } from "../ui";
+import { FIELD_LABEL_CLASS as LABEL_TEXT, FormField, RequiredMark } from "@conduit/design-system";
 
 interface FieldProps {
   label: string;

@@ -1,0 +1,41 @@
+{
+  "area": "toasts",
+  "screens": {
+    "toast-needs-you": { "kind": "controls", "items": [
+      {"tag":"button","text":"Allow once"},
+      {"tag":"button","text":"Deny"},
+      {"tag":"button","text":"Open chat"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"}
+    ] },
+    "toast-update-downloading": { "kind": "controls", "items": [
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"}
+    ] },
+    "toast-update-failed": { "kind": "controls", "items": [
+      {"tag":"button","text":"Download from the website"},
+      {"tag":"button","text":"Later"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"}
+    ] },
+    "toast-update-ready": { "kind": "controls", "items": [
+      {"tag":"button","text":"Restart now"},
+      {"tag":"button","text":"Later"},
+      {"tag":"button","text":"Download from the website"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"}
+    ] },
+    "toasts": { "kind": "controls", "items": [
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"},
+      {"tag":"button","text":"Relaunch"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"},
+      {"tag":"button","text":"Retry"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"}
+    ] },
+    "toasts-beside-dialog": { "kind": "controls", "items": [
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"},
+      {"tag":"button","text":"Relaunch"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"},
+      {"tag":"button","text":"Retry"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"},
+      {"tag":"button","title":"Dismiss","aria":"Dismiss"}
+    ] }
+  }
+}

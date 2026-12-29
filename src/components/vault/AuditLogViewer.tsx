@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTeamStore, type AuditLogEntry } from "../../stores/teamStore";
-import { Button, Dialog, DialogFooter, DialogHeader, EmptyState, Menu, MenuHeader, MenuItem, MenuSeparator, Popover, SECTION_LABEL_CLASS, SegmentedControl, Spinner, cx } from "../ui";
+import { Button, Dialog, DialogFooter, DialogHeader, EmptyState, Menu, MenuHeader, MenuItem, MenuSeparator, Popover, SectionHeader, SegmentedControl, Spinner, cx } from "@conduit/design-system";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 interface AuditLogViewerProps {
   teamVaultId?: string;
@@ -75,6 +76,8 @@ export function auditTargetType(actionLabel: string, targetType: string | null |
 
 const PAGE_SIZE = 50;
 
+const KEPT_FOR = "Audit logs are kept for 2 years.";
+
 function formatTime(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -106,6 +109,29 @@ function groupByDate(entries: AuditLogEntry[]): Map<string, AuditLogEntry[]> {
     groups.set(dateKey, existing);
   }
   return groups;
+}
+
+/** Time, who and what, in the same columns in every row, as on the agent activity page. */
+function AuditRow({ entry }: { entry: AuditLogEntry }) {
+  const label = ACTION_LABELS[entry.action] ?? entry.action;
+  const type = auditTargetType(label, entry.target_type);
+  return (
+    <li className="flex h-row-lg items-center gap-3 px-2">
+      <span className="w-22 shrink-0 text-meta whitespace-nowrap text-ink-muted tabular-nums">{formatTime(entry.created_at)}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="w-1/4 shrink-0 truncate text-ink" onPointerEnter={titleWhenCut}>
+          {entry.actor_display_name || entry.actor_email}
+        </span>
+        <span className="shrink-0 text-ink-secondary">{label.toLowerCase()}</span>
+        {entry.target_name && (
+          <span className="min-w-0 truncate text-ink" onPointerEnter={titleWhenCut}>
+            {entry.target_name}
+          </span>
+        )}
+        {type && <span className="shrink-0 text-meta text-ink-muted">{type}</span>}
+      </span>
+    </li>
+  );
 }
 
 export default function AuditLogViewer({ teamVaultId, embedded, onClose }: AuditLogViewerProps) {
@@ -174,7 +200,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   const dateGroups = groupByDate(allEntries);
 
   const filterRow = (
-    <div className={cx("flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2", embedded && "border-b border-divider")}>
+    <div className={cx("flex flex-wrap items-center gap-2 border-b border-hairline py-3", embedded ? "px-6" : "px-4")}>
       <SegmentedControl aria-label="Event group" options={GROUP_OPTIONS} value={group} onChange={setGroup} />
       <Button
         ref={typesRef}
@@ -221,9 +247,10 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   );
 
   const logPanel = (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+    // Rows bring 8px of their own at the sides, so their words start under the filters. The scroll bar's room stays free, so their counts end under the number of events.
+    <div className={cx("flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]", embedded ? "pr-2 pl-4" : "pl-2")}>
       {loading && allEntries.length === 0 && (
-        <div className="flex items-center justify-center py-12">
+        <div className="flex flex-1 items-center justify-center">
           <Spinner size={24} className="text-ink-muted" />
         </div>
       )}
@@ -233,7 +260,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
           icon="history"
           title="Couldn't load the audit log"
           description="Check your connection and try again."
-          className="my-4"
+          className="flex-1 justify-center"
           action={<Button size="sm" onClick={() => void loadPage(0)}>Retry</Button>}
         />
       )}
@@ -242,7 +269,8 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
         <EmptyState
           icon="history"
           title="No activity"
-          className="my-4"
+          description={KEPT_FOR}
+          className="flex-1 justify-center"
           action={
             filtered ? (
               <Button variant="link" size="sm" onClick={clearFilters}>
@@ -253,34 +281,21 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
         />
       )}
 
-      {Array.from(dateGroups.entries()).map(([dateKey, entries], i) => (
-        <div key={dateKey} className="mb-4">
-          <p className={cx("sticky top-0 z-(--c-z-sticky) bg-overlay py-1", SECTION_LABEL_CLASS, i === 0 && "pt-3")}>
-            {formatDate(entries[0].created_at)}
-          </p>
-          <div>
-            {entries.map((entry) => {
-              const label = ACTION_LABELS[entry.action] ?? entry.action;
-              const type = auditTargetType(label, entry.target_type);
-              return (
-                <div key={entry.id} className="flex min-h-8 items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-hover">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-                    <span className="max-w-48 truncate text-ink">{entry.actor_display_name || entry.actor_email}</span>
-                    <span className="text-ink-secondary">{label.toLowerCase()}</span>
-                    {entry.target_name && <span className="max-w-48 truncate text-ink">{entry.target_name}</span>}
-                    {type && <span className="text-meta text-ink-muted">{type}</span>}
-                  </div>
-
-                  <span className="shrink-0 text-meta tabular-nums text-ink-muted">{formatTime(entry.created_at)}</span>
-                </div>
-              );
-            })}
+      {Array.from(dateGroups.entries()).map(([dateKey, entries]) => (
+        <div key={dateKey} className="shrink-0 pb-1">
+          <div className="sticky top-0 z-(--c-z-sticky) bg-overlay pt-3 pb-1">
+            <SectionHeader on="rows" title={formatDate(entries[0].created_at)} count={entries.length} spacing="none" />
           </div>
+          <ul>
+            {entries.map((entry) => (
+              <AuditRow key={entry.id} entry={entry} />
+            ))}
+          </ul>
         </div>
       ))}
 
       {hasMore && allEntries.length > 0 && (
-        <div className="flex flex-col items-center gap-2 pb-4 pt-2">
+        <div className="flex shrink-0 flex-col items-center gap-2 py-3">
           {failed && <p className="text-meta text-ink-muted">Couldn't load more. Try again.</p>}
           <Button onClick={() => void loadPage(nextOffset)} disabled={loading} loading={loading} loadingLabel="Loading...">
             Load more
@@ -288,7 +303,7 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
         </div>
       )}
 
-      <p className="py-2 text-center text-meta text-ink-muted">Audit logs are kept for 2 years</p>
+      {allEntries.length > 0 && <p className="shrink-0 px-2 py-4 text-meta text-ink-muted">{KEPT_FOR}</p>}
     </div>
   );
 
@@ -304,9 +319,9 @@ export default function AuditLogViewer({ teamVaultId, embedded, onClose }: Audit
   const close = onClose ?? (() => {});
   return (
     <Dialog open title="Audit log" width={900} closeOnEscape={false} onClose={close} layout="custom">
-      <DialogHeader description={team?.name ?? undefined} />
+      <DialogHeader divided description={team?.name ?? undefined} />
 
-      <div className="flex h-dialog-tabbed min-h-0 flex-col border-y border-divider">
+      <div className="flex h-dialog-tabbed min-h-0 flex-col border-y border-hairline">
         {filterRow}
         {logPanel}
       </div>

@@ -32,6 +32,6 @@ describe("the chats pane", () => {
     const scheduled = screen.getByRole("button", { name: /Scheduled/ });
     expect(scheduled.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(account.contains(scheduled)).toBe(false);
-    expect(account).toHaveClass("border-t", "border-divider");
+    expect(account).toHaveClass("border-t", "border-hairline");
   });
 });

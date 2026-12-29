@@ -85,7 +85,7 @@ describe("the effort picker of a new chat", () => {
 
   it("names each level in plain words", () => {
     render(<ChatView />);
-    const names = [...openFlyout("effort").querySelectorAll("[data-cv-chat-effort-option]")].map((c) => c.firstElementChild!.firstElementChild!.textContent);
+    const names = [...openFlyout("effort").querySelectorAll("[data-cv-chat-effort-option]")].map((c) => c.querySelector("span > span > span")!.textContent);
     expect(names).toEqual(["Default", "Low", "Medium", "High", "Extra high", "Max"]);
   });
 

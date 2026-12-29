@@ -106,7 +106,7 @@ describe("the Needs you count", () => {
     pending = [RUN];
     await shown();
     await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you1"));
-    expect(within(needsTab()).getByText("1")).toHaveClass("bg-warning-bg", "text-warning");
+    expect(within(needsTab()).getByText("1")).toHaveClass("bg-waiting", "text-warning");
     ask(REVEAL);
     ask(OUTSIDE);
     expect(needsTab()).toHaveTextContent("Needs you3");
@@ -124,9 +124,18 @@ describe("the Needs you view", () => {
     expect(waiting().map((w) => w.dataset.cvNeedsYouItem)).toEqual(["q-run", "q-reveal", "q-outside"]);
     const run = within(itemFor("q-run"));
     expect(run.getByText("Check the disks")).toBeInTheDocument();
-    expect(run.getByText("Run a command on web-01?")).toBeInTheDocument();
+    expect(run.getByRole("heading", { name: "Run a command on web-01?" })).toBeInTheDocument();
     expect(run.getByText("Northwind IT")).toBeInTheDocument();
     expect(within(itemFor("q-outside")).getByText("some program (self-declared)")).toBeInTheDocument();
+  });
+
+  it("keeps the asset's name whole in the question, so it is never split at its dash", async () => {
+    pending = [RUN];
+    await shown();
+    await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you1"));
+    fireEvent.click(needsTab());
+    const question = within(itemFor("q-run")).getByRole("heading", { name: "Run a command on web-01?" });
+    expect(within(question).getByText("web-01?")).toHaveClass("inline-block");
   });
 
   it("leads each item with the question and keeps the chat's name as a small line under it", async () => {
@@ -135,9 +144,9 @@ describe("the Needs you view", () => {
     await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you1"));
     fireEvent.click(needsTab());
     const item = itemFor("q-run");
-    const question = within(item).getByText("Run a command on web-01?");
+    const question = within(item).getByRole("heading", { name: "Run a command on web-01?" });
     const chat = within(item).getByText("Check the disks");
-    expect(question.className).toContain("font-semibold");
+    expect(within(question).getByText("web-01?").closest(".font-semibold")).not.toBeNull();
     expect(chat.className).not.toContain("font-semibold");
     expect(question.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

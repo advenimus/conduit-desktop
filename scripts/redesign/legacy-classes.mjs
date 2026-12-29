@@ -5,7 +5,7 @@
 // src/utils/passwordGenerator.ts are not findings. Classes the harness still reads (Appendix B) are
 // allowed until the file carries the matching data-cv hook; files listed in DEAD_FILES are skipped.
 //
-//   node scripts/redesign/legacy-classes.mjs [--json] [path ...]   (default path: src)
+//   node scripts/redesign/legacy-classes.mjs [--json] [path ...]   (default: src design-system)
 //   exit 0: no findings; 1: findings; 2: bad path or read error
 
 import fs from 'node:fs';
@@ -267,7 +267,7 @@ function main(argv) {
   const paths = argv.filter((a) => a !== '--json');
   let result;
   try {
-    result = scanPaths(paths.length > 0 ? paths : ['src']);
+    result = scanPaths(paths.length > 0 ? paths : ['src', 'design-system']);
   } catch (err) {
     console.error(`legacy-classes: ${err.message}`);
     return 2;

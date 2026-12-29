@@ -1,4 +1,4 @@
-import { Callout, FormField, PasswordInput } from "../ui";
+import { Callout, FormField, PasswordInput } from "@conduit/design-system";
 
 interface PasswordFieldProps {
   label: string;

@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@conduit/design-system/styles.css";
+
+/* What lays out the examples is not a part, so styles.css does not bring its classes. */
+@source "./node_modules/@conduit/design-system/catalogue/show.tsx";

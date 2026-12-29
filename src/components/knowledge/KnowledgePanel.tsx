@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import type { KbKind } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
-import { Button, Disclosure, EmptyState, IconSlot, Menu, MenuItem, Popover, SectionHeader } from "../ui";
+import { Button, EmptyState, IconSlot, Menu, MenuItem, Popover, TrayCard } from "@conduit/design-system";
 import ArticleRow from "./ArticleRow";
 import NewArticleDialog from "./NewArticleDialog";
 import { contentOf, KIND_META, NEW_ARTICLE_KINDS, openArticle, withoutRepeatedTitle } from "./kbUi";
 import { useKnowledge } from "./useKnowledge";
 import { entryInfoSessionId, folderViewSessionId } from "../../lib/dashboardSessions";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 type PanelTarget = { entryId: string } | { folderId: string };
 
@@ -22,7 +23,7 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
   const pageName = useEntryStore((s) =>
     "entryId" in target ? s.entries.find((e) => e.id === target.entryId)?.name : s.folders.find((f) => f.id === target.folderId)?.name,
   );
-  const ownGroup = "entryId" in target ? "asset" : "folder";
+  const ownGroup = "folderId" in target ? "folder" : "asset";
   const ownFolderId = "folderId" in target ? target.folderId : null;
   const own = items.filter((i) => i.group === ownGroup && (ownGroup === "asset" || i.folder_id === ownFolderId));
   const inherited = items.filter((i) => !own.includes(i));
@@ -38,8 +39,8 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
 
   return (
     <div data-cv-knowledge-panel="">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-body text-ink-muted">
+      <div className="flex items-center justify-between gap-3">
+        <span className={own.length === 0 ? "text-body text-ink-muted" : "text-meta text-ink-muted tabular-nums"}>
           {own.length === 0 ? "No articles yet" : `${own.length} ${own.length === 1 ? "article" : "articles"}`}
         </span>
         <span ref={addRef}>
@@ -59,15 +60,14 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
       </div>
 
       {overview && (
-        <div className="mb-4" data-cv-kb-overview="">
-          <button
-            type="button"
-            className="mb-1 flex items-center gap-2 rounded text-meta text-ink-secondary transition-colors duration-100 hover:text-ink"
-            onClick={() => void openArticle(overview.entry.id, host)}
-          >
-            <IconSlot icon="pinFilled" size={12} className="text-ink-muted" />
-            {overview.entry.name}
-          </button>
+        <div className="mt-3" data-cv-kb-overview="">
+          {/* The name starts over the text, less the button's own 8px and its line. */}
+          <Button variant="ghost" size="sm" className="mb-1 -ml-2.25 max-w-full" onClick={() => void openArticle(overview.entry.id, host)}>
+            <span className="truncate" onPointerEnter={titleWhenCut}>
+              {overview.entry.name}
+            </span>
+            <IconSlot icon="pinFilled" size={12} className="shrink-0 text-ink-muted" />
+          </Button>
           <MarkdownRenderer
             content={withoutRepeatedTitle(contentOf(overview.entry), [overview.entry.name, ...(pageName ? [pageName] : [])]).slice(0, OVERVIEW_PREVIEW_CHARS)}
           />
@@ -75,26 +75,21 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
       )}
 
       {byKind.map(({ kind, list }) => (
-        <section key={kind} className="mb-3">
-          <SectionHeader title={KIND_META[kind].plural} className="mb-1" />
-          <div className="-mx-2">
-            {list.map((i) => (
-              <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} />
-            ))}
-          </div>
-        </section>
+        <TrayCard key={kind} title={KIND_META[kind].plural} className="mt-4">
+          {list.map((i) => (
+            <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} />
+          ))}
+        </TrayCard>
       ))}
 
       {own.length === 0 && !overview && <EmptyState compact flush title="Agents add what they learn here as they work" />}
 
       {inherited.length > 0 && (
-        <Disclosure className="mt-3" flush label="Also applies" meta={inherited.length} open={showInherited} onOpenChange={setShowInherited}>
-          <div className="-mx-2">
-            {inherited.map((i) => (
-              <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} context={i.group === "folder" ? folderName(i.folder_id) : "Vault"} />
-            ))}
-          </div>
-        </Disclosure>
+        <TrayCard className="mt-4" title="Also applies" meta={inherited.length} collapsible open={showInherited} onOpenChange={setShowInherited}>
+          {inherited.map((i) => (
+            <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} context={i.group === "folder" ? folderName(i.folder_id) : "Vault"} />
+          ))}
+        </TrayCard>
       )}
 
       {newKind && (

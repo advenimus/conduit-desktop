@@ -74,8 +74,9 @@ describe("stores keep the reason too", () => {
   });
 });
 
-describe("no error handling in src reads only string errors", () => {
-  const SRC = path.resolve(__dirname, "../..");
+describe("no error handling in src or design-system reads only string errors", () => {
+  const ROOT = path.resolve(__dirname, "../../..");
+  const SOURCES = [path.join(ROOT, "src"), path.join(ROOT, "design-system")];
   // A caught error is an Error (invoke() rejects with one), so a string-only read always shows the fallback.
   const STRING_ONLY = /typeof\s+(?:err|error|e)\s*===\s*["']string["']\s*\?\s*(?:err|error|e)\s*:\s*["']/;
 
@@ -88,7 +89,7 @@ describe("no error handling in src reads only string errors", () => {
   }
 
   it("uses errorText wherever a caught error becomes a message", () => {
-    const offenders = files(SRC).filter((f) => STRING_ONLY.test(fs.readFileSync(f, "utf8")));
-    expect(offenders.map((f) => path.relative(SRC, f))).toEqual([]);
+    const offenders = SOURCES.flatMap(files).filter((f) => STRING_ONLY.test(fs.readFileSync(f, "utf8")));
+    expect(offenders.map((f) => path.relative(ROOT, f))).toEqual([]);
   });
 });

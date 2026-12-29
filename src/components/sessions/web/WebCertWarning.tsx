@@ -1,5 +1,5 @@
-import { AlertTriangleIcon } from "../../../lib/icons";
-import { Button, Card } from "../../ui";
+import { Button, Card, Fact, FactList } from "@conduit/design-system";
+import { SessionPage, SessionPageTitle } from "../SessionStates";
 
 export interface CertError {
   url: string;
@@ -9,40 +9,34 @@ export interface CertError {
 }
 
 interface WebCertWarningProps {
+  sessionId: string;
   certError: CertError;
   onProceed: () => void;
 }
 
-export default function WebCertWarning({ certError, onProceed }: WebCertWarningProps) {
+export default function WebCertWarning({ sessionId, certError, onProceed }: WebCertWarningProps) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-editor">
-      <div className="max-w-lg px-8 text-center">
-        <AlertTriangleIcon size={24} className="mx-auto mb-3 text-warning" />
-        <h2 className="mb-2 text-heading font-semibold text-ink">Your connection is not private</h2>
-        <p className="mb-4 text-body text-ink-secondary">
-          The certificate for <span className="font-mono text-ink">{certError.url}</span> is not trusted.
-        </p>
-        <Card className="mb-4 space-y-1 text-left font-mono text-meta text-ink-secondary">
-          <div>
-            <span className="text-ink-muted">Error:</span> {certError.error}
-          </div>
-          <div>
-            <span className="text-ink-muted">Issuer:</span> {certError.issuer}
-          </div>
-          <div>
-            <span className="text-ink-muted">Subject:</span> {certError.subject}
-          </div>
-        </Card>
-        <p className="mb-4 text-meta text-ink-muted">Only go on if you trust this server.</p>
-        <div className="flex justify-center gap-3">
-          <Button variant="danger" onClick={onProceed}>
-            Proceed anyway
-          </Button>
-        </div>
-        <p className="mt-4 text-meta text-ink-muted">
-          To always skip this warning, enable "Ignore certificate errors" in the entry settings.
-        </p>
-      </div>
-    </div>
+    <SessionPage sessionId={sessionId} className="absolute inset-0">
+      <SessionPageTitle as="h2" tone="warning" icon="alertTriangle">
+        Your connection is not private
+      </SessionPageTitle>
+      <p className="max-w-md text-body text-balance text-ink-secondary wrap-anywhere">
+        The certificate for <span className="allow-select font-mono text-ink">{certError.url}</span> is not trusted.
+      </p>
+      <Card className="mt-5 w-full max-w-md text-left">
+        <FactList>
+          <Fact label="Error" mono>{certError.error}</Fact>
+          <Fact label="Issuer">{certError.issuer}</Fact>
+          <Fact label="Subject">{certError.subject}</Fact>
+        </FactList>
+      </Card>
+      <p className="mt-5 text-body text-ink-secondary">Only go on if you trust this server.</p>
+      <Button variant="danger" className="mt-3" onClick={onProceed}>
+        Proceed anyway
+      </Button>
+      <p className="mt-5 max-w-md text-meta text-balance text-ink-muted">
+        To always skip this warning, enable "Ignore certificate errors" in the entry settings.
+      </p>
+    </SessionPage>
   );
 }

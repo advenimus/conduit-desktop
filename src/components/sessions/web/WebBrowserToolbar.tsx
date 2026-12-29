@@ -1,9 +1,9 @@
-import { useState, useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import {
   ArrowLeftIcon, ArrowRightIcon, CheckIcon, CloseIcon, HomeIcon, KeyIcon, LockIcon, LockOpenIcon, PlusIcon, RefreshIcon, TargetIcon
-} from "../../../lib/icons";
-import { Button, IconButton, Spinner } from "../../ui";
+} from "@conduit/design-system/icons";
+import { Button, IconButton, Spinner, TextInput } from "@conduit/design-system";
 
 type AutofillStatus = "idle" | "filling" | "success" | "error";
 
@@ -76,11 +76,9 @@ export default function WebBrowserToolbar({
   }, [sessionId]);
 
   const handleUrlSubmit = useCallback(() => {
+    inputRef.current?.blur();
     let finalUrl = urlInput.trim();
-    if (!finalUrl) {
-      setEditingUrl(false);
-      return;
-    }
+    if (!finalUrl) return;
 
     // Prepend https:// if no protocol
     if (!/^https?:\/\//i.test(finalUrl) && !finalUrl.startsWith("about:")) {
@@ -88,21 +86,23 @@ export default function WebBrowserToolbar({
     }
 
     invoke("web_session_navigate", { sessionId, url: finalUrl }).catch(console.error);
-    setEditingUrl(false);
   }, [sessionId, urlInput]);
 
-  const handleAddressBarClick = useCallback(() => {
+  const startEditingUrl = useCallback(() => {
     setUrlInput(url);
     setEditingUrl(true);
-    // Focus after state update
-    setTimeout(() => inputRef.current?.select(), 0);
   }, [url]);
 
-  // Display URL: strip protocol for display
-  const displayUrl = url.replace(/^https?:\/\//, "");
+  useEffect(() => {
+    if (editingUrl) inputRef.current?.select();
+  }, [editingUrl]);
+
+  // At rest the address leaves out what every address starts with.
+  const displayUrl = url.replace(/^https?:\/\//, "") || "about:blank";
+  const Lock = isSecure ? LockIcon : LockOpenIcon;
 
   return (
-    <div className="flex h-9 flex-none items-center gap-1 border-b border-divider bg-editor px-2">
+    <div className="@container flex h-11 shrink-0 items-center gap-1 border-b border-hairline bg-sheet px-1.5">
       <IconButton icon={ArrowLeftIcon} label="Back" onClick={handleGoBack} disabled={!canGoBack} />
       <IconButton icon={ArrowRightIcon} label="Forward" onClick={handleGoForward} disabled={!canGoForward} />
       <IconButton
@@ -112,37 +112,33 @@ export default function WebBrowserToolbar({
       />
       <IconButton icon={HomeIcon} label="Home" onClick={handleHome} />
 
-      {/* Address bar */}
-      <div className="flex-1 min-w-0 flex items-center gap-2 h-control rounded-md border border-input-border bg-input px-2 focus-within:outline focus-within:outline-1 focus-within:outline-(--c-focus) focus-within:-outline-offset-1">
-        {isSecure ? (
-          <LockIcon size={16} className="shrink-0 text-ink-muted" />
-        ) : (
-          <LockOpenIcon size={16} className="shrink-0 text-ink-muted" />
-        )}
-
-        {editingUrl ? (
-          <input
-            ref={inputRef}
-            type="text"
-            data-bare=""
-            value={urlInput}
-            onChange={(e) => setUrlInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleUrlSubmit();
-              if (e.key === "Escape") setEditingUrl(false);
-            }}
-            onBlur={() => setEditingUrl(false)}
-            className="h-full min-w-0 flex-1 bg-transparent text-body text-(--c-input-fg) outline-hidden"
-            autoFocus
-          />
-        ) : (
-          <div
-            onClick={handleAddressBarClick}
-            className="min-w-0 flex-1 truncate text-body text-ink-muted cursor-text"
-          >
-            {displayUrl || "about:blank"}
-          </div>
-        )}
+      <div className="min-w-0 flex-1 px-1">
+        <TextInput
+          ref={inputRef}
+          aria-label="Address"
+          title={editingUrl ? undefined : url}
+          leading={<Lock size={16} />}
+          value={editingUrl ? urlInput : displayUrl}
+          spellCheck={false}
+          onMouseDown={(e) => {
+            if (editingUrl) return;
+            // The first click selects the whole address, and would put the caret in the middle of it.
+            e.preventDefault();
+            e.currentTarget.focus();
+          }}
+          onFocus={startEditingUrl}
+          onBlur={(e) => {
+            setEditingUrl(false);
+            // A click in the web page takes the keyboard from the window, which would hand it back to this field on return.
+            e.currentTarget.blur();
+          }}
+          onChange={(e) => setUrlInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleUrlSubmit();
+            if (e.key === "Escape") e.currentTarget.blur();
+          }}
+          className="text-ellipsis"
+        />
       </div>
 
       {/* New tab — opens session's home URL */}
@@ -152,6 +148,7 @@ export default function WebBrowserToolbar({
       {entryId && (
         <div className="flex items-center">
           {actionsExpanded && (
+            // In a narrow pane the two show as icons, so the address keeps its room.
             <div className="flex items-center gap-1 pr-1">
               <Button
                 size="sm"
@@ -160,7 +157,9 @@ export default function WebBrowserToolbar({
                   setActionsExpanded(false);
                   onStartPicker();
                 }}
+                aria-label="Pick"
                 title="Pick the login fields on this page"
+                iconWhenNarrow
               >
                 Pick
               </Button>
@@ -173,7 +172,9 @@ export default function WebBrowserToolbar({
                     onAutofill();
                   }}
                   disabled={autofillStatus === "filling"}
+                  aria-label="Fill"
                   title="Fill in the login fields"
+                  iconWhenNarrow
                 >
                   Fill
                 </Button>
@@ -188,22 +189,10 @@ export default function WebBrowserToolbar({
 }
 
 const FillingIcon = () => <Spinner />;
+const FilledIcon = () => <CheckIcon size={16} className="text-success" />;
 
 function AutofillToggle({ status, onClick }: { status: AutofillStatus; onClick: () => void }) {
-  if (status === "filling") {
-    return (
-      <IconButton
-        icon={FillingIcon}
-        label="Autofill"
-        tone="inherit"
-        disabled
-        className="text-link cursor-wait"
-        onClick={onClick}
-      />
-    );
-  }
-  if (status === "success") {
-    return <IconButton icon={CheckIcon} label="Autofill" tone="inherit" className="text-success" onClick={onClick} />;
-  }
-  return <IconButton icon={KeyIcon} label="Autofill" onClick={onClick} />;
+  const filling = status === "filling";
+  const icon = filling ? FillingIcon : status === "success" ? FilledIcon : KeyIcon;
+  return <IconButton icon={icon} label="Autofill" disabled={filling} aria-busy={filling || undefined} onClick={onClick} />;
 }

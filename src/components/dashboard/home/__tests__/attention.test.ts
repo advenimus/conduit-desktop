@@ -114,7 +114,7 @@ describe("buildAttentionItems", () => {
     expect(only(input({ localBackupState: local({ lastBackedUpAt: daysAgo(10) }) }))).toMatchObject({
       kind: "local-backup-stale",
       title: "No local backup in 10 days",
-      detail: "Last backup 1w ago.",
+      detail: "Last backup on September 19.",
     });
     expect(only(input({ localBackupState: local({ lastBackedUpAt: daysAgo(4) }), settings: { passwordAgeDays: 180, backupStaleDays: 3 } })).title).toBe("No local backup in 4 days");
   });
@@ -127,7 +127,8 @@ describe("buildAttentionItems", () => {
 
   it("cloud backup failed and stale, never in local mode", () => {
     expect(only(input({ cloudSyncState: cloud({ status: "error", error: "Quota" }) }))).toMatchObject({ kind: "cloud-backup-failed", tone: "danger", detail: "Quota" });
-    expect(only(input({ cloudSyncState: cloud({ lastSyncedAt: daysAgo(8) }) }))).toMatchObject({ kind: "cloud-backup-stale", title: "No cloud backup in 8 days" });
+    expect(only(input({ cloudSyncState: cloud({ lastSyncedAt: daysAgo(8) }) }))).toMatchObject({ kind: "cloud-backup-stale", title: "No cloud backup in 8 days", detail: "Last backup on September 21." });
+    expect(only(input({ cloudSyncState: cloud({ lastSyncedAt: daysAgo(300) }) })).detail).toBe("Last backup on December 3, 2025.");
     expect(kinds(input({ authMode: "local", cloudSyncState: cloud({ status: "error" }) }))).toEqual([]);
   });
 

@@ -82,6 +82,29 @@ describe("ImportDialog", () => {
     expect(footerButtons()).toEqual(["Save log", "Done"]);
   });
 
+  it("shows a web entry by its host alone", async () => {
+    const web = [entry({ name: "Grafana", conduitType: "web", host: "https://grafana.example.com/d/abc" })];
+    invoke.mockImplementation((channel) => Promise.resolve(channel === "import_pick_rdm_file" ? "/tmp/export.rdm" : web));
+    await toPreview();
+    expect(screen.getByText("grafana.example.com")).toBeInTheDocument();
+  });
+
+  it("says why an entry was skipped or failed", async () => {
+    await toPreview();
+    fireEvent.click(screen.getByRole("button", { name: "Import 2 entries" }));
+    const entries = [
+      { name: "web01", conduitType: "ssh", status: "imported", message: "Imported" },
+      { name: "sw01", conduitType: "telnet", status: "skipped", message: "Unsupported type" },
+      { name: "dc01", conduitType: "rdp", status: "error", message: "Failed to create: the folder is gone" },
+    ];
+    await act(async () => finishImport({ totalParsed: 3, imported: 1, skipped: 1, errors: 1, entries }));
+    expect(topPanel()).toHaveTextContent("1 imported, 1 skipped, 1 error");
+    for (const { name, message } of entries) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+      expect(screen.getByText(message)).toBeInTheDocument();
+    }
+  });
+
   it("shows a parse error as a danger callout", async () => {
     invoke.mockImplementation((channel) =>
       channel === "import_pick_rdm_file" ? Promise.resolve("/tmp/x.rdm") : Promise.reject(new Error("Bad file")),

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SessionTerminalTab from "../SessionTerminalTab";
 import type { Settings } from "../../SettingsHelpers";
-import { TERMINAL_FONT_FALLBACK } from "../../../../lib/terminalFont";
+import { BUILT_IN_TERMINAL_FONT } from "../../../../lib/terminalFont";
 
 function Harness({ terminal, onSettings }: { terminal?: Record<string, unknown>; onSettings?: (s: Settings) => void }) {
   const [settings, setSettings] = useState<Settings>(
@@ -35,7 +35,7 @@ describe("Settings > Sessions > Terminal font", () => {
     let latest: Settings | null = null;
     render(<Harness terminal={{ fontSize: 16, scrollback: 500, cursorBlink: false }} onSettings={(s) => (latest = s)} />);
     expect(fontInput().value).toBe("");
-    expect(fontInput().placeholder).toBe(TERMINAL_FONT_FALLBACK);
+    expect(fontInput().placeholder).toBe(BUILT_IN_TERMINAL_FONT);
 
     fireEvent.change(fontInput(), { target: { value: "Maple Mono NF" } });
     expect(latest!.session_defaults_terminal).toEqual({ fontSize: 16, scrollback: 500, cursorBlink: false, fontFamily: "Maple Mono NF" });
@@ -74,6 +74,16 @@ describe("Settings > Sessions > Terminal font", () => {
     expect(fontInput().value).toBe("Fira Code");
   });
 
+  it("takes an empty list as no list, and calls no font missing because of it", async () => {
+    (window as { queryLocalFonts?: unknown }).queryLocalFonts = vi.fn(async () => []);
+    render(<Harness terminal={{ fontFamily: "Menlo" }} />);
+    const missing = screen.queryByText(/not found on this computer/) !== null;
+    fireEvent.click(screen.getByRole("button", { name: "Browse installed fonts" }));
+    expect(await screen.findByText(/can't list fonts here/)).toBeInTheDocument();
+    expect(fontInput().getAttribute("list")).toBeNull();
+    expect(screen.queryByText(/not found on this computer/) !== null).toBe(missing);
+  });
+
   it("offers the installed families as suggestions and flags a font that is not installed", async () => {
     (window as { queryLocalFonts?: unknown }).queryLocalFonts = vi.fn(async () => [{ family: "Maple Mono NF" }, { family: "Menlo" }]);
     render(<Harness terminal={{ fontFamily: "Not Installed" }} />);
@@ -95,5 +105,37 @@ describe("Settings > Sessions > Terminal font", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Browse installed fonts" }));
     expect(await screen.findByText(/wasn't allowed to list your fonts/)).toBeInTheDocument();
+  });
+});
+
+describe("Settings > Sessions > Terminal scrollback", () => {
+  function setUp() {
+    let latest: Settings | null = null;
+    render(<Harness terminal={{ scrollback: 10000 }} onSettings={(s) => (latest = s)} />);
+    return { field: screen.getByLabelText("Scrollback") as HTMLInputElement, saved: () => latest!.session_defaults_terminal.scrollback };
+  }
+
+  it("lets a new number be typed from the first digit, and saves it once it is in range", () => {
+    const { field, saved } = setUp();
+    fireEvent.change(field, { target: { value: "5" } });
+    expect(field.value).toBe("5");
+    expect(saved()).toBe(10000);
+    fireEvent.change(field, { target: { value: "5000" } });
+    expect(saved()).toBe(5000);
+    fireEvent.blur(field);
+    expect(field.value).toBe("5000");
+  });
+
+  it("holds the number to the range when the field is left, and puts the old one back when it is left empty", () => {
+    const { field, saved } = setUp();
+    fireEvent.change(field, { target: { value: "7" } });
+    fireEvent.blur(field);
+    expect([field.value, saved()]).toEqual(["100", 100]);
+    fireEvent.change(field, { target: { value: "900000" } });
+    fireEvent.blur(field);
+    expect([field.value, saved()]).toEqual(["100000", 100000]);
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.blur(field);
+    expect([field.value, saved()]).toEqual(["100000", 100000]);
   });
 });

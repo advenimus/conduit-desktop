@@ -6,9 +6,10 @@ import PasswordGenerateButton from "../../tools/PasswordGenerateButton";
 import SshKeyGenerateButton from "../../tools/SshKeyGenerateButton";
 import { toast } from "../../common/Toast";
 import PasswordHistoryDialog from "../../vault/PasswordHistoryDialog";
-import { Hint, IconButton, SegmentedControl, TextInput, Textarea } from "../../ui";
+import { Hint, IconButton, SegmentedControl, TextInput, Textarea } from "@conduit/design-system";
 import TotpSection, { type TotpSectionProps } from "./TotpSection";
 import SavedSecretNote from "../SavedSecretNote";
+import CredentialField from "./CredentialField";
 import { useFieldError } from "../useFieldError";
 import { hasSecret, typeSecret, type SecretDraft } from "../../../lib/savedSecret";
 
@@ -45,9 +46,8 @@ interface CredentialsTabProps extends TotpSectionProps {
   showErrors?: boolean;
 }
 
-
-/** Room for the buttons inside the field's right edge. */
-const TRAILING_PADDING = 80;
+/** A key is long whatever its box, so both boxes show the same few lines of it. */
+const KEY_ROWS = 4;
 
 const DEFAULT_AUTH = "default";
 
@@ -127,27 +127,25 @@ export default function CredentialsTab({
 
       {!isSshKey && (
         <Field label="Password" group htmlFor={passwordId}>
-          <div className="relative">
-            <TextInput
-              id={passwordId}
-              type={showPassword ? "text" : "password"}
-              value={password.typed}
-              onChange={(e) => setPassword(typeSecret(password, e.target.value))}
-              style={{ paddingRight: TRAILING_PADDING }}
-            />
-            <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
-              <PasswordGenerateButton onPasswordGenerated={(v) => setPassword(typeSecret(password, v))} />
-              {isEditing && entryId && (
-                <IconButton size="sm" icon="history" label="Password history" onClick={() => setShowPasswordHistory(true)} />
-              )}
+          <TextInput
+            id={passwordId}
+            type={showPassword ? "text" : "password"}
+            value={password.typed}
+            onChange={(e) => setPassword(typeSecret(password, e.target.value))}
+            trailing={[
+              <PasswordGenerateButton key="generate" onPasswordGenerated={(v) => setPassword(typeSecret(password, v))} />,
+              isEditing && entryId && (
+                <IconButton key="history" size="sm" icon="history" label="Password history" onClick={() => setShowPasswordHistory(true)} />
+              ),
               <IconButton
+                key="show"
                 size="sm"
                 icon={showPassword ? "eyeOff" : "eye"}
                 label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword(!showPassword)}
-              />
-            </div>
-          </div>
+              />,
+            ]}
+          />
           <SavedSecretNote draft={password} what="password" onChange={setPassword} />
         </Field>
       )}
@@ -162,17 +160,17 @@ export default function CredentialsTab({
 
       {showPrivateKeyField && (
         <Field label="Private key" group htmlFor={privateKeyId}>
-          <div className="relative">
-            <Textarea
-              id={privateKeyId}
-              value={privateKey.typed}
-              onChange={(e) => setPrivateKey(typeSecret(privateKey, e.target.value))}
-              rows={3}
-              className={`font-mono ${!showPrivateKey && privateKey.typed ? "blur-sm select-none focus:blur-none focus:select-auto" : ""}`}
-              style={{ resize: "none", paddingRight: TRAILING_PADDING }}
-            />
-            <div className="absolute right-1 top-1 flex items-center gap-1">
+          <Textarea
+            id={privateKeyId}
+            value={privateKey.typed}
+            onChange={(e) => setPrivateKey(typeSecret(privateKey, e.target.value))}
+            rows={KEY_ROWS}
+            resizable={false}
+            mono
+            className={!showPrivateKey && privateKey.typed ? "blur-sm select-none focus:blur-none focus:select-auto" : undefined}
+            trailing={[
               <SshKeyGenerateButton
+                key="generate"
                 onKeyGenerated={(key) => setPrivateKey(typeSecret(privateKey, key))}
                 onFullKeyGenerated={(result) => {
                   setPrivateKey(typeSecret(privateKey, result.privateKey));
@@ -180,15 +178,16 @@ export default function CredentialsTab({
                   setFingerprint?.(result.fingerprint);
                   onCredentialTypeChange?.("ssh_key");
                 }}
-              />
+              />,
               <IconButton
+                key="show"
                 size="sm"
                 icon={showPrivateKey ? "eyeOff" : "eye"}
                 label={showPrivateKey ? "Hide private key" : "Show private key"}
                 onClick={() => setShowPrivateKey(!showPrivateKey)}
-              />
-            </div>
-          </div>
+              />,
+            ]}
+          />
           <SavedSecretNote draft={privateKey} what="private key" onChange={setPrivateKey} />
         </Field>
       )}
@@ -208,37 +207,30 @@ export default function CredentialsTab({
       {isSshKey && setPublicKey && (
         <>
           <Field label="Public key" group htmlFor={publicKeyId}>
-            <div className="relative">
-              <Textarea
-                id={publicKeyId}
-                value={publicKey ?? ""}
-                onChange={(e) => setPublicKey(e.target.value)}
-                rows={2}
-                className="font-mono"
-                style={{ resize: "none", paddingRight: 32 }}
-              />
-              {publicKey && (
-                <IconButton size="sm" icon="copy" label="Copy public key" onClick={handleCopyPublicKey} className="absolute right-1 top-1" />
-              )}
-            </div>
+            <Textarea
+              id={publicKeyId}
+              value={publicKey ?? ""}
+              onChange={(e) => setPublicKey(e.target.value)}
+              rows={KEY_ROWS}
+              resizable={false}
+              mono
+              trailing={Boolean(publicKey) && <IconButton size="sm" icon="copy" label="Copy public key" onClick={handleCopyPublicKey} />}
+            />
           </Field>
           <Field label="Fingerprint">
-            <TextInput value={fingerprint ?? ""} readOnly className="cursor-default font-mono" />
+            <TextInput value={fingerprint ?? ""} readOnly mono className="cursor-default" />
           </Field>
         </>
       )}
 
       {isConnection && (
         <Field label="Linked credential" group>
-          <button
-            type="button"
+          <CredentialField
+            credentialId={credentialId}
+            credentialName={credentialName}
+            placeholder="None, use the entry's own login"
             onClick={onShowCredentialPicker}
-            className="h-control w-full rounded-md border border-input-border bg-input px-2 text-left text-body text-(--c-input-fg) transition-colors hover:border-(--c-control-border)"
-          >
-            {credentialId
-              ? credentialName ?? "Unknown credential"
-              : <span className="text-(--c-input-placeholder)">None, use the entry's own login</span>}
-          </button>
+          />
         </Field>
       )}
       {showPasswordHistory && entryId && (

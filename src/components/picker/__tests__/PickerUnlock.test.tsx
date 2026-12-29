@@ -60,6 +60,26 @@ describe("PickerUnlock", () => {
     const error = screen.getByText("Wrong password");
     expect(error).toHaveAttribute("data-cv-error");
     expect(error).toHaveClass("text-danger");
+    // Outside the form's height, so the field stays where the person looks.
+    expect(error).toHaveClass("absolute");
+    expect(screen.getByPlaceholderText("Enter master password...")).toBeInvalid();
+  });
+
+  it("drops the error as soon as the next password is typed", async () => {
+    mount({}, async (channel) => {
+      if (channel === "vault_unlock") throw new Error("Wrong password");
+      return null;
+    });
+    const field = screen.getByPlaceholderText("Enter master password...");
+    fireEvent.change(field, { target: { value: "nope" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    });
+    expect(field).toBeInvalid();
+    fireEvent.change(field, { target: { value: "nope2" } });
+    expect(screen.queryByText("Wrong password")).toBeNull();
+    expect(field).toBeValid();
+    expect(field).toHaveValue("nope2");
   });
 
   it("no vault: the same text and link", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
+import AppearancePickers from "../AppearancePickers";
 import ColorPicker from "../ColorPicker";
 import IconPicker from "../IconPicker";
 import DefaultableCheckbox from "../DefaultableCheckbox";
@@ -18,11 +19,11 @@ const pickerPanel = () => document.querySelector("[data-popover]") as HTMLElemen
 
 describe("IconPicker (spec 3.16)", () => {
   it("keeps its 300px card, header, search, Use default and 6-column grids of 36px cells in the overlay look", () => {
-    render(<IconPicker value={null} onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
+    render(<IconPicker open value={null} onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
     const panel = pickerPanel();
     expect(panel.className).toContain("w-75");
     expect(panel.className).toContain("bg-overlay");
-    expect(panel.className).toContain("border-overlay-border");
+    expect(panel.className).toContain("border-overlay-line");
     expect(panel.className).toContain("shadow-overlay");
     expect(screen.getByText("Icon")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByPlaceholderText("Search icons"));
@@ -34,7 +35,7 @@ describe("IconPicker (spec 3.16)", () => {
   });
 
   it("draws the category labels without uppercase and marks the selected cell", () => {
-    render(<IconPicker value="IconServer" onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
+    render(<IconPicker open value="IconServer" onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
     const label = screen.getByText("Connections");
     expect(label.className).not.toMatch(/uppercase|tracking/);
     const cell = screen.getByTitle("Server");
@@ -46,7 +47,7 @@ describe("IconPicker (spec 3.16)", () => {
   it("filters by name and picks an icon", () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
-    render(<IconPicker value={null} onSelect={onSelect} onClose={onClose} anchorRef={anchor()} />);
+    render(<IconPicker open value={null} onSelect={onSelect} onClose={onClose} anchorRef={anchor()} />);
     fireEvent.change(screen.getByPlaceholderText("Search icons"), { target: { value: "docker" } });
     expect(pickerPanel().querySelectorAll(".grid-cols-6 button")).toHaveLength(1);
     fireEvent.click(screen.getByTitle("BrandDocker"));
@@ -58,7 +59,7 @@ describe("IconPicker (spec 3.16)", () => {
 describe("ColorPicker (spec 3.16)", () => {
   it("keeps its 280px card, Use default and one row of 8 plain swatches; the selected swatch has the accent ring", () => {
     const onSelect = vi.fn();
-    render(<ColorPicker value="#22c55e" onSelect={onSelect} onClose={vi.fn()} anchorRef={anchor()} />);
+    render(<ColorPicker open value="#22c55e" onSelect={onSelect} onClose={vi.fn()} anchorRef={anchor()} />);
     const panel = pickerPanel();
     expect(panel.className).toContain("w-70");
     expect(panel.className).toContain("bg-overlay");
@@ -73,10 +74,49 @@ describe("ColorPicker (spec 3.16)", () => {
   });
 
   it("still shows and selects a colour saved from the older, longer list", () => {
-    render(<ColorPicker value="#6366f1" onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
+    render(<ColorPicker open value="#6366f1" onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
     const saved = screen.getByTitle("#6366f1");
     expect(saved.hasAttribute("data-selected")).toBe(true);
     expect(pickerPanel().querySelectorAll("button[title^='#']")).toHaveLength(9);
+  });
+});
+
+describe("AppearancePickers", () => {
+  const pickers = (over: Partial<Parameters<typeof AppearancePickers>[0]> = {}) =>
+    render(<AppearancePickers preview={<i />} customIcon={null} setCustomIcon={vi.fn()} customColor={null} setCustomColor={vi.fn()} {...over} />);
+  const openPanels = () => document.querySelectorAll("[data-popover]:not([aria-hidden])");
+
+  it("opens one picker at a time, and its button closes it again", () => {
+    pickers();
+    fireEvent.click(screen.getByRole("button", { name: "Default icon" }));
+    expect(openPanels()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Default color" }));
+    expect(openPanels()).toHaveLength(1);
+    expect(openPanels()[0].textContent).toContain("Color");
+    fireEvent.click(screen.getByRole("button", { name: "Default color" }));
+    expect(openPanels()).toHaveLength(0);
+  });
+
+  it.each([
+    [null, () => screen.getByRole("button", { name: "Use default" })],
+    ["#22c55e", () => screen.getByRole("button", { name: "#22c55e" })],
+  ])("the color picker opens with the focus on the choice that is set (%s)", (customColor, chosen) => {
+    pickers({ customColor });
+    fireEvent.click(screen.getByRole("button", { name: /color$/ }));
+    expect(chosen()).toHaveFocus();
+  });
+
+  it("stays open on Escape, and gives the focus back to its button after a pick", () => {
+    const setCustomIcon = vi.fn();
+    pickers({ setCustomIcon });
+    const button = screen.getByRole("button", { name: "Default icon" });
+    fireEvent.click(button);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(openPanels()).toHaveLength(1);
+    fireEvent.click(screen.getByTitle("Server"));
+    expect(setCustomIcon).toHaveBeenCalledWith("IconServer");
+    expect(openPanels()).toHaveLength(0);
+    expect(document.activeElement).toBe(button);
   });
 });
 

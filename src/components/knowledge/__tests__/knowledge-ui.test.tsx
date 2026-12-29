@@ -15,6 +15,7 @@ const { default: KnowledgePanel } = await import("../KnowledgePanel");
 const { default: EntrySidePanel } = await import("../EntrySidePanel");
 const { default: VaultKnowledgeView } = await import("../VaultKnowledgeView");
 const { default: ReviewChangesDialog } = await import("../ReviewChangesDialog");
+const { default: ArticleRow } = await import("../ArticleRow");
 const { lineDiff } = await import("../lineDiff");
 const { withoutRepeatedTitle } = await import("../kbUi");
 
@@ -67,17 +68,18 @@ describe("KnowledgePanel", () => {
     expect(screen.getByText("Procedures")).toBeInTheDocument();
     expect(screen.getByText("Restart steps")).toBeInTheDocument();
     expect(screen.getByLabelText("Not reviewed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Also applies\s*2$/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Also applies" })).toHaveAttribute("aria-expanded", "true");
     const rows = [...container.querySelectorAll("[data-cv-kb-article]")].map((r) => r.getAttribute("data-cv-kb-article"));
     expect(rows).toEqual(["k2", "k3", "k4"]);
     expect(screen.queryByText("Old")).not.toBeInTheDocument();
   });
 
-  it("leaves the pinned overview and the Also applies list unboxed, in either scheme", () => {
+  it("lays every list of articles in a tray card, as a folder's page does, and leaves the overview unboxed", () => {
     const { container } = render(<KnowledgePanel target={{ entryId: "a1" }} />);
-    expect(container.querySelector("[data-cv-kb-overview]")?.className).not.toContain("bg-well");
-    const inherited = container.querySelector('[data-cv-kb-article="k4"]')!.closest("[id]") as HTMLElement;
-    expect(inherited.className).not.toContain("bg-well");
+    expect(container.querySelector("[data-cv-kb-overview]")?.closest("[data-tray-sheet]")).toBeNull();
+    const titles = [...container.querySelectorAll("[data-cv-kb-article]")].map((row) => row.closest("section")?.querySelector("h3")?.textContent);
+    expect(titles).toEqual(["Procedures", "Also applies", "Also applies"]);
+    expect(container.querySelectorAll("[data-tray-sheet]")).toHaveLength(2);
   });
 
   it("leaves out the overview's leading heading when it only repeats the asset name", () => {
@@ -91,6 +93,35 @@ describe("KnowledgePanel", () => {
     fireEvent.click(screen.getByText("Restart steps"));
     await waitFor(() => expect(useArticleTabsStore.getState().byHost["dashboard::a1"]).toEqual({ open: [{ vaultId: "lin-A", articleId: "k2" }], active: articleTabKey({ vaultId: "lin-A", articleId: "k2" }) }));
     expect(useSessionStore.getState().sessions).toEqual([]);
+  });
+});
+
+describe("KnowledgePanel on a folder's page", () => {
+  it("lays every list of articles in a tray card, as the lists around it", () => {
+    const parent = { id: "f0", name: "Clients", parent_id: null, sort_order: 0, icon: null, color: null, created_at: "", updated_at: "" };
+    const inherited = article("k6", "On call", { content: "x", kb: kb("folder", "facts") }, { folder_id: "f0" });
+    act(() =>
+      useEntryStore.setState((s) => ({ folders: [parent, { ...s.folders[0], parent_id: "f0" }], hiddenEntries: [...s.hiddenEntries, inherited as never] })),
+    );
+    const { container } = render(<KnowledgePanel target={{ folderId: "f1" }} />);
+    const rowOf = (id: string) => container.querySelector(`[data-cv-kb-article="${id}"]`);
+    const cardOf = (id: string) => within(rowOf(id)!.closest("[data-tray-sheet]")!.parentElement as HTMLElement);
+    expect(cardOf("k3").getByRole("heading", { name: "Facts" })).toBeInTheDocument();
+    const toggle = cardOf("k6").getByRole("button", { name: "Also applies" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(rowOf("k6")).toBeNull();
+  });
+});
+
+describe("ArticleRow", () => {
+  it("lets the place before a title take two fifths of the row, not of its own words", () => {
+    const { container } = render(<ArticleRow entry={network as never} kb={kb("folder", "facts") as never} context="Production" />);
+    const place = container.querySelector("[data-cv-kb-context]")!;
+    expect(place).toHaveClass("max-w-2/5", "shrink-0");
+    // The box it measures itself against is the row's whole label, not a box inside it that is as wide as its words.
+    expect(place.parentElement).toHaveClass("flex", "min-w-0");
+    expect(place.parentElement!.parentElement).toHaveClass("truncate");
   });
 });
 
@@ -139,7 +170,7 @@ describe("VaultKnowledgeView", () => {
     expect(screen.queryByText("Patching")).not.toBeInTheDocument();
   });
 
-  const titles = () => [...document.querySelectorAll("[data-cv-kb-article]")].map((row) => row.querySelector(".truncate.text-body")?.textContent);
+  const titles = () => [...document.querySelectorAll("[data-cv-kb-article]")].map((row) => row.querySelector("[data-cv-kb-title]")?.textContent);
 
   it("leads with Needs review and lists each article once", () => {
     render(<VaultKnowledgeView />);
@@ -152,14 +183,27 @@ describe("VaultKnowledgeView", () => {
     expect(new Set(listed).size).toBe(listed.length);
   });
 
-  it("keeps the search and the four filters on one row; in a narrow pane the filters shrink and the search keeps 160", () => {
+  it("says when nothing matches, and one button takes every filter back", () => {
+    render(<VaultKnowledgeView />);
+    const all = titles();
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "facts" } });
+    fireEvent.change(screen.getByLabelText("Search knowledge"), { target: { value: "nowhere" } });
+    expect(screen.getByText("No articles match these filters")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(titles()).toEqual(all);
+    expect(screen.getByLabelText("Kind")).toHaveValue("all");
+  });
+
+  it("keeps the search and the four filters on one row in a wide pane, and gives the search its own line in a narrow one", () => {
     render(<VaultKnowledgeView />);
     const search = screen.getByLabelText("Search knowledge").closest("span")!;
     const row = search.parentElement as HTMLElement;
-    expect(row.className).not.toContain("flex-wrap");
-    expect(search.className).toContain("min-w-40");
+    expect(row.className).toContain("grid-cols-2");
+    expect(row.className).toContain("@3xl:grid-cols-[minmax(0,1fr)_8.75rem_7.5rem_6.5rem_8.75rem]");
+    expect(search.className).toContain("col-span-2");
+    expect(search.className).toContain("@3xl:col-span-1");
     for (const name of ["Kind", "Where", "Edited by", "State"]) {
-      expect(screen.getByLabelText(name).parentElement?.className).toContain("flex-[0_1_10rem]");
+      expect(screen.getByLabelText(name).parentElement?.parentElement).toBe(row);
     }
   });
 

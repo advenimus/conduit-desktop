@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Tag, Button, TextInput } from "../../ui";
+import { Tag, Button, TextInput } from "@conduit/design-system";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { formatDate } from "../../../lib/format";
-import { HINT } from "../settings-styles";
+import { CAPTION, HINT } from "../settings-styles";
 import { editorLabel } from "../../../../electron/services/memory/memory-overview-model";
 import { MEMORY_TEXT_MAX, memoryTextProblem } from "../../../../electron/services/memory/memory-model";
 import type { OverviewMemory } from "../../../lib/memorySettings";
@@ -35,9 +35,9 @@ export default function MemoryItem({ memory, canWrite, canMove, onEdit, onDelete
   };
 
   return (
-    <li data-cv-memory-item={memory.id} className="grid gap-1 border-b border-divider py-2 last:border-b-0">
+    <li data-cv-memory-item={memory.id} className="grid gap-1 border-b border-hairline py-3 last:border-b-0">
       {draft === null ? (
-        <p className="break-words text-body text-ink">{shownMemoryText(memory.text)}</p>
+        <p className="wrap-anywhere text-body text-ink">{shownMemoryText(memory.text)}</p>
       ) : (
         <div className="grid gap-1">
           <TextInput
@@ -58,14 +58,14 @@ export default function MemoryItem({ memory, canWrite, canMove, onEdit, onDelete
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={HINT}>
+        <span className={CAPTION}>
           Saved by {editorLabel(memory.author)}, {formatDate(memory.at)}
           {memory.about === "you" ? " · About you" : ""}
         </span>
         {memory.waitingForReview && <Tag tone="warning">Waiting for review</Tag>}
         <span className="flex-1" />
         {canWrite && draft === null && (
-          <span className="flex items-center gap-1">
+          <span className="-mr-2 flex items-center gap-1">
             <Button size="sm" variant="ghost" onClick={() => setDraft(memory.text)}>
               Edit
             </Button>
@@ -84,7 +84,7 @@ export default function MemoryItem({ memory, canWrite, canMove, onEdit, onDelete
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
               Cancel
             </Button>
-            <Button size="sm" variant="primary" disabled={problem !== null} loading={saving} onClick={() => void save()}>
+            <Button size="sm" disabled={problem !== null} loading={saving} onClick={() => void save()}>
               Save
             </Button>
           </span>

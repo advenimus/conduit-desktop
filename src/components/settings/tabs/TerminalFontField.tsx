@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from "react";
-import { Button, SettingsRow, TextInput } from "../../ui";
+import { Button, SettingsRow, TextInput } from "@conduit/design-system";
 import { HINT } from "../settings-styles";
 import {
-  TERMINAL_FONT_FALLBACK,
+  BUILT_IN_TERMINAL_FONT,
   buildTerminalFontStack,
   isFontInstalled,
   listInstalledFontFamilies,
@@ -56,7 +56,8 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
     setBrowsing(true);
     try {
       const families = await listInstalledFontFamilies();
-      if (!families) {
+      // Kept, an empty list would call every font missing.
+      if (!families?.length) {
         setBrowseMessage(BROWSE_MESSAGES.unsupported);
         return;
       }
@@ -75,12 +76,13 @@ export default function TerminalFontField({ value, onChange }: TerminalFontField
       title="Font family"
       htmlFor={inputId}
       description="Any installed font, such as a Nerd Font; the built-in fonts fill in anything it lacks."
+      wide
     >
       <div className="space-y-2">
         <TextInput
           id={inputId}
           value={value}
-          placeholder={TERMINAL_FONT_FALLBACK}
+          placeholder={BUILT_IN_TERMINAL_FONT}
           list={installed ? listId : undefined}
           spellCheck={false}
           autoComplete="off"

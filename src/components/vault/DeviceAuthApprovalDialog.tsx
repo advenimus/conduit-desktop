@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
-import { Button, Callout, Dialog, EmptyState, FormField, TextInput } from "../ui";
+import { Button, Callout, Dialog, EmptyState, FormField, TextInput } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 interface DeviceAuthApprovalDialogProps {
@@ -113,7 +113,7 @@ export default function DeviceAuthApprovalDialog({
       {!result && !ranOut && (
         <>
           <p>
-            <span className="text-ink">{deviceName}</span> is asking for your team vault keys. Approve only if you started this on that device.
+            <span className="font-medium text-ink">{deviceName}</span> is asking for your team vault keys. Approve only if you started this on that device.
           </p>
 
           <FormField label="Code shown on the new device" description={NO_CODE_HINT}>
@@ -121,7 +121,7 @@ export default function DeviceAuthApprovalDialog({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="XXXX XXXX XXXX"
-              className="font-mono"
+              mono
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleApprove();

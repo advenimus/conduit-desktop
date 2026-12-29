@@ -1,6 +1,6 @@
 import { useState } from "react";
 import SshKeyGeneratorDialog from "./SshKeyGeneratorDialog";
-import { IconButton } from "../ui";
+import { IconButton } from "@conduit/design-system";
 
 interface SshKeyGenerateButtonProps {
   onKeyGenerated: (privateKey: string) => void;
@@ -15,7 +15,7 @@ export default function SshKeyGenerateButton({
 
   return (
     <>
-      <IconButton size="sm" icon="shieldLock" label="SSH key generator" onClick={() => setShowDialog(true)} />
+      <IconButton size="sm" icon="key" label="SSH key generator" onClick={() => setShowDialog(true)} />
       {showDialog && (
         <SshKeyGeneratorDialog
           onClose={() => setShowDialog(false)}

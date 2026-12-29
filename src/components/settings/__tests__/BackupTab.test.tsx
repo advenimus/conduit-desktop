@@ -199,6 +199,13 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled();
   });
 
+  it("writes a failed backup in the error color", () => {
+    vault.state = vaultState(true);
+    Object.assign((vault.state as ReturnType<typeof vaultState>).localBackupState, { status: "error", error: "Disk full" });
+    renderTab();
+    expect(screen.getByText("Error: Disk full")).toHaveClass("text-danger");
+  });
+
   it("asks before deleting a backup file", async () => {
     vault.state = vaultState(true);
     renderTab();

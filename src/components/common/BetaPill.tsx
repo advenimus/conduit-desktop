@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAppVersion } from "../../lib/appVersion";
 import { isPrereleaseVersion } from "../../lib/updateChannel";
-import { cx } from "../ui";
+import { Button, Tag, cx } from "@conduit/design-system";
 
 /** App.tsx opens the feedback dialog on this event. */
 export const OPEN_FEEDBACK_EVENT = "conduit:open-feedback";
@@ -33,16 +33,15 @@ export default function BetaPill({ version, className }: BetaPillProps) {
   if (!current || !isPrereleaseVersion(current)) return null;
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="link"
       title="Beta build: send feedback"
       onClick={() => document.dispatchEvent(new CustomEvent(OPEN_FEEDBACK_EVENT))}
-      className={cx(
-        "inline-flex min-h-5 shrink-0 items-center rounded bg-warning-bg px-1.5 text-meta text-warning hover:underline",
-        className,
-      )}
+      className={cx("group shrink-0", className)}
     >
-      Beta
-    </button>
+      <Tag tone="warning" className="group-hover:underline">
+        Beta
+      </Tag>
+    </Button>
   );
 }

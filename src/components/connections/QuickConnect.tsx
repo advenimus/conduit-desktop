@@ -5,7 +5,7 @@ import PasswordGenerateButton from "../tools/PasswordGenerateButton";
 import { useVaultStore } from "../../stores/vaultStore";
 import { entriesVaultId } from "../../stores/entryVault";
 import { loginCredentials } from "../../types/credential";
-import { Button, Callout, Dialog, FormField, IconButton, SegmentedControl, Select, TextInput, type SegmentOption } from "../ui";
+import { Button, Callout, Dialog, FormField, IconButton, SegmentedControl, Select, TextInput, type SegmentOption } from "@conduit/design-system";
 import { FULL_WIDTH_SEGMENTS } from "../tools/segments";
 import { errorText } from "../../lib/errorText";
 
@@ -170,77 +170,78 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
         </>
       }
     >
-      <SegmentedControl options={typeOptions} value={type} onChange={setType} className={FULL_WIDTH_SEGMENTS} />
+      <div className="space-y-4">
+        <SegmentedControl options={typeOptions} value={type} onChange={setType} className={FULL_WIDTH_SEGMENTS} />
 
-      {type === "web" ? (
-        <FormField label="URL">
-          <TextInput type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com" autoFocus />
-        </FormField>
-      ) : (
-        <>
-          <div className="grid grid-cols-3 gap-4">
-            <FormField label="Host" className="col-span-2">
-              <TextInput value={host} onChange={(e) => setHost(e.target.value)} placeholder="hostname or IP" autoFocus />
-            </FormField>
-            <FormField label="Port">
-              <TextInput type="number" value={port} onChange={(e) => setPort(e.target.value)} placeholder={String(defaultPorts[type])} />
-            </FormField>
-          </div>
-
-          {isUnlocked && credentials.length > 0 && (
-            <FormField label="Saved login">
-              <Select
-                value={selectedCredentialId}
-                onChange={(e) => {
-                  setSelectedCredentialId(e.target.value);
-                  if (e.target.value) {
-                    const cred = credentials.find((c) => c.id === e.target.value);
-                    if (cred?.username) setUsername(cred.username);
-                  }
-                }}
-              >
-                <option value="">None (enter manually)</option>
-                {credentials.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}{c.username ? ` (${c.username})` : ""}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          )}
-
-          {!selectedCredentialId && (
-            <>
-              <FormField label="Username">
-                <TextInput value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" />
+        {type === "web" ? (
+          <FormField label="URL">
+            <TextInput type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com" autoFocus />
+          </FormField>
+        ) : (
+          <>
+            <div className="flex gap-3">
+              <FormField label="Host" className="min-w-0 flex-1">
+                <TextInput value={host} onChange={(e) => setHost(e.target.value)} placeholder="hostname or IP" autoFocus />
               </FormField>
+              <FormField label="Port" className="w-24">
+                <TextInput type="number" value={port} onChange={(e) => setPort(e.target.value)} placeholder={String(defaultPorts[type])} />
+              </FormField>
+            </div>
 
-              <FormField label="Password">
-                <span className="relative block">
+            {isUnlocked && credentials.length > 0 && (
+              <FormField label="Saved login">
+                <Select
+                  value={selectedCredentialId}
+                  onChange={(e) => {
+                    setSelectedCredentialId(e.target.value);
+                    if (e.target.value) {
+                      const cred = credentials.find((c) => c.id === e.target.value);
+                      if (cred?.username) setUsername(cred.username);
+                    }
+                  }}
+                >
+                  <option value="">None (enter manually)</option>
+                  {credentials.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}{c.username ? ` (${c.username})` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            )}
+
+            {!selectedCredentialId && (
+              <>
+                <FormField label="Username">
+                  <TextInput value={username} onChange={(e) => setUsername(e.target.value)} placeholder="username" />
+                </FormField>
+
+                <FormField label="Password">
                   <TextInput
+                    aria-label="Password"
                     type={showPasswordField ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="password"
-                    className="pr-14"
+                    trailing={[
+                      <PasswordGenerateButton key="generate" onPasswordGenerated={setPassword} />,
+                      <IconButton
+                        key="show"
+                        size="sm"
+                        icon={showPasswordField ? "eyeOff" : "eye"}
+                        label={showPasswordField ? "Hide password" : "Show password"}
+                        onClick={() => setShowPasswordField(!showPasswordField)}
+                      />,
+                    ]}
                   />
-                  <span className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
-                    <PasswordGenerateButton onPasswordGenerated={setPassword} />
-                    <IconButton
-                      size="sm"
-                      icon={showPasswordField ? "eyeOff" : "eye"}
-                      label={showPasswordField ? "Hide password" : "Show password"}
-                      onClick={() => setShowPasswordField(!showPasswordField)}
-                    />
-                  </span>
-                </span>
-              </FormField>
-            </>
-          )}
-        </>
-      )}
+                </FormField>
+              </>
+            )}
+          </>
+        )}
 
-      {error && <Callout tone="danger">{error}</Callout>}
+        {error && <Callout tone="danger">{error}</Callout>}
+      </div>
     </Dialog>
   );
 }

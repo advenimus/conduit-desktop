@@ -27,7 +27,7 @@ Paths written `<scratchpad>` mean `/private/tmp/claude-501/-Volumes-SSD-Storage-
 
 ## System v2 (2026-12-14)
 
-These values supersede every conflicting number in the sections below. They live in `src/styles/tokens.css`, `src/styles/schemes.css` and the `@theme` block of `src/index.css`; `src/styles/__tests__/tokenContract.ts` pins them and the contrast gates in `tokens-cascade.test.ts` check every scheme in both modes. Tailwind's own text, radius and shadow scales are cleared (`--text-*`, `--radius-*`, `--shadow-*: initial`), so only these names compile, and `scripts/redesign/legacy-classes.mjs` reports the removed ones.
+These values supersede every conflicting number in the sections below. They live in `design-system/tokens/`: `core.css`, `app.css` (what only the desktop shell needs), `schemes.css` and the `@theme` block of `theme.css`; `design-system/tokens/__tests__/tokenContract.ts` pins them and the contrast gates in `tokens-cascade.test.ts` check every scheme in both modes. Tailwind's own text, radius and shadow scales are cleared (`--text-*`, `--radius-*`, `--shadow-*: initial`), so only these names compile, and `scripts/redesign/legacy-classes.mjs` reports the removed ones.
 
 Rule of thumb for every screen: quiet chrome, one accent, no box unless it holds something you act on, no icon unless it tells things apart, no sentence unless it changes what the person does.
 
@@ -75,7 +75,7 @@ Icons are 16px in chrome and rows, 12px only inside tags and for chevrons, 20px 
 
 **First-run tour and its replay**: one `max-w-content` column of fixed height. The clip fills the column's width at 2:1 (`rounded-lg`, hairline border) and shows a real capture cropped to what the step talks about at 1:1 or 1.5:1, never the whole window shrunk, never a drawn pointer. Then the `text-display` title with a `Tag` only on steps that need a plan ("Pro feature", "Team feature"), one `text-body` line, and top-aligned bullets (four at most). The pager (count, Skip, Back, Next) is pinned at the column's bottom, so nothing moves between steps.
 
-**Primitives** (`src/components/ui`):
+**Primitives** (`design-system/components`, imported from `@conduit/design-system`):
 
 - Changed: `Button` (24/28/32, 6px radius, sm text 12px, 16px icons at every size), `IconButton` (sm 24, md 28), `Card` (raised), `DialogHeader` (no tile; a 16px inline icon only for `warn` and `danger`), `Tag` (was `Badge`: 20px, 4px radius, 12px regular, tones neutral, info, success, warning, danger, subtle fill, no border), `CountBadge` (16px minimum, 12px), `EmptyState` (`compact`: one muted line and an optional action; default: 20px icon, title, one line; titles have no period), `Callout` (`icon={null}` hides the icon; for things that need action, not tips), `Menu` and the popup menu (28px rows, 10px panel, 6px items, neutral hover), `ListRow`, `TreeRow`, `NavList` (28px, 8px gap), `SectionHeader` (the one section label: 12/16, 600, muted, sentence case, never uppercase).
 - Added: `InlineNote` (one quiet line in a flow, no box), `Disclosure` (a one-line row that opens into a well), `FieldLabel` and `Hint` (plus `FIELD_LABEL_CLASS`, `HINT_CLASS`, `SECTION_LABEL_CLASS` for labels that keep their own element), `InlineCode` and `CodeBlock`, `SubTabList` and `SubTab` (the closable sub-tab strip of chat sessions and article tabs), `PageHeader`, `StatusDot` (the 8px connection dot) and `StatusText` (a dot or a 16px icon, then one word: the one way to show a state in a row).
@@ -200,7 +200,7 @@ Icons are 16px in chrome and rows, 12px only inside tags and for chevrons, 20px 
 
 ## 2. Design tokens
 
-Wave 1 built the token layer; this section is its contract after the restyle's cleanup (R1-FOUNDATION). Everything not listed here that `src/styles/` defines today is removed (9.1). Numbers come from the installed VS Code 1.139.0 (`/Applications/Visual Studio Code.app`, commit `2242ebbb`) unless a line says otherwise.
+Wave 1 built the token layer; this section is its contract after the restyle's cleanup (R1-FOUNDATION). Everything not listed here that `src/styles/` defined before is removed (9.1). The tokens now live in `design-system/tokens/`. Numbers come from the installed VS Code 1.139.0 (`/Applications/Visual Studio Code.app`, commit `2242ebbb`) unless a line says otherwise.
 
 ### 2.1 File layout and the cascade
 
@@ -208,29 +208,26 @@ Precedence comes from specificity, never from file order (the platform CSS that 
 
 | Layer | Selector | Specificity | File |
 |---|---|---|---|
-| Mode-independent base | `:root` | (0,1,0) | `src/styles/tokens.css` |
-| Mode base (Modern primitives and the formulas the universal schemes derive from) | `:root.dark`, `:root.light` | (0,2,0) | `src/styles/tokens.css` |
-| OS font stacks | `:root[data-os="macos"]` etc. | (0,2,0) | `src/styles/tokens.css` (defines only `--c-font-*`) |
-| Scheme, per mode | `:root[data-scheme="ocean"].dark`, `.light`, … | (0,3,0) | `src/styles/schemes.css` |
-| Modern exact values | `:root[data-scheme="modern"].dark, :root:not([data-scheme]).dark` (and `.light`) | (0,3,0) | `src/styles/schemes.css` |
+| Mode-independent base | `:root` | (0,1,0) | `design-system/tokens/core.css`, `app.css` |
+| Mode base (Modern primitives and the formulas the universal schemes derive from) | `:root.dark`, `:root.light` | (0,2,0) | `design-system/tokens/core.css`, `app.css` |
+| OS font stacks | `:root[data-os="macos"]` etc. | (0,2,0) | `design-system/tokens/core.css` (defines only `--c-font-*`) |
+| Scheme, per mode | `:root[data-scheme="ocean"].dark`, `.light`, … | (0,3,0) | `design-system/tokens/schemes.css` |
+| Modern exact values | `:root[data-scheme="modern"].dark, :root:not([data-scheme]).dark` (and `.light`) | (0,3,0) | `design-system/tokens/schemes.css` |
 
-`src/index.css` after R1-FOUNDATION:
+`src/index.css`:
 
 ```css
 @import "tailwindcss";
-@import "./styles/tokens.css";
-@import "./styles/schemes.css";
-@import "./styles/base.css";
+@import "../design-system/styles.css"; /* tokens/core, app, schemes, base and theme (2.9) */
 @import "./styles/components/tabs.css";
 @import "./styles/components/sash.css";
+@import "./styles/components/titlebar.css";
 @plugin "@tailwindcss/typography";
-@custom-variant dark (&:where(.dark, .dark *));
-@theme { /* 2.9 */ }
 ```
 
 `density.css`, `components/cards.css` and the `compact` custom variant are deleted.
 
-**Guard test** (`src/styles/__tests__/tokens-cascade.test.ts`, kept and trimmed): compile `src/index.css` with the repo's `@tailwindcss/postcss`, walk the PostCSS AST and assert:
+**Guard test** (`design-system/tokens/__tests__/tokens-cascade.test.ts`; `src/styles/__tests__/app-tokens.test.ts` checks the app's whole stylesheet): compile the design system with the repo's `@tailwindcss/postcss`, walk the PostCSS AST and assert:
 
 1. No selector contains `data-platform` or `data-density`.
 2. Every rule that sets a `--c-*` color token for a named scheme matches `^:root\[data-scheme="(modern|ocean|ember|forest|amethyst|rose|midnight)"\]\.(dark|light)$` (plus the two `:root:not([data-scheme])` Modern selectors).
@@ -382,7 +379,7 @@ Kept as they are: the team tokens `--c-team-bg`, `--c-team-border`, `--c-team-bo
 
 ### 2.3 Universal schemes on the contract
 
-The six universal schemes keep their primitives and wave 1's overrides exactly (`src/styles/schemes.css`), minus the removed tokens (9.1).
+The six universal schemes keep their primitives and wave 1's overrides exactly (`design-system/tokens/schemes.css`), minus the removed tokens (9.1).
 
 | Scheme | Mode | `--c-ink-faint` | `--c-ink-disabled` | `--c-ink-muted` | `--c-accent-300` / `-400` | `--c-btn-primary-bg` / `-hover` |
 |---|---|---|---|---|---|---|
@@ -524,7 +521,7 @@ The tab drop-zone overlay keeps today's `z-40` inside its pane: xterm's scrollba
 
 ### 2.7 Focus ring
 
-Unchanged from wave 1 (`src/styles/base.css`):
+Unchanged from wave 1 (`design-system/tokens/base.css`):
 
 ```css
 :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="treeitem"],
@@ -560,7 +557,7 @@ The tree (3.6) sets `data-selected` on its selected rows, so it gets the re-scop
 
 ### 2.9 Tailwind v4 `@theme` mapping
 
-Wave 1's block, minus the removed entries: `--radius-card`, `--spacing-titlebar`, `--spacing-statusbar`, `--spacing-activitybar` and the `compact` custom variant go. Added: `--color-favorite: var(--c-favorite)`. Kept, among others:
+The block lives in `design-system/tokens/theme.css`. Wave 1's block, minus the removed entries: `--radius-card`, `--spacing-titlebar`, `--spacing-statusbar`, `--spacing-activitybar` and the `compact` custom variant go. Added: `--color-favorite: var(--c-favorite)`. Kept, among others:
 
 ```css
 @theme {
@@ -993,16 +990,16 @@ The two entry pickers open inside the entry and folder dialogs, whose freeze cov
 
 ## 4. Components
 
-The primitives in `src/components/ui/` landed in wave 1 and are only used by the gallery today [V grep]. The restyle puts them to work in place (D-1). This section is their contract, with the restyle's changes marked **(restyle)**.
+The primitives live in `design-system/components/`; the app imports them from `@conduit/design-system`. This section is their contract, with the restyle's changes marked **(restyle)**.
 
 ### 4.1 Conventions
 
-- One small file per primitive, a barrel `src/components/ui/index.ts` and a local `cx()`. No new runtime dependency. `cx()` only joins class strings; it does not merge conflicting utilities, so a `className` that must beat a primitive's own class of the same property uses Tailwind's important suffix (`h-auto!`), or better a primitive prop or variant for the case.
+- One folder per primitive (`design-system/components/<Name>/`), helpers of several parts in `components/shared/`, a barrel `design-system/index.ts` and a local `cx()`. No new runtime dependency. `cx()` only joins class strings; it does not merge conflicting utilities, so a `className` that must beat a primitive's own class of the same property uses Tailwind's important suffix (`h-auto!`), or better a primitive prop or variant for the case.
 - Primitives take `className` (appended last) and forward `ref` and `data-*` props. They never set `outline: none`.
 - Utilities come from the `@theme` block (2.9); tokens without a theme name use Tailwind v4's shorthand, for example `bg-(--c-btn-secondary-bg)`.
 - Harness-bound markup the primitives keep (Appendix B): dialog panels carry `data-dialog-content` and an `h2` title; labeled fields render `<label><span>{label}</span>…control…</label>`; checkboxes and radios are `<label>` elements wrapping the input and the exact text; inline errors are `<p data-cv-error>`; a dialog with a form wraps header, body and footer in one `<form>`; DOM menu items are `<button type="button" role="menuitem">`; clickable `ListRow`s are `<button>`s; actions revealed on hover hide with `opacity: 0` only; busy text stays visible text.
 - **Using a primitive in place (restyle).** When a package swaps a hand-written element for a primitive, the element keeps its position, its text, its `title`, its `aria-*` attributes and its `data-*` hooks. `IconButton` builds `aria-label` and `title` from `label`; where today's `title` differs from the accessible name (a shortcut hint), pass today's `title` explicitly, which wins over the default.
-- **The gallery** (`gallery.html` + `src/gallery.tsx`, dev server only) renders every primitive in every state, with scheme, mode and icon pack switches (**restyle:** the density switch and the workbench preview are removed). It shows each focusable primitive focused inside a `Card` and inside a 33px tab strip built from `tabs.css`, except text `Button`s at `md` and `lg`, `Textarea`, `Tabs` and `ChoiceCard`, which never sit in a strip.
+- **The gallery** (`design-system/catalogue/`, `npm run design`, never in the app build) renders every primitive in every state, with scheme, mode and icon pack switches (**restyle:** the density switch and the workbench preview are removed). It shows each focusable primitive focused inside a `Card` and inside a tab strip drawn like the app's (`catalogue.css`), except text `Button`s at `md` and `lg`, `Textarea`, `Tabs` and `ChoiceCard`, which never sit in a strip.
 
 ### 4.2 Button
 
@@ -1096,11 +1093,11 @@ The pane tab bars are not `Tabs`: they keep their own markup with `tabs.css` (3.
 
 **ConfirmDialog** (`src/components/common/ConfirmDialog.tsx`, rebuilt on `Dialog` by R3-MISC): props compatible with today's plus `cancelLabel`, `layer` and `closeOnEscape` (default `false`, as today); always `hideClose`. Without `layer` it renders in place (`portal={false}`), so `RecentlyDeletedPanel`'s `z-[70]` wrapper keeps working until R3-SYNC passes `layer="stacked"` and `closeOnEscape` (the panel's Escape cancels that confirm today, 3.12.1). **(wave 4)** R3-SYNC passes it, so R4-CLEANUP made `ConfirmDialog` portal on every layer; `layer` defaults to `base`.
 
-**Layer stack** (`src/components/ui/layers.ts`): one capturing `keydown` listener; Escape goes to the top layer only; Tab cycles inside the topmost trapping layer and the popovers above it. `src/components/sync/useEscapeLayer.ts` stayed a re-export until R4-CLEANUP deleted it; callers import `useEscapeLayer` from `src/components/ui`.
+**Layer stack** (`design-system/components/shared/layers.ts`): one capturing `keydown` listener; Escape goes to the top layer only; Tab cycles inside the topmost trapping layer and the popovers above it. `src/components/sync/useEscapeLayer.ts` stayed a re-export until R4-CLEANUP deleted it; callers import `useEscapeLayer` from `@conduit/design-system`.
 
 ### 4.9 Freeze registry (native web views)
 
-`src/lib/native-freeze/` (wave 1): `acquireFreeze`, `isFrozen`, `subscribe`, `useIsFrozen`, `useFreeze(active, reason, label?)`, `notifyLayoutChanged`, `freezeHolders()` (and `window.__conduitFreeze` in development). `useNativeViewVisibility` reads `isFrozen()`.
+`src/lib/native-freeze/` (wave 1): `acquireFreeze`, `isFrozen`, `subscribe`, `useIsFrozen`, `useFreeze(active, reason, label?)`, `notifyLayoutChanged`, `freezeHolders()` (and `window.__conduitFreeze` in development). `useNativeViewVisibility` reads `isFrozen()`. `Dialog` and `Popover` hold their freeze through the design system's host (`design-system/host.ts`), which `src/lib/designHost.ts` connects to this registry.
 
 Who holds a freeze: every `Dialog`; `SyncDialogFrame`, `ConflictReviewPanel` and `ConfirmDialog` directly; `App.tsx` for its 24 overlay flags (`legacy`) and for the floating side bar or a spilled vault menu (`sidebar`); tab drags (`DragContext`); popovers with `freeze="auto"` whose rect intersects a `[data-cv-session-area]` (**restyle**, D-21), and `freeze={true}` ones, until they unmount. Native popup menus hold none (D-13). The legacy event bridge and the `App.tsx` flag list stay in this release (D-28): R4-CLEANUP adds the overlay-freeze test, which proves every overlay also holds its own freeze, and removing the legacy hold is a follow-up after the release.
 
@@ -1187,11 +1184,11 @@ Classes the harness still reads (Appendix B allowlist) stay until their hook exi
 
 ### 5.1 Registry API
 
-Everything lives in `src/lib/icons/` (wave 1). Call sites keep importing named components (`CloseIcon`, `SettingsIcon`, …) or render `<Icon name>`; packs switch underneath them.
+Everything lives in `design-system/icons/`. Call sites import from `@conduit/design-system/icons`: named components (`CloseIcon`, `SettingsIcon`, …) or render `<Icon name>`; packs switch underneath them.
 
 | File | Contents after R1-FOUNDATION |
 |---|---|
-| `types.ts` | `SEMANTIC_ICON_NAMES`: **117 names** (today's 111 plus `menu`, `splitHorizontal`, `splitVertical`, `ellipsis`, `circleFilled` and, from the wave-1 review, `textCursor`; D-23 retires `panelLeft`, `panelLeftOff`, `panelRight`, `panelRightOff`, `collapseAll`, `account`, `explorer`). `IconProps { size?, className?, style?, compact?, title?, stroke? }`: `compact` now only matters for glyphs with a 12px variant (the state dot), `stroke` is honored by Lucide, Tabler and Hugeicons. `IconPackId = "lucide" \| "phosphor" \| "hugeicons" \| "material" \| "fluent" \| "tabler"`. `ICON_PACKS` in picker order (5.8). `DEFAULT_ICON_PACK = "lucide"`. The deprecated `IconTheme`, `THEME_ICON_DEFAULTS`, `PACK_BY_ICON_THEME` and `isIconTheme` are deleted (no callers outside `src/lib/icons` [V grep]). |
+| `types.ts` | `SEMANTIC_ICON_NAMES`: **117 names** (today's 111 plus `menu`, `splitHorizontal`, `splitVertical`, `ellipsis`, `circleFilled` and, from the wave-1 review, `textCursor`; D-23 retires `panelLeft`, `panelLeftOff`, `panelRight`, `panelRightOff`, `collapseAll`, `account`, `explorer`). `IconProps { size?, className?, style?, compact?, title?, stroke? }`: `compact` now only matters for glyphs with a 12px variant (the state dot), `stroke` is honored by Lucide, Tabler and Hugeicons. `IconPackId = "lucide" \| "phosphor" \| "hugeicons" \| "material" \| "fluent" \| "tabler"`. `ICON_PACKS` in picker order (5.8). `DEFAULT_ICON_PACK = "lucide"`. The deprecated `IconTheme`, `THEME_ICON_DEFAULTS`, `PACK_BY_ICON_THEME` and `isIconTheme` are deleted (no callers outside the icon folder [V grep]). |
 | `pack-cache.ts` | Lucide is imported statically (`LUCIDE_MAPPING`, the initial mapping); `LAZY_ICON_PACKS` = phosphor, hugeicons, material, fluent, tabler, each a dynamic `import()` and therefore its own chunk. |
 | `store.ts` | zustand `useIconPackStore {pack, mapping, status, requested, error, loaded}`, `setIconPack(id)`, the request counter that drops stale loads, the `conduit:theme-change` (`detail.iconPack`) and `storage` (`conduit-icon-pack`) listeners; **(restyle)** the applied pack's id on `<html data-cv-icon-pack>` (5.6). The deprecated `setTheme` and `useIconThemeStore` go. |
 | `loader.ts` | `loadIconPack(id)`, `preloadAllIconPacks()`, `getPackMapping(id)`, `bootIconPack()` (reads `conduit-icon-pack`; Lucide applies at once, any other pack loads while Lucide shows). The deprecated `loadIconPack(theme)` overload goes. |
@@ -1277,7 +1274,7 @@ The data already carries `stroke="currentColor"`, round caps and joins and `stro
 
 ### 5.3 Codegen (Material Symbols only) and the licenses file
 
-`scripts/icons/generate-icon-packs.mjs` (`npm run icons:generate`, `--check` in tests) keeps its strict body parser and emits only `src/lib/icons/generated/material.ts` and `public/licenses/third-party-icons.txt`.
+`scripts/icons/generate-icon-packs.mjs` (`npm run icons:generate`, `--check` in tests) keeps its strict body parser and emits only `design-system/icons/generated/material.ts` and `public/licenses/third-party-icons.txt`.
 
 - `scripts/icons/mapping.mjs` rows become `row(name, material, materialFill)`: the `codicon` and `codiconCompact` columns, the seven retired names and the `circleFilled` row (the shared dot draws it) are removed. 116 rows (115, plus `textCursor` from the wave-1 review).
 - The generator no longer reads `@iconify-json/codicon`, emits `generated/codicons.ts` or vendors `scripts/icons/licenses/codicon.txt` (deleted).
@@ -1399,14 +1396,14 @@ Code: `AppSettings` and `defaultSettings` in `electron/ipc/settings.ts:63-128`; 
 
 | File | Role |
 |---|---|
-| `boot-inline.js` | Pre-paint script, inlined into `index.html`, `overlay.html`, `picker.html` and `gallery.html` by the `conduitAppearanceBoot()` Vite plugin. Migrates `localStorage` (6.3), then sets the `dark` or `light` class, `data-scheme`, `data-os`, and `--c-boot-bg` / `--c-boot-fg` from `shell-colors.json`. **Removed:** `data-density`, `--c-zoom`, the `zoomFactor()` probe. |
+| `boot-inline.js` | Pre-paint script, inlined into `index.html`, `overlay.html` and `picker.html` by the `conduitAppearanceBoot()` Vite plugin. Migrates `localStorage` (6.3), then sets the `dark` or `light` class, `data-scheme`, `data-os`, and `--c-boot-bg` / `--c-boot-fg` from `shell-colors.json`. **Removed:** `data-density`, `--c-zoom`, the `zoomFactor()` probe. |
 | `useAppearance.ts` | Applies `conduit:theme-change`, follows `prefers-color-scheme` for `system`, writes `localStorage`, sends `set-native-theme`, dispatches `conduit:resolved-theme-change` and `conduit:appearance-applied` `{scheme, mode, iconPack}` (no density). Reconciles with `settings_get` on mount. `src/hooks/useTheme.ts` stays a re-export until R4-CLEANUP. |
-| `dom.ts` | `applyAppearanceAttributes(root, {mode, scheme})`; `isDensity` and the `Density` type go. |
+| `dom.ts` | Reads, checks and saves the stored appearance. `applyAppearanceAttributes(root, {mode, scheme})` is in `design-system/appearance.ts`. |
 | `migrate.ts` + `migration-table.json` | The renderer migration (6.3). |
 | `shell-colors.json` | `{shell, fg}` per scheme and mode (2.3). |
 | `resolveCssColor.ts` | 2.11. |
 
-`src/lib/schemes.ts` keeps `COLOR_SCHEMES` (Modern first) with preview colors.
+`design-system/schemes.ts` keeps `COLOR_SCHEMES` (Modern first) with preview colors.
 
 ### 6.3 Migration
 
@@ -1579,6 +1576,8 @@ A failure found by an integrator goes back to the file's owner in that wave, or 
 3. **Gate 3, closing R4-CLEANUP.** The dark and light composites of every reference shot.
 
 ### 8.6 The restyle suite
+
+This section describes the suite as it was built for this restyle. It has since been rebuilt around a newer reference: `scripts/verify/README.md`, "The restyle suite", says how it works now.
 
 `scripts/verify/suites/restyle.mjs` (R1-HARNESS) is an opt-in suite (`optIn: true`, skipped by `all`). Its scenarios declare `needsBackend` one by one (`needsSupabase` before the Appwrite move): only `sidebar-signed-in` needs the local Appwrite stack, and the runner starts the stack only when a selected scenario needs it. The suite launches one isolated device per scenario, 1280 × 800, with the reference data of 3.1 (vault "Acme Infrastructure" and its entries, the "Scratch" vault, a local test page for the web entry, `web-01` pointed at `127.0.0.1:1`), reaches each reference screen, and for each screen in dark and light runs the steps below.
 

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useSettingsStore } from "../../stores/settingsStore";
-import { Button, EmptyState, IconSlot, Spinner, Tag } from "../ui";
+import { Button, EmptyState, IconSlot, Spinner, Tag, cx } from "@conduit/design-system";
+import { CHAT_HEAD, CHAT_TITLE } from "./chatHead";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import TerminalView from "../sessions/TerminalView";
@@ -50,21 +51,20 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
   }, [paneId, sessionId]);
 
   return (
-    <div data-cv-chat="" data-cv-terminal-chat={paneId} hidden={hidden} className="flex h-full w-full min-w-0 flex-col bg-editor">
-      <div data-cv-chat-header="" className="flex min-h-tabstrip shrink-0 flex-wrap items-center gap-x-2 border-b border-divider px-4">
-        <h1 className="text-heading font-semibold text-ink">Terminal chat</h1>
+    <div data-cv-chat="" data-cv-terminal-chat={paneId} hidden={hidden} className="flex h-full w-full min-w-0 flex-col bg-sheet">
+      <div data-cv-chat-header="" className={CHAT_HEAD}>
+        <h1 className={cx("shrink-0", CHAT_TITLE)}>Terminal chat</h1>
         <Tag data-cv-chat-provider="">
           <EngineLogo type={PROVIDER_ENGINES[provider]} size={12} />
           {name}
         </Tag>
         {mode && (mode === MODE_LABELS.full_auto ? <Tag tone="warning" data-cv-terminal-chat-mode="">{mode}</Tag> : <span data-cv-terminal-chat-mode="" className="truncate text-meta text-ink-muted">{mode}</span>)}
-        <span className="flex-1" />
-        <Button size="sm" onClick={onOpenAsNormalChat} title={`Ends this terminal chat and starts a normal chat with ${name}`}>
+        <Button size="sm" className="-mr-1.5 ml-auto" onClick={onOpenAsNormalChat} title={`Ends this terminal chat and starts a normal chat with ${name}`}>
           Open as a normal chat
         </Button>
       </div>
-      <details data-cv-terminal-chat-strip="" className="group shrink-0 border-b border-divider px-4 py-1 text-body text-ink-muted">
-        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2">
+      <details data-cv-terminal-chat-strip="" className="group shrink-0 border-b border-hairline px-4 py-1 text-body text-ink-muted">
+        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-md focus-ring">
           <IconSlot icon="infoCircle" className="shrink-0" />
           <span className="min-w-0 flex-1">
             {`Runs ${PROGRAM_NAMES[provider]} in a terminal.`}
@@ -72,13 +72,13 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
             <span className="whitespace-nowrap text-link hover:underline group-open:hidden">What is different?</span>
           </span>
         </summary>
-        <ul aria-label="What a terminal chat lacks" className="mb-1 list-disc space-y-0.5 pl-10">
+        <ul aria-label="What a terminal chat lacks" className="mb-1 list-disc space-y-0.5 pl-10 text-meta">
           {lacks(name).map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       </details>
-      <div className="min-h-0 flex-1 bg-editor">
+      <div className="min-h-0 flex-1 bg-sheet">
         {loading && (
           <div className="flex h-full items-center justify-center text-body text-ink-muted">
             <Spinner size={16} text={`Starting ${name}...`} />
@@ -94,7 +94,7 @@ export default function TerminalChatView({ paneId, provider, hidden, onOpenAsNor
                 Retry
               </Button>
             }
-            className="h-full justify-center px-4"
+            className="mx-4 h-full justify-center"
           />
         )}
         {sessionId && (

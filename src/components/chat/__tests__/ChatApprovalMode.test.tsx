@@ -1,5 +1,5 @@
 /** Each chat has an approval mode, shown and changed in its header; a new chat starts in the mode used last. */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
 
@@ -80,6 +80,7 @@ describe("Full auto while it is locked", () => {
 
     const locked = screen.getByRole("menuitem", { name: "Full auto, locked" });
     expect(locked).toHaveTextContent("Locked. Allow it in Settings, Chats and agents.");
+    expect(locked).toHaveAccessibleDescription("Locked. Allow it in Settings, Chats and agents.");
     fireEvent.click(locked);
     expect(settingsOpened).toHaveBeenCalledWith({ tab: "ai/agent" });
     expect(invoke).not.toHaveBeenCalledWith("chat_set_approval_mode", expect.anything());
@@ -117,7 +118,7 @@ describe("the approval mode of a new chat", () => {
     lastMode = "full_auto";
     render(<ChatView />);
     await waitFor(() => expect(currentMode()).toBe("full_auto"));
-    expect(modeControl()!.className).toContain("text-warning");
+    expect(within(modeControl()!).getByText("Full auto")).toHaveClass("text-warning");
     expect(screen.getByText(NOTE)).toBeInTheDocument();
   });
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import SecurityTab from "../SecurityTab";
+import { quickUnlockCopy } from "../../../../lib/biometric-copy";
 import { useVaultStore } from "../../../../stores/vaultStore";
 import { useTrustStore } from "../../../../stores/trustStore";
 import type { SettingsVault } from "../../vaults/settingsVault";
@@ -52,7 +53,7 @@ describe("Quick Unlock in Settings, Security", () => {
     onPlatform("win32");
     await renderTab();
     expect(screen.getByRole("switch", { name: "Quick Unlock" })).toBeTruthy();
-    expect(screen.getByText("Use Windows Hello to unlock this vault")).toBeTruthy();
+    expect(screen.getByText("Use Windows Hello to unlock this vault.")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Touch ID|Apple Watch|keychain/);
   });
 
@@ -66,7 +67,9 @@ describe("Quick Unlock in Settings, Security", () => {
   it("keeps the Touch ID words on macOS", async () => {
     onPlatform("darwin");
     await renderTab();
-    expect(screen.getByText("Use Touch ID or Apple Watch to unlock this vault")).toBeTruthy();
+    const { disabledHint } = quickUnlockCopy("darwin")!;
+    expect(disabledHint).toMatch(/^Use Touch ID or Apple Watch to unlock this vault\./);
+    expect(screen.getByText(disabledHint)).toBeTruthy();
   });
 
   it("has no Quick Unlock on Linux", async () => {

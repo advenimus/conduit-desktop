@@ -1,5 +1,5 @@
 import { quickUnlockCopy } from "../../lib/biometric-copy";
-import { Button, Dialog } from "../ui";
+import { Button, Dialog } from "@conduit/design-system";
 
 interface BiometricSetupPromptProps {
   onDismiss: () => void;
