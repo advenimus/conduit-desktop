@@ -61,7 +61,7 @@ async function entryPage(ctx, device, ids) {
   const { ui } = ctx;
   await openInfo(device, ids.web);
   const code = await ctx.waitFor(async () => {
-    const text = await device.page.evaluate(() => document.querySelector('.tabular-nums')?.textContent?.replace(/\s/g, '') ?? '');
+    const text = await device.page.evaluate(() => document.querySelector('[data-cv-totp-code]')?.textContent?.replace(/\s/g, '') ?? '');
     return /^\d{6}$/.test(text) ? text : null;
   }, { timeoutMs: 15_000, label: 'the entry page shows a one-time password' });
   ctx.check(codesNear(S.seed).includes(code), `the entry page shows the seed's current code (${code}), worked out in the main process`);

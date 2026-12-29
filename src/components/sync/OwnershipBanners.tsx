@@ -51,9 +51,9 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** Hidden with [Later] for the rest of the day, per vault and banner (a local UI flag only). */
-function useDismissedToday(kind: string, lineageId: string): readonly [boolean, () => void] {
-  const key = `${DISMISS_KEY_PREFIX}.${kind}.${lineageId}`;
+/** Hidden for the rest of the day, per banner and what it is about: a vault, or the whole app (a local UI flag only). */
+function useDismissedToday(kind: string, scope: string): readonly [boolean, () => void] {
+  const key = `${DISMISS_KEY_PREFIX}.${kind}.${scope}`;
   const read = (): boolean => {
     try {
       return window.localStorage.getItem(key) === today();
@@ -143,6 +143,7 @@ export function DevOwnerCheckBanner() {
   const skipped = useSyncStore((s) => s.state?.ownerCheckSkipped === true && s.state.vault?.shared === true);
   const isUnlocked = useVaultStore((s) => s.isUnlocked);
   const vaultType = useVaultStore((s) => s.vaultType);
-  if (!skipped || !isUnlocked || vaultType !== "personal") return null;
-  return <SyncBanner tone="warn" text="Owner check skipped (dev). This vault's owner tag is left as it is." actions={[]} />;
+  const [dismissed, dismiss] = useDismissedToday("devOwnerCheck", "app");
+  if (dismissed || !skipped || !isUnlocked || vaultType !== "personal") return null;
+  return <SyncBanner tone="warn" text="Owner check skipped (dev). This vault's owner tag is left as it is." actions={[]} onDismiss={dismiss} />;
 }

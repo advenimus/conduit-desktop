@@ -1,0 +1,1183 @@
+{
+  "about": "Changes to the control lists that the new design makes on purpose. The restyle suite expects them, and fails when one of them is not on the screen. Each delta names a screen (a list in controls/<area>.json), or several that change the same way, with the reason, and its changes: `remove` a run of listed controls and put `insert` in its place, or `insert` before the control `insertBefore`.",
+  "deltas": [
+    {
+      "screen": "settings-appearance",
+      "reason": "Phosphor is the default icon set, and the default comes first",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "role": "radio", "text": "Lucide Default Clean line icons"},
+            {"tag": "button", "role": "radio", "text": "Phosphor Soft, rounded icons"}
+          ],
+          "insert": [
+            {"tag": "button", "role": "radio", "text": "Phosphor Default Soft, rounded icons"},
+            {"tag": "button", "role": "radio", "text": "Lucide Clean line icons"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "settings-appearance",
+      "reason": "The default color scheme is shown as Conduit",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "role": "radio", "text": "Modern"}
+          ],
+          "insert": [
+            {"tag": "button", "role": "radio", "text": "Conduit"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "settings-terminal",
+      "reason": "JetBrains Mono comes with the app and leads the built-in terminal fonts",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "input", "type": "text", "placeholder": "Menlo, Monaco, Consolas, \"Courier New\", monospace"}
+          ],
+          "insert": [
+            {"tag": "input", "type": "text", "placeholder": "\"JetBrains Mono\", Menlo, Monaco, Consolas, \"Courier New\", monospace"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["home", "home-needs-attention", "home-customize", "home-no-panes", "home-narrow"],
+      "reason": "Home: open sessions have their own \"Open now\" cards, Favorites are cards that show the address and come before \"Recently connected\", its rows show the address too, and an open session is not listed there again",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Recently connected"},
+            {"tag": "button", "text": "web-01 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "db-01 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "DC-01 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Build Mac Yesterday"},
+            {"tag": "span", "title": "Last connection failed"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "api-01 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Open now"},
+            {"tag": "button", "text": "web-01 Opened by you"},
+            {"tag": "span", "title": "Connected"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01 10.0.10.5"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana grafana.acme.example"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01 10.0.10.11"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Recently connected"},
+            {"tag": "button", "text": "db-01 10.0.20.4 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "DC-01 10.0.10.5 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana grafana.acme.example <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Build Mac 10.0.30.7 Yesterday"},
+            {"tag": "span", "title": "Last connection failed"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "api-01 10.0.10.12 <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "home-two-vaults",
+      "reason": "Home: open sessions have their own \"Open now\" cards, Favorites are cards that show the address and come before \"Recently connected\", its rows show the address too, and an open session is not listed there again",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Recently connected"},
+            {"tag": "button", "text": "web-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "db-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "DC-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01 Acme Infrastructure"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana Acme Infrastructure"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01 Acme Infrastructure"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Open now"},
+            {"tag": "button", "text": "web-01 Opened by you · Acme Infrastructure"},
+            {"tag": "span", "title": "Connected"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01 10.0.10.5 · Acme Infrastructure"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana grafana.acme.example · Acme Infrastructure"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01 10.0.10.11 · Acme Infrastructure"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Recently connected"},
+            {"tag": "button", "text": "db-01 10.0.20.4 · Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "DC-01 10.0.10.5 · Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana grafana.acme.example · Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Build Mac 10.0.30.7 · Acme Infrastructure Yesterday"},
+            {"tag": "span", "title": "Last connection failed"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "api-01 10.0.10.12 · Acme Infrastructure <ago>"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["vaults-menu", "vaults-one-locked", "vaults-chats-hidden"],
+      "reason": "Home: open sessions have their own \"Open now\" cards, Favorites are cards that show the address and come before \"Recently connected\", its rows show the address too, and an open session is not listed there again",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Recently connected"},
+            {"tag": "button", "text": "db-01 Now"},
+            {"tag": "span", "title": "Open now"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Open now"},
+            {"tag": "button", "text": "db-01 Opened by you"},
+            {"tag": "span", "title": "Connected"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01 10.0.10.5"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana grafana.acme.example"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01 10.0.10.11"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "knowledge-home",
+      "reason": "Home: a favorite card shows the address beside the name",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Favorites"},
+            {"tag": "button", "text": "DC-01 10.0.10.5"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "Grafana grafana.acme.example"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"},
+            {"tag": "button", "text": "web-01 10.0.10.11"},
+            {"tag": "button", "title": "Copy password", "aria": "Copy password"},
+            {"tag": "button", "title": "View info", "aria": "View info"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["home", "home-needs-attention", "home-customize", "home-no-panes", "home-narrow"],
+      "reason": "Home, Agent activity: a timeline with the name set apart instead of the \" · \" between the words and the name, the vault before the outcome, and the line under the title now its tooltip",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Agent activity"},
+            {"tag": "button", "text": "Ran a command · web-01 <ago>"},
+            {"tag": "button", "text": "Read a terminal · db-01 <ago>"},
+            {"tag": "button", "text": "Looked at a remote desktop · DC-01 <ago>"},
+            {"tag": "button", "text": "Read a credential · Domain Admin Denied <ago>"},
+            {"tag": "button", "text": "Ran a command · api-01 Failed <ago>"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Agent activity"},
+            {"tag": "span", "text": "Agent activity", "title": "Tool calls agents made on this device"},
+            {"tag": "button", "text": "Ran a command web-01 <ago>"},
+            {"tag": "button", "text": "Read a terminal db-01 <ago>"},
+            {"tag": "button", "text": "Looked at a remote desktop DC-01 <ago>"},
+            {"tag": "button", "text": "Read a credential Domain Admin Denied <ago>"},
+            {"tag": "button", "text": "Ran a command api-01 Failed <ago>"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "home-two-vaults",
+      "reason": "Home, Agent activity: a timeline with the name set apart instead of the \" · \" between the words and the name, the vault before the outcome, and the line under the title now its tooltip",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Agent activity"},
+            {"tag": "button", "text": "Ran a command · web-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Read a terminal · db-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Looked at a remote desktop · DC-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Read a credential · Domain Admin Denied Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Ran a command · api-01 Failed Acme Infrastructure <ago>"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Agent activity"},
+            {"tag": "span", "text": "Agent activity", "title": "Tool calls agents made on this device"},
+            {"tag": "button", "text": "Ran a command web-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Read a terminal db-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Looked at a remote desktop DC-01 Acme Infrastructure <ago>"},
+            {"tag": "button", "text": "Read a credential Domain Admin Acme Infrastructure Denied <ago>"},
+            {"tag": "button", "text": "Ran a command api-01 Acme Infrastructure Failed <ago>"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "knowledge-home",
+      "reason": "Home, Agent activity: a timeline with the name set apart instead of the \" · \" between the words and the name, the vault before the outcome, and the line under the title now its tooltip",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Agent activity"},
+            {"tag": "button", "text": "Logged a change in knowledge · web-01 <ago>"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Agent activity"},
+            {"tag": "span", "text": "Agent activity", "title": "Tool calls agents made on this device"},
+            {"tag": "button", "text": "Logged a change in knowledge web-01 <ago>"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["home", "home-needs-attention", "home-customize", "tabs-document"],
+      "reason": "Vaults pane: an entry with an open session has a green dot, named \"Connected\"",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "web-01", "title": "web-01"},
+          "insert": [
+            {"tag": "span", "role": "img", "title": "Connected", "aria": "Connected"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["vaults-open-session", "vaults-menu", "vaults-240", "vaults-480", "vaults-two-open", "vaults-one-locked", "vaults-chats-hidden", "chat-asks-beside", "chat-done-beside"],
+      "reason": "Vaults pane: an entry with an open session has a green dot, named \"Connected\"",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "db-01", "title": "db-01"},
+          "insert": [
+            {"tag": "span", "role": "img", "title": "Connected", "aria": "Connected"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "vaults-search",
+      "reason": "Vaults search with one vault open: no row says which vault it is in, so it has room for the address",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "role": "tree", "text": "Production Customer portal web server in the Montreal data centre Acme Infrastructure web-01 Acme Infrastructure Staging stg-web-01 Acme Infrastructure", "aria": "Acme Infrastructure entries"},
+            {"tag": "div", "role": "group", "text": "Production Customer portal web server in the Montreal data centre Acme Infrastructure web-01 Acme Infrastructure", "aria": "Production"},
+            {"tag": "div", "text": "Production", "title": "Production"},
+            {"tag": "div", "role": "treeitem", "text": "Customer portal web server in the Montreal data centre Acme Infrastructure"},
+            {"tag": "span", "text": "Customer portal web server in the Montreal data centre", "title": "Customer portal web server in the Montreal data centre"},
+            {"tag": "span", "text": "Acme Infrastructure", "title": "In Acme Infrastructure"},
+            {"tag": "div", "role": "treeitem", "text": "web-01 Acme Infrastructure"},
+            {"tag": "span", "text": "web-01", "title": "web-01"},
+            {"tag": "span", "text": "Acme Infrastructure", "title": "In Acme Infrastructure"},
+            {"tag": "div", "role": "group", "text": "Staging stg-web-01 Acme Infrastructure", "aria": "Staging"},
+            {"tag": "div", "text": "Staging", "title": "Staging"},
+            {"tag": "div", "role": "treeitem", "text": "stg-web-01 Acme Infrastructure"},
+            {"tag": "span", "text": "stg-web-01", "title": "stg-web-01"},
+            {"tag": "span", "text": "Acme Infrastructure", "title": "In Acme Infrastructure"}
+          ],
+          "insert": [
+            {"tag": "div", "role": "tree", "text": "Production Customer portal web server in the Montreal data centre web-01 Staging stg-web-01", "aria": "Acme Infrastructure entries"},
+            {"tag": "div", "role": "group", "text": "Production Customer portal web server in the Montreal data centre web-01", "aria": "Production"},
+            {"tag": "div", "text": "Production", "title": "Production"},
+            {"tag": "div", "role": "treeitem", "text": "Customer portal web server in the Montreal data centre"},
+            {"tag": "span", "text": "Customer portal web server in the Montreal data centre", "title": "Customer portal web server in the Montreal data centre"},
+            {"tag": "div", "role": "treeitem", "text": "web-01"},
+            {"tag": "span", "text": "web-01", "title": "web-01"},
+            {"tag": "div", "role": "group", "text": "Staging stg-web-01", "aria": "Staging"},
+            {"tag": "div", "text": "Staging", "title": "Staging"},
+            {"tag": "div", "role": "treeitem", "text": "stg-web-01"},
+            {"tag": "span", "text": "stg-web-01", "title": "stg-web-01"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "vaults-menu",
+      "reason": "Vaults menu: \"Address on the right\" hides the addresses for people who share their screen",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "role": "menuitem", "text": "Lock Acme Infrastructure", "title": "Lock Acme Infrastructure"},
+          "insert": [
+            {"tag": "button", "role": "menuitemcheckbox", "text": "Address on the right"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "home-customize",
+      "reason": "Customize: \"Open now\" can be hidden too, and the sections are listed in the order the page has them",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "text": "Customize Show on Home Recently connected Favorites Needs attention Agent activity Agent learnings Needs attention Warn about passwords older than 90 days 180 days 1 year Never Warn about backups older than 3 days 7 days 14 days 30 days Clear connection history...", "aria": "Customize Home"},
+            {"tag": "label", "text": "Recently connected"},
+            {"tag": "input", "type": "checkbox"},
+            {"tag": "label", "text": "Favorites"},
+            {"tag": "input", "type": "checkbox"},
+            {"tag": "label", "text": "Needs attention"},
+            {"tag": "input", "type": "checkbox"}
+          ],
+          "insert": [
+            {"tag": "div", "text": "Customize Show on Home Needs attention Open now Favorites Recently connected Agent activity Agent learnings Needs attention Warn about passwords older than 90 days 180 days 1 year Never Warn about backups older than 3 days 7 days 14 days 30 days Clear connection history...", "aria": "Customize Home"},
+            {"tag": "label", "text": "Needs attention"},
+            {"tag": "input", "type": "checkbox"},
+            {"tag": "label", "text": "Open now"},
+            {"tag": "input", "type": "checkbox"},
+            {"tag": "label", "text": "Favorites"},
+            {"tag": "input", "type": "checkbox"},
+            {"tag": "label", "text": "Recently connected"},
+            {"tag": "input", "type": "checkbox"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "home-empty-vault",
+      "reason": "Vaults pane: Lock hands the keyboard to Unlock, and while a vault head has the keyboard it shows its menu button",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "text": "Unlock"},
+          "insert": [
+            {"tag": "button", "title": "More actions: Acme Infrastructure", "aria": "More actions: Acme Infrastructure"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks",
+      "reason": "The picture of a session is a real button and holds more lines of the screen",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "role": "button", "text": "3.1 | 48213 | select * from sessions where id = $1 (4 rows) postgres@db-01:~$ psql acme -c 'explain analyze select * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ],
+          "insert": [
+            {"tag": "span", "text": "db-01", "title": "db-01"},
+            {"tag": "span", "text": "Opened by you · SSH in Acme Infrastructure", "title": "SSH in Acme Infrastructure"},
+            {"tag": "span", "title": "Connected"},
+            {"tag": "button", "text": "3214.6 | 1893 | select * from orders where customer_id = $1 41.2 | 5120 | select * from products where slug = $1 12.7 | 9981 | select * from carts where id = $1 3.1 | 48213 | select * from sessions where id = $1 (4 rows) postgres@db-01:~$ psql acme -c 'explain analyze select * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks",
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "div", "role": "group", "text": "Run a command on db-01? Waiting for your OK psql acme -c 'create index concurrently on orders (customer_id)' Asset db-01 Vault Acme Infrastructure This chat is in Ask for changes, so changes need your OK. Allow once This asset Deny", "aria": "Approval request"},
+          "insert": [
+            {"tag": "span", "text": "terminal_execute", "title": "terminal_execute"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks",
+      "reason": "What the agent wants to do is a named group",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "text": "psql acme -c 'create index concurrently on orders (customer_id)'", "aria": "What it would do"}
+          ],
+          "insert": [
+            {"tag": "div", "role": "group", "text": "psql acme -c 'create index concurrently on orders (customer_id)'", "aria": "What it would do"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks-beside",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "aside", "text": "Chats New chat All chats Needs you 1 Working now The shop feels slow today. What's going on Needs you 1 open session db-01 Scheduled Sign in to start a free Pro trial", "aria": "Chats"}
+          ],
+          "insert": [
+            {"tag": "aside", "text": "Chats New chat All chats Needs you 1 Working now 1 The shop feels slow today. What's going on Needs you 1 open session db-01 Scheduled Sign in to start a free Pro trial", "aria": "Chats"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Working now The shop feels slow today. What's going on Needs you 1 open session db-01", "aria": "Working now"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Working now 1 The shop feels slow today. What's going on Needs you 1 open session db-01", "aria": "Working now"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks-beside",
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "Agent is using it", "title": "Closes 30 min after the agent is done"},
+          "insert": [
+            {"tag": "span", "text": "db-01", "title": "db-01"},
+            {"tag": "span", "text": "Agent is using it · SSH in Acme Infrastructure", "title": "SSH in Acme Infrastructure"}
+          ]
+        },
+        {
+          "insertBefore": {"tag": "button", "text": "Take over"},
+          "insert": [
+            {"tag": "span", "title": "Connected"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks-beside",
+      "reason": "The picture of a session is a real button and holds more lines of the screen",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "role": "button", "text": "(4 rows) postgres@db-01:~$ psql acme -c 'explain analyze selec t * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "12.7 | 9981 | select * from carts where id = 3.1 | 48213 | select * from sessions where id 1 (4 rows) postgres@db-01:~$ psql acme -c 'explain analyze se * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks-beside",
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "div", "role": "group", "text": "Run a command on db-01? Waiting for your OK psql acme -c 'create index concurrently on orders (customer_id)' Asset db-01 Vault Acme Infrastructure This chat is in Ask for changes, so changes need your OK. Allow once This asset Deny", "aria": "Approval request"},
+          "insert": [
+            {"tag": "span", "text": "terminal_execute", "title": "terminal_execute"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-asks-beside",
+      "reason": "What the agent wants to do is a named group",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "text": "psql acme -c 'create index concurrently on orders (customer_id)'", "aria": "What it would do"}
+          ],
+          "insert": [
+            {"tag": "div", "role": "group", "text": "psql acme -c 'create index concurrently on orders (customer_id)'", "aria": "What it would do"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-done-beside",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "aside", "text": "Chats New chat All chats Needs you Today The shop feels slow today. What's going on 10:24 AM 1 open session db-01 Scheduled Sign in to start a free Pro trial", "aria": "Chats"}
+          ],
+          "insert": [
+            {"tag": "aside", "text": "Chats New chat All chats Needs you Today 1 The shop feels slow today. What's going on 10:24 AM 1 open session db-01 Scheduled Sign in to start a free Pro trial", "aria": "Chats"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Today The shop feels slow today. What's going on 10:24 AM 1 open session db-01", "aria": "Today"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Today 1 The shop feels slow today. What's going on 10:24 AM 1 open session db-01", "aria": "Today"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-done-beside",
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "Agent is using it", "title": "Closes 30 min after the agent is done"},
+          "insert": [
+            {"tag": "span", "text": "db-01", "title": "db-01"},
+            {"tag": "span", "text": "Agent is using it · SSH in Acme Infrastructure", "title": "SSH in Acme Infrastructure"}
+          ]
+        },
+        {
+          "insertBefore": {"tag": "button", "text": "Take over"},
+          "insert": [
+            {"tag": "span", "title": "Connected"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-done-beside",
+      "reason": "The picture of a session is a real button and holds more lines of the screen",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "role": "button", "text": "(4 rows) postgres@db-01:~$ psql acme -c 'explain analyze selec t * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "12.7 | 9981 | select * from carts where id = 3.1 | 48213 | select * from sessions where id 1 (4 rows) postgres@db-01:~$ psql acme -c 'explain analyze se * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-done-beside",
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "psql acme -c 'create index concurrently on orders (customer_id)'", "title": "psql acme -c 'create index concurrently on orders (customer_id)'"},
+          "insert": [
+            {"tag": "span", "text": "terminal_execute", "title": "terminal_execute"}
+          ]
+        },
+        {
+          "insertBefore": {"tag": "button", "title": "Copy code", "aria": "Copy code"},
+          "insert": [
+            {"tag": "span", "text": "terminal_execute", "title": "terminal_execute"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["chat-done-top", "chat-tools-open"],
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "Agent is using it", "title": "Closes 30 min after the agent is done"},
+          "insert": [
+            {"tag": "span", "text": "db-01", "title": "db-01"},
+            {"tag": "span", "text": "Agent is using it · SSH in Acme Infrastructure", "title": "SSH in Acme Infrastructure"}
+          ]
+        },
+        {
+          "insertBefore": {"tag": "button", "text": "Take over"},
+          "insert": [
+            {"tag": "span", "title": "Connected"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["chat-done-top", "chat-tools-open"],
+      "reason": "The picture of a session is a real button and holds more lines of the screen",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "role": "button", "text": "(4 rows) postgres@db-01:~$ psql acme -c 'explain analyze selec t * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "12.7 | 9981 | select * from carts where id = 3.1 | 48213 | select * from sessions where id 1 (4 rows) postgres@db-01:~$ psql acme -c 'explain analyze se * from orders where customer_id = 42' Seq Scan on orders (rows=4812907) Filter: (customer_id = 42) Rows removed by filter: 4812871 Execution time: 3198.402 ms postgres@db-01:~$", "title": "Show session", "aria": "Show session"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["chat-done-top", "chat-tools-open"],
+      "reason": "Names that can be cut and the state of a session have a tooltip",
+      "changes": [
+        {
+          "insertBefore": {"tag": "span", "text": "psql acme -c 'create index concurrently on orders (customer_id)'", "title": "psql acme -c 'create index concurrently on orders (customer_id)'"},
+          "insert": [
+            {"tag": "span", "text": "terminal_execute", "title": "terminal_execute"}
+          ]
+        },
+        {
+          "insertBefore": {"tag": "button", "title": "Copy code", "aria": "Copy code"},
+          "insert": [
+            {"tag": "span", "text": "terminal_execute", "title": "terminal_execute"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-list-needs-you",
+      "reason": "The question in Needs you is the shared approval card, whose question is a heading",
+      "changes": [
+        {
+          "insertBefore": {"tag": "p", "text": "The shop feels slow today. What's going on", "title": "The shop feels slow today. What's going on"},
+          "insert": [
+            {"tag": "h3", "text": "Run a command on db-01?"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-narrow",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "aside", "text": "Chats Vaults New chat All chats Needs you Today The shop feels slow today. What's going on 10:24 AM 1 open session db-01 Scheduled Sign in to start a free Pro trial", "aria": "Chats and vaults"}
+          ],
+          "insert": [
+            {"tag": "aside", "text": "Chats Vaults New chat All chats Needs you Today 1 The shop feels slow today. What's going on 10:24 AM 1 open session db-01 Scheduled Sign in to start a free Pro trial", "aria": "Chats and vaults"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Today The shop feels slow today. What's going on 10:24 AM 1 open session db-01", "aria": "Today"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Today 1 The shop feels slow today. What's going on 10:24 AM 1 open session db-01", "aria": "Today"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "agent-question",
+      "reason": "What the agent wants to do is a named group",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "div", "text": "sudo systemctl restart nginx", "aria": "What it would do"}
+          ],
+          "insert": [
+            {"tag": "div", "role": "group", "text": "sudo systemctl restart nginx", "aria": "What it would do"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["bug-report", "feedback"],
+      "reason": "Signed out, the note in the feedback dialogs has the button that signs in",
+      "changes": [
+        {
+          "insertBefore": {"tag": "label", "text": "Title"},
+          "insert": [
+            {"tag": "button", "text": "Sign in"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "password-generator",
+      "reason": "The strength bar is a named meter",
+      "changes": [
+        {
+          "insertBefore": {"tag": "label", "text": "Length"},
+          "insert": [
+            {"tag": "div", "role": "meter", "aria": "Password strength"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "folder",
+      "reason": "A folder's list shows a web address without its https://, as the tree and Home do",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "text": "Grafana https://grafana.acme.example <ago>"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Grafana grafana.acme.example <ago>"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "folder-checked",
+      "reason": "A folder's list shows a web address without its https://, as the tree and Home do",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "text": "Grafana https://grafana.acme.example Unknown host <ago>"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Grafana grafana.acme.example Unknown host <ago>"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["tour-1", "tour-2", "tour-3", "tour-4", "tour-5", "tour-6", "tour-7"],
+      "reason": "The tour shows its steps as 1 of 7 with a progress bar",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "text": "Skip"},
+          "insert": [
+            {"tag": "div", "role": "progressbar", "aria": "Tour progress"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["knowledge-edit", "new-entry-rdp-information", "new-entry-ssh-information"],
+      "reason": "The formatting bar shows More only when its groups do not fit; before, it stood beside the same buttons it holds",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "title": "More formatting", "aria": "More formatting"}
+          ],
+          "insert": []
+        }
+      ]
+    },
+    {
+      "screen": "knowledge-folder",
+      "reason": "A folder's list shows a web address without its https://, as the tree and Home do",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "text": "Grafana https://grafana.acme.example"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Grafana grafana.acme.example"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["chat-list", "scheduled"],
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Working now Move the print server Paused", "aria": "Working now"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Working now 1 Move the print server Paused", "aria": "Working now"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Pinned Weekly patch round Mar 12", "aria": "Pinned"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Pinned 1 Weekly patch round Mar 12", "aria": "Pinned"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Today Add an index for slow orders 9:50 AM Certificates that end this month 8:53 AM Night watch From Night watch 2:23 AM", "aria": "Today"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Today 3 Add an index for slow orders 9:50 AM Certificates that end this month 8:53 AM Night watch From Night watch 2:23 AM", "aria": "Today"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Yesterday Why did the nightly backup stop halfway through the second volume Yesterday Night watch From Night watch Yesterday", "aria": "Yesterday"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Yesterday 2 Why did the nightly backup stop halfway through the second volume Yesterday Night watch From Night watch Yesterday", "aria": "Yesterday"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": ["chat-list", "scheduled"],
+      "reason": "Groups of chats show their count, and \"Ran late\" stands after where the run came from",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Earlier Ran lateNight watch From Night watch Mar 12 New laptop for reception Mar 8", "aria": "Earlier"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Earlier 2 Night watch From Night watch · Ran late Mar 12 New laptop for reception Mar 8", "aria": "Earlier"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "button", "text": "Ran lateNight watch From Night watch Mar 12", "title": "Night watch"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Night watch From Night watch · Ran late Mar 12", "title": "Night watch"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-list-archived",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Working now Move the print server Paused", "aria": "Working now"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Working now 1 Move the print server Paused", "aria": "Working now"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Pinned Weekly patch round Mar 12", "aria": "Pinned"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Pinned 1 Weekly patch round Mar 12", "aria": "Pinned"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Today Add an index for slow orders 9:50 AM Certificates that end this month 8:53 AM Night watch From Night watch 2:23 AM", "aria": "Today"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Today 3 Add an index for slow orders 9:50 AM Certificates that end this month 8:53 AM Night watch From Night watch 2:23 AM", "aria": "Today"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Yesterday Why did the nightly backup stop halfway through the second volume Yesterday Night watch From Night watch Yesterday", "aria": "Yesterday"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Yesterday 2 Why did the nightly backup stop halfway through the second volume Yesterday Night watch From Night watch Yesterday", "aria": "Yesterday"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-list-archived",
+      "reason": "Groups of chats show their count, and \"Ran late\" stands after where the run came from",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Earlier Ran lateNight watch From Night watch Mar 12 New laptop for reception Mar 8", "aria": "Earlier"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Earlier 2 Night watch From Night watch · Ran late Mar 12 New laptop for reception Mar 8", "aria": "Earlier"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "button", "text": "Ran lateNight watch From Night watch Mar 12", "title": "Night watch"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Night watch From Night watch · Ran late Mar 12", "title": "Night watch"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-list-archived",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Archived Old VPN questions Feb 13", "aria": "Archived"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Archived 1 Old VPN questions Feb 13", "aria": "Archived"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "chat-list-search",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Today Add an index for slow orders ...the backup window starts at 2 AM... 9:50 AM", "aria": "Today"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Today 1 Add an index for slow orders ...the backup window starts at 2 AM... 9:50 AM", "aria": "Today"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Yesterday Why did the nightly backup stop halfway through the second volume Yesterday", "aria": "Yesterday"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Yesterday 1 Why did the nightly backup stop halfway through the second volume Yesterday", "aria": "Yesterday"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "scheduled-runs",
+      "reason": "Groups of chats show their count",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Working now Move the print server Paused", "aria": "Working now"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Working now 1 Move the print server Paused", "aria": "Working now"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Pinned Weekly patch round Mar 12", "aria": "Pinned"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Pinned 1 Weekly patch round Mar 12", "aria": "Pinned"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Today Add an index for slow orders 9:50 AM Certificates that end this month 8:53 AM Night watch From Night watch 2:23 AM", "aria": "Today"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Today 3 Add an index for slow orders 9:50 AM Certificates that end this month 8:53 AM Night watch From Night watch 2:23 AM", "aria": "Today"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "section", "text": "Yesterday Why did the nightly backup stop halfway through the second volume Yesterday Night watch From Night watch Yesterday", "aria": "Yesterday"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Yesterday 2 Why did the nightly backup stop halfway through the second volume Yesterday Night watch From Night watch Yesterday", "aria": "Yesterday"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "scheduled-runs",
+      "reason": "Groups of chats show their count, and \"Ran late\" stands after where the run came from",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "section", "text": "Earlier Ran lateNight watch From Night watch Mar 12 New laptop for reception Mar 8", "aria": "Earlier"}
+          ],
+          "insert": [
+            {"tag": "section", "text": "Earlier 2 Night watch From Night watch · Ran late Mar 12 New laptop for reception Mar 8", "aria": "Earlier"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "button", "text": "Ran lateNight watch From Night watch Mar 12", "title": "Night watch"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Night watch From Night watch · Ran late Mar 12", "title": "Night watch"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "div", "role": "group", "text": "Today at 2:13 AM Done Yesterday at 2:13 AM Failed Mar 12 at 1:13 AMRan late Done", "aria": "Runs of Night watch"}
+          ],
+          "insert": [
+            {"tag": "div", "role": "group", "text": "Today at 2:13 AM Done Yesterday at 2:13 AM Failed Mar 12 at 1:13 AM Ran late Done", "aria": "Runs of Night watch"}
+          ]
+        },
+        {
+          "remove": [
+            {"tag": "button", "text": "Mar 12 at 1:13 AMRan late Done", "title": "Open the run from mar 12 at 1:13 am"}
+          ],
+          "insert": [
+            {"tag": "button", "text": "Mar 12 at 1:13 AM Ran late Done", "title": "Open the run from mar 12 at 1:13 am"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "rdp-error",
+      "reason": "Every kind of session has the same error page, with Reconnect",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "text": "Close"},
+          "insert": [
+            {"tag": "button", "text": "Reconnect"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "web",
+      "reason": "The web address is a real field that the keyboard reaches",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "title": "New tab", "aria": "New tab"},
+          "insert": [
+            {"tag": "input", "title": "http://127.0.0.1:<port>/", "aria": "Address", "type": "text"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "settings-terminal",
+      "reason": "The empty terminal font field names the font that is used, and not the whole fallback list",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "input", "type": "text", "placeholder": "\"JetBrains Mono\", Menlo, Monaco, Consolas, \"Courier New\", monospace"}
+          ],
+          "insert": [
+            {"tag": "input", "type": "text", "placeholder": "JetBrains Mono"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "vault-settings-activity",
+      "reason": "The audit log's day headings are headings now, as on the agent activity page",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "text": "Done"},
+          "insert": [
+            {"tag": "h3", "text": "Today"},
+            {"tag": "h3", "text": "Yesterday"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "vault-settings-members",
+      "reason": "The members are a tray card; its title is the count that stood there",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "text": "Add team member"},
+          "insert": [
+            {"tag": "h3", "text": "1 member"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "toast-update-downloading",
+      "reason": "The progress line of the update is the shared ProgressBar, which screen readers can read",
+      "changes": [
+        {
+          "insertBefore": {"tag": "button", "title": "Dismiss", "aria": "Dismiss"},
+          "insert": [
+            {"tag": "div", "role": "progressbar", "aria": "Update available"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "menu-several",
+      "reason": "The menu of several entries says how many are selected, in words and not as a loose line",
+      "changes": [
+        {
+          "remove": [
+            {"kind": "separator"}
+          ],
+          "insert": [
+            {"kind": "header", "label": "2 items selected"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "knowledge-asset",
+      "reason": "On an entry's page every list of articles is a tray card, as on a folder's page",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "button", "text": "Also applies 1"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "Also applies"},
+            {"tag": "button", "text": "Also applies"}
+          ]
+        }
+      ]
+    },
+    {
+      "screen": "whats-new",
+      "reason": "What's New leads with 1.1.0",
+      "changes": [
+        {
+          "remove": [
+            {"tag": "h3", "text": "Talk to your servers"},
+            {"tag": "button", "text": "Settings > Phone"},
+            {"tag": "button", "text": "Settings > Memory"}
+          ],
+          "insert": [
+            {"tag": "h3", "text": "A new look, and quick with many chats"},
+            {"tag": "button", "text": "Appearance"}
+          ]
+        }
+      ]
+    }
+  ]
+}

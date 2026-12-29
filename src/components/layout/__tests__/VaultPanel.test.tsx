@@ -271,6 +271,39 @@ const treeArea = () => document.querySelector("[data-cv-sidebar-tree]") as HTMLE
 const lastMenu = () => showContextMenu.mock.calls[showContextMenu.mock.calls.length - 1] as unknown[];
 const ids = (items: unknown) => (items as MenuItem[]).map((i) => (i.type === "separator" ? "sep" : i.id));
 
+describe("VaultPanel list", () => {
+  it("keeps the scroll bar's room free also without one, so the trays line up with the search field", () => {
+    setup();
+    expect(treeArea()).toHaveClass("[scrollbar-gutter:stable]", "pl-3", "pr-1");
+  });
+
+  it("stops the fading scroll bar's value before it reaches the rows, which would all be styled again each frame", () => {
+    setup();
+    expect(treeArea().children).toHaveLength(1);
+    expect(treeArea().firstElementChild).toHaveClass("[--sb-opacity:0]");
+  });
+});
+
+describe("VaultPanel edges", () => {
+  it("draws a line over the rows only while some of them are scrolled away", () => {
+    setup();
+    const line = document.querySelector("[data-cv-sidebar-scroll-line]")!;
+    expect(line).toHaveClass("bg-hairline", "opacity-0", "peer-data-scrolled:opacity-100");
+    expect(line.previousElementSibling).toBe(treeArea());
+    expect(treeArea()).toHaveClass("peer");
+    for (const [top, scrolled] of [[40, true], [0, false]] as const) {
+      treeArea().scrollTop = top;
+      fireEvent.scroll(treeArea());
+      expect(treeArea().hasAttribute("data-scrolled")).toBe(scrolled);
+    }
+  });
+
+  it("ends at a foot of 32px with its line, as the chats do, so both lines are one", () => {
+    setup();
+    expect(footer()).toHaveClass("h-8", "border-t", "border-hairline");
+  });
+});
+
 describe("VaultPanel create menus", () => {
   it("opens the + menu under the button with every type, the type picker and New Folder", async () => {
     setup();
@@ -370,6 +403,7 @@ describe("VaultPanel vault switcher menu", () => {
       "Acme Infrastructure",
       "New vault...",
       "Open vault file...",
+      "Address on the right",
       "Lock Acme Infrastructure",
     ]);
   });
@@ -439,12 +473,10 @@ describe("VaultPanel footer", () => {
 
   it("keeps only what describes the vaults: the count, Knowledge and the sync buttons, on one row", () => {
     setup({ signedIn: "authenticated" });
-    expect(footer().className).toContain("border-divider");
-    expect([...footer().children]).toHaveLength(1);
-    const row = footer().firstElementChild as HTMLElement;
-    expect(row.className).toContain("h-8");
-    expect(row.firstElementChild?.firstElementChild?.textContent).toBe("2 entries");
-    expect(buttonsIn(row).map(describeButton)).toEqual([
+    expect(footer()).toHaveClass("flex", "h-8", "border-hairline");
+    expect(footer().className).not.toContain("flex-wrap");
+    expect(footer().firstElementChild?.textContent).toBe("2 entries");
+    expect(buttonsIn(footer()).map(describeButton)).toEqual([
       { aria: "Knowledge", title: "Knowledge", text: undefined, pressed: undefined },
       { aria: "Sync for Acme Infrastructure: Up to date", title: expect.stringContaining("Up to date"), text: undefined, pressed: undefined },
     ]);
@@ -452,9 +484,9 @@ describe("VaultPanel footer", () => {
 
   it("opens Knowledge from the first icon after the count", () => {
     setup();
-    const row = footer().firstElementChild as HTMLElement;
-    expect(buttonsIn(row)[0]).toBe(screen.getByRole("button", { name: "Knowledge" }));
-    expect(row.firstElementChild?.firstElementChild?.nextElementSibling).toBe(buttonsIn(row)[0]);
+    const knowledge = screen.getByRole("button", { name: "Knowledge" });
+    expect(buttonsIn(footer())[0]).toBe(knowledge);
+    expect(footer().firstElementChild?.nextElementSibling).toBe(knowledge);
     fireEvent.click(screen.getByRole("button", { name: "Knowledge" }));
     expect(openKnowledgeView).toHaveBeenCalledTimes(1);
   });

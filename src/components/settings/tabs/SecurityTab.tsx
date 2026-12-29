@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { trustRecordOf, useTrustStore } from "../../../stores/trustStore";
-import { Button, Callout, SettingsRow, Switch } from "../../ui";
+import { Button, Callout, SettingsRow, Switch } from "@conduit/design-system";
 import AutoUnlockSetting from "./AutoUnlockSetting";
 import EncryptNotesSetting from "./EncryptNotesSetting";
 import { errorText } from "../../../lib/errorText";
@@ -73,6 +73,7 @@ function QuickUnlock({ vault }: { vault: SettingsVault }) {
   return (
     <SettingsRow
       title="Quick Unlock"
+      wide
       description={enabled ? copy.enabledHint : copy.disabledHint}
       toggle={<Switch checked={enabled} onChange={() => void toggle()} disabled={toggling} label="Quick Unlock" />}
     >

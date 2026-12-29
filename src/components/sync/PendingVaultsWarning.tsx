@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Tag, Button, IconSlot } from "../ui";
+import { Button, Callout, Tag } from "@conduit/design-system";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -12,7 +12,7 @@ export function PendingBadge({ vaultPath }: { vaultPath: string }) {
   const pending = useSyncStore((s) => isPendingPath(s.state, vaultPath));
   if (!pending) return null;
   return (
-    <Tag tone="warning" title="Unlock this vault to sync them">
+    <Tag tone="warning" title="Unlock this vault to sync them" className="max-w-full">
       Changes not yet synced
     </Tag>
   );
@@ -48,19 +48,25 @@ export default function PendingVaultsWarning() {
   }, "Could not export");
 
   return (
-    <div className="flex items-start gap-2 border-b border-warning-border bg-warning-fill px-5 py-3">
-      <IconSlot icon="alertTriangle" className="mt-px shrink-0 text-warning" />
-      <div className="flex-1 space-y-0.5 text-body text-ink-secondary">
+    <Callout
+      tone="warning"
+      size="sm"
+      actions={
+        <>
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => void turnOn()}>
+            Turn sync back on
+          </Button>
+          <Button size="sm" disabled={busy} onClick={() => void exportThem()}>
+            Export them
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1">
         {pending.map((p) => (
           <p key={p.lineageId}>{unsyncedText(p)}</p>
         ))}
       </div>
-      <Button size="sm" variant="primary" disabled={busy} onClick={() => void turnOn()}>
-        Turn sync back on
-      </Button>
-      <Button size="sm" disabled={busy} onClick={() => void exportThem()}>
-        Export them
-      </Button>
-    </div>
+    </Callout>
   );
 }

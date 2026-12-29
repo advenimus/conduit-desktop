@@ -65,9 +65,10 @@ describe("a question on its tool call row", () => {
     expect(asking).toHaveAttribute("data-cv-chat-tool", "asking");
     expect(asking).toHaveAttribute("data-cv-chat-question", "q1");
     const shown = within(asking);
-    for (const text of ["Run a command on svr-home-apps-1?", "Waiting for your OK", COMMAND, "svr-home-apps-1", "Personal", "This chat is in Ask for changes, so changes need your OK."]) {
+    for (const text of ["Waiting for your OK", COMMAND, "svr-home-apps-1", "Personal", "This chat is in Ask for changes, so changes need your OK."]) {
       expect(shown.getByText(text)).toBeInTheDocument();
     }
+    expect(shown.getByRole("heading", { name: "Run a command on svr-home-apps-1?" })).toBeInTheDocument();
     expect(shown.getAllByRole("button").map((b) => b.textContent)).toEqual(["Allow once", "This asset", "Deny"]);
     expect(row("running")).toHaveLength(0);
     expect(row("done")).toHaveLength(1);
@@ -147,6 +148,48 @@ describe("a folded row says who answered", () => {
   });
 });
 
+describe("a receipt rises into place", () => {
+  const receipt: ChatEvent = { type: "question_receipt", id: "q9", title: "Show a secret to an agent?", choice: "once", note: null, by: PHONE };
+  const drawn = () => document.querySelector("[data-cv-chat-receipt]")!;
+  const arrive = (event: ChatEvent) => act(() => useChatStore.setState((s) => ({ transcript: applyChatEvents(s.transcript, [event]) })));
+
+  it("once, when the question was just answered", () => {
+    show(opened);
+    render(<ChatView />);
+    arrive(receipt);
+    expect(drawn()).toHaveClass("animate-arrive");
+    arrive({ type: "text_delta", text: "Signed in." });
+    expect(drawn()).toHaveClass("animate-arrive");
+    // jsdom knows no animations, so React listens for the older name.
+    fireEvent(drawn(), new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(drawn()).not.toHaveClass("animate-arrive");
+  });
+
+  it("not in a chat that is opened with it, all at once or after its question", () => {
+    show([...opened, receipt]);
+    const { unmount } = render(<ChatView />);
+    expect(drawn()).not.toHaveClass("animate-arrive");
+    unmount();
+    show([]);
+    render(<ChatView />);
+    ask(RUN);
+    act(() => show([...opened, receipt]));
+    expect(drawn()).not.toHaveClass("animate-arrive");
+  });
+
+  it("not in a chat read again from its file, nor when another version of it comes back", () => {
+    const asked: ChatEvent[] = [...opened, { type: "user_message", text: "And Plex", id: "u2" }];
+    show(asked);
+    render(<ChatView />);
+    act(() => show([...asked, receipt]));
+    expect(drawn()).not.toHaveClass("animate-arrive");
+    arrive({ type: "rewound", id: "r1", messageId: "u2", at: 1 });
+    expect(drawn()).toBeNull();
+    arrive({ type: "switched_back", id: "r1", at: 2 });
+    expect(drawn()).not.toHaveClass("animate-arrive");
+  });
+});
+
 describe("jump to latest", () => {
   beforeEach(() => void vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600));
   afterEach(() => void vi.restoreAllMocks());
@@ -186,8 +229,8 @@ describe("jump to latest", () => {
       expect(document.querySelector("[data-cv-chat-jump]")).toBeNull();
       act(() => show(opened));
       expect(row("asking")).toHaveLength(1);
-      const jump = await screen.findByRole("button", { name: "Jump to the question waiting for your OK" });
-      expect(jump.querySelector("[data-cv-chat-jump-dot]")).not.toBeNull();
+      await screen.findByRole("button", { name: "Jump to the question waiting for your OK" });
+      expect(document.querySelector("[data-cv-chat-jump-dot]")).not.toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -200,7 +243,7 @@ describe("jump to latest", () => {
       render(<ChatView />);
       ask(RUN);
       const jump = screen.getByRole("button", { name: "Jump to the question waiting for your OK" });
-      expect(jump.querySelector("[data-cv-chat-jump-dot]")).not.toBeNull();
+      expect(document.querySelector("[data-cv-chat-jump-dot]")).not.toBeNull();
       fireEvent.click(jump);
       const asking = screen.getByRole("group", { name: "Approval request" });
       expect(asking.scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });

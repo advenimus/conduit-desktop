@@ -50,8 +50,27 @@ describe("OnboardingWizard tour content", () => {
 describe("OnboardingWizard", () => {
   it("is a plain typographic layout: no card, no icon tile, no fixed pixel height", () => {
     const { container } = render(<OnboardingWizard onComplete={() => {}} />);
-    expect(container.querySelector(".bg-sidebar, .bg-selected, [class*='h-[']")).toBeNull();
-    expect(container.querySelector("ul")!.className).toContain("list-disc");
+    expect(container.querySelector(".bg-sidebar, [class*='h-[']")).toBeNull();
+    const details = [...container.querySelectorAll("li")];
+    expect(details.map((li) => li.textContent)).toEqual(freeSteps[0].details);
+    for (const li of details) expect(li.querySelector("svg")).not.toBeNull();
+  });
+
+  it("shows how far the tour is as a bar that names the same step as the count", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    fireEvent.click(button("Next"));
+    advance();
+    const bar = screen.getByRole("progressbar", { name: "Tour progress" });
+    expect(bar).toHaveAttribute("aria-valuenow", "2");
+    expect(bar).toHaveAttribute("aria-valuemax", String(freeSteps.length));
+    expect(bar).toHaveAttribute("aria-valuetext", `2 of ${freeSteps.length}`);
+  });
+
+  it("slides in the time of the motion token, which is 0 with reduced motion", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    const sliding = document.querySelector<HTMLElement>("[data-cv-tour-column] > div")!;
+    expect(sliding.style.transition).toContain("transform var(--c-motion-slide)");
+    expect(sliding.style.transition).not.toMatch(/\d+ms/);
   });
 
   it("titles each step in text-display", () => {
@@ -137,6 +156,60 @@ describe("OnboardingWizard", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
+});
+
+describe("OnboardingWizard and the keyboard", () => {
+  it("keeps the focus on the forward button from step to step, so Enter walks the whole tour", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    button("Next").focus();
+    for (let i = 1; i < freeSteps.length; i++) {
+      const next = button("Next");
+      fireEvent.click(next);
+      expect(next).toBeEnabled();
+      advance();
+      expect(document.activeElement).toBe(button(i === freeSteps.length - 1 ? "Get started" : "Next"));
+    }
+  });
+
+  it("takes one step for a second press while a step slides", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    fireEvent.click(button("Next"));
+    fireEvent.click(button("Next"));
+    advance();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(freeSteps[1].title);
+  });
+
+  it("does not run through the tour while Enter is held down", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    expect(fireEvent.keyDown(button("Next"), { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button("Next"), { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  it("moves the focus to Next when Back leaves on the first step", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    fireEvent.click(button("Next"));
+    advance();
+    button("Back").focus();
+    fireEvent.click(button("Back"));
+    advance();
+    expect(document.activeElement).toBe(button("Next"));
+  });
+});
+
+describe("OnboardingWizard with reduced motion", () => {
+  beforeEach(() => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query })));
+
+  it("shows the next step at once", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    fireEvent.click(button("Next"));
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(freeSteps[1].title);
+  });
+
+  it("shows a clip as a still picture", () => {
+    render(<OnboardingWizard onComplete={() => {}} />);
+    while (!document.querySelector("video")) fireEvent.click(button("Next"));
+    expect(document.querySelector("video")!.autoplay).toBe(false);
+  });
 });
 
 describe("OnboardingWizard layout", () => {

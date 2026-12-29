@@ -30,6 +30,15 @@ describe('the words of a secret question', () => {
   });
 });
 
+describe('the names in a title', () => {
+  it('show the letters an agent hid in them', () => {
+    expect(questionTitle({ type: 'tool_call', tool: 'terminal_execute', target: 'web\u200B-01' })).toBe('Run a command on web\\u200B-01?');
+    const schedule = { action: 'change', current_name: null, name: 'Backup\u202E check' } as const;
+    expect(questionTitle({ type: 'tool_call', schedule })).toBe('Change the scheduled chat "Backup\\u202E check"?');
+    expect(questionTitle({ type: 'tool_call', schedule: { ...schedule, current_name: 'Night\u2060ly' } })).toBe('Change the scheduled chat "Night\\u2060ly"?');
+  });
+});
+
 describe('the words of a question about a risky command', () => {
   const DELETES = { type: 'tool_call', tool: 'terminal_execute', target: 'web-01', reason: 'deletes_files' } as const;
 

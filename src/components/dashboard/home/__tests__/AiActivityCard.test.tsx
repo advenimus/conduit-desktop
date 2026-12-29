@@ -6,6 +6,7 @@ import { openDashboardForEntry } from "../../../../lib/openDashboard";
 import type { AiActivityItem } from "../../../../types/dashboard";
 import { entry, minutesAgo } from "../../__tests__/fixtures";
 import { useVaultStore } from "../../../../stores/vaultStore";
+import { useSessionStore } from "../../../../stores/sessionStore";
 import { seedHomeStores, type SeededVault } from "./homeTestStores";
 
 vi.hoisted(() => {
@@ -36,6 +37,14 @@ function setup(items = ITEMS, logFound = true) {
   return render(<AiActivityCard />);
 }
 
+/** Each line as its words, then how it ended and when. */
+const lines = () =>
+  screen.getAllByRole("listitem").map((li) => {
+    const meta = li.querySelector(".flex.text-meta.text-ink-muted") as HTMLElement;
+    const words = (li.textContent ?? "").slice(0, -(meta.textContent ?? "").length);
+    return `${words} | ${[...meta.childNodes].map((n) => n.textContent).join(" ")}`;
+  });
+
 beforeEach(() => {
   activity.mockReset();
   vi.mocked(openDashboardForEntry).mockReset();
@@ -47,28 +56,19 @@ describe("AiActivityCard", () => {
   it("titles the section Agent activity and words rows as the Agent activity view does, time on the right", async () => {
     setup();
     await screen.findByText("Agent activity");
-    expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L1");
-    expect(screen.getByText("Tool calls agents made on this device")).toBeInTheDocument();
-    expect(screen.getByText("Ran a command · web-01")).toBeInTheDocument();
-    expect(screen.getByText("Looked at a website · Intranet")).toBeInTheDocument();
-    expect(screen.getByText("Listed entries")).toBeInTheDocument();
-    expect(screen.getByText("Read a credential")).toBeInTheDocument();
+    expect(activity).toHaveBeenCalledWith({ limit: 6 }, "L1");
+    expect(screen.getByText("Agent activity")).toHaveAttribute("title", "Tool calls agents made on this device");
     expect(screen.queryByText("AI activity")).toBeNull();
+    expect(lines()).toEqual([
+      "Ran a command web-01 | 2m ago",
+      "Looked at a website Intranet | Failed 9m ago",
+      "Listed entries | Rate limited 2m ago",
+      "Read a credential | Denied 2m ago",
+    ]);
     expect(screen.getByText("Failed")).toHaveClass("text-danger");
     expect(screen.getByText("Rate limited")).toHaveClass("text-warning");
-    expect(screen.getByText("Denied")).toHaveClass("text-danger");
-    const failed = screen.getByText("Failed");
-    expect(failed.previousElementSibling).toHaveTextContent("Looked at a website · Intranet");
-    expect(failed.closest(".h-row-lg")!.querySelector(".flex.text-meta.text-ink-muted")!.textContent).toBe("9m ago");
-  });
-
-  it("leads with the entry's type icon when the entry is known, else no icon", async () => {
-    setup();
-    await screen.findByText("Agent activity");
-    const lead = (text: string) => screen.getByText(text).closest(".h-row-lg")!.querySelector("svg");
-    expect(lead("Listed entries")).toBeNull();
-    expect(lead("Looked at a website · Intranet")).toBeNull();
-    expect(lead("Ran a command · web-01")).not.toBeNull();
+    // The person said no: the same amber as on the Agent activity page, and not the red of an error.
+    expect(screen.getByText("Denied")).toHaveClass("text-warning");
   });
 
   it("opens entry info only for rows whose entry exists", async () => {
@@ -157,18 +157,22 @@ describe("AiActivityCard over several vaults", () => {
   it("names the vault of each row whose entry it finds, in whichever vault it is", async () => {
     setupTwo([item({ tool: "terminal_execute", entryId: "e1" }), item({ tool: "rdp_screenshot", entryId: "e2" }), item({ tool: "entry_list" })]);
     await screen.findByText("Agent activity");
-    expect(screen.getByText("Ran a command · web-01")).toBeInTheDocument();
-    expect(screen.getByText("Looked at a remote desktop · lab-dc")).toBeInTheDocument();
-    const metaOf = (label: string) => screen.getByText(label).closest(".h-row-lg")!.textContent;
-    expect(metaOf("Ran a command · web-01")).toContain("Work");
-    expect(metaOf("Looked at a remote desktop · lab-dc")).toContain("Lab");
-    expect(metaOf("Listed entries")).not.toMatch(/Work|Lab/);
+    expect(lines()).toEqual(["Ran a command web-01 Work | 2m ago", "Looked at a remote desktop lab-dc Lab | 2m ago", "Listed entries | 2m ago"]);
+  });
+
+  it("does not name a session whose vault is locked, though its tab is still there", async () => {
+    setupTwo([item({ tool: "terminal_execute", sessionId: "s1" })]);
+    act(() => useSessionStore.setState({ sessions: [{ id: "s1", type: "ssh", title: "secret-host", status: "disconnected", entryId: "x", vaultId: "gone" }] }));
+    await screen.findByText("Agent activity");
+    expect(lines()).toEqual(["Ran a command | 2m ago"]);
+    act(() => useSessionStore.setState({ sessions: [{ id: "s1", type: "ssh", title: "lab-host", status: "connected", entryId: "x", vaultId: "L2" }] }));
+    expect(lines()).toEqual(["Ran a command lab-host | 2m ago"]);
   });
 
   it("names no vault when only one is open", async () => {
     setup();
     await screen.findByText("Agent activity");
-    expect(screen.getByText("Ran a command · web-01").closest(".h-row-lg")!.textContent).not.toContain("Work");
+    expect(document.querySelector("[data-home-vault]")).toBeNull();
   });
 
   it("brings the entry's vault to front before it opens the entry's info", async () => {
@@ -184,6 +188,6 @@ describe("AiActivityCard over several vaults", () => {
       { id: "L1", name: "Work", unlocked: false },
       { id: "L2", name: "Lab", entries: [entry({ id: "e2", name: "lab-dc", entry_type: "rdp" })] },
     ]);
-    await waitFor(() => expect(activity).toHaveBeenCalledWith({ limit: 5 }, "L2"));
+    await waitFor(() => expect(activity).toHaveBeenCalledWith({ limit: 6 }, "L2"));
   });
 });

@@ -91,7 +91,7 @@ describe("EntryDialog type step", () => {
     expect(panel().querySelector("form")).toBeNull();
   });
 
-  it("draws the group labels without CSS uppercase and the types as plain rows with muted glyphs", () => {
+  it("draws the group labels without CSS uppercase and the types as rows led by their entry chip", () => {
     render(<EntryDialog onClose={vi.fn()} />);
     const label = screen.getByText("Connections");
     expect(label.className).not.toMatch(/uppercase|tracking/);
@@ -99,10 +99,10 @@ describe("EntryDialog type step", () => {
     const ssh = screen.getByRole("button", { name: "SSH" });
     expect(ssh.className).not.toMatch(/bg-well|border-card-border|text-entry-/);
     const glyph = (name: string) => screen.getByRole("button", { name }).querySelector("svg")?.getAttribute("class") ?? "";
-    for (const name of ["SSH", "Web", "SSH key"]) {
-      expect(glyph(name)).toContain("text-ink-muted");
-      expect(glyph(name)).not.toMatch(/text-entry-/);
-    }
+    expect(glyph("SSH")).toContain("text-entry-ssh");
+    expect(glyph("Web")).toContain("text-entry-web");
+    expect(glyph("SSH key")).toContain("text-entry-sshkey");
+    expect(glyph("RD Gateway")).toContain("text-entry-rdp");
   });
 
   it("keeps today's close behavior: no Escape, no scrim click, the close button closes", () => {
@@ -153,10 +153,14 @@ describe("EntryDialog form step", () => {
     expect(within(nav).queryByText("Common")).toBeNull();
   });
 
-  it("sizes the form to its tab between a floor and a cap instead of a fixed height", () => {
+  it("keeps one height from page to page, and lets the body shrink in a short window", () => {
     render(<EntryDialog onClose={vi.fn()} presetType="ssh" />);
-    expect(panel().className.split(" ")).not.toContainEqual(expect.stringMatching(/^h-/));
-    expect(panel().className).toMatch(/\bmin-h-90\b/);
+    const body = () => (panel().querySelector("nav") as HTMLElement).closest(".border-y") as HTMLElement;
+    const classes = () => body().className.split(" ");
+    expect(classes()).toEqual(expect.arrayContaining(["h-114", "min-h-0"]));
+    fireEvent.click(screen.getByRole("button", { name: "Information" }));
+    expect(classes()).toEqual(expect.arrayContaining(["h-114", "min-h-0"]));
+    expect(classes()).not.toContain("flex-1");
   });
 
   it("wraps each single field in its label, the first span holding the exact text", () => {
@@ -189,6 +193,8 @@ describe("EntryDialog form step", () => {
     fireEvent.submit(panel().querySelector("form")!);
     const error = panel().querySelector("[data-cv-error]");
     expect(error?.textContent).toBe("Username is required for SSH connections");
+    // On the buttons' line, so the window keeps its height and the buttons stay under the pointer.
+    expect(error?.closest("[data-cv-dialog-footer]")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Credentials" }).hasAttribute("data-selected")).toBe(true);
     expect(createEntry).not.toHaveBeenCalled();
     expect(labelWithText("Username*").querySelector("input")!.getAttribute("aria-invalid")).toBe("true");

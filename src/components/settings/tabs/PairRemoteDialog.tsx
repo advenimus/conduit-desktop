@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, listenSync } from "../../../lib/electron";
 import { asPairingView, PAIRING_CHANGED_EVENT, timeLeft, type PairingView } from "../../../lib/pairing";
 import { useAuthStore } from "../../../stores/authStore";
-import { Button, Dialog, Spinner } from "../../ui";
+import { BusyState, Button, Dialog, EmptyState } from "@conduit/design-system";
 import { HINT } from "../settings-styles";
 
 interface Props {
@@ -72,7 +72,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
             <img
               src={`data:image/svg+xml,${encodeURIComponent(view.qrSvg)}`}
               alt="Pairing code to scan with Conduit on your phone"
-              className="size-48 rounded-md bg-white p-2"
+              className="size-48 rounded-lg border border-sheet-line bg-white p-2"
               data-cv-pairing-qr=""
             />
             <p className="text-body text-ink">On your phone, open Conduit, go to Settings, Paired hosts, and scan this.</p>
@@ -97,22 +97,16 @@ export default function PairRemoteDialog({ onClose }: Props) {
         );
       case "paired":
         return (
-          <>
-            <p className="text-body font-semibold text-ink">{view.remoteName ?? "Your phone"} is paired</p>
-            <p className={HINT}>
-              It can now read and answer this computer's chats. It never sees passwords and cannot take over a session.
-            </p>
-          </>
+          <EmptyState
+            icon="circleCheck"
+            title={`${view.remoteName ?? "Your phone"} is paired`}
+            description="It can now read and answer this computer's chats. It never sees passwords and cannot take over a session."
+          />
         );
       case "failed":
         return <p className="text-body text-ink">{view.message}</p>;
       default:
-        return (
-          <div className="flex items-center gap-2 text-ink-muted">
-            <Spinner />
-            <span className="text-body">{BUSY_TEXT[view.phase]}</span>
-          </div>
-        );
+        return <BusyState text={BUSY_TEXT[view.phase] ?? ""} />;
     }
   })();
 
@@ -140,7 +134,7 @@ export default function PairRemoteDialog({ onClose }: Props) {
 
   return (
     <Dialog open onClose={close} title="Pair your phone" size="sm" layer="stacked" footer={footer} data-cv-pair-remote="">
-      <div className="flex flex-col items-center gap-3 py-2 text-center" data-cv-pairing-phase={view.phase}>
+      <div className="flex flex-col items-center gap-3 py-2 text-center text-balance" data-cv-pairing-phase={view.phase}>
         {body}
       </div>
     </Dialog>

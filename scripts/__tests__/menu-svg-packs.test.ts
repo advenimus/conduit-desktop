@@ -1,5 +1,5 @@
 // Every icon of every pack, as iconToSvg hands it to the popup menu, passes the main-process sanitizer
-// (spec 5.7, 7.1). Lives under scripts because it imports from both src and electron (spec 8.1).
+//. Lives under scripts because it imports from both src and electron.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_ICON_PACK,
@@ -9,7 +9,7 @@ import {
   preloadAllIconPacks,
   setIconPack,
   type IconPackId,
-} from '../../src/lib/icons';
+} from '@conduit/design-system/icons';
 import { sanitizeSvg } from '../../electron/ipc/menu-svg';
 
 // src/utils/contextMenu.ts renders menu icons at 16px.

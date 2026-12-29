@@ -12,30 +12,35 @@ import {
   HistoryIcon,
   MessageIcon,
   PlugIcon,
-} from "../../lib/icons";
+} from "@conduit/design-system/icons";
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
 import { useEntryStore } from "../../stores/entryStore";
+import { vaultEntriesOf, type VaultEntriesShape } from "../../stores/vault-entries";
+import { useVaultStore } from "../../stores/vaultStore";
 import { useChatTitles } from "../../stores/chatListStore";
 import { useShellStore, selectLeftPane } from "../../stores/shellStore";
 import WaitingCount, { useWaitingCount } from "../chat-list/WaitingCount";
 import { getEntryIcon, getEntryColor } from "../entries/entryIcons";
+import { useShallow } from "zustand/react/shallow";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { invoke } from "../../lib/electron";
 import { useDragContext } from "./DragContext";
 import { toast } from "../common/Toast";
 import { openDashboardForEntry } from "../../lib/openDashboard";
+import { bringVaultToFront } from "../../lib/vaultFront";
 import { dashboardViewOf, isHomeSession, isPinnedTab } from "../../lib/dashboardSessions";
-import { useOpenSessionsStore } from "../../stores/openSessionsStore";
+import { useOpenSessionsStore, type OpenSessionOpener } from "../../stores/openSessionsStore";
 import { openerLabel } from "../../lib/openSessionLabels";
-import { IconButton, cx } from "../ui";
+import { IconButton, TextInput, useOverflowFade } from "@conduit/design-system";
 import type { EntryMeta } from "../../types/entry";
 import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
 import SessionStatusDot from "../sessions/SessionStatusDot";
 import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
-import { useOverflowFade } from "./useOverflowFade";
-import { peekingAtStart, revealOffset } from "./tabReveal";
+import { endSlide } from "./tabSlide";
+import { useTabRow } from "./useTabRow";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 const typeIcons: Record<SessionType, React.ReactNode> = {
   local_shell: <TerminalIcon size={16} />,
@@ -129,7 +134,7 @@ async function openLocalShell(choice: string): Promise<void> {
   }
 }
 
-export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, edges = NO_EDGES }: PaneTabBarProps) {
+export default function PaneTabBar({ paneId, isFocused, rightSlot, edges = NO_EDGES }: PaneTabBarProps) {
   const paneSessionIds = useLayoutStore((s) => {
     const pane = findLeaf(s.root, paneId);
     return pane?.sessionIds ?? [];
@@ -144,17 +149,22 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     .map((id) => sessions.find((s) => s.id === id))
     .filter(Boolean) as typeof sessions;
 
-  const { startDrag, endDrag } = useDragContext();
+  const markedIds = useOpenSessionsStore(useShallow((s) => s.sessions.filter((o) => byAgent(o.openedBy)).map((o) => o.sessionId)));
+
+  const { startDrag, endDrag, draggedSessionId, dragSourcePaneId } = useDragContext();
+  const dragFromElsewhere = draggedSessionId !== null && dragSourcePaneId !== paneId;
+  const severalPanes = useLayoutStore((s) => s.root.type === "branch");
   const leftPaneShown = useShellStore((s) => selectLeftPane(s) !== null);
   const leadsWindow = edges.top && edges.left && !leftPaneShown;
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
-  const tabsMask = useOverflowFade(tabsRef);
+  const { roomRef, trackRef, rowRef } = useTabRow(paneActiveSessionId, paneSessionIds.length);
+  const tabsMask = useOverflowFade(rowRef);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [dropAtEnd, setDropAtEnd] = useState(false);
 
   useEffect(() => {
     if (renamingId && renameInputRef.current) {
@@ -163,67 +173,32 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     }
   }, [renamingId]);
 
+  const clearDropMark = () => {
+    setDropIndex(null);
+    setDropAtEnd(false);
+  };
+
   // A tab dropped in another pane never sees its own dragend, so the drag context's end clears it too.
   useEffect(() => {
     const onDragChange = (e: Event) => {
       if ((e as CustomEvent<boolean>).detail) return;
       setDragIndex(null);
       setDropIndex(null);
+      setDropAtEnd(false);
     };
     document.addEventListener("conduit:drag-change", onDragChange);
     return () => document.removeEventListener("conduit:drag-change", onDragChange);
   }, []);
 
-  // A row whose tabs reach their minimum scrolls. A resize or a tab coming or going keeps the old offset,
-  // so the row settles again then: the active tab whole and no tab cut at the row's start. A tab the start
-  // edge leaves mostly hidden is marked (data-cv-tab-peek): a cue, with no close button to hit.
-  const tabCount = paneSessionIds.length;
-  useEffect(() => {
-    const row = tabsRef.current;
-    if (!row || !paneActiveSessionId) return;
-    const measure = () => {
-      const tabs = [...row.querySelectorAll<HTMLElement>("[data-cv-tab]")];
-      const origin = row.getBoundingClientRect().left - row.scrollLeft;
-      const spans = tabs.map((t) => {
-        const r = t.getBoundingClientRect();
-        return { start: r.left - origin, end: r.right - origin };
-      });
-      return { tabs, spans };
-    };
-    const markPeeks = () => {
-      const { tabs, spans } = measure();
-      const peeking = peekingAtStart(spans, row.scrollLeft);
-      tabs.forEach((t, i) => t.toggleAttribute("data-cv-tab-peek", peeking[i]));
-    };
-    const reveal = () => {
-      const { tabs, spans } = measure();
-      const active = tabs.findIndex((t) => t.dataset.cvTab === paneActiveSessionId);
-      const end = row.querySelector<HTMLElement>("[data-cv-tabs-end]");
-      const added = end?.offsetWidth ?? 0;
-      const rest = revealOffset(spans, active, {
-        current: row.scrollLeft,
-        viewport: row.clientWidth,
-        max: row.scrollWidth - added - row.clientWidth,
-        inset: parseFloat(getComputedStyle(row).paddingLeft) || 0,
-      });
-      if (end) end.style.width = `${rest.extra}px`;
-      row.scrollLeft = rest.offset;
-      markPeeks();
-    };
-    reveal();
-    const resized = new ResizeObserver(reveal);
-    resized.observe(row);
-    row.addEventListener("scroll", markPeeks, { passive: true });
-    return () => {
-      resized.disconnect();
-      row.removeEventListener("scroll", markPeeks);
-    };
-  }, [paneActiveSessionId, tabCount]);
-
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (e.deltaX !== 0 || e.deltaY === 0) return;
     const row = e.currentTarget;
     row.scrollLeft += e.deltaMode === 1 ? e.deltaY * WHEEL_LINE_PX : e.deltaY;
+  };
+
+  const handleSlideEnd = (e: React.AnimationEvent<HTMLDivElement>) => {
+    const tab = (e.target as Element).closest<HTMLElement>("[data-cv-tab]");
+    if (tab && e.animationName === "cv-tab-slide") endSlide(tab);
   };
 
   const handleNewShell = async (e: React.MouseEvent) => {
@@ -277,7 +252,10 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
         await invoke("rdp_send_key", { sessionId: session.id, key: "Delete", modifiers: ["ctrl", "alt"] });
         break;
       case "view_info":
-        if (entryId) openDashboardForEntry(entryId);
+        if (entryId) {
+          await bringVaultToFront(session.vaultId);
+          openDashboardForEntry(entryId);
+        }
         break;
       case "split_right":
         useLayoutStore.getState().splitPane(paneId, "horizontal", session.id);
@@ -302,9 +280,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     if (isPinnedTab(sessionId)) return;
 
     const session = sessions.find((s) => s.id === sessionId);
-    const entry = session?.entryId
-      ? useEntryStore.getState().entries.find((en) => en.id === session.entryId)
-      : undefined;
+    const entry = session && entryOfTab(useEntryStore.getState(), useVaultStore.getState().activeVaultId, session);
 
     const selected = await showContextMenu(e.clientX, e.clientY, tabMenuItems(session, entry, chatToMoveBackTo(sessionId) !== null));
     if (!selected || !session) return;
@@ -363,13 +339,13 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
     }
 
     setDragIndex(null);
-    setDropIndex(null);
+    clearDropMark();
   };
 
   const handleDragEnd = () => {
     console.debug('[PaneTabBar] dragend');
     setDragIndex(null);
-    setDropIndex(null);
+    clearDropMark();
     endDrag();
   };
 
@@ -377,6 +353,8 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
   const handleTabBarDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
+    // A tab from another pane lands after the last one, wherever on the strip it is let go.
+    setDropAtEnd(dragFromElsewhere);
   };
 
   const handleTabBarDrop = (e: React.DragEvent) => {
@@ -394,7 +372,7 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       endDrag();
     }
     setDragIndex(null);
-    setDropIndex(null);
+    clearDropMark();
   };
 
   return (
@@ -402,82 +380,98 @@ export default function PaneTabBar({ paneId, isFocused: _isFocused, rightSlot, e
       data-tabbar
       data-cv-titlebar={edges.top ? "" : undefined}
       data-cv-window-lead={leadsWindow ? "" : undefined}
+      data-cv-pane-behind={severalPanes && !isFocused ? "" : undefined}
       className="cv-tabstrip"
     >
       {leadsWindow && <ShowChatsButton />}
 
       <div
-        ref={tabsRef}
-        className="cv-tabs"
-        style={tabsMask ? { maskImage: tabsMask } : undefined}
-        onWheel={handleWheel}
+        ref={roomRef}
+        className="cv-tabs-room"
         onDragOver={handleTabBarDragOver}
         onDrop={handleTabBarDrop}
-        onDragLeave={() => setDropIndex(null)}
+        onDragLeave={clearDropMark}
       >
-        {paneSessions.map((session, index) => {
-          const isHome = isHomeSession(session.id);
-          const isPinned = isPinnedTab(session.id);
-          const isChat = session.type === "chat";
-          return (
-            <div
-              key={session.id}
-              data-cv-tab={session.id}
-              data-cv-home-tab={isHome ? "" : undefined}
-              data-cv-chat-tab={isChat ? "" : undefined}
-              title={isHome ? HOME_TAB_TOOLTIP : undefined}
-              data-active={paneActiveSessionId === session.id ? "" : undefined}
-              data-drop-target={dragIndex !== null && dropIndex === index && dragIndex !== index ? "" : undefined}
-              data-dragging={dragIndex === index ? "" : undefined}
-              className={cx("cv-tab", isPinned && "pr-2")}
-              draggable={!isPinned && renamingId !== session.id}
-              onDragStart={(e) => handleDragStart(e, session.id, index)}
-              onDragOver={(e) => handleDragOver(e, index)}
-              onDragLeave={() => setDropIndex(null)}
-              onDrop={(e) => handleDrop(e, index)}
-              onDragEnd={handleDragEnd}
-              onClick={() => handleTabClick(session.id)}
-              onContextMenu={(e) => handleContextMenu(e, session.id)}
-            >
-              <span className="cv-tab-fill" />
-              <TabIcon session={session} />
+        <div
+          ref={trackRef}
+          className="cv-tabs-track"
+          data-empty={paneSessions.length === 0 ? "" : undefined}
+          data-drop-end={dropAtEnd ? "" : undefined}
+        >
+          <div
+            ref={rowRef}
+            className="cv-tabs"
+            style={tabsMask ? { maskImage: tabsMask } : undefined}
+            onWheel={handleWheel}
+            onAnimationEnd={handleSlideEnd}
+          >
+            {paneSessions.map((session, index) => {
+              const isHome = isHomeSession(session.id);
+              const isPinned = isPinnedTab(session.id);
+              const isChat = session.type === "chat";
+              return (
+                <div
+                  key={session.id}
+                  data-cv-tab={session.id}
+                  data-cv-home-tab={isHome ? "" : undefined}
+                  data-cv-chat-tab={isChat ? "" : undefined}
+                  title={isHome ? HOME_TAB_TOOLTIP : undefined}
+                  data-cv-marked={markedIds.includes(session.id) ? "" : undefined}
+                  data-active={paneActiveSessionId === session.id ? "" : undefined}
+                  data-drop-target={dragIndex !== null && dropIndex === index && dragIndex !== index ? "" : undefined}
+                  data-dragging={dragIndex === index ? "" : undefined}
+                  data-cv-renaming={renamingId === session.id ? "" : undefined}
+                  className="cv-tab"
+                  draggable={!isPinned && renamingId !== session.id}
+                  onDragStart={(e) => handleDragStart(e, session.id, index)}
+                  onDragOver={(e) => handleDragOver(e, index)}
+                  onDragLeave={() => setDropIndex(null)}
+                  onDrop={(e) => handleDrop(e, index)}
+                  onDragEnd={handleDragEnd}
+                  onClick={() => handleTabClick(session.id)}
+                  onContextMenu={(e) => handleContextMenu(e, session.id)}
+                >
+                  <span className="cv-tab-fill" />
+                  <TabIcon session={session} />
 
-              {renamingId === session.id ? (
-                <input
-                  ref={renameInputRef}
-                  className="cv-tab-rename h-5 rounded border border-focus bg-input px-1 text-body text-ink"
-                  value={renameValue}
-                  onChange={(e) => setRenameValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") commitRename(session.id);
-                    if (e.key === "Escape") setRenamingId(null);
-                  }}
-                  onBlur={() => commitRename(session.id)}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              ) : (
-                <span className="cv-tab-label">{session.title}</span>
-              )}
+                  {renamingId === session.id ? (
+                    <TextInput
+                      ref={renameInputRef}
+                      size="sm"
+                      className="cv-tab-rename"
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitRename(session.id);
+                        if (e.key === "Escape") setRenamingId(null);
+                      }}
+                      onBlur={() => commitRename(session.id)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  ) : (
+                    <span className="cv-tab-label" onPointerEnter={titleWhenCut}>{session.title}</span>
+                  )}
 
-              <AgentMark sessionId={session.id} />
+                  <AgentMark sessionId={session.id} />
 
-              {/* Home, folder views, entry info and the chat are pages, not connections. */}
-              {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
+                  {/* Home, folder views, entry info and the chat are pages, not connections. */}
+                  {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
 
-              {!isPinned && (
-                <IconButton
-                  size="sm"
-                  tone="inherit"
-                  icon="close"
-                  label={`Close ${session.title}`}
-                  className="cv-tab-close"
-                  onClick={(e) => handleCloseTab(e, session.id)}
-                />
-              )}
-            </div>
-          );
-        })}
-        <span data-cv-tabs-end="" aria-hidden className="cv-tabs-end" />
+                  {!isPinned && (
+                    <IconButton
+                      size="sm"
+                      tone="inherit"
+                      icon="close"
+                      label={`Close ${session.title}`}
+                      className="cv-tab-close"
+                      onClick={(e) => handleCloseTab(e, session.id)}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="cv-tabstrip-slot">
@@ -507,17 +501,19 @@ function ShowChatsButton() {
           data-cv-show-chats=""
           onClick={toggleChats}
         />
-        <WaitingCount className="pointer-events-none absolute -right-1.5 -top-1" />
+        <WaitingCount className="pointer-events-none absolute -top-1 left-4.5" />
       </span>
     </div>
   );
 }
 
+const byAgent = (openedBy: OpenSessionOpener) => openedBy.kind !== "manual";
+
 /** A small mark on the tab of a session an external agent or a chat opened. */
 function AgentMark({ sessionId }: { sessionId: string }) {
   useChatTitles();
   const openedBy = useOpenSessionsStore((s) => s.sessions.find((o) => o.sessionId === sessionId)?.openedBy);
-  if (!openedBy || openedBy.kind === "manual") return null;
+  if (!openedBy || !byAgent(openedBy)) return null;
   return (
     <span data-cv-agent-mark={openedBy.kind} className="flex text-ink-muted" title={`Opened by ${openerLabel(openedBy)}`}>
       {openedBy.kind === "external_agent" ? <PlugIcon size={12} /> : <MessageIcon size={12} />}
@@ -525,11 +521,16 @@ function AgentMark({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** The entry a tab was opened from, in its own vault, which need not be the one in front. */
+function entryOfTab(lists: VaultEntriesShape, frontId: string | null, { entryId, vaultId }: Session): EntryMeta | undefined {
+  if (!entryId) return undefined;
+  const own = vaultEntriesOf(lists, vaultId ?? null, frontId);
+  return own.entries.find((e) => e.id === entryId) ?? own.hiddenEntries.find((e) => e.id === entryId);
+}
+
 function TabIcon({ session }: { session: Session }) {
-  const entryId = session.entryId;
-  const entry = useEntryStore((s) =>
-    entryId ? (s.entries.find((e) => e.id === entryId) ?? s.hiddenEntries.find((e) => e.id === entryId)) : undefined,
-  );
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const entry = useEntryStore((s) => entryOfTab(s, frontId, session));
   const view = session.type === "dashboard" ? dashboardViewOf(session) : null;
   const folderId = view?.kind === "folder" ? view.folderId : null;
   const folder = useEntryStore((s) => (folderId ? s.folders.find((f) => f.id === folderId) : undefined));
@@ -550,8 +551,8 @@ function TabIcon({ session }: { session: Session }) {
   }
 
   if (entry) {
-    const Icon = getEntryIcon(entry.entry_type, false, entry.icon);
-    const colorResult = getEntryColor(entry.entry_type, entry.color);
+    const Icon = getEntryIcon(entry.entry_type, false, entry.icon, entry.credential_type);
+    const colorResult = getEntryColor(entry.entry_type, entry.color, entry.credential_type);
     return (
       <span className="flex">
         <Icon size={16} className={colorResult.className} style={colorResult.style} />

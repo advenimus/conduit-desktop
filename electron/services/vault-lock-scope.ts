@@ -30,6 +30,24 @@ export function vaultRefOf(open: HeldVault): SessionVault {
   return { kind: open.kind, vaultId: open.id };
 }
 
+export const LOCKED_WHILE_CONNECTING_MESSAGE = 'The vault was locked while this was connecting.';
+
+interface VaultsOpen {
+  readonly openVaults: { get(id: string): { readonly kind: SessionVault['kind']; readonly lockReason: unknown; readonly vault: { isUnlocked(): boolean } } | null };
+}
+
+/**
+ * For the end of a connect, before the session is recorded. A lock closes the sessions on record, so it misses
+ * one that is still connecting: that one is closed here, and never recorded or shown.
+ */
+export async function refuseIfLocked(state: VaultsOpen, vault: SessionVault | null, close: () => void | Promise<void>): Promise<void> {
+  if (vault === null) return;
+  const open = state.openVaults.get(vault.vaultId);
+  if (open !== null && open.kind === vault.kind && open.lockReason === null && open.vault.isUnlocked()) return;
+  await close();
+  throw new Error(LOCKED_WHILE_CONNECTING_MESSAGE);
+}
+
 export function sessionsClosedByLock(
   sessions: Iterable<ScopedSession>,
   locked: readonly SessionVault[],

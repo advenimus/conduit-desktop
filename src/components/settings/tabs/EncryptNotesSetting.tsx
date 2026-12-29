@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorText } from "../../../lib/errorText";
 import { useEntryStore } from "../../../stores/entryStore";
 import { toast } from "../../common/Toast";
-import { Button, SettingsRow } from "../../ui";
+import { Button, SettingsRow } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 import { vaultInvoke } from "../../../lib/vaultInvoke";
 import type { SettingsVault } from "../vaults/settingsVault";
@@ -29,7 +29,7 @@ export default function EncryptNotesSetting({ vault }: { vault: SettingsVault })
     <SettingsSection title="Notes">
       <SettingsRow
         title="Secrets in notes"
-        description="Encrypts secrets in notes written before secret chips"
+        description="Encrypts secrets in notes written before secret chips."
         control={
           <Button size="sm" onClick={() => void encryptAll()} loading={busy} loadingLabel="Encrypting...">
             Encrypt secrets

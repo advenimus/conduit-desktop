@@ -1,4 +1,4 @@
-import { Button, Callout } from "../ui";
+import { Button, Callout } from "@conduit/design-system";
 import { invoke } from "../../lib/electron";
 import type { ProviderStatus } from "../../lib/provider-status";
 import type { ChatProvider } from "../../lib/chatEvents";
@@ -25,7 +25,6 @@ export default function ProviderNotice({ provider, status, checking, onCheckAgai
     <Callout
       data-cv-chat-provider-notice=""
       tone="warning"
-      size="sm"
       title={block.title}
       actions={
         <>

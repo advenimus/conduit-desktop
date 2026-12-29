@@ -6,28 +6,35 @@ import MarkdownRenderer from "../../../markdown/MarkdownRenderer";
 const INLINE_CODE_LOOK = [
   "prose-code:before:content-none",
   "prose-code:after:content-none",
-  "[&_:not(pre)>code]:bg-code",
+  "[&_:not(pre)>code]:bg-well",
   "[&_:not(pre)>code]:rounded",
 ];
 
 describe("text block", () => {
-  it("renders markdown text with the theme's token colors", () => {
+  // Typography's classes look up to the page's root for every element, each time a long chat comes back on the screen.
+  it("takes its look from prose.css and not from Typography's classes", () => {
     render(<TextBlock content="Use `npm test`" />);
-    const prose = screen.getByText("npm test").closest(".prose") as HTMLElement;
-    expect(prose.className).not.toMatch(/conduit|border-stroke|bg-well/);
+    const text = screen.getByText("npm test").closest(".cv-prose") as HTMLElement;
+    expect(text.className).not.toMatch(/(^|[\s:])prose/);
+    expect(text).toHaveClass("text-body", "text-ink");
+    expect(text).not.toHaveAttribute("data-quiet");
   });
 
-  it("shows inline code on a soft code background, without backticks around it", () => {
-    render(<TextBlock content="Use `npm test`" />);
-    const prose = screen.getByText("npm test").closest(".prose") as HTMLElement;
-    for (const cls of INLINE_CODE_LOOK) expect(prose.className.split(" ")).toContain(cls);
-    expect(prose.className).not.toContain("prose-code:text-link");
+  it("is muted when quiet", () => {
+    render(<TextBlock content="Use `npm test`" quiet />);
+    const text = screen.getByText("npm test").closest(".cv-prose") as HTMLElement;
+    expect(text).toHaveClass("text-ink-muted");
+    expect(text).toHaveAttribute("data-quiet");
   });
 
-  it("draws table rules in the app's hairline colour, not the typography plugin's grey", () => {
-    render(<TextBlock content="Use `npm test`" />);
-    const prose = screen.getByText("npm test").closest(".prose") as HTMLElement;
-    for (const part of ["thead", "tr", "th", "td"]) expect(prose.className.split(" ")).toContain(`prose-${part}:border-divider`);
+  it("keeps a short table cell whole, lets a long one wrap, and lines up numbers but not names", () => {
+    const note = "Waits on the database until the index is built";
+    render(<TextBlock content={`| Server | Up | Note |\n| --- | --- | --- |\n| \`web-01\` | 96 days | ${note} |`} />);
+    const cell = (name: string) => screen.getByRole("cell", { name }).className.split(" ");
+    expect(screen.getByRole("columnheader", { name: "Server" })).toHaveClass("whitespace-nowrap");
+    expect(cell("web-01")).toEqual(["whitespace-nowrap"]);
+    expect(cell("96 days")).toEqual(["whitespace-nowrap", "tabular-nums"]);
+    expect(cell(note)).toEqual(["min-w-40"]);
   });
 });
 

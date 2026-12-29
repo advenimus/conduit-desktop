@@ -29,11 +29,11 @@ describe("AuthScreen", () => {
     ]);
   });
 
-  it("titles the screen in text-display in one 360 column on the editor background, with no card around the actions", () => {
+  it("titles the screen in text-display in one centred 360 column on the page, with no card around the actions", () => {
     const { container } = render(<AuthScreen />);
     expect(screen.getByRole("heading", { level: 1 }).className).toContain("text-display");
-    expect((container.firstChild as HTMLElement).className).toContain("bg-editor");
-    expect(container.querySelector(".max-w-90")).not.toBeNull();
+    expect((container.firstChild as HTMLElement).className).toContain("bg-sheet");
+    expect(container.querySelector(".max-w-90")).toHaveClass("text-center");
     expect(container.querySelector(".border-card-border, .bg-sidebar, .rounded-2xl")).toBeNull();
   });
 
@@ -87,6 +87,6 @@ describe("AuthScreen", () => {
     render(<AuthScreen />);
     const message = screen.getByText("Sign-in failed");
     expect(message).toHaveAttribute("data-cv-error");
-    expect(message.closest(".bg-danger-fill")).not.toBeNull();
+    expect(message.closest(".bg-danger-bg")).not.toBeNull();
   });
 });

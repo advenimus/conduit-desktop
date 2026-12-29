@@ -8,7 +8,7 @@ import type { EntryMeta, EntryType, RdpEntryConfig, WebEntryConfig, WebAutofillC
 import { DEFAULT_COMMAND_CONFIG } from "../../types/entry";
 import type { CredentialType } from "../../types/credential";
 import { RD_GATEWAY_CREDENTIAL_TYPE, type RdGatewayConfig } from "../../lib/rdpGateway";
-import { Button, Dialog, DialogFooter, DialogHeader, cx, type DialogLayer } from "../ui";
+import { BusyState, Button, Dialog, DialogFooter, DialogHeader, type DialogLayer } from "@conduit/design-system";
 import CredentialPicker from "../vault/CredentialPicker";
 import EntryDialogSidebar from "./EntryDialogSidebar";
 import EntryTypeStep, { entryTitleNoun, type TypeOption } from "./EntryTypeStep";
@@ -53,8 +53,7 @@ interface EntryDialogProps {
   layer?: DialogLayer;
 }
 
-/** The form sizes to its tab; this caps a long tab, which then scrolls. */
-const FORM_MAX_HEIGHT = "min(640px, 80vh)";
+const FORM_WIDTH = 768;
 
 const DEFAULT_PORTS: Record<string, number> = {
   ssh: 22,
@@ -407,8 +406,11 @@ function EntryEditor({
 
   if (isLoadingEntry) {
     return (
-      <Dialog open onClose={onClose} title="Edit entry" width={448} hideClose closeOnEscape={false} layout="custom">
-        <p className="p-8 text-center text-ink-muted">Loading entry...</p>
+      <Dialog open onClose={onClose} title="Edit entry" width={FORM_WIDTH} hideClose closeOnEscape={false} layout="custom">
+        {/* As high as the form that follows, so the window does not jump when the entry arrives. */}
+        <div className="flex h-146.5 min-h-0 items-center justify-center">
+          <BusyState text="Loading entry..." />
+        </div>
       </Dialog>
     );
   }
@@ -583,47 +585,53 @@ function EntryEditor({
         onClose={onClose}
         title={title}
         layer={layer}
-        width={showForm ? 768 : 560}
+        width={showForm ? FORM_WIDTH : 560}
         closeOnEscape={false}
         layout="custom"
+        description={<VaultContextStrip />}
         onSubmit={showForm ? () => void handleSubmit() : undefined}
-        className={showForm ? "min-h-90" : undefined}
-        style={{ maxHeight: showForm ? FORM_MAX_HEIGHT : "80vh" }}
       >
         <DialogHeader />
-        <VaultContextStrip />
 
         {isEditing && editingEntryId && vaultType === "personal" && (
-          <EntryConflictInline entryId={editingEntryId} mode="editor" />
+          <div className="peer mt-1 shrink-0 empty:hidden">
+            <EntryConflictInline entryId={editingEntryId} mode="editor" />
+          </div>
         )}
 
         {isViewerInTeamVault && <ViewOnlyNotice />}
 
         {step === "type" && <EntryTypeStep onSelect={selectType} />}
 
+        {/* One height for every page, so the buttons stay put; a long page scrolls, and a short window shrinks it.
+            The conflict banner above brings its own line. */}
         {showForm && entryType && (
-          <div className="flex min-h-0 flex-1">
+          <div className="mt-1 flex h-114 min-h-0 border-y border-hairline peer-[:not(:empty)]:mt-0 peer-[:not(:empty)]:border-t-0">
             <EntryDialogSidebar
               entryType={entryType}
               activeTab={activeTab}
               onTabChange={setActiveTab}
               credentialType={credentialType}
             />
-            <div className="min-w-0 flex-1 overflow-y-auto p-4">{renderActiveTab()}</div>
+            {/* Keyed, so each page starts at its top. The scrollbar has its place on every page, so the fields keep their right edge. */}
+            <div key={activeTab} className="min-w-0 flex-1 overflow-y-auto py-4 pl-4 pr-2 [scrollbar-gutter:stable]">
+              {renderActiveTab()}
+            </div>
           </div>
         )}
 
-        {showForm && validationError && (
-          <p data-cv-error="" className="border-t border-divider px-4 pt-2 text-meta text-danger">
-            {validationError}
-          </p>
-        )}
         {showForm && (
-          <DialogFooter className={cx("items-center", !validationError && "border-t border-divider")}>
+          <DialogFooter divided>
             {!isEditing && (
               <Button variant="ghost" onClick={() => setStep("type")} className="mr-auto">
                 Back
               </Button>
+            )}
+            {/* On the buttons' own line, so they do not move when it shows. */}
+            {validationError && (
+              <p data-cv-error="" className="min-w-0 flex-1 self-center text-meta text-pretty text-danger">
+                {validationError}
+              </p>
             )}
             <Button onClick={onClose}>Cancel</Button>
             <Button

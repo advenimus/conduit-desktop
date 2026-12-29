@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Dialog } from "@conduit/design-system";
 import VaultPanel from "../../layout/VaultPanel";
 import { useAuthStore } from "../../../stores/authStore";
 import { useEntryStore } from "../../../stores/entryStore";
@@ -7,7 +8,10 @@ import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useStartupVaultStore } from "../../../stores/startupVaultStore";
+import { announceUnlockDismissed } from "../../../lib/unlockDismissed";
+import { useShellStore } from "../../../stores/shellStore";
 import { useTrustStore } from "../../../stores/trustStore";
+import { resetPanelSettings, setAddressOnRight } from "../panelSettings";
 import type { OpenVaultsReport } from "../../../stores/open-vault-list";
 
 vi.hoisted(() => {
@@ -114,14 +118,18 @@ describe("the Vaults panel with several vaults", () => {
     expect(within(sectionOf("Northwind IT")).getByText("hd-backup")).toBeTruthy();
   });
 
-  it("draws a divider under every vault group but the last", async () => {
+  it("draws every vault as a tray of its own, 8px apart and with no lines between them", async () => {
     await setup();
-    const groups = sections().map((s) => s.parentElement!);
-    expect(groups.length).toBeGreaterThan(1);
-    for (const group of groups) {
-      expect(group.className).toContain("border-b");
-      expect(group.className).toContain("last:border-b-0");
-    }
+    const trays = sections().map((s) => s.firstElementChild!);
+    for (const tray of trays) expect(tray).toHaveClass("bg-tray", "rounded-tray");
+    expect(document.querySelector("[data-cv-vault-sections]")).toHaveClass("flex-col", "gap-2");
+    for (const section of sections()) expect(section.parentElement!.className).not.toMatch(/border|divide/);
+  });
+
+  it("says under each open vault how many entries it holds, and nothing under a locked one", async () => {
+    await setup();
+    const counts = sections().map((s) => [s.getAttribute("data-cv-vault-name"), s.querySelector("[data-cv-vault-count]")?.textContent ?? null]);
+    expect(counts).toEqual([["Clients", "2 entries"], ["Home lab", "1 entry"], ["Old servers", null], ["Birchwood Clinic", null], ["Northwind IT", "1 entry"]]);
   });
 
   it("marks each vault open or locked with one lock control, greys a locked vault and offers Unlock instead of Lock", async () => {
@@ -247,10 +255,67 @@ describe("the Vaults panel with several vaults", () => {
 
   it("brings a vault to front when the keyboard moves into its tree", async () => {
     await setup();
+    const row = within(sectionOf("Clients")).getAllByRole("treeitem")[0];
     await act(async () => {
-      within(sectionOf("Clients")).getAllByRole("treeitem")[0].focus();
+      // Tab goes down on the control before the tree and up on the row it moved to.
+      row.focus();
+      fireEvent.keyUp(row, { key: "Tab" });
     });
     expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+
+  it("brings a vault to front when a key works in its tree, not when a shortcut only passes through or Tab leaves", async () => {
+    await setup();
+    const row = within(sectionOf("Clients")).getAllByRole("treeitem")[0];
+    row.focus();
+    await act(async () => {
+      fireEvent.keyDown(row, { key: "e", metaKey: true });
+      fireEvent.keyDown(row, { key: "Tab" });
+    });
+    expect(sent("open_vaults_activate")).toEqual([]);
+    await act(async () => void fireEvent.keyDown(row, { key: "ArrowDown" }));
+    expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-clients" }]);
+  });
+
+  it("leaves the vault in front when a dialog gives the focus back to another vault's row", async () => {
+    await setup();
+    const row = within(sectionOf("Clients")).getAllByRole("treeitem")[0];
+    row.focus();
+    const dialog = render(
+      <Dialog open title="Create vault" onClose={() => {}}>
+        <input aria-label="Master password" autoFocus />
+      </Dialog>,
+    );
+    act(() => useVaultStore.setState({ currentVaultPath: "/v/New.conduit" }));
+    await act(async () => dialog.unmount());
+    expect(row).toHaveFocus();
+    expect(sent("open_vaults_activate")).toEqual([]);
+    expect(useVaultStore.getState().currentVaultPath).toBe("/v/New.conduit");
+  });
+
+  it("brings the vault that was in front back when a new file is called off, and only then", async () => {
+    await setup();
+    act(() => announceUnlockDismissed());
+    expect(sent("open_vaults_activate")).toEqual([]);
+    act(() => useVaultStore.setState({ activeVaultId: null, currentVaultPath: "/v/New.conduit" }));
+    await act(async () => announceUnlockDismissed());
+    expect(sent("open_vaults_activate")).toEqual([{ vaultId: "lin-home" }]);
+    expect(useVaultStore.getState().currentVaultPath).toBe("/v/Home lab.conduit");
+  });
+
+  it("keeps the focus where Lock was, on Unlock", async () => {
+    await setup();
+    const invoke = vi.mocked(window.electron.invoke);
+    const asBefore = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (channel, args) => {
+      if (channel === "open_vaults_list") return { ...REPORT, vaults: REPORT.vaults.filter((v) => v.id !== "lin-clients") };
+      if (channel === "settings_get") return { recent_vaults: ["/v/Clients.conduit"] };
+      return asBefore(channel, args);
+    });
+    const lock = within(sectionOf("Clients")).getByRole("button", { name: "Lock Clients" });
+    lock.focus();
+    await act(async () => void fireEvent.click(lock));
+    await waitFor(() => expect(within(sectionOf("Clients")).getByRole("button", { name: "Unlock" })).toHaveFocus());
   });
 
   it("fits the panel however long a name is: the list never scrolls sideways", async () => {
@@ -271,6 +336,21 @@ describe("one search over every open vault", () => {
       ["nas-backup", "Clients"],
       ["nas-01", "Home lab"],
     ]);
+  });
+
+  it("with one vault open, says each hit's address instead of the one name it would repeat", async () => {
+    await setup();
+    act(() => {
+      useShellStore.setState({ vaultWidth: 288 });
+      setAddressOnRight(true);
+      useVaultStore.setState({ openVaults: useVaultStore.getState().openVaults.filter((v) => v.id === "lin-home"), activeVaultId: "lin-home" });
+    });
+    search("10.0.0");
+    expect(screen.getByText("Results from 1 open vault")).toBeTruthy();
+    expect(document.querySelector("[data-cv-hit-vault]")).toBeNull();
+    const hit = screen.getByRole("treeitem", { name: "nas-01" });
+    expect(hit.querySelector("[data-meta]")?.textContent).toBe("10.0.0.5");
+    resetPanelSettings();
   });
 
   it("says how many open vaults it searched and which locked vaults it skipped", async () => {

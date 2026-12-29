@@ -1,13 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 
 type Control = { tag: string; text?: string; title?: string; aria?: string; pressed?: string; type?: string; placeholder?: string; textStartsWith?: string };
 type MenuEntry = { kind: string; label?: string; accelerator?: string; children?: MenuEntry[] };
 type Inventory = { screen: string; kind: 'controls' | 'menu'; items: (Control | MenuEntry)[]; probes?: Record<string, boolean> };
 type Delta = { screen: string; reason: string; changes: { remove?: Control[]; insert?: Control[]; insertBefore?: Control; insertWhen?: string; reason?: string }[] };
-type RuleResult = { rule: string; status: string; detail: string };
 
 // The harness is plain .mjs without type declarations.
 const inv = (await import('../verify/lib/inventory.mjs' as string)) as {
@@ -17,34 +13,12 @@ const inv = (await import('../verify/lib/inventory.mjs' as string)) as {
   extractControlsInPage(arg: { roots: unknown[] | null; probes: string[] }): { rootsFound: number; items: Control[]; probes: Record<string, boolean> };
   readMenuInPage(): MenuEntry[] | null;
 };
-const ref = (await import('../verify/lib/restyle-reference.mjs' as string)) as {
-  buildManifest(dir: string): { files: Record<string, string> };
-  verifyReferenceFolder(dir: string, manifest: { files: Record<string, string> }): { ok: boolean; problems: string[] };
-  beforeDir(options: { before?: string | null }, env: Record<string, string | undefined>): string;
-  loadManifest(): { files: Record<string, string> };
-  loadBeforeInventory(): { screens: Record<string, { kind: string; items: unknown[] }> };
-  loadDeltas(): Delta[];
-  parseShotName(file: string): { mode: string; nn: string; name: string } | null;
-  DEFAULT_BEFORE_DIR: string;
-};
-const geo = (await import('../verify/lib/geometry.mjs' as string)) as {
-  summarizeRules(entries: { screen: string; results: RuleResult[] }[], opts?: { strict?: boolean }): { failed: number; pending: number; lines: string[] };
-  domRulesSource(arg?: { cloneSelectors: string[]; stripHeight: number }): string;
-  twelveTabsInPage(arg: { minWidth: number }): { status: string; detail: string };
-};
-const { CLONE_SELECTORS } = (await import('../verify/lib/clone-selectors.mjs' as string)) as { CLONE_SELECTORS: string[] };
-const screens = (await import('../verify/lib/restyle-screens.mjs' as string)) as {
-  SCREENS: Record<string, unknown>;
-  MENU_SCREENS: string[];
-  SCENARIOS: Record<string, { shots: string[]; screens: string[] }>;
-};
 type FakePage = { url(): string; evaluate(fn: unknown): Promise<unknown> };
 const flows = (await import('../verify/lib/restyle-flows.mjs' as string)) as {
   lookSettings(mode: string, env: Record<string, string | undefined>): Record<string, unknown>;
   launchInMode(ctx: { launchDevice(name: string, opts: Record<string, unknown>): Promise<unknown> }, prefix: string, mode: string, opts?: Record<string, unknown>): Promise<unknown>;
   drawnInModeInPage(mode: string): boolean;
   iconPackAttributes(device: { name: string; page: FakePage; app: { windows(): FakePage[] } }): Promise<Record<string, string | null>>;
-  pickerGlyphResult(markups: (string | null)[]): RuleResult;
 };
 const data = (await import('../verify/lib/restyle-data.mjs' as string)) as {
   expandFolderInPage(arg: { folder: string; child: string; twistie: string }): string;
@@ -130,6 +104,15 @@ describe('compareInventory: menus', () => {
     expect(inv.compareInventory(menu('m', PLUS), menu('m', sub)).ok).toBe(false);
   });
 
+  it('expects a change made on purpose, and fails when the menu does not show it', () => {
+    const before = menu('m', [{ kind: 'separator' }, { kind: 'item', label: 'Delete 2 items' }]);
+    const after = menu('m', [{ kind: 'header', label: '2 items selected' }, { kind: 'item', label: 'Delete 2 items' }]);
+    const deltas = [{ screen: 'm', reason: 'says how many', changes: [{ remove: [{ kind: 'separator' }], insert: [{ kind: 'header', label: '2 items selected' }] }] }];
+    expect(inv.compareInventory(before, after).ok).toBe(false);
+    expect(inv.compareInventory(before, after, deltas).ok).toBe(true);
+    expect(inv.compareInventory(before, before, deltas).ok).toBe(false);
+  });
+
   it('compares accelerators of the application menu', () => {
     const app: MenuEntry[] = [{ kind: 'submenu', label: 'File', children: [{ kind: 'item', label: 'Open Vault...', accelerator: 'CmdOrCtrl+O' }] }];
     const changed: MenuEntry[] = [{ kind: 'submenu', label: 'File', children: [{ kind: 'item', label: 'Open Vault...', accelerator: 'CmdOrCtrl+P' }] }];
@@ -201,58 +184,22 @@ const appearanceAfter = (withPacks: boolean): Control[] => [
   { tag: 'label', text: 'Brightness' },
 ];
 
-describe('allowed deltas', () => {
-  const deltas = ref.loadDeltas();
-
-  it('has the settings-appearance and home-dashboard-full-window entries with their reasons', () => {
-    expect(deltas.map((d) => d.screen)).toEqual(['settings-appearance', 'home-dashboard-full-window']);
-    expect(deltas[0].reason).toMatch(/OD-7/);
-    expect(deltas[1].reason).toMatch(/8\.4 rule 1/);
-    for (const d of deltas) for (const c of d.changes) expect(c.reason).toBeTruthy();
-  });
-
-  // The new Home as the capture script read it in shot 40's state (.verify/dashboard/final/<mode>-home-alone-inventory.json),
-  // without the cards that the restyle suite's data leaves hidden (Needs attention, AI activity).
-  const NEW_HOME: Control[] = [
-    { tag: 'div', text: 'Home', title: 'Home (Cmd+Shift+H)' },
-    { tag: 'button', title: 'New Local Shell', aria: 'New Local Shell' },
-    { tag: 'button', title: 'Toggle AI Panel', aria: 'Toggle AI Panel', pressed: 'false' },
-    { tag: 'h1', text: 'Welcome back' },
-    { tag: 'button', text: 'Customize' },
-    { tag: 'input', aria: 'Search entries and folders', type: 'text', placeholder: 'Search entries and folders...' },
-    { tag: 'button', text: 'Quick Connect ⌘N' },
-    { tag: 'button', text: 'New Entry' },
-    { tag: 'h3', text: 'Favorites' },
-    { tag: 'button', text: 'Intranet Status Web' },
-    { tag: 'button', title: 'Copy password', aria: 'Copy password' },
-    { tag: 'button', title: 'View info', aria: 'View info' },
-    { tag: 'button', text: 'web-01 SSH' },
-    { tag: 'button', title: 'Copy password', aria: 'Copy password' },
-    { tag: 'button', title: 'View info', aria: 'View info' },
-    { tag: 'h3', text: 'Vault status' },
-    { tag: 'h3', text: 'Overview' },
-  ];
-
-  it('passes the new Home dashboard in shot 40\'s state, and fails the old one or a missing Home tab', () => {
-    const reference = ref.loadBeforeInventory().screens['home-dashboard-full-window'];
-    const items = reference.items as Control[];
-    const before = { screen: 'home-dashboard-full-window', kind: 'controls', items } as Inventory;
-    const sideBar = items.slice(0, items.findIndex((c) => c.title === 'New Local Shell'));
-    const after = (home: Control[]) => ({ ...before, items: [...sideBar, ...home] });
-    expect(inv.compareInventory(before, after(NEW_HOME), deltas)).toEqual({ ok: true, lines: [] });
-    expect(inv.compareInventory(before, before, deltas).ok).toBe(false);
-    expect(inv.compareInventory(before, after(NEW_HOME.slice(1)), deltas).ok).toBe(false);
-    const renamed = NEW_HOME.map((c) => (c.text === 'Vault status' ? { ...c, text: 'Vault Status' } : c));
-    expect(inv.compareInventory(before, after(renamed), deltas).ok).toBe(false);
-    expect(inv.compareInventory({ ...before, screen: 'other' }, { ...after(NEW_HOME), screen: 'other' }, deltas).ok).toBe(false);
-  });
+describe('compareInventory: changes made on purpose', () => {
+  const deltas: Delta[] = [{
+    screen: 'settings-appearance',
+    reason: 'the platform themes became the icon pack picker',
+    changes: [
+      { reason: 'the Icon pack section takes the place of the themes', remove: APPEARANCE_BEFORE.slice(1, 6), insert: PACK_SECTION.map((c, i) => (i === 0 ? c : { tag: c.tag, textStartsWith: c.text!.split(' ')[0] })) },
+      { reason: 'Modern is the first scheme card', insertBefore: { tag: 'button', text: 'Ocean' }, insert: [{ tag: 'button', text: 'Modern' }] },
+    ],
+  }];
 
   it('passes the Appearance tab with the Icon pack section in the Platform Theme slot', () => {
     const res = inv.compareInventory(controls('settings-appearance', APPEARANCE_BEFORE), controls('settings-appearance', appearanceAfter(true), { [PROBE]: true }), deltas);
     expect(res).toEqual({ ok: true, lines: [] });
   });
 
-  it('fails the Appearance tab without the Icon pack section, now that R1-FOUNDATION has merged', () => {
+  it('fails the Appearance tab without the Icon pack section', () => {
     const res = inv.compareInventory(controls('settings-appearance', APPEARANCE_BEFORE), controls('settings-appearance', appearanceAfter(false)), deltas);
     expect(res.ok).toBe(false);
     expect(res.lines).toContain(`missing    ${JSON.stringify({ tag: 'label', text: 'Icon pack' })}`);
@@ -379,61 +326,6 @@ describe('popup menu reader', () => {
   });
 });
 
-describe('the reference folder and its manifest', () => {
-  let dir: string;
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restyle ref '));
-    fs.writeFileSync(path.join(dir, 'dark-07-main.png'), 'png-7');
-    fs.writeFileSync(path.join(dir, 'INVENTORY.txt'), 'text');
-  });
-  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
-
-  it('passes an untouched folder and ignores files the manifest does not list', () => {
-    const manifest = ref.buildManifest(dir);
-    expect(Object.keys(manifest.files)).toEqual(['INVENTORY.txt', 'dark-07-main.png']);
-    fs.writeFileSync(path.join(dir, 'dark-50-new.png'), 'new');
-    expect(ref.verifyReferenceFolder(dir, manifest)).toEqual({ ok: true, problems: [] });
-  });
-
-  it('fails a missing file, a changed file and a missing folder', () => {
-    const manifest = ref.buildManifest(dir);
-    fs.rmSync(path.join(dir, 'dark-07-main.png'));
-    fs.writeFileSync(path.join(dir, 'INVENTORY.txt'), 'edited');
-    expect(ref.verifyReferenceFolder(dir, manifest)).toEqual({ ok: false, problems: ['changed: INVENTORY.txt', 'missing: dark-07-main.png'] });
-    expect(ref.verifyReferenceFolder(path.join(dir, 'gone'), manifest).ok).toBe(false);
-  });
-
-  it('takes --before, else CONDUIT_RESTYLE_BEFORE, else the lasting folder', () => {
-    expect(ref.beforeDir({ before: '/a' }, { CONDUIT_RESTYLE_BEFORE: '/b' })).toBe('/a');
-    expect(ref.beforeDir({ before: null }, { CONDUIT_RESTYLE_BEFORE: '/b' })).toBe('/b');
-    expect(ref.beforeDir({}, {})).toBe(ref.DEFAULT_BEFORE_DIR);
-    expect(ref.DEFAULT_BEFORE_DIR).toBe(path.join(os.homedir(), '.conduit-verify', 'restyle-before'));
-  });
-
-  it('parses reference shot names', () => {
-    expect(ref.parseShotName('dark-10b-zoom-tabbars-sidebar-closed.png')).toEqual({ mode: 'dark', nn: '10b', name: '10b-zoom-tabbars-sidebar-closed', file: 'dark-10b-zoom-tabbars-sidebar-closed.png' });
-    expect(ref.parseShotName('INVENTORY.txt')).toBeNull();
-  });
-});
-
-const { createRestyleSession } = (await import('../verify/lib/restyle-session.mjs' as string)) as {
-  createRestyleSession(ctx: unknown, id: string, opts: { shots: string[] }): unknown;
-};
-
-describe('a restyle scenario', () => {
-  it('fails at once when a file of the manifest is missing or changed in the reference folder', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restyle before '));
-    const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'restyle run '));
-    try {
-      const ctx = { options: { strict: false, before: dir }, run: { runDir }, step: () => {} };
-      expect(() => createRestyleSession(ctx, 'screens', { shots: [] })).toThrow(/does not match fixtures\/restyle\/before-manifest\.json[\s\S]*missing: dark-00-auth-screen\.png/);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-      fs.rmSync(runDir, { recursive: true, force: true });
-    }
-  });
-});
-
 describe('expanding a tree folder', () => {
   const row = (twistie: string) => `<div data-sidebar-panel><div class="row">${twistie}<span>Production</span><span>3</span></div>
     <div><button title="New Entry (Ctrl+E)"></button></div></div>`;
@@ -465,172 +357,6 @@ describe('expanding a tree folder', () => {
 
   it('reports a folder without a twistie', () => {
     expect(clicks(row('')).result).toBe('no toggle for Production');
-  });
-});
-
-// The agent panel is gone from the app, so its shots and screens are no longer taken; the frozen reference keeps them.
-const RETIRED_SCREENS = new Set(['ai-panel', 'ai-panel-engine-menu-open', 'main-tabbars-split-ai-open']);
-const RETIRED_SHOTS = new Set(['18-ai-panel-open', '19-ai-panel-engine-menu']);
-
-describe('the committed reference', () => {
-  const manifest = ref.loadManifest();
-  const before = ref.loadBeforeInventory();
-
-  it('lists the 124 original shots, shots 44 to 49 in both modes and the inventory files', () => {
-    const names = Object.keys(manifest.files);
-    expect(names.filter((n) => n.endsWith('.png'))).toHaveLength(136);
-    for (const nn of ['44', '45', '46', '47', '48', '49']) {
-      expect(names.filter((n) => n.startsWith(`dark-${nn}-`) || n.startsWith(`light-${nn}-`))).toHaveLength(2);
-    }
-    expect(names).toEqual(expect.arrayContaining(['INVENTORY.txt', 'INVENTORY-raw.json']));
-    for (const hash of Object.values(manifest.files)) expect(hash).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it('has a reference inventory for every screen of every scenario, and nothing else', () => {
-    const wanted = Object.values(screens.SCENARIOS).flatMap((s) => s.screens).sort();
-    expect(Object.keys(before.screens).filter((name) => !RETIRED_SCREENS.has(name)).sort()).toEqual([...new Set(wanted)].sort());
-    for (const name of screens.MENU_SCREENS) expect(before.screens[name].kind).toBe('menu');
-    for (const name of Object.keys(screens.SCREENS)) expect(before.screens[name].kind).toBe('controls');
-  });
-
-  it('names a reference shot for every shot a scenario takes', () => {
-    const shots = new Set(Object.keys(manifest.files).map(ref.parseShotName).filter(Boolean).map((s) => s!.name));
-    for (const [id, scenario] of Object.entries(screens.SCENARIOS)) {
-      for (const shot of scenario.shots) expect(shots.has(shot), `${id}: ${shot}`).toBe(true);
-    }
-    const covered = new Set(Object.values(screens.SCENARIOS).flatMap((s) => s.shots));
-    expect([...shots].filter((s) => !covered.has(s) && !RETIRED_SHOTS.has(s))).toEqual([]);
-  });
-
-  it('holds normalized screens only', () => {
-    for (const [name, screen] of Object.entries(before.screens)) {
-      const normal = inv.normalizeInventory({ screen: name, kind: screen.kind as 'controls' | 'menu', items: screen.items as Control[] });
-      expect(normal.items, name).toEqual(screen.items);
-    }
-  });
-});
-
-describe('geometry rules', () => {
-  const r = (rule: string, status: string): RuleResult => ({ rule, status, detail: '' });
-
-  it('counts a pending rule as a failure only with --strict', () => {
-    const entries = [{ screen: 'dark 07', results: [r('G1', 'pass'), r('G5', 'pending'), r('G9', 'n/a')] }];
-    expect(geo.summarizeRules(entries)).toMatchObject({ failed: 0, pending: 1 });
-    const strict = geo.summarizeRules(entries, { strict: true });
-    expect(strict).toMatchObject({ failed: 1, pending: 1 });
-    expect(strict.lines).toContain('dark 07  G5  FAIL (pending, --strict)');
-    expect(geo.summarizeRules([{ screen: 's', results: [r('G2', 'fail')] }]).failed).toBe(1);
-  });
-
-  // jsdom has no layout: each element's box comes from data-r="left,top,width,height".
-  let restore: (() => void) | null = null;
-  beforeAll(() => {
-    const rects = Element.prototype.getBoundingClientRect;
-    const clientRects = Element.prototype.getClientRects;
-    Element.prototype.getBoundingClientRect = function (this: Element) {
-      const [left, top, width, height] = (this.getAttribute('data-r') ?? '0,0,0,0').split(',').map(Number);
-      return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() { return this; } } as DOMRect;
-    };
-    Element.prototype.getClientRects = function (this: Element) {
-      return (this.closest('[hidden]') ? [] : [{}]) as unknown as DOMRectList;
-    };
-    restore = () => {
-      Element.prototype.getBoundingClientRect = rects;
-      Element.prototype.getClientRects = clientRects;
-    };
-  });
-  afterEach(() => { document.body.innerHTML = ''; });
-  afterAll(() => restore?.());
-
-  const run = () => Object.fromEntries(((0, eval)(geo.domRulesSource()) as RuleResult[]).map((x) => [x.rule, x]));
-  const TODAY = `<div data-sidebar-panel data-docked data-r="0,2,250,766"><button title="Home"></button></div>
-    <div><div data-tabbar data-r="250,2,1030,36"><div draggable="true">Terminal</div><button title="New Local Shell"></button><button title="Toggle AI Panel"></button></div></div>`;
-
-  it("reports pending on today's markup, passes G4 and fails a clone part", () => {
-    document.body.innerHTML = TODAY;
-    const statuses = Object.fromEntries(Object.entries(run()).map(([k, v]) => [k, v.status]));
-    expect(statuses).toEqual({ G2: 'pass', G3: 'pass', G4: 'pass', G5: 'pending', G6: 'pending', G7: 'pending', G10: 'pending' });
-    const clone = CLONE_SELECTORS.find((css) => /^\[data-cv-[a-z-]+\]$/.test(css))!;
-    const clonePart = document.createElement('div');
-    clonePart.setAttribute(clone.slice(1, -1), '');
-    document.body.appendChild(clonePart);
-    expect(run().G2).toEqual({ rule: 'G2', status: 'fail', detail: `found ${clone}` });
-  });
-
-  it('fails G3 while any accent line is drawn', () => {
-    document.body.innerHTML = '<div data-cv-accent-line data-r="0,0,1280,2"></div>';
-    expect(run().G3).toEqual({ rule: 'G3', status: 'fail', detail: '1 [data-cv-accent-line] drawn' });
-  });
-
-  it('checks the docked width against the stored width and the floating side bar at 0, 0', () => {
-    document.body.innerHTML = TODAY.replace('0,2,250,766', '0,2,300,766');
-    expect(run().G4.status).toBe('fail');
-    localStorage.setItem('conduit:sidebar-width', '300');
-    expect(run().G4.status).toBe('pass');
-    localStorage.removeItem('conduit:sidebar-width');
-    document.body.innerHTML = '<div data-sidebar-panel style="position: fixed" data-r="0,0,250,768"></div>';
-    expect(run().G4.status).toBe('pass');
-    document.body.innerHTML = '<div data-sidebar-panel style="position: fixed" data-r="0,40,250,728"></div>';
-    expect(run().G4.status).toBe('fail');
-  });
-
-  it('checks the hooked tab bar: 33px at the pane top with its slots, and tabs inside it', () => {
-    const bar = (height: number, plusSlot: string) => `<div data-r="250,2,1030,766"><div data-tabbar data-r="250,2,1030,${height}">
-      <div class="cv-tabstrip-slot" data-r="250,2,44,${height}"><button data-cv-sidebar-toggle data-r="250,2,44,${height}"></button></div>
-      <div data-cv-tab data-r="294,6,120,24">Terminal<button class="cv-tab-close" data-r="396,10,16,16"></button></div>
-      <div class="cv-tabstrip-slot" data-r="${plusSlot}"><button data-cv-new-tab></button><button data-cv-ai-toggle title="Toggle AI Panel"></button></div></div></div>`;
-    document.body.innerHTML = bar(33, '1200,2,80,33');
-    expect(run().G5.status).toBe('pass');
-    expect(run().G10.status).toBe('pass');
-    document.body.innerHTML = bar(36, '1200,2,80,36');
-    expect(run().G5.status).toBe('fail');
-    document.body.innerHTML = bar(33, '1100,2,80,33');
-    expect(run().G5.detail).toContain('+ is not in the last slot at the right edge');
-    document.body.innerHTML = bar(33, '1200,2,80,33').replace('396,10,16,16', '410,10,16,16');
-    expect(run().G10.status).toBe('fail');
-  });
-
-  it('checks the side bar order once the header and footer carry their hooks', () => {
-    document.body.innerHTML = `<div data-sidebar-panel data-docked data-r="0,2,250,766"><div data-cv-sidebar-header data-r="0,2,250,33"></div>
-      <div data-cv-sidebar-search data-r="0,35,250,40"></div><div data-cv-sidebar-footer data-r="0,700,250,68"></div></div>`;
-    expect(run().G7.status).toBe('pass');
-    document.body.innerHTML = document.body.innerHTML.replace('0,700,250,68', '0,600,250,68');
-    expect(run().G7.status).toBe('fail');
-  });
-
-  it('does not count the floating side bar\'s resize handle as a row above the header', () => {
-    const floating = (handle: string) => `<div data-sidebar-panel style="position: fixed" data-r="0,0,250,768">
-      <div data-cv-sidebar-header data-r="0,2,250,33"></div>
-      <div data-cv-sidebar-search data-r="0,35,250,40"></div><div data-cv-sidebar-footer data-r="0,700,250,68"></div>
-      <div ${handle} data-r="244,0,12,768"><div data-r="244,0,4,768"></div></div></div>`;
-    document.body.innerHTML = floating('data-cv-sidebar-resize');
-    expect(run().G7.status).toBe('pass');
-    document.body.innerHTML = floating('data-unhooked-handle');
-    expect(run().G7).toMatchObject({ status: 'fail', detail: expect.stringContaining('header first false') });
-  });
-
-  it('ignores tree rows scrolled above the tree, which their scrolling container hides', () => {
-    const docked = (overflow: string) => `<div data-sidebar-panel data-docked data-r="0,2,250,766"><div data-cv-sidebar-header data-r="0,2,250,33"></div>
-      <div data-cv-sidebar-search data-r="0,35,250,34"></div>
-      <div style="overflow-y: ${overflow}" data-r="0,69,250,631"><div class="row" data-r="0,-40,250,22">db-01</div><div class="row" data-r="0,80,250,22">web-01</div></div>
-      <div data-cv-sidebar-footer data-r="0,700,250,68"></div></div>`;
-    document.body.innerHTML = docked('auto');
-    expect(run().G7.status).toBe('pass');
-    document.body.innerHTML = docked('visible');
-    expect(run().G7).toMatchObject({ status: 'fail', detail: expect.stringContaining('(div.row at -40px)') });
-  });
-
-  it('reports the twelve-tab check pending without data-cv-tab', () => {
-    document.body.innerHTML = '<div data-tabbar><div draggable="true">Terminal</div></div>';
-    expect(geo.twelveTabsInPage({ minWidth: 78 }).status).toBe('pending');
-  });
-
-  it('keeps every clone selector that invariant L-20 of the spec names', () => {
-    const spec = fs.readFileSync(path.resolve(__dirname, '../../docs/VISUAL_REDESIGN.md'), 'utf8');
-    const row = spec.split('\n').find((line) => line.startsWith('| L-20 |')) ?? '';
-    const named = [...row.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-    expect(named.length).toBeGreaterThanOrEqual(8);
-    for (const css of named) expect(CLONE_SELECTORS).toContain(css);
   });
 });
 
@@ -685,7 +411,7 @@ describe('app windows and web sessions', () => {
     expect(capture.windowRole(`${DEV}/?view=main#x`, DEV)).toBe('main');
     expect(capture.windowRole(`${DEV}/overlay.html`, DEV)).toBe('overlay');
     expect(capture.windowRole(`${DEV}/picker.html`, DEV)).toBe('picker');
-    expect(capture.windowRole(`${DEV}/gallery.html`, DEV)).toBe('other');
+    expect(capture.windowRole(`${DEV}/another-page.html`, DEV)).toBe('other');
     expect(capture.windowRole('data:text/html;charset=utf-8,<menu>', DEV)).toBe('menu');
     expect(capture.windowRole('http://127.0.0.1:54803/', DEV)).toBe('other');
     expect(capture.windowRole('http://localhost:547980/', DEV)).toBe('other');
@@ -697,28 +423,5 @@ describe('app windows and web sessions', () => {
     expect(await flows.iconPackAttributes(device)).toEqual({ main: 'lucide', overlay: 'lucide' });
     const picker = { ...device, app: { windows: () => [page('http://127.0.0.1:54803/', null), main, page(`${DEV}/picker.html`, 'hugeicons')] } };
     expect(await flows.iconPackAttributes(picker)).toEqual({ main: 'lucide', picker: 'hugeicons' });
-  });
-});
-
-describe('the picker icon check of the packs scenario', () => {
-  const six = (make: (i: number) => string | null) => Array.from({ length: 6 }, (_, i) => make(i));
-
-  it('passes six different icon sets, defers one set for all packs, and fails anything else', () => {
-    expect(flows.pickerGlyphResult(six((i) => `<svg id="${i}"></svg>`)).status).toBe('pass');
-    const same = flows.pickerGlyphResult(six(() => '<svg></svg>'));
-    expect(same.status).toBe('deferred');
-    expect(same.detail).toMatch(/R3-PICKER/);
-    expect(flows.pickerGlyphResult(six((i) => `<svg id="${i % 3}"></svg>`)).status).toBe('fail');
-    expect(flows.pickerGlyphResult(six((i) => (i === 2 ? null : `<svg id="${i}"></svg>`))).status).toBe('fail');
-  });
-
-  it('lists a deferred result without counting it, even with --strict', () => {
-    const entries = [{ screen: 'dark picker icons', results: [{ rule: 'packs', status: 'deferred', detail: 'until R3-PICKER' }] }];
-    for (const strict of [false, true]) {
-      const summary = geo.summarizeRules(entries, { strict });
-      expect(summary.failed).toBe(0);
-      expect(summary.pending).toBe(0);
-      expect(summary.lines).toEqual(['dark picker icons  packs  DEFERRED  until R3-PICKER']);
-    }
   });
 });

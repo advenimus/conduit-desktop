@@ -13,7 +13,7 @@ import cp from 'node:child_process';
 import os from 'node:os';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { BrowserWindow, Notification, Tray, View, app, globalShortcut, ipcMain, powerMonitor } from 'electron';
+import { BrowserWindow, Notification, Tray, app, globalShortcut, ipcMain, powerMonitor } from 'electron';
 import { clockFromLaunchEnv } from './movable-clock.mjs';
 import { installProviderRedirect } from './provider-redirect.mjs';
 import { installRealProviderHome } from './real-provider-home.mjs';
@@ -161,23 +161,6 @@ if (process.env.CV_KEEP_POPUPS === '1') {
     });
   });
 }
-
-// Native views attached to a window, for the restyle suite's freeze rule (G9): a web session's view is
-// detached while a dialog covers it.
-const attachedViews = new Set();
-const addChildView = View.prototype.addChildView;
-View.prototype.addChildView = function (child, ...rest) {
-  attachedViews.add(child);
-  return addChildView.call(this, child, ...rest);
-};
-const removeChildView = View.prototype.removeChildView;
-View.prototype.removeChildView = function (child, ...rest) {
-  attachedViews.delete(child);
-  return removeChildView.call(this, child, ...rest);
-};
-globalThis.__cvAttachedWebViews = () => [...attachedViews]
-  .filter((v) => v.webContents && !v.webContents.isDestroyed())
-  .map((v) => ({ id: v.webContents.id, url: v.webContents.getURL() }));
 
 // Quiet mode (default; CV_QUIET=0 turns it off): test devices stay invisible and click-through, never
 // take keyboard focus and show no Dock icon, so a run does not interrupt whoever is using the machine.

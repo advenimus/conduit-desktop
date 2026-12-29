@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { effectiveFolderId, folderChain, readKb } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
-import { SectionHeader } from "../ui";
+import { SectionHeader, TrayCard } from "@conduit/design-system";
 import ArticleRow from "./ArticleRow";
 import KnowledgePanel from "./KnowledgePanel";
 import { folderViewSessionId } from "../../lib/dashboardSessions";
@@ -29,17 +29,14 @@ export default function FolderKnowledgeSection({ folderId, assetCount, className
 
   return (
     <section className={className} data-cv-folder-knowledge={folderId}>
-      <SectionHeader title="Knowledge" description={`Shared with ${assetCount} ${assetCount === 1 ? "asset" : "assets"} in this folder`} />
+      <SectionHeader title={<span className="text-body text-ink">Knowledge</span>} description={`Shared with ${assetCount} ${assetCount === 1 ? "asset" : "assets"} in this folder`} />
       <KnowledgePanel target={{ folderId }} />
       {recent.length > 0 && (
-        <div className="mt-6">
-          <SectionHeader title="Recent agent learnings here" className="mb-1" />
-          <div className="-mx-2">
-            {recent.map((a) => (
-              <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={assetName(a.entry.parent_entry_id)} host={folderViewSessionId(folderId)} />
-            ))}
-          </div>
-        </div>
+        <TrayCard title="Recent agent learnings here" className="mt-4">
+          {recent.map((a) => (
+            <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={assetName(a.entry.parent_entry_id)} host={folderViewSessionId(folderId)} />
+          ))}
+        </TrayCard>
       )}
     </section>
   );

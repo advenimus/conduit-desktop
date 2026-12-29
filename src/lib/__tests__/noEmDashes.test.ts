@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 
-const SRC = join(process.cwd(), "src");
+const ROOT = process.cwd();
+const SOURCES = [join(ROOT, "src"), join(ROOT, "design-system")];
 const EM_DASH = "—";
 
 function sourceFiles(dir: string): string[] {
@@ -25,7 +26,7 @@ function dashesIn(path: string): string[] {
   const visit = (node: ts.Node): void => {
     if (isConsoleCall(node)) return;
     const text = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node) ? node.text : null;
-    if (text?.includes(EM_DASH)) found.push(`${relative(SRC, path)}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+    if (text?.includes(EM_DASH)) found.push(`${relative(ROOT, path)}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -34,6 +35,6 @@ function dashesIn(path: string): string[] {
 
 describe("text shown to people", () => {
   it("has no em dashes: use a full stop, a colon or a rewrite", () => {
-    expect(sourceFiles(SRC).flatMap(dashesIn)).toEqual([]);
+    expect(SOURCES.flatMap(sourceFiles).flatMap(dashesIn)).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Dialog, FormField, TextInput } from "../ui";
+import { Button, Dialog, FormField, TextInput } from "@conduit/design-system";
 import type { ChatListEntry } from "../../lib/chatGroups";
 import { bareTitle } from "../../lib/chatName";
 

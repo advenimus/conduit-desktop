@@ -4,6 +4,7 @@
 import type { ApprovalMode } from '../ai/approval-mode-name.js';
 import type { RiskReason } from '../ai/command-risk.js';
 import type { ShownReason } from '../secrets/shown-reason.js';
+import { visibleText } from '../visible-text.js';
 import { whyItAsked } from './approval-mode-words.js';
 import { toolQuestionTitle } from './tool-actions.js';
 
@@ -80,7 +81,7 @@ const SCHEDULE_VERBS: Readonly<Record<ScheduleAction, string>> = {
 };
 
 export function scheduleQuestionTitle(schedule: { action: ScheduleAction; current_name: string | null; name: string }): string {
-  return `${SCHEDULE_VERBS[schedule.action]} the scheduled chat "${schedule.current_name ?? schedule.name}"?`;
+  return `${SCHEDULE_VERBS[schedule.action]} the scheduled chat "${visibleText(schedule.current_name ?? schedule.name)}"?`;
 }
 
 /** The part of a question's detail its title reads. */
@@ -99,7 +100,7 @@ export function questionTitle(detail: TitledDetail): string {
   if (detail.schedule) return scheduleQuestionTitle(detail.schedule);
   // A detail held back (its words could not be checked for secrets) names no tool.
   if (!detail.tool) return QUESTION_TITLES.tool_call;
-  return toolQuestionTitle(detail.tool, detail.target ?? null);
+  return toolQuestionTitle(detail.tool, detail.target ? visibleText(detail.target) : null);
 }
 
 export const ALWAYS_ASKS_WHY = 'This action always asks.';

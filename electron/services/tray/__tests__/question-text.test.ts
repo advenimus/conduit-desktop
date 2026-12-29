@@ -56,6 +56,14 @@ describe('what the agent wants', () => {
     expect(wantOf(tool({ summary: 'echo ok\u001b[2K; rm x \u202Egnp.exe' }))).toBe('Terminal execute: echo ok\\x1B[2K; rm x \\u202Egnp.exe');
   });
 
+  it('shows letters hidden in the names an agent chose', () => {
+    expect(wantOf(tool({ target: 'web\u200B-01' }))).toBe('Terminal execute on web\\u200B-01');
+    expect(wantOf(question({ detail: { type: 'reveal', secret_kind: 'secret', target_id: 's1', target_name: 'Local\u202E admin', owner_name: 'nas\u2060-01', purpose: '' } }))).toBe(
+      'See the secret Local\\u202E admin on nas\\u2060-01',
+    );
+    expect(askerOf(question({ chat: null, agent_name: 'Cur\u200Bsor' }))).toBe('Cur\\u200Bsor');
+  });
+
   it('names a secret to show, with the asset it belongs to', () => {
     const reveal = (owner_name: string | null) =>
       question({ detail: { type: 'reveal', secret_kind: 'secret', target_id: 's1', target_name: 'API token', owner_name, purpose: 'call the API' } });

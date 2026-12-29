@@ -99,16 +99,35 @@ describe("the menu at the end of a reply", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("**Patched.** Run:\n\n```sh\nsudo reboot\n```\n"));
   });
 
-  it("sits inside the column, in the right gutter every row of the transcript keeps, so all rows share one right edge", () => {
+  it("sits beside the column, in the space the transcript keeps there, so every row and card ends on the column's own edge", () => {
     show(TURN);
     const button = screen.getByRole("button", { name: "Reply actions" });
     const menu = button.closest("[data-cv-message-menu]")!;
     const transcript = document.querySelector("[data-cv-chat-transcript]")!;
-    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "top-0", "right-0"]));
-    expect(button.className).not.toMatch(/(^|\s)-right-/);
+    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "-top-0.5", "-right-6"]));
     expect(menu.parentElement).toBe(transcript);
-    expect(menu.className.split(" ")).not.toContain("pr-7");
-    expect(transcript.className.split(" ")).toContain("*:pr-7");
+    // As wide as the button: narrower, and the chat would scroll sideways.
+    expect(transcript.className.split(" ")).toContain("p-6");
+    expect(transcript.className).not.toMatch(/\*:pr-/);
+  });
+
+  it("stands level with the first line, also when that is a folded row, whose words start lower", () => {
+    const call: ChatEvent[] = [
+      { type: "tool_call", id: "t1", name: "terminal_execute", input: { command: "uptime" } },
+      { type: "tool_result", id: "t1", output: "up 8 days", isError: false },
+    ];
+    const [asked, ...reply] = TURN;
+    const looks = (events: ChatEvent[]) => {
+      const view = show(events);
+      const classes = screen.getByRole("button", { name: "Reply actions" }).className.split(" ");
+      view.unmount();
+      return classes.filter((c) => /top-/.test(c));
+    };
+    expect(looks(TURN)).toEqual(["-top-0.5"]);
+    expect(looks([asked, ...call, ...reply])).toEqual(["top-0.5"]);
+    expect(looks([asked, { type: "thinking" }, { type: "thinking_delta", text: "Read the log." }, ...reply])).toEqual(["top-0.5"]);
+    // Thinking without words is not drawn, so the text is the first line.
+    expect(looks([asked, { type: "thinking" }, ...reply])).toEqual(["-top-0.5"]);
   });
 
   it("opens on right-click on the reply", () => {

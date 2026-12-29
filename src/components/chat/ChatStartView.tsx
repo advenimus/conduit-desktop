@@ -1,4 +1,4 @@
-import { Button, ListRow, SegmentedControl, type SegmentOption } from "../ui";
+import { Button, Card, IconSlot, ListRow, SegmentedControl, type SegmentOption } from "@conduit/design-system";
 import ProviderName from "../ai/ProviderName";
 import ProviderNotice, { providerBlock } from "./ProviderNotice";
 import type { ChatProvider } from "../../lib/chatEvents";
@@ -13,6 +13,8 @@ const PROVIDER_OPTIONS: ReadonlyArray<SegmentOption<ChatProvider>> = [
 ];
 
 const MAX_EXAMPLES = 3;
+/** One quiet drawing for each example, in their order. */
+const EXAMPLE_ICONS = ["server", "terminal", "key"] as const;
 
 /** What the empty chat shows: who answers, a warning if the program is not ready, and things to ask. */
 export default function ChatStartView({ provider, carried, status, checking, canStartTerminal, onCheckAgain, onChooseProvider, onExample, onStartTerminal }: {
@@ -30,8 +32,8 @@ export default function ChatStartView({ provider, carried, status, checking, can
   const name = PROVIDER_NAMES[provider];
   const blocked = providerBlock(provider, status) !== null;
   return (
-    <div data-cv-chat-start={provider} className="flex h-full flex-col justify-center px-6 py-6">
-      <div className="mx-auto flex w-full max-w-content flex-col gap-4">
+    <div data-cv-chat-start={provider} className="flex min-h-full flex-col px-6 pt-6 pb-5 before:grow-2 after:grow">
+      <div className="mx-auto flex w-full max-w-content flex-col gap-5">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h2 className="text-title font-semibold text-ink">Chat with {name}</h2>
@@ -48,13 +50,13 @@ export default function ChatStartView({ provider, carried, status, checking, can
           </p>
         </div>
         <ProviderNotice provider={provider} status={status} checking={checking} onCheckAgain={onCheckAgain} onStartTerminal={canStartTerminal ? onStartTerminal : undefined} />
-        <div data-cv-chat-examples="" className="-mx-2 flex flex-col">
-          {NEW_CHAT_EXAMPLES.slice(0, MAX_EXAMPLES).map((example) => (
-            <ListRow key={example} size="lg" onClick={() => onExample(example)}>
-              {example}
+        <Card data-cv-chat-examples="" inset="rows" className="flex flex-col">
+          {NEW_CHAT_EXAMPLES.slice(0, MAX_EXAMPLES).map((example, i) => (
+            <ListRow key={example} size="lg" leading={<IconSlot icon={EXAMPLE_ICONS[i]} className="text-ink-muted" />} title={example} onClick={() => onExample(example)}>
+              <span className="font-normal">{example}</span>
             </ListRow>
           ))}
-        </div>
+        </Card>
         {canStartTerminal && !blocked && (
           <Button variant="link" size="sm" data-cv-chat-start-terminal="" className="self-start" onClick={onStartTerminal}>
             Start in a terminal instead

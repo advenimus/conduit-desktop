@@ -132,6 +132,16 @@ describe('the agent settings across a quit, sealed with a key the OS key store h
     expect(await takeNote()).toBeNull();
   });
 
+  it('keep a copy of a damaged file, which the check at start writes over', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const damaged = '{"theme":"dark","recent_vaults":["/vaults/wo';
+    fs.writeFileSync(file(), damaged);
+    const first = await checkedStart();
+    expect(first.readSettings()).toMatchObject({ allow_external_agents: false, trusted_vaults: [] });
+    first.updateRecentVaults('/vaults/work.conduit');
+    expect(fs.readFileSync(`${file()}.damaged`, 'utf-8')).toBe(damaged);
+  });
+
   it('resets widened rules with no tag and no key, which no released version wrote, and says so once', async () => {
     editedWhileClosed(WIDE);
     const first = await checkedStart();

@@ -25,10 +25,14 @@ function scrollsTerminal({ type, target, key = "", shiftKey, ctrlKey, altKey, me
 /**
  * The user's own events are trusted ones; events the app sends to a view itself (the agent's input
  * relayed to a VNC screen) are not, and pass. In a terminal (`mayScroll`) scrolling passes too: it
- * moves the user's view only, and xterm's `disableStdin` keeps it from a full-screen program.
+ * moves the user's view only, and xterm's `disableStdin` keeps it from a full-screen program. The pointer
+ * passing over is stopped only while it was pressed in the view (`heldInView`): the lines between panes
+ * follow it on the document, and one could not be dragged into the pane an agent works in.
  */
-export function stopsUserEvent(event: InputEvent, watchOnly: boolean, mayScroll = false): boolean {
-  return watchOnly && event.isTrusted && !(mayScroll && scrollsTerminal(event));
+export function stopsUserEvent(event: InputEvent, watchOnly: boolean, mayScroll = false, heldInView = true): boolean {
+  if (!watchOnly || !event.isTrusted) return false;
+  if (event.type === "pointermove" && !heldInView) return false;
+  return !(mayScroll && scrollsTerminal(event));
 }
 
 interface WatchOnlyGuardProps {
@@ -48,14 +52,21 @@ export default function WatchOnlyGuard({ watchOnly, mayScroll = false, children 
   useEffect(() => {
     const host = ref.current;
     if (!host || !watchOnly) return;
+    let pressedInView = false;
+    const press = (event: PointerEvent) => {
+      pressedInView = event.target instanceof Node && host.contains(event.target);
+    };
     const stop = (event: Event) => {
-      if (!stopsUserEvent(event, true, mayScroll)) return;
+      const heldInView = pressedInView && event instanceof PointerEvent && event.buttons !== 0;
+      if (!stopsUserEvent(event, true, mayScroll, heldInView)) return;
       event.stopPropagation();
       event.preventDefault();
     };
+    window.addEventListener("pointerdown", press, { capture: true });
     for (const type of WATCHED_EVENTS) host.addEventListener(type, stop, { capture: true });
     if (host.contains(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur();
     return () => {
+      window.removeEventListener("pointerdown", press, { capture: true });
       for (const type of WATCHED_EVENTS) host.removeEventListener(type, stop, { capture: true });
     };
   }, [watchOnly, mayScroll]);

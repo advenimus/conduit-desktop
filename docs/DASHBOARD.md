@@ -1,8 +1,10 @@
 # Home dashboard, folder view and entry activity
 
-Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the R3-DASHBOARD line "texts and order unchanged" in `docs/VISUAL_REDESIGN.md` for the Home dashboard, the folder dashboard and the entry dashboard.
+Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the visual restyle's rule "texts and order unchanged" for the Home dashboard, the folder dashboard and the entry dashboard.
 
 **Since 2026-12-11 (the vault scope build) Home covers every open vault.** The header counts each open vault by name and every card lists rows from all open vaults, naming the vault on each row when several are open. The quick bar, Open now, Vault status and Overview are gone, and the app opens on the Chat tab. `docs/FEATURES.md` (Home Dashboard) describes Home as built; this spec stays as the record of the first build.
+
+**The new design system (December 2026) replaces the look of this spec, and Home's order.** The sections are now Needs attention, Needs review, Open now (back, as cards with a live picture of each open session), Favorites (cards with the address), Recently connected and Agent activity (side by side as tray cards, 6 rows each, open sessions not repeated) and Agent learnings. The layout, sizes, colors and list shapes described below are history.
 
 Four builders implement it in parallel from the commit that adds this file. Section 10 lists the work packages. No file belongs to two packages. The contract files (section 9.1) are already written and are frozen: a builder who thinks a contract must change stops and asks the lead.
 
@@ -14,7 +16,7 @@ Four builders implement it in parallel from the commit that adds this file. Sect
 
 1. **Getting back is one step.** Home is a pinned tab that is always there while a vault is open, with a shortcut and a menu item.
 2. **One screen, no clutter.** Home shows seven sections in a fixed order. A section with nothing to show takes no space. The user can hide any section.
-3. **Restyle, not redesign.** Reuse the primitives in `src/components/ui` (`Card`, `SectionHeader`, `ListRow`, `Button`, `IconButton`, `Badge`, `SearchInput`, `Select`, `Checkbox`, `Popover`, `Spinner`, `EmptyState`) and the `--c-*` tokens through the existing Tailwind classes. No new colors, radii, shadows or type sizes. The Home page keeps `bg-editor`, `max-w-4xl mx-auto p-6 space-y-6`, and two-column `grid grid-cols-1 @2xl:grid-cols-2 gap-4` rows. The page is an `@container`, so the grid follows the pane width: Home also fills split panes (3.4).
+3. **Restyle, not redesign.** Reuse the primitives in `design-system/` (`Card`, `SectionHeader`, `ListRow`, `Button`, `IconButton`, `Badge`, `SearchInput`, `Select`, `Checkbox`, `Popover`, `Spinner`, `EmptyState`) and the `--c-*` tokens through the existing Tailwind classes. No new colors, radii, shadows or type sizes. The Home page keeps `bg-editor`, `max-w-4xl mx-auto p-6 space-y-6`, and two-column `grid grid-cols-1 @2xl:grid-cols-2 gap-4` rows. The page is an `@container`, so the grid follows the pane width: Home also fills split panes (3.4).
 4. **Plain words.** Every string is in section 8. No em dashes in any string.
 5. **Local and private.** Connection history stays on this device, outside the vault file, and stores entry ids only.
 
@@ -43,7 +45,7 @@ Removed or replaced behavior:
 
 - Selecting an entry or folder in the side bar no longer shows its dashboard in an empty single pane. With a pinned Home tab the first pane is never empty while a vault is open. "View Info" opens entry info and folder views as tabs.
 - Home drops the tag chips and the "Recently Modified" list. The search box matches tags.
-- `docs/VISUAL_REDESIGN.md` R3-DASHBOARD and the restyle suite's `home-dashboard-full-window` inventory describe the old Home. That inventory will not match after this work; its allowed delta is refreshed from a real capture, and a live run of the restyle suite still has to confirm it (11.2). Home keeps the "Welcome back" heading, which the restyle suite waits for. The harness's `closeAllSessions` (`scripts/verify/lib/restyle-data.mjs`) closes every tab but Home and treats "only Home left" as done, and the suite clears the connection history before shot 40 so Home shows the same cards on every run.
+- The restyle suite's `home` area covers the current Home (11.2).
 
 ## 3. Home tab and navigation
 
@@ -533,7 +535,7 @@ All handlers live in `electron/ipc/dashboard.ts` (`registerDashboardHandlers`, c
 
 ## 10. Work packages
 
-Each package works in its own worktree branched from the contract commit, commits with conventional commit messages and no AI attribution, and does not push. A file not listed under a package's "Owns" is read-only for it. The frozen contract files (9.1) are read-only for everyone except where a package below is named as their owner, and even then their exported API does not change. `docs/DASHBOARD.md`, `docs/FEATURES.md` and `docs/VISUAL_REDESIGN.md` belong to the lead. `src/components/dashboard/__tests__/fixtures.ts` is read-only for everyone; put new test helpers in package-owned files.
+Each package works in its own worktree branched from the contract commit, commits with conventional commit messages and no AI attribution, and does not push. A file not listed under a package's "Owns" is read-only for it. The frozen contract files (9.1) are read-only for everyone except where a package below is named as their owner, and even then their exported API does not change. `docs/DASHBOARD.md` and `docs/FEATURES.md` belong to the lead. `src/components/dashboard/__tests__/fixtures.ts` is read-only for everyone; put new test helpers in package-owned files.
 
 ### Testing policy (all packages)
 
@@ -680,7 +682,7 @@ Each package works in its own worktree branched from the contract commit, commit
 
 1. `npx vitest run`, `cd mcp && npx vitest run`, both `tsc` runs, `npm run lint`, `npm run build`.
 2. One app run with a one-off capture script: unlock a vault with a few entries, favorites, a sub-folder and a password older than 180 days; check Home (all sections, then Customize hiding two sections), the search results, the pinned tab with no close button, Cmd+Shift+H from a session, lock and unlock (Home comes back), a folder view with a check and Open all confirm, and an entry info tab with a check and history.
-3. Known follow-up, needs a live run: confirm the restyle suite's `home-dashboard-full-window` inventory and the composite of shot 40 with `node scripts/verify/run.mjs restyle --strict --only tabs`. The harness side is ready: `closeAllSessions` leaves only Home, the suite clears the connection history before shot 40 (through the renderer, so Home reloads), and the allowed delta in `scripts/verify/fixtures/restyle/allowed-deltas.json` describes the new Home. That delta comes from the real inventory the capture script saves (`.verify/dashboard/final/<mode>-home-alone-inventory.json`), mapped onto the suite's data; only the live run confirms it.
+3. The restyle suite's `home` area keeps the pictures and control lists of Home: `node scripts/verify/run.mjs restyle --only home` (`scripts/verify/README.md`, "The restyle suite").
 
 ## 12. Known limits
 

@@ -1,11 +1,13 @@
-import { useEffect, useState, type RefObject } from "react";
-import { IconSlot } from "../ui";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { FloatingBox, IconButton, cx, prefersReducedMotion } from "@conduit/design-system";
+import { ArrowUpIcon, type IconProps } from "@conduit/design-system/icons";
 import type { Question } from "../ai/ApprovalQuestionBody";
 import { NEAR_BOTTOM_PX, type ChatScroll } from "../../hooks/useStickToBottom";
 
 const QUESTION = (requestId: string) => `[data-cv-chat-question="${CSS.escape(requestId)}"]`;
 /** A question counts as in view once at least half of it shows, so its answers are not cut off. */
 const IN_VIEW_RATIO = 0.5;
+const TITLES = "[data-cv-chat-question-title]";
 
 function useAtBottom(scroller: RefObject<HTMLElement | null>, key: string): boolean {
   const [atBottom, setAtBottom] = useState(true);
@@ -98,6 +100,47 @@ function useQuestionOutOfView(root: RefObject<HTMLElement | null>, requestIds: r
   return requestIds.length > 0 && (!canObserve || requestIds.some((id) => outOfView.includes(id)));
 }
 
+/** Whether the button's box lies on the words of a waiting question's title, which name the machine it is about. */
+function liesOnTitle(chat: HTMLElement, box: HTMLElement): boolean {
+  const over = box.getBoundingClientRect();
+  return [...chat.querySelectorAll(TITLES)].some((title) =>
+    [...title.getClientRects()].some((line) => line.left < over.right && line.right > over.left && line.top < over.bottom && line.bottom > over.top),
+  );
+}
+
+/**
+ * In the middle over the message box: at the column's right edge stand outcomes, Copy and the buttons of notes.
+ * It steps aside while the title of a question passes under it.
+ */
+function JumpBox({ scroller, children }: { scroller: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [aside, setAside] = useState(false);
+  useLayoutEffect(() => {
+    const chat = scroller.current;
+    if (!chat) return;
+    const check = () => setAside(box.current !== null && liesOnTitle(chat, box.current));
+    check();
+    chat.addEventListener("scroll", check, { passive: true });
+    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(check) : null;
+    resized?.observe(chat);
+    if (chat.firstElementChild) resized?.observe(chat.firstElementChild);
+    return () => {
+      chat.removeEventListener("scroll", check);
+      resized?.disconnect();
+    };
+  }, [scroller]);
+  return (
+    <FloatingBox ref={box} className={cx("absolute right-(--scrollbar-width) bottom-3 left-0 mx-auto w-fit @min-[600px]/chat:right-0", aside && "invisible")}>
+      {children}
+    </FloatingBox>
+  );
+}
+
+/** No icon set names one of its own. */
+function ArrowDown({ className, ...rest }: IconProps) {
+  return <ArrowUpIcon {...rest} className={cx("rotate-180", className)} />;
+}
+
 /**
  * Jump to latest, shown while the chat is scrolled up. A small amber dot on it says a question waits
  * out of view; then it brings the oldest waiting question into view and puts the keyboard on it.
@@ -111,7 +154,7 @@ export default function ChatJumpButton({ scroller, scroll, questions, chatKey }:
     const first = questions.length > 0 ? scroller.current?.querySelector<HTMLElement>(QUESTION(questions[0].request_id)) : null;
     if (waitingOutOfView && first) {
       scroll.hold();
-      first.scrollIntoView({ behavior: "smooth", block: "center" });
+      first.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
       first.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
       return;
     }
@@ -119,17 +162,16 @@ export default function ChatJumpButton({ scroller, scroll, questions, chatKey }:
   };
 
   return (
-    <button
-      type="button"
-      data-cv-chat-jump=""
-      data-cv-chat-jump-waiting={waitingOutOfView ? "" : undefined}
-      aria-label={waitingOutOfView ? "Jump to the question waiting for your OK" : "Jump to latest"}
-      title={waitingOutOfView ? "A question is waiting for your OK" : "Jump to latest"}
-      onClick={jump}
-      className="absolute bottom-3 right-6 flex size-8 items-center justify-center rounded-lg border border-card-border bg-overlay text-ink-secondary shadow-overlay transition-[color] duration-100 hover:text-ink"
-    >
-      <IconSlot icon="arrowUp" size={16} className="rotate-180" />
-      {waitingOutOfView && <span data-cv-chat-jump-dot="" aria-hidden="true" className="absolute -right-1 -top-1 size-2 rounded-full bg-warning ring-2 ring-editor" />}
-    </button>
+    <JumpBox scroller={scroller}>
+      <IconButton
+        icon={ArrowDown}
+        data-cv-chat-jump=""
+        data-cv-chat-jump-waiting={waitingOutOfView ? "" : undefined}
+        label={waitingOutOfView ? "Jump to the question waiting for your OK" : "Jump to latest"}
+        title={waitingOutOfView ? "A question is waiting for your OK" : "Jump to latest"}
+        onClick={jump}
+      />
+      {waitingOutOfView && <span data-cv-chat-jump-dot="" aria-hidden="true" className="pointer-events-none absolute -top-0.75 -right-0.75 size-2.5 rounded-full border-2 border-sheet bg-warning" />}
+    </JumpBox>
   );
 }

@@ -14,7 +14,7 @@ import { getLocalNetworkStatus, localNetworkWarningsEnabled } from '../services/
 import { setRelaunchOnQuit } from '../services/app-lifecycle.js';
 import { clearRecentVaults, removeRecentVault, type RecentVaultDeps } from './recent-vaults.js';
 import { encodeStartupVaults, parseStartupVaults, type StoredStartup } from './startup-plan.js';
-import { applyAppearanceMigration, migrateAppearance, type AppearanceSettings } from '../services/appearance-migration.js';
+import { APPEARANCE_MIGRATION_TABLE, applyAppearanceMigration, migrateAppearance, withNewerChoicesKept, type AppearanceSettings } from '../services/appearance-migration.js';
 import { windowBackground } from '../services/appearance-palette.js';
 import { externalAgentsSettingChanged } from '../ipc-server/external-agents.js';
 import { HARDCODED_TERMINAL_DEFAULTS, withSafeTerminalFont, type TerminalGlobalDefaults } from '../services/terminal-font.js';
@@ -25,6 +25,7 @@ import { parseTrustRecords, type TrustRecord } from './vault-trust-rules.js';
 import { withLastTeamVaultForgotten, withTeamVaultHidden, withTeamVaultShown } from './hidden-team-vaults.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../services/chats/chat-defaults.js';
 import { parseMemoryHome, type HomeVault } from '../services/memory/default-home.js';
+import { readForSave, readSaved } from './saved-file.js';
 import { readLocalBackupSettings, type LegacyLocalBackup, type VaultLocalBackup } from './local-backup-settings.js';
 import {
   AGENT_RULES_KEY_DUE,
@@ -98,7 +99,7 @@ const HARDCODED_SSH_DEFAULTS: SshGlobalDefaults = {
 export interface AppSettings {
   theme: string;
   color_scheme: string;
-  // Appearance (docs/VISUAL_REDESIGN.md 6.1); the migration in readSettings() fills them for older files
+  // Appearance; the migration in readSettings() fills them for older files
   icon_pack: string;
   appearance_version: number;
   default_shell: string;
@@ -188,9 +189,9 @@ const REMOVED_AGENT_PANEL_KEYS = ['default_engine', 'engine_picker_completed', '
 
 const defaultSettings: AppSettings = {
   theme: 'system',
-  color_scheme: 'modern',
-  icon_pack: 'lucide',
-  appearance_version: 2,
+  color_scheme: APPEARANCE_MIGRATION_TABLE.defaults.color_scheme,
+  icon_pack: APPEARANCE_MIGRATION_TABLE.defaults.icon_pack,
+  appearance_version: APPEARANCE_MIGRATION_TABLE.version,
   default_shell: 'default',
   recent_vaults: [],
   last_vault_path: null,
@@ -246,7 +247,7 @@ let appearanceWriteBackFailed = false;
 function persistAppearanceMigration(filePath: string, raw: Record<string, unknown>, values: AppearanceSettings): void {
   if (appearanceWriteBackFailed) return;
   try {
-    overwriteFileAtomic(filePath, JSON.stringify(applyAppearanceMigration(raw, values), null, 2));
+    overwriteFileAtomic(filePath, JSON.stringify(withNewerChoicesKept(raw, applyAppearanceMigration(raw, values)), null, 2));
   } catch (err) {
     appearanceWriteBackFailed = true;
     console.warn('[settings] Could not save the migrated appearance settings; the migration will run again on each read:', err);
@@ -303,8 +304,7 @@ const SEALED_KEYS = ['allow_external_agents', 'external_agent_mode', 'trusted_va
 
 function rawFile(filePath: string): Record<string, unknown> {
   try {
-    const raw: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-    return typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    return readSaved(filePath);
   } catch {
     return {};
   }
@@ -322,7 +322,7 @@ function sealedPartOf(raw: Record<string, unknown>): Record<string, unknown> {
 export async function checkAgentRules(deps: RulesCheckDeps): Promise<void> {
   const filePath = settingsPath();
   const stored = readSettingsFile(filePath);
-  const raw = fs.existsSync(filePath) ? rawFile(filePath) : {};
+  const raw = rawFile(filePath);
   const { verdict, key, keyDue } = (await checkOldSeal(deps, agentRulesOf(stored), raw)) ?? (await checkSeal(deps, agentRulesOf(stored), raw));
   const held: AgentRules = { ...verdict.rules, trusted_vaults: [...verdict.rules.trusted_vaults] };
   rules = { file: filePath, key, keyDue, kept: verdict.keepFile ? sealedPartOf(raw) : null, deps };
@@ -427,10 +427,11 @@ function savedOver(stored: AppSettings, screen: AppSettings): AppSettings {
   };
 }
 
-/** Trust changes only with the master password, and backups only from their own handlers, never from a saved settings screen. */
+/** Trust changes only with the master password, backups only from their own handlers and the appearance version only from the migration, never from a saved settings screen. */
 function fromSettingsScreen(screen: AppSettings, stored: AppSettings): AppSettings {
   return {
     ...withSafeTerminalFont(screen),
+    appearance_version: stored.appearance_version,
     chat_defaults: readChatDefaults(screen.chat_defaults),
     trusted_vaults: stored.trusted_vaults,
     full_auto_allowed: stored.full_auto_allowed,
@@ -585,7 +586,7 @@ function readSettingsFile(filePath: string): AppSettings {
     const contents = fs.readFileSync(filePath, 'utf-8');
     const raw = JSON.parse(contents);
     const rawRecord: Record<string, unknown> | null = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : null;
-    // The version check must read the raw file: the defaults already hold appearance_version 2.
+    // The version check must read the raw file: the defaults already hold the current appearance_version.
     const appearance = migrateAppearance(rawRecord);
     const parsed = applyAppearanceMigration({ ...defaultSettings, ...raw }, appearance.values) as AppSettings;
     if (appearance.changed && rawRecord) {
@@ -668,7 +669,7 @@ export function writeSettings(settings: AppSettings): void {
 function saveSettings(settings: AppSettings): void {
   const filePath = settingsPath();
   const saved: AppSettings = { ...settings, full_auto_allowed: heldRules?.file === filePath && heldRules.rules.full_auto_allowed };
-  overwriteFileAtomic(filePath, JSON.stringify(withRulesTag(filePath, saved), null, 2));
+  overwriteFileAtomic(filePath, JSON.stringify(withNewerChoicesKept(readForSave(filePath), withRulesTag(filePath, saved)), null, 2));
   heldRules = { file: filePath, rules: agentRulesOf(saved) };
   if (rules?.file === filePath && rules.key !== null && rules.kept === null) dropOldRulesKey();
 }
@@ -736,7 +737,7 @@ export function forgetLastTeamVault(teamVaultId: string): void {
   if (next !== settings) writeSettings(next);
 }
 
-/** The native window background follows the saved scheme and mode (docs/VISUAL_REDESIGN.md 7.2). */
+/** The native window background follows the saved scheme and mode. */
 function refreshWindowBackground(settings: AppSettings): void {
   try {
     const win = AppState.getInstance().getMainWindow();

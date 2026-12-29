@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setIconPack } from "@conduit/design-system/icons";
 import type { ChatListItem } from "../../../stores/chatListStore";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -62,6 +63,9 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.useRealTimers());
+
+// Icons are told apart here by the classes Lucide puts on them.
+beforeAll(() => setIconPack("lucide"));
 
 const groups = () =>
   [...document.querySelectorAll<HTMLElement>("[data-cv-chat-group]")].map((g) => [

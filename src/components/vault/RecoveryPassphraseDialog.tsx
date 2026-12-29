@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "../common/Toast";
-import { Button, Checkbox, Dialog } from "../ui";
+import { Button, Checkbox, Dialog, ReadOutCode } from "@conduit/design-system";
 import { copySecret } from "../../lib/copySecret";
 
 interface RecoveryPassphraseDialogProps {
@@ -56,11 +56,14 @@ export default function RecoveryPassphraseDialog({
     >
       <p>You need it to open team vaults on a new device, and it cannot be recovered if lost.</p>
 
-      <div className="flex select-all flex-wrap justify-center gap-x-3 gap-y-2 rounded-md bg-code p-4 font-mono text-heading text-ink">
-        {groups.map((group, i) => (
-          <span key={i}>{group}</span>
-        ))}
-      </div>
+      <ReadOutCode>
+        {/* Four to a line, so a person reading it out keeps their place. */}
+        <span className="mx-auto grid w-max grid-cols-4 gap-x-4 gap-y-2">
+          {groups.map((group, i) => (
+            <span key={i}>{group}</span>
+          ))}
+        </span>
+      </ReadOutCode>
 
       <Checkbox checked={confirmed} onChange={setConfirmed}>
         I saved my recovery passphrase somewhere safe

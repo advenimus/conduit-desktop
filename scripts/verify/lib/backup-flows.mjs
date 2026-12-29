@@ -11,7 +11,7 @@ import { SELECTORS, clickIn, evaluateIn } from './selectors.mjs';
 const SETTINGS_ROOT = SELECTORS.settingsRoot.hook;
 const MANAGER_ROOT = SELECTORS.backupManager.hook;
 
-/** B22 and B39: the toggle of the row whose title label reads `label`. */
+/** The toggle of the row whose title label reads `label`. */
 export function clickToggleInPage({ root, label }, cv) {
   const scope = document.querySelector(root);
   const el = [...(scope?.querySelectorAll('label') ?? [])].find((l) => l.innerText.trim() === label);
@@ -189,7 +189,7 @@ export const listCloudBackups = (device) => invoke(device, 'cloud_backup_list_al
 export async function openBackupManager(device) {
   await backupTab(device);
   await clickText(device, 'Manage backups...', { exact: true, selector: `${SETTINGS_ROOT} button` });
-  // B25: the Backup Manager panel carries data-cv-backup-manager.
+  // The Backup Manager panel carries data-cv-backup-manager.
   await waitFor(() => withTimeout(device.page.evaluate((css) => document.querySelector(css) !== null, MANAGER_ROOT), 10_000, 'find Backup Manager'), { timeoutMs: 15_000, label: `${device.name}: Backup Manager` });
 }
 

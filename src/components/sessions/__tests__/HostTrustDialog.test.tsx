@@ -72,6 +72,16 @@ describe("HostTrustDialog", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("host_trust_respond", { request_id: "q2", answer: "cancel" }));
   });
 
+  it("says when the old one was trusted, and leaves the date out when the saved one cannot be read", () => {
+    const { unmount } = render(<HostTrustDialog />);
+    ask({ ...CHANGED_RDP, previous: { ...CHANGED_RDP.previous, trusted_at: "2026-01-02T12:00:00.000Z" } });
+    expect(document.body.textContent).toMatch(/is not the one you trusted on \S.*2026\. This happens/);
+    unmount();
+    render(<HostTrustDialog />);
+    ask({ ...CHANGED_RDP, previous: { ...CHANGED_RDP.previous, trusted_at: "" } });
+    expect(document.body.textContent).toContain("is not the one you trusted. This happens");
+  });
+
   it("closes a question the main process ended", () => {
     render(<HostTrustDialog />);
     ask(NEW_SSH);

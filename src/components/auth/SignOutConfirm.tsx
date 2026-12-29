@@ -1,5 +1,5 @@
 import ConfirmDialog from "../common/ConfirmDialog";
-import type { DialogLayer } from "../ui";
+import type { DialogLayer } from "@conduit/design-system";
 
 interface SignOutConfirmProps {
   layer?: DialogLayer;

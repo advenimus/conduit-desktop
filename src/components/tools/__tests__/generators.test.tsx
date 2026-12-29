@@ -5,7 +5,7 @@ import PasswordGenerateButton from "../PasswordGenerateButton";
 import SshKeyGeneratorDialog from "../SshKeyGeneratorDialog";
 import SshKeyGenerateButton from "../SshKeyGenerateButton";
 import type { ReactNode } from "react";
-import { Dialog } from "../../ui";
+import { Dialog } from "@conduit/design-system";
 import { clickScrim, closeButton, pressEscape, topPanel } from "../../common/__tests__/dialogClose";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -44,6 +44,22 @@ describe("PasswordGeneratorDialog", () => {
     expect(screen.getByLabelText("Uppercase (A-Z)")).toBeChecked();
     const footer = [...panel.querySelectorAll("[data-cv-dialog-footer] button")].map((b) => b.textContent);
     expect(footer).toEqual(["Use password", "Copy and close"]);
+  });
+
+  it("fills its one button when there is no field to put the password in", () => {
+    render(<PasswordGeneratorDialog onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "Copy and close" }).className).toContain("bg-btn-primary");
+    cleanup();
+    render(<PasswordGeneratorDialog onClose={() => {}} onUsePassword={() => {}} />);
+    expect(screen.getByRole("button", { name: "Use password" }).className).toContain("bg-btn-primary");
+    expect(screen.getByRole("button", { name: "Copy and close" }).className).not.toContain("bg-btn-primary");
+  });
+
+  it("says the strength as a meter with its word", () => {
+    render(<PasswordGeneratorDialog onClose={() => {}} />);
+    const meter = screen.getByRole("meter", { name: "Password strength" });
+    expect(meter.getAttribute("aria-valuetext")).toMatch(/weak|Fair|strong/i);
+    expect(screen.getByText("Strength")).toBeInTheDocument();
   });
 
   it("switches modes through the segmented control", () => {
@@ -104,6 +120,26 @@ describe("SshKeyGeneratorDialog", () => {
 
     expect(screen.queryByRole("button", { name: "Hide" })).toBeNull();
     expect(screen.getByRole("button", { name: "Show" })).toBeInTheDocument();
+  });
+
+  it("shows none of the private key's letters until Show is pressed", async () => {
+    render(<SshKeyGeneratorDialog onClose={() => {}} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Generate key pair" }));
+    });
+    expect(topPanel().textContent).not.toContain("PRIVATE");
+    const dots = () => topPanel().textContent!.match(/•/g)!.length;
+    const forShortKey = dots();
+    expect(forShortKey).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(topPanel().textContent).toContain("PRIVATE");
+
+    // The dots tell nothing about the key, not even its length.
+    invoke.mockImplementation(async (channel) => (channel === "ssh_generate_keypair" ? { ...KEY, privateKey: "PRIVATE".repeat(200), fingerprint: "SHA256:def" } : null));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    });
+    expect(dots()).toBe(forShortKey);
   });
 
   it("flags mismatched passphrases", () => {

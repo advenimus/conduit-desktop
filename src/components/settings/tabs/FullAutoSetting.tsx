@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorText } from "../../../lib/errorText";
 import { useSettingsStore } from "../../../stores/settingsStore";
 import { toast } from "../../common/Toast";
-import { Button, Callout, Checkbox, Dialog, SettingsRow, Switch } from "../../ui";
+import { Button, Callout, Checkbox, Dialog, SettingsRow, Switch } from "@conduit/design-system";
 
 const FULL_AUTO = "Allow Full auto";
 

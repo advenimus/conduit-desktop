@@ -2,9 +2,9 @@ import { useEffect, useId, useState } from "react";
 import { invoke } from "../../lib/electron";
 import { followQuestions } from "./questionFeed";
 import { errorText } from "../../lib/errorText";
-import { Button, Callout, Dialog, FieldLabel, TextInput } from "../ui";
+import { Button, Callout, Dialog, FieldLabel, TextInput } from "@conduit/design-system";
 import { DENY_LABEL, THIS_ASSET_LABEL, THIS_ASSET_TOOLTIP, allowLabel, answerVariants } from "../../lib/approvalModes";
-import { QUESTION_TITLES, QuestionBody, type Choice, type Question } from "./ApprovalQuestionBody";
+import { QUESTION_TITLES, QuestionBody, asksAlways, questionIcon, type Choice, type Question } from "./ApprovalQuestionBody";
 import { questionTitle } from "../../../electron/services/chats/question-words";
 
 export type { Choice, Question, RevealDetail, ToolCallDetail, TypeSecretDetail } from "./ApprovalQuestionBody";
@@ -54,14 +54,14 @@ export default function ApprovalDialog() {
   };
 
   const allowChoices = current.choices.filter((c): c is Exclude<Choice, "deny"> => c !== "deny");
-  const variants = answerVariants(current.kind === "always_ask");
+  const variants = answerVariants(asksAlways(current));
 
   return (
     <Dialog
       open
       title={current.detail.type === "type_secret" ? questionTitle(current.detail) : QUESTION_TITLES[current.detail.type]}
-      icon="lock"
-      tone="warn"
+      icon={questionIcon(current)}
+      tone={asksAlways(current) ? "danger" : "warn"}
       width={448}
       layer="stacked"
       hideClose
@@ -88,7 +88,7 @@ export default function ApprovalDialog() {
         </>
       }
     >
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         <QuestionBody question={current} />
         <div>
           <FieldLabel htmlFor={noteId}>Note for the agent (optional)</FieldLabel>

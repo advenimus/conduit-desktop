@@ -1,3 +1,4 @@
+import type { IconSource, StatusTone } from "@conduit/design-system";
 import type { ActivityKind, ActivityOutcome, ActivityProvider, ActivityRecord } from "../../types/agentActivity";
 import { askedReason as askedWords } from "../../../electron/services/action-log/activity-words";
 
@@ -92,11 +93,11 @@ export function actionLabel(tool: string): string {
 }
 
 /** Allowed is the usual outcome and stays quiet, so colour marks only the actions worth a look. */
-export const OUTCOMES: Readonly<Record<ActivityOutcome, { label: string; tone: string; dot: string }>> = {
-  allowed: { label: "Allowed", tone: "text-ink-secondary", dot: "bg-ink-muted" },
-  denied: { label: "Denied", tone: "text-warning", dot: "bg-warning" },
-  blocked: { label: "Blocked", tone: "text-ink-muted", dot: "bg-ink-muted" },
-  failed: { label: "Failed", tone: "text-danger", dot: "bg-danger" },
+export const OUTCOMES: Readonly<Record<ActivityOutcome, { label: string; tone: StatusTone; icon: IconSource }>> = {
+  allowed: { label: "Allowed", tone: "neutral", icon: "check" },
+  denied: { label: "Denied", tone: "warning", icon: "ban" },
+  blocked: { label: "Blocked", tone: "neutral", icon: "shield" },
+  failed: { label: "Failed", tone: "danger", icon: "alertCircle" },
 };
 
 export const KINDS: Readonly<Record<ActivityKind, string>> = {

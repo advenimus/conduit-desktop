@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Tag, Button, Callout, CountBadge, EmptyState, Tabs } from "../ui";
+import { ApprovalCard, Tag, Button, CountBadge, EmptyState, ScrollArea, Tabs } from "@conduit/design-system";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { askerLabel, quickAnswers } from "../../lib/needsYou";
 import { ALLOW_ONCE_LABEL, DENY_LABEL } from "../../lib/approvalModes";
 import { showChat } from "../../lib/showChat";
-import { titleOf } from "../chat/ChatQuestionCard";
-import type { Question } from "../ai/ApprovalQuestionBody";
+import { QuestionTitle, titleOf } from "../chat/ApprovalCard";
+import { asksAlways, questionIcon, type Question } from "../ai/ApprovalQuestionBody";
 import { isNewServer } from "../../../electron/services/chats/question-words";
 import { useChatTitles, type ChatListView } from "../../stores/chatListStore";
 
@@ -17,7 +17,8 @@ export async function answerFromOutside(question: Question, answer: QuickAnswer)
   await invoke("approval_respond", { request_id: question.request_id, ...answer });
 }
 
-function Answers({ question }: { question: Question }) {
+/** The answers a question can take from here, and what went wrong with the last one. */
+function useAnswers(question: Question) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chat = question.chat;
@@ -34,56 +35,51 @@ function Answers({ question }: { question: Question }) {
   };
 
   if (!quickAnswers(question)) {
-    return chat ? (
-      <Button variant="primary" size="sm" className="self-start" onClick={() => showChat(chat.id)}>
+    const actions = chat && (
+      <Button variant="primary" size="sm" onClick={() => showChat(chat.id)}>
         Open to answer
       </Button>
-    ) : (
-      <p className="text-meta text-ink-muted">Answer it in the question shown over the window.</p>
     );
+    return { actions, note: chat ? undefined : "Answer it in the question shown over the window.", error: null };
   }
-  return (
+  const actions = (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        {chat && (
-          <Button variant="ghost" size="sm" onClick={() => showChat(chat.id)} disabled={busy}>
-            Open
-          </Button>
-        )}
-        <Button variant="primary" size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
-          {ALLOW_ONCE_LABEL}
+      {chat && (
+        <Button variant="ghost" size="sm" className="-ml-2" onClick={() => showChat(chat.id)} disabled={busy}>
+          Open
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => void respond({ choice: "deny", note: null })} disabled={busy}>
-          {DENY_LABEL}
-        </Button>
-      </div>
-      {error && <Callout tone="danger">{error}</Callout>}
+      )}
+      <Button variant="primary" size="sm" onClick={() => void respond({ choice: "once" })} loading={busy} disabled={busy}>
+        {ALLOW_ONCE_LABEL}
+      </Button>
+      <Button variant="secondary" size="sm" onClick={() => void respond({ choice: "deny", note: null })} disabled={busy}>
+        {DENY_LABEL}
+      </Button>
     </>
   );
+  return { actions, note: undefined, error };
 }
 
 function WaitingQuestion({ question }: { question: Question }) {
   useChatTitles();
-  const always = question.kind === "always_ask";
+  const { actions, note, error } = useAnswers(question);
+  const always = asksAlways(question);
   return (
-    <li
-      data-cv-needs-you-item={question.request_id}
-      aria-label={`${askerLabel(question)}: ${titleOf(question)}`}
-      className="flex flex-col gap-2 rounded-lg border border-card-border bg-overlay p-3"
-    >
-      <div className="flex min-w-0 flex-col">
-        <div className="flex min-w-0 items-start gap-2">
-          <p className="min-w-0 flex-1 break-words text-body font-semibold text-ink">{titleOf(question)}</p>
-          {always && <Tag tone="warning">{isNewServer(question.detail) ? "New server" : "Always asks"}</Tag>}
-        </div>
+    <li data-cv-needs-you-item={question.request_id} aria-label={`${askerLabel(question)}: ${titleOf(question)}`}>
+      <ApprovalCard
+        icon={questionIcon(question)}
+        tone={always ? "danger" : "warning"}
+        title={<QuestionTitle question={question} />}
+        meta={always && <Tag tone="warning">{isNewServer(question.detail) ? "New server" : "Always asks"}</Tag>}
+        facts={[{ label: "Vault", value: question.vault.name }]}
+        reason={note}
+        actions={actions}
+        error={error}
+      >
         <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
           {askerLabel(question)}
         </p>
-        <p className="truncate text-meta text-ink-muted">
-          Vault <span className="text-ink-secondary">{question.vault.name}</span>
-        </p>
-      </div>
-      <Answers question={question} />
+      </ApprovalCard>
     </li>
   );
 }
@@ -104,22 +100,22 @@ export function ListViewTabs({ view, onChange, count }: { view: ListView; onChan
       ),
     },
   ];
-  return <Tabs aria-label="Chat list view" items={items} value={view} onChange={onChange} className="px-0" />;
+  return <Tabs aria-label="Chat list view" items={items} value={view} onChange={onChange} className="-mx-1" />;
 }
 
 /** Every question waiting on the user, across chats and external agents, oldest first. */
 export default function NeedsYouView({ questions }: { questions: readonly Question[] }) {
   return (
-    <div data-cv-needs-you="" className="min-h-0 flex-1 overflow-y-auto px-2 pt-3">
+    <ScrollArea data-cv-needs-you="">
       {questions.length === 0 ? (
-        <EmptyState compact title="Nothing is waiting for you" />
+        <EmptyState compact flush title="Nothing is waiting for you" className="mt-2" />
       ) : (
-        <ul aria-label="Waiting questions" className="flex flex-col gap-2 pb-2">
+        <ul aria-label="Waiting questions" className="space-y-2 pt-3">
           {questions.map((q) => (
             <WaitingQuestion key={q.request_id} question={q} />
           ))}
         </ul>
       )}
-    </div>
+    </ScrollArea>
   );
 }

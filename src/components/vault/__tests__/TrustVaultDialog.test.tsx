@@ -64,6 +64,9 @@ describe("the trust dialog", () => {
       fireEvent.click(screen.getByRole("button", { name: "Trust this vault" }));
     });
     expect(dialog()!.textContent).toContain("That password didn't work.");
+    const field = screen.getByLabelText("Master password for Clients");
+    expect(field).toHaveAccessibleDescription("That password didn't work.");
+    expect(field).toHaveFocus();
     expect(useTrustStore.getState().asking).not.toBeNull();
     expect(useTrustStore.getState().trusted).toEqual([]);
     expect(toastSuccess).not.toHaveBeenCalled();

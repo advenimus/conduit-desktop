@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Checkbox, SECTION_LABEL_CLASS, Spinner } from "../ui";
+import { BusyState, ListRow } from "@conduit/design-system";
+import { titleWhenCut } from "../../lib/cutTitle";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -9,6 +10,7 @@ import type { SnapshotSummary, SyncRegKey, SyncRowKey, UndoPreview } from "../..
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { LoadFailed } from "./RecentlyDeletedPanel";
 import { deviceNameOr, plural } from "./sync-copy";
+import TitledList from "./TitledList";
 
 /** "MacBook deleted 42 items." */
 export function massChangeTitle(s: SnapshotSummary): string {
@@ -106,42 +108,42 @@ export default function MassChangeNotice({ noticeId }: { noticeId: string }) {
         </>
       }
     >
-      {loaded === undefined && <Spinner text="Loading..." />}
+      {loaded === undefined && <BusyState text="Loading..." />}
       {loaded === null && loadFailed && <LoadFailed what="this change" onRetry={() => setAttempt((n) => n + 1)} />}
       {loaded === null && !loadFailed && <p>The saved copy for this change is no longer available, so it can't be undone here.</p>}
       {loaded && (
         <>
           <p>Undo only changes what you select. Nothing else changes.</p>
-          {loaded.preview.rows.length > 0 && <p className={SECTION_LABEL_CLASS}>Deleted items</p>}
-          <div className="max-h-48 overflow-y-auto">
-            {loaded.preview.rows.map((r) => (
-              <Checkbox
-                key={rowKeyString(r.row)}
-                disabled={!r.stillDeleted}
-                checked={rows.has(rowKeyString(r.row))}
-                onChange={() => setRows(flip(rows, rowKeyString(r.row)))}
-                className="w-full py-1"
-              >
-                <span data-cv-row-title="" className="text-ink">{r.title}</span>
-                {!r.stillDeleted && <span className="text-ink-muted"> (already back)</span>}
-              </Checkbox>
-            ))}
-          </div>
-          {loaded.preview.fields.length > 0 && <p className={SECTION_LABEL_CLASS}>Changed fields (optional)</p>}
-          <div className="max-h-40 overflow-y-auto">
-            {loaded.preview.fields.map((f) => (
-              <Checkbox
-                key={regKeyString(f.key)}
-                disabled={!f.stillMerged}
-                checked={fields.has(regKeyString(f.key))}
-                onChange={() => setFields(flip(fields, regKeyString(f.key)))}
-                className="w-full py-1"
-              >
-                <span data-cv-row-title="" className="text-ink">{f.label}</span>
-                {!f.stillMerged && <span className="text-ink-muted"> (changed again since)</span>}
-              </Checkbox>
-            ))}
-          </div>
+          {loaded.preview.rows.length > 0 && (
+            <TitledList title="Deleted items">
+              {loaded.preview.rows.map((r) => (
+                <ListRow
+                  key={rowKeyString(r.row)}
+                  disabled={!r.stillDeleted}
+                  checked={rows.has(rowKeyString(r.row))}
+                  onCheckedChange={() => setRows(flip(rows, rowKeyString(r.row)))}
+                  meta={!r.stillDeleted ? "(already back)" : undefined}
+                >
+                  <span data-cv-row-title="" className="block truncate text-ink" onPointerEnter={titleWhenCut}>{r.title}</span>
+                </ListRow>
+              ))}
+            </TitledList>
+          )}
+          {loaded.preview.fields.length > 0 && (
+            <TitledList title="Changed fields (optional)">
+              {loaded.preview.fields.map((f) => (
+                <ListRow
+                  key={regKeyString(f.key)}
+                  disabled={!f.stillMerged}
+                  checked={fields.has(regKeyString(f.key))}
+                  onCheckedChange={() => setFields(flip(fields, regKeyString(f.key)))}
+                  meta={!f.stillMerged ? "(changed again since)" : undefined}
+                >
+                  <span data-cv-row-title="" className="block truncate text-ink" onPointerEnter={titleWhenCut}>{f.label}</span>
+                </ListRow>
+              ))}
+            </TitledList>
+          )}
         </>
       )}
     </SyncDialogFrame>

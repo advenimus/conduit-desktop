@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
-import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "../ui";
+import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "@conduit/design-system";
 
 interface CloudRestoreDialogProps {
   onRestore: () => void;
@@ -43,31 +43,33 @@ export default function CloudRestoreDialog({
         </>
       }
     >
-      <p>Enter the master password of the vault backup saved in your account.</p>
+      <div className="space-y-4">
+        <p>Enter the master password of the vault backup saved in your account.</p>
 
-      <FormField label="Master password">
-        <TextInput
-          type={showPassword ? "text" : "password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Enter your master password"
-          autoFocus
-          trailing={
-            <IconButton
-              size="sm"
-              icon={showPassword ? "eyeOff" : "eye"}
-              label={showPassword ? "Hide password" : "Show password"}
-              onClick={() => setShowPassword(!showPassword)}
-            />
-          }
-        />
-      </FormField>
+        <FormField label="Master password">
+          <TextInput
+            type={showPassword ? "text" : "password"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter your master password"
+            autoFocus
+            trailing={
+              <IconButton
+                size="sm"
+                icon={showPassword ? "eyeOff" : "eye"}
+                label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword(!showPassword)}
+              />
+            }
+          />
+        </FormField>
 
-      {error && (
-        <Callout tone="danger" size="sm">
-          {error}
-        </Callout>
-      )}
+        {error && (
+          <Callout tone="danger" size="sm">
+            {error}
+          </Callout>
+        )}
+      </div>
     </Dialog>
   );
 }

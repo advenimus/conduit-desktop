@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { RDP_GATEWAY_DEFAULT_PORT, type RdGatewayConfig, type RdpGatewayTransport } from "../../../lib/rdpGateway";
 import Field from "../Field";
 import { GATEWAY_TRANSPORT_OPTIONS, describeGatewayUsage, splitGatewayHostInput } from "../gatewayForm";
-import { Button, Checkbox, FormField, Select, TextInput, HINT_CLASS } from "../../ui";
+import { Button, Checkbox, FormField, Select, TextInput, HINT_CLASS } from "@conduit/design-system";
 import { useFieldError } from "../useFieldError";
 
 
@@ -54,7 +54,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
             placeholder="gateway.example.com"
           />
         </FormField>
-        <Field label="Port" className="w-28">
+        <Field label="Port" className="w-24">
           <TextInput
             type="number"
             min={1}
@@ -81,6 +81,8 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
           icon={showAdvanced ? "chevronDown" : "chevronRight"}
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((v) => !v)}
+          // A quiet button has its own inset: pulled back, the drawing starts on the fields' edge.
+          className="-ml-1.5"
         >
           Advanced
         </Button>

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useLayoutStore, type LayoutNode, type LayoutBranch } from "../../stores/layoutStore";
 import Pane from "./Pane";
@@ -22,6 +22,29 @@ export function childEdges(direction: LayoutBranch["direction"], edges: PaneEdge
   return direction === "horizontal"
     ? [{ ...edges, right: false }, { ...edges, left: false }]
     : [edges, { ...edges, top: false }];
+}
+
+/** The split library gives the keyboard to the line that is dragged. A drag is no reason to take it from a terminal, so it goes back. */
+function useKeepFocusWhileDragging(sashRef: RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    let before: Element | null = null;
+    // The library moves the focus on the document, on the way down: this runs before that, and giveBack after it.
+    const remember = () => {
+      before = document.activeElement;
+    };
+    const giveBack = () => {
+      const sash = sashRef.current;
+      if (!sash || document.activeElement !== sash || before === sash) return;
+      sash.blur();
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+    };
+    window.addEventListener("pointerdown", remember, true);
+    window.addEventListener("pointerdown", giveBack);
+    return () => {
+      window.removeEventListener("pointerdown", remember, true);
+      window.removeEventListener("pointerdown", giveBack);
+    };
+  }, [sashRef]);
 }
 
 interface LayoutRendererProps {
@@ -54,6 +77,9 @@ function BranchRenderer({ node, rightSlot, edges }: { node: LayoutBranch; rightS
     [node.id, childId0, childId1],
   );
 
+  const sashRef = useRef<HTMLDivElement>(null);
+  useKeepFocusWhileDragging(sashRef);
+
   const [edges0, edges1] = childEdges(node.direction, edges);
 
   return (
@@ -66,6 +92,7 @@ function BranchRenderer({ node, rightSlot, edges }: { node: LayoutBranch; rightS
         <LayoutRenderer node={node.children[0]} rightSlot={rightSlot} edges={edges0} />
       </Panel>
       <Separator
+        elementRef={sashRef}
         className={`cv-split-sash ${node.direction === "horizontal" ? "w-1" : "h-1"}`}
         data-orientation={sashOrientation(node.direction)}
       />

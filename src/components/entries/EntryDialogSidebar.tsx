@@ -2,7 +2,7 @@ import type { EntryType } from "../../types/entry";
 import type { CredentialType } from "../../types/credential";
 import type { EntryTabId } from "./entryDialogTabs";
 import { getTabCategories } from "./entryDialogTabs";
-import { NavList, type NavEntry } from "../ui";
+import { NavList, type NavEntry } from "@conduit/design-system";
 
 interface EntryDialogSidebarProps {
   entryType: EntryType;
@@ -21,7 +21,7 @@ export default function EntryDialogSidebar({ entryType, activeTab, onTabChange, 
   ]);
 
   return (
-    <div className="flex w-44 shrink-0 flex-col border-r border-divider">
+    <div className="flex w-44 shrink-0 flex-col border-r border-hairline">
       <NavList
         items={items}
         value={activeTab}

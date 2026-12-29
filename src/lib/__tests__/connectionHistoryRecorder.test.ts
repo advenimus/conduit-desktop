@@ -82,6 +82,26 @@ function setup(): FakeSource {
 }
 
 describe("connection history recorder", () => {
+  it("records a session in its entry's own vault, also when it connects again", async () => {
+    const src = setup();
+    src.set([session("s1", "connected", { vaultId: "lab" })]);
+    src.set([session("s1", "connecting", { vaultId: "lab" })]);
+    await flush();
+    expect(api.historyStart.mock.calls).toEqual([
+      [{ entryId: "e1", protocol: "ssh" }, "lab"],
+      [{ entryId: "e1", protocol: "ssh" }, "lab"],
+    ]);
+  });
+
+  it("does not take the same entry id in another vault for a session that got its real id", async () => {
+    const src = setup();
+    src.set([session("a", "connected", { vaultId: "work" })]);
+    src.set([session("b", "connected", { vaultId: "lab" })]);
+    await flush();
+    expect(api.historyStart.mock.calls.map(([, vaultId]) => vaultId)).toEqual(["work", "lab"]);
+    expect(ends).toEqual([{ id: "row-1", outcome: "closed" }]);
+  });
+
   it("rule 2 and 5: starts on connecting and ends failed when it never connected", async () => {
     const src = setup();
     src.set([session("e1", "connecting")]);

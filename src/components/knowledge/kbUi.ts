@@ -1,4 +1,4 @@
-import type { SemanticIconName } from "../../lib/icons/types";
+import type { SemanticIconName } from "@conduit/design-system/icons";
 import { readKb, type KbKind, type KbMeta } from "../../lib/kb";
 import type { EntryMeta } from "../../types/entry";
 import { useEntryStore } from "../../stores/entryStore";

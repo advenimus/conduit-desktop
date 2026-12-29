@@ -1,4 +1,4 @@
-import { Button, Dialog, type DialogLayer } from "../ui";
+import { Button, Dialog, type DialogLayer } from "@conduit/design-system";
 
 interface ConfirmDialogProps {
   title: string;
@@ -7,7 +7,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: "danger" | "default";
   layer?: DialogLayer;
-  /** Off by default: Escape is swallowed and the confirm stays open (spec 3.12.1). */
+  /** Off by default: Escape is swallowed and the confirm stays open. */
   closeOnEscape?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -44,7 +44,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink-secondary">{message}</p>
+      <p className="wrap-break-word">{message}</p>
     </Dialog>
   );
 }

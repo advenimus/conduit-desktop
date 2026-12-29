@@ -42,7 +42,7 @@ export default function NeedsYouNotices() {
     const offAsked = listenSync<Question>(QUESTION_ASKED_EVENT, ({ payload: question }) => {
       const chat = question.chat;
       if (!chat || !noticeWanted(question, shownChatId()) || shown.has(question.request_id)) return;
-      const id = toast.warning(`${askerLabel(question)} needs you`, {
+      const id = toast.waiting(`${askerLabel(question)} needs you`, {
         message: titleOf(question),
         persistent: true,
         actions: actionsFor(question, chat.id),

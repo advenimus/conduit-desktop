@@ -1,4 +1,4 @@
-import { CountBadge } from "../ui";
+import { CountBadge } from "@conduit/design-system";
 import { useNeedsYouStore } from "../../stores/needsYouStore";
 
 const MAX_SHOWN = 9;

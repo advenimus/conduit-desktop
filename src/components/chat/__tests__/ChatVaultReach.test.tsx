@@ -67,6 +67,15 @@ describe("which vaults a chat can reach", () => {
     expect(picker()).toBeNull();
   });
 
+  it("says that its button opens a dialog, and names that dialog", () => {
+    render(<ChatView />);
+    const button = screen.getByRole("button", { name: /^Can reach:/ });
+    expect(button).toHaveAttribute("aria-haspopup", "dialog");
+    openReach();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog", { name: "Can reach" })).toContainElement(picker());
+  });
+
   it("reaches all open vaults by default, and says that includes vaults opened later", async () => {
     render(<ChatView />);
     expect(reachChips()).toEqual(["All open vaults"]);

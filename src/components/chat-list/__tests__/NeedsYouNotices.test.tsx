@@ -12,7 +12,7 @@ vi.mock("../../../lib/electron", () => ({
     return () => listeners.get(channel)?.delete(handler);
   }),
 }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn((_title: string, _options?: unknown) => "toast-1"), dismiss: vi.fn() }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), waiting: vi.fn((_title: string, _options?: unknown) => "toast-1"), dismiss: vi.fn() }));
 vi.mock("../../common/Toast", () => ({ toast }));
 
 import NeedsYouNotices from "../NeedsYouNotices";
@@ -51,7 +51,7 @@ function emit(channel: string, payload: unknown) {
 const ask = (q: unknown) => emit("mcp:approval_request", q);
 
 type Action = { label: string; variant?: string; onClick: () => void };
-const shownActions = (): Action[] => (toast.warning.mock.calls[toast.warning.mock.calls.length - 1][1] as { actions: Action[] }).actions;
+const shownActions = (): Action[] => (toast.waiting.mock.calls[toast.waiting.mock.calls.length - 1][1] as { actions: Action[] }).actions;
 
 function showChatTab(chatId: string | null) {
   useChatStore.setState({ chatId });
@@ -76,7 +76,7 @@ describe("an in-app notice when an agent needs the user", () => {
     showChatTab("c2");
     render(<NeedsYouNotices />);
     ask(RUN);
-    expect(toast.warning).toHaveBeenCalledWith("Check the disks needs you", expect.objectContaining({ message: "Run a command on web-01?", persistent: true }));
+    expect(toast.waiting).toHaveBeenCalledWith("Check the disks needs you", expect.objectContaining({ message: "Run a command on web-01?", persistent: true }));
     expect(shownActions().map((a) => a.label)).toEqual(["Allow once", "Deny", "Open chat"]);
     shownActions()[0].onClick();
     expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q-run", choice: "once" });
@@ -99,7 +99,7 @@ describe("an in-app notice when an agent needs the user", () => {
     showChatTab("c1");
     render(<NeedsYouNotices />);
     ask(RUN);
-    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.waiting).not.toHaveBeenCalled();
   });
 
   it("shows when the asking chat is open but another tab is in front", () => {
@@ -107,13 +107,13 @@ describe("an in-app notice when an agent needs the user", () => {
     useLayoutStore.getState().setActiveSessionInPane(getAllLeaves(useLayoutStore.getState().root)[0].id, "some-ssh-session");
     render(<NeedsYouNotices />);
     ask(RUN);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.waiting).toHaveBeenCalledTimes(1);
   });
 
   it("does not show for an external agent's question, which pops up over the window", () => {
     render(<NeedsYouNotices />);
     ask({ ...RUN, chat: null, self_declared: true });
-    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.waiting).not.toHaveBeenCalled();
   });
 
   it("goes away when the question is answered anywhere", () => {
@@ -126,6 +126,6 @@ describe("an in-app notice when an agent needs the user", () => {
   it("does not notify again for questions that were already waiting when the window opened", () => {
     invoke.mockImplementation(async (channel: string) => (channel === "approval_list_pending" ? [RUN] : true));
     render(<NeedsYouNotices />);
-    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.waiting).not.toHaveBeenCalled();
   });
 });

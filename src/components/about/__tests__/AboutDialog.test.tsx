@@ -24,7 +24,7 @@ async function mount() {
 }
 
 describe("AboutDialog", () => {
-  it("shows the same texts and the website link, and no licenses view (spec 5.9)", async () => {
+  it("shows the same texts and the website link, and no licenses view", async () => {
     await mount();
     const panel = topPanel();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Conduit");

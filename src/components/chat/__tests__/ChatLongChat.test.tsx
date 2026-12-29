@@ -124,6 +124,13 @@ describe("a long chat", () => {
     expect(inView()).toContain("check 544");
   });
 
+  it("spaces its rows without neighbor rules, which restyle the whole chat each time older rows come in", () => {
+    open(chat([said(0), reply("m1", calls(60))]));
+    const boxes = [...document.querySelectorAll("[data-cv-chat-transcript], [data-cv-chat-agent]")];
+    expect(boxes.length).toBeGreaterThan(1);
+    for (const box of boxes) expect(box.className.split(" ").filter((c) => /^\[&.*[+~]/.test(c))).toEqual([]);
+  });
+
   it("draws only the newest part of a chat whose messages come all at once, as when it opens on a waiting question", () => {
     const { show } = open(chat([]));
     show(chat([said(0), reply("m1", calls(600))]));

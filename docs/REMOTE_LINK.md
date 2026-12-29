@@ -1060,8 +1060,9 @@ plain rows; nothing breaks.
 ## Chat icons
 
 The phone and the desktop draw each chat concept with the same shape, and no two concepts share one.
-The desktop column is the semantic icon name in `src/lib/icons/types.ts`, which every one of the six
-icon packs draws in its own style (the shape named is Lucide's, the default pack). The phone column is
+The desktop column is the semantic icon name in `design-system/icons/types.ts`, which every one of the six
+icon packs draws in its own style. Phosphor is the default pack; the shape named in brackets is Lucide's,
+which people can still pick. The phone column is
 the SF Symbol, kept in `ConduitiOS/Features/Chats/ChatIcons.swift` (`ChatIcon`). Colours and sizes stay
 each platform's own, and the phone may use a symbol's `.fill` form where its lists draw filled marks;
 neither side adds a circle or badge the other lacks, except that the phone's Send and Stop draw the
@@ -1088,7 +1089,7 @@ either app ships it. A dash means that side has no such control.
 | Copy | `copy` | `copy`: `doc.on.doc` | A message, a reply, a code block |
 | More, message menu | `ellipsis` | `more`: `ellipsis` | |
 | Picture | `photo` | `picture`: `photo` | |
-| Pictures can show secrets | `shieldLock` | `picturesShowSecrets`: `lock.shield` | |
+| Pictures can show secrets | `shield` | `picturesShowSecrets`: `lock.shield` | The desktop's shield is plain, so the note does not read as the vault mark |
 | Show, hide | `eye`, `eyeOff` | `show`, `hide`: `eye`, `eye.slash` | |
 | Terminal session | `terminal` (SquareTerminal) | `terminal`: `apple.terminal` | |
 | Remote desktop session | `desktop` (Monitor) | `remoteDesktop`: `display` | RDP and VNC |
@@ -1096,11 +1097,11 @@ either app ships it. A dash means that side has no such control.
 | Agent is using a session | - | - | The words, after the green state dot on the desktop |
 | You have control | `keyboard` | - | The phone cannot take over |
 | Question | `hand`, warning colour | `question`: `exclamationmark.shield`, attention colour | |
-| Question: always asks | `hand`, danger colour | `question`, red | The shield with a lock is the vault mark, so it is not used here |
+| Question: always asks | `hand`, danger colour | `question`, red | The vault mark is not used here |
 | Question: show a secret | `eye` | `reveal`: `eye` | Wins over the two rows above |
 | Allow once, always-ask action | - | `faceid` or `touchid` | The phone's biometry (`DeviceBiometry.symbol`) |
 | Approval mode | - | `approvalMode`: `checkmark.shield` | The desktop's message box names the mode, as a tag when it is not Ask for changes. The phone's mode list adds `hand.raised` (Ask), `eye` (Ask for changes), `bolt.shield` (Full auto) |
-| Can reach | `shieldLock` | `vault`: `lock.shield` | The app's vault mark on both |
+| Can reach | `shieldLock` | `vault`: `lock.shield` | The app's vault mark on both. Phosphor draws it as a safe, Lucide and the phone as a shield with a lock |
 | Memory off | `eyeOff` | - | |
 | Picker opens | `chevronDown` | `picker`: `chevron.down` | |
 | Send | `arrowUp` | `send`: `arrow.up.circle.fill` | |

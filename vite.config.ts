@@ -4,10 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { injectBootScript, loadBootScript } from "./src/lib/appearance/bootScript.mjs";
 import { applyContentSecurityPolicy } from "./src/lib/csp/contentSecurityPolicy.mjs";
+import { designSystemAlias } from "./scripts/design-system-alias";
 
 const APPEARANCE_DIR = fileURLToPath(new URL("./src/lib/appearance/", import.meta.url));
 
-/** Replaces <!-- conduit:appearance-boot --> in every HTML shell with the pre-paint appearance script (spec 6.2). */
+/** Replaces <!-- conduit:appearance-boot --> in every HTML shell with the pre-paint appearance script. */
 function conduitAppearanceBoot(): Plugin {
   return {
     name: "conduit-appearance-boot",
@@ -39,6 +40,7 @@ function conduitContentSecurityPolicy(): Plugin {
 
 export default defineConfig({
   plugins: [react(), conduitAppearanceBoot(), conduitContentSecurityPolicy()],
+  resolve: { alias: designSystemAlias },
   base: './',
   clearScreen: false,
   define: {

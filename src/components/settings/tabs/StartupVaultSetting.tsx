@@ -9,7 +9,7 @@ import { errorText } from "../../../lib/errorText";
 import { useUsesTeamVaults } from "../../../hooks/useUsesTeamVaults";
 import { toast } from "../../common/Toast";
 import ConfirmDialog from "../../common/ConfirmDialog";
-import { Button, Select, SettingsRow } from "../../ui";
+import { Button, Select, SettingsRow } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 
 interface StartupVaultSettingProps {
@@ -103,6 +103,7 @@ export default function StartupVaultSetting({ onOpenSecurity }: StartupVaultSett
         <Button variant="link" size="sm" onClick={onOpenSecurity}>
           Security
         </Button>
+        .
       </>
     ) : (list ?? []).some((v) => v.kind === "team") ? (
       "Team vaults open without a password on this computer."

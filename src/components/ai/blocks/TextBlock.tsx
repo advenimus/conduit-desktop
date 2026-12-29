@@ -1,10 +1,38 @@
 import { Fragment, memo, type ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { cx } from "@conduit/design-system";
 import MarkdownImage from "../../markdown/MarkdownImage";
 import CodeBlockCopy from "../../chat/CodeBlockCopy";
-import { INLINE_CODE_CLASSES } from "../../markdown/inlineCodeClasses";
+import { useArrival } from "../../chat/useArrival";
 import { markdownPieces } from "./markdownPieces";
+
+/** A cell this short, such as a server's name or "96 days", is read as one word. */
+const SHORT_CELL = 24;
+
+interface Written {
+  value?: string;
+  children?: readonly Written[];
+}
+
+const textOf = (node: Written): string => (node.value ?? "") + (node.children ?? []).map(textOf).join("");
+
+/**
+ * A short cell stays on one line, and a long one keeps room for a few words. Numbers line up; in a name the wide digits
+ * would pull "web-01" apart.
+ */
+function cellLook(node: unknown): string {
+  const text = textOf((node ?? {}) as Written).trim();
+  return cx(text.length <= SHORT_CELL ? "whitespace-nowrap" : "min-w-40", /^\W*\d/.test(text) && "tabular-nums");
+}
+
+function HeadCell({ node, ...rest }: ComponentPropsWithoutRef<"th"> & { node?: unknown }) {
+  return <th {...rest} className={cellLook(node)} />;
+}
+
+function Cell({ node, ...rest }: ComponentPropsWithoutRef<"td"> & { node?: unknown }) {
+  return <td {...rest} className={cellLook(node)} />;
+}
 
 /** A wide table scrolls sideways in its own box; its cells break at spaces, not inside words. */
 function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
@@ -15,39 +43,26 @@ function ScrollingTable({ node: _node, ...rest }: ComponentPropsWithoutRef<"tabl
   );
 }
 
-const components = { img: MarkdownImage, pre: CodeBlockCopy, table: ScrollingTable };
+const components = { img: MarkdownImage, pre: CodeBlockCopy, table: ScrollingTable, th: HeadCell, td: Cell };
 const REMARK_PLUGINS = [remarkGfm];
 
-// Prose at the body size (13/20), on the app's own ink, with headings kept to the heading step.
-const PROSE_CLASSES = [
-  "prose prose-sm dark:prose-invert max-w-none text-body",
-  "prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-table:my-3",
-  "prose-headings:mt-4 prose-headings:mb-2 prose-headings:font-semibold prose-headings:text-ink",
-  "prose-h1:text-heading prose-h2:text-heading prose-h3:text-body prose-h4:text-body",
-  "prose-a:text-link prose-a:no-underline hover:prose-a:underline prose-li:marker:text-ink-muted",
-  "prose-blockquote:border-divider prose-blockquote:font-normal prose-blockquote:not-italic prose-hr:border-divider",
-  "prose-table:text-body prose-th:text-ink prose-td:text-ink-secondary prose-code:text-meta",
-  "prose-thead:border-divider prose-tr:border-divider prose-th:border-divider prose-td:border-divider",
-  INLINE_CODE_CLASSES,
-].join(" ");
-
-const TONES = {
-  normal: "text-ink prose-strong:text-ink",
-  quiet: "text-ink-muted prose-strong:text-ink-secondary",
-} as const;
+// Everything inside is drawn by styles/components/prose.css. The first and last piece take no margin, also a table or a code block with one of its own.
+const PROSE_CLASSES = "cv-prose min-w-0 text-body wrap-anywhere [&>:first-child]:mt-0 [&>:last-child]:mb-0";
 
 const Piece = memo(function Piece({ text }: { text: string }) {
   return <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>{text}</ReactMarkdown>;
 });
 
 /**
- * Markdown from the agent; `quiet` draws it muted, for thinking. While its text arrives only the last piece is
- * parsed again. The pieces sit side by side with a line break between, the same HTML as the text parsed whole.
+ * Markdown from the agent; `quiet` draws it muted, for thinking, and `arrives` lets it rise into place as it is
+ * first drawn. While its text comes in only the last piece is parsed again. The pieces sit side by side with a line
+ * break between, the same HTML as the text parsed whole.
  */
-export default memo(function TextBlock({ content, quiet = false, className = "" }: { content: string; quiet?: boolean; className?: string }) {
+export default memo(function TextBlock({ content, quiet = false, arrives = false }: { content: string; quiet?: boolean; arrives?: boolean }) {
+  const arrival = useArrival(arrives);
   if (!content.trim()) return null;
   return (
-    <div className={`${PROSE_CLASSES} ${TONES[quiet ? "quiet" : "normal"]} min-w-0 wrap-anywhere ${className}`}>
+    <div data-quiet={quiet ? "" : undefined} className={cx(PROSE_CLASSES, quiet ? "text-ink-muted" : "text-ink", arrival.className)} onAnimationEnd={arrival.onAnimationEnd}>
       {markdownPieces(content).map((text, i) => (
         <Fragment key={i}>
           {i > 0 && "\n"}

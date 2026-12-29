@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
-import { Button, EmptyState, IconSlot, SearchInput, SectionHeader, cx } from "../ui";
-import { COLOR_TRANSITION } from "../ui/cx";
+import { Button, EmptyState, IconSlot, ListRow, ScrollArea, SearchInput } from "@conduit/design-system";
 import { useAuthStore } from "../../stores/authStore";
 import { listenForChatListChanges, useChatListStore } from "../../stores/chatListStore";
 import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
@@ -17,6 +16,7 @@ import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { sessionsByChat, type SessionsByChat } from "../../lib/chatSessions";
 import { ChatSessionRows, OpenSessionsGroup } from "./ChatSessionRows";
 import { sessionsMatching } from "./sessionSearch";
+import { GroupHeading } from "./GroupHeading";
 import { useSessionStore, type Session } from "../../stores/sessionStore";
 import type { OpenSession } from "../../stores/openSessionsStore";
 import { useNeedsYouFeed, useNeedsYouStore } from "../../stores/needsYouStore";
@@ -66,7 +66,7 @@ function Group({ group, openId, today, actions, query, sessions }: {
 }) {
   return (
     <section data-cv-chat-group={group.id} aria-label={group.label}>
-      <SectionHeader title={group.label} spacing="none" className="px-2 pt-3" />
+      <GroupHeading title={group.label} count={group.chats.length} />
       {group.chats.map((entry) => (
         <Fragment key={entry.id}>
           <ChatRow entry={entry} open={entry.id === openId} today={today} actions={actions} query={query} />
@@ -86,23 +86,29 @@ function FootToggle({ icon, label, count, open, selected = false, onToggle, ref,
   /** Shown as the place the user is in: the Scheduled view is open. */
   selected?: boolean;
   onToggle: () => void;
-  ref?: Ref<HTMLButtonElement>;
+  ref?: Ref<HTMLElement>;
 } & Record<`aria-${string}` | `data-${string}`, string | undefined>) {
   return (
-    <button
+    <ListRow
       ref={ref}
-      type="button"
+      selected={selected}
       aria-expanded={open}
       onClick={onToggle}
-      className={cx("flex h-row w-full items-center gap-2 rounded-md px-2 text-body", COLOR_TRANSITION, selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover", open && "text-ink")}
-      {...(selected ? { "data-selected": "" } : {})}
+      leading={
+        <span className="flex w-chip shrink-0 items-center justify-center text-ink-muted">
+          <IconSlot icon={icon} size={16} />
+        </span>
+      }
+      meta={
+        <>
+          {count > 0 && <span>{count}</span>}
+          <IconSlot icon={open ? "chevronDown" : "chevronRight"} size={12} />
+        </>
+      }
       {...rest}
     >
-      <IconSlot icon={icon} size={16} className="text-ink-muted" />
-      <span className="flex-1 text-left">{label}</span>
-      {count > 0 && <span className="tabular-nums text-meta text-ink-muted">{count}</span>}
-      <IconSlot icon={open ? "chevronDown" : "chevronRight"} size={12} className="text-ink-muted" />
-    </button>
+      {open ? <span className="text-ink">{label}</span> : label}
+    </ListRow>
   );
 }
 
@@ -113,7 +119,7 @@ function FootToggle({ icon, label, count, open, selected = false, onToggle, ref,
 function useScheduledView(viewId: string) {
   const open = useChatListUiStore((s) => s.showScheduled);
   const [shown, setShown] = useState(open);
-  const row = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLElement>(null);
   const wasOpen = useRef(open);
   if (open && !shown) setShown(true);
   useLayoutEffect(() => {
@@ -205,7 +211,8 @@ export default function ChatList() {
 
   return (
     <div data-cv-chat-list="" className="flex min-h-0 flex-1 flex-col">
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* Cuts off the Scheduled view while it slides, 4px above the list, so the focus ring of New chat stays whole. */}
+      <div className="relative -mt-1 flex min-h-0 flex-1 flex-col overflow-hidden pt-1">
         <div inert={scheduledView.open} aria-hidden={scheduledView.open ? true : undefined} className="flex min-h-0 flex-1 flex-col">
           <div data-cv-chat-list-head="" className="flex shrink-0 flex-col gap-2 px-3">
             <Button
@@ -223,13 +230,15 @@ export default function ChatList() {
             <ListViewTabs view={view} onChange={setView} count={questions.length} />
           </div>
           {view === "needs_you" && <NeedsYouView questions={questions} />}
-          <div hidden={view !== "all"} className="min-h-0 flex-1 overflow-y-auto px-1">
-            <OpenSessionsGroup sessions={otherSessions} />
-            {shownGroups.map((group) => (
-              <Group key={group.id} group={group} openId={openId} today={today} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
-            ))}
-            {searching && entries.length === 0 && otherSessions.length === 0 && <EmptyState compact title="No chats or sessions match" className="pt-3" />}
-            {!searching && entries.length === 0 && <EmptyState compact title="No chats yet" className="pt-3" />}
+          <div hidden={view !== "all"} className={view === "all" ? "flex min-h-0 flex-1 flex-col" : undefined}>
+            <ScrollArea inset="rows">
+              <OpenSessionsGroup sessions={otherSessions} />
+              {shownGroups.map((group) => (
+                <Group key={group.id} group={group} openId={openId} today={today} actions={actions} query={searching ? query : null} sessions={sessions.byChat} />
+              ))}
+              {searching && entries.length === 0 && otherSessions.length === 0 && <EmptyState compact title="No chats or sessions match" className="mt-2" />}
+              {!searching && entries.length === 0 && <EmptyState compact title="No chats yet" className="mt-2" />}
+            </ScrollArea>
           </div>
         </div>
         {scheduledView.shown && (
@@ -242,7 +251,8 @@ export default function ChatList() {
           />
         )}
       </div>
-      <div className="shrink-0 px-1 py-1">
+      {/* On the right the list's edge, which leaves room for its scroll bar. */}
+      <div className="shrink-0 border-t border-hairline py-1 pr-2 pl-1">
         <FootToggle
           ref={scheduledView.row}
           icon="calendar"

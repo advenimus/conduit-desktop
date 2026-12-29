@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  BUILT_IN_TERMINAL_FONT,
   MAX_FONT_FAMILY_LENGTH,
   TERMINAL_FONT_FALLBACK,
   buildTerminalFontStack,
@@ -50,7 +53,7 @@ describe("buildTerminalFontStack", () => {
   it("uses only the built-in fonts when nothing (or something unsafe) is set", () => {
     expect(buildTerminalFontStack("")).toBe(TERMINAL_FONT_FALLBACK);
     expect(buildTerminalFontStack('a", b')).toBe(TERMINAL_FONT_FALLBACK);
-    expect(TERMINAL_FONT_FALLBACK).toBe('Menlo, Monaco, Consolas, "Courier New", monospace');
+    expect(TERMINAL_FONT_FALLBACK).toBe('"JetBrains Mono", Menlo, Monaco, Consolas, "Courier New", monospace');
   });
 });
 
@@ -122,6 +125,71 @@ describe("listInstalledFontFamilies", () => {
       throw denied;
     });
     await expect(listInstalledFontFamilies()).rejects.toBe(denied);
+  });
+});
+
+describe("the font that comes with the app", () => {
+  const SYSTEM_FONTS = 'Menlo, Monaco, Consolas, "Courier New", monospace';
+  const original = Object.getOwnPropertyDescriptor(document, "fonts");
+  let font: typeof import("../terminalFont");
+
+  // The module remembers that the font is loaded, as the page does.
+  beforeEach(async () => {
+    vi.resetModules();
+    font = await import("../terminalFont");
+  });
+  afterEach(() => {
+    if (original) Object.defineProperty(document, "fonts", original);
+    else delete (document as { fonts?: unknown }).fonts;
+    vi.restoreAllMocks();
+  });
+
+  function stubFonts(load: (font: string) => Promise<unknown[]>) {
+    const spy = vi.fn(load);
+    Object.defineProperty(document, "fonts", { value: { load: spy }, configurable: true });
+    return spy;
+  }
+
+  it("has a file for each style a terminal draws, so bold is never a thickened regular", async () => {
+    const css = fs.readFileSync(path.resolve(__dirname, "../../../design-system/fonts/fonts.css"), "utf8");
+    const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => body).filter((body) => body.includes(`"${BUILT_IN_TERMINAL_FONT}"`));
+    const has = (weight: number, style: string) => faces.some((face) => face.includes(`font-weight: ${weight};`) && face.includes(`font-style: ${style};`));
+    for (const weight of [400, 700]) for (const style of ["normal", "italic"]) expect(has(weight, style), `${weight} ${style}`).toBe(true);
+  });
+
+  it("loads regular, bold, italic and bold italic once, however many terminals ask", async () => {
+    const load = stubFonts(async () => [{}]);
+    await Promise.all([font.loadBuiltInTerminalFont(), font.loadBuiltInTerminalFont()]);
+    await font.loadBuiltInTerminalFont();
+    expect(load.mock.calls.map(([asked]) => asked)).toEqual(['14px "JetBrains Mono"', 'bold 14px "JetBrains Mono"', 'italic 14px "JetBrains Mono"', 'italic bold 14px "JetBrains Mono"']);
+  });
+
+  it("stays out of the font list until every style is there", async () => {
+    let arrive = () => {};
+    const bold = new Promise<unknown[]>((resolve) => (arrive = () => resolve([{}])));
+    stubFonts((asked) => (asked.startsWith("bold") ? bold : Promise.resolve([{}])));
+    const loading = font.loadBuiltInTerminalFont();
+    await Promise.resolve();
+    expect(font.buildTerminalFontStack("")).toBe(SYSTEM_FONTS);
+    expect(font.buildTerminalFontStack("Maple Mono NF")).toBe(`"Maple Mono NF", ${SYSTEM_FONTS}`);
+    arrive();
+    await loading;
+    expect(font.buildTerminalFontStack("")).toBe(TERMINAL_FONT_FALLBACK);
+    expect(font.buildTerminalFontStack("Maple Mono NF")).toBe(`"Maple Mono NF", ${TERMINAL_FONT_FALLBACK}`);
+  });
+
+  it.each([
+    ["the file cannot be read", async () => Promise.reject(new Error("no file"))],
+    ["the page has no such font", async () => []],
+  ])("keeps today's fonts and says why when %s, and tries again for the next terminal", async (_label, broken) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    stubFonts(broken);
+    await font.loadBuiltInTerminalFont();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(font.buildTerminalFontStack("")).toBe(SYSTEM_FONTS);
+    stubFonts(async () => [{}]);
+    await font.loadBuiltInTerminalFont();
+    expect(font.buildTerminalFontStack("")).toBe(TERMINAL_FONT_FALLBACK);
   });
 });
 

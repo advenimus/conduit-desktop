@@ -6,8 +6,8 @@ import { reportOnScreen } from "../../lib/sessionPreview";
 import { useRemoteClipboard } from "../../hooks/useRemoteClipboard";
 import { wheelNotches, type WheelTotals } from "../../lib/vncWheel";
 import type { ConnectionStatus } from "../../stores/sessionStore";
-import { Button } from "../ui";
-import { SessionConnecting, SessionError } from "./SessionStates";
+import ConnectionError from "./ConnectionError";
+import { SessionConnecting } from "./SessionStates";
 
 interface FrameRegion {
   x: number;
@@ -27,6 +27,7 @@ interface VncFramePayload {
 
 interface VncViewProps {
   sessionId: string;
+  entryId?: string;
   isActive?: boolean;
   status?: ConnectionStatus;
   connectionError?: string | null;
@@ -43,7 +44,7 @@ const ignore = () => undefined;
  * draws the frames sent from there and sends the user's keys, pointer and clipboard back. The
  * picture is scaled to fit the pane; the remote screen is never resized.
  */
-export default function VncView({ sessionId, isActive = true, status = "connected", connectionError, onClose }: VncViewProps) {
+export default function VncView({ sessionId, entryId, isActive = true, status = "connected", connectionError, onClose }: VncViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -143,23 +144,17 @@ export default function VncView({ sessionId, isActive = true, status = "connecte
     if (isActive && connected && !isTypingInField()) containerRef.current?.focus();
   }, [isActive, connected]);
 
-  if (status === "connecting") return <SessionConnecting text="Connecting to VNC session..." />;
+  if (status === "connecting") return <SessionConnecting sessionId={sessionId} />;
 
   if (status === "disconnected" || connectionError) {
-    return (
-      <SessionError
-        className="h-full w-full"
-        message={connectionError || "Disconnected"}
-        actions={onClose && <Button onClick={onClose}>Close</Button>}
-      />
-    );
+    return <ConnectionError sessionId={sessionId} entryId={entryId} error={connectionError ?? null} sessionType="vnc" onClose={onClose} />;
   }
 
   return (
     <div
       ref={containerRef}
       data-session-keyboard
-      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-editor outline-none"
+      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-sheet outline-none"
       tabIndex={0}
       onClick={() => containerRef.current?.focus()}
       onKeyDown={(e) => sendKey("vnc_key_down", e)}
@@ -183,7 +178,7 @@ export default function VncView({ sessionId, isActive = true, status = "connecte
       />
       {size.width === 0 && (
         <div className="absolute inset-0">
-          <SessionConnecting text="Connecting to VNC session..." />
+          <SessionConnecting sessionId={sessionId} />
         </div>
       )}
     </div>

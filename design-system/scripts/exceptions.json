@@ -1,0 +1,85 @@
+[
+  {
+    "path": "src/components/entries/ColorPicker.tsx",
+    "rule": "raw-color",
+    "match": "#",
+    "count": 8,
+    "reason": "The colors a person can give an entry. They are saved with it, so they stay the same in every scheme."
+  },
+  {
+    "path": "src/components/entries/ColorPicker.tsx",
+    "rule": "hand-made",
+    "match": "<button>",
+    "count": 1,
+    "reason": "A color swatch is a button that is nothing but the color it picks, and no part draws a filled circle to press."
+  },
+  {
+    "path": "src/components/entries/IconPicker.tsx",
+    "rule": "hand-made",
+    "match": "<button>",
+    "count": 1,
+    "reason": "A cell of the icon grid is 36px with a 20px drawing in the color the person chose, and IconButton stops at 28px with a 16px icon."
+  },
+  {
+    "path": "src/components/settings/tabs/MobileTab.tsx",
+    "rule": "raw-color",
+    "count": 2,
+    "reason": "A camera needs a QR code in black on white, in dark mode too."
+  },
+  {
+    "path": "src/components/settings/tabs/PairRemoteDialog.tsx",
+    "rule": "raw-color",
+    "match": "bg-white",
+    "count": 1,
+    "reason": "A camera needs a QR code in black on white, in dark mode too."
+  },
+  {
+    "path": "src/components/sync/ConflictDot.tsx",
+    "rule": "hand-made",
+    "match": "<span role=\"button\">",
+    "count": 1,
+    "reason": "A 6px amber dot inside a tree row opens the review, and IconButton is a box of at least 24px around a 16px icon."
+  },
+  {
+    "path": "src/components/vault-panel/VaultSection.tsx",
+    "rule": "hand-made",
+    "match": "<button>",
+    "count": 1,
+    "reason": "The Trusted tag is pressed to stop trusting, and Tag cannot be pressed while Button would change its corners, focus ring and hover."
+  },
+  {
+    "path": "src/components/vault-panel/VaultSection.tsx",
+    "rule": "hand-made",
+    "match": "<button>",
+    "count": 1,
+    "reason": "A vault's head holds a name and a count on two lines and stays readable while locked, but Disclosure holds one line and ListRow fades a disabled row."
+  },
+  {
+    "path": "src/lib/appearance/resolveCssColor.ts",
+    "rule": "raw-color",
+    "match": "rgba(1, 2, 3, 0.5)",
+    "count": 1,
+    "reason": "A value to compare with, never drawn."
+  },
+  {
+    "path": "src/lib/terminalTheme.ts",
+    "rule": "raw-color",
+    "match": "#",
+    "count": 35,
+    "reason": "A terminal's own sixteen colors, and what it draws with before the page's styles are in."
+  },
+  {
+    "path": "src/styles/components/tabs.css",
+    "rule": "raw-shadow",
+    "match": "box-shadow: inset 0 -1px 0 var(--c-hairline)",
+    "count": 1,
+    "reason": "The line under the tab bar is drawn as a shadow so it takes no room from the bar, and no shadow token is a hairline."
+  },
+  {
+    "path": "src/styles/components/titlebar.css",
+    "rule": "raw-shadow",
+    "match": "box-shadow: inset 0 -1px 0 var(--c-hairline)",
+    "count": 1,
+    "reason": "The line under a pane's header is drawn as a shadow so it takes no room from the bar, and no shadow token is a hairline."
+  }
+]

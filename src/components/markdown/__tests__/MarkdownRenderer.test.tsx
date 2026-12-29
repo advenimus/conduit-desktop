@@ -34,4 +34,15 @@ describe("MarkdownRenderer typed secrets", () => {
     expect(revealed(container)).toEqual([]);
     expect(screen.queryByTitle("Copy secret")).toBeNull();
   });
+
+  it("scrolls a wide table in its own box, so the text around it keeps its place", () => {
+    const { container } = render(<MarkdownRenderer content={"Before\n\n| Host | Role |\n|---|---|\n| web-01 | The front end that every customer of the shop sees first |\n"} />);
+    const box = container.querySelector("table")!.parentElement!;
+    expect(box).toHaveAttribute("data-cv-table-scroll");
+    expect(box).toHaveClass("overflow-x-auto");
+    expect(box.textContent).not.toContain("Before");
+    const [host, role] = container.querySelectorAll("td");
+    expect(host).toHaveClass("whitespace-nowrap");
+    expect(role).toHaveClass("min-w-40");
+  });
 });

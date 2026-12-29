@@ -1,0 +1,176 @@
+/* Color schemes. A scheme brings one accent ramp per mode; core.css makes the key, link, focus and progress colors from it.
+   Surfaces and states never change with it, except for Midnight's black. The default, Conduit (saved as "modern"), is core.css itself.
+   In light mode steps 300 and 400 hold the shades links are read in. */
+
+/* Ocean: sky blue */
+:root[data-scheme="ocean"].dark {
+  --c-accent-50: #f0f9ff;
+  --c-accent-100: #e0f2fe;
+  --c-accent-200: #bae6fd;
+  --c-accent-300: #7dd3fc;
+  --c-accent-400: #38bdf8;
+  --c-accent-500: #0ea5e9;
+  --c-accent-600: #0284c7;
+  --c-accent-700: #0369a1;
+  --c-accent-800: #075985;
+  --c-accent-900: #0c4a6e;
+  --c-accent-950: #082f49;
+}
+:root[data-scheme="ocean"].light {
+  --c-accent-50: #f0f9ff;
+  --c-accent-100: #e0f2fe;
+  --c-accent-200: #bae6fd;
+  --c-accent-300: #075985;
+  --c-accent-400: #0369a1;
+  --c-accent-500: #0ea5e9;
+  --c-accent-600: #0284c7;
+  --c-accent-700: #0369a1;
+  --c-accent-800: #075985;
+  --c-accent-900: #0c4a6e;
+  --c-accent-950: #082f49;
+}
+
+/* Ember: orange */
+:root[data-scheme="ember"].dark {
+  --c-accent-50: #fff7ed;
+  --c-accent-100: #ffedd5;
+  --c-accent-200: #fed7aa;
+  --c-accent-300: #fdba74;
+  --c-accent-400: #fb923c;
+  --c-accent-500: #f97316;
+  --c-accent-600: #ea580c;
+  --c-accent-700: #c2410c;
+  --c-accent-800: #9a3412;
+  --c-accent-900: #7c2d12;
+  --c-accent-950: #431407;
+}
+:root[data-scheme="ember"].light {
+  --c-accent-50: #fff7ed;
+  --c-accent-100: #ffedd5;
+  --c-accent-200: #fed7aa;
+  --c-accent-300: #9a3412;
+  --c-accent-400: #c2410c;
+  --c-accent-500: #f97316;
+  --c-accent-600: #ea580c;
+  --c-accent-700: #c2410c;
+  --c-accent-800: #9a3412;
+  --c-accent-900: #7c2d12;
+  --c-accent-950: #431407;
+}
+
+/* Forest: emerald */
+:root[data-scheme="forest"].dark {
+  --c-accent-50: #ecfdf5;
+  --c-accent-100: #d1fae5;
+  --c-accent-200: #a7f3d0;
+  --c-accent-300: #6ee7b7;
+  --c-accent-400: #34d399;
+  --c-accent-500: #10b981;
+  --c-accent-600: #059669;
+  --c-accent-700: #047857;
+  --c-accent-800: #065f46;
+  --c-accent-900: #064e3b;
+  --c-accent-950: #022c22;
+}
+:root[data-scheme="forest"].light {
+  --c-accent-50: #ecfdf5;
+  --c-accent-100: #d1fae5;
+  --c-accent-200: #a7f3d0;
+  --c-accent-300: #065f46;
+  --c-accent-400: #047857;
+  --c-accent-500: #10b981;
+  --c-accent-600: #059669;
+  --c-accent-700: #047857;
+  --c-accent-800: #065f46;
+  --c-accent-900: #064e3b;
+  --c-accent-950: #022c22;
+}
+
+/* Amethyst: violet */
+:root[data-scheme="amethyst"].dark {
+  --c-accent-50: #f5f3ff;
+  --c-accent-100: #ede9fe;
+  --c-accent-200: #ddd6fe;
+  --c-accent-300: #c4b5fd;
+  --c-accent-400: #a78bfa;
+  --c-accent-500: #8b5cf6;
+  --c-accent-600: #7c3aed;
+  --c-accent-700: #6d28d9;
+  --c-accent-800: #5b21b6;
+  --c-accent-900: #4c1d95;
+  --c-accent-950: #2e1065;
+}
+:root[data-scheme="amethyst"].light {
+  --c-accent-50: #f5f3ff;
+  --c-accent-100: #ede9fe;
+  --c-accent-200: #ddd6fe;
+  --c-accent-300: #5b21b6;
+  --c-accent-400: #6d28d9;
+  --c-accent-500: #8b5cf6;
+  --c-accent-600: #7c3aed;
+  --c-accent-700: #6d28d9;
+  --c-accent-800: #5b21b6;
+  --c-accent-900: #4c1d95;
+  --c-accent-950: #2e1065;
+}
+
+/* Rose: rose red */
+:root[data-scheme="rose"].dark {
+  --c-accent-50: #fff1f2;
+  --c-accent-100: #ffe4e6;
+  --c-accent-200: #fecdd3;
+  --c-accent-300: #fda4af;
+  --c-accent-400: #fb7185;
+  --c-accent-500: #f43f5e;
+  --c-accent-600: #e11d48;
+  --c-accent-700: #be123c;
+  --c-accent-800: #9f1239;
+  --c-accent-900: #881337;
+  --c-accent-950: #4c0519;
+}
+:root[data-scheme="rose"].light {
+  --c-accent-50: #fff1f2;
+  --c-accent-100: #ffe4e6;
+  --c-accent-200: #fecdd3;
+  --c-accent-300: #9f1239;
+  --c-accent-400: #be123c;
+  --c-accent-500: #f43f5e;
+  --c-accent-600: #e11d48;
+  --c-accent-700: #be123c;
+  --c-accent-800: #9f1239;
+  --c-accent-900: #881337;
+  --c-accent-950: #4c0519;
+}
+
+/* Midnight: cyan, on pure black in dark mode */
+:root[data-scheme="midnight"].dark {
+  --c-canvas: #000000;
+  --c-sheet: #000000;
+  /* Fields and plain buttons keep the usual sheet: in black they would look like holes in a dialog. .on-overlay in parts.css does the same for a sheet there. */
+  --c-input-bg: #121212;
+  --c-btn-secondary-bg: #121212;
+  --c-accent-50: #ecfeff;
+  --c-accent-100: #cffafe;
+  --c-accent-200: #a5f3fc;
+  --c-accent-300: #67e8f9;
+  --c-accent-400: #22d3ee;
+  --c-accent-500: #06b6d4;
+  --c-accent-600: #0891b2;
+  --c-accent-700: #0e7490;
+  --c-accent-800: #155e75;
+  --c-accent-900: #164e63;
+  --c-accent-950: #083344;
+}
+:root[data-scheme="midnight"].light {
+  --c-accent-50: #ecfeff;
+  --c-accent-100: #cffafe;
+  --c-accent-200: #a5f3fc;
+  --c-accent-300: #155e75;
+  --c-accent-400: #0e7490;
+  --c-accent-500: #06b6d4;
+  --c-accent-600: #0891b2;
+  --c-accent-700: #0e7490;
+  --c-accent-800: #155e75;
+  --c-accent-900: #164e63;
+  --c-accent-950: #083344;
+}

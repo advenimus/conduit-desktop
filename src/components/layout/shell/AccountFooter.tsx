@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Tag, Button, IconButton } from "../../ui";
+import { Tag, Button, IconButton } from "@conduit/design-system";
 import SignOutConfirm from "../../auth/SignOutConfirm";
 import { useAuthStore } from "../../../stores/authStore";
 import { withShortcut } from "../../../lib/shortcutLabel";
@@ -14,18 +14,14 @@ export default function AccountFooter() {
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
 
   return (
-    <div data-cv-account-footer="" className="flex h-8 shrink-0 items-center gap-1 border-t border-divider pr-2 pl-3">
+    <div data-cv-account-footer="" className="flex h-8 shrink-0 items-center gap-1 border-t border-hairline pr-1 pl-3">
       <div data-cv-account-line="" className="flex min-w-0 flex-1 items-center gap-2">
         {user ? (
           <>
-            <button
-              type="button"
-              onClick={() => openSettings({ tab: "account" })}
-              className="min-w-0 truncate text-left text-meta text-ink-muted hover:text-ink hover:underline"
-              title="Account settings"
-            >
-              {user.email}
-            </button>
+            {/* The words, and not the button's box, stand on the pane's left edge. */}
+            <Button variant="ghost" size="sm" title="Account settings" className="-ml-2.25 min-w-0" onClick={() => openSettings({ tab: "account" })}>
+              <span className="min-w-0 truncate">{user.email}</span>
+            </Button>
             {authMode === "cached" && (
               <Tag tone="warning" className="shrink-0">
                 Offline

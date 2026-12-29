@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("../../markdown/MarkdownRenderer", () => ({
   default: ({ content, lineBreaks }: { content: string; lineBreaks?: boolean }) => (
@@ -12,7 +12,7 @@ vi.mock("../../markdown/MarkdownRenderer", () => ({
 const { useEntryStore } = await import("../../../stores/entryStore");
 const { useVaultStore } = await import("../../../stores/vaultStore");
 const { default: DocumentView } = await import("../DocumentView");
-const { IconSlot } = await import("../../ui");
+const { IconSlot } = await import("@conduit/design-system");
 
 const KB = { v: 1, scope: "asset", summary: "", pinned: false, status: "active", author: { kind: "agent", name: "Claude Code" } };
 
@@ -49,14 +49,18 @@ describe("DocumentView", () => {
     expect(screen.getByRole("button", { name: "Review" }).className).toContain("bg-btn-primary");
   });
 
-  it("heads an article with its kind's glyph, as its sub-tab does, and a plain document with the document glyph", () => {
-    const glyph = (icon: "database" | "fileText") => render(<IconSlot icon={icon} className="shrink-0 text-entry-document" />).container.innerHTML;
-    const facts = glyph("database");
-    const doc = glyph("fileText");
+  it("heads an article with its kind's drawing in quiet ink, as its row does, and a plain document with its entry's chip", () => {
+    const drawing = (icon: "database" | "fileText") => render(<IconSlot icon={icon} />).container.querySelector("svg")!.innerHTML;
+    const [facts, doc] = [drawing("database"), drawing("fileText")];
     expect(facts).not.toBe(doc);
-    const header = () => screen.getByText("Runbook", { selector: "span" }).parentElement!.querySelector("svg")!.outerHTML;
+    const mark = () => screen.getByText("Runbook", { selector: "span" }).parentElement!.querySelector("svg")!;
     show("Local admin: admin", { ...KB, kind: "facts", reviewed_at: new Date().toISOString() });
-    expect(header()).toBe(facts);
+    expect(mark().innerHTML).toBe(facts);
+    expect(mark()).toHaveClass("text-ink-muted");
+    cleanup();
+    show("Restart nginx first.");
+    expect(mark().innerHTML).toBe(doc);
+    expect(mark()).toHaveClass("text-entry-document");
   });
 
   it("changes the kind from the More menu", () => {
@@ -67,18 +71,20 @@ describe("DocumentView", () => {
     expect(screen.getByRole("menuitemradio", { name: "Contact" })).toHaveAttribute("aria-checked", "false");
   });
 
-  it("pads the editor, frames the preview and keeps the formatting bar on one row", () => {
+  it("draws the text's box with the field's focus, frames the preview and keeps the formatting bar on one row", () => {
     show("Local admin: admin", { ...KB, kind: "facts", reviewed_at: new Date().toISOString() });
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const textarea = screen.getByRole("textbox", { name: "Article text" });
-    expect(textarea.className).toContain("bg-well");
-    expect(textarea.className).toContain("rounded-md");
-    const body = textarea.parentElement!.parentElement!;
-    expect(body.className).toContain("p-4");
-    expect(document.querySelector("[data-cv-doc-preview]")?.className).toContain("border");
-    const bar = screen.getByRole("button", { name: "Bold" }).parentElement!;
+    expect(textarea).toHaveClass("font-mono", "resize-none");
+    const box = textarea.parentElement!;
+    expect(box.className).toContain("has-[textarea:focus]:border-focus");
+    expect(box.className).toContain("forced-colors:has-[textarea:focus]:outline-2");
+    expect(box.parentElement!.className).toContain("flex-col");
+    expect(box.parentElement!.className).toContain("@xl:flex-row");
+    expect(document.querySelector("[data-cv-doc-preview]")?.className).toContain("border-sheet-line");
+    const bar = screen.getByRole("button", { name: "Bold" }).parentElement!.parentElement!;
     expect(bar.className).toContain("flex-nowrap");
-    expect(screen.getByRole("button", { name: "Table" }).className).toContain("hidden @xl:inline-flex");
+    expect(screen.getByRole("button", { name: "Table" }).parentElement!.className).toContain("hidden @min-[26rem]:flex");
     expect(screen.getByRole("button", { name: "More formatting" })).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const newChat = vi.hoisted(() => vi.fn(async () => {}));
@@ -32,5 +32,12 @@ describe("Ask the agent on the notes banner", () => {
     expect(newChat).toHaveBeenCalledTimes(1);
     expect(ensurePinnedTabs).toHaveBeenCalled();
     expect(info).toHaveBeenCalledWith("Prompt copied", "Paste it into the new chat.");
+  });
+
+  it("stands on the page's edges and fills no button, since the page has its one filled button", () => {
+    render(<MigrationBanner entry={ENTRY} ownArticles={0} />);
+    const banner = screen.getByText(/look like a knowledge base/).closest("[role=status]")!;
+    expect(banner).toHaveClass("@xl:pl-12", "@xl:pr-6");
+    for (const button of within(banner as HTMLElement).getAllByRole("button")) expect(button).not.toHaveClass("bg-btn-primary");
   });
 });

@@ -83,6 +83,39 @@ describe("the Agent activity view", () => {
     expect(screen.getByText("df -h").className).toContain("font-mono");
   });
 
+  it("keeps who acted in view longer than the vault as the list narrows", async () => {
+    ipc.invoke.mockResolvedValue(response());
+    render(<AgentActivityView />);
+    await screen.findByRole("region", { name: "Today" });
+    const shownFrom = (el: HTMLElement) => el.className.split(" ").find((name) => /^@\w+:not-sr-only$/.test(name))?.split(":")[0];
+    const [vault, agent] = ["Vault", "Agent"].map((name) => screen.getByText(name, { selector: "span" }));
+    expect([shownFrom(agent), shownFrom(vault)]).toEqual(["@2xl", "@4xl"]);
+  });
+
+  it("scrolls as one page in a short pane, where the filters would leave the list no room", async () => {
+    ipc.invoke.mockResolvedValue(response());
+    render(<AgentActivityView />);
+    await screen.findByRole("region", { name: "Today" });
+    const view = document.querySelector("[data-cv-agent-activity]")!;
+    expect(view).toHaveClass("[container-type:size]");
+    const page = view.firstElementChild!;
+    expect(page).toHaveClass("[@container_(max-height:34rem)]:overflow-y-auto");
+    expect(page).toContainElement(document.querySelector("[data-cv-activity-filters]"));
+    expect(document.querySelector("[data-cv-activity-timeline]")!.closest(".overflow-y-auto")).toHaveClass("[@container_(max-height:34rem)]:overflow-visible");
+  });
+
+  it("gives the keyboard back to the action whose details were closed", async () => {
+    ipc.invoke.mockResolvedValue(response([rec(), rec({ id: "r2", tool: "kb_read" })]));
+    render(<AgentActivityView />);
+    const row = (await screen.findByText("Read a knowledge article")).closest("button")!;
+    fireEvent.click(row);
+    const close = screen.getByRole("button", { name: "Close details" });
+    close.focus();
+    fireEvent.click(close);
+    expect(screen.queryByRole("complementary", { name: "Action details" })).toBeNull();
+    expect(row).toHaveFocus();
+  });
+
   it("shows one action in full: why it asked and who answered with Face ID", async () => {
     ipc.invoke.mockResolvedValue(response());
     render(<AgentActivityView />);

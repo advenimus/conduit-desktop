@@ -1,0 +1,36 @@
+/* An agent's words in a chat. Typography's classes ask of every element, up to the page's root, whether it stands in a
+   `not-prose`. In a long chat that was a fifth of the work each time the chat came back on the screen. */
+@layer components {
+  .cv-prose :is(p, ul, ol) { margin-block: 8px; }
+  .cv-prose ul { list-style-type: disc; padding-inline-start: 1.5714286em; }
+  .cv-prose ol { list-style-type: decimal; padding-inline-start: 1.5714286em; }
+  .cv-prose li { margin-block: 2px; padding-inline-start: .4285714em; }
+  .cv-prose li::marker { color: var(--c-ink-muted); }
+  .cv-prose ol > li::marker { font-weight: var(--c-weight-regular); }
+
+  .cv-prose :is(h1, h2, h3, h4, h5, h6) { margin-block: 16px 8px; font-weight: var(--c-weight-strong); color: var(--c-ink); }
+  .cv-prose :is(h1, h2) { font-size: var(--c-text-heading); line-height: var(--c-text-heading-lh); }
+  .cv-prose :is(h3, h4) { font-size: var(--c-text-body); line-height: var(--c-text-body-lh); }
+
+  .cv-prose strong { font-weight: var(--c-weight-strong); color: var(--c-ink); }
+  .cv-prose[data-quiet] strong { color: var(--c-ink-secondary); }
+  .cv-prose a { font-weight: var(--c-weight-regular); color: var(--c-accent-text); text-decoration: none; }
+  .cv-prose a:hover { color: var(--c-accent-text-hover); text-decoration: underline; }
+
+  /* Code in a line of text. A fenced block has its own look (CodeBlockCopy.tsx). */
+  .cv-prose :not(pre) > code { padding: 2px 4px; font-size: var(--c-text-meta); line-height: var(--c-text-meta-lh); font-weight: var(--c-weight-regular);
+                               color: var(--c-ink); background-color: var(--c-well); border-radius: var(--c-radius-sm); box-decoration-break: clone; }
+
+  .cv-prose blockquote { margin-block: 1.3333333em; padding-inline-start: 1.1111111em; border-left: 2px solid var(--c-line-strong); color: var(--c-ink-secondary); }
+  .cv-prose hr { margin-block: 2.8571429em; border-color: var(--c-hairline); }
+  .cv-prose [data-cv-table-scroll] { margin-block: 16px; }
+  .cv-prose :is(h2, h3, h4, hr) + :is(blockquote, hr, [data-cv-table-scroll]) { margin-top: 0; }
+
+  .cv-prose table { width: 100%; font-size: var(--c-text-body); line-height: var(--c-text-body-lh); }
+  .cv-prose :is(thead, tbody tr:not(:last-child)) { border-bottom: 1px solid var(--c-hairline); }
+  .cv-prose :is(th, td) { padding: .6666667em 1em; text-align: start; }
+  .cv-prose th { padding-top: 0; vertical-align: bottom; font-weight: var(--c-weight-strong); color: var(--c-ink); }
+  .cv-prose td { vertical-align: baseline; color: var(--c-ink-secondary); }
+  .cv-prose :is(th, td):first-child { padding-inline-start: 0; }
+  .cv-prose :is(th, td):last-child { padding-inline-end: 0; }
+}

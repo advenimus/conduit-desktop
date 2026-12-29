@@ -1,21 +1,23 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type HTMLAttributes, type RefObject, type SyntheticEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import EntryTree, { type TreeVault } from "../entries/EntryTree";
-import { LockIcon } from "../../lib/icons";
+import { LockIcon } from "@conduit/design-system/icons";
 import PendingVaultsWarning, { PendingBadge } from "../sync/PendingVaultsWarning";
 import { retryStartupTeamVault } from "../../lib/startup-vault";
-import { Button, Callout, EmptyState, SECTION_LABEL_CLASS, cx } from "../ui";
+import { Button, Callout, EmptyState, Tray, TraySheet } from "@conduit/design-system";
 import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
+import { ownsTopLevel, type VaultEntriesShape } from "../../stores/vault-entries";
 import { useVaultStore } from "../../stores/vaultStore";
 import { isUnreportedId } from "../../stores/open-vault-list";
 import { autoUnlockOnFor, opensAtStartup, useStartupVaultStore } from "../../stores/startupVaultStore";
 import type { EntryMeta } from "../../types/entry";
 import type { PanelVault } from "./panel-vaults";
 import TeamVaultsFailed from "../vault/TeamVaultsFailed";
+import VaultCount from "./VaultCount";
 import VaultSection from "./VaultSection";
 import { heldId } from "./vault-actions";
 import { useVaultMenu } from "./useVaultMenu";
-import { bringToFront, expandKeyOf, lockSection, openTeamVaultSettings, unlockSection, useVaultSections } from "./useVaultSections";
+import { bringToFront, expandKeyOf, lockSection, openTeamVaultSettings, unlockSection, useFrontComesBack, useVaultSections } from "./useVaultSections";
 import { searchVaults, skippedNote } from "./vault-search";
 import { trustRecordOf, useTrustStore } from "../../stores/trustStore";
 import { toast } from "../common/Toast";
@@ -54,11 +56,50 @@ function bringToFrontFrom(target: EventTarget, vault: PanelVault): void {
   if (inTree && vault.vaultId && !vault.front && !isUnreportedId(vault.vaultId)) void bringToFront(vault.vaultId);
 }
 
-/** Every open vault's entries, for the search; the front vault's come from the lists today's screens read. */
-function useEntriesOf(): (vaultId: string) => readonly EntryMeta[] {
+/**
+ * Working in a vault's rows, with the pointer or the keyboard, brings it to front, so the screens that show one vault
+ * follow. The focus alone does not: a dialog that closes gives it back to the row it came from, also when the person
+ * just picked another vault in that dialog. Shortcuts act on the vault already in front.
+ */
+function workingIn(vault: PanelVault): HTMLAttributes<HTMLDivElement> {
+  const front = (e: SyntheticEvent) => bringToFrontFrom(e.target, vault);
+  return {
+    onPointerDownCapture: front,
+    // A screen reader presses a row without a pointer.
+    onClickCapture: front,
+    onKeyDownCapture: (e) => {
+      if (e.key !== "Tab" && !e.metaKey && !e.ctrlKey) front(e);
+    },
+    onKeyUpCapture: (e) => {
+      if (e.key === "Tab") front(e);
+    },
+  };
+}
+
+/** How many entries a vault holds (null: the vault in front), or null while they are still being read. */
+function entryCountOf(lists: VaultEntriesShape, vaultId: string | null, frontId: string | null): number | null {
+  const count = vaultEntriesOf(lists, vaultId, frontId).entries.length;
+  if (count > 0) return count;
+  const read = lists.shownVaultId !== null && (ownsTopLevel(lists, vaultId, frontId) || (vaultId !== null && vaultId in lists.byVault));
+  return read ? 0 : null;
+}
+
+interface Entries {
+  readonly entriesOf: (vaultId: string) => readonly EntryMeta[];
+  readonly countOf: (vaultId: string | null) => number | null;
+}
+
+/** Every open vault's entries, for the search and the counts; the front vault's come from the lists today's screens read. */
+function useEntries(): Entries {
   const frontId = useVaultStore((s) => s.activeVaultId);
   const lists = useEntryStore(useShallow((s) => ({ entries: s.entries, hiddenEntries: s.hiddenEntries, folders: s.folders, byVault: s.byVault, shownVaultId: s.shownVaultId })));
-  return useMemo(() => (vaultId: string) => vaultEntriesOf(lists, vaultId, frontId).entries, [lists, frontId]);
+  return useMemo(
+    () => ({
+      entriesOf: (vaultId) => vaultEntriesOf(lists, vaultId, frontId).entries,
+      countOf: (vaultId) => entryCountOf(lists, vaultId, frontId),
+    }),
+    [lists, frontId],
+  );
 }
 
 const openVaultFile = () => document.dispatchEvent(new CustomEvent("conduit:open-vault"));
@@ -67,32 +108,31 @@ const newVault = () => document.dispatchEvent(new CustomEvent("conduit:new-vault
 /** The startup team vault that did not connect: why, and Retry. Without one, whether the team vaults could be read. */
 function AutoConnectError() {
   const error = useVaultStore((s) => s.autoConnectError);
-  if (!error) return <TeamVaultsFailed className="m-2" />;
+  if (!error) return <TeamVaultsFailed className="mb-2" />;
   return (
-    <div className="border-b border-divider px-2 py-2">
-      <Callout
-        data-cv-auto-connect-error=""
-        tone="danger"
-        size="sm"
-        actions={
-          <Button size="sm" onClick={() => void retryStartupTeamVault()}>
-            Retry
-          </Button>
-        }
-      >
-        {error}
-      </Callout>
-    </div>
+    <Callout
+      data-cv-auto-connect-error=""
+      tone="danger"
+      size="sm"
+      className="mb-2"
+      actions={
+        <Button size="sm" onClick={() => void retryStartupTeamVault()}>
+          Retry
+        </Button>
+      }
+    >
+      {error}
+    </Callout>
   );
 }
 
 /**
  * No vault is open: the panel says so and offers the ways to get one. The vaults it knows follow as
- * locked rows; the vault menu button above holds the rest (every recent file and team vault).
+ * closed trays; the vault menu button above holds the rest (every recent file and team vault).
  */
 function NothingOpen() {
   return (
-    <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col gap-2 border-b border-divider px-2 pb-3 pt-1">
+    <div data-cv-vault-empty="" data-cv-no-vault="" className="flex flex-col gap-2 pb-2">
       <PendingVaultsWarning />
       <EmptyState compact flush title="Open or create a vault to get started" />
       <div className="flex flex-wrap gap-2">
@@ -105,6 +145,28 @@ function NothingOpen() {
       </div>
     </div>
   );
+}
+
+const isSameVault = (a: PanelVault, b: PanelVault) => a.kind === b.kind && a.path === b.path && a.teamVaultId === b.teamVaultId;
+
+/** A vault that locks draws its section anew. When Lock had the focus, Unlock in its place takes it. */
+function useLockKeepsFocus(sections: readonly PanelVault[], root: RefObject<HTMLElement | null>): (vault: PanelVault) => void {
+  const locking = useRef<PanelVault | null>(null);
+  useEffect(() => {
+    const vault = locking.current;
+    const index = vault ? sections.findIndex((s) => s.state === "locked" && isSameVault(s, vault)) : -1;
+    if (index < 0) return;
+    locking.current = null;
+    if (document.activeElement !== document.body) return;
+    root.current?.querySelectorAll("[data-cv-vault-section]")[index]?.querySelector<HTMLElement>("[data-cv-vault-unlock]")?.focus();
+  }, [sections, root]);
+  return (vault) => {
+    locking.current = vault;
+    // A lock the person called off must not take the focus when the vault locks some other time.
+    void lockSection(vault).finally(() => {
+      locking.current = null;
+    });
+  };
 }
 
 interface VaultListProps {
@@ -124,13 +186,16 @@ export default function VaultList(props: VaultListProps) {
 /** The panel's body: one section per vault, or while searching, the hits of every open vault. */
 function VaultListBody({ searchQuery, showFavoritesOnly }: VaultListProps) {
   const { sections, collapsed, toggle } = useVaultSections();
-  const entriesOf = useEntriesOf();
+  useFrontComesBack();
+  const { entriesOf, countOf } = useEntries();
   // The open personal vaults that unlock by themselves at start, each by its id.
   const status = useStartupVaultStore((s) => s.status);
   const trusted = useTrustStore((s) => s.trusted);
   const teamAllowed = useTrustStore((s) => s.teamAllowed);
   const teamSyncStatus = useVaultStore((s) => s.teamSyncState?.status);
   const query = searchQuery.trim();
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  const lock = useLockKeepsFocus(sections, sectionsRef);
   const menu = useVaultMenu({
     lock: (vault) => void lockSection(vault),
     unlock: (vault) => void unlockSection(vault),
@@ -144,18 +209,22 @@ function VaultListBody({ searchQuery, showFavoritesOnly }: VaultListProps) {
     const found = searchVaults(sections, entriesOf, query, showFavoritesOnly);
     const note = skippedNote(found.skipped);
     return (
-      <div data-cv-vault-search-results="" className="py-1">
-        <div className={cx("flex h-row items-center px-2", SECTION_LABEL_CLASS)}>
-          {found.searched === 1 ? "Results from 1 open vault" : `Results from ${found.searched} open vaults`}
-        </div>
-        {found.results.map(({ vault }) => (
-          <div key={vault.key} data-cv-vault-hits="" onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}>
-            <EntryTree vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows />
+      <div data-cv-vault-search-results="">
+        <Tray>
+          <div className="flex h-9 items-center px-3 font-medium text-ink-secondary">
+            <span className="truncate">{found.searched === 1 ? "Results from 1 open vault" : `Results from ${found.searched} open vaults`}</span>
           </div>
-        ))}
-        {found.results.length === 0 && <EmptyState compact title="No matches in open vaults" />}
+          <TraySheet>
+            {found.results.map(({ vault }) => (
+              <div key={vault.key} data-cv-vault-hits="" className="mt-2 first:mt-0" {...workingIn(vault)}>
+                <EntryTree vault={treeVault(vault)} searchQuery={query} showFavoritesOnly={showFavoritesOnly} tagRows={found.searched > 1} />
+              </div>
+            ))}
+            {found.results.length === 0 && <EmptyState compact title="No matches in open vaults" />}
+          </TraySheet>
+        </Tray>
         {note && (
-          <div data-cv-vault-skipped="" className="flex items-start gap-2 px-2 py-2 text-meta text-ink-muted">
+          <div data-cv-vault-skipped="" className="flex items-start gap-2 px-3 py-2 text-meta text-ink-muted">
             <LockIcon size={16} className="shrink-0" />
             <span>{note}</span>
           </div>
@@ -168,28 +237,24 @@ function VaultListBody({ searchQuery, showFavoritesOnly }: VaultListProps) {
 
   const nothingOpen = sections.every((v) => v.state === "locked");
   return (
-    <div data-cv-vault-sections="">
+    <div ref={sectionsRef} data-cv-vault-sections="" className="flex flex-col gap-2">
       {nothingOpen && <NothingOpen />}
       {menu.dialogs}
       {sections.map((vault) => {
         const trust = trustRecordOf(trusted, vault);
+        const tree = treeVault(vault);
         const openId = vault.vaultId !== null && !isUnreportedId(vault.vaultId) ? vault.vaultId : null;
         return (
-        <div
-          key={vault.key}
-          className="border-b border-divider last:border-b-0"
-          // Working in a vault, with the pointer or the keyboard, brings it to front, so the screens that show one vault follow.
-          onPointerDownCapture={(e) => bringToFrontFrom(e.target, vault)}
-          onFocusCapture={(e) => bringToFrontFrom(e.target, vault)}
-        >
+        <div key={vault.key} {...workingIn(vault)}>
           <VaultSection
             vault={vault}
             collapsed={collapsed.has(vault.key)}
             onToggle={() => toggle(vault.key)}
-            onLock={() => void lockSection(vault)}
+            onLock={() => lock(vault)}
             onUnlock={() => void unlockSection(vault)}
             autoUnlock={vault.kind === "personal" && vault.state === "open" && autoUnlockOnFor(status, vault.vaultId)}
             startup={startsUp(status, vault)}
+            count={vault.state === "open" ? <VaultCount vaultId={tree?.id ?? null} entries={countOf(tree?.id ?? null)} /> : undefined}
             note={vault.state === "locked" && vault.path ? <PendingBadge vaultPath={vault.path} /> : undefined}
             trusted={trust !== null}
             teamTrustAllowed={vault.kind === "team" && openId !== null && teamAllowed.includes(openId)}
@@ -199,7 +264,7 @@ function VaultListBody({ searchQuery, showFavoritesOnly }: VaultListProps) {
             onMenu={(x, y, anchorRight) => menu.open(vault, x, y, anchorRight)}
             sync={vault.kind === "team" && vault.front && teamSyncStatus ? TEAM_SYNC_TEXT[teamSyncStatus] : undefined}
           >
-            <EntryTree vault={treeVault(vault)} showFavoritesOnly={showFavoritesOnly} />
+            <EntryTree vault={tree} showFavoritesOnly={showFavoritesOnly} />
           </VaultSection>
         </div>
         );

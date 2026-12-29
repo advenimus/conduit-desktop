@@ -72,7 +72,7 @@ function clickScrim() {
   fireEvent.click(scrim);
 }
 
-/** Spec 3.12.1: Escape, a scrim click and the close button's presence, per dialog. */
+/** Escape, a scrim click and the close button's presence, per dialog. */
 function expectCloseBehavior(onClose: ReturnType<typeof vi.fn>, { escape, scrim, button }: { escape: boolean; scrim: boolean; button: boolean }) {
   expect(headerClose() !== null).toBe(button);
   clickScrim();
@@ -109,7 +109,7 @@ describe("CreateTeamVaultDialog", () => {
     const onClose = vi.fn();
     await show(<CreateTeamVaultDialog onClose={onClose} />);
     expect(title()).toBe("Create team vault");
-    expect(screen.getByText("Only team members you add can open it")).toBeInTheDocument();
+    expect(screen.getByText("Only team members you add can open it.")).toBeInTheDocument();
     expect(screen.getByText(/creates a key for this device/)).toBeInTheDocument();
     expect(footer()).toEqual(["Cancel", "Generate identity key"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: false });
@@ -155,7 +155,7 @@ describe("DeviceSetupDialog", () => {
     const onSkip = vi.fn();
     await show(<DeviceSetupDialog onComplete={vi.fn()} onSkip={onSkip} />);
     expect(title()).toBe("Set up team access");
-    expect(screen.getByText("Set up this device to open team vaults")).toBeInTheDocument();
+    expect(screen.getByText("Set up this device to open team vaults.")).toBeInTheDocument();
     expect(footer()).toEqual(["Skip for now", "Generate identity key"]);
     expectCloseBehavior(onSkip, { escape: false, scrim: false, button: false });
   });
@@ -234,6 +234,16 @@ describe("the safety number a new device asks about", () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(invoke).not.toHaveBeenCalledWith("device_auth_confirm", expect.anything());
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("can be copied, without answering the question", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    await asked();
+    await answer("Copy safety number");
+    expect(writeText).toHaveBeenCalledWith(NUMBER);
+    expect(screen.getByTestId("received-safety-number").textContent).toBe(NUMBER);
+    expect(invoke).not.toHaveBeenCalledWith("device_auth_confirm", expect.anything());
   });
 
   it("finishes the setup after a yes", async () => {
@@ -438,7 +448,7 @@ describe("VaultSettingsDialog", () => {
     const add = screen.getByRole("button", { name: "Add team member" });
     expect(add.compareDocumentPosition(screen.getByText("Olivia Owner")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Security" })).toBeInTheDocument();
-    expect(screen.getByText("Makes a new key; removed members lose access to new changes")).toBeInTheDocument();
+    expect(screen.getByText("Makes a new key; removed members lose access to new changes.")).toBeInTheDocument();
 
     const nav = within(dialog()).getByRole("navigation");
     const body = nav.parentElement as HTMLElement;
@@ -714,7 +724,7 @@ describe("AuditLogViewer (standalone)", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByRole("button", { name: "Event types" })).toBeInTheDocument();
     expect(screen.getByText("No activity")).toBeInTheDocument();
-    expect(screen.getByText("Audit logs are kept for 2 years")).toBeInTheDocument();
+    expect(screen.getByText("Audit logs are kept for 2 years.")).toBeInTheDocument();
     expect(footer()).toEqual(["Done"]);
     expectCloseBehavior(onClose, { escape: false, scrim: false, button: true });
   });

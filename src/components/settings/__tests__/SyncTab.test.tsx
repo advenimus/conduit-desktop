@@ -53,7 +53,7 @@ beforeEach(() => {
   sync.state = syncState(false);
 });
 
-describe("Settings > Sync hooks (B4, B7, B36, B37)", () => {
+describe("Settings > Sync hooks", () => {
   it("names its sections with h3 and exposes status, detail and plan through their hooks", () => {
     render(<div data-cv-settings=""><SyncTab vault={NORTHWIND} /></div>);
     expect([...root().querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Multi-device sync", "Status", "Devices"]);

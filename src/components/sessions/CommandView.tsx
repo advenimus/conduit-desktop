@@ -12,8 +12,10 @@ import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh
 import type { TerminalDisplay } from "../../lib/terminalDisplay";
 import { createXtermDisplay } from "../../lib/xtermDisplay";
 import "@xterm/xterm/css/xterm.css";
-import { PlayerStopIcon, RefreshIcon } from "../../lib/icons";
-import { Button, Spinner, StatusText } from "../ui";
+import { PlayerStopFilledIcon, RefreshIcon } from "@conduit/design-system/icons";
+import { Button, StatusText } from "@conduit/design-system";
+import SessionBar from "./SessionBar";
+import { useTerminalTheme } from "./useTerminalTheme";
 
 // Global registry to preserve Terminal instances across component unmount/remount.
 interface CommandEntry {
@@ -34,13 +36,18 @@ export function disposeCommandEntry(sessionId: string): void {
   }
 }
 
+/** The terminal of a command, for a small picture of it. */
+export function commandTerminal(sessionId: string): Terminal | undefined {
+  return commandRegistry.get(sessionId)?.terminal;
+}
+
 interface CommandViewProps {
   sessionId: string;
   entryId: string;
   isActive?: boolean;
 }
 
-type CommandStatus = "running" | "exited" | "error" | "timeout";
+type CommandStatus = "running" | "exited" | "stopped" | "error" | "timeout";
 
 export default function CommandView({
   sessionId,
@@ -52,6 +59,7 @@ export default function CommandView({
   const [terminal, setTerminal] = useState<Terminal | null>(null);
   const displayRef = useRef<TerminalDisplay | null>(null);
   const startedRef = useRef(false);
+  const stoppedRef = useRef(false);
   const [status, setStatus] = useState<CommandStatus>("running");
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [, setError] = useState<string | null>(null);
@@ -120,6 +128,7 @@ export default function CommandView({
 
   const refit = useCallback(() => displayRef.current?.fit(), []);
   useTerminalFontFamily(terminal, refit);
+  useTerminalTheme(terminal);
 
   useTerminalDisplayRefresh(terminalRef, terminal ? displayRef.current : null);
   useEffect(() => {
@@ -136,8 +145,13 @@ export default function CommandView({
       }),
       onSessionEvent<{ sessionId: string; exitCode: number; status: CommandStatus }>("command:exit", sessionId, (exit) => {
         setExitCode(exit.exitCode);
-        setStatus(exit.status === "timeout" ? "timeout" : "exited");
-        useSessionStore.getState().updateSessionStatus(sessionId, "disconnected");
+        const ended = exit.status === "timeout" ? "timeout" : stoppedRef.current && exit.exitCode !== 0 ? "stopped" : "exited";
+        setStatus(ended);
+        const fault = ended === "timeout" ? "Timed out" : ended === "stopped" || exit.exitCode === 0 ? null : `Exited (${exit.exitCode})`;
+        const { updateSessionStatus } = useSessionStore.getState();
+        // The end can be told before the start, and the history keeps a run that never connected as a failed one.
+        updateSessionStatus(sessionId, "connected");
+        updateSessionStatus(sessionId, "disconnected", fault);
       }),
       onSessionEvent<{ sessionId: string; error: string }>("command:error", sessionId, ({ error }) => {
         setError(error);
@@ -161,9 +175,9 @@ export default function CommandView({
 
     invoke("command_execute", { sessionId, vaultId: vaultOfTab(sessionId), entryId })
       .then(() => {
-        useSessionStore
-          .getState()
-          .updateSessionStatus(sessionId, "connected");
+        const store = useSessionStore.getState();
+        // A command that starts another program can end while it is being started, and its end is told first.
+        if (store.sessions.find((s) => s.id === sessionId)?.status === "connecting") store.updateSessionStatus(sessionId, "connected");
       })
       .catch((err) => {
         const msg =
@@ -180,6 +194,7 @@ export default function CommandView({
   }, [sessionId, entryId]);
 
   const handleStop = async () => {
+    stoppedRef.current = true;
     try {
       await invoke("command_cancel", { sessionId });
     } catch {
@@ -188,6 +203,7 @@ export default function CommandView({
   };
 
   const handleRerun = async () => {
+    stoppedRef.current = false;
     setStatus("running");
     setExitCode(null);
     setError(null);
@@ -214,28 +230,24 @@ export default function CommandView({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-editor h-full">
-      {/* Toolbar */}
-      <div className="flex h-8 shrink-0 items-center gap-3 border-b border-divider bg-editor px-3">
+    <div className="flex h-full min-w-0 flex-1 flex-col bg-sheet">
+      <SessionBar>
         <CommandStatusLabel status={status} exitCode={exitCode} />
-        <div className="flex-1" />
+        <span className="flex-1" />
         {status === "running" ? (
-          <Button size="sm" variant="danger" icon={PlayerStopIcon} onClick={handleStop}>
+          <Button size="sm" icon={PlayerStopFilledIcon} onClick={handleStop}>
             Stop
           </Button>
         ) : (
-          <Button size="sm" variant="secondary" icon={RefreshIcon} onClick={handleRerun}>
+          <Button size="sm" icon={RefreshIcon} onClick={handleRerun}>
             Re-run
           </Button>
         )}
-      </div>
+      </SessionBar>
 
-      {/* Terminal output */}
-      <div className="flex-1 relative">
-        <div
-          ref={terminalRef}
-          className="absolute inset-x-3 inset-y-2"
-        />
+      {/* The terminal keeps its own room at the right for its scrollbar. */}
+      <div className="min-h-0 flex-1 overflow-hidden py-2 pl-3">
+        <div ref={terminalRef} className="h-full w-full" />
       </div>
     </div>
   );
@@ -245,13 +257,15 @@ export default function CommandView({
 function CommandStatusLabel({ status, exitCode }: { status: CommandStatus; exitCode: number | null }) {
   switch (status) {
     case "running":
-      return <Spinner text="Running" className="text-meta text-ink-secondary" />;
+      return <StatusText spinner>Running</StatusText>;
     case "exited":
       return exitCode === 0 ? (
         <StatusText tone="success" icon="circleCheck">Exited (0)</StatusText>
       ) : (
         <StatusText tone="danger" icon="circleX">Exited ({exitCode})</StatusText>
       );
+    case "stopped":
+      return <StatusText icon={PlayerStopFilledIcon}>Stopped</StatusText>;
     case "timeout":
       return <StatusText tone="warning" icon="clock">Timed out</StatusText>;
     case "error":

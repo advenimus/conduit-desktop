@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Live verify runner: node scripts/verify/run.mjs [all|<suite>...] [--only <scenarioId>] [--keep] [--strict] [--before <dir>]
+// Live verify runner: node scripts/verify/run.mjs [all|<suite>...] [--only <scenarioId>] [--keep] [--strict] [--before <dir>] [--match | --record]
 // See scripts/verify/README.md.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildForRun, startVite } from './lib/app.mjs';
+import { buildForRun, buildOnce, startVite } from './lib/app.mjs';
 import { scenarioContext } from './lib/context.mjs';
 import { preflight } from './lib/preflight.mjs';
 import { pidsMentioning } from './lib/proc.mjs';
@@ -18,15 +18,17 @@ const SUITES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'suit
 export function usage(suites = []) {
   const optIn = suites.filter((s) => s.optIn);
   const lines = [
-    'Usage: node scripts/verify/run.mjs [all|<suite>...] [--only <scenarioId>] [--keep] [--strict] [--before <dir>]',
+    'Usage: node scripts/verify/run.mjs [all|<suite>...] [--only <scenarioId>] [--keep] [--strict] [--before <dir>] [--match | --record]',
     '',
     '  all            every suite in scripts/verify/suites except the opt-in ones (default)',
     '  <suite>        one or more suite ids, e.g. smoke, sync, mcp',
     '  --only <id>    run only the scenario with this id (repeatable)',
     '  --keep         keep the /tmp/cv-<id> device roots for inspection',
-    '  --strict       a pending scenario, or a check that reports pending, fails',
+    '  --strict       a pending scenario fails the run',
     '  --before <dir> the restyle reference folder (default: CONDUIT_RESTYLE_BEFORE, else',
-    '                 ~/.conduit-verify/restyle-before)',
+    '                 ~/.conduit-verify/design-before)',
+    '  --match        restyle: every picture must look the same as the reference picture',
+    '  --record       restyle: save this run as the reference of the areas it ran',
   ];
   if (optIn.length > 0) {
     lines.push('', 'Opt-in suites (run only when named):', ...optIn.map((s) => `  ${s.id.padEnd(14)} ${s.title}`));
@@ -41,6 +43,8 @@ export function parseArgs(argv) {
     if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg === '--keep') opts.keep = true;
     else if (arg === '--strict') opts.strict = true;
+    else if (arg === '--match') opts.match = true;
+    else if (arg === '--record') opts.record = true;
     else if (arg === '--only') {
       const id = argv[++i];
       if (!id || id.startsWith('--')) throw new Error('--only needs a scenario id');
@@ -52,6 +56,7 @@ export function parseArgs(argv) {
     } else if (arg.startsWith('--')) throw new Error(`Unknown option ${arg}`);
     else opts.suites.push(arg);
   }
+  if (opts.match && opts.record) throw new Error('--record saves a new reference and --match compares with the old one: use one of them');
   if (opts.suites.length === 0) opts.suites.push('all');
   return opts;
 }
@@ -59,9 +64,10 @@ export function parseArgs(argv) {
 function validateSuite(suite, file) {
   const flag = (v) => v === undefined || typeof v === 'boolean';
   const runnable = (s) => (s.pending === undefined ? typeof s.run === 'function' : typeof s.pending === 'string' && s.pending.length > 0);
-  const ok = suite && typeof suite.id === 'string' && typeof suite.title === 'string' && Array.isArray(suite.scenarios) && flag(suite.optIn) &&
+  const ok = suite && typeof suite.id === 'string' && typeof suite.title === 'string' && Array.isArray(suite.scenarios) && flag(suite.optIn) && flag(suite.keepBuild) &&
+    (suite.lanes === undefined || (Number.isInteger(suite.lanes) && suite.lanes > 0)) &&
     suite.scenarios.every((s) => typeof s.id === 'string' && typeof s.title === 'string' && runnable(s) && flag(s.needsBackend));
-  if (!ok) throw new Error(`${file} must export default {id, title, optIn?, scenarios: [{id, title, needsBackend?, run(ctx) | pending: '<why>'}]}`);
+  if (!ok) throw new Error(`${file} must export default {id, title, optIn?, keepBuild?, lanes?, scenarios: [{id, title, needsBackend?, run(ctx) | pending: '<why>'}]}`);
   return suite;
 }
 
@@ -130,24 +136,33 @@ function createFinisher(run, reporter) {
   };
 }
 
+async function runScenario(suite, sc, { run, env, options, reporter, name }) {
+  if (sc.pending) {
+    reporter.pending(suite, sc);
+    return;
+  }
+  let close = null;
+  let devices = () => [];
+  await reporter.scenario(suite, sc, async (step) => {
+    // Scenarios side by side share the log, so each of their steps says whose it is.
+    const named = name ? (msg) => step(`${sc.id}: ${msg}`) : step;
+    const scoped = scenarioContext({ run, env, step: named, options, scenario: `${suite.id}/${sc.id}` });
+    close = scoped.close;
+    devices = scoped.ctx.liveDevices;
+    await sc.run(scoped.ctx);
+  }, () => devices());
+  await close?.().catch((err) => reporter.log(`   closing devices failed: ${err.message}`));
+}
+
+/** Runs each suite's scenarios in order, `suite.lanes` of them side by side (1 unless the suite says more). */
 export async function runScenarios(suites, { run, env, options, reporter, isAborted }) {
   for (const suite of suites) {
-    for (const sc of suite.scenarios) {
-      if (isAborted()) return;
-      if (sc.pending) {
-        reporter.pending(suite, sc);
-        continue;
-      }
-      let close = null;
-      let devices = () => [];
-      await reporter.scenario(suite, sc, async (step) => {
-        const scoped = scenarioContext({ run, env, step, options, scenario: `${suite.id}/${sc.id}` });
-        close = scoped.close;
-        devices = scoped.ctx.liveDevices;
-        await sc.run(scoped.ctx);
-      }, () => devices());
-      await close?.().catch((err) => reporter.log(`   closing devices failed: ${err.message}`));
-    }
+    const waiting = [...suite.scenarios];
+    const lanes = Math.min(suite.lanes ?? 1, waiting.length);
+    const lane = async () => {
+      while (waiting.length > 0 && !isAborted()) await runScenario(suite, waiting.shift(), { run, env, options, reporter, name: lanes > 1 });
+    };
+    await Promise.all(Array.from({ length: lanes }, lane));
   }
 }
 
@@ -189,10 +204,11 @@ async function main() {
     } else {
       reporter.log('   no selected scenario needs Appwrite: the appwrite phase is skipped');
     }
-    const mainJs = await reporter.phase('build', () => buildForRun(run));
-    const vite = await reporter.phase('vite', async () => startVite(run, await freePort()));
+    const keepBuild = suites.every((s) => s.keepBuild);
+    const mainJs = await reporter.phase('build', () => (keepBuild ? buildOnce(run) : buildForRun(run)));
+    const vite = await reporter.phase('vite', async () => startVite(run, await freePort(), { ownCache: keepBuild }));
     reporter.log(`   renderer served at ${vite.url}`);
-    const options = { strict: opts.strict, before: opts.before };
+    const options = { strict: opts.strict, before: opts.before, record: opts.record, match: opts.match };
     await runScenarios(suites, { run, env: { mainJs, devServerUrl: vite.url }, options, reporter, isAborted: () => aborted });
   } catch (err) {
     // A failed phase is already in the report; anything else is recorded here. Cleanup still runs.

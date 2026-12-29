@@ -1,7 +1,6 @@
 import { useCallback, useState, type RefObject } from "react";
 import { useChatSessionTabsStore } from "../../stores/chatSessionTabsStore";
 import { notifyLayoutChanged } from "../../lib/native-freeze";
-import { cx } from "../ui";
 
 /** Drags the line between a chat and its sessions; the chat's share of the tab is saved when let go. */
 export default function ChatSplitHandle({ containerRef }: { containerRef: RefObject<HTMLDivElement | null> }) {
@@ -53,15 +52,11 @@ export default function ChatSplitHandle({ containerRef }: { containerRef: RefObj
       aria-orientation="vertical"
       aria-label="Resize the chat and its sessions"
       data-cv-chat-split=""
+      data-dragging={active ? "" : undefined}
       onMouseDown={onMouseDown}
-      className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize"
+      className="cv-sash-handle relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize"
     >
-      <div
-        className={cx(
-          "absolute top-0 bottom-0 left-0.5 w-1 transition-[background-color]",
-          active ? "bg-accent duration-0" : "bg-transparent duration-100 group-hover:bg-accent group-hover:delay-300",
-        )}
-      />
+      <div className="cv-sash-line" />
     </div>
   );
 }

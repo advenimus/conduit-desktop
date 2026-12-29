@@ -35,6 +35,10 @@ describe("who asks", () => {
     expect(askerLabel(question({ chat: null, agent_name: "some program", self_declared: true }))).toBe("some program (self-declared)");
   });
 
+  it("shows letters an external agent hid in its name", () => {
+    expect(askerLabel(question({ chat: null, agent_name: "Claude\u202E Code", self_declared: true }))).toBe("Claude\\u202E Code (self-declared)");
+  });
+
   it("is a terminal chat by the name Conduit gave it", () => {
     expect(askerLabel(question({ chat: null, agent_name: "Claude Code in a terminal", self_declared: false }))).toBe("Claude Code in a terminal");
   });

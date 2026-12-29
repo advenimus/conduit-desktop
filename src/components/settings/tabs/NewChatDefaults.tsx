@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button, Popover, Select, SettingsRow } from "../../ui";
+import { PickerField, Popover, Select, SettingsRow } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 import type { ChatProvider } from "../../../lib/chatEvents";
 import {
@@ -19,7 +19,7 @@ import type { TabProps } from "../SettingsHelpers";
 
 const LAST_USED = "";
 
-/** The provider's model and effort as a 208px settings control that opens the chat's own model menu. */
+/** The provider's model and effort: a field that opens the chat's own model menu. */
 function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvider; defaults: ChatDefaults; onChange: (next: ChatDefaults) => void }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -31,19 +31,17 @@ function ProviderDefault({ provider, defaults, onChange }: { provider: ChatProvi
   const close = () => setOpen(false);
   return (
     <>
-      <Button
+      <PickerField
         ref={anchor}
-        variant="secondary"
-        iconEnd="chevronDown"
+        width="md"
         aria-label={`New ${PROVIDER_NAMES[provider]} chats: ${modelName}${effortName ? `, effort ${effortName}` : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
         data-cv-chat-default={provider}
         onClick={() => setOpen(!open)}
-        className="w-52 shrink-0"
       >
-        <span className="min-w-0 flex-1 truncate text-left">{effortName ? `${modelName}, ${effortName}` : modelName}</span>
-      </Button>
+        {effortName ? `${modelName}, ${effortName}` : modelName}
+      </PickerField>
       <Popover anchorRef={anchor} open={open} onClose={close} padding={false} placement="bottom-end">
         <ModelMenu
           groups={[{ provider, rows: startingRows(provider), checked: model }]}

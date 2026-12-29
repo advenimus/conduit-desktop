@@ -1,6 +1,6 @@
 import type { CommandEntryConfig } from "../../../types/entry";
 import Field from "../Field";
-import { Callout, Checkbox, Radio, RadioGroup, Select, TextInput } from "../../ui";
+import { Callout, Checkbox, Radio, RadioGroup, Select, TextInput } from "@conduit/design-system";
 
 interface CommandTabProps {
   config: CommandEntryConfig;
@@ -36,7 +36,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           value={config.command}
           onChange={(e) => update({ command: e.target.value })}
           placeholder="/usr/bin/code, whoami, etc."
-          className="font-mono"
+          mono
         />
       </Field>
 
@@ -45,7 +45,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           value={config.args ?? ""}
           onChange={(e) => update({ args: e.target.value })}
           placeholder="--new-window /path/to/project"
-          className="font-mono"
+          mono
         />
       </Field>
 
@@ -54,7 +54,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           value={config.workingDir ?? ""}
           onChange={(e) => update({ workingDir: e.target.value })}
           placeholder="Leave empty for home directory"
-          className="font-mono"
+          mono
         />
       </Field>
 
@@ -73,16 +73,19 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           name="runAsMode"
           value={config.runAsMode}
           onChange={(runAsMode) => update({ runAsMode })}
-          className="mt-1"
         >
-          <Radio value="credential">Credential user</Radio>
-          <p className="-mt-1 ml-6 text-meta text-ink-muted">
-            Uses the credential from the Credentials tab to run as that user
-          </p>
-          <Radio value="current">Current user</Radio>
-          <p className="-mt-1 ml-6 text-meta text-ink-muted">
-            No credential needed. Runs as the logged-in user.
-          </p>
+          <div className="flex flex-col items-start">
+            <Radio value="credential">Credential user</Radio>
+            <p className="ml-6 text-meta text-ink-muted">
+              Uses the credential from the Credentials tab to run as that user
+            </p>
+          </div>
+          <div className="flex flex-col items-start">
+            <Radio value="current">Current user</Radio>
+            <p className="ml-6 text-meta text-ink-muted">
+              No credential needed. Runs as the logged-in user.
+            </p>
+          </div>
         </RadioGroup>
       </Field>
 

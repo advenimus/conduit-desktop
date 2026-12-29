@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
+import { prefersReducedMotion } from "@conduit/design-system";
 
 /** How far from the bottom, in pixels, still counts as at the bottom. */
 export const NEAR_BOTTOM_PX = 48;
@@ -11,7 +12,7 @@ const OPENS_MORE = '[aria-expanded="false"]:not([aria-haspopup]), details:not([o
 
 /** The scrolling a control does for the user, so a smooth scroll never reads as the user's own. */
 export interface ChatScroll {
-  /** Scrolls smoothly to the bottom and follows it. */
+  /** Scrolls to the bottom, smoothly unless the system asks for less motion, and follows it. */
   follow: () => void;
   /** Stops following, for a scroll to a place in the chat; only the user's own scrolling follows again. */
   hold: () => void;
@@ -122,7 +123,7 @@ function createFollower() {
     },
     follow() {
       restart();
-      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+      scroller?.scrollTo({ top: scroller.scrollHeight, behavior: prefersReducedMotion() ? "auto" : "smooth" });
     },
     hold() {
       following = false;

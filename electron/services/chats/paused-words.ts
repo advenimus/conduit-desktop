@@ -22,7 +22,7 @@ function listed(names: readonly string[]): string {
 
 function sessionsLine(sessions: readonly PausedSession[]): string | null {
   if (sessions.length === 0) return null;
-  const names = [...new Set(sessions.flatMap((s) => (s.name === null ? [] : [s.name])))];
+  const names = [...new Set(sessions.flatMap((s) => (s.name === null ? [] : [visibleText(s.name)])))];
   const tell = 'The agent will be told and can open a new one.';
   if (names.length === sessions.length) return `${names.length === 1 ? 'The session' : 'The sessions'} to ${listed(names)} closed. ${tell}`;
   return `${count(sessions.length)} ${sessions.length === 1 ? 'session' : 'sessions'} it had open closed. ${tell}`;
@@ -33,7 +33,7 @@ function questionText(q: PausedQuestion): string {
   const raw = q.detail.summary ?? null;
   const summary = raw === null ? null : visibleText(raw.replace(/\s+/g, ' ').trim());
   const action = summary === null ? `Use ${q.tool}` : summary.length > ACTION_SHOWN ? `${summary.slice(0, ACTION_SHOWN)}…` : summary;
-  return q.detail.target ? `${action} on ${q.detail.target}` : action;
+  return q.detail.target ? `${action} on ${visibleText(q.detail.target)}` : action;
 }
 
 function questionsLine(questions: readonly PausedQuestion[]): string | null {

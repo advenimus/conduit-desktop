@@ -177,16 +177,17 @@ export interface ReachabilityResult {
 
 // ---------- Renderer only: Home layout and settings ----------
 
-export type HomeSectionId = 'recent' | 'favorites' | 'attention' | 'ai-activity' | 'agent-learnings';
+export type HomeSectionId = 'attention' | 'open-now' | 'favorites' | 'recent' | 'ai-activity' | 'agent-learnings';
 
 /** Display order, top to bottom. Ids of sections Home no longer has drop when the saved settings are read. */
-export const HOME_SECTION_IDS: readonly HomeSectionId[] = ['recent', 'favorites', 'attention', 'ai-activity', 'agent-learnings'];
+export const HOME_SECTION_IDS: readonly HomeSectionId[] = ['attention', 'open-now', 'favorites', 'recent', 'ai-activity', 'agent-learnings'];
 
 /** Labels in the Customize menu. */
 export const HOME_SECTION_LABELS: Readonly<Record<HomeSectionId, string>> = {
-  recent: 'Recently connected',
-  favorites: 'Favorites',
   attention: 'Needs attention',
+  'open-now': 'Open now',
+  favorites: 'Favorites',
+  recent: 'Recently connected',
   'ai-activity': 'Agent activity',
   'agent-learnings': 'Agent learnings',
 };
@@ -215,8 +216,9 @@ export const BACKUP_STALE_OPTIONS: readonly number[] = [3, 7, 14, 30];
 
 export const TRIAL_WARN_DAYS = 7;
 export const TRIAL_URGENT_DAYS = 3;
-export const HOME_RECENT_LIMIT = HISTORY_RECENT_DEFAULT;
-export const HOME_AI_ACTIVITY_LIMIT = 5;
+/** The two cards stand beside each other, so they show the same number of rows. */
+export const HOME_RECENT_LIMIT = 6;
+export const HOME_AI_ACTIVITY_LIMIT = HOME_RECENT_LIMIT;
 export const AI_ACTIVITY_POLL_MS = 30_000;
 export const QUICK_SEARCH_LIMIT = 8;
 export const PASSWORD_AGE_LIST_LIMIT = 10;

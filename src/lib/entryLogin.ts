@@ -92,10 +92,6 @@ export interface SecretRef {
   pending: boolean;
 }
 
-export async function copySecretRef(ref: SecretRef, name: string): Promise<void> {
-  await copyInMain("secret_ref_copy", { ref }, name);
-}
-
 export async function typeSecretRef(ref: SecretRef, name: string): Promise<void> {
   try {
     const target = await typingTarget();

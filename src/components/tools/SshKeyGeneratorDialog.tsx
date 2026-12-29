@@ -10,7 +10,7 @@ import {
   type SshKeyGenSettings,
   type SshKeyGenResult,
 } from "../../utils/sshKeyTypes";
-import { Button, Callout, Dialog, FIELD_LABEL_CLASS, FormField, SegmentedControl, TextInput, cx } from "../ui";
+import { Button, Callout, Dialog, FIELD_LABEL_CLASS, FormField, SegmentedControl, TextInput, cx } from "@conduit/design-system";
 import { FULL_WIDTH_SEGMENTS } from "./segments";
 import SshKeyOutput from "./SshKeyOutput";
 import { errorText } from "../../lib/errorText";
@@ -26,7 +26,7 @@ const keyTypes: { value: SshKeyType; label: ReactNode }[] = [
     value: "ed25519",
     label: (
       <>
-        Ed25519<span className="ml-1 text-meta opacity-60">recommended</span>
+        Ed25519<span className="ml-1 font-normal text-ink-muted">recommended</span>
       </>
     ),
   },
@@ -194,7 +194,8 @@ export default function SshKeyGeneratorDialog({
               }}
             />
           </div>
-          <Button variant="primary" loading={saving} onClick={handleSaveToVault} disabled={!credentialName.trim()}>
+          {/* One filled button in the dialog: beside "Use private key" this one is plain. */}
+          <Button variant={onUseKey ? "secondary" : "primary"} loading={saving} onClick={handleSaveToVault} disabled={!credentialName.trim()}>
             Save
           </Button>
           <Button variant="ghost" onClick={() => setShowSaveForm(false)}>
@@ -203,15 +204,15 @@ export default function SshKeyGeneratorDialog({
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {generateButton}
           <Button onClick={handleCopyInstallCommand} title="Copy a shell command that adds this public key to a server's authorized_keys">
             Copy install command
           </Button>
           {isUnlocked && !showSaveForm && <Button onClick={() => setShowSaveForm(true)}>Save to vault</Button>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {onUseKey && (
             <Button variant="primary" onClick={handleUseKey}>
               Use private key
@@ -238,9 +239,9 @@ export default function SshKeyGeneratorDialog({
       width={result ? 768 : 512}
       footer={result ? resultFooter : formFooter}
     >
-      {/* Side by side once a key exists */}
-      <div className={cx(result && "flex gap-4")}>
-        <div className={cx("space-y-4", result && "w-1/2 shrink-0")}>
+      {/* Side by side once a key exists. The key's side is as wide as a fingerprint on one line. */}
+      <div className={cx(result && "grid grid-cols-[minmax(0,1fr)_25.5rem] gap-4")}>
+        <div className="min-w-0 space-y-4">
           <div>
             <label className={cx("mb-1", FIELD_LABEL_CLASS)}>Key type</label>
             <SegmentedControl

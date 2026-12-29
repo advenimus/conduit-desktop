@@ -1,10 +1,10 @@
 import { memo } from "react";
-import { IconButton, IconSlot, ListRow, SectionHeader, cx } from "../ui";
-import { COLOR_TRANSITION } from "../ui/cx";
+import { EntryChip, IconButton, IconSlot, ListRow, type EntryChipType } from "@conduit/design-system";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chatStore";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
 import { useChatSessionTabsStore, shownChatSession, chatSessionsOf } from "../../stores/chatSessionTabsStore";
 import type { OpenSession } from "../../stores/openSessionsStore";
 import { useChatTitles } from "../../stores/chatListStore";
@@ -12,13 +12,25 @@ import { endSession, showSession } from "../../lib/showSession";
 import { showChat } from "../../lib/showChat";
 import { openerLabel, sessionVaultLabel } from "../../lib/openSessionLabels";
 import { toast } from "../common/Toast";
-import SessionKindIcon from "../sessions/SessionKindIcon";
+import EntryTypeChip from "../entries/EntryTypeChip";
 import SessionStatusDot from "../sessions/SessionStatusDot";
 import { sameRow } from "./sameRow";
+import { GroupHeading } from "./GroupHeading";
 
 const CONNECTED = { status: "connected" as const };
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+const CHIP_KINDS: ReadonlySet<string> = new Set<EntryChipType>(["ssh", "rdp", "vnc", "web", "command"]);
+
+/** The chip of the session's entry, as in the vault tree; a session of no entry takes the drawing of its kind. */
+function SessionChip({ session, kind }: { session: OpenSession; kind: string }) {
+  const vaultId = session.vault?.vaultId ?? null;
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const entry = useEntryStore((s) => (vaultId && session.entryId ? vaultEntriesOf(s, vaultId, frontId).entries.find((e) => e.id === session.entryId) : undefined));
+  if (entry) return <EntryTypeChip entry={entry} size="sm" />;
+  return <EntryChip type={CHIP_KINDS.has(kind) ? (kind as EntryChipType) : undefined} size="sm" />;
+}
 
 // A tab or sub-tab gives the keyboard; an agent's session the window has no view of stays with the agent.
 function bringForward(session: OpenSession, name: string): void {
@@ -49,7 +61,7 @@ function SessionRow({ session, owner, selected = false, nested = false }: Sessio
   return (
     <ListRow
       selected={selected}
-      leading={<SessionKindIcon connectionType={session.connectionType} />}
+      leading={<SessionChip session={session} kind={session.connectionType} />}
       meta={
         <>
           {owner}
@@ -61,7 +73,7 @@ function SessionRow({ session, owner, selected = false, nested = false }: Sessio
       onClick={() => bringForward(session, name)}
       data-cv-open-session={session.sessionId}
       title={`${name} in ${vault}`}
-      className={cx(nested && "pl-7")}
+      nested={nested}
     >
       {name}
     </ListRow>
@@ -88,17 +100,22 @@ function SessionsOfChat({ chatId, sessions }: ChatSessionRowsProps) {
   const shown = useSessionStore((s) => (chatOpen && !terminalShown ? shownChatSession(chatSessionsOf(s.sessions, chatId), chosen, wide) : null));
   const count = sessions.length === 1 ? "1 open session" : `${sessions.length} open sessions`;
   return (
-    <div data-cv-chat-sessions-of={chatId} role="group" aria-label="Open sessions of this chat">
-      <button
-        type="button"
+    <div data-cv-chat-sessions-of={chatId} role="group" aria-label="Open sessions of this chat" className="relative isolate">
+      {/* The vault tree's thin line, under the middle of the chat's drawing. */}
+      {!collapsed && <span aria-hidden="true" data-indent-guide="" className="pointer-events-none absolute inset-y-0 left-4.75 z-10 border-l border-line" />}
+      <ListRow
         aria-expanded={!collapsed}
         data-cv-chat-sessions-toggle={chatId}
         onClick={() => toggle(chatId)}
-        className={cx("flex h-row w-full items-center gap-1 rounded-md pl-7 pr-2 text-left text-meta text-ink-muted hover:bg-hover hover:text-ink-secondary", COLOR_TRANSITION)}
+        leading={
+          <span className="flex h-4 w-chip shrink-0 items-center justify-center text-ink-muted">
+            <IconSlot icon={collapsed ? "chevronRight" : "chevronDown"} size={12} />
+          </span>
+        }
+        nested
       >
-        <IconSlot icon={collapsed ? "chevronRight" : "chevronDown"} size={12} />
-        <span>{count}</span>
-      </button>
+        <span className="text-meta text-ink-muted">{count}</span>
+      </ListRow>
       {!collapsed && sessions.map((session) => (
         <SessionRow key={session.sessionId} session={session} nested selected={session.sessionId === shown} />
       ))}
@@ -114,7 +131,7 @@ function Owner({ session }: { session: OpenSession }) {
   return (
     <span className="flex min-w-0 max-w-28 items-center gap-1 truncate">
       <IconSlot icon={opener.kind === "external_agent" ? "plug" : "message"} className="shrink-0" />
-      <span className="truncate">{openerLabel(opener)}</span>
+      <span className="truncate normal-nums">{openerLabel(opener)}</span>
     </span>
   );
 }
@@ -145,12 +162,7 @@ export const OpenSessionsGroup = memo(function OpenSessionsGroup({ sessions }: {
         if (members.length === 0) return null;
         return (
           <section key={kind} aria-label={label} data-cv-open-sessions-group={kind}>
-            <SectionHeader
-              title={label}
-              actions={<span data-cv-open-sessions-count="" className="tabular-nums text-meta text-ink-muted">{members.length}</span>}
-              spacing="none"
-              className="px-2 pt-3"
-            />
+            <GroupHeading title={label} count={members.length} data-cv-open-sessions-count="" />
             {members.map((session) => (
               <SessionRow key={session.sessionId} session={session} owner={<Owner session={session} />} />
             ))}

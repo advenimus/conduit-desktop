@@ -1,5 +1,7 @@
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HandIcon, LockIcon } from "@conduit/design-system/icons";
 
 const listeners = new Map<string, (event: { payload: unknown }) => void>();
 vi.mock("../../../lib/electron", () => ({
@@ -41,6 +43,26 @@ beforeEach(() => {
 });
 
 describe("ApprovalDialog", () => {
+  it("asks with the hand of every waiting question, and with a lock, red because it always asks, for a secret", () => {
+    const drawn = (question: unknown) => {
+      const { unmount } = render(<ApprovalDialog />);
+      ask(question);
+      const mark = screen.getByRole("dialog").querySelector("svg")!;
+      const look = { shape: mark.innerHTML, red: mark.closest(".text-danger") !== null };
+      unmount();
+      return look;
+    };
+    const shapeOf = (icon: ReactElement) => {
+      const { container, unmount } = render(icon);
+      const shape = container.querySelector("svg")!.innerHTML;
+      unmount();
+      return shape;
+    };
+    const run = { ...REVEAL, kind: "normal", detail: { type: "tool_call", tool: "terminal_execute", tool_class: "act", target: "web-01", summary: "df -h" } };
+    expect(drawn(run)).toEqual({ shape: shapeOf(<HandIcon size={16} />), red: false });
+    expect(drawn(REVEAL)).toEqual({ shape: shapeOf(<LockIcon size={16} />), red: true });
+  });
+
   it("shows who asks for what, in which vault and why, and sends Allow once", async () => {
     render(<ApprovalDialog />);
     ask();
@@ -51,6 +73,16 @@ describe("ApprovalDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "r1", choice: "once" }));
     await waitFor(() => expect(screen.queryByText("Local admin on web-01")).not.toBeInTheDocument());
+  });
+
+  it("shows letters hidden in the names an agent chose: its own, a secret's, its owner's, an asset's", () => {
+    render(<ApprovalDialog />);
+    ask({ ...REVEAL, agent_name: "Claude\u202E Code", detail: { ...REVEAL.detail, target_name: "Local\u200B admin", owner_name: "web\u2060-01" } });
+    expect(screen.getByText("Claude\\u202E Code")).toBeInTheDocument();
+    expect(screen.getByText("Local\\u200B admin on web\\u2060-01")).toBeInTheDocument();
+    act(() => listeners.get(QUESTION_ANSWERED_EVENT)!({ payload: { request_id: "r1" } }));
+    ask({ ...REVEAL, request_id: "h2", kind: "normal", detail: { type: "tool_call", tool: "terminal_execute", tool_class: "act", target: "web\u200B-01", summary: "df -h" } });
+    expect(screen.getByText("web\\u200B-01")).toBeInTheDocument();
   });
 
   it("offers only Allow once or Deny on an always-ask question", () => {

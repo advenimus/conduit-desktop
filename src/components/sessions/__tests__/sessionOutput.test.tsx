@@ -4,8 +4,9 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CommandView, { disposeCommandEntry } from "../CommandView";
 import RdpView from "../RdpView";
-import TerminalView, { disposeTerminalEntry, terminalScreenLines } from "../TerminalView";
+import TerminalView, { disposeTerminalEntry } from "../TerminalView";
 import VncView from "../VncView";
+import { screenLines } from "./screenLines";
 
 type Listener = (payload: unknown) => void;
 
@@ -71,9 +72,9 @@ describe("the output of open terminals", () => {
     await settled();
     expect(listenersOn("terminal:data")).toBe(1);
     await send("terminal:data", { sessionId: "s2", data: "deploy done" });
-    await vi.waitFor(() => expect(terminalScreenLines("s2", 1)).toEqual(["deploy done"]));
-    expect(terminalScreenLines("s1", 1)).toEqual([]);
-    expect(terminalScreenLines("s3", 1)).toEqual([]);
+    await vi.waitFor(() => expect(screenLines("s2", 1)).toEqual(["deploy done"]));
+    expect(screenLines("s1", 1)).toEqual([]);
+    expect(screenLines("s3", 1)).toEqual([]);
   });
 
   it("is listened for before the shell is told to start", async () => {
@@ -89,7 +90,7 @@ describe("the output of open terminals", () => {
     view.rerender(views(["s2", "s3"]));
     expect(bridge.calls.filter((call) => call === "listen terminal:data")).toHaveLength(1);
     await send("terminal:data", { sessionId: "s2", data: "still here" });
-    await vi.waitFor(() => expect(terminalScreenLines("s2", 1)).toEqual(["still here"]));
+    await vi.waitFor(() => expect(screenLines("s2", 1)).toEqual(["still here"]));
     view.unmount();
     expect(listenersOn("terminal:data")).toBe(0);
   });
@@ -100,7 +101,7 @@ describe("the output of open terminals", () => {
     await settled();
     expect(listenersOn("terminal:data")).toBe(1);
     await send("terminal:data", { sessionId: "s1", data: "back" });
-    await vi.waitFor(() => expect(terminalScreenLines("s1", 1)).toEqual(["back"]));
+    await vi.waitFor(() => expect(screenLines("s1", 1)).toEqual(["back"]));
   });
 });
 

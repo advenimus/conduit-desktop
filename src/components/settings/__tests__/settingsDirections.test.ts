@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { SETTINGS_NAV } from "../settingsPages";
 
 const ROOT = join(__dirname, "../../../..");
-const SOURCES = ["src", "electron", "mcp/src"];
+const SOURCES = ["src", "design-system", "electron", "mcp/src"];
 // The phone app's own Settings, named in text that tells the user what to do on the phone.
 const PHONE_SIDE = ["Paired hosts"];
 const DIRECTION = /\bSettings(?:,| >| &gt;) (?:under )?([A-Z][A-Za-z]*(?: [a-z]+)*)/g;

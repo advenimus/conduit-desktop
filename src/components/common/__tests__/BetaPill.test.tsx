@@ -35,6 +35,12 @@ describe("BetaPill", () => {
     document.removeEventListener(OPEN_FEEDBACK_EVENT, opened);
   });
 
+  it("is an amber tag that underlines under the pointer", () => {
+    render(<BetaPill version="0.19.0-beta.1" />);
+    expect(screen.getByText("Beta")).toHaveClass("bg-waiting", "text-warning", "group-hover:underline");
+    expect(screen.getByRole("button", { name: "Beta" })).toHaveClass("group");
+  });
+
   it("reads the running version when none is passed", async () => {
     invoke.mockResolvedValue("0.19.0-beta.2");
     render(<BetaPill />);

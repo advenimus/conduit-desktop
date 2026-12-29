@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import EntryDashboard from "../EntryDashboard";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSessionStore } from "../../../stores/sessionStore";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
+import { useVaultStore } from "../../../stores/vaultStore";
 import type { ReachabilityResult } from "../../../types/dashboard";
 import type { EntryDetail, EntryMeta, ResolvedCredential } from "../../../types/entry";
 import { entry } from "./fixtures";
@@ -85,10 +87,33 @@ describe("EntryDashboard (restyle)", () => {
     expect(within(web.container.querySelector("h1")!.closest(".border-b") as HTMLElement).getByText("Web")).toBeInTheDocument();
   });
 
-  it("sits on the editor surface with no legacy surfaces", async () => {
+  it("leads with the entry's large chip", async () => {
     const { container } = await setup();
-    expect(container.firstElementChild).toHaveClass("bg-editor");
-    expect(container.querySelector(".bg-canvas, .bg-panel, .uppercase")).toBeNull();
+    const header = container.querySelector("h1")!.closest(".border-b") as HTMLElement;
+    expect(header.querySelector(".size-11 svg.text-entry-ssh")).not.toBeNull();
+  });
+
+  it("shows on the chip that a session of the entry is open", async () => {
+    const { container, unmount } = await setup();
+    expect(container.querySelector("[data-live]")).toBeNull();
+    unmount();
+    useVaultStore.setState({ activeVaultId: "v1" });
+    useOpenSessionsStore.setState({ sessions: [{ sessionId: "s1", entryId: SSH.id, vault: { vaultId: "v1" } }] } as never);
+    await setup();
+    expect(screen.getByRole("img", { name: "Connected" }).querySelector("[data-live]")).not.toBeNull();
+    useOpenSessionsStore.setState({ sessions: [] });
+  });
+
+  it("draws an SSH key in the SSH key color, not the login color", async () => {
+    const { container } = await setup(entry({ id: "k1", name: "Deploy key", entry_type: "credential", credential_type: "ssh_key" }));
+    expect(container.querySelector("svg.text-entry-sshkey")).not.toBeNull();
+    expect(container.querySelector(".text-entry-credential")).toBeNull();
+  });
+
+  it("sits on the sheet, with no other surface under it", async () => {
+    const { container } = await setup();
+    expect(container.firstElementChild).toHaveClass("bg-sheet");
+    expect(container.querySelector(".bg-canvas, .bg-editor, .uppercase")).toBeNull();
   });
 
   it("keeps the header actions, titles and order, as IconButtons, then Open session as the primary button", async () => {
@@ -138,6 +163,7 @@ describe("EntryDashboard (restyle)", () => {
     await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }), { has_totp: true });
     expect(totpAsked).toContain("w1");
     expect(screen.getByText(/287/)).toBeInTheDocument();
+    expect(screen.getByRole("timer", { name: "Time left for this code" })).toHaveTextContent("12s");
     fireEvent.click(screen.getByTitle("Copy code"));
     expect(copyEntrySecret).toHaveBeenCalledWith("w1", "totp");
   });
@@ -160,11 +186,11 @@ describe("EntryDashboard (restyle)", () => {
     expect(screen.getByText("Restart nginx first.")).toBeInTheDocument();
   });
 
-  it("shows Entry not found on the editor surface", () => {
+  it("shows Entry not found on the sheet", () => {
     useEntryStore.setState({ entries: [] } as never);
     const { container } = render(<EntryDashboard entryId="missing" />);
     expect(screen.getByText("Entry not found")).toBeInTheDocument();
-    expect(container.firstElementChild).toHaveClass("bg-editor");
+    expect(container.firstElementChild).toHaveClass("bg-sheet");
   });
 });
 
@@ -191,7 +217,8 @@ describe("EntryDashboard: Reachable", () => {
       resolve({ entryId: "e1", status: "reachable", host: "10.0.0.5", port: 2222, latencyMs: 24, checkedAt: new Date().toISOString() }),
     );
     expect(within(upRow()).getByText("Up")).toHaveClass("text-success");
-    expect(within(upRow()).getByText(/Answered in 24 ms · checked just now/)).toBeInTheDocument();
+    expect(within(upRow()).getByText("Answered in 24 ms")).toBeInTheDocument();
+    expect(within(upRow()).getByText("Checked just now")).toHaveClass("text-meta", "text-ink-muted");
     expect(within(upRow()).getByRole("button", { name: "Check again" })).toHaveAttribute("title", "Direct check from this device to port 2222. Proxies are not used.");
     expect(within(upRow()).getByRole("button", { name: "Check again" })).toBeEnabled();
   });
@@ -233,7 +260,8 @@ describe("EntryDashboard: Recent connections", () => {
   it("sits in the details column when notes exist", async () => {
     await setup();
     const section = screen.getByRole("heading", { level: 3, name: "Recent connections" }).closest("section")!;
-    expect(section.parentElement).toHaveClass("w-2/5");
+    expect(section.parentElement).toContainElement(screen.getByText("Host"));
+    expect(section.parentElement).not.toContainElement(screen.getByRole("tab", { name: "Notes" }));
   });
 });
 

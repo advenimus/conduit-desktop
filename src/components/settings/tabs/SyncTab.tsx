@@ -7,10 +7,10 @@ import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
 import SyncDevicesList from "../../sync/SyncDevicesList";
 import SyncNoticeList from "../../sync/SyncNoticeList";
-import { Button, SettingsRow } from "../../ui";
+import { Button, SettingsRow } from "@conduit/design-system";
 import SeePlansLink from "../../upgrade/SeePlansLink";
 import { HINT } from "../settings-styles";
-import { SettingsSection } from "../SettingsSection";
+import { SettingsEmpty, SettingsSection } from "../SettingsSection";
 import type { SettingsVault } from "../vaults/settingsVault";
 import { ownerLineText, planLimitText, releaseAfterText, statusDetail, statusLabel } from "../../sync/sync-copy";
 
@@ -20,11 +20,7 @@ function StatusBlock() {
   const [syncing, setSyncing] = useState(false);
   if (state === null || status === null) {
     const shared = state?.vault?.shared === true;
-    return (
-      <p className={HINT}>
-        {shared ? "Sync is off for this vault until the next unlock." : "Unlock a vault stored in a synced folder to see its sync status."}
-      </p>
-    );
+    return <SettingsEmpty title={shared ? "Sync is off for this vault until the next unlock." : "Unlock a vault stored in a synced folder to see its sync status."} />;
   }
   const syncNow = async () => {
     setSyncing(true);
@@ -43,7 +39,7 @@ function StatusBlock() {
       <SettingsRow
         data-cv-sync-status=""
         title={<span data-cv-sync-status-label="">{statusLabel(status, state.killSwitch)}</span>}
-        description={detail ? <span data-cv-sync-status-detail="">{detail}</span> : undefined}
+        description={detail ? <span data-cv-sync-status-detail="" className="tabular-nums">{detail}</span> : undefined}
         control={
           <Button size="sm" loading={syncing} loadingLabel="Syncing..." onClick={() => void syncNow()}>
             Sync now
@@ -57,7 +53,9 @@ function StatusBlock() {
         <Button size="sm" onClick={() => open({ kind: "recently-deleted" })}>Recently deleted</Button>
         <Button size="sm" onClick={() => open({ kind: "other-copies" })}>Other copies</Button>
       </div>
-      <SyncNoticeList />
+      <div className="pb-3 empty:hidden">
+        <SyncNoticeList />
+      </div>
     </>
   );
 }
@@ -71,17 +69,20 @@ function OwnerBlock() {
   const owner = ownership?.kind === "owner" ? ownership : null;
   const tooSoon = owner !== null && owner.releaseAfterMs !== null && owner.releaseAfterMs > Date.now();
   return (
-    <div data-cv-sync-owner={ownership?.kind ?? ""} className="border-b border-divider py-3">
-      <div className="flex items-center gap-4">
-        <p data-cv-sync-owner-line="" className="min-w-0 flex-1 text-body text-ink">{line}</p>
-        {owner !== null && signedIn && (
+    <SettingsRow
+      data-cv-sync-owner={ownership?.kind ?? ""}
+      title={<span data-cv-sync-owner-line="">{line}</span>}
+      control={
+        owner !== null &&
+        signedIn && (
           <Button size="sm" disabled={tooSoon} onClick={() => useSyncStore.getState().setReleaseDialogOpen(true)}>
             Release this vault...
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {owner !== null && signedIn && tooSoon && owner.releaseAfterMs !== null && <p className={HINT}>{releaseAfterText(owner.releaseAfterMs)}</p>}
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -106,18 +107,20 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
 
   return (
     <div className="space-y-6">
-      <SettingsSection title="Multi-device sync" description="Conduit merges changes from every device that opens a vault file in a synced folder.">
-        <p data-cv-sync-plan="" className={HINT}>
-          {planLimitText(openLimit, stateCap ?? tierCap, stateLimit?.source === "dev-override")}
-          {openLimit === 1 && (
-            <>
-              {" "}
-              <SeePlansLink />
-            </>
-          )}
-        </p>
-        {vaultType === "team" && <p className={HINT}>Team vaults sync through your team.</p>}
-        {killSwitch && <p data-cv-sync-paused="" className="mt-2 text-meta text-warning">Conduit paused syncing for now. Your changes are saved on this device.</p>}
+      <SettingsSection title="Multi-device sync" description="Conduit merges changes from every device that opens a vault file in a synced folder." content="text">
+        <div className="space-y-2">
+          <p data-cv-sync-plan="" className={HINT}>
+            {planLimitText(openLimit, stateCap ?? tierCap, stateLimit?.source === "dev-override")}
+            {openLimit === 1 && (
+              <>
+                {" "}
+                <SeePlansLink />
+              </>
+            )}
+          </p>
+          {vaultType === "team" && <p className={HINT}>Team vaults sync through your team.</p>}
+          {killSwitch && <p data-cv-sync-paused="" className="text-meta text-warning">Conduit paused syncing for now. Your changes are saved on this device.</p>}
+        </div>
       </SettingsSection>
       {vaultType === "personal" && (
         <SettingsSection title="Status">
@@ -126,7 +129,7 @@ export default function SyncTab({ vault }: { vault: SettingsVault | null }) {
         </SettingsSection>
       )}
       {vaultType === "personal" && engineRunning && (
-        <SettingsSection title="Devices">
+        <SettingsSection title="Devices" content="text">
           <SyncDevicesList />
         </SettingsSection>
       )}

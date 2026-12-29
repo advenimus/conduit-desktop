@@ -56,7 +56,7 @@ describe("Settings > Vaults > All vaults", () => {
     expect(setSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the idle select's accessible name for the harness (B28) and shows an unlisted stored value as Custom", async () => {
+  it("keeps the idle select's accessible name for the harness and shows an unlisted stored value as Custom", async () => {
     await renderTab({ vault_idle_lock_minutes: 7 });
     const select = document.querySelector<HTMLSelectElement>('select[aria-label="Lock vaults when idle"]')!;
     expect(select.value).toBe("7");

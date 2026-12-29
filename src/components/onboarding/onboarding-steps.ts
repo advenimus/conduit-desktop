@@ -33,7 +33,7 @@ export interface OnboardingStep {
   description: string;
   details: string[];
   minTier: TierLevel;
-  /** A real capture of the app, cropped to what the step talks about (scripts/verify/capture-tour.mjs and capture-whatsnew-chat.mjs), one per mode. */
+  /** A real capture of the app, cropped to what the step talks about (scripts/verify/capture-tour.mjs and capture-whatsnew.mjs), one per mode. */
   media: StepMedia;
 }
 

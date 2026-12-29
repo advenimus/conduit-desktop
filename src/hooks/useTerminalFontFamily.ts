@@ -2,13 +2,13 @@ import { useEffect, useRef } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { useSettingsStore } from "../stores/settingsStore";
 import { HARDCODED_TERMINAL_DEFAULTS } from "../types/entry";
-import { buildTerminalFontStack, loadTerminalFont, sanitizeFontFamily } from "../lib/terminalFont";
+import { buildTerminalFontStack, isBuiltInTerminalFontReady, loadBuiltInTerminalFont, loadTerminalFont, sanitizeFontFamily } from "../lib/terminalFont";
 
 // Terminals outlive their views (tab switches reattach them), so a remount must not redraw every glyph again.
 const appliedFonts = new WeakMap<Terminal, string>();
 
 /**
- * Puts the font setting on a terminal: waits for the font, swaps the font list, clears the WebGL
+ * Puts the font setting on a terminal: waits for the built-in font and the chosen one, swaps the font list, clears the WebGL
  * glyph cache (it holds glyphs drawn in the old font) and refits, since the cell size changes.
  */
 export async function applyTerminalFont(
@@ -17,6 +17,10 @@ export async function applyTerminalFont(
   fit: () => void,
   isStale: () => boolean = () => false,
 ): Promise<void> {
+  if (!isBuiltInTerminalFontReady()) {
+    await loadBuiltInTerminalFont();
+    if (isStale()) return;
+  }
   const safe = sanitizeFontFamily(name);
   const stack = buildTerminalFontStack(safe);
   if (appliedFonts.get(terminal) === stack || (!safe && terminal.options.fontFamily === stack)) return;

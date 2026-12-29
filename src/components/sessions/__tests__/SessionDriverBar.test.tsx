@@ -73,6 +73,43 @@ describe("SessionDriverBar", () => {
     expect(container.querySelectorAll("[data-cv-session-driver]")).toHaveLength(1);
   });
 
+  it("is as high in every state, so the terminal under it never changes size", () => {
+    const asset: OpenSession = { ...MANUAL, sessionId: "s-asset", vault: { kind: "personal", vaultId: "lineage-1" } };
+    useOpenSessionsStore.setState({ sessions: [AGENTS, { ...AGENTS, sessionId: "s-taken", takenOver: true }, asset] });
+    const bars = ["s-dc", "s-taken", "s-asset"].map((id) => render(<SessionDriverBar sessionId={id} />).container.firstElementChild!);
+    expect(new Set(bars.map((el) => el.className)).size).toBe(1);
+    expect(bars[0]).toHaveClass("h-part-title", "shrink-0");
+  });
+
+  it("cuts a chat's long name before the machine's, and says it whole in a tooltip only then", () => {
+    render(<SessionDriverBar sessionId="s-dc" />);
+    const agent = screen.getByText("Claude Code (self-declared)");
+    expect(agent).toHaveClass("truncate", "shrink-9999");
+    expect(screen.getByText("is driving hd-dc01")).toHaveClass("truncate");
+    expect(screen.getByText("is driving hd-dc01").className).not.toMatch(/shrink/);
+    fireEvent.mouseEnter(agent);
+    expect(agent).not.toHaveAttribute("title");
+    vi.spyOn(agent, "scrollWidth", "get").mockReturnValue(200);
+    fireEvent.mouseEnter(agent);
+    expect(agent).toHaveAttribute("title", "Claude Code (self-declared)");
+  });
+
+  it("has one space between its words, and the hint is whole, cut or gone, never only its dot", () => {
+    useOpenSessionsStore.setState({ sessions: [AGENTS, { ...AGENTS, sessionId: "s-taken", takenOver: true }] });
+    for (const [id, hint] of [["s-dc", "· you can watch"], ["s-taken", "· the agent waits until you hand it back"]]) {
+      const { container } = render(<SessionDriverBar sessionId={id} />);
+      const words = screen.getByText(hint).parentElement!;
+      expect(container.contains(words)).toBe(true);
+      // Under 80px of room the hint wraps to a second line, which a box one line high does not show.
+      expect(words).toHaveClass("h-4", "flex-wrap", "overflow-hidden");
+      expect(words.className).not.toMatch(/gap-/);
+      expect(screen.getByText(hint)).toHaveClass("basis-20", "grow", "whitespace-pre");
+      expect(words.textContent).toMatch(/\S · \S/);
+      expect(words.textContent).not.toMatch(/ {2}/);
+    }
+    expect(screen.getByText("is driving hd-dc01")).toHaveClass("whitespace-pre");
+  });
+
   it("tells the user when the session could not be taken over", async () => {
     answer = false;
     render(<SessionDriverBar sessionId="s-dc" />);

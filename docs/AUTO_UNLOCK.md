@@ -293,7 +293,7 @@ Recent rows today: `ListRow` with file name, folder, `PendingBadge` and a finger
 ```
 
 - "Startup" on the startup vault's row. It is a small button styled as `Badge tone="neutral"`, and it opens the same menu, so the menu is reachable from the keyboard. It also shows on a team row when that team vault is the startup choice.
-- `LockOpenIcon` (size 16, `text-ink-muted`, title "Unlocks automatically on this computer", plus the same words as `sr-only` text) when it has a saved unlock. The icon exists in every pack (`src/lib/icons/index.ts:46`) [V].
+- `LockOpenIcon` (size 16, `text-ink-muted`, title "Unlocks automatically on this computer", plus the same words as `sr-only` text) when it has a saved unlock. The icon exists in every pack (`design-system/icons/index.ts:51`) [V].
 - "Open at Startup" sets the startup vault. When another vault has a saved unlock, the same confirm as 2.4 runs first. Toast: "{name} opens at startup".
 - "Stop Opening at Startup" sets the startup choice to "Vault Hub" and forgets the saved unlock. Toast: "{name} won't open at startup", with the message "Automatic unlock is off too." when a saved unlock was forgotten.
 - "Turn Off Automatic Unlock" forgets the saved unlock and keeps the startup choice. Toast as in 2.5.

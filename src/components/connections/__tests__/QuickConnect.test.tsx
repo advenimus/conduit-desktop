@@ -64,6 +64,11 @@ describe("QuickConnect", () => {
     expect(screen.getByLabelText("Host")).toHaveFocus();
   });
 
+  it("names the password field by its label alone, not by the buttons inside it", () => {
+    render(<QuickConnect onClose={() => {}} />);
+    expect(screen.getByPlaceholderText("password")).toHaveAccessibleName("Password");
+  });
+
   it("switches the type with the segmented control and keeps the URL field for Web", () => {
     render(<QuickConnect onClose={() => {}} />);
     const web = screen.getByRole("radio", { name: "Web" });

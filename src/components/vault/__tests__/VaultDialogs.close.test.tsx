@@ -23,7 +23,7 @@ afterEach(() => {
   invoke.mockReset();
 });
 
-// Close behavior of every vault lifecycle dialog on the Dialog primitive (spec 3.12.1).
+// Close behavior of every vault lifecycle dialog on the Dialog primitive.
 const panel = () => document.querySelector("[data-dialog-content]") as HTMLElement;
 const pressEscape = () => fireEvent.keyDown(panel(), { key: "Escape" });
 function clickScrim() {
@@ -48,7 +48,7 @@ const BACKUPS: CloudBackupEntry[] = [
   { name: "b2", path: "backups/acme/2", created_at: new Date(Date.now() - 60_000).toISOString(), size: 1024, vaultId: "v1", vaultName: "Acme" },
 ];
 
-describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", () => {
+describe("vault lifecycle dialogs keep today's close behavior", () => {
   it("Change password: no Escape, no scrim close, no close button", () => {
     const onClose = vi.fn();
     render(<ChangePasswordDialog vaultId="lin-acme" onClose={onClose} />);
@@ -98,7 +98,7 @@ describe("vault lifecycle dialogs keep today's close behavior (spec 3.12.1)", ()
     ]);
   });
 
-  describe("Cloud backups (B25, B42)", () => {
+  describe("Cloud backups", () => {
     beforeEach(() => {
       useVaultStore.setState({
         cloudBackups: BACKUPS,

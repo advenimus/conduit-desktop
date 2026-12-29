@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { ChatMessage } from "../lib/chatEvents";
+import { focusRegion } from "../lib/focusRegion";
 import type { ChatPlace } from "./useStickToBottom";
 
 /** How many blocks a chat opens with, and how many older ones come at a time. */
@@ -71,13 +72,6 @@ function hasSelectedText(transcript: HTMLElement): boolean {
   return selection !== null && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(transcript);
 }
 
-/** Keeps the keyboard in the chat when what had it goes. Only then can the transcript have it, so a click on a message still gives it to nothing. */
-function takeFocus(transcript: HTMLElement): void {
-  transcript.tabIndex = -1;
-  transcript.addEventListener("blur", () => transcript.removeAttribute("tabindex"), { once: true });
-  transcript.focus({ preventScroll: true });
-}
-
 interface Options {
   messages: readonly ChatMessage[];
   /** Waiting questions by the id of the tool call row each opens on. */
@@ -133,7 +127,8 @@ export function useNewestPart({ messages, waiting, transcript, scroller, place }
   }, [scroller, place, hasEarlier, showEarlier]);
 
   useLayoutEffect(() => {
-    if (transcript.current && focused.current?.isConnected === false) takeFocus(transcript.current);
+    // Keeps the keyboard in the chat when what had it goes.
+    if (transcript.current && focused.current?.isConnected === false) focusRegion(transcript.current);
     focused.current = null;
     const before = inView.current;
     inView.current = null;

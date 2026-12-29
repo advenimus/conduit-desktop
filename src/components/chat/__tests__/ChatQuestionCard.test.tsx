@@ -56,6 +56,13 @@ describe("a question from the chat's agent", () => {
     expect(within(card()).getByLabelText("What it would do").textContent).toContain(tail.slice(-20));
   });
 
+  it("shows letters hidden in the asset's name, in the title and beside it", () => {
+    render(<ChatView />);
+    ask({ ...RUN, detail: { ...RUN.detail, target: "web\u200B-01" } });
+    expect(within(card()).getByRole("heading")).toHaveTextContent("Run a command on web\\u200B-01?");
+    expect(within(card()).getByText("web\\u200B-01")).toBeInTheDocument();
+  });
+
   it("shows in the chat, naming the action in plain words, the asset and the vault", () => {
     render(<ChatView />);
     ask(RUN);
@@ -81,6 +88,110 @@ describe("a question from the chat's agent", () => {
     fireEvent.change(within(card()).getByRole("textbox", { name: "Note for the agent" }), { target: { value: "not on prod" } });
     fireEvent.click(within(card()).getByRole("button", { name: "Deny with this note" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q1", choice: "deny", note: "not on prod" }));
+  });
+
+  it("leaves the keyboard on Deny after Back, and takes the focus at no other time", () => {
+    render(<ChatView />);
+    ask(RUN);
+    const deny = () => within(card()).getByRole("button", { name: "Deny" });
+    expect(card()).not.toContainElement(document.activeElement as HTMLElement);
+    fireEvent.click(deny());
+    fireEvent.click(within(card()).getByRole("button", { name: "Back" }));
+    expect(deny()).toHaveFocus();
+  });
+
+  it("keeps the note already typed when Back is pressed and Deny again", async () => {
+    render(<ChatView />);
+    ask(RUN);
+    const press = (name: string) => fireEvent.click(within(card()).getByRole("button", { name }));
+    press("Deny");
+    fireEvent.change(within(card()).getByRole("textbox", { name: "Note for the agent" }), { target: { value: "use the replica" } });
+    press("Back");
+    press("Deny");
+    expect(within(card()).getByRole("textbox", { name: "Note for the agent" })).toHaveValue("use the replica");
+    press("Deny with this note");
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q1", choice: "deny", note: "use the replica" }));
+  });
+
+  it.each(["Allow once", "This asset"])("does not take the second press of a double click on Back for %s", (allow) => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+    const answers = () => invoke.mock.calls.filter(([channel]) => channel === "approval_respond");
+    try {
+      render(<ChatView />);
+      ask({ ...RUN, choices: ["once", "asset_in_chat", "deny"] });
+      const press = (name: string) => fireEvent.click(within(card()).getByRole("button", { name }));
+      press("Deny");
+      press("Back");
+      now.mockReturnValue(10_300);
+      press(allow);
+      expect(answers()).toEqual([]);
+      now.mockReturnValue(10_600);
+      press(allow);
+      expect(answers()).toHaveLength(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it.each(["Allow once", "This asset"])("leaves the keyboard on Deny when that second press lands on %s", (allow) => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(10_000);
+    try {
+      render(<ChatView />);
+      ask({ ...RUN, choices: ["once", "asset_in_chat", "deny"] });
+      const button = (name: string) => within(card()).getByRole("button", { name });
+      fireEvent.click(button("Deny"));
+      fireEvent.click(button("Back"));
+      now.mockReturnValue(10_300);
+      // Not prevented, a press moves the focus to the button under the pointer.
+      expect(fireEvent.mouseDown(button(allow))).toBe(false);
+      now.mockReturnValue(10_600);
+      expect(fireEvent.mouseDown(button(allow))).toBe(true);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  describe("gives the keyboard, once it is answered,", () => {
+    const resolve = (id: string) => act(() => listeners.get("mcp:approval_resolved")!({ payload: { request_id: id, answer: { choice: "once" } } }));
+    const allowWithEnter = async () => {
+      const button = within(screen.getAllByRole("group", { name: "Approval request" })[0]).getByRole("button", { name: "Allow once" });
+      button.focus();
+      await act(async () => void fireEvent.click(button));
+    };
+
+    it("to the message box when no other question waits", async () => {
+      render(<ChatView />);
+      ask(RUN);
+      await allowWithEnter();
+      resolve("q1");
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    });
+
+    it("to the next question, but to none of its answers, so a held Enter does not answer it too", async () => {
+      render(<ChatView />);
+      ask(RUN);
+      ask({ ...RUN, request_id: "q2" });
+      await allowWithEnter();
+      resolve("q1");
+      expect(card()).toHaveAttribute("data-cv-chat-question", "q2");
+      expect(card()).toHaveFocus();
+    });
+
+    it("to nothing when the user is already somewhere else", async () => {
+      render(<><ChatView /><input aria-label="Elsewhere" /></>);
+      ask(RUN);
+      await allowWithEnter();
+      screen.getByRole("textbox", { name: "Elsewhere" }).focus();
+      resolve("q1");
+      expect(screen.getByRole("textbox", { name: "Elsewhere" })).toHaveFocus();
+    });
+
+    it("to nothing when the user never was in the question", () => {
+      render(<ChatView />);
+      ask(RUN);
+      resolve("q1");
+      expect(document.body).toHaveFocus();
+    });
   });
 
   it("goes away once answered anywhere", async () => {
@@ -180,6 +291,16 @@ describe("a question from the chat's agent", () => {
     const shown = within(screen.getByRole("group", { name: "Approval request, always asks" }));
     expect(shown.getByRole("heading", { name: "Show a secret to an agent?" })).toBeInTheDocument();
     expect(shown.getByText("read the scrub status")).toBeInTheDocument();
+  });
+
+  it("shows letters that would reorder an agent's reason as escapes, as in a command", () => {
+    render(<ChatView />);
+    ask({
+      ...RUN,
+      kind: "always_ask",
+      detail: { type: "reveal", secret_kind: "credential", target_id: "c1", target_name: "NAS admin", owner_name: null, purpose: "read\u202Ethe status" },
+    });
+    expect(screen.getByText("read\\u202Ethe status")).toBeInTheDocument();
   });
 });
 

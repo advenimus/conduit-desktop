@@ -57,6 +57,28 @@ describe("split separators", () => {
     expect(sash.classList.contains("h-1")).toBe(true);
     expect(sash.getAttribute("data-orientation")).toBe("horizontal");
   });
+
+  it("give the keyboard back to what had it when they are dragged, and keep it when it was theirs", () => {
+    const { container } = setup(split("horizontal", leaf("pane-a"), leaf("pane-b")));
+    const sash = container.querySelector("[role=separator]") as HTMLElement;
+    const terminal = container.appendChild(document.createElement("textarea"));
+    // What the split library does on a press beside a line, on the document and on the way down.
+    const takesFocus = () => sash.focus();
+    document.addEventListener("pointerdown", takesFocus, true);
+    try {
+      terminal.focus();
+      fireEvent.pointerDown(sash);
+      expect(document.activeElement).toBe(terminal);
+      terminal.blur();
+      fireEvent.pointerDown(sash);
+      expect(document.activeElement).toBe(document.body);
+      sash.focus();
+      fireEvent.pointerDown(sash);
+      expect(document.activeElement).toBe(sash);
+    } finally {
+      document.removeEventListener("pointerdown", takesFocus, true);
+    }
+  });
 });
 
 describe("panes", () => {
@@ -104,7 +126,7 @@ describe("panes", () => {
     const area = container.querySelector("[data-cv-session-area]")!;
     expect(area.querySelector(".animate-spin")).not.toBeNull();
     expect(area.querySelector(".border-b-2")).toBeNull();
-    expect(text.parentElement!.className).toContain("bg-editor");
+    expect(text.closest(".bg-sheet")).not.toBeNull();
   });
 });
 
@@ -142,9 +164,7 @@ describe("drop zones", () => {
 
     fireEvent.dragOver(overlays[1], { dataTransfer });
     const zone = overlays[1].firstElementChild as HTMLElement;
-    expect(zone.className).toContain("bg-(--c-drop-bg)");
-    expect(zone.className).toContain("outline-accent");
-    expect(zone.className).toContain("pointer-events-none");
-    expect(zone.className).not.toMatch(/conduit|border-2/);
+    expect(zone).toHaveClass("pointer-events-none");
+    expect(zone.firstElementChild).toHaveClass("bg-(--c-drop-bg)", "border", "border-accent");
   });
 });

@@ -36,12 +36,12 @@ afterEach(() => {
   expect(freezeHolders()).toEqual([]);
 });
 
-describe("McpSetupDialog (spec 3.12.1)", () => {
+describe("McpSetupDialog", () => {
   it("is a Dialog on the sync layer with today's title, width and footer", async () => {
     render(<McpSetupDialog onClose={() => {}} />);
     const el = panel();
     expect(el.querySelector("h2")).toHaveTextContent("Register MCP tools");
-    expect(el).toHaveStyle({ maxWidth: "448px" });
+    expect(el).toHaveStyle({ maxWidth: "672px" });
     expect(el.parentElement).toHaveAttribute("data-cv-layer", "sync");
     expect(el.querySelector("[data-cv-dialog-footer]")).toHaveTextContent("Done");
     await screen.findAllByRole("button", { name: "Copy command" });
@@ -86,7 +86,7 @@ describe("McpSetupDialog (spec 3.12.1)", () => {
     expect(buttons).toHaveLength(MCP_TOOL_COMMANDS.length);
     const codes = [...panel().querySelectorAll("code")];
     expect(codes.map((c) => c.textContent)).toEqual(MCP_TOOL_COMMANDS.map((t) => t.command(LAUNCH, "/tmp/conduit.sock")));
-    for (const code of codes) expect(code.parentElement).toHaveClass("bg-code");
+    for (const code of codes) expect(code.parentElement).toHaveClass("bg-well");
     for (const tool of MCP_TOOL_COMMANDS) expect(screen.getByText(tool.label)).toBeInTheDocument();
     expect(buttons[0]).toHaveAttribute("title", "Copy command");
   });

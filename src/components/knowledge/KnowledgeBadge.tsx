@@ -28,7 +28,7 @@ export default function KnowledgeBadge({ info }: { info: KnowledgeCount | undefi
   if (!info?.unseen) return null;
   return (
     <span className="flex size-4 shrink-0 items-center justify-center" title="Agent edits to review" data-cv-kb-unseen="">
-      <span className="size-1.5 rounded-full bg-info" />
+      <span className="size-1.5 rounded-full bg-info forced-colors:bg-[CanvasText]" />
     </span>
   );
 }

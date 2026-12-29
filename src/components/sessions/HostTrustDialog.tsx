@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { followPending } from "../../lib/pendingFeed";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
-import { Button, Callout, Dialog } from "../ui";
+import { Button, Callout, Card, Dialog, Fact, FactList } from "@conduit/design-system";
 import type { TrustAnswer, TrustPromptInfo } from "../../../electron/services/host-trust/trust-prompts";
 
 export type { TrustAnswer, TrustPromptInfo };
@@ -11,14 +11,13 @@ export type { TrustAnswer, TrustPromptInfo };
 export const TRUST_PROMPT_EVENT = "host_trust:prompt";
 export const TRUST_PROMPT_RESOLVED_EVENT = "host_trust:resolved";
 
-const LABEL = "text-meta text-ink-muted";
-const VALUE = "text-body text-ink allow-select break-words";
-const MONO = "font-mono text-meta text-ink allow-select break-all";
-
-function formatDate(iso: string): string {
+/** " on Jan 2, 2026", or nothing when the saved date cannot be read: the file it is in takes any text for one. */
+function onDate(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return Number.isNaN(d.getTime()) ? "" : ` on ${d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`;
 }
+
+const firstUpper = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 function placeOf(req: TrustPromptInfo): string {
   const host = req.host.includes(":") ? `[${req.host}]` : req.host;
@@ -28,15 +27,6 @@ function placeOf(req: TrustPromptInfo): string {
 function nounOf(req: TrustPromptInfo): string {
   if (req.protocol === "ssh") return "host key";
   return req.hop === "gateway" ? "gateway certificate" : "certificate";
-}
-
-function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div>
-      <p className={LABEL}>{label}</p>
-      <p className={mono ? MONO : VALUE}>{value}</p>
-    </div>
-  );
 }
 
 /**
@@ -76,7 +66,7 @@ export default function HostTrustDialog() {
   const noun = nounOf(current);
   const previous = current.kind === "changed" ? current.previous : null;
   const ssh = current.protocol === "ssh";
-  const fingerprintLabel = ssh ? "Fingerprint" : "SHA-256 fingerprint";
+  const fingerprint = ssh ? "fingerprint" : "SHA-256 fingerprint";
 
   return (
     <Dialog
@@ -104,30 +94,33 @@ export default function HostTrustDialog() {
         </>
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
         {previous ? (
           <Callout tone="danger">
-            The {noun} of <span className="font-mono">{placeOf(current)}</span> is not the one you trusted on{" "}
-            {formatDate(previous.trusted_at)}. This happens when a server is rebuilt or its {noun} is renewed, but it can also
+            The {noun} of <span className="font-mono">{placeOf(current)}</span> is not the one you trusted
+            {onDate(previous.trusted_at)}. This happens when a server is rebuilt or its {noun} is renewed, but it can also
             mean someone is intercepting the connection. Check with the server's admin before you trust it.
           </Callout>
         ) : (
-          <p className="text-ink">
+          <p className="text-ink wrap-break-word">
             Conduit has not connected to <span className="font-mono allow-select">{placeOf(current)}</span>
             {current.connection_name ? <> ({current.connection_name})</> : null} on this device before, or could not verify
             its {noun}.
           </p>
         )}
 
-        <div className="space-y-2 rounded-md border border-card-border bg-well px-3 py-2">
-          <Detail label={ssh ? "Key type" : "Issued to"} value={current.description || "(none)"} />
-          <Detail label={previous ? `New ${fingerprintLabel.toLowerCase()}` : fingerprintLabel} value={current.fingerprint} mono />
-          {previous && <Detail label={`Trusted ${fingerprintLabel.toLowerCase()}`} value={previous.fingerprint} mono />}
-        </div>
+        <Card>
+          <FactList layout="above">
+            <Fact label={ssh ? "Key type" : "Issued to"}>{current.description || "(none)"}</Fact>
+            <Fact label={previous ? `New ${fingerprint}` : firstUpper(fingerprint)} mono>{current.fingerprint}</Fact>
+            {previous && <Fact label={`Trusted ${fingerprint}`} mono>{previous.fingerprint}</Fact>}
+          </FactList>
+        </Card>
 
-        <p className="text-body text-ink-muted">
+        <p className="text-ink-muted wrap-break-word">
           Compare the fingerprint with the one the server's admin gives you. {previous ? "Trust the new one" : "Always trust"}{" "}
-          remembers it on this device for {placeOf(current)}. No answer in a minute counts as Cancel.
+          remembers it on this device for <span className="font-mono">{placeOf(current)}</span>. No answer in a minute counts as
+          Cancel.
         </p>
         {queue.length > 1 && <p className="text-meta text-ink-muted">{queue.length - 1} more waiting</p>}
       </div>

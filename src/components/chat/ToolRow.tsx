@@ -1,7 +1,11 @@
-import { IconSlot, Spinner, StatusText, cx } from "../ui";
+import { Fragment, useEffect, useRef } from "react";
+import { IconSlot, Spinner, StatusText, cx } from "@conduit/design-system";
 import type { Question } from "../ai/ApprovalQuestionBody";
 import ApprovalCard from "./ApprovalCard";
 import AnswerLines from "./AnswerLines";
+import FoldArrow from "./FoldArrow";
+import { FOLDED_BODY, FOLDED_HEAD, RAW_TEXT } from "./foldedRow";
+import { useArrival } from "./useArrival";
 import { toolDisplayName } from "../../lib/toolName";
 import { toolErrorLine } from "../../lib/toolErrorLine";
 import { toolSummary } from "../../lib/toolSummary";
@@ -14,40 +18,84 @@ const TOOL_TONES = { done: "text-success", error: "text-danger" } as const;
 
 /** The one status at the right of the row: an icon, with a word where the icon alone would not say it. */
 function Outcome({ block, refused }: { block: ToolBlock; refused: boolean }) {
-  if (refused) return <StatusText icon="ban" className="mt-0.5">Did not run</StatusText>;
-  if (block.status === "cut_off") return <StatusText icon={TOOL_ICONS.cut_off} className="mt-0.5">Did not finish</StatusText>;
-  if (block.status === "running") return <Spinner className="mt-0.5 shrink-0 text-ink-muted" />;
-  return <IconSlot icon={TOOL_ICONS[block.status]} className={cx("mt-0.5 shrink-0", TOOL_TONES[block.status])} />;
+  if (refused) return <StatusText icon="ban">Did not run</StatusText>;
+  if (block.status === "cut_off") return <StatusText icon={TOOL_ICONS.cut_off}>Did not finish</StatusText>;
+  if (block.status === "running") return <Spinner className="shrink-0 text-ink-muted" />;
+  return <IconSlot icon={TOOL_ICONS[block.status]} className={cx("shrink-0", TOOL_TONES[block.status])} />;
 }
 
-/** One tool call: a quiet folded row, with who answered its question when one was asked; the waiting question while it waits. */
-export default function ToolRow({ block, question }: { block: ToolBlock; question?: Question }) {
-  if (question) {
-    return <ApprovalCard question={question} data-cv-chat-tool="asking" aside={<span className="shrink-0 text-meta leading-5 text-ink-muted">Waiting for your OK</span>} />;
-  }
+/** The call's own name, what went wrong, and who answered its question: one quiet line that wraps when it must. */
+function Facts({ block, name, failure }: { block: ToolBlock; name: string | null; failure: string }) {
+  if (name === null && failure === "" && !block.answer) return null;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-ink-muted">
+      {name !== null && <span data-cv-chat-tool-name="" title={name} className="max-w-full truncate font-mono">{name}</span>}
+      {failure !== "" && (
+        <span data-cv-chat-tool-failure="" title={failure} className="min-w-0 grow basis-40 truncate text-danger group-open:whitespace-pre-wrap">
+          {failure}
+        </span>
+      )}
+      {block.answer && <AnswerLines answer={block.answer} />}
+    </span>
+  );
+}
+
+/** Longer than any folded row shows. */
+const FOLDED_LETTERS = 300;
+
+/** What a call ran. Folded it is one line, so each line break in it shows as a mark: two commands never read as one. */
+function Summary({ text }: { text: string }) {
+  const lines = text.slice(0, FOLDED_LETTERS).split("\n");
+  return (
+    <>
+      {lines.map((line, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <>
+              <span aria-hidden="true" className="text-ink-muted before:content-['_↵'] group-open:hidden" />
+              {"\n"}
+            </>
+          )}
+          {line}
+        </Fragment>
+      ))}
+      {text.slice(FOLDED_LETTERS)}
+    </>
+  );
+}
+
+function FoldedCall({ block, wasAsked }: { block: ToolBlock; wasAsked: boolean }) {
+  const arrival = useArrival(wasAsked);
   const refused = block.refused === true;
   const failure = block.status === "error" && !refused ? toolErrorLine(block.output) : "";
   const name = toolDisplayName(block.name);
   const summary = toolSummary(block.input);
   return (
-    <details data-cv-chat-tool={block.status} className="group text-body">
-      <summary className="flex min-h-7 cursor-pointer list-none items-start gap-2 rounded-md px-1 py-1 text-ink-secondary transition-[background-color] duration-100 hover:bg-hover">
-        <IconSlot icon="chevronRight" size={12} className="mt-1 shrink-0 text-ink-muted transition-transform duration-100 group-open:rotate-90" />
+    <details data-cv-chat-tool={block.status} className={cx("group text-body", arrival.className)} onAnimationEnd={arrival.onAnimationEnd}>
+      <summary className={cx(FOLDED_HEAD, "py-1")}>
+        <FoldArrow />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-h-5 min-w-0 items-baseline gap-2">
-            <span data-cv-chat-tool-label="" title={summary ?? undefined} className={cx("min-w-0 truncate font-mono text-meta leading-5 text-ink group-open:whitespace-pre-wrap", failure !== "" && "max-w-[40%] shrink-0")}>
-              {summary ?? name}
-            </span>
-            {failure !== "" && <span data-cv-chat-tool-failure="" className="min-w-0 flex-1 truncate text-meta text-danger group-open:whitespace-pre-wrap">{failure}</span>}
+          <span data-cv-chat-tool-label="" title={summary ?? undefined} className="truncate font-mono text-meta leading-5 text-ink group-open:py-0.5 group-open:leading-4 group-open:whitespace-pre-wrap">
+            {summary === null ? name : <Summary text={summary} />}
           </span>
-          {summary !== null && <span data-cv-chat-tool-name="" className="truncate font-mono text-meta text-ink-muted">{name}</span>}
-          {block.answer && <AnswerLines answer={block.answer} />}
+          <Facts block={block} name={summary === null ? null : name} failure={failure} />
         </span>
-        <Outcome block={block} refused={refused} />
+        <span className="flex h-5 shrink-0 items-center">
+          <Outcome block={block} refused={refused} />
+        </span>
       </summary>
-      <pre className="mt-1 ml-6 max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md bg-code p-3 font-mono text-meta text-ink-secondary">
-        {block.output ?? JSON.stringify(block.input, null, 2)}
-      </pre>
+      <pre className={cx(FOLDED_BODY, RAW_TEXT, "max-h-48")}>{block.output ?? JSON.stringify(block.input, null, 2)}</pre>
     </details>
   );
+}
+
+/** One tool call: a quiet folded row, with who answered its question when one was asked; the waiting question while it waits. */
+export default function ToolRow({ block, question }: { block: ToolBlock; question?: Question }) {
+  const asking = question !== undefined;
+  const wasAsked = useRef(false);
+  useEffect(() => {
+    wasAsked.current = asking;
+  }, [asking]);
+  if (question) return <ApprovalCard question={question} data-cv-chat-tool="asking" meta="Waiting for your OK" />;
+  return <FoldedCall block={block} wasAsked={wasAsked.current} />;
 }

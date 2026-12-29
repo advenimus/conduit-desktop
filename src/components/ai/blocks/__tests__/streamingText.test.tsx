@@ -31,15 +31,15 @@ function formattedWhole(text: string): string {
   return html;
 }
 
-/** What the reply shows, without the scroll box it puts around a table. */
+/** What the reply shows, without the scroll box and the looks it gives a table. */
 function shown(container: HTMLElement): string {
   const copy = container.cloneNode(true) as HTMLElement;
   copy.querySelectorAll("[data-cv-table-scroll]").forEach((box) => {
     const table = box.querySelector("table") as HTMLTableElement;
-    table.removeAttribute("class");
+    [table, ...table.querySelectorAll("th, td")].forEach((part) => part.removeAttribute("class"));
     box.replaceWith(table);
   });
-  return copy.querySelector(".prose")?.innerHTML ?? "";
+  return copy.querySelector(".cv-prose")?.innerHTML ?? "";
 }
 
 const RANDOM_TEXTS = 200;

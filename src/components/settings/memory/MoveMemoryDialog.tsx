@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Dialog, FormField, Select } from "../../ui";
+import { Button, Dialog, FormField, Select } from "@conduit/design-system";
 import { shownMemoryText } from "./memoryText";
 
 interface MoveMemoryDialogProps {

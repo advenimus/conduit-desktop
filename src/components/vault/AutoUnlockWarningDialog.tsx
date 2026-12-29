@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useUsesTeamVaults } from "../../hooks/useUsesTeamVaults";
 import { startupVaultsOf, useStartupVaultStore, type EnableProof, type StartupItem } from "../../stores/startupVaultStore";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
+import { WRONG_PASSWORD, useFocusOnWrongPassword } from "./wrongPassword";
 import { AUTO_UNLOCK_WARNING, PROOF_EXPIRED_MESSAGE, isMacPlatform, toastAutoUnlockOn, vaultFileName, vaultName } from "../../lib/startup-vault-copy";
-import { Button, Callout, Dialog, FormField, PasswordInput, type DialogLayer } from "../ui";
+import { Button, Callout, Dialog, FormField, PasswordInput, type DialogLayer } from "@conduit/design-system";
 
 interface AutoUnlockWarningDialogProps {
   /** "after-unlock": the password was just proven in the unlock dialog. "settings": prove it now. */
@@ -39,6 +40,10 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
   const [error, setError] = useState<string | null>(null);
   // The unlock proof from the unlock dialog lasts 120 s; after that the password is asked for here.
   const [needsPassword, setNeedsPassword] = useState(mode === "settings");
+
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const wrongPassword = needsPassword && error === WRONG_PASSWORD.again;
+  useFocusOnWrongPassword(passwordRef, wrongPassword);
 
   const path = currentVaultPath ?? "";
   const name = vaultName(path);
@@ -87,7 +92,6 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
   return (
     <Dialog
       open
-      tone="warn"
       title={`Unlock ${name} automatically?`}
       width={420}
       layer={layer}
@@ -121,8 +125,8 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
           <p>
             {mode === "settings" ? "Enter your master password to turn this on." : "It's been a while since you unlocked. Enter your master password to turn this on."}
           </p>
-          <FormField label="Master password">
-            <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter master password" autoFocus disabled={busy} />
+          <FormField label="Master password" error={wrongPassword ? error : undefined}>
+            <PasswordInput ref={passwordRef} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter master password" autoFocus disabled={busy} />
           </FormField>
           {touchIdHere && biometricEnabled && (
             <Button icon="fingerprint" fullWidth onClick={() => void turnOn({ kind: "biometric" })} disabled={busy}>
@@ -139,7 +143,7 @@ export default function AutoUnlockWarningDialog({ mode, layer, onClose }: AutoUn
           </Button>
         </p>
       )}
-      {error && <Callout tone="danger">{error}</Callout>}
+      {error && !wrongPassword && <Callout tone="danger">{error}</Callout>}
     </Dialog>
   );
 }

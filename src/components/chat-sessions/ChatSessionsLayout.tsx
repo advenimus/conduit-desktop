@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { notifyLayoutChanged } from "../../lib/native-freeze";
 import { useSessionStore } from "../../stores/sessionStore";
 import { chatSessionsOf, shownChatSession, useChatSessionTabsStore } from "../../stores/chatSessionTabsStore";
-import { cx } from "../ui";
+import { cx } from "@conduit/design-system";
 import ChatSessionArea from "./ChatSessionArea";
 import ChatSessionStrip from "./ChatSessionStrip";
 import ChatSplitHandle from "./ChatSplitHandle";
@@ -78,7 +78,8 @@ export default function ChatSessionsLayout({ chatId, visible, children }: ChatSe
       <div
         data-cv-chat-column=""
         hidden={chatHidden}
-        className="flex min-h-0 min-w-0 flex-col"
+        // A pane can be dragged narrower than a chat can be read; the chat is then cut off and not squeezed.
+        className="flex min-h-0 min-w-0 flex-col overflow-x-clip"
         style={sideBySide ? { flex: `0 0 ${chatShare * 100}%` } : { flex: "1 1 0%" }}
       >
         {children}
@@ -87,7 +88,7 @@ export default function ChatSessionsLayout({ chatId, visible, children }: ChatSe
       <div
         data-cv-chat-sessions={chatId ?? ""}
         hidden={!areaShown}
-        className={cx("flex min-h-0 min-w-0 flex-1 flex-col bg-editor", sideBySide && "border-l border-divider")}
+        className={cx("flex min-h-0 min-w-0 flex-1 flex-col bg-sheet", sideBySide && "border-l border-hairline")}
       >
         {sideBySide && strip}
         <ChatSessionArea chatId={chatId} shown={shown} visible={visible && areaShown} />

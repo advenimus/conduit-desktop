@@ -42,17 +42,17 @@ describe("StartupStatus", () => {
     expect(strip()).toBeNull();
   });
 
-  it("shows the 24px strip with the label, message, detail and progress while building", async () => {
+  it("shows the strip with the label, message, detail and progress while building", async () => {
     await mount();
     emit({ phase: "binary", message: "Building FreeRDP helper", detail: "cc -o helper" });
     const el = strip()!;
     expect(el.className).toContain("h-7");
-    expect(el.className).toContain("border-divider");
-    expect(el.className).toContain("bg-shell");
+    expect(el.className).toContain("border-hairline");
+    expect(el.className).toContain("bg-canvas");
     expect(screen.getByText("FreeRDP helper:").className).toContain("text-ink-muted");
     expect(screen.getByText("Building FreeRDP helper").className).toContain("text-ink-secondary");
     expect(screen.getByText(": cc -o helper").className).toContain("text-ink-muted");
-    expect(el.querySelector(".animate-indeterminate")?.className).toContain("bg-(--c-progress)");
+    expect(screen.getByRole("progressbar", { name: "Building FreeRDP helper" })).not.toHaveAttribute("aria-valuenow");
     expect(el.querySelector("svg")?.getAttribute("class")).toContain("text-ink-muted");
     expect(el.querySelector("svg")?.getAttribute("class")).not.toContain("animate-pulse");
   });
@@ -61,7 +61,7 @@ describe("StartupStatus", () => {
     await mount();
     emit({ phase: "done", message: "FreeRDP helper ready" });
     expect(screen.getByText("FreeRDP helper ready").className).toContain("text-success");
-    expect(strip()!.querySelector(".animate-indeterminate")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
     act(() => vi.advanceTimersByTime(4000));
     expect(strip()).toBeNull();
   });

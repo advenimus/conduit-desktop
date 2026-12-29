@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Root, Rule } from "postcss";
-import { compileIndexCss, readRepoFile } from "./cssTokens";
+import { compileIndexCss, readRepoFile } from "./appCss";
+
+const MAC_WINDOW_BUTTON = 14;
 
 let root: Root;
 
@@ -21,45 +23,81 @@ function declsOf(selector: string): Record<string, string> {
   return decls;
 }
 
-describe("pane tab bars (spec 3.4)", () => {
+describe("pane tab bars", () => {
   const tabs = readRepoFile("src", "styles", "components", "tabs.css");
 
-  it("the strip is 38px on the strip color, ruled off below, and never shows a scrollbar", () => {
+  it("the strip is one bar high on the strip color, ruled off below, and never shows a scrollbar", () => {
     expect(declsOf(".cv-tabstrip")).toMatchObject({
       height: "var(--c-tabstrip-h)",
       overflow: "hidden",
-      background: "var(--c-tabstrip)",
-      "box-shadow": "inset 0 -1px 0 var(--c-divider)",
+      background: "var(--c-canvas)",
+      "box-shadow": "inset 0 -1px 0 var(--c-hairline)",
     });
     expect(declsOf(".cv-tabs")).toMatchObject({ "align-items": "center", "overflow-x": "auto", "scrollbar-width": "none" });
   });
 
-  it("tabs shrink to fit down to the 78px floor, the label giving way first", () => {
-    expect(declsOf(".cv-tab")).toMatchObject({ flex: "0 1 auto", "min-width": "var(--c-tab-min-w)", height: "var(--c-tab-h)", padding: "0 4px 0 10px", gap: "6px" });
-    expect(declsOf(".cv-tab > *")).toMatchObject({ flex: "none" });
-    expect(declsOf(".cv-tab > .cv-tab-label")).toMatchObject({ flex: "0 1 auto", "min-width": "0", "max-width": "140px" });
+  it("every tab lies on one track that is only as wide as they are, with round ends while the row scrolls inside it", () => {
+    expect(declsOf(".cv-tabs-room")).toMatchObject({ flex: "1 1 auto", "min-width": "0" });
+    expect(declsOf(".cv-tabs-track")).toMatchObject({ flex: "0 1 auto", "min-width": "0", overflow: "hidden", background: "var(--c-well)", "border-radius": "var(--c-radius-lg)" });
   });
 
-  it("the active tab is a neutral raised surface with a hairline and ink text, no accent (design system v2: selection is neutral)", () => {
+  it("tabs shrink to fit, the label giving way first, and a short name takes only what it needs", () => {
+    expect(declsOf(".cv-tab")).toMatchObject({ flex: "0 1 auto", "min-width": "calc-size(max-content, min(size, var(--c-tab-min-w) + var(--cv-tab-room, 0px)))", height: "var(--c-tab-h)", padding: "0 2px 0 8px", gap: "6px", font: "var(--c-weight-medium) var(--c-text-body)/var(--c-text-body-lh) var(--c-font-ui)" });
+    expect(declsOf(".cv-tab > *")).toMatchObject({ flex: "none" });
+    expect(declsOf(".cv-tab > .cv-tab-label")).toMatchObject({ flex: "0 1 auto", "min-width": "0", "max-width": "140px" });
+    expect(declsOf(".cv-tab[data-cv-renaming]")).toEqual({ flex: "none" });
+  });
+
+  it("the open tab is a plate with a solid line and ink text, as the chosen part of a SegmentedControl", () => {
     expect(tabs).not.toContain("aria-selected");
-    expect(declsOf(".cv-tab-fill")).toMatchObject({ "border-radius": "var(--c-radius-md)" });
+    expect(declsOf(".cv-tab-fill")).toMatchObject({ "border-radius": "var(--c-radius-chip)" });
     expect(declsOf(".cv-tab[data-active]")).toMatchObject({ color: "var(--c-tab-fg-active)" });
     expect(declsOf(".cv-tab[data-active] > .cv-tab-fill")).toMatchObject({
-      background: "var(--c-overlay)",
-      "border-color": "var(--c-card-border)",
+      background: "var(--c-btn-secondary-bg)",
+      "border-color": "var(--c-btn-secondary-border)",
+      "box-shadow": "var(--c-shadow-raised)",
     });
   });
 
-  it("close buttons stay visible on every tab (D-3): colored, never hidden", () => {
+  it("the plate slides by moving and scaling alone, in the time and curve of the tokens", () => {
+    expect(declsOf(".cv-tab[data-cv-tab-slide] > .cv-tab-fill").animation).toBe("cv-tab-slide var(--c-motion-slide) var(--c-ease-out)");
+    const moved: string[] = [];
+    root.walkAtRules("keyframes", (rule) => void (rule.params === "cv-tab-slide" && rule.walkDecls((d) => void moved.push(d.prop))));
+    expect(moved).toEqual(["transform"]);
+  });
+
+  it("only the pane in front has the track and the plate; in the others the open tab lies flat", () => {
+    expect(declsOf(".cv-tabstrip[data-cv-pane-behind] .cv-tabs-track")).toEqual({ background: "transparent" });
+    expect(declsOf(".cv-tabstrip[data-cv-pane-behind] .cv-tab[data-active] > .cv-tab-fill")).toMatchObject({ background: "var(--c-well)", "box-shadow": "none" });
+  });
+
+  it("close buttons stay visible on every tab: colored, never hidden", () => {
     expect(declsOf(".cv-tab .cv-tab-close")).toEqual({ color: "var(--c-tab-fg)" });
     expect(declsOf(".cv-tab[data-active] .cv-tab-close")).toEqual({ color: "var(--c-tab-fg-active)" });
     expect(declsOf(".cv-tab:hover .cv-tab-close")).toEqual({ color: "var(--c-tab-fg-active)" });
     // The one exception: a tab mostly hidden past the row's start (below).
-    expect(tabs.replace(/\.cv-tab\[data-cv-tab-peek\] \.cv-tab-close \{ visibility: hidden; \}/, "")).not.toMatch(/opacity:\s*0\b|visibility:\s*hidden|display:\s*none/);
+    expect(tabs.replace(/\.cv-tab\[data-cv-tab-peek\] :is\(\.cv-tab-label, \.cv-tab-close\) \{ visibility: hidden; \}|\.cv-tabs-track\[data-empty\] \{ visibility: hidden; \}/g, "")).not.toMatch(/opacity:\s*0\b|visibility:\s*hidden|display:\s*none/);
   });
 
   it("drops the card and editor action rules", () => {
     expect(tabs).not.toMatch(/cv-editor-actions|cv-tab-actions|data-state/);
+  });
+});
+
+describe("an agent's words in a chat", () => {
+  it("shows code in a line on a quiet well, in the app's ink and without backticks", () => {
+    expect(declsOf(".cv-prose :not(pre) > code")).toMatchObject({ "background-color": "var(--c-well)", color: "var(--c-ink)", "font-weight": "var(--c-weight-regular)", "border-radius": "var(--c-radius-sm)" });
+    expect(readRepoFile("src", "styles", "components", "prose.css")).not.toMatch(/::before|::after|content:/);
+  });
+
+  it("draws a table's lines in the hairline color", () => {
+    expect(declsOf(".cv-prose :is(thead, tbody tr:not(:last-child))")).toEqual({ "border-bottom": "1px solid var(--c-hairline)" });
+  });
+
+  it("keeps headings to the two small steps and quiets the strong words of thinking", () => {
+    expect(declsOf(".cv-prose :is(h1, h2)")).toMatchObject({ "font-size": "var(--c-text-heading)" });
+    expect(declsOf(".cv-prose :is(h3, h4)")).toMatchObject({ "font-size": "var(--c-text-body)" });
+    expect(declsOf(".cv-prose[data-quiet] strong")).toEqual({ color: "var(--c-ink-secondary)" });
   });
 });
 
@@ -74,8 +112,19 @@ describe("the turning spinner", () => {
   });
 });
 
-describe("resize handles (spec 3.5 to 3.7)", () => {
+describe("resize handles", () => {
   const sash = readRepoFile("src", "styles", "components", "sash.css");
+
+  it("runs the top bar and its bottom line on through a split between two panes side by side", () => {
+    const paint = declsOf(".cv-split-sash").background;
+    expect(paint).toContain("linear-gradient(var(--c-canvas), var(--c-canvas)) top / 100% var(--c-tabstrip-h) no-repeat");
+    expect(paint).toContain("0 calc(var(--c-tabstrip-h) - 1px) / 100% 1px no-repeat");
+  });
+
+  it("draws the line between stacked panes right on the lower one's strip, and lights it up there", () => {
+    expect(declsOf('.cv-split-sash[data-orientation="horizontal"]').background).toContain("linear-gradient(var(--c-hairline), var(--c-hairline)) bottom / 100% 1px no-repeat");
+    expect(declsOf('.cv-split-sash[data-orientation="horizontal"]::after').inset).toBe("2px 0 0");
+  });
 
   it("keeps the pane splits in the flow, with no grip and no density rules", () => {
     expect(declsOf(".cv-split-sash")).toMatchObject({ position: "relative", flex: "none" });
@@ -85,8 +134,10 @@ describe("resize handles (spec 3.5 to 3.7)", () => {
   it("lights up in the accent after the hover delay, at once while dragging", () => {
     expect(declsOf(".cv-split-sash:hover::after")).toEqual({ opacity: "1", "transition-delay": "var(--c-sash-delay)" });
     expect(declsOf(".cv-split-sash[data-dragging]::after")).toEqual({ opacity: "1", "transition-delay": "0s" });
+    expect(declsOf(".cv-split-sash:focus-visible::after")).toEqual({ opacity: "1", "transition-delay": "0s" });
+    expect(declsOf(".cv-split-sash:focus-visible")).toEqual({ "outline-color": "transparent" });
     expect(declsOf(".cv-sash-handle:hover > .cv-sash-line")).toEqual({ opacity: "1", "transition-delay": "var(--c-sash-delay)" });
-    expect(declsOf(".cv-sash-line")).toMatchObject({ width: "4px" });
+    expect(declsOf(".cv-sash-line")).toMatchObject({ inset: "0 3px" });
   });
 });
 
@@ -138,22 +189,27 @@ describe("unified title bar (macOS)", () => {
   });
 
   it("paints every side pane header as the top bar", () => {
-    expect(css).toContain("[data-cv-pane-header] { background-color: var(--c-tabstrip);");
+    expect(css).toContain("[data-cv-pane-header] { background-color: var(--c-canvas); box-shadow: inset 0 -1px 0 var(--c-hairline);");
   });
 
   it("every bar along the top keeps a gap at its end for moving the window", () => {
-    expect(css).toContain('[data-titlebar="inset"] .cv-tabstrip[data-cv-titlebar] .cv-tabs { padding-right: 28px; }');
+    expect(css).toContain('[data-titlebar="inset"] .cv-tabstrip[data-cv-titlebar] .cv-tabs-room { padding-right: 28px; }');
   });
 
   it("keeps room for the window buttons, none in full screen, and none below a banner row", () => {
-    expect(css).toContain(':root[data-titlebar="inset"] { --cv-window-controls-w: 86px;');
+    expect(css).toContain(':root[data-titlebar="inset"] { --cv-window-controls-w: 90px;');
     expect(css).toContain(':root[data-titlebar="inset"][data-fullscreen] { --cv-window-controls-w: 0px; }');
     expect(css).toContain(':root[data-titlebar="inset"]:has([data-cv-top-banner]) { --cv-window-lead: 0px; }');
   });
 
-  it("matches the 38px bar the window buttons are centered in", () => {
-    expect(readRepoFile("electron", "window-title-bar.ts")).toContain("{ x: 14, y: 12 }");
-    expect(readRepoFile("src", "styles", "tokens.css")).toContain("--c-tabstrip-h: 38px;");
+  it("centers a banner in the window, not in the room the window buttons leave", () => {
+    expect(css).toContain('[data-cv-top-banner="center"]:first-child { padding-right: max(12px, var(--cv-window-controls-w)); }');
+  });
+
+  it("matches the bar the window buttons are centered in", () => {
+    const bar = Number(/--c-tabstrip-h: (\d+)px;/.exec(readRepoFile("design-system", "tokens", "app.css"))?.[1]);
+    const top = Number(/\{ x: \d+, y: (\d+) \}/.exec(readRepoFile("electron", "window-title-bar.ts"))?.[1]);
+    expect(top).toBe((bar - MAC_WINDOW_BUTTON) / 2);
   });
 });
 
@@ -178,9 +234,23 @@ describe("the chat title reveal", () => {
 });
 
 describe("a tab mostly hidden past the row's start", () => {
-  it("is no target, hides its close button and shows its surface faintly under the fade", () => {
-    expect(declsOf(".cv-tab[data-cv-tab-peek]")).toEqual({ "pointer-events": "none" });
-    expect(declsOf(".cv-tab[data-cv-tab-peek] .cv-tab-close")).toEqual({ visibility: "hidden" });
-    expect(declsOf(".cv-tab[data-cv-tab-peek] > .cv-tab-fill")).toEqual({ background: "var(--c-tab-hover-bg)" });
+  const tabs = readRepoFile("src", "styles", "components", "tabs.css");
+
+  it("shows three dots for its name and its close, also for Home and the chat, and a click reaches it", () => {
+    expect(declsOf(".cv-tab[data-cv-tab-peek]")).toEqual({});
+    expect(declsOf(".cv-tab[data-cv-tab-peek] :is(.cv-tab-label, .cv-tab-close)")).toEqual({ visibility: "hidden" });
+    expect(declsOf(".cv-tab[data-cv-tab-peek]::after")).toMatchObject({ content: '"..." / ""', right: "8px" });
+    expect(tabs).not.toMatch(/data-cv-tab-peek\]:not/);
   });
+});
+
+describe("a contrast theme", () => {
+  it.each([["the app", ["src", "styles", "components", "tabs.css"]], ["the catalogue", ["design-system", "catalogue", "catalogue.css"]]])(
+    "tells the open tab from the others in %s, though it makes every clear line solid",
+    (_, file) => {
+      const contrast = readRepoFile(...file).split("@media (forced-colors: active)")[1];
+      expect(contrast).toContain(".cv-tab-fill { border-color: Canvas; }");
+      expect(contrast).toContain(".cv-tab[data-active] > .cv-tab-fill { border: 2px solid Highlight; }");
+    },
+  );
 });

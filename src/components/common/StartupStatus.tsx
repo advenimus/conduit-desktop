@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { listen } from "../../lib/electron";
-import { AlertTriangleIcon, CheckIcon, HammerIcon } from "../../lib/icons";
-import { IconButton } from "../ui";
+import { AlertTriangleIcon, CheckIcon, HammerIcon } from "@conduit/design-system/icons";
+import { cx, IconButton, ProgressBar } from "@conduit/design-system";
 
 interface BuildTask {
   id: string;
@@ -12,7 +12,7 @@ interface BuildTask {
 }
 
 /**
- * The strip at the bottom of the window for background build and setup tasks (spec 3.9). It listens for
+ * The strip at the bottom of the window for background build and setup tasks. It listens for
  * `freerdp:build-progress` events and hides itself a while after the task completes.
  */
 export default function StartupStatus() {
@@ -83,7 +83,7 @@ export default function StartupStatus() {
   return (
     <div
       data-cv-startup-status=""
-      className="flex h-7 shrink-0 items-center gap-2 border-t border-divider bg-shell px-2 text-meta"
+      className="flex h-7 shrink-0 items-center gap-2 border-t border-hairline bg-canvas pl-3 pr-1 text-meta"
     >
       {isBuilding && <HammerIcon size={16} className="shrink-0 text-ink-muted" />}
       {isDone && <CheckIcon size={16} className="shrink-0 text-success" />}
@@ -91,7 +91,7 @@ export default function StartupStatus() {
 
       <span className="shrink-0 text-ink-muted">{current.label}:</span>
 
-      <span className={`truncate ${isError ? "text-danger" : isDone ? "text-success" : "text-ink-secondary"}`}>
+      <span className={cx("truncate", isError ? "text-danger" : isDone ? "text-success" : "text-ink-secondary")}>
         {current.message}
       </span>
 
@@ -103,12 +103,10 @@ export default function StartupStatus() {
       )}
 
       {isBuilding && (
-        <div className="ml-auto h-1 w-48 min-w-16 overflow-hidden rounded-full bg-selected">
-          <div className="h-full w-1/3 rounded-full bg-(--c-progress) animate-indeterminate" />
-        </div>
+        <ProgressBar label={current.message} className="ml-auto w-48 shrink-0" />
       )}
 
-      <IconButton icon="close" label="Dismiss" size="sm" className="ml-auto" onClick={handleDismiss} />
+      <IconButton icon="close" label="Dismiss" size="sm" className={isBuilding ? undefined : "ml-auto"} onClick={handleDismiss} />
     </div>
   );
 }

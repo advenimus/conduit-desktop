@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Callout } from "../ui";
+import { Button, Callout } from "@conduit/design-system";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
 import { useChatStore } from "../../stores/chatStore";

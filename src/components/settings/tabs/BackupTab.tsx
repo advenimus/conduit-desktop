@@ -3,10 +3,19 @@ import { useAuthStore } from "../../../stores/authStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { useAiStore } from "../../../stores/aiStore";
 import BackupManagerDialog from "../../vault/BackupManagerDialog";
-import { HINT } from "../settings-styles";
+import { SettingsEmpty, SettingsSheet } from "../SettingsSection";
 import { CloudBackupSection } from "./backup/CloudBackupSection";
 import { LocalBackupSection } from "./backup/LocalBackupSection";
 import type { SettingsVault } from "../vaults/settingsVault";
+
+/** Why this vault has no backup settings here. */
+function Note({ title }: { title: string }) {
+  return (
+    <SettingsSheet>
+      <SettingsEmpty title={<span className="wrap-anywhere">{title}</span>} />
+    </SettingsSheet>
+  );
+}
 
 /** Settings > Vaults > Backup: local and cloud backup of the vault picked at the top. */
 export default function BackupTab({ vault }: { vault: SettingsVault | null }) {
@@ -26,10 +35,8 @@ export default function BackupTab({ vault }: { vault: SettingsVault | null }) {
   }, [personalId, fetchCloudSyncState, fetchLocalBackupState, listLocalBackups]);
 
   if (vault === null) return null;
-  if (vault.kind === "team") {
-    return <p className={HINT}>{vault.name} is a team vault. Your team keeps it on the server; backups here are for personal vaults.</p>;
-  }
-  if (personalId === null) return <p className={HINT}>Unlock {vault.name} to change its backups.</p>;
+  if (vault.kind === "team") return <Note title={`${vault.name} is a team vault. Your team keeps it on the server; backups here are for personal vaults.`} />;
+  if (personalId === null) return <Note title={`Unlock ${vault.name} to change its backups.`} />;
 
   return (
     <div className="space-y-6">

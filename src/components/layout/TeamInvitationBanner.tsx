@@ -5,10 +5,10 @@
 
 import { useEffect } from 'react';
 import { useTeamStore } from '../../stores/teamStore';
-import { UsersIcon } from "../../lib/icons";
-import { IconButton } from "../ui";
+import { Banner, IconButton } from "@conduit/design-system";
+import { titleWhenCut } from "../../lib/cutTitle";
 
-export function TeamInvitationBanner() {
+export function TeamInvitationBanner({ className }: { className?: string }) {
   const { pendingInvitations, checkInvitations, acceptInvitation, declineInvitation } = useTeamStore();
 
   // Poll for invitations every 5 minutes
@@ -21,21 +21,17 @@ export function TeamInvitationBanner() {
   if (pendingInvitations.length === 0) return null;
 
   return (
-    <div>
+    <div className={className}>
       {pendingInvitations.map((invitation) => (
-        <div
-          key={invitation.id}
-          className="flex items-center gap-2 px-2 py-1.5 bg-warning-fill border-b border-warning-border"
-        >
-          <UsersIcon size={16} className="text-warning shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-meta text-ink truncate">
-              Team invite: <span className="font-semibold">{invitation.team_name ?? 'Unknown'}</span>
-            </p>
-          </div>
-          <IconButton size="sm" icon="check" label="Accept" onClick={() => acceptInvitation(invitation.id)} />
-          <IconButton size="sm" icon="close" label="Decline" onClick={() => declineInvitation(invitation.id)} />
-        </div>
+        <Banner key={invitation.id} tone="warn" icon="users" status={false}>
+          <span className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 truncate" onPointerEnter={titleWhenCut}>
+              Team invite: <span className="font-medium">{invitation.team_name ?? 'Unknown'}</span>
+            </span>
+            <IconButton size="sm" icon="check" label="Accept" onClick={() => acceptInvitation(invitation.id)} />
+            <IconButton size="sm" icon="close" label="Decline" onClick={() => declineInvitation(invitation.id)} />
+          </span>
+        </Banner>
       ))}
     </div>
   );

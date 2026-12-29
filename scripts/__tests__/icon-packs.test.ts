@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SEMANTIC_ICON_NAMES, ICON_PACKS } from '../../src/lib/icons/types';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import * as Phosphor from '@phosphor-icons/react';
+import { DEFAULT_ICON_PACK, SEMANTIC_ICON_NAMES, ICON_PACKS } from '@conduit/design-system/icons';
 
 interface GlyphNode {
   tag: string;
@@ -44,8 +47,12 @@ const generator = (await import('../icons/generate-icon-packs.mjs' as string)) a
   generateOutputs(root?: string): Record<string, string>;
   findStaleOutputs(root?: string): string[];
   LICENSE_SOURCES: readonly LicenseSource[];
-  OUTPUT_FILES: Record<'material' | 'licenses', string>;
+  OUTPUT_FILES: Record<'phosphor' | 'material' | 'licenses' | 'appLicenses', string>;
 };
+const { PHOSPHOR_MAPPING } = (await import('../icons/phosphor-mapping.mjs' as string)) as {
+  PHOSPHOR_MAPPING: readonly { name: string; icon: string; weight: string }[];
+};
+const { phosphorGlyphs } = await import('../../design-system/icons/generated/phosphor');
 const { ICON_MAPPING } = (await import('../icons/mapping.mjs' as string)) as { ICON_MAPPING: readonly MappingRow[] };
 
 const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
@@ -87,7 +94,7 @@ describe('icon generator --check', () => {
   });
 });
 
-describe('icon mapping source (Material Symbols only, spec 5.3)', () => {
+describe('icon mapping source (Material Symbols only)', () => {
   it('lists the 127 semantic names in registry order, less circleFilled: 126 rows', () => {
     expect(SEMANTIC_ICON_NAMES).toHaveLength(127);
     expect(ICON_MAPPING).toHaveLength(126);
@@ -108,6 +115,27 @@ describe('icon mapping source (Material Symbols only, spec 5.3)', () => {
     const byName = new Map(ICON_MAPPING.map((row) => [row.name, row]));
     expect(byName.get('splitHorizontal')?.material).toBe('splitscreen-right-outline-rounded');
     expect(byName.get('splitVertical')?.material).toBe('splitscreen-bottom-outline-rounded');
+  });
+});
+
+describe('icon mapping source (Phosphor)', () => {
+  it('lists the same 126 rows in registry order', () => {
+    expect(PHOSPHOR_MAPPING.map((row) => row.name)).toEqual(SEMANTIC_ICON_NAMES.filter((name) => name !== 'circleFilled'));
+  });
+
+  it('fills the three "on" states and thickens only the dots that were too faint', () => {
+    const weighted = PHOSPHOR_MAPPING.filter((row) => row.weight !== 'regular').map((row) => `${row.name}:${row.weight}`);
+    expect(weighted.sort()).toEqual(['ellipsis:bold', 'pinFilled:fill', 'playerStopFilled:fill', 'starFilled:fill']);
+  });
+
+  it('keeps the path data the Phosphor package itself draws', () => {
+    const paths = (markup: string) => [...markup.matchAll(/ d="([^"]+)"/g)].map((match) => match[1]);
+    const library = Phosphor as unknown as Record<string, Parameters<typeof createElement>[0]>;
+    for (const { name, icon, weight } of PHOSPHOR_MAPPING) {
+      const drawn = renderToStaticMarkup(createElement(library[icon], { weight } as object));
+      const glyph = phosphorGlyphs[name as keyof typeof phosphorGlyphs];
+      expect(glyph.nodes.map((node) => node.attrs.d), name).toEqual(paths(drawn));
+    }
   });
 });
 
@@ -191,6 +219,17 @@ describe('third-party license file', () => {
     expect(text).not.toContain('\r');
   });
 
+  it('ships with the app word for word as it stands in the design system', () => {
+    expect(fs.readFileSync(path.join(ROOT, generator.OUTPUT_FILES.appLicenses), 'utf8')).toBe(text);
+  });
+
+  it.each(['Inter', 'JetBrainsMono'])('ships the %s font license with the app too', (font) => {
+    const file = `${font}-LICENSE.txt`;
+    expect(fs.readFileSync(path.join(ROOT, 'public', 'licenses', file), 'utf8')).toBe(
+      fs.readFileSync(path.join(ROOT, 'design-system', 'fonts', file), 'utf8'),
+    );
+  });
+
   it('reads a LICENSE, LICENSE.md or LICENSE.txt file, in that order', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'conduit-licenses-'));
     try {
@@ -201,7 +240,9 @@ describe('third-party license file', () => {
         for (const [name, contents] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), contents);
       };
       fakePackage('lucide-react', 'ISC', { LICENSE: 'lucide LICENSE\n', 'LICENSE.md': 'lucide md\n' });
-      fakePackage('@phosphor-icons/react', 'MIT', { LICENSE: 'phosphor LICENSE\n' });
+      // The Phosphor glyphs are generated from the package's own drawings, so it cannot be a stand-in.
+      fs.mkdirSync(path.join(tmp, 'node_modules/@phosphor-icons'), { recursive: true });
+      fs.symlinkSync(path.join(ROOT, 'node_modules/@phosphor-icons/react'), path.join(tmp, 'node_modules/@phosphor-icons/react'));
       fakePackage('@hugeicons/core-free-icons', 'MIT', { 'LICENSE.md': 'hugeicons md\n', 'LICENSE.txt': 'hugeicons txt\n' });
       fakePackage('@fluentui/react-icons', 'MIT', {});
       fakePackage('@tabler/icons-react', 'MIT', { 'LICENSE.txt': 'tabler txt\n' });
@@ -252,9 +293,9 @@ describe('icon package metadata', () => {
 });
 
 describe('appearance migration table', () => {
-  it("lists exactly ICON_PACKS' ids as the valid packs, Lucide as the default", () => {
+  it("lists exactly ICON_PACKS' ids as the valid packs, with the same default as the icon registry", () => {
     const table = readJson<{ iconPacks: string[]; defaults: { icon_pack: string } }>(path.join(ROOT, 'src/lib/appearance/migration-table.json'));
     expect(table.iconPacks).toEqual(ICON_PACKS.map((pack) => pack.id));
-    expect(table.defaults.icon_pack).toBe('lucide');
+    expect(table.defaults.icon_pack).toBe(DEFAULT_ICON_PACK);
   });
 });

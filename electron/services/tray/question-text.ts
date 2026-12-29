@@ -31,18 +31,19 @@ export function summaryShortened(question: Question): boolean {
 export function askerOf(question: Question): string {
   if (question.chat) return chatTitleNow(question.chat.id, question.chat.name);
   if (!question.agent_name) return 'An external agent';
-  return question.self_declared ? `${question.agent_name} (self-declared)` : question.agent_name;
+  const name = visibleText(question.agent_name);
+  return question.self_declared ? `${name} (self-declared)` : name;
 }
 
 /** What the agent wants, in a few words, for example "Terminal execute on web-01: uptime". */
 export function wantOf(question: Question): string {
   const { detail } = question;
   if (detail.type === 'reveal') {
-    const owner = detail.owner_name ? ` on ${detail.owner_name}` : '';
-    return `See the ${detail.secret_kind} ${detail.target_name}${owner}`;
+    const owner = detail.owner_name ? ` on ${visibleText(detail.owner_name)}` : '';
+    return `See the ${detail.secret_kind} ${visibleText(detail.target_name)}${owner}`;
   }
-  if (detail.type === 'type_secret') return `Type a secret into ${detail.destination.name}`;
-  const target = detail.target ? ` on ${detail.target}` : '';
+  if (detail.type === 'type_secret') return `Type a secret into ${visibleText(detail.destination.name)}`;
+  const target = detail.target ? ` on ${visibleText(detail.target)}` : '';
   const summary = detail.summary?.trim() ? `: ${cut(detail.summary)}` : '';
   return `${toolWords(detail.tool)}${target}${summary}`;
 }

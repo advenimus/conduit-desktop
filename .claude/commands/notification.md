@@ -32,6 +32,8 @@ toast.success("Password copied");
 toast.error("Connection failed", "Check your credentials");
 toast.warning("Session disconnected");
 toast.info("Processing complete");
+// A question to the user: the amber hand, as in the chat. `warning` is for trouble.
+toast.waiting("Nightly check needs you", "Run a command on web-01?");
 
 // With action buttons: the second param is a ToastOptions object
 toast.error("Entry limit reached", {
@@ -118,16 +120,16 @@ Labels show only when `leftLabel` or `rightLabel` is set; they use `tabular-nums
 
 `toast.update(id, partial)` updates a toast in place. It takes `title`, `message`, `progress` and `actions`, does **not** reset auto-dismiss timers (persistent toasts stay persistent), and does nothing if the id is unknown.
 
-## Visual design (`src/components/ui/ToastCard.tsx`)
+## Visual design (`design-system/components/ToastCard/ToastCard.tsx`)
 
-- Card: `rounded-lg border border-overlay-border bg-overlay p-2 shadow-overlay`, full width of the overlay column (at most 450px), no colored side bar
-- Icon: 16px in the type's color: success `circleCheck` `text-success`, error `circleX` `text-danger`, warning `alertTriangle` `text-warning`, info `infoCircle` `text-info`, drawn from the active icon pack
+- Card: `rounded-lg border border-overlay-line bg-overlay p-2 shadow-overlay`, full width of the overlay column (at most 450px), no colored side bar
+- Icon: 16px in the type's color: success `circleCheck` `text-success`, error `circleX` `text-danger`, warning `alertTriangle` `text-warning`, waiting `hand` `text-warning`, info `infoCircle` `text-info`, drawn from the active icon pack
 - Text: title `text-body font-semibold text-ink`, message `text-body text-ink-secondary`
-- Progress: `h-1 rounded-full bg-selected` track with a `bg-(--c-progress)` fill (`transition-[width] duration-150 ease-linear`), labels `text-meta text-ink-muted`
+- Progress: `h-1 rounded-full bg-selected` track with a `bg-progress` fill (`transition-[width] duration-150 ease-linear`), labels `text-meta text-ink-muted`
 - Actions: `Button size="sm"` in a wrapping row (`flex flex-wrap gap-1`)
 - Close: `IconButton size="sm"` with the `close` glyph, labeled "Dismiss"
 - Max 5 visible; the oldest non-persistent toast is dismissed on overflow
-- Animations: `animate-toast-in` and `animate-toast-out`, 200ms (`src/styles/base.css`)
+- Animations: `animate-toast-in` (`--c-motion-open`, 180ms) and `animate-toast-out` (`--c-motion-close`, 120ms) (`design-system/tokens/parts.css`)
 
 ## Shared utilities
 
@@ -141,6 +143,6 @@ Labels show only when `leftLabel` or `rightLabel` is set; they use `tabular-nums
 - `src/components/common/UpdateNotification.tsx`: the update notification's state bridge
 - `electron/services/overlay/overlay-manager.ts`: one overlay window per host window, its position and the IPC relay
 - `src/components/overlay/OverlayApp.tsx`, `OverlayToast.tsx`, `OverlayUpdateNotification.tsx`: the overlay page
-- `src/components/ui/ToastCard.tsx`: the toast's look
+- `design-system/components/ToastCard/ToastCard.tsx`: the toast's look
 - `src/types/toast.ts`: the serialized toast and overlay state types
-- `src/styles/base.css`: the `toast-in` and `toast-out` keyframes
+- `design-system/tokens/parts.css`: the `toast-in` and `toast-out` keyframes

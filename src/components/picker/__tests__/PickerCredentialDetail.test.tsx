@@ -85,8 +85,8 @@ describe("PickerCredentialDetail", () => {
     render(<PickerCredentialDetail credential={dto({ has_password: false, has_totp: true })} vaultId="lin-A" onBack={vi.fn()} />);
     expect(totp.asked).toContainEqual(["c1", "lin-A"]);
     expect(screen.getByText("TOTP Code")).toBeInTheDocument();
-    expect(screen.getByText("287 082")).toHaveClass("font-mono", "text-title");
-    expect(screen.getByText("12s")).toBeInTheDocument();
+    expect(screen.getByText("287 082").closest(".font-mono")).not.toBeNull();
+    expect(screen.getByRole("timer", { name: "Time left for this code" })).toHaveTextContent("12s");
   });
 
   it("says so when there is nothing to show", () => {

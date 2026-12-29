@@ -1,6 +1,6 @@
 import Field from "../Field";
 import MarkdownEditor from "../../markdown/MarkdownEditor";
-import { TextInput } from "../../ui";
+import { TextInput } from "@conduit/design-system";
 
 interface InformationTabProps {
   tags: string;

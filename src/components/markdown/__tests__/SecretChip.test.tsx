@@ -41,6 +41,16 @@ describe("secret chips", () => {
     expect(invoke).not.toHaveBeenCalledWith("entry_get", expect.anything());
   });
 
+  it("shows a check on Copy once the value is copied, and keeps its name", async () => {
+    render(<MarkdownRenderer content={`Admin pw: {{secret:${ID}|Local admin}}`} />);
+    const copy = screen.getByRole("button", { name: "Copy Local admin (renamed)" });
+    expect(copy).toHaveAttribute("title", "Copy");
+    expect(copy).not.toHaveClass("text-success");
+    fireEvent.click(copy);
+    await waitFor(() => expect(copy).toHaveClass("text-success"));
+    expect(copy).toHaveAttribute("title", "Copy");
+  });
+
   it("marks a ref whose secret is gone", () => {
     act(() => useEntryStore.setState({ hiddenEntries: [] }));
     render(<MarkdownRenderer content={`{{secret:${ID}|Old label}}`} />);

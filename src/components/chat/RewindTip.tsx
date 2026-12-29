@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { IconButton, IconSlot, InlineNote } from "../ui";
+import { IconButton, IconSlot, InlineNote } from "@conduit/design-system";
 
 /** The tip's words; on screen the More button's glyph sits before "More". */
 export const REWIND_TIP = "Rewind from More on any of your messages";
@@ -35,7 +35,7 @@ export default function RewindTip() {
   const seen = useSyncExternalStore(subscribe, tipSeen);
   if (seen) return null;
   return (
-    <InlineNote data-cv-chat-rewind-tip="" icon="infoCircle" action={<IconButton icon="close" label="Close tip" size="sm" onClick={markRewindTipSeen} />}>
+    <InlineNote data-cv-chat-rewind-tip="" icon="infoCircle" action={<IconButton icon="close" label="Close tip" size="sm" className="-mr-1" onClick={markRewindTipSeen} />}>
       Rewind from <IconSlot icon="ellipsis" className="inline align-text-bottom" /> More on any of your messages
     </InlineNote>
   );

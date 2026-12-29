@@ -49,7 +49,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     expect([...document.querySelectorAll("h2, h3")]).toEqual([]);
     expect(screen.getByText("Unlock automatically at startup")).toBeInTheDocument();
     expect(autoSwitch()).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
+    expect(screen.getByText("Open Work without the master password when Conduit starts.")).toBeInTheDocument();
   });
 
   it("switching on opens the warning with the password proof; the switch stays off", async () => {
@@ -76,7 +76,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     current = status({ savedPaths: ["/v/Home.conduit"] });
     renderTab();
     await nextTask();
-    expect(screen.getByText("Open Work without the master password when Conduit starts")).toBeInTheDocument();
+    expect(screen.getByText("Open Work without the master password when Conduit starts.")).toBeInTheDocument();
     expect(screen.queryByText(/Turning this on moves it/)).toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe("Settings > Security > Automatic Unlock (docs/AUTO_UNLOCK.md 2.5)", () 
     renderTab({ id: "H", kind: "personal", name: "Home", path: "/v/Home.conduit", unlocked: true });
     await nextTask();
     expect(autoSwitch()).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Open Home without the master password when Conduit starts")).toBeInTheDocument();
+    expect(screen.getByText("Open Home without the master password when Conduit starts.")).toBeInTheDocument();
   });
 
   it("a weak Linux keyring gets the notice with the open-lock icon, and no switch", async () => {

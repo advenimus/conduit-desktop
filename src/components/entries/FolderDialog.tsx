@@ -3,7 +3,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { getEntryIcon, getEntryColor } from "./entryIcons";
-import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, TextInput } from "../ui";
+import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, TextInput } from "@conduit/design-system";
 import AppearancePickers from "./AppearancePickers";
 import Field from "./Field";
 import { VaultContextStrip, ViewOnlyNotice } from "./VaultContextStrip";
@@ -71,26 +71,28 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
       width={384}
       closeOnEscape={false}
       layout="custom"
+      description={<VaultContextStrip />}
       onSubmit={() => void handleSubmit()}
     >
       <DialogHeader />
-      <VaultContextStrip />
       {isViewerInTeamVault && <ViewOnlyNotice />}
 
-      <DialogBody className="py-4">
-        <Field label="Folder name">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Production servers" autoFocus />
-        </Field>
-        <Field label="Appearance" group>
-          <AppearancePickers
-            Icon={FolderIcon}
-            colorResult={colorResult}
-            customIcon={customIcon}
-            setCustomIcon={setCustomIcon}
-            customColor={customColor}
-            setCustomColor={setCustomColor}
-          />
-        </Field>
+      <DialogBody>
+        <div className="space-y-4">
+          <Field label="Folder name">
+            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Production servers" autoFocus />
+          </Field>
+          <Field label="Appearance" group>
+            <AppearancePickers
+              // A folder has no chip, here as in the tree.
+              preview={<FolderIcon size={16} className={colorResult.className} style={colorResult.style} />}
+              customIcon={customIcon}
+              setCustomIcon={setCustomIcon}
+              customColor={customColor}
+              setCustomColor={setCustomColor}
+            />
+          </Field>
+        </div>
       </DialogBody>
 
       <DialogFooter>

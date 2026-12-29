@@ -1,11 +1,10 @@
 /** Reading, validating and applying the appearance on <html>. Shared by useAppearance and the overlay window. */
 import TABLE from "./migration-table.json";
 import { APPEARANCE_KEYS, keptVersion, migrateAppearance, type ThemePreference } from "./migrate";
-import { isSchemeId, type SchemeId } from "../schemes";
-import { isIconPackId, type IconPackId } from "../icons/types";
+import type { ResolvedMode, SchemeId } from "@conduit/design-system";
+import type { IconPackId } from "@conduit/design-system/icons";
 
 export type { ThemePreference };
-export type ResolvedMode = "dark" | "light";
 
 export interface AppearanceState {
   theme: ThemePreference;
@@ -18,8 +17,6 @@ export const DEFAULT_THEME = TABLE.defaults.theme as ThemePreference;
 export function isThemePreference(value: unknown): value is ThemePreference {
   return typeof value === "string" && TABLE.themes.includes(value);
 }
-
-export { isSchemeId, isIconPackId };
 
 export function safeLocalStorage(): Storage | null {
   try {
@@ -78,11 +75,4 @@ export function systemPrefersDark(): boolean {
 export function resolveMode(theme: ThemePreference, prefersDark: boolean): ResolvedMode {
   if (theme === "system") return prefersDark ? "dark" : "light";
   return theme;
-}
-
-export function applyAppearanceAttributes(root: HTMLElement, look: { mode: ResolvedMode; scheme: SchemeId }): void {
-  const other: ResolvedMode = look.mode === "dark" ? "light" : "dark";
-  root.classList.remove(other);
-  root.classList.add(look.mode);
-  if (root.getAttribute("data-scheme") !== look.scheme) root.setAttribute("data-scheme", look.scheme);
 }

@@ -14,6 +14,7 @@ import { AppState } from '../services/state.js';
 import { SESSION_CLOSED_EVENT } from '../services/session-closed-event.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import type { SessionOrigin } from '../services/session-record.js';
+import { refuseIfLocked } from '../services/vault-lock-scope.js';
 import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
 import { ensureFreeRdpReady } from '../services/rdp/engines/factory.js';
@@ -91,6 +92,7 @@ export async function openSshSession(
     auth: opts.auth,
     checkIdentity: opts.checkIdentity,
   });
+  await refuseIfLocked(state, opts.origin.vault, () => state.terminalManager.close(sessionId));
   state.terminalManager.startReading(sessionId);
 
   registerMcpConnection(state, sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
@@ -116,6 +118,7 @@ export async function openRdpSession(
   const sessionId = randomUUID();
   const session = state.rdpManager.create(sessionId, { ...opts.config, checkIdentity: opts.checkIdentity });
   await session.connect();
+  await refuseIfLocked(state, opts.origin.vault, () => state.rdpManager.remove(sessionId));
 
   const host = opts.config.host;
   const port = opts.config.port;
@@ -147,6 +150,7 @@ export async function openVncSession(
     username: opts.username,
   });
   await state.vncManager.connect(sessionId);
+  await refuseIfLocked(state, opts.origin.vault, () => state.vncManager.disconnect(sessionId));
 
   registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
   notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);

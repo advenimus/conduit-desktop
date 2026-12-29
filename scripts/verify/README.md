@@ -18,13 +18,13 @@ node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
 node scripts/verify/run.mjs vnc           # the opt-in VNC suite (a TigerVNC container on OrbStack)
 node scripts/verify/run.mjs real-providers  # opt-in: chats on the real Claude Code and Codex (uses your plan)
-node scripts/verify/run.mjs restyle --only screens --strict
+node scripts/verify/run.mjs restyle --only settings
 node scripts/verify/run.mjs --help        # options and the opt-in suites
 ```
 
 Exit code: 0 when every phase, scenario and cleanup step passed (a pending scenario does not fail the
-run), 1 on any failure, 2 on bad arguments. `--strict` makes a pending scenario, and a check that
-reports `pending` (restyle suite), fail; `--before <dir>` names the restyle reference folder.
+run), 1 on any failure, 2 on bad arguments. `--strict` makes a pending scenario fail;
+`--before <dir>`, `--match` and `--record` are the restyle suite's (see below).
 
 ## Suites
 
@@ -55,7 +55,7 @@ in all); each suite alone adds about 8 s of setup.
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
 | `vnc` (opt-in) | 6 | about 2 min, plus building a small image the first time | none | VNC sessions held by the main process against a real Linux VNC server: TigerVNC with its default login types in an Alpine container on OrbStack (never Docker Desktop), bound to 127.0.0.1 with a test-only password, with `xev` logging every key and button the desktop receives; the container and image are removed when the scenario ends. A wrong password is refused in plain words when the session opens, the main process logs in with the server's screen size and gives screenshots, the window has no channel that hands it the login, the server going away ends the session, the user's tab draws the remote screen from frames the main process sends and the user's typed keys and click reach the desktop while every message to the window and every answer to its calls is watched for the password (none holds it; the watch is shown to catch one that does), with every window destroyed an agent types, presses a key, clicks and takes a screenshot that the desktop receives; with the window closed to the tray, a trusted vault and its VNC session stay open and an agent types, clicks and takes a screenshot there; while its tab is hidden behind another the window is sent no pictures, an agent's screenshots follow every change and a session card in view follows the screen, and shown again the tab has the change made meanwhile; with the window in the tray it is sent no pictures either, and opened again its front tab has the change made meanwhile |
 | `real-providers` (opt-in) | 11 | a few minutes, depending on the provider | none | A few chats on the owner's real Claude Code and Codex instead of the stand-ins, for each provider: a reply streams in parts; a tool call (`entry_list`) asks in the chat and Once lets it run, and the reply uses its result; a chat is saved encrypted, is back after a quit and restart, and Continue carries it on with the conversation remembered. Claude only: the app killed while a question waits, then Continue asks again and the agent's call runs once (`claude-crash-continue`); the version rule for the Claude Code that runs (`claude-version`); a question that waits while the Claude process is stopped and resumed (`claude-suspended-question`). For each provider, memory (`claude-memory`, `codex-memory`): "Remember that" saves a memory, a one-time task saves nothing, a new chat loads the memory and uses it, and "Forget that" removes it. Uses the owner's own sign-in and a little of their plan (see Real providers below) |
-| `restyle` (opt-in) | 9 | about 6 min | none | Layout reference of the visual restyle: before and after composites, control inventories, geometry rules, the icon pack sheets (see below) |
+| `restyle` (opt-in) | 19 | about 2 min | none | Every screen in light and dark: pictures, lists of controls and layout rules against a recorded reference (see below) |
 
 A suite with `optIn: true` runs only when it is named; `all` (the default) leaves it out. `--help` lists
 the opt-in suites.
@@ -741,16 +741,13 @@ reloads). The importer only creates folders and entries (new ids); it never writ
 
 ## UI hooks and the text the harness reads
 
-The visual restyle (`docs/VISUAL_REDESIGN.md` 8.2 to 8.4 and Appendix B) restyled every screen the
-harness drives. The harness reads the restyled markup through stable hooks, never through styling
-classes, so a later restyle does not break the suites.
+The harness reads the app through stable hooks, never through styling classes, so a change of look
+does not break the suites.
 
 ### Stable `data-cv-*` hooks (`lib/selectors.mjs`)
 
 - `SELECTORS` maps each thing the harness reads to `{hook}`: a `data-cv-*` attribute (or
-  `data-sidebar-panel`), as the Appendix B "Final" column lists them. Wave 1 paired each hook with the
-  class selector of the markup before the restyle and picked one per scope (`pickSelector`); the class
-  halves and that choice are gone, and the helpers kept their names.
+  `data-sidebar-panel`).
 - Page code gets the helpers as its second argument and the hooks as `cv.S`:
   `evaluateIn(d, (root, cv) => cv.pickAll(document.querySelector(root), cv.S.deviceRow).length, root)`.
   `pickAll(scope, p)` and `pickOne(scope, p)` return nothing for a missing scope, `usesHook(scope, p)`
@@ -766,27 +763,27 @@ classes, so a later restyle does not break the suites.
   line and the notice text. Keep the attributes other code relies on (`data-dialog-content`,
   `data-tabbar`, `data-sidebar-panel`, `data-docked`, `data-content-area`, `data-context-menu`,
   `data-popover`, `data-toast`, `data-bare`, `data-session-keyboard`), the placeholders the flows type
-  into (B30), the recent vault `title` paths (B26, B44), the `Close` and idle-lock `aria-label`s (B12,
-  B28), and `label > input` for checkboxes and radios (B29, B46).
+  into, the recent vault `title` paths, the `Close` and idle-lock `aria-label`s, and `label > input`
+  for checkboxes and radios.
 - Hover-revealed actions hide with `opacity: 0` only. Clicks skip elements that are
-  `visibility: hidden` or have no layout box (B45).
+  `visibility: hidden` or have no layout box.
 - A new hook needs a fixture in `scripts/__tests__/verify-selectors.test.ts`; the test fails for a
   hook without one. Each fixture holds decoys: elements that keep the old styling classes next to the
   hooked one, earlier in the document or nearer as an ancestor. The readers must ignore them, and on
   markup without the hooks they find nothing.
-- The review panel's version lines (B47): `reviewVersion` finds the line of a `Use this` button with
+- The review panel's version lines: `reviewVersion` finds the line of a `Use this` button with
   `pickClosest(button, panel, cv.S.reviewVersion)`; the line holds the value, the `In use now` badge and
   the button. `useVersionInReview` and the MCP suite's pick both read the panel as
   `[role=dialog][aria-label="Review changes"]`.
 
-### Dialog detection (8.3)
+### Dialog detection
 
 `openDialogs`, `dialogDetails` and the scoped sync-dialog clicks read `[role=dialog][aria-label]`
 (`SYNC_DIALOG`). The Dialog primitive names ordinary dialogs with `aria-labelledby` and sets
 `aria-label` only through `harnessLabel`, which only the sync-style shells pass. A dialog that sets
 `aria-label` counts as a sync dialog, and `waitForUnlockOutcome` then reports `{outcome: 'dialog'}`.
 
-### Busy texts (B35)
+### Busy texts
 
 The flows wait on these texts, so each stays visible text inside its dialog or button while the work
 runs: `Opening...` (take-over), `Please wait...` (unlock), `Checking...` (Syncing paused), `Loading...`
@@ -794,7 +791,7 @@ runs: `Opening...` (take-over), `Please wait...` (unlock), `Checking...` (Syncin
 preview). Use `Button loading loadingLabel="..."` or `Spinner text="..."`. A bare spinner, `aria-busy`
 alone or a visually hidden label breaks the waits.
 
-### Text on permanent chrome (8.4)
+### Text on permanent chrome
 
 Permanent chrome is what every main screen shows: the side bar header and footer, the pane tab bars
 (hamburger, tabs, `+`). It comes before any dialog in the DOM,
@@ -807,115 +804,118 @@ so the unscoped lookups would find it first.
    `Comparing...`, `Looking for copies...`, `Sync now`, `Nothing to review`, `Unlock vault`,
    `Set a master password`, `Open or create a vault to get started` or `Continue without signing in`: the
    flows look for them in the page text.
-3. The loading screen's whole text is exactly `Loading...` (B27).
+3. The loading screen's whole text is exactly `Loading...`.
 4. No `role="dialog"` or `role="status"` on chrome; `role="status"` belongs to the sync banners, which
    `banners(d)` reads. The offline banner has no role.
 5. Icon-only chrome buttons that gain a name get an `aria-label` and a native `title`, never visible text.
 
 ## The restyle suite (opt-in)
 
-`suites/restyle.mjs` rebuilds the reference screens of `docs/VISUAL_REDESIGN.md` 3.1 in the current app
-and checks that the visual restyle keeps today's layout (8.6). Run it by name:
-`node scripts/verify/run.mjs restyle [--only <scenario>] [--strict] [--before <dir>]`.
+`suites/restyle.mjs` proves what a change of look did: every screen of the app, in light and dark, as a
+picture and as a list of its controls, against a reference recorded before the change. Run it by name,
+whole (about 2 minutes) or one area (10 to 30 seconds):
 
-| Scenario | Backend | Reference shots | Inventory screens |
-|---|---|---|---|
-| `screens` | no | 00, 01, 02, 03, 41, 42 | sign-in, hub (empty, one and two recent vaults), unlock dialog, empty vault welcome and its side bar |
-| `sidebar` | no | 04, 06, 07, 08, 09, 21, 38, 39 | side bar docked, vault menu open, search, favorites only |
-| `sidebar-signed-in` | yes | 44 to 49 | signed-in footer, sign-out confirm, cached mode (whole window), team vault with its menu open, trial card, trial strip |
-| `tabs` | no | 05, 06, 07, 10, 10b, 40, 43 | tab bars, web toolbar, Home dashboard (whole window), document view; the twelve-tab part of G10 |
-| `menus` | no | 11 to 17 | the `+` popup, the tab and tree menus, their submenus, the application menu |
-| `settings` | no | 20-01 to 20-14 | every Settings tab |
-| `dialogs` | no | 22 to 35, 32b | entry, folder, Quick Connect and delete dialogs, the three sync panels |
-| `toasts` | no | 36, 37 | none |
-| `packs` | no | none | none; the six-pack sheets of owner gate 1 |
+```bash
+node scripts/verify/run.mjs restyle                          # every area
+node scripts/verify/run.mjs restyle --only settings          # one area; repeat --only for more
+node scripts/verify/run.mjs restyle --only settings --match  # the pictures must look the same too
+node scripts/verify/run.mjs restyle --only settings --record # save this run as the reference
+```
 
-Each scenario runs twice, dark then light, each time on a fresh device (`rs<x>-d`, `rs<x>-l`) with the
-reference data: vault "Acme Infrastructure" (Production: db-01, DC-01, web-01 to `127.0.0.1:1`;
-Staging: Build Mac, Intranet Status on a local test page; Domain Admin and Runbook), the empty vault
-"Scratch", and the sessions Terminal, Runbook and web-01 with Intranet Status split right
-(`lib/restyle-data.mjs`, `lib/restyle-flows.mjs`). Output goes to `.verify/<runId>/restyle/`:
+| Area | Shows |
+|---|---|
+| `start` | Sign-in, no vault open, create and unlock a vault, an empty vault, starting up, Claude Code not signed in |
+| `first-run` | The first-run tour step by step, What's New |
+| `home` | Home wide, scrolled, narrow and with no side panes, Needs attention, Customize, five open sessions, addresses hidden, two vaults, an empty vault |
+| `vaults` | The Vaults pane: tree, search, favorites, vault menu, 240 and 480 px wide, two vaults, a locked one, addresses hidden, a rename, a drag over a folder |
+| `tabs` | The tab strip with one pane, two, three and too many tabs, a document tab |
+| `entries` | Entry pages by type, password history, the folder page |
+| `sessions` | SSH, who drives it, connecting, an error, remote desktop states, host keys, a web page and a dialog over it, a command |
+| `chats` | A new chat, one that asks, one that is done with a session beside it, menus, rewind, narrow |
+| `scheduled` | The Chats pane with a history, scheduled chats, their runs and dialogs |
+| `activity`, `knowledge` | Agent activity; knowledge articles of an asset, a folder and the vault, one article, history, editing |
+| `settings` | Every page of Settings |
+| `new-entry` | The type picker, the form of every type, Edit entry with its icon and color pickers |
+| `dialogs` | Quick Connect, folders, tools, import and export, vault dialogs, questions from agents, sync |
+| `menus` | Popup menus with their submenus, the items of the application menu |
+| `toasts`, `picker` | The messages in the corner; the login picker window |
+| `looks` | Every color scheme and icon pack, and that the pack is kept after a restart |
+| `sidebar-signed-in` | Trial, account, a team with a shared vault, vault settings, offline. The only area that needs the local Appwrite |
 
-- `after/<mode>-<nn>-<name>.png`: the after shot under its reference name. On macOS it is a real window
-  capture (`screencapture -l`, so the native frame and native web views are in it) with popup menus,
-  toasts and the picker laid over the main window at their place; elsewhere, or when macOS refuses the
-  capture (no screen recording permission), a page screenshot with the popup menu and toast pages laid
-  over it the same way. The fallback is listed under WARNINGS in `inventory-diff.txt` and never fails
-  a scenario.
-- `compare/<mode>-<nn>-<name>.png`: before left, after right, same height, labeled. The scenario fails
-  when a reference shot it owns gets no composite.
-- `<scenario>/inventory.json` (the captures) and `<scenario>/inventory-diff.txt` (every inventory
-  difference and every geometry rule result).
-- `packs/<mode>-packs.png` and its cells: the six-pack sheets.
+**Chat states.** `lib/restyle/areas/chat-states.mjs` shows what the `chats` area cannot: every kind of
+message in one long chat, every question as a card in the chat and as the dialog an outside agent gets, the
+edges (working, paused, ended, signed out, saved chats that cannot be read, a failed send, Full auto, no
+Claude Code, a terminal chat, a long title, open menus), and a busy chat 400 px wide beside a session and in
+an 860 by 700 window. The chats are made up and put into the app's own stores, and the questions arrive on
+the app's approval events, so no provider runs. The suite does not list the area, as it has no reference.
+Run it on its own (about a minute), with every stop marked as added:
 
-**Reference folder.** `$HOME/.conduit-verify/restyle-before/` (or `--before`, or
-`CONDUIT_RESTYLE_BEFORE`) holds the before shots, `INVENTORY.txt` and `INVENTORY-raw.json`.
-`fixtures/restyle/before-manifest.json` lists every file with its SHA-256; a listed file that is missing
-or changed fails every scenario, so a composite never silently disappears. A shot a scenario declares
-that is in neither mode of the folder is captured anyway (`after/`, "no reference yet") and the scenario
-fails until the shot is added. That is how shots 44 to 49 were recorded: on the base branch with
-`CONDUIT_RESTYLE_REFERENCE_LOOK=1` (scheme Ocean, Tabler icons, `appearance_version` 2 so the migration
-keeps Ocean), then copied into the folder, the manifest rebuilt and their inventories added to the
-fixture.
+```bash
+node scripts/verify/lib/restyle/run-area.mjs chat-states
+CV_CHAT_EXTRA=/path/to/more.json node scripts/verify/lib/restyle/run-area.mjs chat-states
+```
 
-**Inventories.** `lib/inventory.mjs` records every visible control of a screen's region in document
-order: `h1`-`h3`, buttons, inputs, selects, textareas, labels and anything with a `title` or
-`aria-label`, as `{tag, text, title, aria, pressed, type, placeholder}` (plus `disabled`, `checked`,
-`value` and `options`, which are not compared). A label's text leaves out the controls nested in it.
-Regions (`lib/restyle-screens.mjs`) use what the restyle keeps: `[data-sidebar-panel]`, `[data-tabbar]`,
-`[data-content-area]`, the topmost `[data-dialog-content]`, titles and aria-labels. Popup menus are read
-from the menu window as `{kind, label, children}` (the `role=menu` markup of `electron/ipc/menu.ts`), the
-application menu from `Menu.getApplicationMenu()`. `fixtures/restyle/before-inventory.json` is the
-reference: `INVENTORY-raw.json` normalized, the menus read on the base branch (unchanged since the
-reference commit) and checked item by item against it, and screens 44 to 49. Both sides are normalized:
-vault paths become `<vault-path>`, the vault folder `<vault-dir>`, ports `<port>`, times ago (`4 seconds
-ago`, `21m ago`, `Just now`) `<ago>`, `Up to date` and `N changes not yet synced` `<sync-state>`, test
-user emails `<user-email>`. The comparison allows an `aria-label`, a `title` or a pressed state added
-where the reference has none, compares all-caps reference text without case (CSS `uppercase`), and
-ignores icons and the case of headers in menus. Anything else is a difference.
+`CV_CHAT_EXTRA` adds stops without changing the area: a JSON list of chats,
+`[{ "name": "my-stop", "chatId": "my-stop", "messages": [...] }]`, with the other fields `showChat` in
+`lib/restyle/chat-states-stage.mjs` takes. A script of your own can use `showChat`, `ask` and `answered`
+from that file, and the sample chats and questions from `lib/restyle/chat-states-data.mjs`.
 
-**Allowed deltas.** `fixtures/restyle/allowed-deltas.json` holds intended differences per screen, each
-with its reason. A change removes a run of reference controls and inserts its replacement, or inserts
-before a reference control; with `insertWhen` the inserted controls are expected exactly when that
-selector matches on the screen. It holds what the final UI needs and nothing else, since a delta the
-screen does not show fails too: `settings-appearance` (the Platform Theme block removed, the Icon pack
-section in its place, Modern before Ocean) and `home-dashboard-full-window` (the Favorites row's type
-label in title case once CSS `uppercase` is gone). A failure is never fixed by editing the reference; a
-new delta goes in through the wave's
-owner of `scripts/verify` (R1-HARNESS, R2-FOUNDATION, R3-FOUNDATION, R4-HARNESS), signed off by the
-wave's integrator and recorded in 8.6 of the spec.
+**What an area does.** `lib/restyle/areas/<area>.mjs` drives one device through its stops. The light and
+the dark device run side by side, and two areas run at once, so at most four windows. At each stop
+(`s.shot(name)`) the suite takes `.verify/<runId>/restyle/<area>/<mode>-<name>.png` at twice the window's
+size, reads the controls of one region, and checks the layout rules. `s.menu` does the same for a popup
+menu, `s.windowShot` for the login picker. A stop that breaks (`s.part`) is reported, with a picture in
+`shots/`, and the rest of the area still runs. `report.txt` next to the pictures lists every problem.
 
-**Geometry rules** (`lib/geometry.mjs`, `lib/clone-selectors.mjs`): G1 content smaller than the window
-(native frame), G2 no clone part, G3 no accent line, G4 side bar position, G5 tab bar height and slots,
-G6 the top rows, G7 side bar order (the accent line and the `[data-cv-sidebar-resize]` handle are
-not rows), G9 dialogs over a web session
-hold a freeze and detach the web view, G10 tabs inside their bar (and twelve tabs at least 78px wide in
-a scrolling row). A rule whose hooks are not in the markup reports `pending`, which passes unless
-`--strict`. Every hook has landed, so no rule may be pending: run the suite with `--strict`. The clone's selectors are named only in `lib/clone-selectors.mjs`.
+**Quiet facts.** The Vaults pane can put a fact beside a name: an address or a folder's count at the end of
+a tree row (`[data-meta]` in a `treeitem`), a vault's counts under its name (`[data-cv-vault-count]`). Home's
+"Open now" cards show their session's screen (`[data-cv-session-preview]` in `[data-cv-home-open]`), which is
+drawn text nobody can press. The words of a control are read without these three, so a row or a card is still
+compared by its name. Nothing else is left out, and a button among them is still listed. The `vaults` area
+reads the facts on purpose against the sample vault (`lib/restyle/quiet-facts.mjs`), and the `home` area
+checks that every card draws its screen.
 
-**Packs (owner gate 1).** For each pack card in Settings > Appearance (`[data-cv-appearance="icon-pack"]
-[data-cv-choice]`), dark and light: the card is picked (live preview) and the tab captured, Save, then
-the side bar, the tab bars, the tree entry menu, the four test toasts and the credential picker window
-(opened through its global shortcut); `<html data-cv-icon-pack>` must equal the pack in the main,
-overlay and picker windows and the menu's Edit icon must differ between packs. The picker window's
-icon markup is compared across the packs too: since R3-PICKER moved the picker onto the icon registry
-all six differ, which passes. One markup for all six (the picker's own inline SVGs before R3-PICKER)
-reports `deferred`, which spec 8.6 lists but never fails, not even with `--strict`. One sheet per mode
-goes to `restyle/packs/`, then the device restarts and the saved pack must still apply. An Appearance
-tab without the pack cards reports `pending`, which fails with `--strict`.
+**Added stops.** A stop the reference does not have yet is taken with `s.shot(name, { added: true })`. It
+gets a picture, its list of controls (in `added-controls.json` beside the pictures) and the layout rules,
+is compared with nothing, and the run prints one line naming it. Once a stop is recorded its mark has to go:
+a marked name that the reference has fails.
 
-**Owner gates** (8.5): gate 1 (R1-MENUS) approves the pack sheets; gate 2 (R2-SHELL) the composites of
-shots 04 to 10b, 18, 19, 21 and 44 to 49; gate 3 (R4-CLEANUP) every composite, dark and light.
+**What fails.** A control that is missing, new, renamed or out of order; a layout rule; a picture on one
+side only; with `--match`, a picture in which more than 0.002% of the pixels look
+different (about 90 pixels, less than one small icon).
 
-Restyle devices launch with the emulated system mode set to the scenario's mode (`launchDevice(name,
-{colorScheme})`; left out, Playwright emulates `light`, and `null` turns the emulation off), and the
-suite waits until the page is drawn in that mode. The `screens` scenario uses the theme `system`, a new
-install's default, so its shots prove that the look follows the system mode.
+**Reference.** The pictures are in `~/.conduit-verify/design-before/<area>/` (or `--before <dir>`, or
+`CONDUIT_RESTYLE_BEFORE`), outside the repo; `fixtures/restyle/pictures.json` holds their names and
+SHA-256, so a changed reference is noticed. The control lists are in `fixtures/restyle/controls/<area>.json`,
+one per screen, the same for light and dark. `--record` replaces both for the areas it ran, and only when
+nothing broke. A difference the new design makes on purpose goes in `fixtures/restyle/control-changes.json`
+with its reason; its `screen` is one name, or a list of screens that change the same way. A change to a popup
+menu is recorded the same way, with the menu's items. Never record again to make a lost control disappear.
 
-Restyle devices also launch with `CV_KEEP_POPUPS=1`: popup menus and the picker close when they lose focus,
-and a test device is rarely the active app, so the launcher keeps them open until the suite closes them.
-The launcher also records global shortcuts instead of registering them (`globalThis.__cvShortcut`) and
-tracks the native views attached to a window (`globalThis.__cvAttachedWebViews`, rule G9).
+**Layout rules** (`lib/restyle/rules.mjs`). They compare parts of the window with each other, so a new
+size passes and one part out of line fails: `bars` (the pane headers and top tab strips share a height and
+a top edge), `panes` (the side panes touch the window's edges), `vaults` (header, search and footer in
+order, the footer at the bottom), `tabs` (each tab in its strip, each close button in its tab), `dialog`
+(inside the window), `width` (the page never scrolls sideways), `freeze` (a dialog over a web page takes the
+native page off the window, which would draw over the dialog).
+
+**Why two runs look the same.** Every device starts at 10:24 on March 14, 2028 in New York
+(`lib/restyle/clock.mjs`), its cursor does not blink, the pointer rests in a corner, and Claude Code and Codex
+are stand-ins. A picture waits until the vault is saved, fonts and images are loaded, animations are at their
+end and nothing has changed for a moment. What seconds, ports, ids and temporary folders still change is
+written the same way in the page while the picture is taken (`lib/restyle/canonical.mjs`). Compare pictures
+only from one Mac: fonts are drawn differently elsewhere.
+
+**Speed.** The compiled main process is kept in `.verify/builds/` by a hash of its sources and used again
+(`keepBuild` in the suite), so a change to the renderer alone starts at once. Each run has its own Vite
+cache, so several agents can shoot from one checkout. Only the newest six runs keep their pictures.
+
+Restyle devices also launch with `CV_KEEP_POPUPS=1`: popup menus and the picker close when they lose
+focus, and a test device is rarely the active app, so the launcher keeps them open until the suite closes
+them. The launcher also records global shortcuts instead of registering them (`globalThis.__cvShortcut`).
+The devices launch with the system's light or dark mode emulated as the area's mode (`launchDevice(name,
+{colorScheme})`; left out, Playwright emulates `light`, and `null` turns the emulation off), and `start`
+runs on the theme `system`, a new install's default.
 
 Every device runs in quiet mode: its windows are invisible and click-through, it never takes keyboard
 focus, and on macOS it has no Dock icon, so a run does not interrupt whoever is using the machine. The
@@ -961,9 +961,9 @@ frames of the main window and of its popup menus and toasts, which are windows o
 their place (`lib/tour-capture.mjs`). Every frame is cropped to a 720x360 region (1:1 in the tour's 720px column, or
 480x240 at 1.5:1) placed from a real element's bounds, never a typed pixel box. No pointer is drawn. The render cuts
 time spent waiting on sync or the server and encodes VP9 at 1440x720 and 20 fps. The two chat stills of the tour
-and the What's New picture come from `capture-whatsnew-chat.mjs`, cut the same way at 1:1: the stills to 720x360
-on a tour device, the picture to 436x245 (the What's New dialog's media slot) on a 452px device of the sessions
-alone, keeping 16px of the app around each moment; a crop that cannot keep that inset fails the run
+and the What's New picture come from `capture-whatsnew.mjs`, cut the same way at 1:1: the stills to 720x360
+on a tour device, the picture (a session on Home, the vault's card, the approval card) to 436x245 (the What's New
+dialog's media slot); a crop that cannot keep some of the app around its card fails the run
 (`--tour-only` writes the stills alone). Take the live lock first. `--keep` keeps each
 clip's raw frames and manifest.
 

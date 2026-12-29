@@ -5,7 +5,8 @@ import { useTeamStore } from "../../stores/teamStore";
 import { getPasswordHistoryLimit } from "../../lib/tier";
 import type { PasswordHistoryEntry } from "../../types/entry";
 import SeePlansLink from "../upgrade/SeePlansLink";
-import { Button, Dialog, EmptyState, IconButton, Spinner } from "../ui";
+import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, EmptyState, IconButton, Spinner } from "@conduit/design-system";
+import { titleWhenCut } from "../../lib/cutTitle";
 import { errorText } from "../../lib/errorText";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -72,46 +73,56 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
   const canDelete = vaultType === "personal" || myVaultRole === "admin";
   const isFreeTier = limit > 0 && limit !== -1;
 
-  const footer = (
-    <>
-      {isFreeTier && (
-        <p className="mr-auto self-center text-meta text-ink-muted">
-          Free plan shows {limit} most recent changes. <SeePlansLink />
-        </p>
-      )}
-      <Button variant="primary" onClick={onClose}>Done</Button>
-    </>
-  );
-
   return (
     <Dialog
       open
       title="Password history"
-      description={<span className="block truncate">{entryName}</span>}
+      description={
+        <span className="block truncate" onPointerEnter={titleWhenCut}>
+          {entryName}
+        </span>
+      }
       width={520}
-      style={{ maxHeight: 600 }}
       closeOnEscape={false}
       onClose={onClose}
-      footer={footer}
+      layout="custom"
     >
-      {loading && (
-        <div className="flex items-center justify-center py-12">
-          <Spinner size={24} className="text-ink-muted" />
-        </div>
-      )}
+      <DialogHeader />
+      <div className="mt-1 flex min-h-0 flex-1 flex-col border-y border-hairline">
+        <DialogBody divided>
+          {loading && (
+            <div className="flex items-center justify-center py-12">
+              <Spinner size={24} className="text-ink-muted" />
+            </div>
+          )}
 
-      {!loading && history.length === 0 && (
-        <EmptyState icon="history" title="No password changes yet" />
-      )}
+          {!loading && history.length === 0 && <EmptyState icon="history" title="No password changes yet" />}
 
-      {!loading && history.length > 0 && (
-        <div className="divide-y divide-divider">
-          {history.map((entry) => {
-            return (
-              <div key={entry.id} className="py-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-meta text-ink-muted">{formatDateTime(entry.changed_at)}</span>
-                  <div className="flex items-center gap-0.5">
+          {!loading && history.length > 0 && (
+            <div className="divide-y divide-hairline">
+              {history.map((entry) => (
+                <div key={entry.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink tabular-nums">{formatDateTime(entry.changed_at)}</p>
+                    <div className="flex flex-wrap items-baseline gap-x-4 text-meta">
+                      {entry.username && (
+                        <span className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="shrink-0 text-ink-muted">Username</span>
+                          <span className="truncate font-mono text-ink-secondary" onPointerEnter={titleWhenCut}>
+                            {entry.username}
+                          </span>
+                        </span>
+                      )}
+                      {entry.has_password && (
+                        <span className="flex shrink-0 items-baseline gap-1.5">
+                          <span className="text-ink-muted">Password</span>
+                          <span className="font-mono text-ink-secondary">{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>
+                        </span>
+                      )}
+                    </div>
+                    {entry.changed_by && <div className="text-meta text-ink-muted wrap-anywhere">Changed by {entry.changed_by}</div>}
+                  </div>
+                  <div className="-mr-1 flex shrink-0 items-center gap-0.5">
                     {entry.has_password && (
                       <>
                         <IconButton size="sm" icon="copy" label="Copy password" onClick={() => void copyInMain("password_history_copy", { id: entry.id }, "Password")} />
@@ -123,27 +134,19 @@ export default function PasswordHistoryDialog({ entryId, entryName, onClose }: P
                     )}
                   </div>
                 </div>
-
-                {entry.username && (
-                  <div className="flex items-center gap-2">
-                    <span className="w-20 shrink-0 text-ink-muted">Username</span>
-                    <span className="truncate font-mono text-ink">{entry.username}</span>
-                  </div>
-                )}
-
-                {entry.has_password && (
-                  <div className="flex items-center gap-2">
-                    <span className="w-20 shrink-0 text-ink-muted">Password</span>
-                    <span className="font-mono text-ink">{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}</span>
-                  </div>
-                )}
-
-                {entry.changed_by && <div className="text-meta text-ink-muted">Changed by {entry.changed_by}</div>}
-              </div>
-            );
-          })}
-        </div>
-      )}
+              ))}
+            </div>
+          )}
+        </DialogBody>
+      </div>
+      <DialogFooter divided>
+        {isFreeTier && (
+          <p className="mr-auto self-center text-meta text-ink-muted">
+            Free plan shows {limit} most recent changes. <SeePlansLink />
+          </p>
+        )}
+        <Button variant="primary" onClick={onClose}>Done</Button>
+      </DialogFooter>
       {restoring && (
         <ConfirmDialog
           title="Restore this password?"

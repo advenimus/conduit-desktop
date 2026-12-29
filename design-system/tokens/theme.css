@@ -1,0 +1,143 @@
+/* What Tailwind knows about the tokens: the dark variant and the utilities' names. README.md lists what they do to a page. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: var(--c-font-ui);
+  --font-mono: var(--c-font-mono);
+  --font-weight-normal: var(--c-weight-regular);
+  --font-weight-medium: var(--c-weight-medium);
+  --font-weight-semibold: var(--c-weight-strong);
+  --font-weight-bold: var(--c-weight-strong);
+
+  --text-*: initial;
+  --text-display: var(--c-text-display);
+  --text-display--line-height: var(--c-text-display-lh);
+  --text-display--letter-spacing: -0.02em;
+  --text-page: var(--c-text-page);
+  --text-page--line-height: var(--c-text-page-lh);
+  --text-page--letter-spacing: -0.02em;
+  --text-title: var(--c-text-title);
+  --text-title--line-height: var(--c-text-title-lh);
+  --text-title--letter-spacing: -0.014em;
+  --text-dialog: var(--c-text-dialog);
+  --text-dialog--line-height: var(--c-text-dialog-lh);
+  --text-heading: var(--c-text-heading);
+  --text-heading--line-height: var(--c-text-heading-lh);
+  --text-body: var(--c-text-body);
+  --text-body--line-height: var(--c-text-body-lh);
+  --text-meta: var(--c-text-meta);
+  --text-meta--line-height: var(--c-text-meta-lh);
+  --text-picture: var(--c-text-picture);
+  --text-picture--line-height: var(--c-text-picture-lh);
+
+  --radius-*: initial;
+  --radius: var(--c-radius-sm);
+  --radius-chip: var(--c-radius-chip);
+  --radius-md: var(--c-radius-md);
+  --radius-lg: var(--c-radius-lg);
+  --radius-tray: var(--c-radius-tray);
+  --radius-dialog: var(--c-radius-dialog);
+  --radius-full: var(--c-radius-full);
+
+  --shadow-*: initial;
+  --shadow-raised: var(--c-shadow-raised);
+  --shadow-button: var(--c-shadow-button);
+  --shadow-overlay: var(--c-shadow-overlay);
+  --shadow-modal: var(--c-shadow-modal);
+
+  --default-transition-duration: var(--c-motion-fast);
+  --default-transition-timing-function: var(--c-ease-out);
+  --ease-out: var(--c-ease-out);
+  /* Smooth turning draws a new picture for every frame of the screen, for as long as a chat works. */
+  --animate-spin: spin 1s steps(30) infinite;
+
+  --spacing-control: var(--c-control-h);
+  --spacing-control-sm: var(--c-control-h-sm);
+  --spacing-control-lg: var(--c-control-h-lg);
+  --spacing-row: var(--c-row-h);
+  --spacing-row-lg: var(--c-row-h-lg);
+  --spacing-row-2line: var(--c-row-h-2line);
+  --spacing-toolbar: var(--c-toolbar-btn);
+  --spacing-chip: var(--c-chip);
+  --spacing-chip-lg: var(--c-chip-lg);
+  --spacing-part-title: var(--c-part-title-h);
+  --container-content: var(--c-content-w);
+  --container-page: var(--c-page-w);
+
+  --background-image-btn-shade: var(--c-btn-shade);
+
+  --color-canvas: var(--c-canvas);
+  --color-tray: var(--c-tray);
+  --color-sheet: var(--c-sheet);
+  --color-overlay: var(--c-overlay);
+  --color-well: var(--c-well);
+  --color-raised: var(--c-raised);
+  --color-hover: var(--c-hover);
+  --color-selected: var(--c-selected);
+  --color-ink: var(--c-ink);
+  --color-ink-secondary: var(--c-ink-secondary);
+  --color-ink-muted: var(--c-ink-muted);
+  --color-ink-disabled: var(--c-ink-disabled);
+  --color-hairline: var(--c-hairline);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-sheet-line: var(--c-sheet-line);
+  --color-overlay-line: var(--c-overlay-line);
+  --color-plate-line: var(--c-btn-secondary-border);
+  --color-edge: var(--c-edge);
+  --color-accent: var(--c-accent);
+  --color-link: var(--c-accent-text);
+  --color-link-hover: var(--c-accent-text-hover);
+  --color-focus: var(--c-focus);
+  --color-progress: var(--c-progress);
+  --color-btn-primary: var(--c-btn-primary-bg);
+  --color-btn-primary-hover: var(--c-btn-primary-hover);
+  --color-btn-primary-edge: var(--c-btn-primary-edge);
+  --color-checked-edge: var(--c-checked-edge);
+  --color-btn-danger: var(--c-btn-danger-bg);
+  --color-btn-danger-hover: var(--c-btn-danger-hover);
+  --color-btn-danger-edge: var(--c-btn-danger-edge);
+  --color-toolbar-hover: var(--c-toolbar-hover);
+  --color-toolbar-active: var(--c-toolbar-active);
+
+  --color-live: var(--c-live);
+  --color-connecting: var(--c-state-connecting);
+  --color-waiting: var(--c-waiting);
+  --color-waiting-line: var(--c-waiting-line);
+  --color-warning: var(--c-warning);
+  --color-danger: var(--c-danger);
+  --color-danger-bg: var(--c-danger-bg);
+  --color-danger-border: var(--c-danger-border);
+  --color-danger-pressed: var(--c-danger-pressed);
+  --color-success: var(--c-success);
+  --color-success-bg: var(--c-success-bg);
+  --color-success-border: var(--c-success-border);
+  --color-info: var(--c-info);
+  --color-info-bg: var(--c-info-bg);
+  --color-info-border: var(--c-info-border);
+
+  --color-entry-ssh: var(--c-entry-ssh);
+  --color-entry-rdp: var(--c-entry-rdp);
+  --color-entry-vnc: var(--c-entry-vnc);
+  --color-entry-web: var(--c-entry-web);
+  --color-entry-credential: var(--c-entry-credential);
+  --color-entry-sshkey: var(--c-entry-sshkey);
+  --color-entry-document: var(--c-entry-document);
+  --color-entry-command: var(--c-entry-command);
+  --color-entry-folder: var(--c-entry-folder);
+  --color-favorite: var(--c-favorite);
+
+  --color-conduit-50: var(--c-accent-50);
+  --color-conduit-100: var(--c-accent-100);
+  --color-conduit-200: var(--c-accent-200);
+  --color-conduit-300: var(--c-accent-300);
+  --color-conduit-400: var(--c-accent-400);
+  --color-conduit-500: var(--c-accent-500);
+  --color-conduit-600: var(--c-accent-600);
+  --color-conduit-700: var(--c-accent-700);
+  --color-conduit-800: var(--c-accent-800);
+  --color-conduit-900: var(--c-accent-900);
+  --color-conduit-950: var(--c-accent-950);
+
+  --color-input: var(--c-input-bg);
+}

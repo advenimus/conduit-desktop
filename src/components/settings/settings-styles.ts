@@ -1,4 +1,4 @@
-import { HINT_CLASS, SECTION_LABEL_CLASS } from "../ui";
+import { HINT_CLASS, SECTION_LABEL_CLASS } from "@conduit/design-system";
 // Shared looks of the Settings tabs. Section labels keep their element (<label> or <h3>) where the
 // harness or a test reads it; only the look is shared.
 

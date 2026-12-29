@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Button, Checkbox, Dialog } from "../ui";
+import { Button, Checkbox, Dialog } from "@conduit/design-system";
 import type { ChatListEntry } from "../../lib/chatGroups";
 import { ChatNameInline } from "./ChatDialogs";
 

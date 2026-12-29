@@ -14,7 +14,7 @@ const SYNC_TOOL_BUTTONS = ['Review changes', 'Recently deleted', 'Other copies']
 const CHANGE_PW_TITLE = 'Change password';
 export const ERASE_DELETED_TEXT = 'Also permanently delete items in Recently deleted';
 
-/** B1: the Settings panel carries data-cv-settings. */
+/** The Settings panel carries data-cv-settings. */
 export async function settingsOpen(device) {
   return withTimeout(device.page.evaluate((css) => document.querySelector(css) !== null, SETTINGS_ROOT), 10_000, `${device.name}: find Settings`);
 }

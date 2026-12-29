@@ -1,5 +1,3 @@
-import { useLayoutEffect } from "react";
-
 let openDialogs = 0;
 let listeners: ReadonlySet<() => void> = new Set();
 
@@ -10,14 +8,10 @@ function setOpenDialogs(count: number): void {
   listeners.forEach((listener) => listener());
 }
 
-function holdDialogOpen(): () => void {
+/** Held by a dialog for as long as it is on screen. */
+export function holdDialogOpen(): () => void {
   setOpenDialogs(openDialogs + 1);
   return () => setOpenDialogs(openDialogs - 1);
-}
-
-/** Called by a dialog for as long as it is on screen. */
-export function useDialogPresence(): void {
-  useLayoutEffect(holdDialogOpen, []);
 }
 
 export function isDialogOpen(): boolean {

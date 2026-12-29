@@ -1,26 +1,15 @@
-export interface StrengthTone {
-  bar: string;
-  text: string;
-}
+import type { ProgressBarTone } from "@conduit/design-system";
 
-const WEAKEST: StrengthTone = { bar: "bg-danger", text: "text-danger" };
-
-// Five strength steps on three status tokens: the in-between steps mix their neighbors.
-const TONES: Readonly<Record<string, StrengthTone>> = {
-  "red-500": WEAKEST,
-  "orange-500": {
-    bar: "bg-[color-mix(in_srgb,var(--c-danger),var(--c-warning))]",
-    text: "text-[color-mix(in_srgb,var(--c-danger),var(--c-warning))]",
-  },
-  "yellow-500": { bar: "bg-warning", text: "text-warning" },
-  "green-500": {
-    bar: "bg-[color-mix(in_srgb,var(--c-warning)_30%,var(--c-success))]",
-    text: "text-[color-mix(in_srgb,var(--c-warning)_30%,var(--c-success))]",
-  },
-  "emerald-500": { bar: "bg-success", text: "text-success" },
+// Five strength steps on the three status tones: the word beside the bar tells the steps apart.
+const TONES: Readonly<Record<string, ProgressBarTone>> = {
+  "red-500": "danger",
+  "orange-500": "danger",
+  "yellow-500": "warning",
+  "green-500": "success",
+  "emerald-500": "success",
 };
 
-/** Token classes for a `scorePassword` color name. */
-export function strengthTone(color: string): StrengthTone {
-  return TONES[color] ?? WEAKEST;
+/** The bar's tone for a `scorePassword` color name. */
+export function strengthTone(color: string): ProgressBarTone {
+  return TONES[color] ?? "danger";
 }

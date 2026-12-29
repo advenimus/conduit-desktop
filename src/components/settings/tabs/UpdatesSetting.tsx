@@ -5,7 +5,7 @@ import { updateCheckToast, type UpdateChannelInfo, type UpdateCheckResult } from
 import { toast } from "../../common/Toast";
 import BetaPill from "../../common/BetaPill";
 import { HINT } from "../settings-styles";
-import { Button, SettingsRow, Switch } from "../../ui";
+import { Button, SettingsRow, Switch } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 
 function showCheckResult(result: UpdateCheckResult | null, version: string): void {
@@ -70,7 +70,7 @@ export default function UpdatesSetting() {
         }
         description={
           <span className="flex items-center gap-2">
-            <span className="tabular-nums">{info?.version ?? ""}</span>
+            {info?.version}
             {info && <BetaPill version={info.version} />}
           </span>
         }

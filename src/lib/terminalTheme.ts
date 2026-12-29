@@ -2,8 +2,8 @@ import type { ITheme } from "@xterm/xterm";
 import { resolveCssColor, type ColorToken } from "./appearance/resolveCssColor";
 
 const FALLBACKS = {
-  dark: { "--c-editor": "#121314", "--c-ink": "#ededed", "--c-ink-muted": "#8c8c8c" },
-  light: { "--c-editor": "#ffffff", "--c-ink": "#1f1f1f", "--c-ink-muted": "#6b6b6b" },
+  dark: { "--c-editor": "#121212", "--c-ink": "#ededed", "--c-ink-muted": "#989898" },
+  light: { "--c-editor": "#ffffff", "--c-ink": "#171717", "--c-ink-muted": "#6b6b6b" },
 } as const;
 
 type TerminalToken = keyof (typeof FALLBACKS)["dark"];
@@ -31,7 +31,7 @@ function hexToRgba(hex: string, alpha: number): string {
 
 /**
  * Build a terminal theme from live CSS variables. The terminal sits directly under its pane's tab
- * strip, so its background is --c-editor (D-19). Called on every theme/scheme change so the terminal
+ * strip, so its background is --c-editor. Called on every theme/scheme change so the terminal
  * stays in sync.
  * ANSI colors are kept fixed: they're functional (error = red, etc.).
  */
@@ -53,19 +53,19 @@ export function getTerminalTheme(): ITheme {
     // ANSI colors: fixed across all schemes
     black: "#1e293b",
     red: isDark ? "#ef4444" : "#dc2626",
-    green: isDark ? "#22c55e" : "#16a34a",
-    yellow: isDark ? "#eab308" : "#ca8a04",
+    green: isDark ? "#22c55e" : "#15803d",
+    yellow: isDark ? "#eab308" : "#a16207",
     blue: isDark ? "#3b82f6" : "#2563eb",
     magenta: isDark ? "#a855f7" : "#9333ea",
-    cyan: isDark ? "#06b6d4" : "#0891b2",
+    cyan: isDark ? "#06b6d4" : "#0e7490",
     white: "#f1f5f9",
     brightBlack: isDark ? "#475569" : "#64748b",
-    brightRed: isDark ? "#f87171" : "#ef4444",
-    brightGreen: isDark ? "#4ade80" : "#22c55e",
-    brightYellow: isDark ? "#facc15" : "#eab308",
-    brightBlue: isDark ? "#60a5fa" : "#3b82f6",
-    brightMagenta: isDark ? "#c084fc" : "#a855f7",
-    brightCyan: isDark ? "#22d3ee" : "#06b6d4",
+    brightRed: isDark ? "#f87171" : "#dc2626",
+    brightGreen: isDark ? "#4ade80" : "#15803d",
+    brightYellow: isDark ? "#facc15" : "#a16207",
+    brightBlue: isDark ? "#60a5fa" : "#2563eb",
+    brightMagenta: isDark ? "#c084fc" : "#9333ea",
+    brightCyan: isDark ? "#22d3ee" : "#0e7490",
     brightWhite: "#ffffff",
   };
 }

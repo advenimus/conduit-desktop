@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
-const SOURCE_DIRS = ['electron', 'src', 'mcp/src', 'scripts', 'appwrite/src'];
+const SOURCE_DIRS = ['electron', 'src', 'design-system', 'mcp/src', 'scripts', 'appwrite/src'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-electron', '__tests__']);
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
 // The sync safeStorage calls, deprecated in Electron 45 and removed in 46.

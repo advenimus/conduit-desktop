@@ -1,0 +1,303 @@
+/* Design tokens for any product; app.css holds the desktop shell's own. README.md says which to use for what.
+   Precedence comes from specificity, never file order: :root (0,1,0) < :root.dark / :root.light (0,2,0) < :root[data-scheme].dark / .light (0,3,0). */
+
+:root {
+  --c-font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --c-font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --c-text-display: 28px;
+  --c-text-display-lh: 36px;
+  --c-text-page: 24px;
+  --c-text-page-lh: 30px;
+  --c-text-title: 22px;
+  --c-text-title-lh: 28px;
+  --c-text-dialog: 15px;
+  --c-text-dialog-lh: 20px;
+  --c-text-heading: 14px;
+  --c-text-heading-lh: 20px;
+  --c-text-body: 13px;
+  --c-text-body-lh: 20px;
+  --c-text-meta: 12px;
+  --c-text-meta-lh: 16px;
+  /* Letters inside a small picture of a screen, which is looked at and not read. */
+  --c-text-picture: 8.6px;
+  --c-text-picture-lh: 12px;
+  --c-weight-regular: 400;
+  --c-weight-medium: 500;
+  --c-weight-strong: 600;
+
+  --c-radius-sm: 6px;
+  --c-radius-chip: 7px;
+  --c-radius-md: 8px;
+  --c-radius-lg: 10px;
+  --c-radius-tray: 11px;
+  --c-radius-dialog: 14px;
+  --c-radius-full: 9999px;
+
+  --c-control-h-sm: 26px;
+  --c-control-h: 32px;
+  --c-control-h-lg: 36px;
+  --c-row-h: 30px;
+  --c-row-h-lg: 38px;
+  --c-row-h-2line: 44px;
+  --c-toolbar-btn: 28px;
+  --c-chip: 22px;
+  --c-chip-lg: 24px;
+  --c-part-title-h: 36px;
+  --c-banner-h: 36px;
+  --c-content-w: 720px;
+  --c-page-w: 980px;
+
+  --c-motion-fast: 100ms;
+  --c-motion-close: 120ms;
+  --c-motion-open: 180ms;
+  --c-motion-slide: 200ms;
+  --c-motion-step: 35ms;
+  --c-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --c-z-sticky: 10;
+  --c-z-dialog: 50;
+  --c-z-dialog-sync: 60;
+  --c-z-dialog-stacked: 70;
+  --c-z-popover: 80;
+
+  /* A filled button is its color under one shade, so its hover color can fade while the shade stays. */
+  --c-btn-primary-fg: #ffffff;
+  --c-btn-primary-bg: var(--c-accent-700);
+  --c-btn-primary-hover: color-mix(in srgb, var(--c-btn-primary-bg) 90%, #000000);
+  --c-btn-primary-edge: color-mix(in srgb, var(--c-btn-primary-bg) 82%, #000000);
+  /* Around a checkbox, a radio or a switch that is on. */
+  --c-checked-edge: var(--c-btn-primary-edge);
+  --c-btn-danger-bg: #c81e1e;
+  --c-btn-danger-hover: color-mix(in srgb, var(--c-btn-danger-bg) 90%, #000000);
+  --c-btn-danger-edge: color-mix(in srgb, var(--c-btn-danger-bg) 82%, #000000);
+  --c-btn-shade-top: rgb(255 255 255 / 0.04);
+  --c-btn-shade-bottom: rgb(0 0 0 / 0.08);
+  --c-btn-shade: linear-gradient(var(--c-btn-shade-top), var(--c-btn-shade-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --c-motion-fast: 0ms;
+    --c-motion-close: 0ms;
+    --c-motion-open: 0ms;
+    --c-motion-slide: 0ms;
+    --c-motion-step: 0ms;
+  }
+}
+
+/* The system's own fonts stand behind ours, for the scripts ours lack. */
+:root[data-os="macos"] {
+  --c-font-ui: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --c-font-mono: "JetBrains Mono", "SF Mono", Monaco, Menlo, Courier, monospace;
+}
+:root[data-os="windows"] {
+  --c-font-ui: "Inter", "Segoe UI Variable", "Segoe UI", sans-serif;
+  --c-font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+:root[data-os="linux"] {
+  --c-font-ui: "Inter", system-ui, "Ubuntu", "Droid Sans", sans-serif;
+  --c-font-mono: "JetBrains Mono", "Ubuntu Mono", "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace;
+}
+
+/* What follows from the colors of the mode in use. */
+:root {
+  --c-info: var(--c-accent-text);
+  --c-state-connected: var(--c-live);
+  --c-state-error: var(--c-danger);
+  --c-entry-folder: var(--c-ink-muted);
+  --c-edge-selected: var(--c-ink-muted);
+  --c-input-fg: var(--c-ink);
+  --c-input-placeholder: var(--c-ink-muted);
+  --c-checkbox-fg: var(--c-ink);
+  --c-btn-secondary-bg: var(--c-sheet);
+  --c-btn-secondary-fg: var(--c-ink);
+  --c-btn-secondary-hover: var(--c-well);
+  --c-tab-fg: var(--c-ink-secondary);
+  --c-tab-fg-active: var(--c-ink);
+  --c-tab-fg-hover: var(--c-ink);
+  --c-tab-underline: var(--c-ink);
+  --c-accent-text: var(--c-accent-400);
+  --c-accent-text-hover: var(--c-accent-300);
+  --c-success-border: color-mix(in srgb, var(--c-success) 24%, transparent);
+}
+
+/* Fields and checkboxes, which a selected row and an overlay give colors of their own. */
+:root {
+  --c-input-bg: var(--c-sheet);
+  --c-checkbox-bg: var(--c-input-bg);
+  --c-checkbox-border: var(--c-edge);
+}
+
+/* The names the terminal reads its colors by. New work takes the name on the right. */
+:root {
+  --c-editor: var(--c-sheet);
+}
+
+:root.dark {
+  --c-canvas: #070707;
+  --c-tray: #0b0b0b;
+  --c-sheet: #121212;
+  --c-overlay: #161616;
+  --c-well: #1c1c1c;
+  --c-selected: #232323;
+  --c-raised: #2c2c2c;
+  --c-hover: color-mix(in srgb, var(--c-ink) 4%, transparent);
+
+  --c-ink: #ededed;
+  --c-ink-secondary: #c4c4c4;
+  --c-ink-muted: #989898;
+  --c-ink-disabled: #5c5c5c;
+
+  /* A step lighter than the key, which in two schemes is too close to a dark page to stand out alone. */
+  --c-checked-edge: var(--c-accent-600);
+
+  --c-hairline: #242424;
+  --c-line: rgb(255 255 255 / 0.12);
+  --c-line-strong: rgb(255 255 255 / 0.25);
+  /* The same line, solid, for a box with a fill and round corners. A see-through one makes the browser blend the whole
+     box on its own first, which costs too much on a thousand rows. */
+  --c-sheet-line: color-mix(in srgb, #ffffff 12%, var(--c-sheet));
+  --c-overlay-line: color-mix(in srgb, #ffffff 12%, var(--c-overlay));
+  --c-btn-secondary-border: color-mix(in srgb, #ffffff 12%, var(--c-btn-secondary-bg));
+  --c-edge: #737373;
+  --c-favorite: #737373;
+
+  /* Conduit's blue: the default. A scheme brings a ramp of its own. */
+  --c-accent-50: #eff5ff;
+  --c-accent-100: #dbe8ff;
+  --c-accent-200: #b9d2ff;
+  --c-accent-300: #a3cbff;
+  --c-accent-400: #7ab4ff;
+  --c-accent-500: #3b86ff;
+  --c-accent-600: #2476fb;
+  --c-accent-700: #0f67f5;
+  --c-accent-800: #0a4fc4;
+  --c-accent-900: #0b3d94;
+  --c-accent-950: #0a2657;
+  --c-accent: var(--c-accent-500);
+  --c-focus: var(--c-accent-500);
+  --c-progress: var(--c-accent-500);
+  --c-drop-bg: color-mix(in srgb, var(--c-accent) 14%, transparent);
+  --c-indent-guide: #333333;
+
+  --c-success: #4ade80;
+  --c-warning: #fbbf24;
+  --c-danger: #ff8a80;
+  --c-live: #3ddc84;
+  --c-state-connecting: #fbbf24;
+
+  --c-waiting: #1d1708;
+  --c-waiting-line: color-mix(in srgb, var(--c-warning) 28%, transparent);
+  --c-danger-bg: #241211;
+  --c-danger-border: color-mix(in srgb, var(--c-danger) 28%, transparent);
+  --c-danger-pressed: color-mix(in srgb, var(--c-danger) 20%, transparent);
+  --c-success-bg: #0d1d13;
+  /* On a field's color, not the sheet's: over Midnight's black it would be a hole in a dialog. */
+  --c-info-bg: color-mix(in srgb, var(--c-accent-500) 8%, var(--c-input-bg));
+  --c-info-border: color-mix(in srgb, var(--c-accent-500) 32%, transparent);
+
+  --c-entry-ssh: #4ade80;
+  --c-entry-rdp: #7db4ff;
+  --c-entry-vnc: #c4a1ff;
+  --c-entry-web: #5fd4ea;
+  --c-entry-credential: #f2c14e;
+  --c-entry-sshkey: #fb923c;
+  --c-entry-document: #ff9d7a;
+  --c-entry-command: #fbbf24;
+
+  --c-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.4);
+  --c-shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.4);
+  --c-shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 20px -8px rgb(0 0 0 / 0.7);
+  --c-shadow-modal: 0 24px 60px -12px rgb(0 0 0 / 0.7);
+  --c-scrim: rgb(0 0 0 / 0.65);
+  --c-scrollbar-thumb: color-mix(in srgb, var(--c-ink-muted) 45%, transparent);
+  --c-scrollbar-thumb-hover: color-mix(in srgb, var(--c-ink-muted) 65%, transparent);
+  --c-scrollbar-thumb-active: color-mix(in srgb, var(--c-ink-muted) 80%, transparent);
+  --c-toolbar-hover: color-mix(in srgb, var(--c-ink) 10%, transparent);
+  --c-toolbar-active: color-mix(in srgb, var(--c-ink) 16%, transparent);
+  --c-menu-hover-bg: color-mix(in srgb, var(--c-ink) 8%, transparent);
+  --c-menu-danger-hover-bg: color-mix(in srgb, var(--c-danger) 12%, transparent);
+}
+
+:root.light {
+  --c-canvas: #fbfbfb;
+  --c-tray: #f8f8f8;
+  --c-sheet: #ffffff;
+  --c-overlay: #ffffff;
+  --c-well: #f4f4f4;
+  --c-selected: #efefef;
+  --c-raised: #e6e6e6;
+  --c-hover: color-mix(in srgb, var(--c-ink) 4%, transparent);
+
+  --c-ink: #171717;
+  --c-ink-secondary: #404040;
+  --c-ink-muted: #6b6b6b;
+  --c-ink-disabled: #a8a8a8;
+
+  --c-hairline: #ebebeb;
+  --c-line: color-mix(in srgb, var(--c-ink) 10%, transparent);
+  --c-line-strong: color-mix(in srgb, var(--c-ink) 20%, transparent);
+  --c-sheet-line: color-mix(in srgb, var(--c-ink) 10%, var(--c-sheet));
+  --c-overlay-line: color-mix(in srgb, var(--c-ink) 10%, var(--c-overlay));
+  --c-btn-secondary-border: color-mix(in srgb, var(--c-ink) 10%, var(--c-btn-secondary-bg));
+  --c-edge: #8d8d8d;
+  --c-favorite: #888888;
+
+  /* In light mode steps 300 and 400 hold the shades links are read in. */
+  --c-accent-50: #eff5ff;
+  --c-accent-100: #dbe8ff;
+  --c-accent-200: #b9d2ff;
+  --c-accent-300: #083d99;
+  --c-accent-400: #0a4fc4;
+  --c-accent-500: #3b86ff;
+  --c-accent-600: #2476fb;
+  --c-accent-700: #0f67f5;
+  --c-accent-800: #0a4fc4;
+  --c-accent-900: #0b3d94;
+  --c-accent-950: #0a2657;
+  --c-accent: var(--c-accent-600);
+  --c-focus: var(--c-accent-700);
+  --c-progress: var(--c-accent-700);
+  --c-drop-bg: color-mix(in srgb, var(--c-accent) 10%, transparent);
+  --c-indent-guide: #dcdcdc;
+
+  --c-success: #11783a;
+  --c-warning: #8f5404;
+  --c-danger: #c81e1e;
+  /* Brighter than the words beside it, and still 3 to 1 on a selected row. */
+  --c-live: #109a4b;
+  --c-state-connecting: #c46f0a;
+
+  --c-waiting: #fffaeb;
+  --c-waiting-line: color-mix(in srgb, #b45309 28%, transparent);
+  --c-danger-bg: #fef4f3;
+  --c-danger-border: color-mix(in srgb, var(--c-danger) 24%, transparent);
+  /* The most that leaves the red words on it at 4.5 to 1 on a tray. */
+  --c-danger-pressed: color-mix(in srgb, var(--c-danger) 11%, transparent);
+  --c-success-bg: #f0faf3;
+  --c-info-bg: color-mix(in srgb, var(--c-accent-500) 7%, var(--c-sheet));
+  --c-info-border: color-mix(in srgb, var(--c-accent-700) 24%, transparent);
+
+  --c-entry-ssh: #15803d;
+  --c-entry-rdp: #1d5fd8;
+  --c-entry-vnc: #7c3aed;
+  --c-entry-web: #0e7490;
+  --c-entry-credential: #a16207;
+  --c-entry-sshkey: #c2410c;
+  --c-entry-document: #c2410c;
+  --c-entry-command: #b45309;
+
+  --c-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.05);
+  --c-shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 2px rgb(0 0 0 / 0.08);
+  --c-shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 20px -8px rgb(0 0 0 / 0.18);
+  --c-shadow-modal: 0 24px 60px -12px rgb(0 0 0 / 0.25);
+  --c-scrim: rgb(0 0 0 / 0.35);
+  --c-scrollbar-thumb: color-mix(in srgb, var(--c-ink-muted) 50%, transparent);
+  --c-scrollbar-thumb-hover: color-mix(in srgb, var(--c-ink-muted) 70%, transparent);
+  --c-scrollbar-thumb-active: color-mix(in srgb, var(--c-ink-muted) 85%, transparent);
+  --c-toolbar-hover: color-mix(in srgb, var(--c-ink) 7%, transparent);
+  --c-toolbar-active: color-mix(in srgb, var(--c-ink) 11%, transparent);
+  --c-menu-hover-bg: color-mix(in srgb, var(--c-ink) 5%, transparent);
+  --c-menu-danger-hover-bg: color-mix(in srgb, var(--c-danger) 8%, transparent);
+}

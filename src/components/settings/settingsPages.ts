@@ -1,9 +1,9 @@
 import {
   SettingsIcon, PaletteIcon, MessageIcon, FloppyIcon, UsersIcon, UserIcon, ListIcon, PlugIcon,
   TerminalIcon, DesktopIcon, GlobeIcon, BookmarkIcon,
-  KeyIcon, FingerprintIcon, DeviceMobileIcon, CloudSyncIcon, LockIcon,
-} from "../../lib/icons";
-import type { NavEntry } from "../ui";
+  KeyIcon, ShieldIcon, DeviceMobileIcon, CloudSyncIcon, LockIcon,
+} from "@conduit/design-system/icons";
+import type { NavEntry } from "@conduit/design-system";
 import { currentTab, type SettingsTab } from "./SettingsHelpers";
 import { CHATS_AND_AGENTS_PAGE, PHONE_PAGE } from "../../../electron/services/settings-pages";
 
@@ -20,7 +20,7 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
     defaultExpanded: true,
     children: [
       { id: "vaults", icon: ListIcon, label: "All vaults" },
-      { id: "security", icon: FingerprintIcon, label: "Security" },
+      { id: "security", icon: ShieldIcon, label: "Security" },
       { id: "backup", icon: FloppyIcon, label: "Backup" },
       { id: "sync", icon: CloudSyncIcon, label: "Sync" },
     ],
@@ -42,6 +42,18 @@ export const SETTINGS_NAV: ReadonlyArray<NavEntry> = [
   { id: "team", icon: UsersIcon, label: "Team" },
   { id: "account", icon: UserIcon, label: "Account" },
 ];
+
+/** One quiet line under a page's title, for what is true of the whole page. */
+const PAGE_INTROS: Partial<Record<SettingsTab, string>> = {
+  "sessions/terminal": "Defaults for every terminal session, SSH included.",
+  "sessions/ssh": "Defaults for SSH connections, which an entry or credential can override.",
+  "sessions/rdp": "Defaults for RDP connections, which an entry can override.",
+  "sessions/web": "Defaults for web sessions, which an entry can override.",
+};
+
+export function settingsPageIntro(tab: SettingsTab): string | undefined {
+  return PAGE_INTROS[currentTab(tab)];
+}
 
 /** The page title Settings shows for a tab: its row's label in the nav. */
 export function settingsPageTitle(tab: SettingsTab): string {

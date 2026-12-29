@@ -60,6 +60,53 @@ describe("WhatsNewDialog", () => {
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
+  it("keeps the pager's buttons on while a version slides, so the keyboard stays on them", () => {
+    notes.value = { ...notes.value, releases: [...RELEASES, { ...RELEASES[1], version: "1.8.0", title: "Oldest" }] };
+    render(<WhatsNewDialog onClose={() => {}} />);
+    const next = screen.getByTitle("Next version");
+    next.focus();
+    fireEvent.click(next);
+    expect(next).toBeEnabled();
+    act(() => void vi.advanceTimersByTime(250));
+    expect(screen.getByText("Older")).toBeInTheDocument();
+    expect(document.activeElement).toBe(next);
+  });
+
+  it("shows the next version at once with reduced motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)", media: query, addEventListener() {}, removeEventListener() {} }));
+    render(<WhatsNewDialog onClose={() => {}} />);
+    fireEvent.click(screen.getByTitle("Next version"));
+    expect(screen.getByText("Older")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("slides in the time of the motion token, which is 0 with reduced motion", () => {
+    render(<WhatsNewDialog onClose={() => {}} />);
+    const sliding = screen.getByText("A Fresh Look").closest<HTMLElement>(".sticky")!;
+    expect(sliding.style.transition).toContain("transform var(--c-motion-slide)");
+    expect(sliding.style.transition).not.toMatch(/\d+ms/);
+  });
+
+  it("keeps one height for every version, so the pager does not move", () => {
+    render(<WhatsNewDialog onClose={() => {}} />);
+    const footer = screen.getByRole("button", { name: "Done" }).closest("[data-cv-dialog-footer]");
+    expect(footer?.previousElementSibling).toHaveClass("h-102.5", "min-h-0");
+  });
+
+  it("opens links to web pages outside the app and shows every link underlined", () => {
+    notes.value = { ...notes.value, releases: [{ ...RELEASES[0], highlights: [{ text: "Read [the guide](https://conduitdesktop.com/docs) or open [Settings](conduit://settings/general)" }] }] };
+    render(<WhatsNewDialog onClose={() => {}} />);
+    const page = screen.getByRole("link", { name: "the guide" });
+    expect(page).toHaveAttribute("target", "_blank");
+    expect(page).toHaveClass("underline");
+    const opened = vi.fn();
+    document.addEventListener("conduit:settings", opened);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    document.removeEventListener("conduit:settings", opened);
+    expect(opened.mock.calls[0][0].detail).toEqual({ tab: "general" });
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveClass("underline");
+  });
+
   it("shows the loading and the unavailable states with their texts", () => {
     notes.value = { releases: [], loading: true, error: null, retry: vi.fn() };
     const { rerender } = render(<WhatsNewDialog onClose={() => {}} />);

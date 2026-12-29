@@ -7,7 +7,7 @@ import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import type { EntryMeta, FolderData } from "../../../types/entry";
-import { dragData } from "../treeDrag";
+import { dragData, dragVaultType } from "../treeDrag";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { electron: { invoke: async () => null, on: () => () => undefined } });
@@ -17,6 +17,8 @@ const showContextMenu = vi.fn();
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu: (...args: unknown[]) => showContextMenu(...args) }));
 const startChatAboutAsset = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("../../../lib/startChatAboutAsset", async (real) => ({ ...(await real<object>()), startChatAboutAsset }));
+const openDashboardForEntry = vi.hoisted(() => vi.fn());
+vi.mock("../../../lib/openDashboard", () => ({ openDashboardForEntry, openFolderView: vi.fn() }));
 const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
 vi.mock("../../common/Toast", () => ({ toast }));
 
@@ -108,6 +110,51 @@ describe("a tree of a vault that is not in front", () => {
     expect(toast.info).toHaveBeenCalledWith("Entries move only within their own vault.");
   });
 
+  describe("a drag over it", () => {
+    const over = (el: Element, from: string) => fireEvent.dragOver(el, { dataTransfer: { dropEffect: "", types: ["application/conduit-node", dragVaultType(from)] } });
+    const rootZone = () => document.querySelector("[data-cv-tree-root-drop]")!;
+
+    beforeEach(() => {
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+
+    it("marks the row or the strip under the rows where its own entries would land", () => {
+      render(<EntryTree vault={vaultB()} />);
+      over(screen.getByText("Harbor"), "lin-B");
+      expect(screen.getByRole("treeitem", { name: "Harbor" })).toHaveClass("outline-accent");
+      over(rootZone(), "lin-B");
+      expect(rootZone()).toHaveClass("border-dashed");
+      // At the end of a long list the strip opens past what the pane shows.
+      expect(rootZone().scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    });
+
+    it("marks nothing for the entries of another vault", () => {
+      render(<EntryTree vault={vaultB()} />);
+      over(screen.getByText("Harbor"), "lin-A");
+      expect(screen.getByRole("treeitem", { name: "Harbor" })).not.toHaveClass("outline-accent");
+      over(rootZone(), "lin-A");
+      expect(rootZone()).not.toHaveClass("border-dashed");
+    });
+
+    it("says which vault it is from while it is on the way", () => {
+      render(<EntryTree vault={vaultB()} />);
+      const setData = vi.fn();
+      fireEvent.dragStart(screen.getByRole("treeitem", { name: "hd-files" }), { dataTransfer: { setData, effectAllowed: "" } });
+      expect(setData.mock.calls.map(([type]) => type)).toEqual(["application/conduit-node", dragVaultType("lin-B")]);
+    });
+  });
+
+  it("brings its vault to front before Enter opens a login's page, which shows the vault in front", async () => {
+    useEntryStore.setState({ byVault: { "lin-B": { ...OTHER, entries: [entry("b4", "svc-login", { entry_type: "credential" })] } } } as never);
+    const order: string[] = [];
+    openDashboardForEntry.mockImplementation(() => order.push("page"));
+    render(<EntryTree vault={vaultB({ activate: vi.fn(async () => void order.push("front")) })} />);
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("treeitem", { name: "svc-login" }), { key: "Enter" });
+    });
+    expect(order).toEqual(["front", "page"]);
+  });
+
   it("locks connections past the plan's limit counted in its own vault", () => {
     useTierStore.setState({ maxConnections: 1 } as never);
     render(<EntryTree vault={vaultB()} />);
@@ -119,6 +166,10 @@ describe("a tree of a vault that is not in front", () => {
     const { container, rerender } = render(<EntryTree vault={vaultB()} searchQuery="hd-f" tagRows />);
     const hit = screen.getByText("hd-files").closest("div")!;
     expect(hit.querySelector("[data-cv-hit-vault]")?.textContent).toBe("Clients");
+    // Where the tag has no room, the name's tooltip and the row's description still say it.
+    expect(screen.getByText("hd-files")).toHaveAttribute("title", "hd-files, in Clients");
+    const row = screen.getByRole("treeitem", { name: "hd-files" });
+    expect(row.getAttribute("aria-description")).toMatch(/^in Clients(, |$)/);
     rerender(<EntryTree vault={vaultB()} searchQuery="zzz" tagRows />);
     expect(container.textContent).toBe("");
   });

@@ -452,7 +452,8 @@ function teamVaults(ctx, record, mode) {
       await openMembers(d, u);
       await u.click(button(dialog(d), 'Add team member'));
       const member = dialog(d).getByRole('combobox', { name: 'Team member' });
-      await u.choose(member, SAM.name);
+      // The picker puts the address after the name.
+      await u.choose(member, (await member.locator('option', { hasText: SAM.name }).first().textContent()).trim());
       await u.choose(dialog(d).getByRole('combobox', { name: 'Role' }), 'Editor');
       await u.click(button(dialog(d), 'Add'), { after: 900 });
       await member.waitFor({ state: 'hidden', timeout: 20_000 });

@@ -95,6 +95,8 @@ export interface SendKeysResult {
   screen?: string[];
 }
 
+const CLOSED_WHILE_CONNECTING = 'The session was closed while it was connecting.';
+
 /** Why a terminal chat asked for before the account ended does not start. */
 export const AGENT_TERMINALS_CLOSED = 'The account changed while the terminal chat was starting, so it did not start.';
 
@@ -122,6 +124,8 @@ function delay(ms: number): Promise<void> {
 
 export class TerminalManager implements EndsSessions {
   private sessions = new Map<string, SessionEntry>();
+  /** SSH sessions still connecting. dispose() empties it, and one that is no longer here closes as soon as it connects. */
+  private readonly connecting = new Set<SshSession>();
   private readonly ends = new SessionEnds();
   private agentSessionIds = new Set<string>();
   private agentEpoch = 0;
@@ -268,11 +272,18 @@ export class TerminalManager implements EndsSessions {
     session.on('close', () => this.ended(id, entry));
     this.answerQueries(id, entry);
 
+    this.connecting.add(session);
     try {
       await session.connect();
+      if (!this.connecting.has(session)) {
+        session.close();
+        throw new Error(CLOSED_WHILE_CONNECTING);
+      }
     } catch (err) {
       this.disposeState(entry);
       throw err;
+    } finally {
+      this.connecting.delete(session);
     }
 
     this.sessions.set(id, entry);
@@ -681,8 +692,9 @@ export class TerminalManager implements EndsSessions {
     win.webContents.send('terminal:data', { sessionId, data: text });
   }
 
-  /** Clean up all sessions (call on app quit). */
+  /** Closes every session, also one that is still connecting (the last vault locked, or the app quits). */
   dispose(): void {
+    this.connecting.clear();
     for (const [id] of this.sessions) {
       this.close(id);
     }

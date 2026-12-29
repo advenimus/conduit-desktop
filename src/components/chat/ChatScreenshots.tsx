@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, InlineNote } from "../ui";
+import { Button, InlineNote } from "@conduit/design-system";
 import { toolDisplayName } from "../../lib/toolName";
 import type { AgentBlock, ChatImage } from "../../lib/chatEvents";
 
@@ -33,9 +33,9 @@ function ScreenshotsNotice() {
   return (
     <InlineNote
       data-cv-chat-screenshots-notice=""
-      icon="shieldLock"
+      icon="shield"
       action={
-        <Button size="sm" variant="ghost" onClick={dismiss}>
+        <Button size="sm" variant="ghost" className="-mr-2" onClick={dismiss}>
           Got it
         </Button>
       }
@@ -54,7 +54,7 @@ function Screenshot({ image, tool }: { image: ChatImage; tool: string }) {
     );
   }
   return (
-    <div data-cv-chat-screenshot="image" className="w-fit overflow-hidden rounded-md border border-card-border">
+    <div data-cv-chat-screenshot="image" className="my-1 w-fit max-w-full overflow-hidden rounded-lg border border-sheet-line">
       <img src={`data:${image.mediaType};base64,${image.data}`} alt={`Screenshot from ${tool}`} className="block max-h-80 w-auto max-w-full" />
     </div>
   );
@@ -65,7 +65,7 @@ export default function ChatScreenshots({ block, withNotice }: { block: Extract<
   if (!block.images || block.images.length === 0) return null;
   const tool = toolDisplayName(block.name);
   return (
-    <div className="flex flex-col gap-2 pl-6">
+    <div data-chat-pictures="" className="flex flex-col gap-1 pl-6">
       {block.images.map((image, i) => <Screenshot key={i} image={image} tool={tool} />)}
       {withNotice && <ScreenshotsNotice />}
     </div>
