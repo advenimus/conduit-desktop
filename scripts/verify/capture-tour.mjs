@@ -62,7 +62,7 @@ async function main() {
   const failed = [];
   try {
     const mainJs = await buildForRun(run);
-    const vite = await startVite(run, await freePort());
+    const vite = await startVite(run, await freePort(), { strict: false });
     const { ctx, close } = scenarioContext({ run, env: { mainJs, devServerUrl: vite.url }, step: log });
     try {
       for (const mode of modes) {

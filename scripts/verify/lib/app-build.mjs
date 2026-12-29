@@ -110,13 +110,22 @@ export async function buildOnce(run) {
   return mainJs;
 }
 
+// StrictMode mounts everything twice in development, which a packaged app never does: a new dialog's first field
+// is left and entered again, so it would open with its error showing.
+const NO_STRICT_MODE = `config.plugins.push({
+  name: 'no-strict-mode',
+  enforce: 'pre',
+  transform: (code, id) => (id.endsWith('/src/main.tsx') ? code.replaceAll('React.StrictMode', 'React.Fragment') : null),
+});
+`;
+
 // A reload of the page drops the app's state (an open dialog, say), so nothing may cause one mid-run.
 // The dependency scan runs on every run (optimizeDeps.force): a kept cache skips it, so an import added
 // since the last run is first met mid-scenario, and Vite then reloads the page. Nothing is watched
 // (watch null; mergeConfig skips nulls, so it is set after the merge): a change to the checkout during
 // a run, such as a merge, would reload the page too. The renderer stays as the run started, like the
 // main process compiled for it.
-export function writeViteConfig(run, port, { ownCache = false } = {}) {
+export function writeViteConfig(run, port, { ownCache = false, strict = true } = {}) {
   const file = path.join(run.runDir, 'vite.config.mjs');
   const cacheDir = path.join(ownCache ? run.runDir : VERIFY_DIR, 'vite-cache');
   fs.writeFileSync(file, `import { mergeConfig } from 'vite';
@@ -128,7 +137,7 @@ const config = mergeConfig(base, {
   server: { port: ${port}, strictPort: true },
 });
 config.server.watch = null;
-export default config;
+${strict ? '' : NO_STRICT_MODE}export default config;
 `);
   return file;
 }
@@ -153,9 +162,9 @@ async function waitForHttp(url, child, logFile) {
  * dependency cache so it cannot disturb a dev server running from the same worktree. `ownCache` gives the
  * run a cache of its own, for runs that may go side by side in one checkout; it is removed at cleanup.
  */
-export async function startVite(run, port, { ownCache = false } = {}) {
+export async function startVite(run, port, { ownCache = false, strict = true } = {}) {
   const logFile = run.logPath('vite.log');
-  const config = writeViteConfig(run, port, { ownCache });
+  const config = writeViteConfig(run, port, { ownCache, strict });
   if (ownCache) run.onCleanup("remove the run's Vite cache", () => fs.rmSync(path.join(run.runDir, 'vite-cache'), { recursive: true, force: true }));
   const child = startBackground(process.execPath, [VITE, '--config', config, '--port', String(port), '--strictPort'], {
     cwd: REPO,

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// The What's New picture of this release and the two chat stills of the first-run tour: a Chat tab on the
-// provider stand-in in the Acme demo vault, the user's message and the approval card. Real frames of a tour
-// device (lib/tour-capture.mjs, scale 2), each cut at 1:1 around real elements to the size of the slot it plays
-// in: the tour's column for the stills (720x640 device), What's New's media slot for the picture (a device of the
-// sessions alone, with 16px of the app kept around each moment).
+// The What's New picture of this release and the two chat stills of the first-run tour. The stills: a Chat tab on
+// the provider stand-in in the Acme demo vault, the user's message and the approval card. The picture: a session on
+// Home, the vault's card in the Vaults pane, and the approval card. Real frames of a tour device
+// (lib/tour-capture.mjs, scale 2), each cut at 1:1 around real elements to the size of the slot it plays in: the
+// tour's column for the stills (720x640 device), What's New's media slot for the picture (a device of the sessions
+// alone, or beside a Vaults pane as wide as the slot).
 // Nothing is drawn. Never touches real vaults, accounts or providers.
 // Each mode is recorded, since the app shows the capture of the window's mode:
 //   release-notes/v<version>/demo.gif and demo-light.gif (set "hasLightMedia" in the manifest)
 //   src/assets/onboarding/chat-start.webp, chat-approval.webp and their -light twins
-// Usage: node scripts/verify/capture-whatsnew-chat.mjs [--mode dark,light] [--frames <dir>] [--tour-only]
+// Usage: node scripts/verify/capture-whatsnew.mjs [--mode dark,light] [--frames <dir>] [--tour-only]
 //   --frames     also keep the What's New frames in <dir>/<mode>/ (default: deleted)
 //   --tour-only  write only the tour stills and leave the What's New picture as it is
 
@@ -21,9 +22,9 @@ import { scenarioContext } from './lib/context.mjs';
 import { createRunContext, freePort, installSignalHandlers, REPO } from './lib/run-context.mjs';
 import { onProviderStandIns } from './lib/chat-guard.mjs';
 import { createVault, enterLocalMode, waitForScreen } from './lib/flows.mjs';
-import { ACME, VAULT_PASSWORD, vaultPath } from './lib/restyle-data.mjs';
-import { fillPromo } from './lib/promo-data.mjs';
-import { clearOfText, hideVaultsPanel, insetRegion, launchTourDevice, REGION, regionAround, textRows, unionBox } from './lib/tour-capture.mjs';
+import { ACME, VAULT_PASSWORD, vaultPath, withStores } from './lib/restyle-data.mjs';
+import { fillPromo, focusSessionTab, openMockSsh } from './lib/promo-data.mjs';
+import { clearOfText, hideVaultsPanel, insetRegion, launchTourDevice, REGION, regionAround, sizeTourWindow, textRows, unionBox } from './lib/tour-capture.mjs';
 import { sleep, withTimeout } from './lib/ui.mjs';
 
 const CHAT = '[data-cv-chat]';
@@ -36,13 +37,18 @@ const MODES = ['dark', 'light'];
 // ReleaseCard's media slot in the 896px What's New dialog: 11 of 20 parts of 792px (896 less 64 padding and the
 // 40 gap), at 16:9. The picture is twice that, for Retina screens.
 const WHATS_NEW_SLOT = Object.freeze({ w: 436, h: 245 });
-const GIF = Object.freeze({ width: WHATS_NEW_SLOT.w * 2, fps: 10, holdS: [2.6, 2.6, 3.8], fadeS: 0.4 });
+const GIF = Object.freeze({ width: WHATS_NEW_SLOT.w * 2, fps: 10, holdS: [3.2, 3.2, 3.8], fadeS: 0.4 });
 // Each What's New frame keeps this much of the app around what it shows.
 const INSET = 16;
 // The picture's device: the sessions alone, whose chat column is the window less its 24px side padding (px-6),
-// so a window 16px wider than the slot leaves INSET on each side of the column inside the slot. Tall enough that
-// the empty chat's last row sits well above the region around the composer.
+// so a window 16px wider than the slot leaves INSET on each side of the column inside the slot.
 const WHATS_NEW_DEVICE = Object.freeze({ w: WHATS_NEW_SLOT.w - 2 * INSET + 2 * 24, h: 780 });
+// A narrow Home keeps 16px before its cards and 8px after them; this width puts 8px of the page on both sides.
+const HOME_INSET = 8;
+const HOME_DEVICE = Object.freeze({ w: WHATS_NEW_SLOT.w + HOME_INSET, h: 780 });
+// The same device while the Vaults pane shows, beside sessions at their narrowest.
+const VAULTS_DEVICE = Object.freeze({ w: 480 + WHATS_NEW_SLOT.w, h: 780 });
+const WHATS_NEW_FRAMES = Object.freeze(['home', 'vaults', 'approval']);
 
 function parseArgs(argv) {
   const arg = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
@@ -58,13 +64,13 @@ const suffix = (mode) => (mode === 'dark' ? '' : `-${mode}`);
  * The chat on a tour device: a new chat, the message typed, then sent and the approval card. `onShot(name, d)`
  * runs at each of the three moments.
  */
-async function chatScene(ctx, name, mode, device, onShot) {
+async function chatScene(ctx, name, mode, device, onShot, before = async () => {}) {
   const standIns = ctx.providerStandIns({ claude: ['chat-modes'] });
   const d = await launchTourDevice(ctx, `${name}${mode[0]}`, mode, { env: standIns.env, size: device.size });
   await enterLocalMode(d);
   await createVault(d, vaultPath(d, ACME), VAULT_PASSWORD);
   await waitForScreen(d, 'main');
-  await fillPromo(d);
+  await before(d, await fillPromo(d));
   if (device.sessionsOnly) await hideVaultsPanel(d);
   await pointerClick(d, d.page.locator(CHAT_TAB));
   await ctx.ui.waitForText(d, 'Chat with Claude');
@@ -73,7 +79,6 @@ async function chatScene(ctx, name, mode, device, onShot) {
   await onShot('start', d);
   await pointerClick(d, d.page.locator(MESSAGE_BOX));
   await d.page.keyboard.type('Look at web-01.', { delay: 20 });
-  await onShot('typed', d);
   await pointerClick(d, d.page.locator(SEND));
   await ctx.ui.waitFor(async () => d.page.evaluate((card) => document.querySelector(card) !== null, CARD), { label: 'the approval card' });
   // The one-time rewind tip under the card would show half cut in What's New's short slot; the person closes it.
@@ -92,12 +97,11 @@ async function pointerClick(d, locator) {
 }
 
 /**
- * The elements each moment is cut around: the new chat's start, the composer with the typed message, and the
- * message with its approval card. Stills go to the tour, every moment to the What's New picture.
+ * The elements each chat moment is cut around: the new chat's start, and the message with its approval card.
+ * Both are stills of the tour; the approval is also the What's New picture's last frame.
  */
 const TARGETS = {
   start: (chat) => [chat.getByRole('heading', { name: /^Chat with / }), chat.getByLabel('Provider'), chat.getByRole('button', { name: 'Start in a terminal instead' })],
-  typed: (chat) => [chat.locator('[data-cv-chat-composer] > div')],
   // The chat's title says the same words, so the message is the last match.
   approval: (chat) => [chat.getByText('Look at web-01.', { exact: true }).last(), chat.locator('[data-cv-chat-question]')],
 };
@@ -136,22 +140,49 @@ function stillsPass(ctx, mode, log) {
   }))(ctx);
 }
 
-/** The What's New frames into `frameDir`, each with INSET of the app around what it shows. */
+async function saveFrame(d, frameDir, name, region) {
+  const { png, scale } = await screenshot(d, name);
+  fs.mkdirSync(frameDir, { recursive: true });
+  await (await cut(png, region, scale, WHATS_NEW_SLOT)).png().toFile(path.join(frameDir, `${name}.png`));
+}
+
+/** An open session's card on Home, then the vault's card with a folder open. */
+async function appFrames(ctx, d, filled, frameDir) {
+  // The session opens in the wide window, so its lines do not wrap in the picture on its card.
+  await hideVaultsPanel(d);
+  await sizeTourWindow(d, VAULTS_DEVICE);
+  const id = await openMockSsh(ctx.run, d, { ids: filled.ids, key: 'web' });
+  await focusSessionTab(d, '__home__');
+  await withStores(d, (width, s) => {
+    const shell = s.sidebar.getState();
+    if (!shell.vaultsOpen) shell.toggleVaults();
+    shell.setVaultWidth(width);
+    return true;
+  }, WHATS_NEW_SLOT.w, { label: 'wide vaults' });
+  const vault = d.page.getByRole('region', { name: ACME, exact: true });
+  await pointerClick(d, vault.getByRole('treeitem', { name: 'Production', exact: true }));
+  await d.page.mouse.move(1, 1);
+  const window = { width: VAULTS_DEVICE.w, height: VAULTS_DEVICE.h };
+  const head = await boxOf([vault]);
+  const region = regionAround(head, { size: WHATS_NEW_SLOT, x: 'end', y: 'start', pad: 4, ...window });
+  await saveFrame(d, frameDir, 'vaults', region);
+
+  await hideVaultsPanel(d);
+  await sizeTourWindow(d, HOME_DEVICE);
+  const card = d.page.locator(`[data-cv-home-open="${id}"]`);
+  await card.scrollIntoViewIfNeeded();
+  await sleep(2_500);
+  await saveFrame(d, frameDir, 'home', insetRegion(await boxOf([card]), HOME_INSET, { size: WHATS_NEW_SLOT, width: HOME_DEVICE.w, height: HOME_DEVICE.h }));
+  await sizeTourWindow(d, WHATS_NEW_DEVICE);
+}
+
+/** The What's New frames into `frameDir`. */
 function whatsNewPass(ctx, mode, frameDir) {
   const window = { width: WHATS_NEW_DEVICE.w, height: WHATS_NEW_DEVICE.h };
   return guarded((g) => chatScene(g, 'wn', mode, { size: WHATS_NEW_DEVICE, sessionsOnly: true }, async (name, d) => {
-    const chat = d.page.locator(CHAT);
-    const box = await boxOf(TARGETS[name](chat));
-    const r = insetRegion(box, INSET, { size: WHATS_NEW_SLOT, ...window });
-    if (name === 'typed') {
-      // Only the composer: no row of the empty chat may reach into the region from above.
-      const above = await boxOf([chat.getByRole('button', { name: 'Start in a terminal instead' })]);
-      if (above.y + above.h > r.y) throw new Error(`whatsnew: the empty chat's last row ends at ${Math.round(above.y + above.h)}, inside the composer's region from ${Math.round(r.y)}`);
-    }
-    const { png, scale } = await screenshot(d, name);
-    fs.mkdirSync(frameDir, { recursive: true });
-    await (await cut(png, r, scale, WHATS_NEW_SLOT)).png().toFile(path.join(frameDir, `${name}.png`));
-  }))(ctx);
+    if (name !== 'approval') return;
+    await saveFrame(d, frameDir, name, insetRegion(await boxOf(TARGETS[name](d.page.locator(CHAT))), INSET, { size: WHATS_NEW_SLOT, ...window }));
+  }, (d, filled) => appFrames(g, d, filled, frameDir)))(ctx);
 }
 
 /** A loop that holds each frame and cross-fades to the next, ending on the last (the approval card). */
@@ -173,7 +204,7 @@ function renderGif(frames, out) {
 function writeGif(frameDir, mode, version, log) {
   const gif = path.join(REPO, 'release-notes', `v${version}`, `demo${suffix(mode)}.gif`);
   fs.mkdirSync(path.dirname(gif), { recursive: true });
-  renderGif(['start', 'typed', 'approval'].map((name) => path.join(frameDir, `${name}.png`)), gif);
+  renderGif(WHATS_NEW_FRAMES.map((name) => path.join(frameDir, `${name}.png`)), gif);
   log(`${path.relative(REPO, gif)}: ${Math.round(fs.statSync(gif).size / 1024)} KB`);
 }
 
@@ -188,7 +219,7 @@ async function main() {
   let failure = null;
   try {
     const mainJs = await buildForRun(run);
-    const vite = await startVite(run, await freePort());
+    const vite = await startVite(run, await freePort(), { strict: false });
     const { ctx, close } = scenarioContext({ run, env: { mainJs, devServerUrl: vite.url }, step: log });
     try {
       for (const mode of modes) {
