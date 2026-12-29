@@ -36,7 +36,7 @@ afterEach(() => {
   expect(freezeHolders()).toEqual([]);
 });
 
-describe("McpSetupDialog (spec 3.12.1)", () => {
+describe("McpSetupDialog", () => {
   it("is a Dialog on the sync layer with today's title, width and footer", async () => {
     render(<McpSetupDialog onClose={() => {}} />);
     const el = panel();

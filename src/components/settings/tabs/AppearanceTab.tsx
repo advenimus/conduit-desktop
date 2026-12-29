@@ -153,7 +153,7 @@ export default function AppearanceTab({ settings, setSettings }: TabProps) {
 }
 
 /**
- * Settings > Appearance > Icon pack (spec 5.8): every card previews its own pack, so all packs load on mount.
+ * Settings > Appearance > Icon pack: every card previews its own pack, so all packs load on mount.
  * Two columns: eight 16px icons with 8px gaps need 200px, and a third of the 800px dialog leaves about 150px.
  */
 function IconPackSection({ value, onChange }: { value: IconPackId; onChange: (pack: IconPackId) => void }) {

@@ -1,6 +1,6 @@
 /**
  * getComputedStyle returns an unregistered custom property as its token stream, so a color-mix() token
- * comes back as text. Every JS reader of a color token goes through this helper instead (spec 2.12).
+ * comes back as text. Every JS reader of a color token goes through this helper instead.
  */
 
 export type ColorToken = `--c-${string}`;

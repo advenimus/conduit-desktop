@@ -24,7 +24,7 @@ export function usage(suites = []) {
     '  <suite>        one or more suite ids, e.g. smoke, sync, mcp',
     '  --only <id>    run only the scenario with this id (repeatable)',
     '  --keep         keep the /tmp/cv-<id> device roots for inspection',
-    '  --strict       a pending scenario, or a check that reports pending, fails',
+    '  --strict       a pending scenario fails the run',
     '  --before <dir> the restyle reference folder (default: CONDUIT_RESTYLE_BEFORE, else',
     '                 ~/.conduit-verify/design-before)',
     '  --match        restyle: every picture must look the same as the reference picture',

@@ -3,7 +3,7 @@
  *
  * Shows a styled context menu via a child BrowserWindow (separate OS window)
  * that renders above native WebContentsViews without needing to hide them.
- * The main process renders it (electron/ipc/menu.ts, spec 7.1).
+ * The main process renders it (electron/ipc/menu.ts).
  */
 
 import { invoke } from "../lib/electron";

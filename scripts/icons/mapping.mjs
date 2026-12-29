@@ -1,5 +1,5 @@
-// Semantic name -> Material Symbols glyph (spec Appendix A.3). `materialFill` marks the
-// filled glyphs. circleFilled has no row: every pack draws the shared state dot (spec 5.4).
+// Semantic name -> Material Symbols glyph. `materialFill` marks the
+// filled glyphs. circleFilled has no row: every pack draws the shared state dot.
 
 const row = (name, material, materialFill = false) => Object.freeze({ name, material, materialFill });
 

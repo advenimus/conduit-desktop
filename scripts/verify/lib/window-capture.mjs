@@ -1,4 +1,4 @@
-// Real window captures for the restyle suite (docs/VISUAL_REDESIGN.md 8.6 step 1). On macOS each
+// Real window captures for the restyle suite. On macOS each
 // window is captured with `screencapture -l <windowId>` (the native window frame and native web views
 // included) and child windows (popup menus, the toast overlay) are laid over the main window at their
 // screen offset, so nothing on the rest of the screen can get into the image. Elsewhere, and when

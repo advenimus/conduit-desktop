@@ -3,7 +3,7 @@ import type { IconComponent } from "../types";
 
 // The packs' own filled circles span 12 to 13px of a 16px box. Tab and sync state
 // dots must keep one size in every pack: an 8px disc, also at the 12px compact
-// size (spec 5.4, D-12).
+// size.
 const STATE_DOT: GlyphIcon = {
   w: 16,
   h: 16,

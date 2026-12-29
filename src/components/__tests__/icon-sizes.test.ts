@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-// Spec 5.5: icons render at these sizes only. Custom entry icons (iconRegistry.ts and what
+// Icons render at these sizes only. Custom entry icons (iconRegistry.ts and what
 // getEntryIcon returns) and EngineLogo keep their own sizes.
 const ALLOWED_SIZES: ReadonlySet<number> = new Set([12, 16, 20, 24, 32, 48]);
 const EXEMPT_TAGS: ReadonlySet<string> = new Set(["EngineLogo"]);
@@ -80,7 +80,7 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe("icon sizes (spec 5.5)", () => {
+describe("icon sizes", () => {
   it("reports sizes outside 12, 16, 20, 24, 32 and 48, and leaves entry icons and EngineLogo alone", () => {
     const source = `
       const A = () => {

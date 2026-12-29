@@ -1,5 +1,5 @@
-// Behavior parity of the three appearance migrations (spec 6.3): boot-inline.js, src/lib/appearance/migrate.ts
-// and electron/services/appearance-migration.ts. Lives here because it imports from both trees (spec 2.5).
+// Behavior parity of the three appearance migrations: boot-inline.js, src/lib/appearance/migrate.ts
+// and electron/services/appearance-migration.ts. Lives here because it imports from both trees.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fc from 'fast-check';
 import { loadBootScript } from '../../src/lib/appearance/bootScript.mjs';
@@ -126,7 +126,7 @@ describe('the default icon pack', () => {
 });
 
 describe('appearance migration parity: boot-inline.js, migrate.ts and the main process', () => {
-  it('agree on every spec 6.3 row', () => {
+  it('agree on every row of the migration table', () => {
     const rows: Seed[] = [
       { version: null, platform: 'default', scheme: 'ocean', pack: null, theme: null, density: null },
       { version: null, platform: null, scheme: null, pack: null, theme: null, density: null },

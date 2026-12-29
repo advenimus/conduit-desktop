@@ -1,4 +1,4 @@
-/* Pre-paint appearance boot (spec 6.2), inlined into every HTML shell by the conduitAppearanceBoot() Vite
+/* Pre-paint appearance boot, inlined into every HTML shell by the conduitAppearanceBoot() Vite
    plugin, which also replaces the two JSON placeholders. Plain ES5: it runs before any bundle loads.
    The migration mirrors migrate.ts and electron/services/appearance-migration.ts (parity-tested). */
 (function () {
@@ -10,7 +10,7 @@
     iconPack: "conduit-icon-pack",
     version: "conduit-appearance-version"
   };
-  // The mirrors of the retired settings keys (spec 6.1), removed at every boot.
+  // The mirrors of the retired settings keys, removed at every boot.
   var RETIRED_KEYS = ["conduit-platform-theme", "conduit-density"];
   var root = document.documentElement;
 

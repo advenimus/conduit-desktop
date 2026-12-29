@@ -23,7 +23,7 @@ const LAZY_PACKS: IconPackId[] = ["lucide", "hugeicons", "material", "fluent", "
 // The first import of the five lazy packs takes a few seconds alone and more in a loaded full run.
 const PRELOAD_TIMEOUT_MS = 30_000;
 const ALL_PACKS = ICON_PACKS.map((pack) => pack.id);
-// The popup menu sanitizer's elements (spec 7.1); Hugeicons must stay inside them.
+// The popup menu sanitizer's elements; Hugeicons must stay inside them.
 const MENU_SAFE_TAGS = new Set(["svg", "g", "path", "circle", "ellipse", "line", "polyline", "polygon", "rect"]);
 const RETIRED_NAMES = ["panelLeft", "panelLeftOff", "panelRight", "panelRightOff", "collapseAll", "account", "explorer"];
 const RETIRED_EXPORTS = ["PanelLeftIcon", "PanelLeftOffIcon", "PanelRightIcon", "PanelRightOffIcon", "CollapseAllIcon", "AccountIcon", "ExplorerIcon"];
@@ -149,7 +149,7 @@ describe("Lucide adapter", () => {
   });
 });
 
-describe("Hugeicons adapter (spec 5.2)", () => {
+describe("Hugeicons adapter", () => {
   it("renders only menu-safe elements on a 24px grid, stroked in the text color with no color attribute", async () => {
     const hugeicons = await loadIconPack("hugeicons");
     for (const name of SEMANTIC_ICON_NAMES) {
@@ -252,7 +252,7 @@ describe("pack details", () => {
   }, PRELOAD_TIMEOUT_MS);
 });
 
-describe("state dot (circleFilled, spec 5.4)", () => {
+describe("state dot (circleFilled)", () => {
   const DISC_16 = { viewBox: "0 0 16 16", x: [4, 12], y: [4, 12] };
   const DISC_12 = { viewBox: "0 0 12 12", x: [2, 10], y: [2, 10] };
 
@@ -344,7 +344,7 @@ describe("index exports", () => {
     for (const name of names) expect(icons, name).toHaveProperty(name);
   });
 
-  it("no longer exports the seven retired names (D-23) or the platform theme shims", () => {
+  it("no longer exports the seven retired names or the platform theme shims", () => {
     for (const name of RETIRED_NAMES) expect(SEMANTIC_ICON_NAMES as readonly string[], name).not.toContain(name);
     for (const name of [...RETIRED_EXPORTS, "THEME_ICON_DEFAULTS", "PACK_BY_ICON_THEME", "isIconTheme", "useIconThemeStore"]) {
       expect(icons, name).not.toHaveProperty(name);
@@ -357,7 +357,7 @@ describe("index exports", () => {
     expect(components).toHaveLength(127);
   });
 
-  it("describes the six packs in picker order with the spec 5.8 descriptions", () => {
+  it("describes the six packs in picker order with their descriptions", () => {
     expect(ICON_PACKS.map((pack) => [pack.id, pack.label, pack.description])).toEqual([
       ["lucide", "Lucide", "Clean line icons"],
       ["phosphor", "Phosphor", "Soft, rounded icons"],
@@ -368,7 +368,7 @@ describe("index exports", () => {
     ]);
   });
 
-  it("carries the spec 5.9 notice of every shipped pack", () => {
+  it("carries the license notice of every shipped pack", () => {
     expect(icons.ICON_PACK_LICENSES.map((pack) => pack.notice)).toEqual([
       "Lucide © Lucide Icons and Contributors, licensed under ISC. Portions © Cole Bemis (Feather), licensed under MIT.",
       "Phosphor Icons © Phosphor Icons, licensed under MIT.",

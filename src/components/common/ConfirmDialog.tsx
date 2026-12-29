@@ -7,7 +7,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   variant?: "danger" | "default";
   layer?: DialogLayer;
-  /** Off by default: Escape is swallowed and the confirm stays open (spec 3.12.1). */
+  /** Off by default: Escape is swallowed and the confirm stays open. */
   closeOnEscape?: boolean;
   onConfirm: () => void;
   onCancel: () => void;

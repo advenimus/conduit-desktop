@@ -33,7 +33,7 @@ export const COLOR_TOKENS: readonly string[] = [
   "team-bg", "team-border", "team-border-strong",
 ].map((name) => `--c-${name}`);
 
-/** Sizes from the design: plain tokens on :root with one value each (no density variants, D-7). */
+/** Sizes from the design: plain tokens on :root with one value each (no density variants). */
 export const LAYOUT_TOKENS: Readonly<Record<string, string>> = {
   "--c-text-display": "28px",
   "--c-text-display-lh": "36px",

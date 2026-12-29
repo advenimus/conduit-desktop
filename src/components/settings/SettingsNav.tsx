@@ -8,7 +8,7 @@ interface SettingsNavProps {
   onTabChange: (tab: SettingsTab) => void;
 }
 
-/** The harness finds the nav by `data-cv-settings-nav` (B2). The line beside it belongs to the page, in SettingsDialog. */
+/** The harness finds the nav by `data-cv-settings-nav`. The line beside it belongs to the page, in SettingsDialog. */
 export default function SettingsNav({ activeTab, onTabChange }: SettingsNavProps) {
   const nav = useRef<HTMLElement>(null);
 

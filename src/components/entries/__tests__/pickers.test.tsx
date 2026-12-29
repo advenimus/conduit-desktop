@@ -17,7 +17,7 @@ function anchor() {
 
 const pickerPanel = () => document.querySelector("[data-popover]") as HTMLElement;
 
-describe("IconPicker (spec 3.16)", () => {
+describe("IconPicker", () => {
   it("keeps its 300px card, header, search, Use default and 6-column grids of 36px cells in the overlay look", () => {
     render(<IconPicker open value={null} onSelect={vi.fn()} onClose={vi.fn()} anchorRef={anchor()} />);
     const panel = pickerPanel();
@@ -56,7 +56,7 @@ describe("IconPicker (spec 3.16)", () => {
   });
 });
 
-describe("ColorPicker (spec 3.16)", () => {
+describe("ColorPicker", () => {
   it("keeps its 280px card, Use default and one row of 8 plain swatches; the selected swatch has the accent ring", () => {
     const onSelect = vi.fn();
     render(<ColorPicker open value="#22c55e" onSelect={onSelect} onClose={vi.fn()} anchorRef={anchor()} />);

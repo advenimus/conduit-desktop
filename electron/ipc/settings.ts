@@ -99,7 +99,7 @@ const HARDCODED_SSH_DEFAULTS: SshGlobalDefaults = {
 export interface AppSettings {
   theme: string;
   color_scheme: string;
-  // Appearance (docs/VISUAL_REDESIGN.md 6.1); the migration in readSettings() fills them for older files
+  // Appearance; the migration in readSettings() fills them for older files
   icon_pack: string;
   appearance_version: number;
   default_shell: string;
@@ -737,7 +737,7 @@ export function forgetLastTeamVault(teamVaultId: string): void {
   if (next !== settings) writeSettings(next);
 }
 
-/** The native window background follows the saved scheme and mode (docs/VISUAL_REDESIGN.md 7.2). */
+/** The native window background follows the saved scheme and mode. */
 function refreshWindowBackground(settings: AppSettings): void {
   try {
     const win = AppState.getInstance().getMainWindow();

@@ -1,5 +1,5 @@
 /**
- * Appearance runtime (spec 6.2). boot-inline.js paints the first frame; this hook keeps <html>, the
+ * Appearance runtime. boot-inline.js paints the first frame; this hook keeps <html>, the
  * localStorage mirror, the icon pack and Electron's native theme in sync afterwards.
  */
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";

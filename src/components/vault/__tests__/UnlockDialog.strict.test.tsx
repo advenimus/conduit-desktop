@@ -59,7 +59,7 @@ function clickScrim() {
   fireEvent.click(scrim);
 }
 
-describe("UnlockDialog on the Dialog primitive (spec 3.12.1, B8, B30, B31, B35)", () => {
+describe("UnlockDialog on the Dialog primitive", () => {
   it("cancels on Escape, has no close button and ignores a scrim click", async () => {
     const onCancel = vi.fn();
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={onCancel} />);
@@ -140,7 +140,7 @@ describe("UnlockDialog on the Dialog primitive (spec 3.12.1, B8, B30, B31, B35)"
   });
 });
 
-describe("BiometricSetupPrompt close behavior (spec 3.12.1)", () => {
+describe("BiometricSetupPrompt close behavior", () => {
   it("dismisses like Not now on Escape, with no close button and no scrim close", () => {
     const onDismiss = vi.fn();
     render(<BiometricSetupPrompt onDismiss={onDismiss} onAccept={vi.fn()} />);

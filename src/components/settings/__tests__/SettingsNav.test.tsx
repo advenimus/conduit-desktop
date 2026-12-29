@@ -10,7 +10,7 @@ function nav(): HTMLElement {
   return el;
 }
 
-describe("SettingsNav on NavList (spec 3.12, 4.7, B2)", () => {
+describe("SettingsNav on NavList", () => {
   it("keeps w-52, carries the harness hook and lists today's rows with Vaults and Sessions both open", () => {
     render(<SettingsNav activeTab="general" onTabChange={vi.fn()} />);
     expect(nav().className).toContain("w-52");

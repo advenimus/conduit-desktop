@@ -25,7 +25,7 @@ afterEach(async () => {
 // `shieldLock` is the vault mark, and Phosphor draws it as a safe: a shield someone picked stays a shield.
 const KEPT_TABLER = ["IconShieldLock"];
 
-describe("custom icon twins (spec 5.11)", () => {
+describe("custom icon twins", () => {
   it("lists 65 curated names, 31 of them with a semantic twin", () => {
     expect(curatedNames).toHaveLength(65);
     expect(new Set(curatedNames).size).toBe(65);

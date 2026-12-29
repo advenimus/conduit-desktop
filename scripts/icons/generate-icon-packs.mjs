@@ -25,7 +25,7 @@ const MATERIAL_PACKAGE = "@iconify-json/material-symbols-light";
 const PHOSPHOR_PACKAGE = "@phosphor-icons/react";
 const PHOSPHOR_GRID = 256;
 
-// In picker order (spec 5.8, 5.9). Packages without a license file of their own use
+// In picker order. Packages without a license file of their own use
 // the upstream repository's license text, vendored in scripts/icons/licenses/.
 export const LICENSE_SOURCES = Object.freeze([
   {

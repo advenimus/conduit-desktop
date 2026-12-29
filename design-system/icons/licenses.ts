@@ -2,7 +2,7 @@ import { ICON_PACKS, type IconPackId, type IconPackInfo } from "./types";
 
 export interface IconPackLicense extends IconPackInfo {
   copyright: string;
-  /** The pack's attribution line, as written in the shipped license file (spec 5.9). */
+  /** The pack's attribution line, as written in the shipped license file. */
   notice: string;
 }
 

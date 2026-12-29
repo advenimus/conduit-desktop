@@ -1,7 +1,6 @@
-// The restyle suite's screens (docs/VISUAL_REDESIGN.md 8.6 step 5): the region each inventory reads,
-// and the reference shots and inventory screens of each scenario. Regions use hooks and attributes
-// that the restyle keeps (data-sidebar-panel, data-tabbar, data-content-area, data-dialog-content,
-// titles and aria-labels), so the same region reads the layout before and after.
+// The screen regions and Settings tabs of the capture scripts. Regions use hooks and attributes
+// (data-sidebar-panel, data-tabbar, data-content-area, data-dialog-content, titles and aria-labels),
+// so the same region reads a screen before and after a change of look.
 
 const WHOLE_WINDOW = null;
 const SIDE_BAR = ['[data-sidebar-panel]'];
@@ -46,10 +45,7 @@ export const SCREENS = Object.freeze({
   ...Object.fromEntries(['general', 'appearance', 'security', 'sessions-terminal', 'sessions-ssh', 'sessions-rdp', 'sessions-vnc', 'sessions-web', 'ai', 'backup', 'sync', 'mobile', 'team', 'account'].map((t) => [`settings-${t}`, TOP_DIALOG])),
 });
 
-/** Menu screens, read from the popup window or the application menu. */
-export const MENU_SCREENS = Object.freeze(['plus-popup', 'ctx-tab', 'ctx-tab-ssh-entry', 'ctx-tree-entry-ssh', 'ctx-tree-entry-web', 'ctx-tree-entry-credential', 'ctx-tree-folder', 'ctx-submenus', 'native-app-menu']);
-
-/** Settings tabs in the order the scenario visits them: [nav label, screen suffix, reference shots]. */
+/** Settings tabs in the order of the Settings nav: [nav label, screen suffix, reference shots]. */
 export const SETTINGS_TABS = Object.freeze([
   ['General', 'general', ['20-settings-01-general']],
   ['Appearance', 'appearance', ['20-settings-02-appearance', '20-settings-02-appearance-part2']],
@@ -66,40 +62,6 @@ export const SETTINGS_TABS = Object.freeze([
   ['Team', 'team', ['20-settings-13-team']],
   ['Account', 'account', ['20-settings-14-account']],
 ]);
-
-/** Scenario -> the reference shots it must composite and the inventory screens it compares (8.6 step 5). */
-export const SCENARIOS = Object.freeze({
-  screens: {
-    shots: ['00-auth-screen', '01-vault-hub-empty', '02-create-vault-dialog', '03-main-empty-vault', '03-main-empty-vault-sidebar-pinned', '41-vault-hub-recent-vaults', '42-unlock-vault-dialog'],
-    screens: ['auth-screen', 'vault-hub-empty', 'vault-hub-with-recent', 'vault-hub-with-recent-2', 'unlock-dialog', 'main-empty-vault-welcome', 'sidebar-empty-vault-just-created'],
-  },
-  sidebar: {
-    shots: ['04-sidebar-floating-open', '06-main-split-sidebar-floating', '07-main-split-sidebar-pinned', '08-zoom-sidebar-header', '09-zoom-sidebar-footer', '21-vault-switcher-menu', '38-sidebar-search-active', '39-sidebar-favorites-only'],
-    screens: ['main-sidebar-local-mode', 'vault-switcher-menu-open', 'sidebar-search-active', 'sidebar-favorites-only'],
-  },
-  'sidebar-signed-in': {
-    shots: ['44-sidebar-signed-in', '45-sidebar-sign-out-confirm', '46-sidebar-cached-offline', '47-sidebar-team-vault', '48-sidebar-trial-card', '49-sidebar-trial-strip'],
-    screens: ['sidebar-signed-in', 'sidebar-sign-out-confirm', 'sidebar-cached-offline', 'sidebar-team-vault', 'sidebar-trial-card', 'sidebar-trial-strip'],
-  },
-  tabs: {
-    shots: ['05-main-split-sidebar-closed', '06-main-split-sidebar-floating', '07-main-split-sidebar-pinned', '10-zoom-tabbars-split', '10b-zoom-tabbars-sidebar-closed', '40-home-dashboard-pinned', '43-document-view-runbook'],
-    screens: ['web-session-toolbar', 'home-dashboard-full-window', 'document-view-runbook'],
-  },
-  menus: {
-    shots: ['11-plus-newtab-popup', '12-zoom-plus-popup', '13-context-menu-tab', '14-context-menu-tree-entry', '15-context-menu-tree-folder', '16-context-menu-open-with-submenu', '17-context-menu-autotype-submenu'],
-    screens: [...MENU_SCREENS],
-  },
-  settings: {
-    shots: SETTINGS_TABS.flatMap(([, , shots]) => shots),
-    screens: SETTINGS_TABS.map(([, suffix]) => `settings-${suffix}`),
-  },
-  dialogs: {
-    shots: ['22-new-entry-dialog', '23-new-entry-ssh-form', '24-edit-entry-dialog-rdp-general', '25-edit-entry-dialog-rdp-credentials', '26-edit-entry-dialog-rdp-information', '27-edit-entry-dialog-rdp-display', '28-edit-entry-dialog-rdp-resources', '29-edit-entry-dialog-rdp-security', '30-new-folder-dialog', '31-quick-connect-dialog', '32-confirm-delete-dialog', '32b-confirm-delete-dialog-BUG-webview-covers-dialog', '33-sync-panel-recently-deleted', '34-sync-panel-other-copies', '35-sync-panel-review-changes'],
-    screens: ['new-entry-dialog', 'new-entry-ssh-form', 'edit-entry-rdp-general', 'edit-entry-rdp-credentials', 'edit-entry-rdp-information', 'edit-entry-rdp-display', 'edit-entry-rdp-resources', 'edit-entry-rdp-security', 'new-folder-dialog', 'quick-connect-dialog', 'confirm-delete-dialog', 'sync-panel-recently-deleted', 'sync-panel-other-copies', 'sync-panel-review-changes'],
-  },
-  toasts: { shots: ['36-toasts', '37-zoom-toasts'], screens: [] },
-  packs: { shots: [], screens: [] },
-});
 
 /** The roots of screen `name`; throws for a name the suite does not know. */
 export function screen(name) {

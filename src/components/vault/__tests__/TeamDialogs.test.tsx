@@ -72,7 +72,7 @@ function clickScrim() {
   fireEvent.click(scrim);
 }
 
-/** Spec 3.12.1: Escape, a scrim click and the close button's presence, per dialog. */
+/** Escape, a scrim click and the close button's presence, per dialog. */
 function expectCloseBehavior(onClose: ReturnType<typeof vi.fn>, { escape, scrim, button }: { escape: boolean; scrim: boolean; button: boolean }) {
   expect(headerClose() !== null).toBe(button);
   clickScrim();

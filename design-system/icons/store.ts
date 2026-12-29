@@ -59,7 +59,7 @@ export function setIconPack(id: IconPackId): Promise<void> {
 
 onPackLoaded(() => useIconPackStore.setState({ loaded: loadedPackIds() }));
 
-// The live checks read the applied pack from <html data-cv-icon-pack> in every window (spec 5.6).
+// The live checks read the applied pack from <html data-cv-icon-pack> in every window.
 function mirrorAppliedPack(pack: IconPackId): void {
   document.documentElement.setAttribute("data-cv-icon-pack", pack);
 }

@@ -3,7 +3,7 @@ import fc from "fast-check";
 import { APPEARANCE_KEYS, RETIRED_STORAGE_KEYS, migrateAppearance, migrateAppearanceStorage, type RawAppearance } from "../migrate";
 import TABLE from "../migration-table.json";
 
-describe("migrateAppearance: the spec 6.3 table", () => {
+describe("migrateAppearance: the migration table", () => {
   const rows: Array<[string, RawAppearance, string, string]> = [
     ["untouched default", { platform_theme: "default", color_scheme: "ocean" }, "modern", "phosphor"],
     ["missing platform and scheme", {}, "modern", "phosphor"],
@@ -48,7 +48,7 @@ describe("migrateAppearance: the spec 6.3 table", () => {
     });
   });
 
-  it("version 2 with codicons (a wave-1 development profile) gets the default pack (D-14)", () => {
+  it("version 2 with codicons (a wave-1 development profile) gets the default pack", () => {
     expect(migrateAppearance({ appearance_version: 2, color_scheme: "rose", icon_pack: "codicons" })).toMatchObject({ color_scheme: "rose", icon_pack: "phosphor" });
   });
 

@@ -45,7 +45,7 @@ const IPC_RESULTS: Readonly<Record<string, unknown>> = {
 const noop = () => {};
 
 /**
- * The 23 overlay flags App.tsx folds into its `legacy` freeze (spec 4.9, D-28), each with the overlay
+ * The 23 overlay flags App.tsx folds into its `legacy` freeze, each with the overlay
  * it opens. Rendered alone, without App.tsx, every one must hold a freeze of its own.
  */
 const OVERLAYS: ReadonlyArray<readonly [flag: string, element: () => ReactElement]> = [
@@ -89,7 +89,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("every App.tsx overlay holds its own freeze (spec 4.9)", () => {
+describe("every App.tsx overlay holds its own freeze", () => {
   it("lists the 23 overlay flags of App.tsx", () => {
     expect(OVERLAYS).toHaveLength(23);
     expect(new Set(OVERLAYS.map(([flag]) => flag)).size).toBe(23);

@@ -1,6 +1,6 @@
 # Home dashboard, folder view and entry activity
 
-Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the R3-DASHBOARD line "texts and order unchanged" in `docs/VISUAL_REDESIGN.md` for the Home dashboard, the folder dashboard and the entry dashboard.
+Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the visual restyle's rule "texts and order unchanged" for the Home dashboard, the folder dashboard and the entry dashboard.
 
 **Since 2026-12-11 (the vault scope build) Home covers every open vault.** The header counts each open vault by name and every card lists rows from all open vaults, naming the vault on each row when several are open. The quick bar, Open now, Vault status and Overview are gone, and the app opens on the Chat tab. `docs/FEATURES.md` (Home Dashboard) describes Home as built; this spec stays as the record of the first build.
 
@@ -45,7 +45,7 @@ Removed or replaced behavior:
 
 - Selecting an entry or folder in the side bar no longer shows its dashboard in an empty single pane. With a pinned Home tab the first pane is never empty while a vault is open. "View Info" opens entry info and folder views as tabs.
 - Home drops the tag chips and the "Recently Modified" list. The search box matches tags.
-- `docs/VISUAL_REDESIGN.md` R3-DASHBOARD describes the old Home. The restyle suite's `home` area covers the current one (11.2).
+- The restyle suite's `home` area covers the current Home (11.2).
 
 ## 3. Home tab and navigation
 
@@ -535,7 +535,7 @@ All handlers live in `electron/ipc/dashboard.ts` (`registerDashboardHandlers`, c
 
 ## 10. Work packages
 
-Each package works in its own worktree branched from the contract commit, commits with conventional commit messages and no AI attribution, and does not push. A file not listed under a package's "Owns" is read-only for it. The frozen contract files (9.1) are read-only for everyone except where a package below is named as their owner, and even then their exported API does not change. `docs/DASHBOARD.md`, `docs/FEATURES.md` and `docs/VISUAL_REDESIGN.md` belong to the lead. `src/components/dashboard/__tests__/fixtures.ts` is read-only for everyone; put new test helpers in package-owned files.
+Each package works in its own worktree branched from the contract commit, commits with conventional commit messages and no AI attribution, and does not push. A file not listed under a package's "Owns" is read-only for it. The frozen contract files (9.1) are read-only for everyone except where a package below is named as their owner, and even then their exported API does not change. `docs/DASHBOARD.md` and `docs/FEATURES.md` belong to the lead. `src/components/dashboard/__tests__/fixtures.ts` is read-only for everyone; put new test helpers in package-owned files.
 
 ### Testing policy (all packages)
 

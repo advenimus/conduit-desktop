@@ -741,16 +741,13 @@ reloads). The importer only creates folders and entries (new ids); it never writ
 
 ## UI hooks and the text the harness reads
 
-The visual restyle (`docs/VISUAL_REDESIGN.md` 8.2 to 8.4 and Appendix B) restyled every screen the
-harness drives. The harness reads the restyled markup through stable hooks, never through styling
-classes, so a later restyle does not break the suites.
+The harness reads the app through stable hooks, never through styling classes, so a change of look
+does not break the suites.
 
 ### Stable `data-cv-*` hooks (`lib/selectors.mjs`)
 
 - `SELECTORS` maps each thing the harness reads to `{hook}`: a `data-cv-*` attribute (or
-  `data-sidebar-panel`), as the Appendix B "Final" column lists them. Wave 1 paired each hook with the
-  class selector of the markup before the restyle and picked one per scope (`pickSelector`); the class
-  halves and that choice are gone, and the helpers kept their names.
+  `data-sidebar-panel`).
 - Page code gets the helpers as its second argument and the hooks as `cv.S`:
   `evaluateIn(d, (root, cv) => cv.pickAll(document.querySelector(root), cv.S.deviceRow).length, root)`.
   `pickAll(scope, p)` and `pickOne(scope, p)` return nothing for a missing scope, `usesHook(scope, p)`
@@ -766,27 +763,27 @@ classes, so a later restyle does not break the suites.
   line and the notice text. Keep the attributes other code relies on (`data-dialog-content`,
   `data-tabbar`, `data-sidebar-panel`, `data-docked`, `data-content-area`, `data-context-menu`,
   `data-popover`, `data-toast`, `data-bare`, `data-session-keyboard`), the placeholders the flows type
-  into (B30), the recent vault `title` paths (B26, B44), the `Close` and idle-lock `aria-label`s (B12,
-  B28), and `label > input` for checkboxes and radios (B29, B46).
+  into, the recent vault `title` paths, the `Close` and idle-lock `aria-label`s, and `label > input`
+  for checkboxes and radios.
 - Hover-revealed actions hide with `opacity: 0` only. Clicks skip elements that are
-  `visibility: hidden` or have no layout box (B45).
+  `visibility: hidden` or have no layout box.
 - A new hook needs a fixture in `scripts/__tests__/verify-selectors.test.ts`; the test fails for a
   hook without one. Each fixture holds decoys: elements that keep the old styling classes next to the
   hooked one, earlier in the document or nearer as an ancestor. The readers must ignore them, and on
   markup without the hooks they find nothing.
-- The review panel's version lines (B47): `reviewVersion` finds the line of a `Use this` button with
+- The review panel's version lines: `reviewVersion` finds the line of a `Use this` button with
   `pickClosest(button, panel, cv.S.reviewVersion)`; the line holds the value, the `In use now` badge and
   the button. `useVersionInReview` and the MCP suite's pick both read the panel as
   `[role=dialog][aria-label="Review changes"]`.
 
-### Dialog detection (8.3)
+### Dialog detection
 
 `openDialogs`, `dialogDetails` and the scoped sync-dialog clicks read `[role=dialog][aria-label]`
 (`SYNC_DIALOG`). The Dialog primitive names ordinary dialogs with `aria-labelledby` and sets
 `aria-label` only through `harnessLabel`, which only the sync-style shells pass. A dialog that sets
 `aria-label` counts as a sync dialog, and `waitForUnlockOutcome` then reports `{outcome: 'dialog'}`.
 
-### Busy texts (B35)
+### Busy texts
 
 The flows wait on these texts, so each stays visible text inside its dialog or button while the work
 runs: `Opening...` (take-over), `Please wait...` (unlock), `Checking...` (Syncing paused), `Loading...`
@@ -794,7 +791,7 @@ runs: `Opening...` (take-over), `Please wait...` (unlock), `Checking...` (Syncin
 preview). Use `Button loading loadingLabel="..."` or `Spinner text="..."`. A bare spinner, `aria-busy`
 alone or a visually hidden label breaks the waits.
 
-### Text on permanent chrome (8.4)
+### Text on permanent chrome
 
 Permanent chrome is what every main screen shows: the side bar header and footer, the pane tab bars
 (hamburger, tabs, `+`). It comes before any dialog in the DOM,
@@ -807,7 +804,7 @@ so the unscoped lookups would find it first.
    `Comparing...`, `Looking for copies...`, `Sync now`, `Nothing to review`, `Unlock vault`,
    `Set a master password`, `Open or create a vault to get started` or `Continue without signing in`: the
    flows look for them in the page text.
-3. The loading screen's whole text is exactly `Loading...` (B27).
+3. The loading screen's whole text is exactly `Loading...`.
 4. No `role="dialog"` or `role="status"` on chrome; `role="status"` belongs to the sync banners, which
    `banners(d)` reads. The offline banner has no role.
 5. Icon-only chrome buttons that gain a name get an `aria-label` and a native `title`, never visible text.
@@ -913,12 +910,12 @@ only from one Mac: fonts are drawn differently elsewhere.
 (`keepBuild` in the suite), so a change to the renderer alone starts at once. Each run has its own Vite
 cache, so several agents can shoot from one checkout. Only the newest six runs keep their pictures.
 
-Restyle devices also launch with `CV_KEEP_POPUPS=1`: popup menus and the picker close when they lose focus,
-and a test device is rarely the active app, so the launcher keeps them open until the suite closes them.
-The launcher also records global shortcuts instead of registering them (`globalThis.__cvShortcut`) and
-tracks the native views attached to a window (`globalThis.__cvAttachedWebViews`). They launch with the system's
-light or dark mode emulated as the area's mode (`launchDevice(name, {colorScheme})`; left out, Playwright emulates
-`light`, and `null` turns the emulation off), and `start` runs on the theme `system`, a new install's default.
+Restyle devices also launch with `CV_KEEP_POPUPS=1`: popup menus and the picker close when they lose
+focus, and a test device is rarely the active app, so the launcher keeps them open until the suite closes
+them. The launcher also records global shortcuts instead of registering them (`globalThis.__cvShortcut`).
+The devices launch with the system's light or dark mode emulated as the area's mode (`launchDevice(name,
+{colorScheme})`; left out, Playwright emulates `light`, and `null` turns the emulation off), and `start`
+runs on the theme `system`, a new install's default.
 
 Every device runs in quiet mode: its windows are invisible and click-through, it never takes keyboard
 focus, and on macOS it has no Dock icon, so a run does not interrupt whoever is using the machine. The

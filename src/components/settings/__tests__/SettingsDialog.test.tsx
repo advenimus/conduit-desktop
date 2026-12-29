@@ -235,7 +235,7 @@ describe("SettingsDialog footer on a page with nothing to save", () => {
   });
 });
 
-describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)", () => {
+describe("SettingsDialog on the Dialog primitive", () => {
   function themeEvents(): { detail: unknown[]; stop: () => void } {
     const detail: unknown[] = [];
     const listener = (e: Event) => detail.push((e as CustomEvent).detail);
@@ -253,7 +253,7 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     return { onClose, send };
   }
 
-  it("sets its width, marks the panel and names it with the Settings h2 (B1)", async () => {
+  it("sets its width, marks the panel and names it with the Settings h2", async () => {
     render(<SettingsDialog onClose={vi.fn()} />);
     const panel = screen.getByRole("dialog");
     expect(panel).toHaveAttribute("data-cv-settings");
@@ -266,7 +266,7 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
   });
 
-  it("ends with the footer, Cancel then Save (B3)", async () => {
+  it("ends with the footer, Cancel then Save", async () => {
     render(<SettingsDialog onClose={vi.fn()} />);
     const panel = screen.getByRole("dialog");
     const footer = panel.lastElementChild as HTMLElement;

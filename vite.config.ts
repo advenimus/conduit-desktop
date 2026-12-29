@@ -8,7 +8,7 @@ import { designSystemAlias } from "./scripts/design-system-alias";
 
 const APPEARANCE_DIR = fileURLToPath(new URL("./src/lib/appearance/", import.meta.url));
 
-/** Replaces <!-- conduit:appearance-boot --> in every HTML shell with the pre-paint appearance script (spec 6.2). */
+/** Replaces <!-- conduit:appearance-boot --> in every HTML shell with the pre-paint appearance script. */
 function conduitAppearanceBoot(): Plugin {
   return {
     name: "conduit-appearance-boot",

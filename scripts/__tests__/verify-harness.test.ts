@@ -125,7 +125,7 @@ describe('verify run.mjs suite selection', () => {
 const { writeLauncher } = (await import('../verify/lib/launcher.mjs' as string)) as { writeLauncher(root: string, opts: { version: string }): string };
 
 describe('verify launcher', () => {
-  it('writes a main module that parses, keeps popups only on request and records shortcuts and views', () => {
+  it('writes a main module that parses, keeps popups only on request and records shortcuts', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
     try {
       const main = path.join(writeLauncher(root, { version: '1.0.0' }), 'main.mjs');
@@ -136,7 +136,6 @@ describe('verify launcher', () => {
       expect(src).toContain("process.env.CV_KEEP_POPUPS === '1'");
       expect(src).toContain("url.includes('/picker.html')");
       expect(src).toContain('globalThis.__cvShortcut');
-      expect(src).toContain('globalThis.__cvAttachedWebViews');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

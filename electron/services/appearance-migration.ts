@@ -1,5 +1,5 @@
 /**
- * Main-process side of the appearance migration (docs/VISUAL_REDESIGN.md 6.3): retired platform themes
+ * Main-process side of the appearance migration: retired platform themes
  * and native schemes move to the universal schemes and an icon pack, and the retired keys are deleted.
  * The renderer runs the same rules before first paint (src/lib/appearance); tests keep the table and the
  * behavior equal on both sides. Electron code never imports from src/, so the table is repeated here.
@@ -80,6 +80,7 @@ function keptVersion(value: unknown): number {
   return Number.isInteger(stored) && stored > TABLE.version ? stored : TABLE.version;
 }
 
+// An older build run after this one keeps the version and can store a retired scheme again.
 function retiredOr(scheme: unknown): unknown {
   return typeof scheme === 'string' ? (lookup(TABLE.retiredSchemes, scheme) ?? scheme) : scheme;
 }

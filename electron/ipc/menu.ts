@@ -1,5 +1,5 @@
 /**
- * IPC handler for showing styled popup context menus (spec 7.1).
+ * IPC handler for showing styled popup context menus.
  *
  * Uses a child BrowserWindow (separate OS window) to render the menu.
  * This renders above everything, including native WebContentsViews,

@@ -126,7 +126,7 @@ import { wrapHugeicon } from "./hugeicons-wrap";
 import { createStateDotIcon } from "./state-dot";
 
 // One subpath import per glyph keeps dev and test startup from parsing the package's 676 KB index.
-// The free set has no filled style: filled names draw the outline glyph filled (spec 5.2).
+// The free set has no filled style: filled names draw the outline glyph filled.
 const filled = { filled: true };
 
 export const mapping: IconMapping = {

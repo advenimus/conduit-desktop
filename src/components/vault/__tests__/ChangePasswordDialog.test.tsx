@@ -108,7 +108,7 @@ describe("ChangePasswordDialog: names its vault", () => {
   });
 });
 
-describe("ChangePasswordDialog: errors (B8, B31)", () => {
+describe("ChangePasswordDialog: errors", () => {
   const panel = () => document.querySelector("[data-dialog-content]") as HTMLElement;
 
   it("shows the reason the main process gives in a data-cv-error line inside the form dialog", async () => {

@@ -9,7 +9,7 @@ export const HUGEICONS_STROKE_WIDTH = 1.5;
 const TAGS: ReadonlySet<string> = new Set(["path", "circle", "ellipse", "line", "polyline", "polygon", "rect", "g"]);
 
 // A local renderer instead of @hugeicons/react: that component adds a `color` attribute
-// the popup menu sanitizer drops, and it would be one more runtime package (spec 5.2, D-10).
+// the popup menu sanitizer drops, and it would be one more runtime package.
 export function wrapHugeicon(glyph: HugeiconsGlyph, name: string, options: { filled?: boolean } = {}): IconComponent {
   const Wrapped = memo(function WrappedHugeicon(props: IconProps) {
     const size = props.size ?? DEFAULT_ICON_SIZE;

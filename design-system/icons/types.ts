@@ -207,7 +207,7 @@ export const DEFAULT_ICON_PACK: IconPackId = "phosphor";
 
 export const ICON_PACK_STORAGE_KEY = "conduit-icon-pack";
 
-/** Every shipped pack, in the order the Settings picker shows them (spec 5.8). */
+/** Every shipped pack, in the order the Settings picker shows them. */
 export const ICON_PACKS: ReadonlyArray<IconPackInfo> = Object.freeze([
   {
     id: "lucide",

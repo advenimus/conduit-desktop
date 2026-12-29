@@ -1,86 +1,80 @@
-// Harness hook contract (docs/VISUAL_REDESIGN.md 8.2 and Appendix B, "Final" column). Every entry
-// of SELECTORS is `{hook}`, a stable data-cv-* hook (or data-sidebar-panel). Wave 1 paired each hook
-// with the class selector the markup had before the restyle and chose one per scope; the class
-// halves and that choice are gone, and the helpers keep their wave-1 names so callers did not change.
+// Harness hook contract (scripts/verify/README.md, "UI hooks and the text the harness reads"). Every
+// entry of SELECTORS is `{hook}`, a stable data-cv-* hook (or data-sidebar-panel).
 
 import { waitFor, withTimeout } from './ui.mjs';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const PAGE_CALL_TIMEOUT_MS = 10_000;
 
-/** Sync-style dialogs. The Dialog primitive names every other dialog with aria-labelledby (8.3). */
+/** Sync-style dialogs. The Dialog primitive names every other dialog with aria-labelledby. */
 export const SYNC_DIALOG = '[role=dialog][aria-label]';
 
 const hook = (css) => Object.freeze({ hook: css });
 
 export const SELECTORS = Object.freeze({
-  // B1: the Settings panel
+  // The Settings panel
   settingsRoot: hook('[data-cv-settings]'),
-  // B2, scope: the Settings root
+  // Scope: the Settings root
   settingsNavButton: hook('[data-cv-settings-nav] button'),
-  // B3, scope: the Settings root
+  // Scope: the Settings root
   settingsFooterButton: hook('[data-cv-dialog-footer] button'),
-  // B4, scopes: the Settings root, then the status box
+  // Scopes: the Settings root, then the status box
   syncStatus: hook('[data-cv-sync-status]'),
   syncStatusLabel: hook('[data-cv-sync-status-label]'),
   syncStatusDetail: hook('[data-cv-sync-status-detail]'),
-  // B36
   syncPlan: hook('[data-cv-sync-plan]'),
-  // B5, scopes: the Settings root, then each row
+  // Scopes: the Settings root, then each row
   deviceRow: hook('[data-cv-device-row]'),
   deviceName: hook('[data-cv-device-name]'),
   deviceLine: hook('[data-cv-device-line]'),
-  // B6 and B38, scopes: the Settings root (or any root), then each notice
+  // Scopes: the Settings root (or any root), then each notice
   syncNotice: hook('[data-cv-sync-notice]'),
   syncNoticeText: hook('[data-cv-sync-notice-text]'),
-  // B7
   syncPaused: hook('[data-cv-sync-paused]'),
-  // B8, scope: one [data-dialog-content] or one sync dialog
+  // Scope: one [data-dialog-content] or one sync dialog
   dialogError: hook('[data-cv-error]'),
-  // B11: the field row (closest from its [Use this]), its label, and a version line's value
+  // The field row (closest from its [Use this]), its label, and a version line's value
   reviewField: hook('[data-cv-review-field]'),
   reviewFieldLabel: hook('[data-cv-review-field-label]'),
   reviewValue: hook('[data-cv-review-value]'),
-  // B47: a version line (closest from its [Use this]) holds the value, the In use now badge and the button
+  // A version line (closest from its [Use this]) holds the value, the In use now badge and the button
   reviewVersion: hook('[data-cv-review-version]'),
-  // B13
   reviewButton: hook('[data-cv-review-button]'),
-  // B15, scope: each [role=status] banner
+  // Scope: each [role=status] banner
   bannerText: hook('[data-cv-banner-text]'),
-  // B16: the toggle that opens a closed side bar, and the proof that it is open
+  // The toggle that opens a closed side bar, and the proof that it is open
   sidebarOpener: hook('[data-cv-sidebar-toggle][aria-expanded="false"]'),
   sidebarOpen: hook('[data-sidebar-panel]'),
-  // B17: the Vaults panel header's button that opens the vault menu
+  // The Vaults panel header's button that opens the vault menu
   vaultSwitcher: hook('[data-cv-vault-switcher]'),
   // One vault's section in the Vaults panel (data-cv-vault-name, data-cv-vault-state), and its Lock button
   vaultSection: hook('[data-cv-vault-section]'),
   vaultLock: hook('[data-cv-vault-lock]'),
-  // B18, scopes: the panel, then each row
+  // Scopes: the panel, then each row
   deletedRow: hook('[data-cv-deleted-list] label'),
   deletedTitle: hook('[data-cv-row-title]'),
   deletedDetail: hook('[data-cv-row-detail]'),
-  // B19
   stackedConfirmButton: hook('[data-cv-layer="stacked"] [data-dialog-content] button'),
-  // B20: the rows of the panel (and the row of a title, by closest), and each row's title and detail
+  // The rows of the panel (and the row of a title, by closest), and each row's title and detail
   copyRow: hook('[data-cv-copy-row]'),
   copyTitle: hook('[data-cv-row-title]'),
   copyDetail: hook('[data-cv-row-detail]'),
-  // B21, scope: each row label
+  // Scope: each row label
   massChangeTitle: hook('[data-cv-row-title]'),
-  // B22 (closest from the title label) and B39 (scope: the row)
+  // Closest from the title label; the toggle is scoped to the row
   toggleRow: hook('[data-cv-toggle-row]'),
   toggle: hook('[data-cv-toggle]'),
-  // B40 and B23, scopes: the Settings root, the files list, then each row
+  // Scopes: the Settings root, the files list, then each row
   backupFiles: hook('[data-cv-backup-files]'),
   backupRow: hook('[data-cv-backup-row]'),
   backupName: hook('[data-cv-backup-name]'),
   backupMeta: hook('[data-cv-backup-meta]'),
-  // B24 (closest from the title label) and B41 (scope: the section)
+  // Closest from the title label; the badge is scoped to the section
   cloudBackupSection: hook('[data-cv-cloud-backup-section]'),
   cloudBackupBadge: hook('[data-cv-cloud-backup-badge]'),
-  // B25: the Backup Manager panel
+  // The Backup Manager panel
   backupManager: hook('[data-cv-backup-manager]'),
-  // B48: a tree folder's expand button
+  // A tree folder's expand button
   treeTwistie: hook('[data-cv-tree-twistie]'),
 });
 

@@ -1,7 +1,7 @@
-// Layout inventories for the restyle suite (docs/VISUAL_REDESIGN.md 8.6 step 3): every visible
+// Layout inventories for the restyle suite: every visible
 // control of a screen region in document order, popup menus as a tree, the native application menu,
-// the normalization both sides go through, and the comparison against the reference with the allowed
-// deltas of fixtures/restyle/allowed-deltas.json.
+// the normalization both sides go through, and the comparison against the reference with the changes
+// made on purpose.
 
 import { mainEval, waitFor, withTimeout } from './ui.mjs';
 
@@ -247,7 +247,7 @@ function textMatches(expected, actual) {
   return hasLetter(expected.text) && !hasLower(expected.text) && actual.text.toUpperCase() === expected.text;
 }
 
-/** True when control `actual` is the reference control `expected` under the rules of 8.6 step 3. */
+/** True when control `actual` is the reference control `expected` under the rules of the comparison. */
 export function controlMatches(expected, actual) {
   if (expected.tag !== actual.tag || !textMatches(expected, actual)) return false;
   return INVENTORY_FIELDS.filter((f) => f !== 'tag' && f !== 'text').every((f) => {

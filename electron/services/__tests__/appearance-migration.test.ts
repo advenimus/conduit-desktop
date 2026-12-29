@@ -23,7 +23,7 @@ vi.mock('../env-config.js', () => ({ getDataDir: () => dataDir.current }));
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const RETIRED_KEYS = ['platform_theme', 'ui_density', 'title_bar_style'];
 
-describe('migrateAppearance (main process, spec 6.3)', () => {
+describe('migrateAppearance (main process)', () => {
   const rows: Array<[string, Record<string, unknown>, string, string]> = [
     ['untouched default', { platform_theme: 'default', color_scheme: 'ocean' }, 'modern', 'phosphor'],
     ['no appearance keys', {}, 'modern', 'phosphor'],
@@ -60,7 +60,7 @@ describe('migrateAppearance (main process, spec 6.3)', () => {
     for (const key of RETIRED_KEYS) expect(migrateAppearance({ ...raw, [key]: 'x' }).changed, key).toBe(true);
   });
 
-  it('version 2 with codicons, ui_density and title_bar_style (a wave-1 development profile): the default pack, retired keys go (D-14)', () => {
+  it('version 2 with codicons, ui_density and title_bar_style (a wave-1 development profile): the default pack, retired keys go', () => {
     const raw = { appearance_version: 2, icon_pack: 'codicons', ui_density: 'compact', title_bar_style: 'native', color_scheme: 'rose', theme: 'dark' };
     const { values, changed } = migrateAppearance(raw);
     expect(values).toEqual({ appearance_version: 3, color_scheme: 'rose', icon_pack: 'phosphor', theme: 'dark' });

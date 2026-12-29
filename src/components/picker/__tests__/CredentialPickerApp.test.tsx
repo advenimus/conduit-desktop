@@ -219,7 +219,7 @@ describe("CredentialPickerApp", () => {
     expect(screen.getByText("Vault is locked")).toBeInTheDocument();
   });
 
-  it("draws every icon from the active icon pack (spec 3.15)", async () => {
+  it("draws every icon from the active icon pack", async () => {
     const { container } = await mount();
     const lucide = iconMarkup(container);
     expect(lucide.length).toBeGreaterThanOrEqual(3);

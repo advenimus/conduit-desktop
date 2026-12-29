@@ -1,5 +1,5 @@
 /**
- * The native window background per color scheme and mode (docs/VISUAL_REDESIGN.md 7.2): the resolved
+ * The native window background per color scheme and mode: the resolved
  * --c-shell of each scheme, so a window resized over the UI never flashes another color. These are the
  * `shell` values of src/lib/appearance/shell-colors.json, repeated because Electron code never imports
  * from src/; scripts/__tests__/appearance-palette-parity.test.ts keeps the two equal.

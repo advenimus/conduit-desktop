@@ -247,7 +247,7 @@ export const ICON_MAP = new Map<string, TablerIcon>(
 );
 
 /**
- * Stored names whose glyph the Tabler pack itself maps from a semantic name (spec 5.11). These draw
+ * Stored names whose glyph the Tabler pack itself maps from a semantic name. These draw
  * through the active icon pack; the other curated names keep their Tabler glyph in every pack. The
  * stored names never change, so older builds and other devices read the same vault data. IconShieldLock
  * stays Tabler: `shieldLock` is the vault mark, which a pack may draw as a safe.

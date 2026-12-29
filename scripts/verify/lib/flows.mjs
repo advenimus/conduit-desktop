@@ -41,7 +41,7 @@ export function waitForScreen(device, screen, { timeoutMs = 60_000 } = {}) {
   return waitFor(async () => (await currentScreen(device)) === screen, { timeoutMs, label: `${device.name}: ${screen} screen` });
 }
 
-/** Titles of the open sync dialogs (role=dialog with an aria-label; other dialogs have none, spec 8.3). */
+/** Titles of the open sync dialogs (role=dialog with an aria-label; other dialogs have none). */
 export function openDialogs(device) {
   const titles = device.page.evaluate((css) =>
     [...document.querySelectorAll(css)].filter((el) => el.getClientRects().length > 0).map((el) => el.getAttribute('aria-label') ?? ''),

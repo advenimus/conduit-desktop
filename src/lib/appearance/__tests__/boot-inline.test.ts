@@ -68,7 +68,7 @@ describe("boot-inline.js", () => {
     expect(localStorage.getItem("conduit-appearance-version")).toBe("3");
   });
 
-  it("sets no density and no counter-zoom (D-7, D-8)", () => {
+  it("sets no density and no counter-zoom", () => {
     runBoot({ storage: { "conduit-density": "compact" }, electron: { platform: "darwin", zoomFactor: () => 1.25 } });
     expect(root.hasAttribute("data-density")).toBe(false);
     expect(root.style.getPropertyValue("--c-zoom")).toBe("");

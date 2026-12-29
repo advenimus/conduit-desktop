@@ -763,7 +763,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  // The window background follows the scheme when the OS or the chosen theme flips the mode (spec 7.2).
+  // The window background follows the scheme when the OS or the chosen theme flips the mode.
   nativeTheme.on('updated', () => {
     currentMainWindow()?.setBackgroundColor(windowBackground(readSettings(), nativeTheme.shouldUseDarkColors));
   });

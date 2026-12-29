@@ -166,7 +166,7 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
   });
 });
 
-describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
+describe("Settings > Backup hooks", () => {
   it("keeps the Local backup <label> with its Switch a direct child of the toggle row, and the harness clicks it", async () => {
     renderTab();
     const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Local backup")!;

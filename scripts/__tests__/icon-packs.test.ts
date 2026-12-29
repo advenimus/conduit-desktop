@@ -94,7 +94,7 @@ describe('icon generator --check', () => {
   });
 });
 
-describe('icon mapping source (Material Symbols only, spec 5.3)', () => {
+describe('icon mapping source (Material Symbols only)', () => {
   it('lists the 127 semantic names in registry order, less circleFilled: 126 rows', () => {
     expect(SEMANTIC_ICON_NAMES).toHaveLength(127);
     expect(ICON_MAPPING).toHaveLength(126);

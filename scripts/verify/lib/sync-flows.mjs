@@ -15,7 +15,7 @@ const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 const SYNC_DIALOG_BUTTON = `${SYNC_DIALOG} button`;
 
-/** Title and text of each visible sync dialog (role=dialog with an aria-label, spec 8.3). */
+/** Title and text of each visible sync dialog (role=dialog with an aria-label). */
 export function dialogDetails(device) {
   const read = device.page.evaluate((css) =>
     [...document.querySelectorAll(css)]

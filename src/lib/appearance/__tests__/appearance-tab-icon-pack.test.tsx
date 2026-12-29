@@ -1,4 +1,4 @@
-// Settings > Appearance > Icon pack (spec 5.8, 6.4). Lives beside the appearance runtime because the
+// Settings > Appearance > Icon pack. Lives beside the appearance runtime because the
 // settings tabs directory belongs to another package in this wave.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";

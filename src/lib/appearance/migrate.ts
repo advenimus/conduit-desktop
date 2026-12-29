@@ -1,5 +1,5 @@
 /**
- * Renderer side of the appearance migration (spec 6.3). The same rules run before first paint in
+ * Renderer side of the appearance migration. The same rules run before first paint in
  * boot-inline.js and in the main process (electron/services/appearance-migration.ts); the parity test in
  * scripts/__tests__/appearance-migration-parity.test.ts keeps the three equal.
  */
@@ -53,6 +53,7 @@ export function keptVersion(value: unknown): number {
   return Number.isInteger(stored) && stored > TABLE.version ? stored : TABLE.version;
 }
 
+// An older build run after this one keeps the version and can store a retired scheme again.
 function retiredOr(scheme: unknown): unknown {
   return typeof scheme === "string" ? (lookup(TABLE.retiredSchemes, scheme) ?? scheme) : scheme;
 }

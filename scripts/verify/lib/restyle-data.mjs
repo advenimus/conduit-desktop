@@ -1,4 +1,4 @@
-// The reference data of docs/VISUAL_REDESIGN.md 3.1 for the restyle suite: vault "Acme Infrastructure"
+// The reference data of the restyle suite: vault "Acme Infrastructure"
 // with its folders and entries, the empty "Scratch" vault, a local test page for the web entry, and
 // the sessions of the reference screens (Terminal, Runbook, web-01, Intranet Status split right).
 
@@ -273,7 +273,7 @@ export function openHome(device) {
   return clickSelector(device, `[data-cv-tab="${HOME_SESSION_ID}"]`);
 }
 
-/** In-page: clicks the twistie (B48, SELECTORS.treeTwistie) of `folder` unless `child` already shows. */
+/** In-page: clicks the twistie (SELECTORS.treeTwistie) of `folder` unless `child` already shows. */
 export function expandFolderInPage({ folder, child, twistie }) {
   const panel = document.querySelector('[data-sidebar-panel]');
   if (!panel) return 'no side bar';

@@ -41,7 +41,7 @@ function press(slider: HTMLElement, key: string) {
   fireEvent.keyUp(slider, { key });
 }
 
-describe("Appearance tab, final form (spec 6.4)", () => {
+describe("Appearance tab, final form", () => {
   it("keeps four <label>s in today's order: two section labels over the choosers, then the Mode and Zoom rows", () => {
     render(<Harness />);
     const order = ["icon-pack", "scheme", "mode", "scale"];
