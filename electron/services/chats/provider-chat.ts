@@ -11,6 +11,9 @@ import type { ChatLines } from './chat-lines.js';
  * `unsure` when it cannot tell. Settle it as soon as that is known, before the reply's `turn_ended`
  * where possible: until then nothing else goes out, a `turn_ended` is held back, and the chat counts
  * as working. After a Stop it still has to be settled.
+ *
+ * A provider that can neither tell nor take back a message as the reply ends may let it run as a turn of
+ * its own: `running` then stays true, and one `turn_ended` follows for the reply and that turn together.
  */
 export interface Handover {
   /** A UUID of its own, to know the message by in the provider's history. */
@@ -55,7 +58,12 @@ export interface ProviderChat {
    * when the provider keeps no history to look in.
    */
   holdsMessage?(handoverId: string): Promise<boolean>;
-  /** Stops the running reply, if any. */
+  /**
+   * Stops the running reply, if any, and everything the provider was handed for it. Whatever the provider
+   * answers, the reply's one `turn_ended`, or `ended`, follows within seconds, with `running` false, and
+   * from then on nothing of it runs, a handed over message as a turn of its own included; a process that
+   * does not confirm the stop is ended for that. It can settle before that end is told.
+   */
   interrupt(): Promise<void>;
   /** Ends the provider process and anything the chat holds. */
   close(): void;

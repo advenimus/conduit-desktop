@@ -5,11 +5,17 @@
 // here only, and nothing is handed over unless the running process says it has them.
 
 import type { HookCallback, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Handover } from './chat-host.js';
 import type { InputQueue } from './input-queue.js';
+import type { Handover } from './provider-chat.js';
 
 /** How long Claude Code gets to answer; it takes a few milliseconds. */
 export const CLAUDE_ANSWER_LIMIT_MS = 3000;
+/** How long after a reply Claude Code gets to say it started on a message it kept. What the turn then takes has no limit. */
+export const CLAUDE_START_LIMIT_MS = 10_000;
+/** How long after a Stop the reply gets to end before its process goes. */
+export const CLAUDE_STOP_LIMIT_MS = 4000;
+/** How long a process that goes, and its saved session, get to say what they still can. */
+export const CLAUDE_CLOSE_LIMIT_MS = 2000;
 
 const NEEDED_CAPABILITIES = ['msg_lifecycle_v1', 'interrupt_cancel_queued_v1'];
 
@@ -35,15 +41,15 @@ const fieldsOf = (value: unknown): UntypedFields => (typeof value === 'object' &
 const names = (list: unknown, id: string): boolean => Array.isArray(list) && list.includes(id);
 
 /** Claude Code's answer, or null when it refused, went away or took too long. */
-async function answered<T>(ask: () => Promise<T>): Promise<{ readonly value: T } | null> {
+export async function answered<T>(ask: () => Promise<T>, limitMs = CLAUDE_ANSWER_LIMIT_MS): Promise<{ readonly value: T } | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), CLAUDE_ANSWER_LIMIT_MS);
+    timer = setTimeout(() => resolve(null), limitMs);
   });
   try {
     return await Promise.race([ask().then((value) => ({ value })), late]);
   } catch (err) {
-    console.warn('[claude-chat] Claude Code did not take a request', { name: err instanceof Error ? err.name : 'Error' });
+    console.warn('[claude-chat] no answer from Claude Code or its saved session', { name: err instanceof Error ? err.name : 'Error' });
     return null;
   } finally {
     clearTimeout(timer);
@@ -57,6 +63,8 @@ interface Out {
   readonly arrived: () => void;
   /** Claude Code said it took the message back. */
   cancelled: boolean;
+  /** Set once the message is to run as a turn of its own: the wait for the word that it started. */
+  startLimit: ReturnType<typeof setTimeout> | null;
 }
 
 /**
@@ -71,6 +79,8 @@ export interface ClaudeHandoverPorts {
   able(able: boolean): void;
   input: InputQueue<SDKUserMessage>;
   query(): Query;
+  /** The turn a message was to have never started. */
+  lost(): void;
   /** Whether Claude Code's saved session holds the user's message with this id. */
   saved(id: string): Promise<boolean>;
 }
@@ -89,7 +99,7 @@ export class ClaudeHandovers {
     const handover = this.able && !this.out ? this.ports.begin() : null;
     if (!handover) return {};
     const queued = new Promise<void>((resolve) => {
-      this.out = { handover, arrived: resolve, cancelled: false };
+      this.out = { handover, arrived: resolve, cancelled: false, startLimit: null };
       signal.addEventListener('abort', () => resolve(), { once: true });
     });
     const { id, text } = handover;
@@ -127,10 +137,15 @@ export class ClaudeHandovers {
     // The SDK reads answers apart from the messages, so waiting for one here holds only the messages back.
     await this.stopping;
     const taken = out.cancelled || (await this.takeBack(id));
+    // The second result without a word of it: only the session can still say that this was its turn.
+    const ran = out.startLimit !== null && (await this.isSaved(id));
     if (this.out !== out) return this.over();
-    if (taken === false && !this.stopping && failed !== true) return { runs: id };
-    if (taken !== true) return 'lost';
-    out.cancelled = true;
+    if (taken === false && !out.startLimit && !this.stopping && failed !== true) {
+      out.startLimit = setTimeout(() => this.ports.lost(), CLAUDE_START_LIMIT_MS);
+      return { runs: id };
+    }
+    if (taken !== true && !ran) return 'lost';
+    if (taken === true) out.cancelled = true;
     await this.settleFromSession();
     return this.over();
   }
@@ -148,14 +163,18 @@ export class ClaudeHandovers {
   async settleFromSession(): Promise<void> {
     const { out } = this;
     if (!out) return;
-    let saved = false;
-    try {
-      saved = await this.ports.saved(out.handover.id);
-    } catch (err) {
-      console.warn('[claude-chat] could not read the saved session', { name: err instanceof Error ? err.name : 'Error' });
-    }
+    const saved = await this.isSaved(out.handover.id);
     if (this.out !== out) return;
     this.settle(saved ? 'read' : out.cancelled ? 'notRead' : 'unsure');
+  }
+
+  /** Nobody waits any longer to learn what became of the message. */
+  giveUp(): void {
+    this.settle(this.out?.cancelled ? 'notRead' : 'unsure');
+  }
+
+  private async isSaved(id: string): Promise<boolean> {
+    return (await answered(() => this.ports.saved(id)))?.value ?? false;
   }
 
   private async askToStop(awaited: () => string): Promise<boolean> {
@@ -170,6 +189,8 @@ export class ClaudeHandovers {
     const prompt = awaited();
     if (names(cancelled, prompt) || names(left, prompt)) return false;
     if (!out || out.cancelled) return true;
+    // Its turn may start at any moment, too late for this Stop to end it.
+    if (out.startLimit) return false;
     const taken = await this.takeBack(out.handover.id);
     if (taken) out.cancelled = true;
     // Neither queued nor given back can mean read a moment ago, which the reply's result settles.
@@ -191,6 +212,7 @@ export class ClaudeHandovers {
     const { out } = this;
     if (!out) return;
     this.out = null;
+    if (out.startLimit) clearTimeout(out.startLimit);
     out.arrived();
     out.handover[how]();
   }
