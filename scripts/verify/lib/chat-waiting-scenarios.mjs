@@ -12,11 +12,11 @@ import {
   record, recorded, staysQuiet, story, type, waitForReplies, waitForWaiting, waiting, waitingFiles, waitingLine,
 } from './chat-waiting.mjs';
 
-const PROMPT = 'Call echo once with the text hello. After it returns, reply with only the word DONE.';
-const FIRST = 'Also add the word BANANA to your reply.';
-const SECOND = 'Keep it in capital letters.';
-const THIRD = 'Reply ok.';
-const TOGETHER = (...texts) => texts.join('\n\n');
+export const PROMPT = 'Call echo once with the text hello. After it returns, reply with only the word DONE.';
+export const FIRST = 'Also add the word BANANA to your reply.';
+export const SECOND = 'Keep it in capital letters.';
+export const THIRD = 'Reply ok.';
+export const TOGETHER = (...texts) => texts.join('\n\n');
 /** electron/services/chats/chat-queue.ts WAITING_MAX */
 const MOST_WAITING = 20;
 const SEND_NOW_KEY = process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter';
@@ -41,7 +41,7 @@ const PROVIDERS = {
 
 const processes = (standIn) => standIn.state().log.filter((l) => l.kind === 'launch').length;
 
-function checkRecording(ctx, standIn, starts) {
+export function checkRecording(ctx, standIn, starts) {
   ctx.checkEqual(processes(standIn), starts, `the chat used ${starts} provider process(es)`);
   ctx.checkEqual(standIn.state().diverged, null, 'the chat matched the recording');
 }
@@ -285,6 +285,8 @@ export async function waitingKeptAfterKill(ctx, { device: name, password }) {
 /** A new message takes the held ones along, but not the one the agent may have read, which stays on the list. */
 export async function maybeReadStaysBehind(ctx, { device: name, password }) {
   const { device, standIns } = await killedWithWaiting(ctx, name, password);
+  const { words } = await waiting(device);
+  ctx.check(words.includes('Send a new message and the unmarked one goes with it.'), `the list says which of the two goes with a new message: ${JSON.stringify(words)}`);
   await type(ctx, device, THIRD);
   await device.page.keyboard.press('Enter');
   await waitForReplies(ctx, device, 1);

@@ -66,6 +66,8 @@ describe('the pairing suite', () => {
       ['start-a-chat-with-mode-and-reach', true],
       ['pick-model-effort-mode-and-reach', true],
       ['chat-actions-from-the-remote', true],
+      ['waiting-messages-on-the-phone', true],
+      ['older-phone-hears-no-list', true],
       ['phone-chat-named-after-first-message', true],
       ['no-hand-takeover', true],
       ['remove-from-the-host', true],
