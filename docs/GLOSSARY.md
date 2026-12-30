@@ -40,6 +40,24 @@ _Avoid_: Engine
 A live connection to an asset. Never used for a conversation with an agent.
 _Avoid_: Chat, conversation, connection
 
+### Messages in a chat
+
+**Step**:
+One batch of tool calls inside an agent's reply. After it the agent looks at what came back, and at any waiting message, before it goes on.
+_Avoid_: Turn, action, iteration
+
+**Waiting message**:
+A message the user sent while a reply was running, which the agent has not read yet.
+_Avoid_: Queued message, pending message, draft
+
+**Held**:
+Said of waiting messages that go nowhere until the user says so. The product shows it as "on hold".
+_Avoid_: Paused (that is a chat), blocked, stuck
+
+**Send now**:
+Stop the reply that is running and send this one message next, by itself.
+_Avoid_: Interrupt, force send, skip the queue
+
 ### Working with sessions
 
 **Session card**:

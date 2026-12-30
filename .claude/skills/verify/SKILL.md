@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 211 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
+description: Run every live end-to-end suite (approvals, backup, chats, copies, external-agents, lifecycle, mcp, memory, ownership, pairing, password, resilience, scheduled, smoke, startup, sync, terminals, trust; 221 scenarios, none pending) against the real Conduit app and a local Appwrite, then summarize pass or fail. Use only when the user explicitly asks for every live suite (for example "run all the live tests" or "run the full verify") or for a release candidate. For a change in one area, use the targeted skill instead: verify-sync, verify-mcp, verify-agents, verify-chats, verify-scheduled, verify-trust, verify-pairing, verify-ownership or verify-data. Fully isolated from the user's dev app and data; takes about 38 minutes and opens many app windows.
 ---
 
 # /verify: all live suites
@@ -50,7 +50,7 @@ suite's own skill, or its file in `scripts/verify/suites/`, has every scenario.
 **terminals** (many terminal tabs; `node scripts/verify/run.mjs terminals`, under 30 s)
 - `many-tabs`: 25 local shell tabs idle cheaply, each draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back.
 
-**chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, about 3 min)
+**chats** (native Claude and Codex chats on the provider stand-ins; `npm run verify:chats`, about 4 min)
 - `provider-check-on-stand-ins`: the app's own check for Claude and Codex starts both from the PATH, reaches only the provider stand-ins, and every start is recorded.
 - `refuses-device-without-stand-ins`: a chat scenario cannot start a device without the stand-ins env; nothing starts.
 - `model-per-chat`: a Claude chat changes model mid-chat; switching to Codex starts a linked new chat on a chosen model that carries a summary, and the Codex chat changes model mid-chat; each change shows a note.
@@ -59,6 +59,8 @@ suite's own skill, or its file in `scripts/verify/suites/`, has every scenario.
 - `rewind-branch`: rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker, and switching back resumes the original.
 - `codex-rewind-branch`: the same in a Codex chat: the rewind forks the Codex thread at the turn before the message with the full settings, and switching back resumes the original thread.
 - `stays-fast-and-in-place`: a shell out of sight prints 400 lines while a long reply streams and the user types and scrolls; the window is never at work for more than 100 ms at a time, and the chat stays where the user left it. Opened again, the long chat draws its newest part only, and the user reads up to its first message with no jump.
+- `waiting-read-mid-reply`, `stop-holds-waiting`, `send-now` (each also `codex-`): messages sent while a reply runs are read after the agent's step; Stop holds them and starts nothing; Send now sends one alone.
+- `waiting-kept-after-quit`, `waiting-kept-after-kill`, `lock-holds-waiting`: they come back on hold, and nothing is sent by itself.
 
 **memory** (memory in chats on the provider stand-ins; `node scripts/verify/run.mjs memory`, under a minute)
 - `save-load-undo`: the chat's agent saves a memory and the chat shows "Memory saved" with the text, the vault and Undo; a new chat shows "1 memory loaded"; Undo removes it and the next chat loads none.
@@ -182,7 +184,7 @@ in `/tmp/cv-<id>`, where `<id>` is the last six characters of the run id (`/tmp/
 
 ## How long
 
-There are 211 scenarios. The last full run (2026-12-11, suite by suite, 198 of them then) took about
+There are 221 scenarios. The last full run (2026-12-11, suite by suite, 198 of them then) took about
 38 minutes: 2190 s of scenario times plus about 9 s of setup per suite. Setup is
 about 9 s; scenario time per suite in a full run: backup 120 s, copies 105 s, lifecycle 163 s,
 mcp 48 s, password 52 s, resilience 150 s, smoke 4 s, sync 62 s. Most of it is the app's own
