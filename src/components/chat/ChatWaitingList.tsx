@@ -128,14 +128,13 @@ export default function ChatWaitingList({ list, name, working, replying, noEdit,
         {count > 0 ? titleOf(list) : ""}
       </span>
       {count > 0 && (
-        // The message box covers the tray's lower end with its round corners, so the tray's two lines run into the box's own.
-        <Tray data-cv-chat-waiting={held ? "held" : "waiting"} className="-mb-6.25 pb-6">
+        <Tray data-cv-chat-waiting={held ? "held" : "waiting"} tucked>
           <TrayHead
             title={titleOf(list)}
             leading={<IconSlot icon={held ? "pauseCircle" : "clock"} className="text-ink-muted" />}
             description={held ? heldWords(list) : undefined}
-            wrapDescription
-            meta={when !== null && <span className="hidden @min-[480px]/chat:inline">{when}</span>}
+            wrap
+            meta={when}
           />
           <ul ref={scroller} aria-label="Waiting messages" className="max-h-41 overflow-y-auto px-1 pb-1">
             {messages.map((message) => (

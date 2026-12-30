@@ -8,6 +8,12 @@ export type TrayTone = "neutral" | "waiting";
 
 export interface TrayProps extends ComponentPropsWithRef<"div"> {
   tone?: TrayTone;
+  /**
+   * The tray lies under the box that comes next instead of holding a sheet: its lower end runs behind that box, so the
+   * lines at its sides end there and its own round corners do not show. The next box is `relative`, filled, at least
+   * 40px high and as wide as the tray.
+   */
+  tucked?: boolean;
 }
 
 // The bottom corners take the sheet's radius, so where the sheet covers them the two lines are one.
@@ -15,8 +21,8 @@ const trayClasses = (tone: TrayTone, className?: string) =>
   cx("min-w-0", tone === "waiting" ? TRAY_WAITING : TRAY, "has-[>[data-tray-sheet]]:rounded-b-lg", className);
 
 /** The quiet lower layer on its own, for a head that TrayHead cannot draw. A TraySheet goes last in it. */
-export function Tray({ tone = "neutral", className, ...rest }: TrayProps) {
-  return <div className={trayClasses(tone, className)} {...rest} />;
+export function Tray({ tone = "neutral", tucked = false, className, ...rest }: TrayProps) {
+  return <div className={trayClasses(tone, cx(tucked && "-mb-6.25 pb-6", className))} {...rest} />;
 }
 
 /** The space inside the sheet: "rows" for ListRow and TreeRow, "text" for words and fields, "none" for content with its own. */
@@ -47,8 +53,11 @@ export interface TrayHeadProps extends Omit<ComponentPropsWithRef<"div">, "title
   titleId?: string;
   /** A quiet second line. The title then reads as a name: "Acme Infrastructure" over "19 entries, 2 open". */
   description?: ReactNode;
-  /** The second line says what to do, so it wraps and is read whole. */
-  wrapDescription?: boolean;
+  /**
+   * The words say what to do or what comes next, so they are read whole: the second line wraps, and the `meta` takes a
+   * line of its own when there is no room beside the title.
+   */
+  wrap?: boolean;
   /** A 16px drawing before the title. */
   leading?: ReactNode;
   /** Quiet words on the right: a count, a time, "Waiting for your OK". */
@@ -66,7 +75,7 @@ function titleLook(tone: TrayTone, named: boolean): string {
 }
 
 /** The tray's title line: 36px, or 52px with a second line. */
-export function TrayHead({ title, titleId, description, wrapDescription = false, leading, meta, actions, tone = "neutral", toggle, className, ...rest }: TrayHeadProps) {
+export function TrayHead({ title, titleId, description, wrap = false, leading, meta, actions, tone = "neutral", toggle, className, ...rest }: TrayHeadProps) {
   const named = Boolean(description);
   const waiting = tone === "waiting";
   const Chevron = toggle?.open ? ChevronDownIcon : ChevronRightIcon;
@@ -84,13 +93,13 @@ export function TrayHead({ title, titleId, description, wrapDescription = false,
         <span id={titleId} className={cx(fit, titleLook(tone, named))}>
           {title}
         </span>
-        {description && <span className={cx("text-meta font-normal text-ink-muted tabular-nums", wrapDescription ? "wrap-anywhere" : "truncate")}>{description}</span>}
+        {description && <span className={cx("text-meta font-normal text-ink-muted tabular-nums", wrap ? "wrap-anywhere" : "truncate")}>{description}</span>}
       </span>
     </>
   );
   return (
-    <div className={cx("flex items-center gap-x-2", waiting && "flex-wrap gap-y-1", toggle ? "p-1" : "py-2 pl-3", actions ? "pr-1.5" : "pr-3", className)} {...rest}>
-      <h3 className={cx("min-w-0", waiting ? "flex-auto" : "flex-1")}>
+    <div className={cx("flex items-center gap-x-2", (waiting || wrap) && "flex-wrap gap-y-1", toggle ? "p-1" : "py-2 pl-3", actions ? "pr-1.5" : "pr-3", className)} {...rest}>
+      <h3 className={cx("min-w-0", waiting || wrap ? "flex-auto" : "flex-1")}>
         {toggle ? (
           <button
             type="button"
@@ -105,8 +114,8 @@ export function TrayHead({ title, titleId, description, wrapDescription = false,
           <span className="flex min-w-0 items-start gap-2">{words}</span>
         )}
       </h3>
-      {/* Beside a question that has no room for it, the meta goes under the question's first word. */}
-      {meta && <span className={cx("flex h-5 shrink-0 items-center gap-2 self-start text-meta text-ink-muted tabular-nums", toggle && "mt-1 pr-1", waiting && Boolean(leading) && "pl-6")}>{meta}</span>}
+      {/* Where a head wraps and has no room for it, the meta goes under the title's first word. */}
+      {meta && <span className={cx("flex items-center gap-2 self-start text-meta text-ink-muted tabular-nums", wrap ? "min-h-5" : "h-5 shrink-0", toggle && "mt-1 pr-1", (waiting || wrap) && Boolean(leading) && "pl-6")}>{meta}</span>}
       {/* Controls are taller than the title's line and must not make the tray taller. */}
       {actions && <div className="-my-1 flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
