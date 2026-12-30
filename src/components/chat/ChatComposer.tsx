@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IconButton, InlineNote, Textarea, cx } from "@conduit/design-system";
 import { splitDetails } from "../../lib/errorDetail";
 import { SEND_NOW_KEYS } from "../../lib/shortcuts";
@@ -8,10 +8,28 @@ import ChatColumn from "./ChatColumn";
 import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
 
-/** Where the box keeps each chat's unsent text, so it outlasts the box being drawn again. */
+/** Each chat's unsent text. The box shows it from here, so text put back from anywhere shows, and it outlasts the box being drawn again. */
 export interface DraftShelf {
   get(key: string): string | undefined;
   set(key: string, text: string): void;
+  /** Tells of every change; returns the stop. */
+  subscribe(changed: () => void): () => void;
+}
+
+function ownShelf(): DraftShelf {
+  const texts = new Map<string, string>();
+  const told = new Set<() => void>();
+  return {
+    get: (key) => texts.get(key),
+    set: (key, text) => {
+      texts.set(key, text);
+      told.forEach((changed) => changed());
+    },
+    subscribe: (changed) => {
+      told.add(changed);
+      return () => told.delete(changed);
+    },
+  };
 }
 
 interface Props {
@@ -65,26 +83,10 @@ function useStopGone(draftKey: string, running: boolean) {
 }
 
 export default function ChatComposer({ draftKey, drafts: shelf, placeholder, busy, ended, endedText = "This chat has ended. Start a new chat to go on.", error, blockedReason = null, onSend, onStop, onSendNow, onEditNewest, over, refill, controls, status }: Props) {
-  const [ownShelf] = useState<DraftShelf>(() => new Map<string, string>());
-  const drafts = shelf ?? ownShelf;
-  const [text, setText] = useState(() => drafts.get(draftKey) ?? "");
-  const [shownKey, setShownKey] = useState(draftKey);
-  const keyRef = useRef(draftKey);
-  keyRef.current = draftKey;
-  if (shownKey !== draftKey) {
-    setShownKey(draftKey);
-    setText(drafts.get(draftKey) ?? "");
-  }
-  const draftsRef = useRef(drafts);
-  draftsRef.current = drafts;
-  // Saved as it changes, never while the box is drawn: the shelf can be state other parts of the window draw from.
-  const write = useCallback(
-    (next: string) => {
-      setText(next);
-      drafts.set(draftKey, next);
-    },
-    [drafts, draftKey],
-  );
+  const [own] = useState(ownShelf);
+  const drafts = shelf ?? own;
+  const text = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftKey) ?? "");
+  const write = useCallback((next: string) => drafts.set(draftKey, next), [drafts, draftKey]);
   const input = useRef<HTMLTextAreaElement>(null);
   // Only a new key puts text back, so the same refill never overwrites what the user typed since.
   const applied = useRef(refill?.key);
@@ -101,22 +103,12 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
   const running = onStop !== undefined;
   const stopGone = useStopGone(draftKey, running);
 
-  // A failed send puts the message back only where the box is still empty, so newer typing is never overwritten. One
-  // refused while a reply ran shows nowhere else, so it goes ahead of what was typed since.
-  const restore = (from: string, message: string, ahead: boolean) => {
-    const typed = draftsRef.current.get(from) ?? "";
-    if (typed !== "" && !ahead) return;
-    const both = textAhead(message, typed);
-    draftsRef.current.set(from, both);
-    if (keyRef.current === from) setText(both);
-  };
-
   const send = async (how = onSend) => {
     if (!canSend) return;
     const message = text.trim();
-    const from = draftKey;
     write("");
-    if (!(await how(message))) restore(from, message, running);
+    // It shows nowhere else, so it goes back in the box it came from, ahead of what was typed there since.
+    if (!(await how(message))) drafts.set(draftKey, textAhead(message, drafts.get(draftKey) ?? ""));
   };
 
   const clickSend = () => {

@@ -1,5 +1,6 @@
 import { useChatListStore } from "../stores/chatListStore";
-import { parseRunningHere, selectRunningHere, useChatStore } from "../stores/chatStore";
+import { useChatStore } from "../stores/chatStore";
+import { runningHere } from "../stores/chatsRunning";
 import { useNeedsYouStore } from "../stores/needsYouStore";
 import { useTerminalChatStore } from "../stores/terminalChatStore";
 import { groupChats, type ChatListEntry } from "./chatGroups";
@@ -30,7 +31,7 @@ export function showNeighbourChat(step: 1 | -1): void {
   const items = useChatListStore.getState().items;
   const chat = useChatStore.getState();
   const terminals = useTerminalChatStore.getState();
-  const entries = chatListEntries(items, parseRunningHere(selectRunningHere(chat)), terminals.chats, null, waitingChatIds(useNeedsYouStore.getState().questions));
+  const entries = chatListEntries(items, runningHere(), terminals.chats, null, waitingChatIds(useNeedsYouStore.getState().questions));
   const next = neighbourChat(chatsInListOrder(entries, Date.now()), terminals.openId ?? chat.chatId, step);
   if (next === null) return;
   if (next.kind === "terminal") {

@@ -227,8 +227,8 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
   // Between two replies nothing runs for a moment, but a waiting message is on its way.
   const busy = pending !== null || transcript.running || waiting.sending;
   const closed = transcript.ended || paused !== null;
-  const working = chatId !== null && busy && !closed;
-  // A Send now opens a closed chat again.
+  // A Send now opens a closed chat again, which Stop can still call off.
+  const working = chatId !== null && (closed ? waiting.sending : busy);
   const opening = continuing || (closed && waiting.sending);
   const headerEntry: ChatListEntry | null =
     chatId !== null && transcript.messages.length > 0

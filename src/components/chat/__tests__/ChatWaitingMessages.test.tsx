@@ -1,5 +1,5 @@
 /** Messages sent while a reply runs wait in a list over the message box, and the reply goes on. */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveChatEvent, WaitingList, WaitingMessage } from "../../../lib/chatEvents";
 
@@ -16,6 +16,7 @@ vi.mock("../../../lib/electron", () => ({
 
 import ChatView from "../ChatView";
 import { useChatStore } from "../../../stores/chatStore";
+import { useRunningHere } from "../../../stores/chatsRunning";
 import { useWaitingStore } from "../../../stores/waitingStore";
 import { openMessageMenu } from "./messageMenu";
 import { toast } from "../../common/Toast";
@@ -194,6 +195,91 @@ describe("a message sent while a reply runs", () => {
   });
 });
 
+describe("a message that did not go", () => {
+  /** A new chat whose first message is still starting, with the call that settles it. */
+  async function starting(first: string) {
+    let settle = { stopped: () => {}, refuse: (_err: Error) => {} };
+    answers.chat_start = { chatId: "chat-9" };
+    answers.chat_send = () => new Promise((resolve, reject) => (settle = { stopped: () => resolve({ outcome: "stopped" }), refuse: reject }));
+    await open();
+    await act(() => useChatStore.getState().newChat());
+    type(first);
+    await press("Enter");
+    return { stopped: () => act(async () => settle.stopped()), refuse: (words: string) => act(async () => settle.refuse(new Error(words))) };
+  }
+
+  it("goes back quietly ahead of newer typing when Stop comes before the chat began", async () => {
+    const first = await starting("Rebuild the backup job");
+    type("and tell me");
+    await click(button("Stop"));
+    await first.stopped();
+    expect(box().value).toBe("Rebuild the backup job\n\nand tell me");
+    expect(useChatStore.getState().chatId).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Start a terminal chat instead")).toBeNull();
+    expect(calls("chat_close")).toEqual([{ chatId: "chat-9" }]);
+  });
+
+  it("goes back ahead of newer typing with the reason when the new chat cannot start", async () => {
+    const first = await starting("Rebuild the backup job");
+    type("and tell me");
+    await first.refuse("Claude Code is not installed.");
+    expect(box().value).toBe("Rebuild the backup job\n\nand tell me");
+    expect(screen.getByRole("alert")).toHaveTextContent("Claude Code is not installed.");
+  });
+
+  it("goes to the new chat's box, with what was typed behind it, when another chat shows by then", async () => {
+    const first = await starting("Rebuild the backup job");
+    type("and tell me");
+    await act(() => useChatStore.getState().openChat("chat-1"));
+    await first.stopped();
+    expect(box().value).toBe("");
+    await act(() => useChatStore.getState().newChat());
+    expect(box().value).toBe("Rebuild the backup job\n\nand tell me");
+  });
+
+  it("goes back in its own chat's box, also when that chat was left", async () => {
+    let refuse = (_err: Error) => {};
+    answers.chat_send = () => new Promise((_resolve, reject) => (refuse = reject));
+    await open();
+    type("Check nas-01");
+    await press("Enter");
+    type("today");
+    await act(() => useChatStore.getState().openChat("chat-2"));
+    type("other");
+    await act(async () => refuse(new Error("no network")));
+    expect(box().value).toBe("other");
+    await act(() => useChatStore.getState().openChat("chat-1"));
+    expect(box().value).toBe("Check nas-01\n\ntoday");
+  });
+
+  it("goes back ahead of newer typing when a paused chat could not carry on", async () => {
+    let refuse = (_err: Error) => {};
+    answers.chat_continue = () => new Promise((_resolve, reject) => (refuse = reject));
+    await open();
+    emit({ type: "paused", reason: "vault_locked", vault: { id: "v", name: "Work", kind: "personal", path: "/w" }, cause: "locked", closed: [] });
+    type("Go on");
+    await press("Enter");
+    type("carefully");
+    await act(async () => refuse(new Error("no network")));
+    expect(calls("chat_continue")).toEqual([{ chatId: "chat-1", text: "Go on" }]);
+    expect(box().value).toBe("Go on\n\ncarefully");
+  });
+
+  it("is in the box also when the pane was drawn again meanwhile", async () => {
+    let refuse = (_err: Error) => {};
+    answers.chat_send = () => new Promise((_resolve, reject) => (refuse = reject));
+    const first = render(<ChatView />);
+    await screen.findAllByText("Hello chat-1");
+    type("Check nas-01");
+    await press("Enter");
+    first.unmount();
+    render(<ChatView />);
+    await act(async () => refuse(new Error("no network")));
+    expect(box().value).toBe("Check nas-01");
+  });
+});
+
 describe("the list", () => {
   it("says how many wait and that the agent reads them after this step, only when that is true for all", async () => {
     await replying();
@@ -282,6 +368,17 @@ describe("the list", () => {
     emit({ type: "turn_ended", outcome: "done" });
     expect(button("Stop")).toBeEnabled();
     expect(screen.getByText("Claude is working")).toBeInTheDocument();
+    expect(renderHook(() => useRunningHere()).result.current.get("chat-1")).toBe(true);
+    push(EMPTY);
+    expect(renderHook(() => useRunningHere()).result.current.get("chat-1")).toBe(false);
+  });
+
+  it("tells a chat list on screen when only the waiting list changes", async () => {
+    await open();
+    const { result } = renderHook(() => useRunningHere());
+    expect(result.current.get("chat-1")).toBe(false);
+    push({ held: false, messages: [waits("Next", "sending")] });
+    expect(result.current.get("chat-1")).toBe(true);
   });
 });
 
@@ -351,6 +448,8 @@ describe("Send now", () => {
     expect(calls("chat_send_now")).toEqual([{ chatId: "chat-1", id: "id of One" }]);
     push({ held: true, messages: [waits("One", "sending")] });
     expect(button("Continue")).toBeDisabled();
+    await click(button("Stop"));
+    expect(calls("chat_interrupt")).toEqual([{ chatId: "chat-1" }]);
     emit({ type: "continued" });
     expect(box()).toBeEnabled();
   });
