@@ -21,6 +21,7 @@ For the new desktop workflows, see [native chats](#native-chats), [memory](#memo
 - Terminal buffer reading with configurable history
 - Dynamic terminal resize (cols/rows)
 - Multi-session support with tabbed interface
+- **A session you end closes its tab**: typing `exit` (or Ctrl+D) closes the SSH tab. A dropped connection, a killed shell, or an account that refuses you before you typed anything keeps the disconnected screen
 
 ### RDP (Remote Desktop)
 - FreeRDP 3.x native engine via C helper binary (conduit-freerdp)
@@ -53,12 +54,14 @@ For the new desktop workflows, see [native chats](#native-chats), [memory](#memo
 - Bitmap caching, server pointer rendering
 - Hostname override for multi-homed servers
 - Send Ctrl+Alt+Delete via RDP tab context menu
+- **Signing out closes the tab**: signing out of or disconnecting from Windows inside the session, or being signed out by an administrator, closes the RDP tab. A dropped link, an idle limit, or a server that closes the session without saying why keeps the disconnected screen
 - **RD Gateway** (see `docs/RDP_GATEWAY.md`): connect through a Remote Desktop Gateway over HTTPS
   - A gateway is its own vault object (New Entry > RD Gateway): server, port, skip for local addresses, transport under Advanced
   - Gateway login: type one in (password stored encrypted), link a saved credential, or use the login of the RDP entry that connects through it
   - RDP entry Gateway tab: No gateway or one of the vault's gateways, plus New gateway... to make one on the spot. A deleted gateway shows a warning
   - The gateway editor says how many RDP entries use it, and deleting one in use says how many entries it affects
   - Gateways show in the sidebar with their own icon and are left out of every login picker
+  - Gateways are named "RD Gateway" on their info page, and folder views count and sort them apart from credentials
   - The connecting screen names the gateway, and gateway failures (login, unreachable, refused by policy, certificate) get their own error messages
   - iOS shows a gateway as a regular credential and connects RDP entries straight to the computer
 
@@ -1091,6 +1094,9 @@ Every key with Cmd (Ctrl on Windows and Linux) that has a menu item is registere
 - Error tooltip on tab status dot (hover red dot to see error message)
 - Mid-session disconnect detection: SSH drops, VNC server closes, and web load failures update UI in real-time
 - Local shell auto-close: clean exit (code 0) removes tab; non-zero shows error overlay
+- **An open entry goes to its session**: double-clicking an entry that already has a session shows that session instead of connecting again. Its info page, folder views and Home do the same, and a dropped session reconnects in its own tab. "Open all" skips what is already open
+- The right-click menu of an entry with a session has "Go to session", and for SSH and web entries "Open new session" for a second one
+- Double-clicking a credential or RD Gateway opens it for editing, or shows its info page when you may only view the team vault
 
 ### Home Dashboard
 - **The app opens on the Chat tab.** Home is the first pinned tab, with the Chat tab right after it, and is there while any vault is open; it has no close button, cannot be dragged away, and comes back after a lock. A first unlock never jumps to it
