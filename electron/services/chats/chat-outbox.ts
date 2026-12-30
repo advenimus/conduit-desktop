@@ -255,6 +255,14 @@ export class ChatOutbox {
     return waitingIds.length === 0 ? event : { ...event, waitingIds };
   }
 
+  /** What to save in place of a message of the user, when its words were scrubbed as they were typed: a vault that locked since could no longer hide them. Asked as it is shown, before it leaves the list. */
+  savedAs(chatId: string, event: ChatEvent): ChatEvent | null {
+    if (event.type !== 'user_message') return null;
+    const words = event.midReply ? this.deps.queue.wordsOf(chatId, event.waitingIds ?? []) : (this.going.get(chatId)?.batch ?? null);
+    if (words === null || words.text === words.kept) return null;
+    return { ...event, text: event.text.includes(words.text) ? event.text.split(words.text).join(words.kept) : words.kept };
+  }
+
   /** Whether the reply that ends is one the user stopped; asked once per reply. */
   wasStopped(chatId: string): boolean {
     return this.stopping.delete(chatId);

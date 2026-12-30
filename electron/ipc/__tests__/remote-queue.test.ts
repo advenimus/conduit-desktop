@@ -11,6 +11,7 @@ vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () =>
 
 const { app, CHAT, removeFolders, VIEWER } = await import('./chat-queue-saved-world.js');
 const { deferred, settle } = await import('./chat-queue-world.js');
+const { createChatSearch } = await import('../../services/chats/chat-search.js');
 const { createRemoteChats } = await import('../remote-chats.js');
 const { HostLink } = await import('../../services/remote/host-link.js');
 const { pairedLink, RemotePhone } = await import('../../services/remote/__tests__/remote-phone.js');
@@ -264,6 +265,124 @@ describe('a phone that watches a chat with its waiting messages', () => {
       { text: '[not shown: could not be checked for secrets]', editable: false },
       { text: '[not shown: could not be checked for secrets]', editable: false },
     ]);
+  });
+});
+
+describe('a password typed while its vault was open, once that vault locked', () => {
+  const HIDE = (text: string) => text.replaceAll('hunter2', '[secret]');
+
+  /** "Log in with hunter2" waits, the vault that knows the password has locked since, and a phone watches. */
+  async function locked(...more: string[]) {
+    const a = app({ scrub: () => HIDE });
+    const claude = await a.replying('Check the backups');
+    await a.says('Log in with hunter2');
+    for (const text of more) await a.says(text);
+    a.scrub.fn = () => null;
+    const phone = await phoneOf(a);
+    const said = await phone.ask('chat.watch', { from: await total(a), queue: true });
+    const record = async () => JSON.stringify((await a.saved.read(CHAT, VIEWER))!.events);
+    return { a, claude, phone, said, record };
+  }
+
+  it('stays hidden in the list a phone gets, where the message cannot be edited', async () => {
+    const { a, phone, said } = await locked('Then mail me');
+    expect(said[1].messages).toMatchObject([{ text: 'Log in with [secret]', editable: false }, { text: 'Then mail me', editable: true }]);
+    await a.ask('chat_interrupt');
+    expect(JSON.stringify(phone.got())).not.toContain('hunter2');
+  });
+
+  it('stays hidden in the chat, its search and what a phone gets once it went, while the agent got it as typed', async () => {
+    const { a, claude, phone, record } = await locked('Then mail me');
+    claude.end();
+    await settle();
+    await a.written();
+    expect(claude.sent.at(-1)).toBe('Log in with hunter2\n\nThen mail me');
+    expect(await record()).toContain('Log in with [secret]\\n\\nThen mail me');
+    expect(await record()).not.toContain('hunter2');
+    expect(JSON.stringify(phone.got())).not.toContain('hunter2');
+    expect(await createChatSearch(a.saved).hits('hunter2', VIEWER)).toEqual([]);
+  });
+
+  it('stays hidden when the agent read it during a reply', async () => {
+    const { a, claude, phone, record } = await locked();
+    const handover = claude.beginHandover()!;
+    expect(handover.text).toBe('Log in with hunter2');
+    handover.read();
+    await a.written();
+    expect(await record()).toContain('"text":"Log in with [secret]","midReply":true');
+    expect(await record()).not.toContain('hunter2');
+    expect(JSON.stringify(phone.got())).not.toContain('hunter2');
+  });
+
+  it('stays hidden when the provider turns out to have read it, in the same run', async () => {
+    const history = new Set<string>();
+    const a = app({ scrub: () => HIDE, history });
+    const claude = await a.replying('Check the backups');
+    await a.says('Log in with hunter2');
+    const handover = claude.beginHandover()!;
+    history.add(handover.id);
+    handover.unsure();
+    claude.emit({ type: 'ended' });
+    a.scrub.fn = () => null;
+    await a.written();
+    await a.ask('chat_continue');
+    await settle();
+    await a.written();
+    const record = JSON.stringify((await a.saved.read(CHAT, VIEWER))!.events);
+    expect(record).toContain('Log in with [secret]');
+    expect(record).not.toContain('hunter2');
+  });
+
+  it('stays hidden in a paused chat that carries on with it', async () => {
+    const { a, record } = await locked();
+    a.host.pause(CHAT, { vault: { id: 'v-1', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] });
+    await a.written();
+    await a.ask('chat_continue', { text: 'Go on' });
+    await settle();
+    await a.written();
+    expect(a.provider().sent[0]).toMatch(/Log in with hunter2\n\nGo on$/);
+    expect(await record()).toContain('Log in with [secret]\\n\\nGo on');
+    expect(await record()).not.toContain('hunter2');
+  });
+
+  it('stays hidden in a message sent straight whose vault locked while the provider started, and in the title', async () => {
+    const a = app({ scrub: () => HIDE });
+    a.host.start('claude');
+    const start = deferred();
+    a.provider().startUp = start.promise;
+    const sent = a.says('Log in with hunter2');
+    a.scrub.fn = () => null;
+    start.resolve();
+    await sent;
+    await a.written();
+    expect(a.provider().sent).toEqual(['Log in with hunter2']);
+    const { chats } = await a.saved.list(VIEWER);
+    expect(chats[0].title).toBe('Log in with [secret]');
+    expect(JSON.stringify((await a.saved.read(CHAT, VIEWER))!.events)).not.toContain('hunter2');
+  });
+
+  it('stays hidden in what a phone is shown before it rewinds to that message', async () => {
+    const { a, claude, phone } = await locked();
+    claude.end();
+    await settle();
+    claude.end();
+    await a.written();
+    const plan = answerIn(await phone.ask('chat.rewind_plan', { messageId: 'm-2' })).result;
+    expect(plan).toMatchObject({ text: 'Log in with [secret]' });
+  });
+
+  it('is hidden by a vault opened since, too', async () => {
+    const a = app();
+    await a.replying('Check the backups');
+    await a.says('Log in with hunter2');
+    a.scrub.fn = () => HIDE;
+    const phone = await phoneOf(a);
+    const said = await phone.ask('chat.watch', { from: await total(a), queue: true });
+    expect(said[1].messages).toMatchObject([{ text: 'Log in with [secret]', editable: false }]);
+    a.provider().end();
+    await settle();
+    await a.written();
+    expect(JSON.stringify((await a.saved.read(CHAT, VIEWER))!.events)).not.toContain('hunter2');
   });
 });
 

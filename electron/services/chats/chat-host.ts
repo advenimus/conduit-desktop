@@ -538,9 +538,10 @@ export class ChatHost {
         return;
       }
       const shown = this.outbox.shown(chatId, this.ahead.shown(chatId, event));
+      const saveAs = this.outbox.savedAs(chatId, shown);
       const current = this.transcripts.get(chatId);
-      // The host reads its transcript for rewinds and names, never for pictures.
-      if (current) this.transcripts.set(chatId, applyChatEvent(current, withoutPictures(shown)));
+      // The host reads its transcript for rewinds and names, also for a phone, never for pictures.
+      if (current) this.transcripts.set(chatId, applyChatEvent(current, withoutPictures(saveAs ?? shown)));
       const kept = this.lines.get(chatId);
       if (kept) this.lines.set(chatId, applyLineEvent(kept, shown));
       if (event.type === 'user_message') this.stillBusy(chatId);
@@ -548,7 +549,7 @@ export class ChatHost {
         this.idleFrom(chatId);
         this.outbox.replyEnded(chatId, event.outcome);
       }
-      this.publish({ chatId, event: shown });
+      this.publish({ chatId, event: shown, ...(saveAs ? { saveAs } : {}) });
       if (event.type === 'turn_ended') this.outbox.launch(chatId);
       ended ||= event.type === 'ended';
       // A provider that ended takes no more messages: the chat closes here, so Continue opens it again.

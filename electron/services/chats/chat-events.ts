@@ -208,6 +208,8 @@ export const isSavedEvent = (event: LiveChatEvent): event is ChatEvent => event.
 export interface ChatEventEnvelope {
   chatId: string;
   event: LiveChatEvent;
+  /** What is saved in the event's place, and so shown everywhere but in this window: its words as they were scrubbed when they were typed. */
+  saveAs?: ChatEvent;
   /** The event's number in its chat, counted over this run of the app, as the window is sent it. */
   seq?: number;
 }

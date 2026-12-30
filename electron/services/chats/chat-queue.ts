@@ -19,6 +19,18 @@ const ON_ITS_WAY = 'That message is already being sent.';
 /** Between two messages that go to the agent as one. */
 const BETWEEN = '\n\n';
 
+/** The list for anywhere but this window: each message in its words as they were scrubbed when it was typed. */
+export interface SafeWaitingList extends WaitingList {
+  /** `masked`: those are not the words the agent gets. */
+  readonly messages: readonly (WaitingMessage & { readonly masked?: true })[];
+}
+
+/** Words as the agent gets them, and as they are kept. */
+export interface TypedWords {
+  readonly text: string;
+  readonly kept: string;
+}
+
 /** What goes to the agent together, as one message; settled once. */
 export interface Batch {
   /** A UUID, which a provider can keep as its own id for the message. */
@@ -26,6 +38,8 @@ export interface Batch {
   /** The waiting messages in it, in order; one sent straight to a free chat never waited. */
   readonly messageIds: readonly string[];
   readonly text: string;
+  /** `text` as it is kept, for the record. */
+  readonly kept: string;
   /** None of its messages is on the list any more. */
   readonly gone: boolean;
   /** The provider is about to get it: from here on, a crash leaves nobody sure whether it did. */
@@ -140,6 +154,22 @@ export class ChatQueue {
 
   list(chatId: string): WaitingList {
     return listOf(this.of(chatId), this.midReply.has(chatId));
+  }
+
+  safeList(chatId: string): SafeWaitingList {
+    const list = this.list(chatId);
+    const { entries } = this.of(chatId);
+    const messages = list.messages.map((m) => {
+      const { text } = entries.find((e) => e.id === m.id)!.kept;
+      return text === m.text ? m : { ...m, text, masked: true as const };
+    });
+    return { ...list, messages };
+  }
+
+  /** The words of these messages together, while they are on the list. */
+  wordsOf(chatId: string, ids: readonly string[]): TypedWords {
+    const messages = this.of(chatId).entries.filter((e) => ids.includes(e.id));
+    return { text: joined(messages), kept: joined(messages.map((e) => e.kept)) };
   }
 
   /** Whether the chat's agent can read what waits during a reply. */
@@ -264,6 +294,7 @@ export class ChatQueue {
         return inIt().length === 0;
       },
       text: joined(going),
+      kept: joined(going.map((e) => e.kept)),
       handed: () => settle((e) => ({ ...e, handover: batch })),
       sent: () => settle(() => null),
       back: () => settle(asBefore),

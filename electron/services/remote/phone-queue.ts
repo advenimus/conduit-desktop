@@ -1,9 +1,11 @@
-// A chat's waiting messages as a paired phone gets them: always the whole list, each text scrubbed
-// like every other text for a phone, and withheld rather than left out when it could not be checked.
+// A chat's waiting messages as a paired phone gets them: always the whole list, each text as it was
+// scrubbed when it was typed, scrubbed again like every other text for a phone (a vault may have opened
+// or locked since), and withheld rather than left out when it could not be checked.
 // Taking a message back into the phone's box gives it the words shown there, so a message whose words
 // changed on the way can only be edited at the computer.
 
-import type { WaitingList, WaitingMessage } from '../chats/chat-events.js';
+import type { WaitingMessage } from '../chats/chat-events.js';
+import type { SafeWaitingList } from '../chats/chat-queue.js';
 import { PAGE_EVENTS_MAX_BYTES, phoneSized, WITHHELD } from './phone-sized.js';
 
 export interface PhoneWaitingMessage {
@@ -23,7 +25,7 @@ export interface PhoneWaiting {
 }
 
 /** `clean` scrubs a text for the phone; it may throw. */
-export function phoneWaiting(list: WaitingList, clean: (text: string) => string, maxBytes: number = PAGE_EVENTS_MAX_BYTES): PhoneWaiting {
+export function phoneWaiting(list: SafeWaitingList, clean: (text: string) => string, maxBytes: number = PAGE_EVENTS_MAX_BYTES): PhoneWaiting {
   const checked = (text: string): string => {
     try {
       return clean(text);
@@ -31,7 +33,7 @@ export function phoneWaiting(list: WaitingList, clean: (text: string) => string,
       return WITHHELD;
     }
   };
-  const rows = list.messages.map(({ id, text, state, needsEdit }) => ({ id, text: checked(text), state, needsEdit: needsEdit === true, editable: state !== 'sending' }));
+  const rows = list.messages.map(({ id, text, state, needsEdit, masked }) => ({ id, text: checked(text), state, needsEdit: needsEdit === true, editable: state !== 'sending' && !masked }));
   const sized = phoneSized(rows, maxBytes);
   return {
     held: list.held,

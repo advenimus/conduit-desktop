@@ -11,7 +11,7 @@
  * through the same functions the desktop's chat pane and chat list call.
  */
 
-import { applyChatEvents, endedUnlessLive, newTranscript, type ChatEvent, type ChatTranscript, type WaitingList } from '../services/chats/chat-events.js';
+import { applyChatEvents, endedUnlessLive, newTranscript, type ChatEvent, type ChatTranscript } from '../services/chats/chat-events.js';
 import { NO_CHAT_DEFAULTS } from '../services/chats/chat-defaults.js';
 import { chatSettings, chatState, newChatModels } from '../services/remote/remote-chat-settings.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from '../services/remote/remote-request.js';
@@ -557,15 +557,15 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
           ? {
               listenQueue: (fn: (list: PhoneWaiting) => void) => {
                 if (ended) return;
-                const tell = (list: WaitingList) => {
+                const tell = () => {
                   if (chat.viewerId() !== viewer) return;
                   // Made for the first text, where a failure to make it withholds the words.
                   let clean: ((text: string) => string) | null = null;
-                  fn(phoneWaiting(list, (text) => (clean ??= remoteText(chat.scrub()))(text)));
+                  fn(phoneWaiting(chat.host.queue.safeList(chatId), (text) => (clean ??= remoteText(chat.scrub()))(text)));
                 };
-                tell(chat.host.queue.list(chatId));
-                stopQueue = chat.host.queue.onChange((id, list) => {
-                  if (id === chatId) tell(list);
+                tell();
+                stopQueue = chat.host.queue.onChange((id) => {
+                  if (id === chatId) tell();
                 });
               },
             }

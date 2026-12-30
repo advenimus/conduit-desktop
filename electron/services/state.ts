@@ -284,7 +284,7 @@ export class AppState {
         const seq = recorder.record(envelope);
         this.followChatAgent(envelope);
         const win = getMainWindow();
-        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, { ...envelope, seq });
+        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, { chatId: envelope.chatId, event: envelope.event, seq });
       },
       randomUUID,
       (chatId, provider) => {
